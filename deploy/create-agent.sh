@@ -123,7 +123,9 @@
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
-# `/etc/weaver/admin`.
+# `/etc/weaver/admin`, and weaver-admin-service reads that base alone too: an
+# agent made under another base is driven as root with WEAVER_ADMIN_CONFIG
+# set, and the script says so.
 #
 # **The program creates nothing and this is why the script exists.** Admin's
 # inventory refuses a missing home rather than building one, per
@@ -920,7 +922,7 @@ bad=$(creatable_in "$ADMIN_BASE") || die "the admin base $ADMIN_BASE lets anothe
 # section 4), so the parent is judged as the base is: a principal that could
 # make the name first would have root's `install -d` take its folder.
 bad=$(creatable_in "$(dirname -- "$ADMIN_BASE")") || die "the admin base's parent $(dirname -- "$ADMIN_BASE") lets another principal make names in it ($bad), so the agent's folder $ETC_FOLDER could be claimed first"
-[ "$ADMIN_BASE" = /etc/weaver/admin ] || printf '   WARNING: the admin base is %s, and a delegated invocation reads only /etc/weaver/admin, so the connector'"'"'s sudo rule cannot drive this agent\n' "$ADMIN_BASE"
+[ "$ADMIN_BASE" = /etc/weaver/admin ] || printf '   WARNING: the admin base is %s, and weaver-admin-service and the sudo rule it runs read only /etc/weaver/admin, so no connector can drive this agent: drive it as root with WEAVER_ADMIN_CONFIG set\n' "$ADMIN_BASE"
 
 # **Whose identity the store admits is settled and derived.** The charter has
 # the member hold a uid of its own and dial the store under it, and as of

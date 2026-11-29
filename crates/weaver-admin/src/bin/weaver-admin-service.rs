@@ -61,6 +61,10 @@ const LOG_UNSENT: usize = 1024 * 1024;
 
 /// The fixed places of the production service.
 const SUDO: &str = "/usr/bin/sudo";
+/// **The one base the service serves**: the root program it runs through
+/// sudo reads only this one, sudo stripping `WEAVER_ADMIN_CONFIG`, so an agent
+/// under another base is no agent here. `create-agent.sh` warns of it when it
+/// makes one.
 const DEFAULT_BASE: &str = "/etc/weaver/admin";
 const CONNECTOR: &str = "weaver-admincon";
 const CHILD_PATH: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
@@ -119,6 +123,16 @@ struct Agent {
 
 type Ids = Box<dyn Fn() -> std::io::Result<String> + Send + Sync>;
 type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
+type Job = Box<dyn FnOnce() + Send>;
+/// Starts a named thread, or answers why the OS would not.
+type Spawn = Box<dyn Fn(&'static str, Job) -> std::io::Result<()> + Send + Sync>;
+
+fn spawn_thread(name: &'static str, job: Job) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name(name.into())
+        .spawn(job)
+        .map(|_| ())
+}
 
 struct Service {
     /// The sudo the service runs, `/usr/bin/sudo` in production.
@@ -140,6 +154,8 @@ struct Service {
     connections_bound: usize,
     ids: Ids,
     clock: Clock,
+    /// How a drain worker is started, `spawn_thread` in production.
+    spawn: Spawn,
     log: Mutex<Box<dyn Write + Send>>,
     agents: Mutex<HashMap<String, Agent>>,
     connections: AtomicUsize,
@@ -257,6 +273,7 @@ impl Service {
             connections_bound: CONNECTIONS,
             ids: Box::new(|| random::random_hex(8)),
             clock: Box::new(wall_ms),
+            spawn: Box::new(spawn_thread),
             log: Mutex::new(Box::new(std::io::stderr())),
             agents: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
@@ -939,13 +956,17 @@ enum Waited<T> {
 /// **While an ask is outstanding**, the connection is watched as well as the
 /// work: a byte from the connector is a line sent while an ask is outstanding
 /// (section 8.4), and its close is the close of K3 to K6. Bytes already
-/// pending past the ask's line are the same.
+/// pending past the ask's line are the same. **A byte already readable when
+/// the work answers was sent before that answer was**, so it is a line sent
+/// while the ask was outstanding too, and it is refused rather than read as
+/// the next ask.
 fn outstanding<T>(stream: &mut UnixStream, pending: &[u8], rx: &mpsc::Receiver<T>) -> Waited<T> {
     if !pending.is_empty() {
         return Waited::Outstanding;
     }
     loop {
         match rx.try_recv() {
+            Ok(_) if byte_waiting(stream) => return Waited::Outstanding,
             Ok(got) => return Waited::Got(got),
             Err(mpsc::TryRecvError::Disconnected) => return Waited::Closed,
             Err(mpsc::TryRecvError::Empty) => {}
@@ -978,6 +999,28 @@ fn outstanding<T>(stream: &mut UnixStream, pending: &[u8], rx: &mpsc::Receiver<T
                 ) => {}
             Err(_) => return Waited::Closed,
         }
+    }
+}
+
+/// **A byte from the connector stands unread now**: a peek that does not
+/// wait. A close, an error or nothing waiting is not a byte.
+fn byte_waiting(stream: &UnixStream) -> bool {
+    let mut byte = [0_u8; 1];
+    loop {
+        // SAFETY: a peek of at most one byte into a buffer this frame owns, on
+        // a descriptor it borrows.
+        let n = unsafe {
+            nix::libc::recv(
+                stream.as_raw_fd(),
+                byte.as_mut_ptr().cast(),
+                1,
+                nix::libc::MSG_PEEK | nix::libc::MSG_DONTWAIT,
+            )
+        };
+        if n == -1 && nix::errno::Errno::last() == nix::errno::Errno::EINTR {
+            continue;
+        }
+        return n > 0;
     }
 }
 
@@ -1052,6 +1095,43 @@ fn drain(mut pipe: impl Read, keep: usize, into: Arc<Mutex<Kept>>, done: mpsc::S
     let _ = done.send(());
 }
 
+/// **sudo's end, by `deadline`**, looked at between `pause`s: an end seen
+/// at or past the deadline is late, as one not yet come is, so a pause that
+/// runs past the deadline never turns a late exit into an answer (section
+/// 8.4: none within 10 seconds of the ask is `grant_unread`). The standard
+/// error is collected only after the end is judged in time.
+fn by_deadline(
+    child: &mut std::process::Child,
+    deadline: Instant,
+    kept: &Arc<Mutex<Kept>>,
+    drained: &mpsc::Receiver<()>,
+    pause: impl Fn(),
+) -> Bounded {
+    let said = |kept: &Arc<Mutex<Kept>>| {
+        let kept = kept.lock().unwrap_or_else(|p| p.into_inner());
+        String::from_utf8_lossy(&kept.bytes).into_owned()
+    };
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) if Instant::now() >= deadline => break Bounded::Late(said(kept)),
+            Ok(Some(status)) => {
+                let _ = drained.recv_timeout(PIPE_DRAIN);
+                break Bounded::Exited(status, said(kept));
+            }
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                // **What sudo said before the deadline is kept**: the bytes
+                // drained so far, without waiting for a descendant that may
+                // hold the pipe.
+                break Bounded::Late(said(kept));
+            }
+            Ok(None) => pause(),
+            Err(e) => break Bounded::NotStarted(e.to_string()),
+        }
+    }
+}
+
 fn child_command(program: &Path) -> Command {
     let mut command = Command::new(program);
     command
@@ -1062,6 +1142,31 @@ fn child_command(program: &Path) -> Command {
 }
 
 impl Service {
+    /// **A drain worker reserved before its child starts**: the thread
+    /// stands before any pipe exists and drains the one pipe it is sent, so a
+    /// thread the OS will not start refuses before sudo runs, never after,
+    /// where the child would stand unreaped and its run held. A worker sent no
+    /// pipe ends without draining.
+    fn reserve_drain(
+        &self,
+        name: &'static str,
+        keep: usize,
+        into: &Arc<Mutex<Kept>>,
+        done: mpsc::Sender<()>,
+    ) -> std::io::Result<mpsc::Sender<Box<dyn Read + Send>>> {
+        let (pipe_tx, pipe_rx) = mpsc::channel::<Box<dyn Read + Send>>();
+        let into = Arc::clone(into);
+        (self.spawn)(
+            name,
+            Box::new(move || {
+                if let Ok(pipe) = pipe_rx.recv() {
+                    drain(pipe, keep, into, done);
+                }
+            }),
+        )?;
+        Ok(pipe_tx)
+    }
+
     /// **One grant's read**, section 8.4: `sudo -n -l` on the exact fixed
     /// line, run as the service's own account, by `deadline`. Exit 0 is
     /// granted, exit 1 is not, anything else is unread. sudo's standard error
@@ -1076,39 +1181,22 @@ impl Service {
             .arg(verb)
             .arg(agent);
         command.stdout(Stdio::null()).stderr(Stdio::piped());
-        let answer = match command.spawn() {
-            Err(e) => Bounded::NotStarted(e.to_string()),
-            Ok(mut child) => {
-                let kept = Arc::new(Mutex::new(Kept::default()));
-                let (done, _wait) = mpsc::channel();
-                if let Some(pipe) = child.stderr.take() {
-                    let into = Arc::clone(&kept);
-                    std::thread::spawn(move || drain(pipe, STDERR_KEPT, into, done));
-                }
-                loop {
-                    match child.try_wait() {
-                        Ok(Some(status)) => {
-                            let _ = _wait.recv_timeout(PIPE_DRAIN);
-                            let kept = kept.lock().unwrap_or_else(|p| p.into_inner());
-                            break Bounded::Exited(
-                                status,
-                                String::from_utf8_lossy(&kept.bytes).into_owned(),
-                            );
-                        }
-                        Ok(None) if Instant::now() >= deadline => {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            // **What sudo said before the deadline is kept**:
-                            // the bytes drained so far, without waiting for a
-                            // descendant that may hold the pipe.
-                            let kept = kept.lock().unwrap_or_else(|p| p.into_inner());
-                            break Bounded::Late(String::from_utf8_lossy(&kept.bytes).into_owned());
-                        }
-                        Ok(None) => std::thread::sleep(Duration::from_millis(5)),
-                        Err(e) => break Bounded::NotStarted(e.to_string()),
+        let kept = Arc::new(Mutex::new(Kept::default()));
+        let (done, drained) = mpsc::channel();
+        let answer = match self.reserve_drain("grant-stderr", STDERR_KEPT, &kept, done) {
+            Err(e) => Bounded::NotStarted(format!("its standard error could not be read: {e}")),
+            Ok(stderr) => match command.spawn() {
+                Err(e) => Bounded::NotStarted(e.to_string()),
+                Ok(mut child) => {
+                    if let Some(pipe) = child.stderr.take() {
+                        let _ = stderr.send(Box::new(pipe));
                     }
+                    drop(stderr);
+                    by_deadline(&mut child, deadline, &kept, &drained, || {
+                        std::thread::sleep(Duration::from_millis(5))
+                    })
                 }
-            }
+            },
         };
         let (grant, exit, stderr) = match answer {
             Bounded::Exited(status, stderr) => match status.code() {
@@ -1261,19 +1349,39 @@ impl Service {
             Ok(id) => id,
             Err(refusal) => return refused(refusal),
         };
+        let not_started = |detail: String| {
+            self.with_agent(agent, |a| a.standing.retain(|r| r.id != id));
+            self.record_run(&id, agent, verb, principal, "not_started");
+            refused(Refusal::new("not_started", detail));
+        };
+        // **Both drains stand before sudo starts**, so a thread the OS will
+        // not start leaves nothing running and nothing held.
+        let out = Arc::new(Mutex::new(Kept::default()));
+        let err = Arc::new(Mutex::new(Kept::default()));
+        let (done, finished) = mpsc::channel();
+        let reserved = self
+            .reserve_drain("run-stdout", OBJECT_BOUND + 1, &out, done.clone())
+            .and_then(|o| {
+                Ok((
+                    o,
+                    self.reserve_drain("run-stderr", STDERR_KEPT, &err, done.clone())?,
+                ))
+            });
+        drop(done);
+        let (out_pipe, err_pipe) = match reserved {
+            Ok(pipes) => pipes,
+            Err(e) => {
+                return not_started(format!(
+                    "the root program's output could not be read, so nothing ran: {e}"
+                ));
+            }
+        };
         let mut command = child_command(&self.sudo);
         command.arg("-n").arg(&self.admin).arg(verb).arg(agent);
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = match command.spawn() {
             Ok(child) => child,
-            Err(e) => {
-                self.with_agent(agent, |a| a.standing.retain(|r| r.id != id));
-                self.record_run(&id, agent, verb, principal, "not_started");
-                return refused(Refusal::new(
-                    "not_started",
-                    format!("the root program could not be started: {e}"),
-                ));
-            }
+            Err(e) => return not_started(format!("the root program could not be started: {e}")),
         };
         let started_ms = (self.clock)();
         self.with_agent(agent, |a| {
@@ -1282,33 +1390,13 @@ impl Service {
             }
         });
         let _ = tx.send(Event::Started(message("started", &[("run", js(&id))])));
-        let out = Arc::new(Mutex::new(Kept::default()));
-        let err = Arc::new(Mutex::new(Kept::default()));
-        let (done, finished) = mpsc::channel();
-        for (pipe, keep, into) in [
-            (
-                child
-                    .stdout
-                    .take()
-                    .map(|p| Box::new(p) as Box<dyn Read + Send>),
-                OBJECT_BOUND + 1,
-                &out,
-            ),
-            (
-                child
-                    .stderr
-                    .take()
-                    .map(|p| Box::new(p) as Box<dyn Read + Send>),
-                STDERR_KEPT,
-                &err,
-            ),
-        ] {
-            if let Some(pipe) = pipe {
-                let (into, done) = (Arc::clone(into), done.clone());
-                std::thread::spawn(move || drain(pipe, keep, into, done));
-            }
+        if let Some(pipe) = child.stdout.take() {
+            let _ = out_pipe.send(Box::new(pipe));
         }
-        drop(done);
+        if let Some(pipe) = child.stderr.take() {
+            let _ = err_pipe.send(Box::new(pipe));
+        }
+        drop((out_pipe, err_pipe));
         let status = child.wait();
         let until = Instant::now() + PIPE_DRAIN;
         for _ in 0..2 {
@@ -1425,28 +1513,21 @@ fn trace(
         Err(detail) => return refuse(stream, unreachable(detail)),
     };
     let door = root.join("weaver.run").join(agent).join("trace.sock");
-    let (tx, rx) = mpsc::channel();
-    let dialled = door.clone();
-    std::thread::spawn(move || {
-        let _ = tx.send(UnixStream::connect(&dialled));
-    });
-    let left = (arrived + service.timing.judge_cut).saturating_duration_since(Instant::now());
-    let relay = match rx.recv_timeout(left) {
-        Ok(Ok(relay)) => relay,
-        Ok(Err(e)) => {
-            return refuse(
-                stream,
-                unreachable(format!("no relay answers at the agent's door: {e}")),
-            );
-        }
-        Err(_) => {
+    let (relay, connected) = match dial_by(&door, arrived + service.timing.judge_cut) {
+        Ok(Dialled::Connected(relay, at)) => (relay, at),
+        Ok(Dialled::Late) => {
             return refuse(
                 stream,
                 unreachable("the relay's dial did not connect within 8 seconds".into()),
             );
         }
+        Err(e) => {
+            return refuse(
+                stream,
+                unreachable(format!("no relay answers at the agent's door: {e}")),
+            );
+        }
     };
-    let connected = Instant::now();
     let window = service.timing.open_after_connect;
     match window.checked_sub(connected.elapsed()) {
         Some(left) if !left.is_zero() => {
@@ -1465,6 +1546,68 @@ fn trace(
     }
     let _ = stream.set_write_timeout(None);
     splice(stream, relay, pending);
+}
+
+enum Dialled {
+    /// The relay's connection, and the moment its connect completed.
+    Connected(UnixStream, Instant),
+    Late,
+}
+
+/// **The relay dialled by `deadline`**, in the calling thread and without
+/// blocking: a relay whose queue is full refuses a connect that does not
+/// wait, and the dial tries again until the deadline, then closes its
+/// socket. No dial outlives its connection, and the instant of the connect
+/// is the one section 8.5's 1 second runs from.
+fn dial_by(door: &Path, deadline: Instant) -> std::io::Result<Dialled> {
+    use nix::errno::Errno;
+    use nix::sys::socket::{AddressFamily, SockFlag, SockType, UnixAddr, connect, socket};
+    let address = UnixAddr::new(door).map_err(std::io::Error::from)?;
+    let fd = socket(
+        AddressFamily::Unix,
+        SockType::Stream,
+        SockFlag::SOCK_NONBLOCK | SockFlag::SOCK_CLOEXEC,
+        None,
+    )
+    .map_err(std::io::Error::from)?;
+    loop {
+        match connect(fd.as_raw_fd(), &address) {
+            Ok(()) => break,
+            Err(Errno::EINTR) => continue,
+            Err(Errno::EAGAIN) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Ok(Dialled::Late);
+                }
+                std::thread::sleep(left.min(Duration::from_millis(20)));
+            }
+            Err(Errno::EINPROGRESS) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                let mut pfd = nix::libc::pollfd {
+                    fd: fd.as_raw_fd(),
+                    events: nix::libc::POLLOUT,
+                    revents: 0,
+                };
+                let wait = i32::try_from(left.as_millis()).unwrap_or(i32::MAX);
+                // SAFETY: poll on one pollfd this frame owns, for a descriptor it owns.
+                if unsafe { nix::libc::poll(&mut pfd, 1, wait) } <= 0 {
+                    return Ok(Dialled::Late);
+                }
+                let error =
+                    nix::sys::socket::getsockopt(&fd, nix::sys::socket::sockopt::SocketError)
+                        .map_err(std::io::Error::from)?;
+                if error != 0 {
+                    return Err(std::io::Error::from_raw_os_error(error));
+                }
+                break;
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let connected = Instant::now();
+    let relay = UnixStream::from(fd);
+    relay.set_nonblocking(false)?;
+    Ok(Dialled::Connected(relay, connected))
 }
 
 fn forward(mut from: UnixStream, mut to: UnixStream) {
@@ -1638,6 +1781,44 @@ impl Lines {
     }
 }
 
+/// How many bytes before the reading point a log connection keeps.
+const BEFORE_KEPT: usize = 64;
+
+/// The last bytes a log connection read, ending at its offset.
+#[derive(Default)]
+struct Before(Vec<u8>);
+
+impl Before {
+    /// The bytes before `offset`, at most `BEFORE_KEPT`, read from the file.
+    fn read(file: &std::fs::File, offset: u64) -> Before {
+        let n = offset.min(BEFORE_KEPT as u64) as usize;
+        let mut bytes = vec![0_u8; n];
+        match file.read_exact_at(&mut bytes, offset - n as u64) {
+            Ok(()) => Before(bytes),
+            Err(_) => Before::default(),
+        }
+    }
+
+    fn extend(&mut self, taken: &[u8]) {
+        self.0.extend_from_slice(taken);
+        let excess = self.0.len().saturating_sub(BEFORE_KEPT);
+        self.0.drain(..excess);
+    }
+
+    /// **The file still holds the bytes read before `offset`**. A read that
+    /// fails is not a change: the length and the identity checks judge it.
+    fn stands(&self, file: &std::fs::File, offset: u64) -> bool {
+        if self.0.is_empty() || offset < self.0.len() as u64 {
+            return true;
+        }
+        let mut now = vec![0_u8; self.0.len()];
+        match file.read_exact_at(&mut now, offset - self.0.len() as u64) {
+            Ok(()) => now == self.0,
+            Err(_) => true,
+        }
+    }
+}
+
 fn log(
     service: &Arc<Service>,
     mut stream: UnixStream,
@@ -1660,10 +1841,12 @@ fn log(
             unread("the log was not judged within 8 seconds".into()),
         );
     }
-    // **Lines appended from the moment `open` is answered** (section 8.6):
-    // the length is read before `open` is sent, so a line appended after it
-    // is carried, and a length that ends inside a line marks that line's rest
-    // to be skipped.
+    // **Lines appended from the length read just before `open` is answered**
+    // (section 8.6): a line appended after `open` is always carried, and one
+    // appended in the moment between this read and the send may be carried
+    // too, since nothing the service can read separates the two without the
+    // writer. A length that ends inside a line marks that line's rest to be
+    // skipped.
     let start = match file.metadata() {
         Ok(meta) => meta.len(),
         Err(e) => return refuse(stream, unread(format!("{} is unread: {e}", path.display()))),
@@ -1673,10 +1856,6 @@ fn log(
         && file
             .read_at(&mut last, start - 1)
             .is_ok_and(|n| n == 1 && last[0] != b'\n');
-    let generation = service.with_agent(agent, |a| {
-        a.log_generation += 1;
-        a.log_generation
-    });
     if send(&mut stream, &service.open_line()).is_err() {
         return;
     }
@@ -1686,6 +1865,13 @@ fn log(
             Refusal::new("ask_malformed", "a byte arrived on a log connection"),
         );
     }
+    // **The newer connection replaces the older only once it has opened**:
+    // one that closed before `open`, or sent a byte past its opening line,
+    // closes no tail that stands.
+    let generation = service.with_agent(agent, |a| {
+        a.log_generation += 1;
+        a.log_generation
+    });
     tail(
         service,
         stream,
@@ -1712,6 +1898,11 @@ fn tail(
     let Ok(meta) = file.metadata() else { return };
     let mut offset = start;
     let mut ident = identity(&meta);
+    // **The bytes just before the reading point**, kept to see a truncation
+    // the length alone hides: a file cut and grown past the offset between
+    // two looks is the same inode and no shorter, but the bytes before the
+    // offset are no longer the ones read.
+    let mut before = Before::read(&file, offset);
     let mut lines = Lines {
         skipping: inside_a_line,
         ..Lines::default()
@@ -1764,6 +1955,7 @@ fn tail(
                     let Ok(m) = file.metadata() else { return };
                     ident = identity(&m);
                     offset = 0;
+                    before = Before::default();
                     lines = Lines::default();
                     discontinuity("replaced", &mut unsent);
                 }
@@ -1773,8 +1965,9 @@ fn tail(
         let Ok(len) = file.metadata().map(|m| m.len()) else {
             return;
         };
-        if len < offset {
+        if len < offset || !before.stands(&file, offset) {
             offset = 0;
+            before = Before::default();
             lines = Lines::default();
             discontinuity("truncated", &mut unsent);
         }
@@ -1785,6 +1978,7 @@ fn tail(
                 Ok(0) => break,
                 Ok(n) => {
                     let taken = lines.take(service.own_uid, &chunk[..n], &mut unsent, LOG_UNSENT);
+                    before.extend(&chunk[..taken]);
                     offset += taken as u64;
                     if taken < n {
                         break;

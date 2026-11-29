@@ -194,24 +194,30 @@ fn a_rule_the_mode_would_defeat_is_named_rather_than_left_to_connect() {
     assert_eq!(unreachable_peer_against("weaver-x", &mine, &includes), None);
 }
 
-/// **A half-provisioned box is named**, the agent user existing without its
-/// gate group being the state that fails the load at the gate's door. A box
-/// carrying neither is not refused on a fact about an agent it does not
-/// have. Both remedies and the field name the gate group, `weaver-x-gate`,
-/// and never the agent's own group.
 /// **The reach check reads the gate group, not the agent's own**, per
 /// `weaver-admin-Spec` section 6. Every box carries a `root` user and a
-/// `root` group and no `root-gate` group, so asked about the identity `root`
-/// the lookup finds the user without its gate group. Perturbation: look up
-/// the identity's own group, and this reads the `root` group as present.
+/// `root` group, so asked about the identity `root` the lookup finds the
+/// user without its gate group, **where no `root-gate` group stands**. Nothing
+/// forbids one, so a host carrying it is said and the case is skipped there.
+/// Perturbation: look up the identity's own group, and this reads the `root`
+/// group as present.
 #[test]
 fn the_reach_check_reads_the_gate_group() {
+    if let Ok(Some(_)) = nix::unistd::Group::from_name("root-gate") {
+        eprintln!("skipped: this host carries a root-gate group");
+        return;
+    }
     assert!(
         matches!(resolved_group("root"), ResolvedGroup::UserWithoutGroup),
         "the root user stands and no root-gate group does"
     );
 }
 
+/// **A half-provisioned box is named**, the agent user existing without its
+/// gate group being the state that fails the load at the gate's door. A box
+/// carrying neither is not refused on a fact about an agent it does not
+/// have. Both remedies and the field name the gate group, `weaver-x-gate`,
+/// and never the agent's own group.
 #[test]
 fn a_user_without_its_group_is_named_and_a_bare_box_is_not() {
     let rule = weaver_types::AccessRule {
