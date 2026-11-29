@@ -1442,9 +1442,24 @@ restore() {
     # unit the step left running untouched is not restarted for nothing. A
     # unit that did not run before and runs now was started by the step, on
     # what this run installed, so it is stopped. Then each restarted unit
-    # must settle (deploy/admin-service.sh).
+    # must settle (deploy/admin-service.sh). **Where the read of what ran
+    # before is not whole** (a signal during it, a manager that printed no
+    # state), nothing is stopped, and the units the step restarted are
+    # try-restarted onto what was put back, as before that read existed. Where
+    # the step restarted nothing, no binary or unit changed, so a unit it
+    # started runs what the box holds and is left running, enabled as the
+    # stack lays it where both accounts stand.
     again=() halt=()
-    if [ "$SERVICE_RESTARTED" -eq 1 ]; then
+    if [ "$SERVICE_RESTARTED" -eq 1 ] && [ "$ADMIN_BEFORE_READ" -ne 1 ]; then
+      for unit in "${RESTARTS[@]}"; do
+        case " ${REMOVED_UNITS[*]} " in *" $unit "*) ;; *) again+=("$unit") ;; esac
+      done
+      if [ ${#again[@]} -gt 0 ]; then
+        sudo systemctl try-restart "${again[@]}" \
+          || { printf '  FAILED to restart %s on what was put back\n' "${again[*]}" >&2; failed=1; }
+      fi
+      again=()
+    elif [ "$SERVICE_RESTARTED" -eq 1 ]; then
       for unit in $ADMIN_UNITS; do
         case " ${REMOVED_UNITS[*]} " in *" $unit "*) continue ;; esac
         now=$(sudo systemctl is-active "$unit") || :
@@ -1932,9 +1947,10 @@ done
 # and signals no root program it started (the operator contract section 8.4).
 # After a settle each unit started or restarted must read active, and the
 # service restarted by systemd no time in it: a new binary that exits at once
-# is a refused step, and the install rolls back: a unit that ran before the
-# step and that the step restarted or left down is restarted onto what is put
-# back, and a unit the step started is stopped.
+# is a refused step, and the install rolls back: where the step restarted a
+# unit, a unit that ran before the step and that the step restarted or left
+# down is restarted onto what is put back, and a unit the step started is
+# stopped.
 say "the admin service"
 if admin_systemd; then
   # What restarts: the socket where its unit changed, which restarts the

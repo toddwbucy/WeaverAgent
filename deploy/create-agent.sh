@@ -499,6 +499,15 @@ admin_root() {
 # the one the service serves, the stack laid both units, and systemd manages
 # the box: the plan and the step below run under it, and the note gives the
 # service's remedy under it alone.
+# **A base that is the served base under another name is refused** (#667's
+# review): the spelling check above follows no link, so a link to
+# /etc/weaver/admin would pass it and then be taken as a base the service does
+# not serve, and its agent left undriven. Both are resolved through their
+# links here, and a base that resolves to the served base is named by it.
+served_resolved=$(realpath -m -- "$ADMIN_SERVED_BASE") || die "the served admin base $ADMIN_SERVED_BASE could not be resolved"
+base_resolved=$(realpath -m -- "$ADMIN_BASE") || die "the admin base $ADMIN_BASE could not be resolved"
+[ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] || [ "$base_resolved" != "$served_resolved" ] \
+  || die "the admin base $ADMIN_BASE is the base the weaver-admin service serves, $ADMIN_SERVED_BASE, under another name: name it as $ADMIN_SERVED_BASE"
 service_step_applies() {
   [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] \
     && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd

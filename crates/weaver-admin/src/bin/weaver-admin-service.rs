@@ -1880,15 +1880,22 @@ fn read_kept(
     Ok(Some(n))
 }
 
-/// **The history still stands after a read**: the file is no shorter than the
-/// offset, and the bytes before it are those read. `Before::stands` reads a
-/// failed read as no change, for the tick's own check, where the length check
-/// judges a shorter file. Here a file cut below the offset after the read is a
-/// rewrite of what was just read, so it is judged first (#667's review).
+/// **The history still stands after a read**: the bytes before the offset are
+/// those read, read again here, where a read that fails or comes up short is
+/// a rewrite. `Before::stands` reads a failed read as no change, for the
+/// tick's own check, where the length check judges a shorter file. Here a
+/// file cut below the offset after the read, at any moment before this read
+/// of the history, is a rewrite of what was just read (#667's review). With
+/// no history kept, the file must still reach the offset.
 fn kept_after(file: &std::fs::File, offset: u64, before: &Before) -> bool {
-    match file.metadata() {
-        Ok(m) if m.len() < offset => false,
-        _ => before.stands(file, offset),
+    let kept = before.0.len() as u64;
+    if kept == 0 || offset < kept {
+        return file.metadata().is_ok_and(|m| m.len() >= offset);
+    }
+    let mut now = vec![0_u8; before.0.len()];
+    match file.read_exact_at(&mut now, offset - kept) {
+        Ok(()) => now == before.0,
+        Err(_) => false,
     }
 }
 

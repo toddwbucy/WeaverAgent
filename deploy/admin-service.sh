@@ -36,7 +36,11 @@ ADMIN_SERVED_BASE=${WEAVER_ADMIN_SERVED_BASE:-/etc/weaver/admin}
 ADMIN_SETTLE=${WEAVER_ADMIN_SETTLE:-3}
 # The units that read active before enable_admin_service's first step, which
 # it sets. Empty until then, so a rollback before that step restarts nothing.
+# ADMIN_BEFORE_READ is 1 only once every unit's state was read and printed one,
+# so a rollback never takes a read cut short, by a signal or a manager that did
+# not answer, for units that were not running.
 ADMIN_ACTIVE_BEFORE=()
+ADMIN_BEFORE_READ=0
 
 # **admin_root COMMAND...**: how admin_restarts and admin_settled reach
 # systemctl as root. sudo for the stack scripts. create-agent.sh defines it
@@ -178,14 +182,19 @@ lay_admin_unit() {
 # service among them restarted by systemd (admin_settled). Prints one line a
 # step, and answers 1 where systemctl refused one or a unit is not settled.
 # **ADMIN_ACTIVE_BEFORE** is left holding the units that read active before
-# any step, so a rollback restarts exactly those (update-stack.sh).
+# any step, and ADMIN_BEFORE_READ 1 where each unit's read printed a state, so
+# a rollback restarts and stops by them (update-stack.sh).
 enable_admin_service() {
-  local unit
+  local unit state
   local -a ran=() check=()
-  ADMIN_ACTIVE_BEFORE=()
+  ADMIN_ACTIVE_BEFORE=() ADMIN_BEFORE_READ=0
+  local whole=1
   for unit in $ADMIN_UNITS; do
-    [ "$(sudo systemctl is-active "$unit")" != active ] || ADMIN_ACTIVE_BEFORE+=("$unit")
+    state=$(sudo systemctl is-active "$unit") || :
+    [ -n "$state" ] || whole=0
+    [ "$state" != active ] || ADMIN_ACTIVE_BEFORE+=("$unit")
   done
+  ADMIN_BEFORE_READ=$whole
   sudo systemctl daemon-reload || return 1
   if [ $# -gt 0 ]; then
     for unit; do
