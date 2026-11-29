@@ -395,6 +395,15 @@ ADMINCON_USER=weaver-admincon      # the box's admin-con account: its own group 
 ADMIN_USER=weaver-admin            # the weaver-admin account: the service's, the reader, and the sudo rule's one user
 SUDO_RULE="/etc/sudoers.d/weaver-$NAME"
 ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
+# **The base in its one plain spelling, before anything is derived from it**
+# (#667's review): the served base, the warning and the probe compare it as a
+# string, so /etc/weaver/admin/ or /etc/weaver//admin would be taken as a base
+# the service does not serve, and its agent left undriven. The spelling is
+# normalized without following links (-s), so a base reached through a link
+# keeps the name the service and the rule use.
+plain_base=$(realpath -m -s -- "$ADMIN_BASE") || die "the admin base $ADMIN_BASE could not be resolved"
+[ "$plain_base" = "$ADMIN_BASE" ] \
+  || die "the admin base $ADMIN_BASE is not in its plain spelling, $plain_base: name it as $plain_base"
 STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 AGENT_ROOT="$ADMIN_BASE/$NAME"
 STAGE="$ADMIN_BASE/.$NAME.partial"
@@ -482,6 +491,27 @@ source "$(dirname "${BASH_SOURCE[0]}")/retired-python.sh"
 # ADMIN_UNIT_DIR and admin_systemd: where the stack laid the weaver-admin
 # service's units, and whether systemd manages the box.
 source "$(dirname "${BASH_SOURCE[0]}")/admin-service.sh"
+# The helper's settle reaches systemctl as this script reaches root.
+admin_root() {
+  root "$@"
+}
+# **The weaver-admin service's step applies to this agent** where its base is
+# the one the service serves, the stack laid both units, and systemd manages
+# the box: the plan and the step below run under it, and the note gives the
+# service's remedy under it alone.
+# **A base that is the served base under another name is refused** (#667's
+# review): the spelling check above follows no link, so a link to
+# /etc/weaver/admin would pass it and then be taken as a base the service does
+# not serve, and its agent left undriven. Both are resolved through their
+# links here, and a base that resolves to the served base is named by it.
+served_resolved=$(realpath -m -- "$ADMIN_SERVED_BASE") || die "the served admin base $ADMIN_SERVED_BASE could not be resolved"
+base_resolved=$(realpath -m -- "$ADMIN_BASE") || die "the admin base $ADMIN_BASE could not be resolved"
+[ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] || [ "$base_resolved" != "$served_resolved" ] \
+  || die "the admin base $ADMIN_BASE is the base the weaver-admin service serves, $ADMIN_SERVED_BASE, under another name: name it as $ADMIN_SERVED_BASE"
+service_step_applies() {
+  [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] \
+    && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd
+}
 WORKER_BINARY=$(stack_key worker-binary required) || exit 1
 SPU_BINARY=${SPU_OVERRIDE:-$(stack_key spu-binary required)} || exit 1
 refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
@@ -987,8 +1017,8 @@ plan "sudo rule       $SUDO_RULE      $ADMIN_USER, $CONNECTOR_ROLE: $VERBS, !pam
 plan "store engine    $ENGINE         which the deployed member must carry"
 if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
   plan "admin service   left as it is: it serves $ADMIN_SERVED_BASE alone"
-elif [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
-  plan "admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start both, and after a settle refuse unless both read active"
+elif service_step_applies; then
+  plan "admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start both, and after a settle refuse unless both read active and the service restarted by systemd no time"
 fi
 
 # What must not already be there. Creation is refused rather than merged,
@@ -1161,8 +1191,11 @@ say "accounts"
 # the EXIT trap reads it as the failure it is (bash runs that trap with the
 # last command's status on a fatal signal otherwise), and the note ignores the
 # signals while it writes. The box's connector accounts, laid once per box,
-# are the box's and are not named.
-STANDING=() LAYING='' STOPPED_BY=''
+# are the box's and are not named. **Once the agent is admitted it stands
+# made** (#667's review): a run stopped after the admission, by a refusal or a
+# signal, says so and that the weaver-admin service's state is not verified,
+# with how to restart and check it, and never asks for a take-down.
+STANDING=() LAYING='' STOPPED_BY='' ADMITTED=0
 laying() { LAYING=$1; }
 laid() { STANDING+=("${1:-$LAYING}"); LAYING=''; }
 standing_note() {
@@ -1171,6 +1204,14 @@ standing_note() {
   [ ${#STANDING[@]} -gt 0 ] || [ -n "$LAYING" ] || return 0
   [ -z "$STOPPED_BY" ] || how=" on SIG$STOPPED_BY"
   printf '\n' >&2
+  if [ "$ADMITTED" -eq 1 ]; then
+    printf 'STANDS MADE: %s was admitted at %s before this run stopped%s, and needs no take-down.\n' "$NAME" "$AGENT_ROOT" "$how" >&2
+    [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
+    if service_step_applies; then
+      printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' >&2
+    fi
+    return 0
+  fi
   if [ ${#STANDING[@]} -gt 0 ]; then
     said=$(printf '%s, ' "${STANDING[@]}")
     printf 'STANDS: this run stopped%s after it laid %s.\n' "$how" "${said%, }" >&2
@@ -1497,6 +1538,7 @@ say "admission"
 # answers no_such_agent for this name, and after it the agent is admitted.
 laying "the agent root $AGENT_ROOT, admitted from its stage"
 root mv -T -- "$STAGE" "$AGENT_ROOT"
+ADMITTED=1 LAYING=''
 for i in "${!STANDING[@]}"; do
   [ "${STANDING[$i]}" != "the staged agent root $STAGE" ] || STANDING[i]="the agent root $AGENT_ROOT, admitted"
 done
@@ -1568,7 +1610,8 @@ fi
 # a service started before this run reads none of this agent's log or trace
 # until it restarts. Under KillMode=process the restart ends no run it started
 # (the operator contract section 8.4). A start already standing changes
-# nothing. After the settle both units must read active (deploy/admin-service.sh).
+# nothing. After the settle both units must read active, and systemd must
+# have restarted the service no time in it (deploy/admin-service.sh).
 # A refused step or a unit not active stops the run with a refusal that says
 # the agent stands made: the agent is whole and needs no take-down, so the
 # exit trap's note is not printed.
@@ -1577,19 +1620,17 @@ fi
 # runs for its other agents is not restarted for it.
 if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
   printf '   the weaver-admin service serves %s alone, so it is not restarted for an agent under %s\n' "$ADMIN_SERVED_BASE" "$ADMIN_BASE"
-elif [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
+elif service_step_applies; then
   if ! { root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
     && root systemctl start weaver-admin.socket weaver-admin.service; }; then
     trap - EXIT
     die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service"
   fi
-  sleep "$ADMIN_SETTLE"
-  admin_states=$(root systemctl is-active weaver-admin.socket weaver-admin.service) || :
-  if ! admin_states_active "$admin_states" weaver-admin.socket weaver-admin.service; then
+  if ! admin_settled weaver-admin.socket weaver-admin.service; then
     trap - EXIT
-    die "$NAME stands made, but the weaver-admin service is not active, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service"
+    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service"
   fi
-  printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds\n' "$NAME" "$ADMIN_SETTLE"
+  printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
 fi
 printf '   validate it before loading, with the validate verb of %q for %s as root,\n' "$ADMIN_BINARY" "$NAME"
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'

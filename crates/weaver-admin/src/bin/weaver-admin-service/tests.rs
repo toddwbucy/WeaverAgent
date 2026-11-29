@@ -1473,6 +1473,73 @@ fn a_drain_the_os_refuses_runs_nothing_and_holds_nothing() {
     assert_eq!(run["run"]["ended"], Value::Null, "nothing kept as ended");
 }
 
+/// **A read after a cut and regrow takes nothing** (section 8.6, #667's
+/// review): the history before the offset is read from the old file, then the
+/// file is rewritten with other bytes, longer than the offset, as a writer that
+/// truncates and regrows between the tick's check and the read would leave it.
+/// The read at the old offset is refused, so no suffix of the new file goes out
+/// without its prefix. An append keeps the history and is taken.
+/// Perturbation: the recheck after the read removed, and the new file's bytes
+/// are taken.
+#[test]
+fn a_read_after_a_cut_and_regrow_takes_nothing() {
+    use std::io::Write as _;
+    let fx = fixture("log-regrow");
+    let path = fx.dir.join("admin.log");
+    std::fs::write(&path, vec![b'a'; 100]).unwrap();
+    let file = std::fs::File::open(&path).unwrap();
+    let before = Before::read(&file, 100);
+    let mut chunk = vec![0_u8; 256];
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap()
+        .write_all(b"more\n")
+        .unwrap();
+    assert_eq!(
+        read_kept(&file, 100, &before, &mut chunk).unwrap(),
+        Some(5),
+        "an append is taken"
+    );
+    std::fs::write(&path, vec![b'b'; 200]).unwrap();
+    assert_eq!(
+        read_kept(&file, 100, &before, &mut chunk).unwrap(),
+        None,
+        "a rewrite is refused"
+    );
+    // **A file cut below the offset after the read is a rewrite** (#667's
+    // review): the history's own read fails at the end of the file, which
+    // the tick's check reads as no change. Perturbation: judge by the history
+    // alone, and the cut file reads as kept.
+    std::fs::write(&path, vec![b'a'; 100]).unwrap();
+    assert!(kept_after(&file, 100, &before), "the same file is kept");
+    std::fs::write(&path, vec![b'a'; 50]).unwrap();
+    assert!(
+        !kept_after(&file, 100, &before),
+        "a file cut below the offset is not"
+    );
+}
+
+/// **A connect that succeeds at or after the dial's deadline is late** (section
+/// 8.5, #667's review): the relay listens and takes the connect at once, but the
+/// deadline has passed, so the dial answers `Late` and no `open` window starts.
+/// Perturbation: the deadline check at the connect removed, and the dial answers
+/// `Connected`.
+#[test]
+fn a_connect_past_the_deadline_is_late() {
+    let fx = fixture("dial-late");
+    let door = fx.dir.join("late.sock");
+    let _relay = UnixListener::bind(&door).unwrap();
+    let deadline = Instant::now();
+    std::thread::sleep(Duration::from_millis(2));
+    assert!(matches!(dial_by(&door, deadline).unwrap(), Dialled::Late));
+    let ahead = Instant::now() + Duration::from_secs(5);
+    assert!(matches!(
+        dial_by(&door, ahead).unwrap(),
+        Dialled::Connected(..)
+    ));
+}
+
 /// **A relay whose queue is full leaves no dial behind** (section 8.5): the
 /// dial is refused `relay_unreachable` at its deadline and its socket closed,
 /// so once the relay drains its queue no connect of the service's arrives.
@@ -1581,16 +1648,26 @@ fn a_log_cut_and_grown_past_the_offset_is_a_truncation() {
 
 /// **A newer log connection that closes its side before `open` replaces
 /// nothing** (section 8.6): its close stands on the socket when the service
-/// looks after sending `open`, so the older goes on carrying lines.
+/// looks after sending `open`, so the older goes on carrying lines. The
+/// opening and the close are queued on a socket pair before the service holds
+/// its end (#667's review), so no schedule lets the service read the opening
+/// and replace the older before the close stands.
 /// Perturbation: judge the newer by `pending` alone, and the older is
 /// closed.
 #[test]
 fn a_newer_log_connection_closed_before_open_replaces_nothing() {
     let fx = fixture("log-closed-newer");
     let mut older = fx.opened("log");
-    let mut newer = fx.client();
+    let (stream, theirs) = UnixStream::pair().unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    let reader = std::io::BufReader::new(stream.try_clone().unwrap());
+    let mut newer = Client { stream, reader };
     newer.send(&opening("log", "a1"));
     newer.stream.shutdown(std::net::Shutdown::Write).unwrap();
+    let service = Arc::clone(&fx.service);
+    std::thread::spawn(move || connection(&service, theirs, Instant::now()));
     assert_eq!(newer.line(), open_line());
     assert!(newer.closed(), "the newer is closed");
     fx.append("{\"after\":1}\n");

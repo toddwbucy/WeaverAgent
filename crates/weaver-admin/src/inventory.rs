@@ -798,11 +798,26 @@ enum ResolvedGroup {
 }
 
 fn resolved_group(identity: &str) -> ResolvedGroup {
-    match nix::unistd::Group::from_name(&gate_group_of(identity)) {
-        Ok(Some(group)) => ResolvedGroup::Present {
-            gid: group.gid.as_raw(),
-            members: group.mem,
+    resolved_group_by(
+        identity,
+        |name| {
+            nix::unistd::Group::from_name(name)
+                .map(|found| found.map(|group| (group.gid.as_raw(), group.mem)))
         },
+        |name| nix::unistd::User::from_name(name).map(|found| found.is_some()),
+    )
+}
+
+/// **The lookup, against account tables handed in** (#667's review), so its
+/// test reads fixture accounts and never the host's: `group` answers a group's
+/// gid and members by name, `user` whether a user of that name stands.
+fn resolved_group_by(
+    identity: &str,
+    group: impl Fn(&str) -> nix::Result<Option<(u32, Vec<String>)>>,
+    user: impl Fn(&str) -> nix::Result<bool>,
+) -> ResolvedGroup {
+    match group(&gate_group_of(identity)) {
+        Ok(Some((gid, members))) => ResolvedGroup::Present { gid, members },
         // **A lookup that failed is not a group that is absent.** A transient
         // `getgrnam_r` error would otherwise read as `UserWithoutGroup` on a
         // box where the user resolves, and refuse a load on a fact never
@@ -815,8 +830,8 @@ fn resolved_group(identity: &str) -> ResolvedGroup {
             // at the door. That state is nameable and is named. A box carrying neither - a bare
             // checkout, or CI - has provisioned no agent at all and is not
             // refused on a fact about an agent it does not have.
-            match nix::unistd::User::from_name(identity) {
-                Ok(Some(_)) => ResolvedGroup::UserWithoutGroup,
+            match user(identity) {
+                Ok(true) => ResolvedGroup::UserWithoutGroup,
                 _ => ResolvedGroup::NoAgent,
             }
         }

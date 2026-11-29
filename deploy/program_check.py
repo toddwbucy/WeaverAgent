@@ -289,6 +289,7 @@ OWN_WRAPPERS = {
     "as_op": (),
     "read_as_owner": (),
     "as_account": ("--stdin ARG", "ARG", "NAME="),
+    "admin_root": (),
 }
 
 # An array run as a command is read in each subset of its appends, so the

@@ -1402,7 +1402,11 @@ impl Service {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = match command.spawn() {
             Ok(child) => child,
-            Err(e) => return not_started(format!("the root program could not be started: {e}")),
+            Err(e) => {
+                return not_started(format!(
+                    "sudo could not be started on the root program's line: {e}"
+                ));
+            }
         };
         let started_ms = (self.clock)();
         self.with_agent(agent, |a| {
@@ -1539,7 +1543,7 @@ fn trace(
         Ok(Dialled::Late) => {
             return refuse(
                 stream,
-                unreachable("the relay's dial did not connect within 8 seconds".into()),
+                unreachable("the relay's dial did not connect before 8 seconds had passed".into()),
             );
         }
         Err(e) => {
@@ -1601,6 +1605,17 @@ fn dial_by(door: &Path, deadline: Instant) -> std::io::Result<Dialled> {
                     return Ok(Dialled::Late);
                 }
                 std::thread::sleep(left.min(Duration::from_millis(20)));
+                // **No connect is issued after the sleep reaches the
+                // deadline**: the sleep can end on it, and a connect then
+                // would land in the relay's queue as a connection the dial
+                // drops at once. This narrows that case and does not close
+                // it: a connect issued in the microseconds between this read
+                // of the clock and the deadline, and found late below, still
+                // leaves a closed connection in the relay's queue, which the
+                // relay reads as a dialer gone before its first byte.
+                if Instant::now() >= deadline {
+                    return Ok(Dialled::Late);
+                }
             }
             Err(Errno::EINPROGRESS) => {
                 loop {
@@ -1629,7 +1644,15 @@ fn dial_by(door: &Path, deadline: Instant) -> std::io::Result<Dialled> {
             Err(e) => return Err(e.into()),
         }
     }
+    // **A connect observed at or after the deadline is late** (#667's review):
+    // the retry after `EAGAIN` sleeps up to the deadline and connects once more,
+    // and the `EINPROGRESS` wait breaks on readiness, so either success can land
+    // past it. Checked once here, where every success arrives, so the dial's
+    // bound holds and the caller's 1 second for `open` never starts late.
     let connected = Instant::now();
+    if connected >= deadline {
+        return Ok(Dialled::Late);
+    }
     let relay = UnixStream::from(fd);
     relay.set_nonblocking(false)?;
     Ok(Dialled::Connected(relay, connected))
@@ -1844,6 +1867,43 @@ impl Before {
     }
 }
 
+/// **One read at `offset`, kept only where the history before it still
+/// stands after the read** (#667's review, section 8.6): a writer that cuts
+/// and regrows the file between the tick's check and this read would hand over
+/// the new file's bytes at the old offset, and the prefix would be lost with
+/// no `truncated`. `None` is that rewrite: nothing is taken from the read.
+fn read_kept(
+    file: &std::fs::File,
+    offset: u64,
+    before: &Before,
+    chunk: &mut [u8],
+) -> std::io::Result<Option<usize>> {
+    let n = file.read_at(chunk, offset)?;
+    if n > 0 && !kept_after(file, offset, before) {
+        return Ok(None);
+    }
+    Ok(Some(n))
+}
+
+/// **The history still stands after a read**: the bytes before the offset are
+/// those read, read again here, where a read that fails or comes up short is
+/// a rewrite. `Before::stands` reads a failed read as no change, for the
+/// tick's own check, where the length check judges a shorter file. Here a
+/// file cut below the offset after the read, at any moment before this read
+/// of the history, is a rewrite of what was just read (#667's review). With
+/// no history kept, the file must still reach the offset.
+fn kept_after(file: &std::fs::File, offset: u64, before: &Before) -> bool {
+    let kept = before.0.len() as u64;
+    if kept == 0 || offset < kept {
+        return file.metadata().is_ok_and(|m| m.len() >= offset);
+    }
+    let mut now = vec![0_u8; before.0.len()];
+    match file.read_exact_at(&mut now, offset - kept) {
+        Ok(()) => now == before.0,
+        Err(_) => false,
+    }
+}
+
 fn log(
     service: &Arc<Service>,
     mut stream: UnixStream,
@@ -2006,9 +2066,16 @@ fn tail(
         let mut chunk = vec![0_u8; 64 * 1024];
         while offset < len && unsent.len() < LOG_UNSENT {
             let want = ((len - offset) as usize).min(chunk.len());
-            match file.read_at(&mut chunk[..want], offset) {
-                Ok(0) => break,
-                Ok(n) => {
+            match read_kept(&file, offset, &before, &mut chunk[..want]) {
+                Ok(None) => {
+                    offset = 0;
+                    before = Before::default();
+                    lines = Lines::default();
+                    discontinuity("truncated", &mut unsent);
+                    break;
+                }
+                Ok(Some(0)) => break,
+                Ok(Some(n)) => {
                     let taken = lines.take(service.own_uid, &chunk[..n], &mut unsent, LOG_UNSENT);
                     before.extend(&chunk[..taken]);
                     offset += taken as u64;

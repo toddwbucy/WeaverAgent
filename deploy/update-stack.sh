@@ -351,6 +351,11 @@ refuse_python_binary "$(read_key spu-binary)" "the stack's spu-binary"
 PREFIX=$(read_key prefix)
 [[ "$PREFIX" == /* ]] || die "no absolute prefix in the stack record $STACK"
 refuse_python_install "$PREFIX" "$BIN_DIR"
+# **The service's unit names the bin folder unquoted** (deploy/admin-service.sh),
+# so a bin folder holding a space, a backslash or a percent sign would lay an
+# ExecStart= systemd splits or expands. Refused before anything is planned.
+admin_bin_dir_plain "$BIN_DIR" \
+  || die "the stack's bin folder $BIN_DIR holds a character outside [A-Za-z0-9/._-], which the weaver-admin service's unit cannot name in ExecStart= unquoted"
 # **The engine's libraries go where the record's `library-path` names**, the
 # directory bootstrap-stack.sh made and copied into each agent's root, which
 # admin judges and sets as the worker's LD_LIBRARY_PATH (weaver-admin-Spec
@@ -1429,13 +1434,71 @@ restore() {
   if admin_systemd && { [ "$UNITS_TOUCHED" -eq 1 ] || [ "$SERVICE_RESTARTED" -eq 1 ]; }; then
     sudo systemctl daemon-reload \
       || { printf '  FAILED: systemctl daemon-reload\n' >&2; failed=1; }
-    again=()
-    for unit in "${RESTARTS[@]}"; do
-      case " ${REMOVED_UNITS[*]} " in *" $unit "*) ;; *) again+=("$unit") ;; esac
-    done
-    if [ "$SERVICE_RESTARTED" -eq 1 ] && [ ${#again[@]} -gt 0 ]; then
-      sudo systemctl try-restart "${again[@]}" \
-        || { printf '  FAILED to restart %s on what was put back\n' "${again[*]}" >&2; failed=1; }
+    # **The units come back to what ran before the step, on what was put
+    # back** (#667's review). A unit enable_admin_service read active before
+    # its first step is restarted where the step restarted it or it no longer
+    # reads active: restarted rather than try-restarted, since a failed step
+    # can leave one stopped or failed, where try-restart does nothing, and a
+    # unit the step left running untouched is not restarted for nothing. A
+    # unit that did not run before and runs now was started by the step, on
+    # what this run installed, so it is stopped. Then each restarted unit
+    # must settle (deploy/admin-service.sh). **Where the read of what ran
+    # before is not whole** (a signal during it, a manager that printed no
+    # state), nothing is stopped, and the units the step restarted are
+    # try-restarted onto what was put back, as before that read existed. Where
+    # the step restarted nothing, no binary or unit changed, so a unit it
+    # started runs what the box holds and is left running, enabled as the
+    # stack lays it where both accounts stand.
+    # The step counts as having restarted its units from the moment it
+    # issued their try-restart (ADMIN_RESTART_ISSUED), so a step refused
+    # before that, at its daemon-reload, has the rollback restart nothing.
+    # **The socket is never stopped where the service ran before**: the
+    # service Requires= it, so the socket's stop would stop the service too,
+    # and nothing below would start it again.
+    again=() halt=()
+    if [ "$SERVICE_RESTARTED" -eq 1 ] && [ "$ADMIN_RESTART_ISSUED" -ne 1 ]; then
+      :
+    elif [ "$SERVICE_RESTARTED" -eq 1 ] && [ "$ADMIN_BEFORE_READ" -ne 1 ]; then
+      for unit in "${RESTARTS[@]}"; do
+        case " ${REMOVED_UNITS[*]} " in *" $unit "*) ;; *) again+=("$unit") ;; esac
+      done
+      if [ ${#again[@]} -gt 0 ]; then
+        sudo systemctl try-restart "${again[@]}" \
+          || { printf '  FAILED to restart %s on what was put back\n' "${again[*]}" >&2; failed=1; }
+      fi
+      again=()
+    elif [ "$SERVICE_RESTARTED" -eq 1 ]; then
+      for unit in $ADMIN_UNITS; do
+        case " ${REMOVED_UNITS[*]} " in *" $unit "*) continue ;; esac
+        now=$(sudo systemctl is-active "$unit") || :
+        case " ${ADMIN_ACTIVE_BEFORE[*]} " in
+          *" $unit "*)
+            case " ${RESTARTS[*]} " in
+              *" $unit "*) again+=("$unit") ;;
+              *) [ "$now" = active ] || again+=("$unit") ;;
+            esac
+            ;;
+          *)
+            if [ "$now" = active ]; then
+              served_before=0
+              case " ${ADMIN_ACTIVE_BEFORE[*]} " in *" weaver-admin.service "*) served_before=1 ;; esac
+              [ "$unit" = weaver-admin.socket ] && [ "$served_before" -eq 1 ] || halt+=("$unit")
+            fi
+            ;;
+        esac
+      done
+    fi
+    if [ ${#halt[@]} -gt 0 ]; then
+      sudo systemctl stop "${halt[@]}" \
+        || { printf '  FAILED to stop %s, which the step started on what this run installed\n' "${halt[*]}" >&2; failed=1; }
+    fi
+    if [ ${#again[@]} -gt 0 ]; then
+      if sudo systemctl restart "${again[@]}"; then
+        admin_settled "${again[@]}" \
+          || { printf '  FAILED: %s did not settle on what was put back, named above\n' "${again[*]}" >&2; failed=1; }
+      else
+        printf '  FAILED to restart %s on what was put back\n' "${again[*]}" >&2; failed=1
+      fi
     fi
   fi
   # The loader's entry this run wrote goes, and the cache is rebuilt over
@@ -1896,8 +1959,12 @@ done
 # that runs is restarted where its binary or a unit changed, and both are
 # enabled and started where their accounts stand. Under KillMode=process the restart ends the service's own process
 # and signals no root program it started (the operator contract section 8.4).
-# After a settle each unit started or restarted must read active: a new binary
-# that exits at once is a refused step, and the install rolls back.
+# After a settle each unit started or restarted must read active, and the
+# service restarted by systemd no time in it: a new binary that exits at once
+# is a refused step, and the install rolls back: where the step issued its
+# restart, a unit that ran before the step and that the step restarted or
+# left down is restarted onto what is put back, and a unit the step started is
+# stopped, the socket never where the service ran before.
 say "the admin service"
 if admin_systemd; then
   # What restarts: the socket where its unit changed, which restarts the
