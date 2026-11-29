@@ -9,6 +9,7 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
         boundary: Some("b0b0".into()),
         outcome: outcome.into(),
         spu: spu.map(str::to_string),
+        laid: None,
     }
 }
 
@@ -36,6 +37,28 @@ fn a_line_carries_who_asked_what_and_under_which_boundary() {
     assert_eq!(lines[0]["boundary"], "b0b0");
     assert!(lines[0]["wall_ms"].as_u64().unwrap() > 0);
     assert!(lines[1].get("spu").is_none(), "{:?}", lines[1]);
+    assert!(lines[1].get("sha256").is_none(), "{:?}", lines[1]);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// **An install's line names the sha256 and the byte count laid**, per Spec
+/// section 4, step 5. Perturbation: leave `laid` out of the rendering and
+/// this fails.
+#[test]
+fn an_install_line_names_what_was_laid() {
+    let path = std::env::temp_dir().join(format!(
+        "weaver-admin-log-laid-{}.ndjson",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&path);
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut laid = act("install-loop", "{\"kind\":\"boundary_unverified\"}", None);
+    laid.laid = Some(("ab".repeat(32), 5120));
+    log.record(&laid).unwrap();
+    let line: serde_json::Value =
+        serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+    assert_eq!(line["sha256"], "ab".repeat(32));
+    assert_eq!(line["bytes"], 5120);
     let _ = std::fs::remove_file(&path);
 }
 

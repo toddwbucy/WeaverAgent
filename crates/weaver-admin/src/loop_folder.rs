@@ -3,17 +3,23 @@
 //! one, the loop folder `loop/` with its wire file `wires.py`. Admin judges
 //! both on their descriptors, reads the wire file once and carries its path
 //! and the sha256 of the bytes it read on the enter. Where no loop folder
-//! stands, the compiled loop runs and the enter carries none.
+//! stands, the enter carries none.
+//!
+//! **`install-loop` lays the wire file and `read-loop` reads it back**, per the
+//! same section: the install reads the operator contract's frame (section
+//! 8.9) from its standard input, judges it, replaces the file atomically and
+//! judges the folder again with this module's own judge, and the read is that
+//! judge, returning the bytes it read and the file's modification time.
 
-use std::io::Read as _;
+use std::io::{BufRead as _, Read as _, Write as _};
 use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use nix::errno::Errno;
 use nix::fcntl::OFlag;
 use sha2::{Digest as _, Sha256};
-use weaver_types::WiresElection;
+use weaver_types::{LoopInput, WiresElection};
 
 /// The loop folder's name in the agent's own folder.
 pub(crate) const LOOP_FOLDER: &str = "loop";
@@ -25,6 +31,281 @@ pub(crate) const WIRE_FILE_BOUND: u64 = 256 * 1024;
 pub(crate) const LOOP_FOLDER_MODE: u32 = 0o750;
 /// The wire file's mode: root's, read by the agent's group.
 pub(crate) const WIRE_FILE_MODE: u32 = 0o640;
+/// The install's temporary file in the loop folder, renamed over the wire file.
+pub(crate) const PARTIAL: &str = ".wires.py.partial";
+/// The most bytes the frame's line may hold, its newline included.
+pub(crate) const FRAME_LINE_BOUND: u64 = 4096;
+
+/// **A wire file judged and read**: the election the enter carries, the bytes
+/// read through the judged descriptor, and the file's modification time in
+/// seconds since the epoch, read from the same descriptor.
+#[derive(Debug)]
+pub(crate) struct Judged {
+    pub election: WiresElection,
+    pub bytes: Vec<u8>,
+    pub modified: i64,
+}
+
+impl Judged {
+    /// `laid`, the modification time in UTC, RFC 3339 to the second.
+    pub(crate) fn laid(&self) -> String {
+        rfc3339_seconds(self.modified)
+    }
+}
+
+/// An instant in UTC, RFC 3339 to the second, by the crate's one calendar.
+pub(crate) fn rfc3339_seconds(seconds: i64) -> String {
+    let millis = crate::channel::rfc3339_millis(seconds.saturating_mul(1000));
+    // A whole second renders `.000Z`, which this form leaves out.
+    format!("{}Z", millis.trim_end_matches("Z").trim_end_matches(".000"))
+}
+
+/// **The frame an install reads**: the bytes and the sha256 its line named,
+/// judged.
+#[derive(Debug)]
+pub(crate) struct Frame {
+    pub sha256: String,
+    pub bytes: Vec<u8>,
+}
+
+/// **The frame's line, read byte for byte**: exactly
+/// `{"length":N,"sha256":"<hex>"}`, `N` a decimal integer from 1 to the bound
+/// with no leading zero, `<hex>` 64 lowercase hex characters, and nothing
+/// else, so the one form the service writes is the one form admitted.
+fn frame_line(line: &[u8]) -> Option<(u64, String)> {
+    let rest = line.strip_prefix(br#"{"length":"#)?;
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    let (number, rest) = rest.split_at(digits);
+    if number.is_empty() || (number[0] == b'0') || number.len() > 7 {
+        return None;
+    }
+    let length: u64 = std::str::from_utf8(number).ok()?.parse().ok()?;
+    if !(1..=WIRE_FILE_BOUND).contains(&length) {
+        return None;
+    }
+    let rest = rest.strip_prefix(br#","sha256":""#)?;
+    let hex = rest.get(..64)?;
+    if !hex.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return None;
+    }
+    if &rest[64..] != br#""}"# {
+        return None;
+    }
+    Some((length, String::from_utf8(hex.to_vec()).ok()?))
+}
+
+/// **The install's input judged**, per `weaver-admin-Spec` section 4, step
+/// 1: the line within its bound and of its one form, then exactly its count
+/// of bytes and the end of input, reading at most one byte past either; then
+/// the digest; then the text. The first part that fails is the cause.
+pub(crate) fn read_frame(input: impl std::io::Read) -> Result<Frame, LoopInput> {
+    let mut reader = std::io::BufReader::new(input);
+    let mut line = Vec::new();
+    (&mut reader)
+        .take(FRAME_LINE_BOUND)
+        .read_until(b'\n', &mut line)
+        .map_err(|_| LoopInput::Frame)?;
+    let Some(line) = line.strip_suffix(b"\n") else {
+        return Err(LoopInput::Frame);
+    };
+    let (length, sha256) = frame_line(line).ok_or(LoopInput::Frame)?;
+    let mut bytes = Vec::new();
+    (&mut reader)
+        .take(length + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| LoopInput::Frame)?;
+    if bytes.len() as u64 != length {
+        return Err(LoopInput::Frame);
+    }
+    if hex_digest(&bytes) != sha256 {
+        return Err(LoopInput::Digest);
+    }
+    if std::str::from_utf8(&bytes).is_err() || bytes.contains(&0) {
+        return Err(LoopInput::Encoding);
+    }
+    Ok(Frame { sha256, bytes })
+}
+
+/// **Why an install did not answer installed**, and whether the old file was
+/// already replaced, so the outcome's record names what stands.
+#[derive(Debug)]
+pub(crate) struct NotInstalled {
+    pub why: String,
+    pub laid: bool,
+}
+
+/// **The install**, per `weaver-admin-Spec` section 4, steps 2 to 4, under
+/// the invocation lock its caller holds: the agent's folder judged and never
+/// made, `loop/` made where it does not stand and judged, the temporary file
+/// written, set, synced and renamed over the wire file, the folder synced,
+/// then this module's judge again, whose read must carry the frame's digest.
+pub(crate) fn install(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    frame: &Frame,
+) -> Result<(), NotInstalled> {
+    install_with(folder, owner, group, frame, || {})
+}
+
+/// [`install`], with `between` run after the rename and before the second
+/// judge, which a test uses to disturb what was laid.
+fn install_with(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    frame: &Frame,
+    between: impl FnOnce(),
+) -> Result<(), NotInstalled> {
+    let before = |why: String| NotInstalled { why, laid: false };
+    let directory = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let agent = match nix::fcntl::open(folder, directory, nix::sys::stat::Mode::empty()) {
+        Ok(fd) => fd,
+        Err(Errno::ENOENT) => {
+            return Err(before(format!(
+                "the agent's folder {} does not stand, and an install never makes it",
+                folder.display()
+            )));
+        }
+        Err(e) => {
+            return Err(before(format!(
+                "the agent's folder {} does not open ({e})",
+                folder.display()
+            )));
+        }
+    };
+    let said = |what: &str| format!("the agent's folder {} {what}", folder.display());
+    let metadata = stat(&agent).map_err(|e| before(said(&format!("does not stat ({e})"))))?;
+    if metadata.uid() != owner {
+        return Err(before(said("is not root's")));
+    }
+    if metadata.mode() & 0o022 != 0 {
+        return Err(before(said("is writable by its group or by others")));
+    }
+    no_access_entries(&agent).map_err(|why| before(said(&why)))?;
+
+    let loop_path = folder.join(LOOP_FOLDER);
+    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
+    let held = match nix::fcntl::openat(
+        agent.as_fd(),
+        LOOP_FOLDER,
+        directory,
+        nix::sys::stat::Mode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(Errno::ENOENT) => {
+            // Made closed, then given its owner, group and mode through its
+            // own descriptor, so it never stands open to another principal.
+            nix::sys::stat::mkdirat(
+                agent.as_fd(),
+                LOOP_FOLDER,
+                nix::sys::stat::Mode::from_bits_truncate(0o700),
+            )
+            .map_err(|e| before(said(&format!("cannot be made ({e})"))))?;
+            let made = nix::fcntl::openat(
+                agent.as_fd(),
+                LOOP_FOLDER,
+                directory,
+                nix::sys::stat::Mode::empty(),
+            )
+            .map_err(|e| before(said(&format!("does not open once made ({e})"))))?;
+            std::os::unix::fs::fchown(&made, Some(owner), Some(group))
+                .map_err(|e| before(said(&format!("cannot be given its owner ({e})"))))?;
+            std::fs::File::from(
+                made.try_clone()
+                    .map_err(|e| before(said(&format!("does not open ({e})"))))?,
+            )
+            .set_permissions(std::fs::Permissions::from_mode(LOOP_FOLDER_MODE))
+            .map_err(|e| before(said(&format!("cannot be given its mode ({e})"))))?;
+            made
+        }
+        Err(Errno::ELOOP) => return Err(before(said("is a link"))),
+        Err(Errno::ENOTDIR) => return Err(before(said("is not a directory"))),
+        Err(e) => return Err(before(said(&format!("does not open ({e})")))),
+    };
+    let metadata = stat(&held).map_err(|e| before(said(&format!("does not stat ({e})"))))?;
+    if metadata.uid() != owner {
+        return Err(before(said("is not root's")));
+    }
+    if metadata.gid() != group {
+        return Err(before(said("is not grouped to the agent's group")));
+    }
+    if metadata.mode() & 0o7777 != LOOP_FOLDER_MODE {
+        return Err(before(said("is not mode 0750")));
+    }
+    no_access_entries(&held).map_err(|why| before(said(&why)))?;
+
+    // A temporary file a killed install left is removed first, under the lock.
+    match nix::unistd::unlinkat(
+        held.as_fd(),
+        PARTIAL,
+        nix::unistd::UnlinkatFlags::NoRemoveDir,
+    ) {
+        Ok(()) | Err(Errno::ENOENT) => {}
+        Err(e) => {
+            return Err(before(said(&format!(
+                "holds a stale {PARTIAL} that cannot be removed ({e})"
+            ))));
+        }
+    }
+    let written = (|| -> std::io::Result<()> {
+        let fd = nix::fcntl::openat(
+            held.as_fd(),
+            PARTIAL,
+            OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+            nix::sys::stat::Mode::from_bits_truncate(0o600),
+        )?;
+        let mut file = std::fs::File::from(fd);
+        std::os::unix::fs::fchown(&file, Some(owner), Some(group))?;
+        file.set_permissions(std::fs::Permissions::from_mode(WIRE_FILE_MODE))?;
+        file.write_all(&frame.bytes)?;
+        file.set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::now()))?;
+        file.sync_all()
+    })();
+    if let Err(e) = written {
+        let _ = nix::unistd::unlinkat(
+            held.as_fd(),
+            PARTIAL,
+            nix::unistd::UnlinkatFlags::NoRemoveDir,
+        );
+        return Err(before(said(&format!(
+            "cannot hold the new wire file ({e})"
+        ))));
+    }
+    if let Err(e) = nix::fcntl::renameat(held.as_fd(), PARTIAL, held.as_fd(), WIRE_FILE) {
+        let _ = nix::unistd::unlinkat(
+            held.as_fd(),
+            PARTIAL,
+            nix::unistd::UnlinkatFlags::NoRemoveDir,
+        );
+        return Err(before(said(&format!(
+            "cannot take the new wire file ({e})"
+        ))));
+    }
+    let after = |why: String| NotInstalled { why, laid: true };
+    std::fs::File::from(held)
+        .sync_all()
+        .map_err(|e| after(said(&format!("does not sync ({e})"))))?;
+    between();
+    match judge_reading(folder, owner, group) {
+        Ok(Some(judged)) if judged.election.sha256 == frame.sha256 => Ok(()),
+        Ok(Some(_)) => Err(after(
+            "the wire file read back does not carry the install's digest".to_string(),
+        )),
+        Ok(None) => Err(after(
+            "the loop folder does not stand after the install".to_string(),
+        )),
+        Err(why) => Err(after(why)),
+    }
+}
+
+/// The lowercase hex sha256 of `bytes`.
+pub(crate) fn hex_digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
 /// **The agent's own folder**: the config base's parent joined with the
 /// agent's name, `/etc/weaver/<agent>/` where the root is
@@ -43,6 +324,16 @@ pub(crate) fn judge(
     owner: u32,
     group: u32,
 ) -> Result<Option<WiresElection>, String> {
+    judge_reading(folder, owner, group).map(|judged| judged.map(|judged| judged.election))
+}
+
+/// **The judgment with what it read**, which `read-loop` answers: the same
+/// checks as [`judge`], returning the bytes and the modification time too.
+pub(crate) fn judge_reading(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+) -> Result<Option<Judged>, String> {
     let directory = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
     let agent = match nix::fcntl::open(folder, directory, nix::sys::stat::Mode::empty()) {
         Ok(fd) => fd,
@@ -141,11 +432,12 @@ pub(crate) fn judge(
         .to_str()
         .ok_or_else(|| said("is not named in UTF-8"))?
         .to_owned();
-    let sha256 = Sha256::digest(&bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    Ok(Some(WiresElection { file, sha256 }))
+    let sha256 = hex_digest(&bytes);
+    Ok(Some(Judged {
+        election: WiresElection { file, sha256 },
+        bytes,
+        modified: metadata.mtime(),
+    }))
 }
 
 fn stat(fd: &OwnedFd) -> std::io::Result<std::fs::Metadata> {

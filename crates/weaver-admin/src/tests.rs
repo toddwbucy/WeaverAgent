@@ -6035,3 +6035,77 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(refused, Err(LifecycleRefusal::BoundaryUnverified));
 }
+
+/// A scratch configuration whose agent's folder, `<base>/alpha`, sits beside
+/// its config base, `<base>/admin`, and does not stand.
+fn loop_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+    let (mut config, base) = scratch_config(tag);
+    config.root = base.join("admin").join("alpha");
+    std::fs::create_dir_all(&config.root).unwrap();
+    (config, base)
+}
+
+/// A frame of `abc` as the service writes it.
+fn abc_frame() -> Vec<u8> {
+    let mut frame = format!(
+        "{{\"length\":3,\"sha256\":\"{}\"}}\n",
+        crate::loop_folder::hex_digest(b"abc")
+    )
+    .into_bytes();
+    frame.extend_from_slice(b"abc");
+    frame
+}
+
+/// **`install-loop` takes the invocation lock** (Spec section 4): beside
+/// another command holding it, the install refuses `InvocationInFlight`,
+/// lays nothing and names nothing laid. Perturbation: lay without the lock,
+/// and this answers otherwise.
+#[test]
+fn an_install_refuses_beside_another_command() {
+    let (config, _base) = loop_config("install-lock");
+    let holder = holding_as(&config, "load");
+    let mut laid = None;
+    let answered = install_loop(
+        &config,
+        &AgentName("alpha".into()),
+        &abc_frame()[..],
+        &mut laid,
+    );
+    end(holder);
+    assert_eq!(answered, Err(LifecycleRefusal::InvocationInFlight));
+    assert_eq!(laid, None);
+}
+
+/// **An install's input is judged before its lock** (Spec section 4, step
+/// 1): a frame out of its form refuses `LoopRefused` naming `frame` even
+/// beside a holder. Perturbation: take the lock first, and this answers
+/// `InvocationInFlight`.
+#[test]
+fn an_installs_input_is_judged_before_its_lock() {
+    let (config, _base) = loop_config("install-input");
+    let holder = holding_as(&config, "load");
+    let mut laid = None;
+    let answered = install_loop(&config, &AgentName("alpha".into()), &b"abc"[..], &mut laid);
+    end(holder);
+    assert_eq!(
+        answered,
+        Err(LifecycleRefusal::LoopRefused {
+            cause: weaver_types::LoopInput::Frame
+        })
+    );
+}
+
+/// **`read-loop` takes no lock** (Spec section 4): beside another command
+/// holding the invocation lock it answers at once, here `NoLoop` for an
+/// agent's folder that does not stand. Perturbation: take the lock, shared
+/// or not, and this refuses or waits.
+#[test]
+fn a_read_answers_beside_another_command_at_once() {
+    let (config, _base) = loop_config("read-lock");
+    let holder = holding_as(&config, "load");
+    let started = std::time::Instant::now();
+    let answered = read_loop(&config, &AgentName("alpha".into()));
+    end(holder);
+    assert_eq!(answered, Ok(Said::from(LifecycleAnswer::NoLoop)));
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+}

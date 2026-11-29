@@ -327,3 +327,352 @@ fn an_access_entry_on_any_piece_refuses() {
     let base = laid("acl-control", b"abc");
     assert!(judge(&base.join("a1"), owner, group).unwrap().is_some());
 }
+
+/// A frame as the service writes it: the line naming `bytes`' count and
+/// `sha256`, then `bytes`.
+fn framed(bytes: &[u8], sha256: &str) -> Vec<u8> {
+    let mut frame =
+        format!("{{\"length\":{},\"sha256\":\"{sha256}\"}}\n", bytes.len()).into_bytes();
+    frame.extend_from_slice(bytes);
+    frame
+}
+
+/// **A frame is its line, then exactly its bytes** (`weaver-admin-Spec`
+/// section 4, step 1): the digest the line names is the standard's own
+/// vector, and the bytes are carried untouched, the bound itself admitted.
+#[test]
+fn a_frame_reads_its_line_then_exactly_its_bytes() {
+    let frame = read_frame(&framed(b"abc", ABC)[..]).expect("a frame");
+    assert_eq!(frame.sha256, ABC);
+    assert_eq!(frame.bytes, b"abc");
+    let whole = vec![b'#'; WIRE_FILE_BOUND as usize];
+    let frame = read_frame(&framed(&whole, &hex_digest(&whole))[..]).expect("the bound");
+    assert_eq!(frame.bytes.len() as u64, WIRE_FILE_BOUND);
+}
+
+/// **Every frame out of its one form refuses `frame`**: the line's bound,
+/// its newline, its exact members and their forms, the count's range, and
+/// bytes short of the count or past it. Perturbations: read `length` bytes
+/// with no look past them, admit a leading zero, or admit a member beyond
+/// the two, and a case here passes.
+#[test]
+fn each_frame_out_of_its_form_refuses_frame() {
+    let line = |text: &str| -> Vec<u8> {
+        let mut bytes = text.as_bytes().to_vec();
+        bytes.extend_from_slice(b"abc");
+        bytes
+    };
+    let mut long = format!("{{\"length\":3,\"sha256\":\"{ABC}\"}}");
+    long.push_str(&" ".repeat(4096));
+    long.push('\n');
+    let over = vec![b'#'; WIRE_FILE_BOUND as usize + 1];
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        (
+            "no newline",
+            format!("{{\"length\":3,\"sha256\":\"{ABC}\"}}").into_bytes(),
+        ),
+        ("a line past its bound", long.into_bytes()),
+        (
+            "a leading zero",
+            line(&format!("{{\"length\":03,\"sha256\":\"{ABC}\"}}\n")),
+        ),
+        (
+            "a count of zero",
+            format!("{{\"length\":0,\"sha256\":\"{ABC}\"}}\n").into_bytes(),
+        ),
+        ("a count past the bound", framed(&over, &hex_digest(&over))),
+        (
+            "an uppercase digest",
+            line(&format!(
+                "{{\"length\":3,\"sha256\":\"{}\"}}\n",
+                ABC.to_uppercase()
+            )),
+        ),
+        (
+            "a short digest",
+            line(&format!("{{\"length\":3,\"sha256\":\"{}\"}}\n", &ABC[1..])),
+        ),
+        (
+            "a member beyond the two",
+            line(&format!("{{\"length\":3,\"sha256\":\"{ABC}\",\"x\":1}}\n")),
+        ),
+        (
+            "the members reordered",
+            line(&format!("{{\"sha256\":\"{ABC}\",\"length\":3}}\n")),
+        ),
+        (
+            "a space",
+            line(&format!("{{\"length\": 3,\"sha256\":\"{ABC}\"}}\n")),
+        ),
+        (
+            "a wrapper",
+            line(&format!(
+                "{{\"install_loop\":{{\"length\":3,\"sha256\":\"{ABC}\"}}}}\n"
+            )),
+        ),
+        (
+            "bytes short of the count",
+            framed(b"abc", ABC)[..framed(b"abc", ABC).len() - 1].to_vec(),
+        ),
+        ("a byte past the count", {
+            let mut f = framed(b"abc", ABC);
+            f.push(b'\n');
+            f
+        }),
+        ("nothing", Vec::new()),
+    ];
+    for (case, input) in cases {
+        assert_eq!(
+            read_frame(&input[..]).map(|_| ()),
+            Err(LoopInput::Frame),
+            "{case}"
+        );
+    }
+}
+
+/// **A digest that differs refuses `digest`, and text that is not UTF-8 or
+/// holds a NUL refuses `encoding`**, each judged only once the frame stands.
+/// Perturbations: skip the digest's comparison, or the NUL's look, and a
+/// case here passes.
+#[test]
+fn a_digest_that_differs_or_text_that_is_not_text_refuses() {
+    let other = hex_digest(b"abd");
+    assert_eq!(
+        read_frame(&framed(b"abc", &other)[..]).map(|_| ()),
+        Err(LoopInput::Digest)
+    );
+    for bytes in [&b"a\xffc"[..], &b"a\0c"[..]] {
+        assert_eq!(
+            read_frame(&framed(bytes, &hex_digest(bytes))[..]).map(|_| ()),
+            Err(LoopInput::Encoding),
+            "{bytes:?}"
+        );
+    }
+}
+
+/// The agent's folder `0755`, the test's own, with no `loop/` in it.
+fn bare(tag: &str) -> crate::scratch::Scratch {
+    let base = laid(tag, b"");
+    std::fs::remove_dir_all(base.join("a1").join(LOOP_FOLDER)).expect("remove loop");
+    base
+}
+
+fn frame_of(bytes: &[u8]) -> Frame {
+    Frame {
+        sha256: hex_digest(bytes),
+        bytes: bytes.to_vec(),
+    }
+}
+
+/// **An install lays `loop/` and the wire file in their shapes** (section 4,
+/// steps 2 and 3): `loop/` made `0750`, the wire file `0640`, both the
+/// owner's and grouped to the agent's group, holding the bytes, the load's
+/// own judge admitting the result, and no temporary file left. Perturbation:
+/// leave the made folder at `0700`, or the file at `0600`, and the judge
+/// refuses here.
+#[test]
+fn an_install_lays_the_folder_and_the_file_in_their_shapes() {
+    use std::os::unix::fs::MetadataExt as _;
+    let (owner, group) = ids();
+    let base = bare("install-shape");
+    let folder = base.join("a1");
+    install(&folder, owner, group, &frame_of(b"abc")).expect("installed");
+    let loop_path = folder.join(LOOP_FOLDER);
+    let made = std::fs::metadata(&loop_path).expect("loop/");
+    assert_eq!(
+        (made.uid(), made.gid(), made.mode() & 0o7777),
+        (owner, group, 0o750)
+    );
+    let file = std::fs::metadata(loop_path.join(WIRE_FILE)).expect("wires.py");
+    assert_eq!(
+        (file.uid(), file.gid(), file.mode() & 0o7777),
+        (owner, group, 0o640)
+    );
+    assert_eq!(
+        std::fs::read(loop_path.join(WIRE_FILE)).expect("read"),
+        b"abc"
+    );
+    assert_eq!(
+        judge(&folder, owner, group)
+            .expect("judged")
+            .expect("laid")
+            .sha256,
+        ABC
+    );
+    assert!(!loop_path.join(PARTIAL).exists(), "no temporary file left");
+}
+
+/// **An install replaces a standing wire file by a rename** (section 4, step
+/// 3): the new bytes stand under a new inode, so a reader holding the old
+/// file read it whole, and no temporary file is left. Perturbation: write the
+/// wire file in place, and its inode does not change.
+#[test]
+fn an_install_replaces_a_standing_file_by_a_rename() {
+    use std::os::unix::fs::MetadataExt as _;
+    let (owner, group) = ids();
+    let base = laid("install-replace", b"old");
+    let folder = base.join("a1");
+    let wire = folder.join(LOOP_FOLDER).join(WIRE_FILE);
+    let held = std::fs::File::open(&wire).expect("the old file held open");
+    let before = std::fs::metadata(&wire).expect("old").ino();
+    install(&folder, owner, group, &frame_of(b"new text")).expect("installed");
+    assert_eq!(std::fs::read(&wire).expect("read"), b"new text");
+    assert_ne!(
+        std::fs::metadata(&wire).expect("new").ino(),
+        before,
+        "a new inode"
+    );
+    let mut old = String::new();
+    std::io::Read::read_to_string(&mut &held, &mut old).expect("the old file reads");
+    assert_eq!(old, "old", "the old file stays whole for its reader");
+    assert!(!folder.join(LOOP_FOLDER).join(PARTIAL).exists());
+}
+
+/// **An install never makes the agent's folder, and a folder out of shape
+/// refuses before a byte is laid** (section 4, step 2). Perturbation: make
+/// the agent's folder where it does not stand, or skip `loop/`'s mode check,
+/// and a case here installs.
+#[test]
+fn an_install_refuses_before_laying_where_a_folder_does_not_judge() {
+    let (owner, group) = ids();
+    let base = bare("install-refuse");
+    let absent = base.join("absent");
+    let refused = install(&absent, owner, group, &frame_of(b"abc")).expect_err("refused");
+    assert!(!refused.laid);
+    assert!(!absent.exists(), "the agent's folder is never made");
+
+    let base = laid("install-open", b"old");
+    let folder = base.join("a1");
+    std::fs::set_permissions(
+        folder.join(LOOP_FOLDER),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .expect("open loop/");
+    let refused = install(&folder, owner, group, &frame_of(b"abc")).expect_err("refused");
+    assert!(!refused.laid);
+    assert!(refused.why.contains("0750"), "{}", refused.why);
+    assert_eq!(
+        std::fs::read(folder.join(LOOP_FOLDER).join(WIRE_FILE)).expect("read"),
+        b"old"
+    );
+}
+
+/// **A stale temporary file is removed first, never followed** (section 4,
+/// step 3): a link planted at its name is removed and its target untouched,
+/// and the install lays. Perturbation: open the temporary file without
+/// `O_EXCL` or removing it first, and the link's target is written or the
+/// install refuses.
+#[test]
+fn a_stale_temporary_file_is_removed_and_never_followed() {
+    let (owner, group) = ids();
+    let base = laid("install-stale", b"old");
+    let folder = base.join("a1");
+    let target = base.join("target");
+    std::fs::write(&target, b"untouched").expect("target");
+    std::os::unix::fs::symlink(&target, folder.join(LOOP_FOLDER).join(PARTIAL)).expect("link");
+    install(&folder, owner, group, &frame_of(b"abc")).expect("installed");
+    assert_eq!(std::fs::read(&target).expect("target"), b"untouched");
+    assert_eq!(
+        std::fs::read(folder.join(LOOP_FOLDER).join(WIRE_FILE)).expect("read"),
+        b"abc"
+    );
+}
+
+/// **A read is the judge with what it read** (section 4, `read-loop`): the
+/// bytes, their digest and the modification time from the judged
+/// descriptor, the time rendered in UTC to the second. It writes nothing:
+/// the folders' listings and times stand. Perturbations: digest anything but
+/// the bytes read, or take the time from another file, and this fails.
+#[test]
+fn a_read_answers_the_bytes_their_digest_and_the_time_and_writes_nothing() {
+    use std::os::unix::fs::MetadataExt as _;
+    let (owner, group) = ids();
+    let base = laid("read", b"abc");
+    let folder = base.join("a1");
+    let wire = folder.join(LOOP_FOLDER).join(WIRE_FILE);
+    let pinned = std::fs::FileTimes::new()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_651_199));
+    std::fs::File::options()
+        .write(true)
+        .open(&wire)
+        .expect("open")
+        .set_times(pinned)
+        .expect("pin");
+    let look = |path: &Path| {
+        let m = std::fs::metadata(path).expect("look");
+        let mut names: Vec<_> = std::fs::read_dir(path)
+            .expect("list")
+            .map(|e| e.expect("entry").file_name())
+            .collect();
+        names.sort();
+        (m.mtime(), m.mtime_nsec(), names)
+    };
+    let before = (look(&folder), look(&folder.join(LOOP_FOLDER)));
+    let judged = judge_reading(&folder, owner, group)
+        .expect("judged")
+        .expect("laid");
+    assert_eq!(judged.bytes, b"abc");
+    assert_eq!(judged.election.sha256, ABC);
+    assert_eq!(judged.modified, 1_795_651_199);
+    assert_eq!(judged.laid(), "2026-11-25T23:59:59Z");
+    assert_eq!(
+        (look(&folder), look(&folder.join(LOOP_FOLDER))),
+        before,
+        "nothing written"
+    );
+}
+
+/// **The time's rendering**, against values this crate did not compute.
+#[test]
+fn the_laid_time_is_utc_to_the_second() {
+    assert_eq!(rfc3339_seconds(0), "1970-01-01T00:00:00Z");
+    assert_eq!(rfc3339_seconds(951_782_400), "2000-02-29T00:00:00Z");
+    assert_eq!(rfc3339_seconds(1_795_651_199), "2026-11-25T23:59:59Z");
+}
+
+/// **An install's file carries the time it was laid** (section 4, step 3).
+#[test]
+fn an_install_sets_the_time_it_laid() {
+    let (owner, group) = ids();
+    let base = laid("install-time", b"old");
+    let folder = base.join("a1");
+    let wire = folder.join(LOOP_FOLDER).join(WIRE_FILE);
+    let old = std::fs::FileTimes::new().set_modified(std::time::UNIX_EPOCH);
+    std::fs::File::options()
+        .write(true)
+        .open(&wire)
+        .expect("open")
+        .set_times(old)
+        .expect("old");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("now")
+        .as_secs() as i64;
+    install(&folder, owner, group, &frame_of(b"abc")).expect("installed");
+    let judged = judge_reading(&folder, owner, group)
+        .expect("judged")
+        .expect("laid");
+    assert!(
+        (judged.modified - now).abs() <= 5,
+        "laid {} against {now}",
+        judged.modified
+    );
+}
+
+/// **The second judge refuses with the file laid** (section 4, steps 4 and
+/// 5): a wire file disturbed between the rename and the judge is refused,
+/// and the refusal says the old file was replaced, so the outcome's log line
+/// names what stands. Perturbation: skip the second judge, and this installs.
+#[test]
+fn the_second_judge_refuses_with_the_file_laid() {
+    let (owner, group) = ids();
+    let base = laid("install-second", b"old");
+    let folder = base.join("a1");
+    let wire = folder.join(LOOP_FOLDER).join(WIRE_FILE);
+    let refused = install_with(&folder, owner, group, &frame_of(b"abc"), || {
+        std::fs::set_permissions(&wire, std::fs::Permissions::from_mode(0o644)).expect("disturb");
+    })
+    .expect_err("refused at the second judge");
+    assert!(refused.laid, "the old file was replaced");
+    assert!(refused.why.contains("0640"), "{}", refused.why);
+}
