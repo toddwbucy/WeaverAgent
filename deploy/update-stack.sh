@@ -1483,7 +1483,9 @@ restore() {
             # A unit that did not run before is stopped where the step
             # started it, whatever it reads now (activating, in systemd's
             # restart wait, is a retry only a stop cancels), or where it reads
-            # anything but inactive or failed.
+            # anything but inactive or failed: a service a connection
+            # activated through the socket in the step runs the binary being
+            # rolled back, and the next connection starts what was put back.
             if [ "$ADMIN_START_ISSUED" -eq 1 ] || { [ -n "$now" ] && [ "$now" != inactive ] && [ "$now" != failed ]; }; then
               served_before=0
               case " ${ADMIN_ACTIVE_BEFORE[*]} " in *" weaver-admin.service "*) served_before=1 ;; esac

@@ -2307,7 +2307,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     (place / ".m1.partial").mkdir(parents=True)
                     mv = 'command mv "${@:2}"; ' if moved else ''
                     program = ("set -euo pipefail\n"
-                               + f"NAME=m1 STAGE={place}/.m1.partial AGENT_ROOT={place}/m1\n"
+                               + f"NAME=m1 ADMIN_BASE={place} STAGE={place}/.m1.partial AGENT_ROOT={place}/m1\n"
                                + "service_step_applies() { false; }\n"
                                + 'root() { if [ "$1" = mv ]; then ' + mv + 'kill -TERM $$; else "$@"; fi; }\n'
                                + note + traps + 'STANDING+=("the staged agent root $STAGE")\n'

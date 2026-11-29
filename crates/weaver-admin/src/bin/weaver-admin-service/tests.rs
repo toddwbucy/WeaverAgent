@@ -1268,6 +1268,20 @@ fn a_burst_after_a_pause_below_the_limit_is_not_closed() {
     let pad = "c".repeat(1000);
     let line = format!("{{\"pad\":\"{pad}\"}}\n");
     let (first, burst) = (600, 4096);
+    // **The first batch must outrun the sockets' buffers**, or the queue
+    // stands empty through the pause and the test measures nothing: the
+    // service's send buffer is the system's default, as the client's is.
+    use nix::sys::socket::{getsockopt, sockopt};
+    let buffers = getsockopt(&client.stream, sockopt::SndBuf).unwrap()
+        + getsockopt(&client.stream, sockopt::RcvBuf).unwrap();
+    assert!(
+        first * line.len() > buffers + 64 * 1024,
+        "the sockets' buffers ({buffers} bytes) hold the first batch: raise it"
+    );
+    client
+        .stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
     fx.append(&line.repeat(first));
     std::thread::sleep(Duration::from_millis(1300));
     fx.append(&line.repeat(burst));

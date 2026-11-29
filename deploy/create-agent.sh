@@ -1200,9 +1200,13 @@ laying() { LAYING=$1; }
 # **The admission is read off the disk where a signal beat its record**
 # (#667's second review): bash runs a signal's trap once the rename returns,
 # before ADMITTED=1, so where the rename was under way the note asks whether
-# the stage is gone and the agent root stands.
+# the stage is gone and the agent root stands. Both are entries of the admin
+# base, which this run has already found readable and searchable, so the
+# operator's own look answers, and a look that cannot be made reads as not
+# admitted.
 admitted_on_disk() {
-  [ "$ADMITTING" -eq 1 ] && ! root test -e "$STAGE" && root test -d "$AGENT_ROOT"
+  [ "$ADMITTING" -eq 1 ] && [ -x "$ADMIN_BASE" ] && [ ! -e "$STAGE" ] && [ ! -L "$STAGE" ] \
+    && [ -d "$AGENT_ROOT" ] && [ ! -L "$AGENT_ROOT" ]
 }
 laid() { STANDING+=("${1:-$LAYING}"); LAYING=''; }
 standing_note() {

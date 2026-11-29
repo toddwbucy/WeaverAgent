@@ -217,8 +217,8 @@ enable_admin_service() {
     # shellcheck disable=SC2086
     sudo systemctl enable $ADMIN_UNITS || return 1
     printf '  enabled %s\n' "$ADMIN_UNITS"
-    # shellcheck disable=SC2086
     ADMIN_START_ISSUED=1
+    # shellcheck disable=SC2086
     sudo systemctl start $ADMIN_UNITS || return 1
     printf '  started %s\n' "$ADMIN_UNITS"
     # shellcheck disable=SC2206
