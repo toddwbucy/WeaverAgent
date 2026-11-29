@@ -1254,6 +1254,83 @@ fn a_log_connector_that_does_not_read_is_closed() {
     );
 }
 
+/// **A burst after a pause below 1 MiB gets its whole second** (#667's second
+/// review, section 8.6): the queue stands past the socket's buffer and under
+/// 1 MiB while the connector pauses past the stall, then a burst fills it to
+/// 1 MiB, and a connector that reads on within the second receives every line
+/// and no `log_behind`. Perturbation: restart the stall only on an empty
+/// queue, and the pause below 1 MiB counts, so the burst closes the
+/// connection at its first tick.
+#[test]
+fn a_burst_after_a_pause_below_the_limit_is_not_closed() {
+    let fx = fixture("log-burst-after-pause");
+    let mut client = fx.opened("log");
+    let pad = "c".repeat(1000);
+    let line = format!("{{\"pad\":\"{pad}\"}}\n");
+    let (first, burst) = (600, 4096);
+    // **The first batch must outrun the sockets' buffers**, or the queue
+    // stands empty through the pause and the test measures nothing: the
+    // service's send buffer is the system's default, as the client's is.
+    use nix::sys::socket::{getsockopt, sockopt};
+    let buffers = getsockopt(&client.stream, sockopt::SndBuf).unwrap()
+        + getsockopt(&client.stream, sockopt::RcvBuf).unwrap();
+    assert!(
+        first * line.len() > buffers + 64 * 1024,
+        "the sockets' buffers ({buffers} bytes) hold the first batch: raise it"
+    );
+    client
+        .stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    fx.append(&line.repeat(first));
+    std::thread::sleep(Duration::from_millis(1300));
+    fx.append(&line.repeat(burst));
+    std::thread::sleep(Duration::from_millis(300));
+    let mut got = 0;
+    let mut text = String::new();
+    while got < first + burst {
+        text.clear();
+        match client.reader.read_line(&mut text) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {
+                assert!(
+                    !text.contains("log_behind"),
+                    "no log_behind: {got} lines in"
+                );
+                assert_log_message(&text, "pad", &pad);
+                got += 1;
+            }
+        }
+    }
+    assert_eq!(got, first + burst, "every line arrives");
+}
+
+/// **The opening's line boundary is read off the history kept** (#667's
+/// second review): the last byte of `Before` says whether the length ends
+/// inside a line, and a length past 0 with no byte kept before it is a
+/// boundary nothing verifies, which the log refuses to open on.
+/// Perturbations: take the first byte kept, and a history ending in a newline
+/// after other bytes reads inside a line; open on no history, and the
+/// unverified boundary reads as a line's start.
+#[test]
+fn the_opening_boundary_is_the_kept_history_s_last_byte() {
+    assert_eq!(boundary(&Before(b"one\ntwo".to_vec()), 8), Some(true));
+    assert_eq!(boundary(&Before(b"one\ntwo\n".to_vec()), 9), Some(false));
+    assert_eq!(boundary(&Before(b"x\n".to_vec()), 2), Some(false));
+    assert_eq!(boundary(&Before(b"\nx".to_vec()), 2), Some(true));
+    assert_eq!(boundary(&Before::default(), 0), Some(false));
+    assert_eq!(boundary(&Before::default(), 5), None);
+    // A length the file no longer reaches, as after a cut between the length's
+    // read and the history's: the history reads nothing, and the boundary is
+    // none.
+    let fx = fixture("log-boundary");
+    let path = fx.dir.join("short.log");
+    std::fs::write(&path, b"ab").unwrap();
+    let file = std::fs::File::open(&path).unwrap();
+    assert_eq!(boundary(&Before::read(&file, 10), 10), None);
+    assert_eq!(boundary(&Before::read(&file, 2), 2), Some(true));
+}
+
 // ---------------------------------------------------------------------------
 // The shared transcript
 // ---------------------------------------------------------------------------

@@ -1194,21 +1194,35 @@ say "accounts"
 # are the box's and are not named. **Once the agent is admitted it stands
 # made** (#667's review): a run stopped after the admission, by a refusal or a
 # signal, says so and that the weaver-admin service's state is not verified,
-# with how to restart and check it, and never asks for a take-down.
-STANDING=() LAYING='' STOPPED_BY='' ADMITTED=0
+# with how to enable, restart and check it, and never asks for a take-down.
+STANDING=() LAYING='' STOPPED_BY='' ADMITTED=0 ADMITTING=0
 laying() { LAYING=$1; }
+# **The admission is read off the disk where a signal beat its record**
+# (#667's second review): bash runs a signal's trap once the rename returns,
+# before ADMITTED=1, so where the rename was under way the note asks whether
+# the stage is gone and the agent root stands. Both are entries of the admin
+# base, which this run has already found readable and searchable, so the
+# operator's own look answers, and a look that cannot be made reads as not
+# admitted.
+admitted_on_disk() {
+  [ "$ADMITTING" -eq 1 ] && [ -x "$ADMIN_BASE" ] && [ ! -e "$STAGE" ] && [ ! -L "$STAGE" ] \
+    && [ -d "$AGENT_ROOT" ] && [ ! -L "$AGENT_ROOT" ]
+}
 laid() { STANDING+=("${1:-$LAYING}"); LAYING=''; }
 standing_note() {
   local said how=''
   trap '' HUP INT TERM PIPE
   [ ${#STANDING[@]} -gt 0 ] || [ -n "$LAYING" ] || return 0
   [ -z "$STOPPED_BY" ] || how=" on SIG$STOPPED_BY"
+  if [ "$ADMITTED" -eq 0 ] && admitted_on_disk; then
+    ADMITTED=1 LAYING=''
+  fi
   printf '\n' >&2
   if [ "$ADMITTED" -eq 1 ]; then
     printf 'STANDS MADE: %s was admitted at %s before this run stopped%s, and needs no take-down.\n' "$NAME" "$AGENT_ROOT" "$how" >&2
     [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
     if service_step_applies; then
-      printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' >&2
+      printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl enable weaver-admin.socket weaver-admin.service, then systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' >&2
     fi
     return 0
   fi
@@ -1537,6 +1551,7 @@ say "admission"
 # **Moving the root into place is the admission**: before it every admin verb
 # answers no_such_agent for this name, and after it the agent is admitted.
 laying "the agent root $AGENT_ROOT, admitted from its stage"
+ADMITTING=1
 root mv -T -- "$STAGE" "$AGENT_ROOT"
 ADMITTED=1 LAYING=''
 for i in "${!STANDING[@]}"; do

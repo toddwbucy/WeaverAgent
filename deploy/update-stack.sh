@@ -1448,7 +1448,8 @@ restore() {
     # try-restarted onto what was put back, as before that read existed. Where
     # the step restarted nothing, no binary or unit changed, so a unit it
     # started runs what the box holds and is left running, enabled as the
-    # stack lays it where both accounts stand.
+    # stack lays it where both accounts stand. A unit this run laid where the
+    # box held none was disabled, stopped and removed above.
     # The step counts as having restarted its units from the moment it
     # issued their try-restart (ADMIN_RESTART_ISSUED), so a step refused
     # before that, at its daemon-reload, has the rollback restart nothing.
@@ -1479,7 +1480,13 @@ restore() {
             esac
             ;;
           *)
-            if [ "$now" = active ]; then
+            # A unit that did not run before is stopped where the step
+            # started it, whatever it reads now (activating, in systemd's
+            # restart wait, is a retry only a stop cancels), or where it reads
+            # anything but inactive or failed: a service a connection
+            # activated through the socket in the step runs the binary being
+            # rolled back, and the next connection starts what was put back.
+            if [ "$ADMIN_START_ISSUED" -eq 1 ] || { [ -n "$now" ] && [ "$now" != inactive ] && [ "$now" != failed ]; }; then
               served_before=0
               case " ${ADMIN_ACTIVE_BEFORE[*]} " in *" weaver-admin.service "*) served_before=1 ;; esac
               [ "$unit" = weaver-admin.socket ] && [ "$served_before" -eq 1 ] || halt+=("$unit")

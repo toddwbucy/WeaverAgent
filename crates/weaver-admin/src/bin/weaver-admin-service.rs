@@ -1867,6 +1867,18 @@ impl Before {
     }
 }
 
+/// **Whether the log's length ends inside a line**, read off the history
+/// kept before it: the last byte kept is not a newline. `None` where the
+/// length is past 0 and no byte before it could be read, a boundary that
+/// nothing verifies, so the log does not open on it.
+fn boundary(before: &Before, start: u64) -> Option<bool> {
+    match before.0.last() {
+        Some(last) => Some(*last != b'\n'),
+        None if start == 0 => Some(false),
+        None => None,
+    }
+}
+
 /// **One read at `offset`, kept only where the history before it still
 /// stands after the read** (#667's review, section 8.6): a writer that cuts
 /// and regrows the file between the tick's check and this read would hand over
@@ -1936,14 +1948,20 @@ fn log(
         Ok(meta) => meta.len(),
         Err(e) => return refuse(stream, unread(format!("{} is unread: {e}", path.display()))),
     };
-    let mut last = [0_u8; 1];
-    let inside_a_line = start > 0
-        && file
-            .read_at(&mut last, start - 1)
-            .is_ok_and(|n| n == 1 && last[0] != b'\n');
     // The bytes before the length, read with it, so a cut between this read
-    // and the first look is seen.
+    // and the first look is seen, and the line boundary is read off those
+    // same bytes (#667's second review), never off a read of its own that a
+    // cut and regrow between the two could answer otherwise.
     let before = Before::read(&file, start);
+    let Some(inside_a_line) = boundary(&before, start) else {
+        return refuse(
+            stream,
+            unread(format!(
+                "{} is unread: the bytes before its length could not be read",
+                path.display()
+            )),
+        );
+    };
     if send(&mut stream, &service.open_line()).is_err() {
         return;
     }
@@ -2001,7 +2019,8 @@ fn tail(
     };
     let mut unsent: Vec<u8> = Vec::new();
     let mut mid_line = false;
-    // When the connector last took a byte, or last had none waiting.
+    // When the connector last took a byte, or the queue last stood below
+    // 1 MiB: the stall is measured only while 1 MiB stands (section 8.6).
     let mut took = Instant::now();
     if stream.set_nonblocking(true).is_err() {
         return;
@@ -2100,7 +2119,11 @@ fn tail(
                 Err(_) => return,
             }
         }
-        if unsent.is_empty() {
+        // **The stall starts when the queue reaches 1 MiB** (#667's second
+        // review): a pause while less stands unsent is not counted, so a
+        // later burst that fills the queue gives the connector its whole
+        // second from that moment.
+        if unsent.len() < LOG_UNSENT {
             took = Instant::now();
         }
         // **The close measures the connector, not the read** (section 8.6):

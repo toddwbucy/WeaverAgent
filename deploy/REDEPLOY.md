@@ -85,8 +85,10 @@ restarts, onto what it put back, each unit that ran before the step and that the
 restarted or left down, stops a unit the step started, and checks each it restarted the
 same way. It never stops the socket where the service ran before, since the service
 requires the socket and would stop with it. A step refused before its restart, at its
-`daemon-reload`, has the rollback restart and stop nothing. A unit the step enabled stays enabled, as the stack lays it where both box
-accounts stand. Admin's start step stands the worker, its
+`daemon-reload`, has the rollback restart and stop nothing. A unit the box held before the
+update and the step enabled stays enabled, as the stack lays it where both box accounts
+stand. A unit this run laid where the box held none is disabled, stopped and removed by
+the rollback. Admin's start step stands the worker, its
 state member and the trace relay as processes holding one run lock, in the containment
 the load was invoked from.
 
