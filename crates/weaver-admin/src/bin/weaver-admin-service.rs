@@ -1002,9 +1002,15 @@ fn outstanding<T>(stream: &mut UnixStream, pending: &[u8], rx: &mpsc::Receiver<T
     }
 }
 
-/// **A byte from the connector stands unread now**: a peek that does not
-/// wait. A close, an error or nothing waiting is not a byte.
-fn byte_waiting(stream: &UnixStream) -> bool {
+/// What a peek that does not wait finds on the connection.
+enum Peek {
+    Byte,
+    /// The connector's close, or an error.
+    Closed,
+    Nothing,
+}
+
+fn peek(stream: &UnixStream) -> Peek {
     let mut byte = [0_u8; 1];
     loop {
         // SAFETY: a peek of at most one byte into a buffer this frame owns, on
@@ -1017,11 +1023,22 @@ fn byte_waiting(stream: &UnixStream) -> bool {
                 nix::libc::MSG_PEEK | nix::libc::MSG_DONTWAIT,
             )
         };
-        if n == -1 && nix::errno::Errno::last() == nix::errno::Errno::EINTR {
-            continue;
-        }
-        return n > 0;
+        return match n {
+            1.. => Peek::Byte,
+            0 => Peek::Closed,
+            _ => match nix::errno::Errno::last() {
+                nix::errno::Errno::EINTR => continue,
+                nix::errno::Errno::EAGAIN => Peek::Nothing,
+                _ => Peek::Closed,
+            },
+        };
     }
+}
+
+/// **A byte from the connector stands unread now.** A close, an error or
+/// nothing waiting is not a byte.
+fn byte_waiting(stream: &UnixStream) -> bool {
+    matches!(peek(stream), Peek::Byte)
 }
 
 enum Event {
@@ -1115,7 +1132,11 @@ fn by_deadline(
         match child.try_wait() {
             Ok(Some(_)) if Instant::now() >= deadline => break Bounded::Late(said(kept)),
             Ok(Some(status)) => {
-                let _ = drained.recv_timeout(PIPE_DRAIN);
+                // What sudo said is collected within the deadline too, so a
+                // descendant holding the pipe spends none of the next read's
+                // time.
+                let left = deadline.saturating_duration_since(Instant::now());
+                let _ = drained.recv_timeout(left.min(PIPE_DRAIN));
                 break Bounded::Exited(status, said(kept));
             }
             Ok(None) if Instant::now() >= deadline => {
@@ -1582,16 +1603,20 @@ fn dial_by(door: &Path, deadline: Instant) -> std::io::Result<Dialled> {
                 std::thread::sleep(left.min(Duration::from_millis(20)));
             }
             Err(Errno::EINPROGRESS) => {
-                let left = deadline.saturating_duration_since(Instant::now());
-                let mut pfd = nix::libc::pollfd {
-                    fd: fd.as_raw_fd(),
-                    events: nix::libc::POLLOUT,
-                    revents: 0,
-                };
-                let wait = i32::try_from(left.as_millis()).unwrap_or(i32::MAX);
-                // SAFETY: poll on one pollfd this frame owns, for a descriptor it owns.
-                if unsafe { nix::libc::poll(&mut pfd, 1, wait) } <= 0 {
-                    return Ok(Dialled::Late);
+                loop {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    let mut pfd = nix::libc::pollfd {
+                        fd: fd.as_raw_fd(),
+                        events: nix::libc::POLLOUT,
+                        revents: 0,
+                    };
+                    let wait = i32::try_from(left.as_millis()).unwrap_or(i32::MAX);
+                    // SAFETY: poll on one pollfd this frame owns, for a descriptor it owns.
+                    match unsafe { nix::libc::poll(&mut pfd, 1, wait) } {
+                        1.. => break,
+                        -1 if Errno::last() == Errno::EINTR && !left.is_zero() => continue,
+                        _ => return Ok(Dialled::Late),
+                    }
                 }
                 let error =
                     nix::sys::socket::getsockopt(&fd, nix::sys::socket::sockopt::SocketError)
@@ -1856,18 +1881,26 @@ fn log(
         && file
             .read_at(&mut last, start - 1)
             .is_ok_and(|n| n == 1 && last[0] != b'\n');
+    // The bytes before the length, read with it, so a cut between this read
+    // and the first look is seen.
+    let before = Before::read(&file, start);
     if send(&mut stream, &service.open_line()).is_err() {
         return;
     }
-    if !pending.is_empty() {
-        return refuse(
-            stream,
-            Refusal::new("ask_malformed", "a byte arrived on a log connection"),
-        );
-    }
     // **The newer connection replaces the older only once it has opened**:
-    // one that closed before `open`, or sent a byte past its opening line,
-    // closes no tail that stands.
+    // one that closed before `open`, or whose byte past its opening line
+    // stands unread by now, in `pending` or on the socket, closes no tail that
+    // stands.
+    match (pending.is_empty(), peek(&stream)) {
+        (false, _) | (true, Peek::Byte) => {
+            return refuse(
+                stream,
+                Refusal::new("ask_malformed", "a byte arrived on a log connection"),
+            );
+        }
+        (true, Peek::Closed) => return,
+        (true, Peek::Nothing) => {}
+    }
     let generation = service.with_agent(agent, |a| {
         a.log_generation += 1;
         a.log_generation
@@ -1878,7 +1911,7 @@ fn log(
         (agent, generation),
         &path,
         file,
-        (start, inside_a_line),
+        (start, inside_a_line, before),
     );
 }
 
@@ -1892,17 +1925,16 @@ fn tail(
     (agent, generation): (&str, u64),
     path: &Path,
     mut file: std::fs::File,
-    (start, inside_a_line): (u64, bool),
+    (start, inside_a_line, mut before): (u64, bool, Before),
 ) {
     let identity = |m: &std::fs::Metadata| (m.dev(), m.ino());
     let Ok(meta) = file.metadata() else { return };
     let mut offset = start;
     let mut ident = identity(&meta);
-    // **The bytes just before the reading point**, kept to see a truncation
-    // the length alone hides: a file cut and grown past the offset between
-    // two looks is the same inode and no shorter, but the bytes before the
-    // offset are no longer the ones read.
-    let mut before = Before::read(&file, offset);
+    // **The bytes just before the reading point** (`before`), kept to see a
+    // truncation the length alone hides: a file cut and grown past the offset
+    // between two looks is the same inode and no shorter, but the bytes before
+    // the offset are no longer the ones read.
     let mut lines = Lines {
         skipping: inside_a_line,
         ..Lines::default()

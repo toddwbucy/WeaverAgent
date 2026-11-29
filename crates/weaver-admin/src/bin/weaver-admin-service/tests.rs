@@ -1578,3 +1578,25 @@ fn a_log_cut_and_grown_past_the_offset_is_a_truncation() {
         "the file read again from its start"
     );
 }
+
+/// **A newer log connection that closes its side before `open` replaces
+/// nothing** (section 8.6): its close stands on the socket when the service
+/// looks after sending `open`, so the older goes on carrying lines.
+/// Perturbation: judge the newer by `pending` alone, and the older is
+/// closed.
+#[test]
+fn a_newer_log_connection_closed_before_open_replaces_nothing() {
+    let fx = fixture("log-closed-newer");
+    let mut older = fx.opened("log");
+    let mut newer = fx.client();
+    newer.send(&opening("log", "a1"));
+    newer.stream.shutdown(std::net::Shutdown::Write).unwrap();
+    assert_eq!(newer.line(), open_line());
+    assert!(newer.closed(), "the newer is closed");
+    fx.append("{\"after\":1}\n");
+    assert_eq!(
+        older.value()["log"]["line"]["after"],
+        1,
+        "the older still carries lines"
+    );
+}

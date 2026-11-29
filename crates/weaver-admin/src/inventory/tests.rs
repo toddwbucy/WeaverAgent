@@ -195,21 +195,28 @@ fn a_rule_the_mode_would_defeat_is_named_rather_than_left_to_connect() {
 }
 
 /// **The reach check reads the gate group, not the agent's own**, per
-/// `weaver-admin-Spec` section 6. Every box carries a `root` user and a
-/// `root` group, so asked about the identity `root` the lookup finds the
-/// user without its gate group, **where no `root-gate` group stands**. Nothing
-/// forbids one, so a host carrying it is said and the case is skipped there.
-/// Perturbation: look up the identity's own group, and this reads the `root`
-/// group as present.
+/// `weaver-admin-Spec` section 6. The identity asked about is a system user
+/// that stands with a group of its own name and **no `<name>-gate` group**,
+/// `root` first: nothing forbids a host a `root-gate` group, so the next
+/// candidate serves where one stands, and a host where every candidate has
+/// one fails rather than passing unchecked. Perturbation: look up the
+/// identity's own group, and this reads that group as present.
 #[test]
 fn the_reach_check_reads_the_gate_group() {
-    if let Ok(Some(_)) = nix::unistd::Group::from_name("root-gate") {
-        eprintln!("skipped: this host carries a root-gate group");
-        return;
-    }
+    let identity = ["root", "bin", "daemon", "nobody"]
+        .into_iter()
+        .find(|name| {
+            matches!(nix::unistd::User::from_name(name), Ok(Some(_)))
+                && matches!(nix::unistd::Group::from_name(name), Ok(Some(_)))
+                && matches!(
+                    nix::unistd::Group::from_name(&gate_group_of(name)),
+                    Ok(None)
+                )
+        })
+        .expect("a system user with a group of its name and no gate group stands");
     assert!(
-        matches!(resolved_group("root"), ResolvedGroup::UserWithoutGroup),
-        "the root user stands and no root-gate group does"
+        matches!(resolved_group(identity), ResolvedGroup::UserWithoutGroup),
+        "the {identity} user stands and no {identity}-gate group does"
     );
 }
 
