@@ -80,10 +80,12 @@ after the verify it restarts the service where its binary or a unit changed, the
 with it where the socket's unit changed, before the rules come back. After a few
 seconds each unit started or restarted must read active, and the service restarted by
 systemd no time in them, and a service that exits at once rolls the install back, naming
-`journalctl -u weaver-admin.service`. Where the step restarted a unit, the rollback
+`journalctl -u weaver-admin.service`. Where the step issued its restart, the rollback
 restarts, onto what it put back, each unit that ran before the step and that the step
 restarted or left down, stops a unit the step started, and checks each it restarted the
-same way. A unit the step enabled stays enabled, as the stack lays it where both box
+same way. It never stops the socket where the service ran before, since the service
+requires the socket and would stop with it. A step refused before its restart, at its
+`daemon-reload`, has the rollback restart and stop nothing. A unit the step enabled stays enabled, as the stack lays it where both box
 accounts stand. Admin's start step stands the worker, its
 state member and the trace relay as processes holding one run lock, in the containment
 the load was invoked from.

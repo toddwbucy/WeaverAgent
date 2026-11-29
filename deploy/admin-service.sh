@@ -41,6 +41,10 @@ ADMIN_SETTLE=${WEAVER_ADMIN_SETTLE:-3}
 # not answer, for units that were not running.
 ADMIN_ACTIVE_BEFORE=()
 ADMIN_BEFORE_READ=0
+# ADMIN_RESTART_ISSUED is 1 from the moment enable_admin_service issues its
+# try-restart, so a rollback restarts a unit only where the step can have
+# restarted it, never after a step refused at its daemon-reload.
+ADMIN_RESTART_ISSUED=0
 
 # **admin_root COMMAND...**: how admin_restarts and admin_settled reach
 # systemctl as root. sudo for the stack scripts. create-agent.sh defines it
@@ -200,6 +204,7 @@ enable_admin_service() {
     for unit; do
       case " ${ADMIN_ACTIVE_BEFORE[*]} " in *" $unit "*) ran+=("$unit") ;; esac
     done
+    ADMIN_RESTART_ISSUED=1
     sudo systemctl try-restart "$@" || return 1
     printf '  restarted %s where it ran, so it runs what is installed\n' "$*"
   fi

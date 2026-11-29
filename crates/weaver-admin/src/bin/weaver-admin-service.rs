@@ -1605,9 +1605,14 @@ fn dial_by(door: &Path, deadline: Instant) -> std::io::Result<Dialled> {
                     return Ok(Dialled::Late);
                 }
                 std::thread::sleep(left.min(Duration::from_millis(20)));
-                // **No connect is issued at or after the deadline**: the
-                // sleep can end on it, and a connect then would land in the
-                // relay's queue as a connection the dial drops at once.
+                // **No connect is issued after the sleep reaches the
+                // deadline**: the sleep can end on it, and a connect then
+                // would land in the relay's queue as a connection the dial
+                // drops at once. This narrows that case and does not close
+                // it: a connect issued in the microseconds between this read
+                // of the clock and the deadline, and found late below, still
+                // leaves a closed connection in the relay's queue, which the
+                // relay reads as a dialer gone before its first byte.
                 if Instant::now() >= deadline {
                     return Ok(Dialled::Late);
                 }

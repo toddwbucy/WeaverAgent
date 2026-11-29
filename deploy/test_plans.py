@@ -1268,11 +1268,14 @@ elif name == 'sudo':
     elif op == 'systemctl':
         # A start runs what is installed, a restart in a rollback what was put
         # back; a try-restart starts no unit that is not running, as systemd
-        # does, so it moves no phase; a stop leaves its units inactive.
+        # does, so it moves no phase; a stop leaves its units inactive, and a
+        # stop of the socket stops the service with it, which Requires= it.
         if rest[0] in ('start', 'restart', 'stop') and os.environ.get('READ_FAIL') != rest[0]:
             stopped = root / 'units-stopped'
             held = set(stopped.read_text().split()) if stopped.exists() else set()
-            if rest[0] == 'stop': held |= set(rest[1:])
+            if rest[0] == 'stop':
+                held |= set(rest[1:])
+                if 'weaver-admin.socket' in rest[1:]: held.add('weaver-admin.service')
             else:
                 (root / 'unit-phase').write_text('old' if rest[0] == 'restart' else 'new')
                 held -= set(rest[1:])
@@ -5228,6 +5231,59 @@ esac
         self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "stop"]], calls)
         tries = [c for c in calls if c == ["sudo", "systemctl", "try-restart", "weaver-admin.service"]]
         self.assertEqual(len(tries), 2, calls)
+        self.assertTrue(rule.exists())
+        self.assertFalse(held.exists())
+        # **The socket is never stopped where the service ran before**: the
+        # service Requires= it, so the socket's stop takes the service down,
+        # and nothing restarts a service the step did not restart. Here only
+        # the socket's unit changed, so the step restarts the socket alone;
+        # the socket was down and the service ran; the step starts both, and
+        # systemd restarts the service in the settle. Perturbation: drop the
+        # rule, and the socket's stop leaves the service down.
+        self.log.unlink()
+        rule, held = self.window_admin()
+        self.install_units(self.root / "installed")
+        socket_unit = Path(self.env["WEAVER_UNIT_DIR"]) / "weaver-admin.socket"
+        socket_unit.write_text(socket_unit.read_text() + "# a socket unit this run changes\n")
+        service_bin = self.root / "installed" / "weaver-admin-service"
+        service_bin.write_text("fixture artifact weaver-admin-service")
+        for name in ("unit-phase", "units-stopped"): (self.root / name).unlink(missing_ok=True)
+        self.env.update(UNIT_INACTIVE_BEFORE="weaver-admin.socket", RESTARTS_GROW="weaver-admin.service")
+        try:
+            result = self.run_script("update-stack.sh", "--install")
+        finally:
+            self.env.pop("UNIT_INACTIVE_BEFORE"); self.env.pop("RESTARTS_GROW")
+            service_bin.unlink()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("restarted by systemd in the settle", result.stderr)
+        calls = self.calls()
+        self.assertIn(["sudo", "systemctl", "try-restart", "weaver-admin.socket"], calls)
+        self.assertNotIn(["sudo", "systemctl", "try-restart", "weaver-admin.service"], calls)
+        self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "stop"]], calls)
+        stopped = self.root / "units-stopped"
+        self.assertNotIn("weaver-admin.service", stopped.read_text().split() if stopped.exists() else [])
+        self.assertTrue(rule.exists())
+        self.assertFalse(held.exists())
+        # **A step refused before its restart restarts nothing in the
+        # rollback**: the step's daemon-reload is refused, so the service it
+        # was to restart runs untouched, and the rollback neither restarts nor
+        # stops a unit. Perturbation: mark the restart before the
+        # daemon-reload, and the rollback restarts the service.
+        self.log.unlink()
+        rule, held = self.window_admin()
+        self.install_units(self.root / "installed")
+        for name in ("unit-phase", "units-stopped"): (self.root / name).unlink(missing_ok=True)
+        self.env["READ_FAIL"] = "daemon-reload"
+        try:
+            result = self.run_script("update-stack.sh", "--install")
+        finally:
+            self.env.pop("READ_FAIL")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("systemctl refused a step for the weaver-admin service", result.stderr)
+        calls = self.calls()
+        self.assertIn(["sudo", "systemctl", "daemon-reload"], calls)
+        for verb in ("try-restart", "restart", "stop", "start"):
+            self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", verb]], (verb, calls))
         self.assertTrue(rule.exists())
         self.assertFalse(held.exists())
 

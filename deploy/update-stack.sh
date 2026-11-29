@@ -1449,8 +1449,16 @@ restore() {
     # the step restarted nothing, no binary or unit changed, so a unit it
     # started runs what the box holds and is left running, enabled as the
     # stack lays it where both accounts stand.
+    # The step counts as having restarted its units from the moment it
+    # issued their try-restart (ADMIN_RESTART_ISSUED), so a step refused
+    # before that, at its daemon-reload, has the rollback restart nothing.
+    # **The socket is never stopped where the service ran before**: the
+    # service Requires= it, so the socket's stop would stop the service too,
+    # and nothing below would start it again.
     again=() halt=()
-    if [ "$SERVICE_RESTARTED" -eq 1 ] && [ "$ADMIN_BEFORE_READ" -ne 1 ]; then
+    if [ "$SERVICE_RESTARTED" -eq 1 ] && [ "$ADMIN_RESTART_ISSUED" -ne 1 ]; then
+      :
+    elif [ "$SERVICE_RESTARTED" -eq 1 ] && [ "$ADMIN_BEFORE_READ" -ne 1 ]; then
       for unit in "${RESTARTS[@]}"; do
         case " ${REMOVED_UNITS[*]} " in *" $unit "*) ;; *) again+=("$unit") ;; esac
       done
@@ -1470,7 +1478,13 @@ restore() {
               *) [ "$now" = active ] || again+=("$unit") ;;
             esac
             ;;
-          *) [ "$now" != active ] || halt+=("$unit") ;;
+          *)
+            if [ "$now" = active ]; then
+              served_before=0
+              case " ${ADMIN_ACTIVE_BEFORE[*]} " in *" weaver-admin.service "*) served_before=1 ;; esac
+              [ "$unit" = weaver-admin.socket ] && [ "$served_before" -eq 1 ] || halt+=("$unit")
+            fi
+            ;;
         esac
       done
     fi
@@ -1947,10 +1961,10 @@ done
 # and signals no root program it started (the operator contract section 8.4).
 # After a settle each unit started or restarted must read active, and the
 # service restarted by systemd no time in it: a new binary that exits at once
-# is a refused step, and the install rolls back: where the step restarted a
-# unit, a unit that ran before the step and that the step restarted or left
-# down is restarted onto what is put back, and a unit the step started is
-# stopped.
+# is a refused step, and the install rolls back: where the step issued its
+# restart, a unit that ran before the step and that the step restarted or
+# left down is restarted onto what is put back, and a unit the step started is
+# stopped, the socket never where the service ran before.
 say "the admin service"
 if admin_systemd; then
   # What restarts: the socket where its unit changed, which restarts the

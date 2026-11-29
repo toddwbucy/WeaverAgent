@@ -809,10 +809,10 @@ and nothing is kept as `ended` in its place. When it ends, one final line:
 
 **A run goes on when its connection closes.** A close before the grant's read answers
 starts nothing. Once the read answers granted, machine A takes the run, and the service
-goes on to start the root program whether or not the connection still stands. A `run`
-ask on a new connection names the run from that moment. From the moment the root
-program is started, the run goes on to its end and is kept, whether or not `started`
-reached the connector. **The service's own end ends no run it started**, as an
+goes on to start sudo on the root program's line whether or not the connection still
+stands. A `run` ask on a new connection names the run from that moment. From the moment
+sudo is started on that line, the run goes on to its end and is kept, whether or not
+`started` reached the connector. **The service's own end ends no run it started**, as an
 invocation finishes when its caller disappears (section 3). That
 is a requirement on the service's install, which act one's code stack meets with
 `KillMode=process` in the service's unit: a stop or restart of the service ends the
@@ -1087,18 +1087,18 @@ the M events.
 | A1 | a `force-unload` ask, granted, while the run A1 holds is an `unload` | A2, holding both |
 | A1 | any other verb ask but `show`, granted | A1, that ask refused `busy` |
 | A1 | the run A1 holds ends | A0, its final line kept as the last ended |
-| A1 | the root program of the run A1 holds cannot be started | A0, nothing kept in its place. The last ended stays as it was |
+| A1 | sudo cannot be started on the line of the run A1 holds | A0, nothing kept in its place. The last ended stays as it was |
 | A2 | another verb ask but `show`, granted | A2, that ask refused `busy` |
 | A2 | the `unload` or the `force-unload` ends | A1, holding the one still standing, the ended one's final line kept as the last ended |
-| A2 | the root program of the `unload` or the `force-unload` cannot be started | A1, holding the other. The last ended stays as it was |
+| A2 | sudo cannot be started on the line of the `unload` or the `force-unload` | A1, holding the other. The last ended stays as it was |
 | any | the asking connection closes | no change |
 | any | the service restarts | A0 with no run kept, under a new `instance`. A root program it started runs on, under the root program's own lock, where the install meets section 8.4's requirement |
 
 **The invariants.**
 
-- **S1.** A root program starts only from K4, after a read of that verb's grant on that
-  agent, made in that request after its ask arrived, answering granted. No path from K2
-  reaches K5 without it.
+- **S1.** sudo starts on a root program's line only from K4, after a read of that verb's
+  grant on that agent, made in that request after its ask arrived, answering granted. No
+  path from K2 reaches K5 without it.
 - **S2.** Nothing enters S1's read from a grants answer, an earlier ask, or another
   connection.
 - **S3.** The principal enters no decision: not S1's read, not machine A, and not the
