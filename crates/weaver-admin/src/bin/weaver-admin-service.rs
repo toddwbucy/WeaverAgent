@@ -1543,7 +1543,7 @@ fn trace(
         Ok(Dialled::Late) => {
             return refuse(
                 stream,
-                unreachable("the relay's dial did not connect within 8 seconds".into()),
+                unreachable("the relay's dial did not connect before 8 seconds had passed".into()),
             );
         }
         Err(e) => {
@@ -1605,6 +1605,12 @@ fn dial_by(door: &Path, deadline: Instant) -> std::io::Result<Dialled> {
                     return Ok(Dialled::Late);
                 }
                 std::thread::sleep(left.min(Duration::from_millis(20)));
+                // **No connect is issued at or after the deadline**: the
+                // sleep can end on it, and a connect then would land in the
+                // relay's queue as a connection the dial drops at once.
+                if Instant::now() >= deadline {
+                    return Ok(Dialled::Late);
+                }
             }
             Err(Errno::EINPROGRESS) => {
                 loop {
@@ -1868,10 +1874,22 @@ fn read_kept(
     chunk: &mut [u8],
 ) -> std::io::Result<Option<usize>> {
     let n = file.read_at(chunk, offset)?;
-    if n > 0 && !before.stands(file, offset) {
+    if n > 0 && !kept_after(file, offset, before) {
         return Ok(None);
     }
     Ok(Some(n))
+}
+
+/// **The history still stands after a read**: the file is no shorter than the
+/// offset, and the bytes before it are those read. `Before::stands` reads a
+/// failed read as no change, for the tick's own check, where the length check
+/// judges a shorter file. Here a file cut below the offset after the read is a
+/// rewrite of what was just read, so it is judged first (#667's review).
+fn kept_after(file: &std::fs::File, offset: u64, before: &Before) -> bool {
+    match file.metadata() {
+        Ok(m) if m.len() < offset => false,
+        _ => before.stands(file, offset),
+    }
 }
 
 fn log(

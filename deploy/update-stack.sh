@@ -1434,17 +1434,36 @@ restore() {
   if admin_systemd && { [ "$UNITS_TOUCHED" -eq 1 ] || [ "$SERVICE_RESTARTED" -eq 1 ]; }; then
     sudo systemctl daemon-reload \
       || { printf '  FAILED: systemctl daemon-reload\n' >&2; failed=1; }
-    # **The units that ran before the step run again on what was put back**
-    # (#667's review): exactly those enable_admin_service read active before
-    # its first step, restarted rather than try-restarted, since a failed step
-    # can leave one stopped or failed, where try-restart does nothing. Then
-    # each must settle (deploy/admin-service.sh). A unit that did not run
-    # before is left as the step left it.
-    again=()
-    for unit in "${ADMIN_ACTIVE_BEFORE[@]}"; do
-      case " ${REMOVED_UNITS[*]} " in *" $unit "*) ;; *) again+=("$unit") ;; esac
-    done
-    if [ "$SERVICE_RESTARTED" -eq 1 ] && [ ${#again[@]} -gt 0 ]; then
+    # **The units come back to what ran before the step, on what was put
+    # back** (#667's review). A unit enable_admin_service read active before
+    # its first step is restarted where the step restarted it or it no longer
+    # reads active: restarted rather than try-restarted, since a failed step
+    # can leave one stopped or failed, where try-restart does nothing, and a
+    # unit the step left running untouched is not restarted for nothing. A
+    # unit that did not run before and runs now was started by the step, on
+    # what this run installed, so it is stopped. Then each restarted unit
+    # must settle (deploy/admin-service.sh).
+    again=() halt=()
+    if [ "$SERVICE_RESTARTED" -eq 1 ]; then
+      for unit in $ADMIN_UNITS; do
+        case " ${REMOVED_UNITS[*]} " in *" $unit "*) continue ;; esac
+        now=$(sudo systemctl is-active "$unit") || :
+        case " ${ADMIN_ACTIVE_BEFORE[*]} " in
+          *" $unit "*)
+            case " ${RESTARTS[*]} " in
+              *" $unit "*) again+=("$unit") ;;
+              *) [ "$now" = active ] || again+=("$unit") ;;
+            esac
+            ;;
+          *) [ "$now" != active ] || halt+=("$unit") ;;
+        esac
+      done
+    fi
+    if [ ${#halt[@]} -gt 0 ]; then
+      sudo systemctl stop "${halt[@]}" \
+        || { printf '  FAILED to stop %s, which the step started on what this run installed\n' "${halt[*]}" >&2; failed=1; }
+    fi
+    if [ ${#again[@]} -gt 0 ]; then
       if sudo systemctl restart "${again[@]}"; then
         admin_settled "${again[@]}" \
           || { printf '  FAILED: %s did not settle on what was put back, named above\n' "${again[*]}" >&2; failed=1; }
@@ -1913,8 +1932,9 @@ done
 # and signals no root program it started (the operator contract section 8.4).
 # After a settle each unit started or restarted must read active, and the
 # service restarted by systemd no time in it: a new binary that exits at once
-# is a refused step, and the install rolls back, restarting the units that ran
-# before the step onto what it puts back.
+# is a refused step, and the install rolls back: a unit that ran before the
+# step and that the step restarted or left down is restarted onto what is put
+# back, and a unit the step started is stopped.
 say "the admin service"
 if admin_systemd; then
   # What restarts: the socket where its unit changed, which restarts the

@@ -395,13 +395,15 @@ ADMINCON_USER=weaver-admincon      # the box's admin-con account: its own group 
 ADMIN_USER=weaver-admin            # the weaver-admin account: the service's, the reader, and the sudo rule's one user
 SUDO_RULE="/etc/sudoers.d/weaver-$NAME"
 ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
-# **The base in its one resolved spelling, before anything is derived from it**
+# **The base in its one plain spelling, before anything is derived from it**
 # (#667's review): the served base, the warning and the probe compare it as a
 # string, so /etc/weaver/admin/ or /etc/weaver//admin would be taken as a base
-# the service does not serve, and its agent left undriven.
-plain_base=$(realpath -m -- "$ADMIN_BASE") || die "the admin base $ADMIN_BASE could not be resolved"
+# the service does not serve, and its agent left undriven. The spelling is
+# normalized without following links (-s), so a base reached through a link
+# keeps the name the service and the rule use.
+plain_base=$(realpath -m -s -- "$ADMIN_BASE") || die "the admin base $ADMIN_BASE could not be resolved"
 [ "$plain_base" = "$ADMIN_BASE" ] \
-  || die "the admin base $ADMIN_BASE is not in its resolved spelling, $plain_base: name it as $plain_base"
+  || die "the admin base $ADMIN_BASE is not in its plain spelling, $plain_base: name it as $plain_base"
 STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 AGENT_ROOT="$ADMIN_BASE/$NAME"
 STAGE="$ADMIN_BASE/.$NAME.partial"
@@ -492,6 +494,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/admin-service.sh"
 # The helper's settle reaches systemctl as this script reaches root.
 admin_root() {
   root "$@"
+}
+# **The weaver-admin service's step applies to this agent** where its base is
+# the one the service serves, the stack laid both units, and systemd manages
+# the box: the plan and the step below run under it, and the note gives the
+# service's remedy under it alone.
+service_step_applies() {
+  [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] \
+    && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd
 }
 WORKER_BINARY=$(stack_key worker-binary required) || exit 1
 SPU_BINARY=${SPU_OVERRIDE:-$(stack_key spu-binary required)} || exit 1
@@ -998,8 +1008,8 @@ plan "sudo rule       $SUDO_RULE      $ADMIN_USER, $CONNECTOR_ROLE: $VERBS, !pam
 plan "store engine    $ENGINE         which the deployed member must carry"
 if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
   plan "admin service   left as it is: it serves $ADMIN_SERVED_BASE alone"
-elif [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
-  plan "admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start both, and after a settle refuse unless both read active"
+elif service_step_applies; then
+  plan "admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start both, and after a settle refuse unless both read active and the service restarted by systemd no time"
 fi
 
 # What must not already be there. Creation is refused rather than merged,
@@ -1188,7 +1198,9 @@ standing_note() {
   if [ "$ADMITTED" -eq 1 ]; then
     printf 'STANDS MADE: %s was admitted at %s before this run stopped%s, and needs no take-down.\n' "$NAME" "$AGENT_ROOT" "$how" >&2
     [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
-    printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' >&2
+    if service_step_applies; then
+      printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' >&2
+    fi
     return 0
   fi
   if [ ${#STANDING[@]} -gt 0 ]; then
@@ -1517,7 +1529,7 @@ say "admission"
 # answers no_such_agent for this name, and after it the agent is admitted.
 laying "the agent root $AGENT_ROOT, admitted from its stage"
 root mv -T -- "$STAGE" "$AGENT_ROOT"
-ADMITTED=1
+ADMITTED=1 LAYING=''
 for i in "${!STANDING[@]}"; do
   [ "${STANDING[$i]}" != "the staged agent root $STAGE" ] || STANDING[i]="the agent root $AGENT_ROOT, admitted"
 done
@@ -1599,7 +1611,7 @@ fi
 # runs for its other agents is not restarted for it.
 if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
   printf '   the weaver-admin service serves %s alone, so it is not restarted for an agent under %s\n' "$ADMIN_SERVED_BASE" "$ADMIN_BASE"
-elif [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
+elif service_step_applies; then
   if ! { root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
     && root systemctl start weaver-admin.socket weaver-admin.service; }; then
     trap - EXIT
