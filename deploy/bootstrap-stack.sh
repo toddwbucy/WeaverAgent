@@ -56,6 +56,7 @@ source "$REPO/deploy/retired-python.sh"
 source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
+source "$REPO/deploy/admin-service.sh"
 
 # The operator's cargo, rustup and PATH do the building; root has none of
 # them. Measured 2026-09-30: under sudo the toolchain read empty and nvcc
@@ -117,7 +118,7 @@ plan "cccl          ${CCCL:-unknown}"
 plan "will build    $FEATURES"
 # The line names all three things this script installs: the members, the
 # shell and the engine libraries. It named the members alone.
-plan "will install  $MEMBERS, the shell ($SHELL_FILES), the loop runner ($LOOP_FILES grant, in $LOOP_DIR, and its pycache folder), and the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE"
+plan "will install  $MEMBERS, the shell ($SHELL_FILES), the loop runner ($LOOP_FILES grant, in $LOOP_DIR, and its pycache folder), the weaver-admin service's units ($ADMIN_UNITS, in $ADMIN_UNIT_DIR), and the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE"
 
 cccl_in_window() {
   local v=${1%%-*} lo=3.1.4 hi=3.3.4
@@ -410,6 +411,14 @@ plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
 plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
 plan "install -d $ADMIN_BASE (root:root 0755): empty; create-agent.sh adds one root per agent"
 plan "install -d $AGENT_DIR (root:root 0755): each agent's folder <name>/, root:root 0755, holding its territory weaver-<name>/ (root:weaver-<name>-state 0710, not setgid, its trace root:weaver-<name>-trace 0640) and its home home/"
+for unit in $ADMIN_UNITS; do
+  plan "lay $ADMIN_UNIT_DIR/$unit (root:root 0644) from deploy/units/$unit.in: $(admin_unit_state "$REPO" "$PREFIX/bin" "$unit")"
+done
+if admin_systemd; then
+  plan "then systemctl daemon-reload, enable $ADMIN_UNITS, and start them where weaver-admin and weaver-admincon stand"
+else
+  plan "systemd does not manage this box: the units are laid, and nothing enables or starts them"
+fi
 [ -d "$PREFIX/models" ] && plan "$PREFIX/models stands: $(ls "$PREFIX/models" | wc -l) entries" || plan "$PREFIX/models is absent: copy the artifacts before declaring an agent"
 [ "$INSTALL" -eq 1 ] || { say "plan only. rerun with --install"; exit 0; }
 
@@ -466,6 +475,20 @@ plan "admin base $ADMIN_BASE (empty)"
 # The territories' base is root's, so no other principal can make a name in it
 # and each territory is reached by group, never by an access entry (#28).
 sudo install -d -o root -g root -m 0755 "$AGENT_DIR"
+
+# **The weaver-admin service's units** (deploy/admin-service.sh, the operator
+# contract section 8): laid, enabled, and started where both accounts they name
+# stand. create-agent.sh starts them once it has made the accounts.
+say "admin service"
+for unit in $ADMIN_UNITS; do
+  lay_admin_unit "$REPO" "$PREFIX/bin" "$unit" || die "$ADMIN_UNIT_DIR/$unit could not be laid"
+  plan "laid $ADMIN_UNIT_DIR/$unit"
+done
+if admin_systemd; then
+  enable_admin_service || die "systemctl refused a step for the weaver-admin service's units, named above"
+else
+  plan "systemd does not manage this box: nothing enabled or started"
+fi
 
 # **The install tuple** (deploy/install-tuple.sh), read from what this run
 # installed, the same record update-stack.sh writes after each install.

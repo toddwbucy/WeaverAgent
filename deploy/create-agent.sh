@@ -479,6 +479,9 @@ AGENT_DIR=$(stack_key agent-directory required) || exit 1
 # succeeded (Codex on #45).
 PREFIX=$(stack_key prefix required) || exit 1
 source "$(dirname "${BASH_SOURCE[0]}")/retired-python.sh"
+# ADMIN_UNIT_DIR and admin_systemd: where the stack laid the weaver-admin
+# service's units, and whether systemd manages the box.
+source "$(dirname "${BASH_SOURCE[0]}")/admin-service.sh"
 WORKER_BINARY=$(stack_key worker-binary required) || exit 1
 SPU_BINARY=${SPU_OVERRIDE:-$(stack_key spu-binary required)} || exit 1
 refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
@@ -982,6 +985,9 @@ plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft: the agent ha
 plan "logs            $HOME_DIR/admin.log and worker.log, made by admin at the first verb"
 plan "sudo rule       $SUDO_RULE      $ADMIN_USER, $CONNECTOR_ROLE: $VERBS, !pam_session"
 plan "store engine    $ENGINE         which the deployed member must carry"
+if [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
+  plan "admin service   systemctl try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start weaver-admin.socket weaver-admin.service"
+fi
 
 # What must not already be there. Creation is refused rather than merged,
 # because a half-made agent that looks whole is worse than an absent one.
@@ -1550,6 +1556,22 @@ if [ "$ADMIN_BASE" = /etc/weaver/admin ]; then
     printf '   %s ran %s through its rule: %s\n' "$ADMIN_USER" "$check_verb" "$answer"
   else
     die "$NAME is admitted, but the weaver-admin account $ADMIN_USER could not run $check_verb through $SUDO_RULE: $answer. Another sudo policy may override the rule. Listing what it grants the account is in deploy/HowToDeployANewAgent.md section 5."
+  fi
+fi
+# **The weaver-admin service's units start once the accounts they name stand,
+# and a service already running is restarted** (deploy/admin-service.sh). The
+# stack laid and enabled them, and starts them itself only where both accounts
+# stood, which they do from the first agent. The weaver-admin account has just
+# joined this agent's groups, and a process's groups are fixed at its start, so
+# a service started before this run reads none of this agent's log or trace
+# until it restarts. Under KillMode=process the restart ends no run it started
+# (the operator contract section 8.4). A start already standing changes
+# nothing. One systemctl refuses is said, and the agent stands made all the same.
+if [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
+  if root systemctl try-restart weaver-admin.service && root systemctl start weaver-admin.socket weaver-admin.service; then
+    printf '   started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s\n' "$NAME"
+  else
+    printf '   WARNING: weaver-admin.service did not restart or start: run as root systemctl try-restart weaver-admin.service, then systemctl start weaver-admin.socket weaver-admin.service, and read why with journalctl -u weaver-admin.service\n'
   fi
 fi
 printf '   validate it before loading, with the validate verb of %q for %s as root,\n' "$ADMIN_BINARY" "$NAME"
