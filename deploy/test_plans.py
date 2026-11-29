@@ -4752,6 +4752,15 @@ esac
         self.assertEqual([c for c in self.calls() if c[:3] == ["sudo", "systemctl", "is-active"]],
                          [["sudo", "systemctl", "is-active", "weaver-admin.service"]] * 2)
 
+    def test_the_service_unit_starts_as_exec(self):
+        """**The service's unit is Type=exec**, so `systemctl start` answers
+        only once the binary is executed, and a binary that cannot run fails
+        the start where Type=simple answers 0 at the fork. Its [Service]
+        section holds one Type= line. Perturbation: Type=simple fails this."""
+        text = (self.repo / "deploy" / "units" / "weaver-admin.service.in").read_text()
+        service = text.split("[Service]\n", 1)[1].split("\n[", 1)[0]
+        self.assertEqual([line for line in service.splitlines() if line.startswith("Type=")], ["Type=exec"])
+
     def test_the_rendered_units_pass_systemd_analyze_verify(self):
         """**The units as the stack renders them pass `systemd-analyze verify`**
         with no word printed, a warning included (it answers 0 on a value it
