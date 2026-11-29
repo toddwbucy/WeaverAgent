@@ -988,7 +988,7 @@ plan "store engine    $ENGINE         which the deployed member must carry"
 if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
   plan "admin service   left as it is: it serves $ADMIN_SERVED_BASE alone"
 elif [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
-  plan "admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start both"
+  plan "admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start both, and after a settle refuse unless both read active"
 fi
 
 # What must not already be there. Creation is refused rather than merged,
@@ -1568,19 +1568,28 @@ fi
 # a service started before this run reads none of this agent's log or trace
 # until it restarts. Under KillMode=process the restart ends no run it started
 # (the operator contract section 8.4). A start already standing changes
-# nothing. One systemctl refuses is said, and the agent stands made all the same.
+# nothing. After the settle both units must read active (deploy/admin-service.sh).
+# A refused step or a unit not active stops the run with a refusal that says
+# the agent stands made: the agent is whole and needs no take-down, so the
+# exit trap's note is not printed.
 # **Only for the base the service serves**: it reads /etc/weaver/admin alone,
 # so an agent made under another base is none of its, and the service the box
 # runs for its other agents is not restarted for it.
 if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
   printf '   the weaver-admin service serves %s alone, so it is not restarted for an agent under %s\n' "$ADMIN_SERVED_BASE" "$ADMIN_BASE"
 elif [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
-  if root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
-    && root systemctl start weaver-admin.socket weaver-admin.service; then
-    printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s\n' "$NAME"
-  else
-    printf '   WARNING: weaver-admin.service did not enable, restart or start: run as root systemctl enable weaver-admin.socket weaver-admin.service, systemctl try-restart weaver-admin.service, then systemctl start weaver-admin.socket weaver-admin.service, and read why with journalctl -u weaver-admin.service\n'
+  if ! { root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
+    && root systemctl start weaver-admin.socket weaver-admin.service; }; then
+    trap - EXIT
+    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service"
   fi
+  sleep "$ADMIN_SETTLE"
+  admin_states=$(root systemctl is-active weaver-admin.socket weaver-admin.service) || :
+  if ! admin_states_active "$admin_states" weaver-admin.socket weaver-admin.service; then
+    trap - EXIT
+    die "$NAME stands made, but the weaver-admin service is not active, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service"
+  fi
+  printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds\n' "$NAME" "$ADMIN_SETTLE"
 fi
 printf '   validate it before loading, with the validate verb of %q for %s as root,\n' "$ADMIN_BINARY" "$NAME"
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'

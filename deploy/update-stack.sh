@@ -1896,6 +1896,8 @@ done
 # that runs is restarted where its binary or a unit changed, and both are
 # enabled and started where their accounts stand. Under KillMode=process the restart ends the service's own process
 # and signals no root program it started (the operator contract section 8.4).
+# After a settle each unit started or restarted must read active: a new binary
+# that exits at once is a refused step, and the install rolls back.
 say "the admin service"
 if admin_systemd; then
   # What restarts: the socket where its unit changed, which restarts the
@@ -1908,7 +1910,7 @@ if admin_systemd; then
   # Set before the step, so a refusal part way restarts them on what is put back.
   [ ${#RESTARTS[@]} -eq 0 ] || SERVICE_RESTARTED=1
   enable_admin_service "${RESTARTS[@]}" \
-    || rollback "systemctl refused a step for the weaver-admin service, named above"
+    || rollback "systemctl refused a step for the weaver-admin service, or a unit of it is not active, named above"
 else
   printf '  systemd does not manage this box: nothing enabled or restarted\n'
 fi

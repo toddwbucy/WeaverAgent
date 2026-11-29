@@ -1210,6 +1210,14 @@ elif name == 'sudo':
         # accounts (#577), refused only where DROP_FAIL names nobody or all.
         sys.exit(0)
     elif op == 'sh': shell_read(rest)
+    elif op == 'systemctl' and rest[:1] == ['is-active']:
+        # One state a line in the units' order, as systemctl prints them, and
+        # 3 where any is not active. UNIT_STATE names "unit=state ..." for the
+        # units that read other than active.
+        named = dict(p.split('=', 1) for p in os.environ.get('UNIT_STATE', '').split())
+        states = [named.get(u, 'active') for u in rest[1:]]
+        print('\n'.join(states))
+        sys.exit(0 if all(s == 'active' for s in states) else 3)
     elif op == 'systemctl': sys.exit(2 if os.environ.get('READ_FAIL') == rest[0] else 0)
     elif op in ('grep', 'sed'):
         # Execute only the text operation on scratch files, never via sudo.
@@ -1557,9 +1565,11 @@ class PlanTests(unittest.TestCase):
                     # folder that stands (deploy/admin-service.sh), both the
                     # fixture's, so no case reads the host's.
                     "WEAVER_UNIT_DIR": str(self.root / "systemd-units"),
-                    "WEAVER_SYSTEMD_RUN": str(self.root / "run-systemd")}
+                    "WEAVER_SYSTEMD_RUN": str(self.root / "run-systemd"),
+                    # The settle before the units' is-active check, none here.
+                    "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
-        for name in ("BASH_ENV", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "TRACE_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
+        for name in ("BASH_ENV", "UNIT_STATE", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "TRACE_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "RELAY_GROUPS", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED",
@@ -4710,9 +4720,58 @@ esac
         self.assertLess(reload, restart)
         self.assertLess(restart, enable)
         self.assertLess(enable, start)
+        self.assertLess(start, calls.index(["sudo", "systemctl", "is-active", *ADMIN_UNITS]))
+        self.assertIn("weaver-admin.socket weaver-admin.service active after 0 seconds", result.stdout)
         self.log.unlink()
         result = self.admin_helper("enable_admin_service || echo refused", READ_FAIL="start", BOX_PASSWD=accounts)
         self.assertIn("refused", result.stdout)
+        # **A start answers 0 once the binary is executed**, so a service that
+        # exits at once is caught by its state after the settle, and the step
+        # is refused, naming its journal. Perturbation: drop the check, and the
+        # dying service reads started.
+        self.log.unlink()
+        self.env.pop("READ_FAIL")
+        result = self.admin_helper("enable_admin_service || echo refused", UNIT_STATE="weaver-admin.service=activating",
+                                   BOX_PASSWD=accounts)
+        self.assertIn("refused", result.stdout)
+        self.assertIn("FAILED: weaver-admin.service is activating, not active: read why with journalctl -u "
+                      "weaver-admin.service", result.stderr)
+        self.assertNotIn("weaver-admin.socket is", result.stderr)
+        # Where the accounts do not stand, a service the operator runs is
+        # still restarted and checked, and one that was not running is not.
+        self.log.unlink()
+        self.env.pop("BOX_PASSWD")
+        result = self.admin_helper("enable_admin_service weaver-admin.service || echo refused", UNIT_STATE="weaver-admin.service=failed")
+        self.assertNotIn("refused", result.stdout)
+        self.assertEqual([c for c in self.calls() if c[:3] == ["sudo", "systemctl", "is-active"]],
+                         [["sudo", "systemctl", "is-active", "weaver-admin.service"]])
+        self.log.unlink()
+        self.env.pop("UNIT_STATE")
+        result = self.admin_helper("enable_admin_service weaver-admin.service || echo refused")
+        self.assertNotIn("refused", result.stdout, result.stderr)
+        self.assertEqual([c for c in self.calls() if c[:3] == ["sudo", "systemctl", "is-active"]],
+                         [["sudo", "systemctl", "is-active", "weaver-admin.service"]] * 2)
+
+    def test_the_rendered_units_pass_systemd_analyze_verify(self):
+        """**The units as the stack renders them pass `systemd-analyze verify`**
+        with no word printed, a warning included (it answers 0 on a value it
+        cannot parse, and says so). Skipped where systemd-analyze is absent.
+        It reads unit files and executes nothing they name. Perturbation: a
+        Type= systemd does not know, and the line it prints fails this."""
+        analyze = shutil.which("systemd-analyze", path=os.environ.get("PATH", ""))
+        if analyze is None:
+            self.skipTest("systemd-analyze is not on this machine")
+        bin_dir, units = self.root / "verify-bin", self.root / "verify-units"
+        bin_dir.mkdir()
+        units.mkdir()
+        (bin_dir / "weaver-admin-service").write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / "weaver-admin-service").chmod(0o755)
+        for unit in ADMIN_UNITS:
+            text = (self.repo / "deploy" / "units" / f"{unit}.in").read_text()
+            (units / unit).write_text(text.replace("@BIN_DIR@", str(bin_dir)))
+        run = subprocess.run([analyze, "verify", "--man=no", *(str(units / u) for u in ADMIN_UNITS)],
+                             text=True, capture_output=True, timeout=60)
+        self.assertEqual((run.returncode, run.stdout + run.stderr), (0, ""))
 
     def test_bootstrap_lays_the_admin_units_after_its_record(self):
         """**Bootstrap lays the units from the one helper, after its record and
@@ -4862,6 +4921,29 @@ esac
             self.assertTrue((units / unit).is_file(), unit)
         self.assertTrue(rule.exists())
         self.assertFalse(held.exists())
+        # **A new binary that starts and exits at once is a refused step**:
+        # systemctl answered every step 0, the service reads failed after the
+        # settle, and the install rolls back as for a refusal. Perturbation:
+        # drop the check, and the install stands on a service that is not
+        # running.
+        self.log.unlink()
+        self.env.pop("READ_FAIL")
+        rule, held = self.window_admin()
+        self.install_units(self.root / "installed")
+        self.env["UNIT_STATE"] = "weaver-admin.service=failed"
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("systemctl refused a step for the weaver-admin service, or a unit of it is not active", result.stderr)
+        self.assertIn("FAILED: weaver-admin.service is failed, not active: read why with journalctl -u weaver-admin.service",
+                      result.stderr)
+        self.assertEqual([line for line in result.stderr.splitlines() if "FAILED" in line],
+                         ["  FAILED: weaver-admin.service is failed, not active: read why with journalctl -u weaver-admin.service"])
+        calls = self.calls()
+        restarts = [i for i, c in enumerate(calls) if c == ["sudo", "systemctl", "try-restart", "weaver-admin.service"]]
+        self.assertEqual(len(restarts), 2, calls)
+        self.assertLess(calls.index(["sudo", "systemctl", "is-active", *ADMIN_UNITS]), restarts[1])
+        self.assertTrue(rule.exists())
+        self.assertFalse(held.exists())
 
     def test_a_laying_that_fails_part_way_puts_back_every_unit_the_box_held(self):
         """**Every unit is kept before any is laid**: both units stand and
@@ -4885,9 +4967,9 @@ esac
         """**create-agent.sh starts the units the stack laid**, after the
         accounts they name are made and joined to the agent's groups, and
         first restarts a service already running, whose groups were fixed at
-        its start; a box whose stack laid no units is asked nothing; a refused
-        step is said and the agent stands made. Perturbations: drop the
-        restart, or the start, and the laid box's run misses it."""
+        its start, then reads both active after the settle; a box whose stack
+        laid no units is asked nothing. Perturbations: drop the restart, or
+        the start, and the laid box's run misses it."""
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -4907,16 +4989,29 @@ esac
         self.assertIn("enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the "
                       "service restarted where it ran so it holds the groups of m1", result.stdout)
         self.assertIn("admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart", result.stdout)
-        self.reset_made()
-        self.env["READ_FAIL"] = "start"
-        result = self.create("--apply")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("WARNING: weaver-admin.service did not enable, restart or start", result.stdout)
+        self.assertLess(start, calls.index(["sudo", "systemctl", "is-active", *ADMIN_UNITS]))
+        # **A refused step, or a unit not active after the settle, stops the
+        # run** with a refusal saying the agent stands made, and without the
+        # exit trap's take-down note, since the agent is whole. Perturbations:
+        # drop the check, and a service that is not running reads started;
+        # keep the trap, and the operator is told to take a whole agent down.
+        for env, said in ((dict(READ_FAIL="start"), "systemctl refused to enable, restart or start the weaver-admin service"),
+                          (dict(UNIT_STATE="weaver-admin.service=failed"), "the weaver-admin service is not active, named above")):
+            with self.subTest(**env):
+                self.reset_made()
+                self.env.update(env)
+                result = self.create("--apply")
+                for name in env:
+                    self.env.pop(name)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"REFUSED: m1 stands made, but {said}", result.stderr)
+                self.assertIn("journalctl -u weaver-admin.service", result.stderr)
+                self.assertNotIn("Take m1 down", result.stderr)
+                self.assertNotIn("STANDS:", result.stderr)
         # **An agent under another base is none of the service's**, which is
         # left as it is. Perturbation: drop the base's gate and it is
         # restarted for an agent it cannot serve.
         self.reset_made()
-        self.env.pop("READ_FAIL")
         other = self.root / "other-base"
         other.mkdir(mode=self.config.stat().st_mode & 0o7777)
         self.env["WEAVER_ADMIN_CONFIG"] = str(other)

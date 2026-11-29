@@ -587,7 +587,9 @@ service units that stand it, `weaver-admin.socket` and `weaver-admin.service`, w
 owner, mode and account section 8.1 names and the kill mode section 8.4 requires. Both
 stack scripts lay them, and enable and start them where the weaver-admin account and the
 connector's account stand, since the socket names both and fails at boot without them;
-the first agent's creation makes those accounts, then enables and starts them. Sections 0 to 3 name the service, under the weaver-admin account, as the
+the first agent's creation makes those accounts, then enables and starts them. The service's
+unit is `Type=exec`, and each script reads both units active after a settle, so a service
+that exits at once is a refused step, never a start. Sections 0 to 3 name the service, under the weaver-admin account, as the
 rule's caller and the trace's reader.
 
 **Three things carry the name, and this section says which one at each site.** The

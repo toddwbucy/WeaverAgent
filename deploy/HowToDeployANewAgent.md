@@ -253,7 +253,10 @@ for the operator role, `show` for the observer), the way `weaver-admin-service` 
 process's groups are fixed at its start, so a running service takes the new agent's
 groups only when it restarts: where the stack laid the service's units, the script
 enables the socket and the service, restarts a running `weaver-admin-service`, and
-starts both. An agent made under another admin base is none of the service's, which is
+starts both. After a few seconds both must read active: a refused step or a unit not
+active stops the script, which says the agent stands made and names
+`journalctl -u weaver-admin.service`. The agent needs no take-down then, only the
+service. An agent made under another admin base is none of the service's, which is
 left as it is. A gate-con already running takes the new agent's gate group only when
 WeaverWeb restarts it.
 

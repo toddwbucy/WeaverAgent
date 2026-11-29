@@ -77,7 +77,9 @@ No unit stands an agent. The stack's one pair of units is the weaver-admin servi
 which systemd keeps standing for the connector. `update-stack.sh` does not stop the
 service for its install window, since the held rules answer every verb not granted:
 after the verify it restarts the service where its binary or a unit changed, the socket
-with it where the socket's unit changed, before the rules come back. Admin's start step stands the worker, its
+with it where the socket's unit changed, before the rules come back. After a few
+seconds each unit started or restarted must read active, and a service that exits at
+once rolls the install back, naming `journalctl -u weaver-admin.service`. Admin's start step stands the worker, its
 state member and the trace relay as processes holding one run lock, in the containment
 the load was invoked from.
 
