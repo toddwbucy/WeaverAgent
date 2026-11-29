@@ -1507,6 +1507,17 @@ fn a_read_after_a_cut_and_regrow_takes_nothing() {
         None,
         "a rewrite is refused"
     );
+    // **A file cut below the offset after the read is a rewrite** (#667's
+    // review): the history's own read fails at the end of the file, which
+    // the tick's check reads as no change. Perturbation: judge by the history
+    // alone, and the cut file reads as kept.
+    std::fs::write(&path, vec![b'a'; 100]).unwrap();
+    assert!(kept_after(&file, 100, &before), "the same file is kept");
+    std::fs::write(&path, vec![b'a'; 50]).unwrap();
+    assert!(
+        !kept_after(&file, 100, &before),
+        "a file cut below the offset is not"
+    );
 }
 
 /// **A connect that succeeds at or after the dial's deadline is late** (section

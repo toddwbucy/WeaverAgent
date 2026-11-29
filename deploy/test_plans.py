@@ -6502,15 +6502,15 @@ esac
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
-        # The installed side as well: the stack record names a prefix whose
-        # directory holds a backslash.
-        odd = self.root / "installed \\ box"
-        installed.rename(odd)
-        for key in ("worker-binary", "spu-binary", "gate-binary", "library-path", "prefix"):
-            (self.stack / key).write_text(self.stack_keys[key].replace(str(installed), str(odd)) + "\n")
-        self.install_loop(odd)
-        self.install_units(odd)
-        (self.config / "existing" / "worker-binary").write_text(str(odd / "worker"))
+        # The installed side as well: the stack record names a library folder
+        # holding a backslash. A bin folder holding one is refused before
+        # any digest is taken, since the service's unit names it unquoted
+        # (#667's review, test_a_bin_folder_the_unit_cannot_name_unquoted_is_refused).
+        odd = self.root / "lib \\ box"
+        (installed / "lib").rename(odd)
+        (self.stack / "library-path").write_text(str(odd) + "\n")
+        self.install_loop(installed)
+        self.install_units(installed)
         self.env.update(ENGINE_BUILD="a", CARGO_TARGET_DIR=str(self.root / "target with \\ backslash"))
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
