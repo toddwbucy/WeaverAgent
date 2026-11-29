@@ -588,8 +588,10 @@ owner, mode and account section 8.1 names and the kill mode section 8.4 requires
 stack scripts lay them, and enable and start them where the weaver-admin account and the
 connector's account stand, since the socket names both and fails at boot without them;
 the first agent's creation makes those accounts, then enables and starts them. The service's
-unit is `Type=exec`, and each script reads both units active after a settle, so a service
-that exits at once is a refused step, never a start. Sections 0 to 3 name the service, under the weaver-admin account, as the
+unit is `Type=exec`. After a settle, each script reads every unit it started or
+restarted, both where it started both, active, and the service among them restarted by
+systemd no time in the settle, so a service that exits at once is a refused step, never a
+start. Sections 0 to 3 name the service, under the weaver-admin account, as the
 rule's caller and the trace's reader.
 
 **Three things carry the name, and this section says which one at each site.** The
@@ -693,7 +695,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `not_granted` | control | the verb's grant read answers not granted (section 8.4) |
 | `grant_unread` | control | the verb's grant cannot be read within 10 seconds |
 | `busy` | control | another run of the agent stands, a `show` excepted. The answer names it as `run` |
-| `not_started` | control | the root program could not be started, so nothing ran |
+| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, so nothing ran |
 | `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
 
 **A service answers every version at or below its own as that version was written**,
@@ -772,16 +774,16 @@ rule, so a verb not granted is `not_granted` whatever stands. The refusal:
 ```
 
 `run` is the id the service drew for the run that holds the agent, as a `run` answer
-lists it, whether or not its root program has started yet and whether or not its
+lists it, whether or not sudo has started on its line yet and whether or not its
 `started` line reached any connector. Where an `unload` and a `force-unload` stand, it
 is the `unload`'s.
 
 **A run stands from its grant, is named once started, then answered.** The service
 draws the run's id when machine A takes the run (section 8.8), once the grant's read has
-answered granted and before the root program starts. From that moment the run stands:
-a `run` answer lists it, and a `busy` names it. Once the root program is running, the
-service sends `{"started":{"run":"<16 hex>"}}` with that id. A root program that cannot
-be started is refused `not_started`, and nothing ran. **What the service sees of the
+answered granted and before sudo starts on the root program's line. From that moment
+the run stands: a `run` answer lists it, and a `busy` names it. Once sudo is running on
+that line, the service sends `{"started":{"run":"<16 hex>"}}` with that id. Where sudo
+cannot be started, the run is refused `not_started`, and nothing ran. **What the service sees of the
 start is sudo's**: it starts sudo on the fixed line, and `started`, here and in section
 8.8, means sudo is running on it. The service cannot see past sudo, whose exit 1 reads
 alike for a refusal of its own and a root program's. A grant removed between the read
@@ -824,9 +826,9 @@ killed mid-command, outside the envelope (section 4.1). A new control connection
 ```
 
 `standing` lists the agent's runs standing, a `show` excepted, each with its `run`, its
-`verb` and `started_ms`. **`started_ms` is when its root program started**, in
-milliseconds since the Unix epoch by the machine's clock, and `null` for a run machine A
-holds whose root program has not started yet. `ended` is the final
+`verb` and `started_ms`. **`started_ms` is when sudo started on its line**, the moment
+`started` names, in milliseconds since the Unix epoch by the machine's clock, and `null`
+for a run machine A holds on which sudo has not started yet. `ended` is the final
 line, `ran` or `fault`, of the last run that ended, a `show` excepted, or `null` where
 none has ended since the service started. **A `show` is never listed in `standing` and
 never kept as `ended`**, so a `show` that ends later never hides the outcome of the
@@ -947,8 +949,11 @@ service:
   that point between two looks is seen too. A file rewritten with those same last bytes
   in place is not seen, and the log is append-only, so nothing the stack does writes
   one.
-- **A line appended reaches the connection within 1 second while the connection takes
-  bytes.** A connector that pauses holds back what queues behind it, and the service
+- **A line appended reaches the connection within 1 second where the connector takes,
+  within that second, what is queued ahead of the line.** A connector that takes bytes
+  more slowly than they queue holds a new line behind that queue past the second, and
+  each small write it takes restarts the stall measure below, so the bound is not
+  enforced against a slow reader, only against one that takes nothing. A connector that pauses holds back what queues behind it, and the service
   waits for it without a bound while less than 1 MiB stands unsent. Where 1 MiB stands unsent
   to a connector that does not read, the service closes the connection, sending
   `refused` `log_behind` first where the connection takes it. That line is best effort,
@@ -966,9 +971,9 @@ service:
   log is act one's code stack's. One that does not open or judge is refused `log_unread`
   in place of `open`.
 - **While a log cannot be opened, every opening is refused `log_unread`**, so the lines
-  appended meanwhile are never sent. A log connection carries lines from its own `open`
-  alone, never a history from before it, and the connector marks a discontinuity when
-  an opening is answered `open` again.
+  appended meanwhile are never sent. A log connection carries lines from the length the
+  service reads just before its own `open`, never a history from before that read, and
+  the connector marks a discontinuity when an opening is answered `open` again.
 
 ### 8.7 Limits
 
@@ -994,7 +999,7 @@ service:
 | Runs remembered per agent | those standing, and the last ended, until the service restarts | `ended` is `null`, under a new `instance` |
 | The trace request | 4096 bytes within 5 seconds of the relay's accept, the relay's (`weaver-types-Spec` section 3.1), at least 4 seconds of them after `open`. The connector sends it within 1 second of reading `open`, and the service holds no byte of it, forwarding each way as the bytes arrive | the relay's close before the header, one of section 8.5's three causes |
 | A log line carried | 8 KiB | the `oversized` marker |
-| A log line's delay | 1 second from its append | none: the service's promise |
+| A log line's delay | 1 second from its append, where the connector takes what is queued ahead of the line within that second | none: the service's promise, which a connector that reads more slowly than lines queue does not receive |
 | A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |
 | The reserved text of section 8.9 | 256 KiB, with its sha256 | reserved. A version 1 service refuses its opening `version_unknown` or `purpose_unknown`, and an ask naming `length` on a version 1 connection `ask_malformed` |
 
@@ -1014,7 +1019,7 @@ the M events.
 | K1 | Admitted, waiting for the opening line |
 | K2 | Control, no ask outstanding |
 | K3 | Control, a grants ask outstanding |
-| K4 | Control, a verb ask outstanding, its grant being read, or its run admitted and its root program starting |
+| K4 | Control, a verb ask outstanding, its grant being read, or its run admitted and sudo starting on its line |
 | K5 | Control, a verb ask outstanding, its run started |
 | K6 | Control, a run ask outstanding |
 | K7 | Trace, after `open`: the relay's wire |
@@ -1044,11 +1049,11 @@ the M events.
 | K3 | V: the eight grants read | K2, `grants` naming the granted verbs |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
 | K3 | C: close | K9 |
-| K4 | V: granted, machine A admits the run, and its root program starts | K5, `started` with the run's id |
+| K4 | V: granted, machine A admits the run, and sudo starts on its line | K5, `started` with the run's id |
 | K4 | V: not granted | K2, `refused` `not_granted` |
 | K4 | V: the grant cannot be read within 10 seconds | K2, `refused` `grant_unread` |
 | K4 | V: granted, and machine A refuses the run | K2, `refused` `busy` naming the run that holds the agent |
-| K4 | V: granted, machine A admits the run, and its root program does not start | K2, `refused` `not_started`. A run machine A holds leaves it, with nothing kept as the last ended |
+| K4 | V: granted, machine A admits the run, and sudo does not start on its line | K2, `refused` `not_started`. A run machine A holds leaves it, with nothing kept as the last ended |
 | K4 | C: close, before the read answers | K9. Nothing starts |
 | K4 | C: close, after the read answers granted | K9. The start goes on as if the connection stood. A run machine A admitted, a `show` excepted, stands there from the grant and is kept once it ends |
 | K5 | V: the root program ends with exit 0 or 1 and one object | K2, `ran` |
@@ -1078,7 +1083,7 @@ the M events.
 | --- | --- | --- |
 | any | a `show` ask, granted | no change. The `show` starts beside whatever stands, and is not a run this machine holds |
 | any | a `show` ends | no change. Its final line goes to its own connection alone, never kept as the last ended |
-| A0 | a verb ask other than `show`, granted | A1, holding that run, its id drawn now, before its root program starts |
+| A0 | a verb ask other than `show`, granted | A1, holding that run, its id drawn now, before sudo starts on its line |
 | A1 | a `force-unload` ask, granted, while the run A1 holds is an `unload` | A2, holding both |
 | A1 | any other verb ask but `show`, granted | A1, that ask refused `busy` |
 | A1 | the run A1 holds ends | A0, its final line kept as the last ended |
@@ -1100,10 +1105,10 @@ the M events.
   root program's arguments.
 - **S4.** A run's end does not depend on its connection. A close before the grant's
   read answers starts nothing. A run stands from its grant, when machine A takes it, and
-  a `run` answer lists it from then. From the moment the root program is started, the
+  a `run` answer lists it from then. From the moment sudo is started on its line, the
   run goes on to its end, whether or not `started` reached the connector, and is kept
-  unless it is a `show`. A run whose root program cannot be started leaves `standing`
-  with nothing kept as `ended`.
+  unless it is a `show`. A run on which sudo cannot be started leaves `standing` with
+  nothing kept as `ended`.
 - **S5.** At most one run of an agent stands, except a `show`, which starts beside any
   run, and the `force-unload` beside an `unload` of A2.
 - **S6.** Every ask gets exactly one final line, or the connection closes. A verb's
