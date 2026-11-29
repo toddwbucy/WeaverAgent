@@ -77,6 +77,11 @@ OPERATOR=${WEAVER_OPERATOR:-${SUDO_USER:-$USER}}
 AGENT_DIR=${WEAVER_AGENT_DIR:-/var/lib/weaver-agent}
 
 refuse_python_install "$PREFIX" "$PREFIX/bin"
+# **The service's unit names the bin folder unquoted** (deploy/admin-service.sh),
+# so a prefix holding a space, a backslash or a percent sign would lay an
+# ExecStart= systemd splits or expands. Refused before anything is planned.
+admin_bin_dir_plain "$PREFIX/bin" \
+  || die "the prefix $PREFIX holds a character outside [A-Za-z0-9/._-], which the weaver-admin service's unit cannot name in ExecStart= unquoted: choose a plain prefix"
 
 MEMBERS="worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service"
 # **The loop runner's folder and its grant** (weaver-harness-Spec section 2.5,
@@ -412,10 +417,14 @@ plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,coordinati
 plan "install -d $ADMIN_BASE (root:root 0755): empty; create-agent.sh adds one root per agent"
 plan "install -d $AGENT_DIR (root:root 0755): each agent's folder <name>/, root:root 0755, holding its territory weaver-<name>/ (root:weaver-<name>-state 0710, not setgid, its trace root:weaver-<name>-trace 0640) and its home home/"
 for unit in $ADMIN_UNITS; do
-  plan "lay $ADMIN_UNIT_DIR/$unit (root:root 0644) from deploy/units/$unit.in: $(admin_unit_state "$REPO" "$PREFIX/bin" "$unit")"
+  # Read first, so a read that fails is a refusal naming the unit rather than
+  # a blank word inside the plan's line, which set -e does not see.
+  unit_state=$(admin_unit_state "$REPO" "$PREFIX/bin" "$unit") \
+    || die "the state of $ADMIN_UNIT_DIR/$unit could not be read against deploy/units/$unit.in"
+  plan "lay $ADMIN_UNIT_DIR/$unit (root:root 0644) from deploy/units/$unit.in: $unit_state"
 done
 if admin_systemd; then
-  plan "then systemctl daemon-reload, try-restart $ADMIN_UNITS where they run, and enable and start them where weaver-admin and weaver-admincon stand, refusing unless each it reached reads active after a settle"
+  plan "then systemctl daemon-reload, try-restart $ADMIN_UNITS where they run, and enable and start them where weaver-admin and weaver-admincon stand, refusing unless each it reached reads active after a settle, the service restarted by systemd no time in it"
 else
   plan "systemd does not manage this box: the units are laid, and nothing enables or starts them"
 fi

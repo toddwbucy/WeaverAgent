@@ -1402,7 +1402,7 @@ impl Service {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = match command.spawn() {
             Ok(child) => child,
-            Err(e) => return not_started(format!("the root program could not be started: {e}")),
+            Err(e) => return not_started(format!("sudo could not be started on the root program's line: {e}")),
         };
         let started_ms = (self.clock)();
         self.with_agent(agent, |a| {
