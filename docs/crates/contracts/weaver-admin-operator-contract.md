@@ -684,7 +684,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `version_unknown` | opening | the version is above the service's own. The answer names `versions`, every version it speaks |
 | `purpose_unknown` | opening | the purpose is not on the list of the version named. The answer names `purposes` |
 | `name_refused` | opening | the name fails the root program's rule |
-| `log_unread` | opening | the purpose is `log`, and the agent's `admin.log` cannot be opened or judged (section 8.6) |
+| `log_unread` | opening | the purpose is `log`, and the agent's `admin.log` cannot be opened or judged, or the bytes just before its length cannot be read (section 8.6) |
 | `relay_unreachable` | opening | the purpose is `trace`, and no relay of the agent stands to dial, or the service's dial of it fails (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
@@ -969,7 +969,8 @@ service:
   `weaver-admin-Spec` section 8 makes of a log, a non-blocking open of a regular file
   among them. Which groups let the weaver-admin account pass the territory and read the
   log is act one's code stack's. One that does not open or judge is refused `log_unread`
-  in place of `open`.
+  in place of `open`, and so is one whose bytes just before the length the service reads
+  cannot be read, since they say whether that length ends inside a line.
 - **While a log cannot be opened, every opening is refused `log_unread`**, so the lines
   appended meanwhile are never sent. A log connection carries lines from the length the
   service reads just before its own `open`, never a history from before that read, and
