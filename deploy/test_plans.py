@@ -34,6 +34,7 @@ import unittest
 
 
 DEPLOY = Path(__file__).resolve().parent
+ADMIN_UNITS = ("weaver-admin.socket", "weaver-admin.service")
 # The text create-agent.sh's `allows` hands `sh -c` for a look as an account
 # (#577), and the call it makes.
 ACCESS_LOOK = 'if [ "$1" "$2" ]; then printf yes; else printf no; fi'
@@ -41,7 +42,7 @@ ACCESS_LOOK = 'if [ "$1" "$2" ]; then printf yes; else printf no; fi'
 # root-mode tests route to the double. A scan holds the script to this list,
 # so a new root step cannot reach the real command in a root-mode test.
 ROOT_STEPS = ("useradd", "groupadd", "usermod", "install", "chown", "chgrp", "chmod", "tee", "cp", "mv", "rm",
-              "mktemp", "visudo", "chattr", "setquota", "repquota", "find")
+              "mktemp", "visudo", "chattr", "setquota", "repquota", "find", "systemctl")
 # **The drop's clean start** (B3, #590): the PATH as_account hands a command
 # run as another account, sudo's default secure_path, and the rule that tells
 # a leading VAR=value from the command, as account-drop.sh and the double
@@ -1209,6 +1210,19 @@ elif name == 'sudo':
         # accounts (#577), refused only where DROP_FAIL names nobody or all.
         sys.exit(0)
     elif op == 'sh': shell_read(rest)
+    elif op == 'systemctl' and rest[:1] == ['is-active']:
+        # One state a line in the units' order, as systemctl prints them, and
+        # 3 where any is not active. UNIT_STATE names "unit=state ..." for the
+        # units that read other than active.
+        # UNIT_STATE=silent prints nothing and answers 1, as a systemctl that
+        # reaches no manager does.
+        if os.environ.get('UNIT_STATE') == 'silent':
+            print('Failed to connect to bus: No such file or directory', file=sys.stderr)
+            sys.exit(1)
+        named = dict(p.split('=', 1) for p in os.environ.get('UNIT_STATE', '').split())
+        states = [named.get(u, 'active') for u in rest[1:]]
+        print('\n'.join(states))
+        sys.exit(0 if all(s == 'active' for s in states) else 3)
     elif op == 'systemctl': sys.exit(2 if os.environ.get('READ_FAIL') == rest[0] else 0)
     elif op in ('grep', 'sed'):
         # Execute only the text operation on scratch files, never via sudo.
@@ -1547,11 +1561,20 @@ class PlanTests(unittest.TestCase):
         self.log = self.root / "calls"
         self.env = {**os.environ, "PATH": str(self.bin) + os.pathsep + os.environ["PATH"],
                     "WEAVER_ADMIN_CONFIG": str(self.config), "CALLS": str(self.log),
+                    "WEAVER_ADMIN_SERVED_BASE": str(self.config),
                     "WEAVER_STACK_RECORD": str(self.stack),
                     "CARGO_TARGET_DIR": str(self.root / 'target with "quotes"'),
                     "USER": "fixture-no-home", "PROBE": str(self.root / "probe"),
-                    "FIXTURE_ROOT": str(self.root)}
-        for name in ("BASH_ENV", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "TRACE_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
+                    "FIXTURE_ROOT": str(self.root),
+                    # The weaver-admin service's unit folder, and a systemd run
+                    # folder that stands (deploy/admin-service.sh), both the
+                    # fixture's, so no case reads the host's.
+                    "WEAVER_UNIT_DIR": str(self.root / "systemd-units"),
+                    "WEAVER_SYSTEMD_RUN": str(self.root / "run-systemd"),
+                    # The settle before the units' is-active check, none here.
+                    "WEAVER_ADMIN_SETTLE": "0"}
+        (self.root / "run-systemd").mkdir()
+        for name in ("BASH_ENV", "UNIT_STATE", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "TRACE_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "RELAY_GROUPS", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED",
@@ -1605,6 +1628,15 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             shutil.copyfile(DEPLOY.parent / "loop-runner" / name, folder / name)
         (folder / "grant").write_text(self.loop_grant(prefix))
         (prefix / "lib" / "weaver-loop-pycache").mkdir(exist_ok=True)
+
+    def install_units(self, bin_dir):
+        """Lay the weaver-admin service's two units as the stack's scripts
+        leave them, BIN_DIR put in for @BIN_DIR@."""
+        units = Path(self.env["WEAVER_UNIT_DIR"])
+        units.mkdir(parents=True, exist_ok=True)
+        for unit in ADMIN_UNITS:
+            text = (self.repo / "deploy" / "units" / f"{unit}.in").read_text()
+            (units / unit).write_text(text.replace("@BIN_DIR@", str(bin_dir)))
 
     def install_libraries(self, build):
         """Lay the library directory out as an install of the cargo double's
@@ -4627,6 +4659,390 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("  weaver-admin-service ", result.stdout)
 
+    def test_the_admin_units_carry_the_contracts_socket_and_kill_mode(self):
+        """**The units are what the operator contract names** (section 8.1
+        and 8.4): the socket at /run/weaver-admin.sock, owned by the
+        weaver-admin account, grouped to weaver-admincon, 0660, one listener;
+        the service under the weaver-admin account, handed that socket, its
+        binary in the install's bin folder, KillMode=process so a stop ends
+        its own process and signals no root program, and no-new-privs left
+        off, since sudo is its whole job. Perturbation: drop KillMode, or
+        group the socket to weaver-admin, and this fails."""
+        units = self.repo / "deploy" / "units"
+        socket = (units / "weaver-admin.socket.in").read_text().splitlines()
+        for line in ("ListenStream=/run/weaver-admin.sock", "SocketUser=weaver-admin",
+                     "SocketGroup=weaver-admincon", "SocketMode=0660", "Accept=no", "WantedBy=sockets.target"):
+            self.assertIn(line, socket)
+        service = (units / "weaver-admin.service.in").read_text().splitlines()
+        for line in ("Requires=weaver-admin.socket", "User=weaver-admin", "Group=weaver-admin",
+                     "ExecStart=@BIN_DIR@/weaver-admin-service", "KillMode=process", "WantedBy=multi-user.target"):
+            self.assertIn(line, service)
+        self.assertFalse([l for l in service if l.startswith("NoNewPrivileges")], service)
+
+    def admin_helper(self, script, **env):
+        """deploy/admin-service.sh sourced and SCRIPT run after it, in the
+        fixture's environment, with REPO the fixture's copy."""
+        self.env.update(env)
+        return subprocess.run(["bash", "-c", f'set -euo pipefail; REPO={shlex.quote(str(self.repo))}; '
+                               f'source "$REPO/deploy/admin-service.sh"; {script}'],
+                              env=self.env, text=True, capture_output=True, timeout=20)
+
+    def test_the_admin_units_are_laid_enabled_and_started_where_the_accounts_stand(self):
+        """**One helper lays, enables and starts the units**
+        (deploy/admin-service.sh): each unit is staged beside its name, made
+        0644 and renamed over it, the install's bin folder put in; systemd
+        reads them, and both are enabled and started only where weaver-admin
+        and weaver-admincon stand, since a socket enabled before its accounts
+        fails at every boot; a refusal of systemctl's answers 1.
+        Perturbations: enable or start without asking for the accounts, and
+        the box with none enables or starts them; drop the rename, and no
+        unit stands."""
+        bin_dir = self.root / "prefix \\ & bin"
+        lay = (f'for u in $ADMIN_UNITS; do lay_admin_unit "$REPO" {shlex.quote(str(bin_dir))} "$u"; done; '
+               'enable_admin_service')
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        result = self.admin_helper(lay)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        units = Path(self.env["WEAVER_UNIT_DIR"])
+        for unit in ADMIN_UNITS:
+            text = (self.repo / "deploy" / "units" / f"{unit}.in").read_text()
+            self.assertEqual((units / unit).read_text(), text.replace("@BIN_DIR@", str(bin_dir)))
+            self.assertFalse((units / f".{unit}.new").exists())
+        calls = self.calls()
+        self.assertIn(["sudo", "systemctl", "daemon-reload"], calls)
+        self.assertNotIn(["sudo", "systemctl", "enable", *ADMIN_UNITS], calls)
+        self.assertNotIn(["sudo", "systemctl", "start", *ADMIN_UNITS], calls)
+        self.assertIn("not enabled or started: weaver-admin and weaver-admincon do not both stand yet", result.stdout)
+        accounts = json.dumps({"weaver-admin": "weaver-admin:x:990:990::/:/usr/sbin/nologin",
+                               "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
+        self.log.unlink()
+        result = self.admin_helper("enable_admin_service weaver-admin.socket weaver-admin.service", BOX_PASSWD=accounts)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.calls()
+        reload, enable = calls.index(["sudo", "systemctl", "daemon-reload"]), calls.index(["sudo", "systemctl", "enable", *ADMIN_UNITS])
+        restart = calls.index(["sudo", "systemctl", "try-restart", *ADMIN_UNITS])
+        start = calls.index(["sudo", "systemctl", "start", *ADMIN_UNITS])
+        self.assertLess(reload, restart)
+        self.assertLess(restart, enable)
+        self.assertLess(enable, start)
+        self.assertLess(start, calls.index(["sudo", "systemctl", "is-active", *ADMIN_UNITS]))
+        self.assertIn("weaver-admin.socket weaver-admin.service active after 0 seconds", result.stdout)
+        self.log.unlink()
+        result = self.admin_helper("enable_admin_service || echo refused", READ_FAIL="start", BOX_PASSWD=accounts)
+        self.assertIn("refused", result.stdout)
+        # **A start answers 0 once the binary is executed**, so a service that
+        # exits at once is caught by its state after the settle, and the step
+        # is refused, naming its journal. Perturbation: drop the check, and the
+        # dying service reads started.
+        self.log.unlink()
+        self.env.pop("READ_FAIL")
+        result = self.admin_helper("enable_admin_service || echo refused", UNIT_STATE="weaver-admin.service=activating",
+                                   BOX_PASSWD=accounts)
+        self.assertIn("refused", result.stdout)
+        self.assertIn("FAILED: weaver-admin.service is activating, not active: read why with journalctl -u "
+                      "weaver-admin.service", result.stderr)
+        self.assertNotIn("weaver-admin.socket is", result.stderr)
+        # An answer with no state in it, as from a systemctl that reaches no
+        # manager, reads unknown and refuses. Perturbation: read a missing
+        # line as active, and the silent answer passes.
+        self.log.unlink()
+        result = self.admin_helper("enable_admin_service || echo refused", UNIT_STATE="silent", BOX_PASSWD=accounts)
+        self.assertIn("refused", result.stdout)
+        for unit in ADMIN_UNITS:
+            self.assertIn(f"FAILED: {unit} is unknown, not active", result.stderr)
+        # Where the accounts do not stand, a service the operator runs is
+        # still restarted and checked, and one that was not running is not.
+        self.log.unlink()
+        self.env.pop("BOX_PASSWD")
+        result = self.admin_helper("enable_admin_service weaver-admin.service || echo refused", UNIT_STATE="weaver-admin.service=failed")
+        self.assertNotIn("refused", result.stdout)
+        self.assertEqual([c for c in self.calls() if c[:3] == ["sudo", "systemctl", "is-active"]],
+                         [["sudo", "systemctl", "is-active", "weaver-admin.service"]])
+        self.log.unlink()
+        self.env.pop("UNIT_STATE")
+        result = self.admin_helper("enable_admin_service weaver-admin.service || echo refused")
+        self.assertNotIn("refused", result.stdout, result.stderr)
+        self.assertEqual([c for c in self.calls() if c[:3] == ["sudo", "systemctl", "is-active"]],
+                         [["sudo", "systemctl", "is-active", "weaver-admin.service"]] * 2)
+
+    def test_the_service_unit_starts_as_exec(self):
+        """**The service's unit is Type=exec**, so `systemctl start` answers
+        only once the binary is executed, and a binary that cannot run fails
+        the start where Type=simple answers 0 at the fork. Its [Service]
+        section holds one Type= line. Perturbation: Type=simple fails this."""
+        text = (self.repo / "deploy" / "units" / "weaver-admin.service.in").read_text()
+        service = text.split("[Service]\n", 1)[1].split("\n[", 1)[0]
+        self.assertEqual([line for line in service.splitlines() if line.startswith("Type=")], ["Type=exec"])
+
+    def test_the_rendered_units_pass_systemd_analyze_verify(self):
+        """**The units as the stack renders them pass `systemd-analyze verify`**
+        with no word printed, a warning included (it answers 0 on a value it
+        cannot parse, and says so). Skipped where systemd-analyze is absent.
+        It reads unit files and executes nothing they name. Perturbation: a
+        Type= systemd does not know, and the line it prints fails this."""
+        analyze = shutil.which("systemd-analyze", path=os.environ.get("PATH", ""))
+        if analyze is None:
+            self.skipTest("systemd-analyze is not on this machine")
+        bin_dir, units = self.root / "verify-bin", self.root / "verify-units"
+        bin_dir.mkdir()
+        units.mkdir()
+        (bin_dir / "weaver-admin-service").write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / "weaver-admin-service").chmod(0o755)
+        for unit in ADMIN_UNITS:
+            text = (self.repo / "deploy" / "units" / f"{unit}.in").read_text()
+            (units / unit).write_text(text.replace("@BIN_DIR@", str(bin_dir)))
+        run = subprocess.run([analyze, "verify", "--man=no", *(str(units / u) for u in ADMIN_UNITS)],
+                             text=True, capture_output=True, timeout=60)
+        self.assertEqual((run.returncode, run.stdout + run.stderr), (0, ""))
+
+    def test_bootstrap_lays_the_admin_units_after_its_record(self):
+        """**Bootstrap lays the units from the one helper, after its record and
+        before its tuple**, plans each with its state, and enables them only
+        where systemd manages the box. The fixture's bootstrap stops at its
+        member check, so the order is read from the script. Perturbation:
+        inline the laying, or move it before the record, and this fails."""
+        text = (self.repo / "deploy" / "bootstrap-stack.sh").read_text()
+        self.assertIn('source "$REPO/deploy/admin-service.sh"', text)
+        for helper in ("lay_admin_unit() {", "enable_admin_service() {", "render_admin_unit() {"):
+            self.assertNotIn(helper, text)
+        laid = text.index('lay_admin_unit "$REPO" "$PREFIX/bin" "$unit"')
+        self.assertLess(text.index("w agent-directory"), laid)
+        # A service left running is restarted onto what bootstrap laid.
+        self.assertLess(laid, text.index("enable_admin_service $ADMIN_UNITS ||"))
+        self.assertLess(text.index("enable_admin_service $ADMIN_UNITS ||"), text.index("TUPLE=$(install_tuple "))
+        self.assertIn('admin_unit_state "$REPO" "$PREFIX/bin" "$unit"', text)
+
+    def test_update_plans_each_admin_unit_against_what_stands(self):
+        """**update-stack.sh plans each unit as it would lay it**: NEW where
+        none stands, unchanged where the standing one is the render, CHANGED
+        where it is not. A plan makes no sudo call. Perturbation: compare the
+        template unrendered and an installed unit reads CHANGED."""
+        installed = self.root / "installed"
+        result = self.run_script("update-stack.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for unit in ADMIN_UNITS:
+            self.assertIn(f"  {unit:<22} NEW\n", result.stdout)
+        # The service's unit is the one with the bin folder put in, so it
+        # reads unchanged only where the plan renders the template.
+        self.install_units(installed)
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        result = self.run_script("update-stack.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for unit in ADMIN_UNITS:
+            self.assertIn(f"  {unit:<22} unchanged\n", result.stdout)
+        (Path(self.env["WEAVER_UNIT_DIR"]) / "weaver-admin.service").write_text("[Service]\n")
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        result = self.run_script("update-stack.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"  {'weaver-admin.socket':<22} unchanged\n", result.stdout)
+        self.assertIn(f"  {'weaver-admin.service':<22} CHANGED\n", result.stdout)
+        self.assert_unprivileged()
+
+    def test_the_install_window_restarts_the_admin_service_after_the_verify(self):
+        """**The window, measured under the stand-ins**: the service is never
+        stopped. The rules are held first, every agent unloaded, then the
+        binaries and the units are laid; after the verify systemd reads the
+        units, both are enabled, the running service is restarted onto what
+        is installed, both are started, and only then do the rules come back.
+        Perturbations: restart before the verify, or after the rules come
+        back, and the order fails; drop the units from the window and none is
+        laid."""
+        rule, held = self.window_admin()
+        self.env["BOX_PASSWD"] = json.dumps({"weaver-admin": "weaver-admin:x:990:990::/:/usr/sbin/nologin",
+                                             "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.calls()
+        hold = calls.index(["sudo", "mv", "-T", "--", "/etc/sudoers.d/weaver-existing", "/etc/sudoers.d/.weaver-existing.updating"])
+        back = calls.index(["sudo", "mv", "-T", "--", "/etc/sudoers.d/.weaver-existing.updating", "/etc/sudoers.d/weaver-existing"])
+        binary = next(i for i, c in enumerate(calls) if c[:2] == ["sudo", "install"] and c[-1].endswith("/weaver-admin-service"))
+        units = Path(self.env["WEAVER_UNIT_DIR"])
+        laid = calls.index(["sudo", "mv", "-T", "--", str(units / ".weaver-admin.service.new"), str(units / "weaver-admin.service")])
+        verified = max(i for i, c in enumerate(calls) if c[:1] == ["sudo"] and any(a.endswith("/weaver-admin") for a in c) and "load" in c)
+        reload = calls.index(["sudo", "systemctl", "daemon-reload"])
+        # Both units are new here, so the socket restarts with the service.
+        restart = calls.index(["sudo", "systemctl", "try-restart", *ADMIN_UNITS])
+        start = calls.index(["sudo", "systemctl", "start", *ADMIN_UNITS])
+        self.assertLess(hold, binary)
+        self.assertLess(binary, laid)
+        self.assertLess(laid, verified)
+        self.assertLess(verified, reload)
+        self.assertLess(reload, restart)
+        self.assertLess(restart, start)
+        self.assertLess(start, back)
+        self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "stop"]], calls)
+        for unit in ADMIN_UNITS:
+            self.assertTrue((units / unit).is_file(), unit)
+        self.assertLess(result.stdout.index("\n== the admin service\n"),
+                        result.stdout.index("\n== the connector rules, put back\n"))
+
+    def test_a_changed_binary_under_standing_units_restarts_the_service_alone(self):
+        """**Units standing as this run would lay them**: none is laid, the
+        changed binary restarts the service alone, and the socket, whose unit
+        did not change, is not restarted. Perturbation: restart the socket
+        whatever changed and this fails."""
+        self.window_admin()
+        self.env["BOX_PASSWD"] = json.dumps({"weaver-admin": "weaver-admin:x:990:990::/:/usr/sbin/nologin",
+                                             "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
+        units = Path(self.env["WEAVER_UNIT_DIR"])
+        self.install_units(self.root / "installed")
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.calls()
+        self.assertIn(["sudo", "systemctl", "try-restart", "weaver-admin.service"], calls)
+        self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "try-restart"] and "weaver-admin.socket" in c], calls)
+        self.assertFalse([c for c in calls if c[:2] == ["sudo", "mv"] and str(units) in " ".join(c)], calls)
+
+    def test_a_refused_service_step_rolls_the_units_back_and_restarts_on_the_old_binary(self):
+        """**A refusal at the service's step rolls the install back**: a unit
+        this run laid where the box held none is stopped and disabled while
+        its file stands, then removed, and is restarted by nothing, since
+        systemd names no unit whose file is gone (measured: try-restart of a
+        removed unit answers 5). Under units that stood, the service
+        restarted onto the new binary is restarted onto the one put back. The
+        rules come back each time. Perturbations: drop the units from the
+        restore and they stand; drop the stop and disable and the new units
+        stay enabled; restart the removed units and the restore fails; drop
+        the restart and the service runs a binary the box no longer holds."""
+        rule, held = self.window_admin()
+        self.env.update(BOX_PASSWD=json.dumps({"weaver-admin": "weaver-admin:x:990:990::/:/usr/sbin/nologin",
+                                               "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"}),
+                        READ_FAIL="start")
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("systemctl refused a step for the weaver-admin service", result.stderr)
+        self.assertNotIn("FAILED", result.stderr)
+        units = Path(self.env["WEAVER_UNIT_DIR"])
+        for unit in ADMIN_UNITS:
+            self.assertFalse((units / unit).exists(), unit)
+        calls = self.calls()
+        start = calls.index(["sudo", "systemctl", "start", *ADMIN_UNITS])
+        for unit in ADMIN_UNITS:
+            disabled = calls.index(["sudo", "systemctl", "disable", "--now", "--", unit])
+            removed = calls.index(["sudo", "rm", "-f", "--", str(units / unit)])
+            self.assertLess(start, disabled)
+            self.assertLess(disabled, removed)
+        restarts = [i for i, c in enumerate(calls) if c[:3] == ["sudo", "systemctl", "try-restart"]]
+        self.assertEqual(len(restarts), 1, calls)
+        self.assertTrue(rule.exists())
+        self.assertFalse(held.exists())
+        # Under units that stood, the service alone is restarted again onto
+        # the binary put back, and no unit is touched.
+        self.log.unlink()
+        rule, held = self.window_admin()
+        self.install_units(self.root / "installed")
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("FAILED", result.stderr)
+        calls = self.calls()
+        restarts = [i for i, c in enumerate(calls) if c == ["sudo", "systemctl", "try-restart", "weaver-admin.service"]]
+        self.assertEqual(len(restarts), 2, calls)
+        self.assertLess(calls.index(["sudo", "systemctl", "start", *ADMIN_UNITS]), restarts[1])
+        self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "disable"]], calls)
+        for unit in ADMIN_UNITS:
+            self.assertTrue((units / unit).is_file(), unit)
+        self.assertTrue(rule.exists())
+        self.assertFalse(held.exists())
+        # **A new binary that starts and exits at once is a refused step**:
+        # systemctl answered every step 0, the service reads failed after the
+        # settle, and the install rolls back as for a refusal. Perturbation:
+        # drop the check, and the install stands on a service that is not
+        # running.
+        self.log.unlink()
+        self.env.pop("READ_FAIL")
+        rule, held = self.window_admin()
+        self.install_units(self.root / "installed")
+        self.env["UNIT_STATE"] = "weaver-admin.service=failed"
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("systemctl refused a step for the weaver-admin service, or a unit of it is not active", result.stderr)
+        self.assertIn("FAILED: weaver-admin.service is failed, not active: read why with journalctl -u weaver-admin.service",
+                      result.stderr)
+        self.assertEqual([line for line in result.stderr.splitlines() if "FAILED" in line],
+                         ["  FAILED: weaver-admin.service is failed, not active: read why with journalctl -u weaver-admin.service"])
+        calls = self.calls()
+        restarts = [i for i, c in enumerate(calls) if c == ["sudo", "systemctl", "try-restart", "weaver-admin.service"]]
+        self.assertEqual(len(restarts), 2, calls)
+        self.assertLess(calls.index(["sudo", "systemctl", "is-active", *ADMIN_UNITS]), restarts[1])
+        self.assertTrue(rule.exists())
+        self.assertFalse(held.exists())
+
+    def test_a_laying_that_fails_part_way_puts_back_every_unit_the_box_held(self):
+        """**Every unit is kept before any is laid**: both units stand and
+        differ from what this run lays, the first one's laying fails, and the
+        restore puts both back as they stood, removing neither. Perturbation:
+        keep each unit just before its own laying, and the second, never
+        kept, is removed as one the box did not hold."""
+        self.window_admin()
+        units = Path(self.env["WEAVER_UNIT_DIR"])
+        self.install_units(self.root / "installed")
+        for unit in ADMIN_UNITS:
+            (units / unit).write_text(f"# {unit} as the box held it\n")
+        self.env["TEE_FAIL"] = "/.weaver-admin.socket.new"
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        for unit in ADMIN_UNITS:
+            self.assertNotIn(f"removing {units / unit}", result.stderr)
+            self.assertEqual((units / unit).read_text(), f"# {unit} as the box held it\n", unit)
+
+    def test_create_agent_starts_the_admin_units_once_its_accounts_stand(self):
+        """**create-agent.sh starts the units the stack laid**, after the
+        accounts they name are made and joined to the agent's groups, and
+        first restarts a service already running, whose groups were fixed at
+        its start, then reads both active after the settle; a box whose stack
+        laid no units is asked nothing. Perturbations: drop the restart, or
+        the start, and the laid box's run misses it."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "systemctl"]], self.calls())
+        self.reset_made()
+        self.install_units(self.root / "installed" / "bin")
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        enable = calls.index(["sudo", "systemctl", "enable", *ADMIN_UNITS])
+        restart = calls.index(["sudo", "systemctl", "try-restart", "weaver-admin.service"])
+        start = calls.index(["sudo", "systemctl", "start", *ADMIN_UNITS])
+        accounts = max(i for i, c in enumerate(calls) if c[:2] in (["sudo", "useradd"], ["sudo", "usermod"]))
+        self.assertLess(accounts, enable)
+        self.assertLess(enable, restart)
+        self.assertLess(restart, start)
+        self.assertIn("enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the "
+                      "service restarted where it ran so it holds the groups of m1", result.stdout)
+        self.assertIn("admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart", result.stdout)
+        self.assertLess(start, calls.index(["sudo", "systemctl", "is-active", *ADMIN_UNITS]))
+        # **A refused step, or a unit not active after the settle, stops the
+        # run** with a refusal saying the agent stands made, and without the
+        # exit trap's take-down note, since the agent is whole. Perturbations:
+        # drop the check, and a service that is not running reads started;
+        # keep the trap, and the operator is told to take a whole agent down.
+        for env, said in ((dict(READ_FAIL="start"), "systemctl refused to enable, restart or start the weaver-admin service"),
+                          (dict(UNIT_STATE="weaver-admin.service=failed"), "the weaver-admin service is not active, named above")):
+            with self.subTest(**env):
+                self.reset_made()
+                self.env.update(env)
+                result = self.create("--apply")
+                for name in env:
+                    self.env.pop(name)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"REFUSED: m1 stands made, but {said}", result.stderr)
+                self.assertIn("journalctl -u weaver-admin.service", result.stderr)
+                self.assertNotIn("Take m1 down", result.stderr)
+                self.assertNotIn("STANDS:", result.stderr)
+        # **An agent under another base is none of the service's**, which is
+        # left as it is. Perturbation: drop the base's gate and it is
+        # restarted for an agent it cannot serve.
+        self.reset_made()
+        other = self.root / "other-base"
+        other.mkdir(mode=self.config.stat().st_mode & 0o7777)
+        self.env["WEAVER_ADMIN_CONFIG"] = str(other)
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "systemctl"]], self.calls())
+        self.assertIn(f"the weaver-admin service serves {self.config} alone, so it is not restarted for an agent under {other}",
+                      result.stdout)
+
     def test_stack_plan_builds_the_whole_workspace_and_compares_all_members(self):
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -4636,8 +5052,9 @@ esac
         self.assertNotIn("--exclude", build)
         self.assertIn("weaver-spu/cuda", build[-1])
         # The eight members, the shell's busybox and applet list (#29), the
-        # loop runner's three files and its pycache folder.
-        self.assertEqual(result.stdout.count("NEW"), 14)
+        # loop runner's three files and its pycache folder, and the admin
+        # service's two units.
+        self.assertEqual(result.stdout.count("NEW"), 16)
         for shell_file in ("busybox ", "busybox.applets "):
             self.assertIn("  " + shell_file, result.stdout)
         self.assertIn("plan only. rerun with --install", result.stdout)
@@ -5025,6 +5442,9 @@ esac
         for name in listed:
             if name.startswith("lib"):
                 self.assertTrue(any(fnmatch.fnmatch(name, g) for g in globs), name)
+            elif name in ADMIN_UNITS:
+                self.assertIn("the weaver-admin service's units", line)
+                self.assertIn(name, line)
             elif name.startswith("weaver-loop/") or name == "weaver-loop-pycache":
                 self.assertIn("the loop runner", line)
                 self.assertIn("pycache" if name == "weaver-loop-pycache" else name.removeprefix("weaver-loop/"), line)
@@ -5032,7 +5452,7 @@ esac
                 self.assertIn(name, named)
         bootstrap = (self.repo / "deploy" / "bootstrap-stack.sh").read_text()
         planned, = [l for l in bootstrap.splitlines() if l.lstrip().startswith('plan "will install')]
-        for variable in ("$MEMBERS", "$SHELL_FILES", "$LOOP_FILES", "$LIB_GLOBS"):
+        for variable in ("$MEMBERS", "$SHELL_FILES", "$LOOP_FILES", "$ADMIN_UNITS", "$LIB_GLOBS"):
             self.assertIn(variable, planned)
         self.assertIn('SHELL_FILES="busybox busybox.applets"', bootstrap)
         redeploy = re.sub(r"\s+", " ", (DEPLOY / "REDEPLOY.md").read_text())
@@ -5794,13 +6214,14 @@ esac
         installed.joinpath("busybox").write_text("fixture busybox")
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
         self.install_loop(installed)
+        self.install_units(installed)
         shutil.rmtree(self.root / 'target with "quotes"')
         self.env["ENGINE_BUILD"] = "a"
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"  {'libllama.so.0.0.1':<22} unchanged\n", result.stdout)
         self.assertNotIn("(library links)", result.stdout)
-        self.assertIn("every deployed binary, engine library and loop runner file already matches the build", result.stdout)
+        self.assertIn("every deployed binary, engine library, loop runner file and unit already matches the build", result.stdout)
         self.assertIn("the box is current at", result.stdout)
 
     def test_a_build_path_holding_a_backslash_plans_by_the_bare_digest(self):
@@ -5825,13 +6246,14 @@ esac
         for key in ("worker-binary", "spu-binary", "gate-binary", "library-path", "prefix"):
             (self.stack / key).write_text(self.stack_keys[key].replace(str(installed), str(odd)) + "\n")
         self.install_loop(odd)
+        self.install_units(odd)
         (self.config / "existing" / "worker-binary").write_text(str(odd / "worker"))
         self.env.update(ENGINE_BUILD="a", CARGO_TARGET_DIR=str(self.root / "target with \\ backslash"))
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"  {'worker':<22} unchanged\n", result.stdout)
         self.assertIn(f"  {'libllama.so.0.0.1':<22} unchanged\n", result.stdout)
-        self.assertIn("every deployed binary, engine library and loop runner file already matches the build", result.stdout)
+        self.assertIn("every deployed binary, engine library, loop runner file and unit already matches the build", result.stdout)
 
     def test_the_plan_refuses_where_the_library_step_cannot_be_named(self):
         """**What cannot be named refuses before anything is planned**: a
@@ -6914,6 +7336,7 @@ esac
         installed.joinpath("busybox").write_text("fixture busybox")
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
         self.install_loop(installed)
+        self.install_units(installed)
         key = self.stack / "shell-binary"
         self.assertFalse(key.exists())
         run = subprocess.run(["bash", str(self.repo / "deploy" / "update-stack.sh"), "--install"],
@@ -9878,7 +10301,8 @@ class ProgramCheckTests(unittest.TestCase):
                "decommission.sh": [f"as_op {h}", f"as_op sh -c '{h}'"],
                "verify-load.sh": [f"as_account nobody {h}"],
                "account-drop.sh": [f"as_account nobody {h}"],
-               "retired-python.sh": [f"root {h}"]}
+               "retired-python.sh": [f"root {h}"],
+               "admin-service.sh": []}
         with tempfile.TemporaryDirectory() as scratch:
             copy, names = self.copied(Path(scratch))
             shells = [n for n in names if n.endswith(".sh")]
@@ -10685,7 +11109,7 @@ class DeployedCopyTests(unittest.TestCase):
             with self.subTest(file=name):
                 self.assertTrue((DEPLOY / name).is_file(), name)
                 self.assertEqual([s for s in pc.siblings(DEPLOY / name) if s not in listed], [])
-        self.assertEqual(pc.siblings(DEPLOY / "create-agent.sh"), ["account-drop.sh", "retired-python.sh"])
+        self.assertEqual(pc.siblings(DEPLOY / "create-agent.sh"), ["account-drop.sh", "admin-service.sh", "retired-python.sh"])
         self.assertEqual(pc.siblings(DEPLOY / "verify-load.sh"), ["account-drop.sh", "agent_tuple.py"])
 
     def test_a_new_sibling_is_read(self):

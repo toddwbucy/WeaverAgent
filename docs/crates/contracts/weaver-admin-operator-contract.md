@@ -582,10 +582,15 @@ run this verb, the trace from this position, and the admin log's lines (his answ
 (f), the second shape, with two conditions this section carries). The four exchanges
 are those the WeaverWeb seat filed as WeaverAgent issue 645, and this section takes or
 answers each of them. **Act one's code stack builds it**: the binary and its install
-beside the other members in the stack's fifth child, and the socket and service units
-that stand it, with the owner, mode and account section 8.1 names, in its sixth. Until
-the sixth lands, the binary installed stands no socket. Sections 0 to 3 name the
-service, under the weaver-admin account, as the rule's caller and the trace's reader.
+beside the other members in the stack's fifth child, and in its sixth the socket and
+service units that stand it, `weaver-admin.socket` and `weaver-admin.service`, with the
+owner, mode and account section 8.1 names and the kill mode section 8.4 requires. Both
+stack scripts lay them, and enable and start them where the weaver-admin account and the
+connector's account stand, since the socket names both and fails at boot without them;
+the first agent's creation makes those accounts, then enables and starts them. The service's
+unit is `Type=exec`, and each script reads both units active after a settle, so a service
+that exits at once is a refused step, never a start. Sections 0 to 3 name the service, under the weaver-admin account, as the
+rule's caller and the trace's reader.
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -807,9 +812,9 @@ ask on a new connection names the run from that moment. From the moment the root
 program is started, the run goes on to its end and is kept, whether or not `started`
 reached the connector. **The service's own end ends no run it started**, as an
 invocation finishes when its caller disappears (section 3). That
-is a requirement on the service's install, which act one's code stack meets: a stop or
-restart of the service ends the service's own process and signals no root program it
-started, whose sudo and root program stand in the service's containment until a load
+is a requirement on the service's install, which act one's code stack meets with
+`KillMode=process` in the service's unit: a stop or restart of the service ends the
+service's own process and signals no root program it started, whose sudo and root program stand in the service's containment until a load
 moves into the agent's scope (section 2). An install that does not meet it leaves a verb
 killed mid-command, outside the envelope (section 4.1). A new control connection asks
 `{"run":{}}` and is answered:

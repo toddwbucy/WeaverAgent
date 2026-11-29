@@ -129,6 +129,7 @@ LEAVES = {
                                                 "uname",
     "the program a shell builtin stands for, where a wrapper runs it": "echo false kill printf pwd test [ true",
     "loads its argument with the dynamic loader in trace mode": "ldd",
+    "waits the seconds it is given, and runs nothing": "sleep",
     "runs a program only by --compress-program, which OPTIONS does not hold": "sort",
     "runs a program only by --strip-program, which OPTIONS does not hold": "install",
     "opens an editor unless it checks (-c), and wrapped() refuses it without": "visudo",
