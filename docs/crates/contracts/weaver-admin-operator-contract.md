@@ -513,7 +513,9 @@ record but read it.
 **On the operator's tooling.** Nothing behind the sink reaches back. The stream is
 one-way, and tooling that wants to act on what it reads comes back by running a granted
 command line. **On a connector.** It maps WeaverWeb's verbs to the service's asks
-locally, asserts no identity the kernel did not supply, and reads the record through the
+locally, and its identity at the socket is the uid the kernel supplies and nothing it
+asserts. The `principal` a verb ask names (section 8.4) is a claim for the record, which
+authorizes nothing. It reads the record through the
 service's trace connection rather than through any grant into the territory, fanning it
 out, if at all, on WeaverWeb's side and never the box's.
 The monitoring is the outside's job and the verb is admin's, per the basic loop's
@@ -579,7 +581,10 @@ connector asks that service four things on one local socket: which verbs are gra
 run this verb, the trace from this position, and the admin log's lines (his answer 77
 (f), the second shape, with two conditions this section carries). The four exchanges
 are those the WeaverWeb seat filed as WeaverAgent issue 645, and this section takes or
-answers each of them. **Act one's code stack builds it**, and sections 0 to 3 name the
+answers each of them. **Act one's code stack builds it**: the binary and its install
+beside the other members in the stack's fifth child, and the socket and service units
+that stand it, with the owner, mode and account section 8.1 names, in its sixth. Until
+the sixth lands, the binary installed stands no socket. Sections 0 to 3 name the
 service, under the weaver-admin account, as the rule's caller and the trace's reader.
 
 **Three things carry the name, and this section says which one at each site.** The
@@ -771,7 +776,14 @@ draws the run's id when machine A takes the run (section 8.8), once the grant's 
 answered granted and before the root program starts. From that moment the run stands:
 a `run` answer lists it, and a `busy` names it. Once the root program is running, the
 service sends `{"started":{"run":"<16 hex>"}}` with that id. A root program that cannot
-be started is refused `not_started`, and nothing ran. The run then leaves `standing`,
+be started is refused `not_started`, and nothing ran. **What the service sees of the
+start is sudo's**: it starts sudo on the fixed line, and `started`, here and in section
+8.8, means sudo is running on it. The service cannot see past sudo, whose exit 1 reads
+alike for a refusal of its own and a root program's. A grant removed between the read
+and the run makes sudo start and run nothing, and that run ends as a `fault`, kept as
+`ended` as any run that ends without its object, and the next `show` reads that nothing
+changed. `not_started` is the answer where sudo itself does not start, or where the
+service cannot read its output and so starts nothing. The run then leaves `standing`,
 and nothing is kept as `ended` in its place. When it ends, one final line:
 
 ```json
@@ -901,7 +913,11 @@ judges the service's uid as it judges any reader's.
 ### 8.6 The log
 
 On a log connection, the service sends each line appended to the agent's `admin.log`
-from the moment it answered `open`, with no history before it:
+from the length it reads just before it answers `open`, with no history before it.
+Every line appended after `open` is sent. A line appended in the moment between that
+read and the send of `open` may be sent too, since the service cannot separate the two
+without the root program, which writes the log and coordinates nothing with the
+service:
 
 ```json
 {"log":{"line":{...},"through_service":true}}
@@ -920,8 +936,15 @@ from the moment it answered `open`, with no history before it:
   account's, so it is false. An act that gives the service a run of its own amends this rule.
 - **A truncation or a replacement of the file** is sent as
   `{"log":{"discontinuity":"truncated"}}` or `"replaced"`, and the service then reads
-  the file from its start.
-- **A line appended reaches the connection within 1 second.** Where 1 MiB stands unsent
+  the file from its start. A replacement is a new file at the path. A truncation is
+  seen where the file is shorter than the service has read, or where the last bytes it
+  read before its reading point are no longer the file's, so a file cut and grown past
+  that point between two looks is seen too. A file rewritten with those same last bytes
+  in place is not seen, and the log is append-only, so nothing the stack does writes
+  one.
+- **A line appended reaches the connection within 1 second while the connection takes
+  bytes.** A connector that pauses holds back what queues behind it, and the service
+  waits for it without a bound while less than 1 MiB stands unsent. Where 1 MiB stands unsent
   to a connector that does not read, the service closes the connection, sending
   `refused` `log_behind` first where the connection takes it. That line is best effort,
   and a connector that does not read may never receive it. A connector that does not

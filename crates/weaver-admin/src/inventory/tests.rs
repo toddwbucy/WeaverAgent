@@ -194,24 +194,37 @@ fn a_rule_the_mode_would_defeat_is_named_rather_than_left_to_connect() {
     assert_eq!(unreachable_peer_against("weaver-x", &mine, &includes), None);
 }
 
+/// **The reach check reads the gate group, not the agent's own**, per
+/// `weaver-admin-Spec` section 6. The identity asked about is a system user
+/// that stands with a group of its own name and **no `<name>-gate` group**,
+/// `root` first: nothing forbids a host a `root-gate` group, so the next
+/// candidate serves where one stands, and a host where every candidate has
+/// one fails rather than passing unchecked. Perturbation: look up the
+/// identity's own group, and this reads that group as present.
+#[test]
+fn the_reach_check_reads_the_gate_group() {
+    let identity = ["root", "bin", "daemon", "nobody"]
+        .into_iter()
+        .find(|name| {
+            matches!(nix::unistd::User::from_name(name), Ok(Some(_)))
+                && matches!(nix::unistd::Group::from_name(name), Ok(Some(_)))
+                && matches!(
+                    nix::unistd::Group::from_name(&gate_group_of(name)),
+                    Ok(None)
+                )
+        })
+        .expect("a system user with a group of its name and no gate group stands");
+    assert!(
+        matches!(resolved_group(identity), ResolvedGroup::UserWithoutGroup),
+        "the {identity} user stands and no {identity}-gate group does"
+    );
+}
+
 /// **A half-provisioned box is named**, the agent user existing without its
 /// gate group being the state that fails the load at the gate's door. A box
 /// carrying neither is not refused on a fact about an agent it does not
 /// have. Both remedies and the field name the gate group, `weaver-x-gate`,
 /// and never the agent's own group.
-/// **The reach check reads the gate group, not the agent's own**, per
-/// `weaver-admin-Spec` section 6. Every box carries a `root` user and a
-/// `root` group and no `root-gate` group, so asked about the identity `root`
-/// the lookup finds the user without its gate group. Perturbation: look up
-/// the identity's own group, and this reads the `root` group as present.
-#[test]
-fn the_reach_check_reads_the_gate_group() {
-    assert!(
-        matches!(resolved_group("root"), ResolvedGroup::UserWithoutGroup),
-        "the root user stands and no root-gate group does"
-    );
-}
-
 #[test]
 fn a_user_without_its_group_is_named_and_a_bare_box_is_not() {
     let rule = weaver_types::AccessRule {

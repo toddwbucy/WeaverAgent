@@ -56,6 +56,7 @@ impl Service {
             connections_bound: CONNECTIONS,
             ids: Box::new(move || Ok(format!("{:016x}", next.fetch_add(1, Ordering::SeqCst) + 1))),
             clock: Box::new(|| CLOCK_MS),
+            spawn: Box::new(spawn_thread),
             log: Mutex::new(Box::new(log)),
             agents: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
@@ -277,6 +278,30 @@ fn word(value: &Value) -> &str {
     value["refused"]["word"].as_str().unwrap_or("")
 }
 
+/// **One whole log message carrying what was written**: the line ends in its
+/// newline, and its payload decodes to `wanted`, as `text` for a line that is
+/// no object or as the object's member `member` otherwise.
+fn assert_log_message(read: &str, member: &str, wanted: &str) {
+    let body = read.strip_suffix('\n').unwrap_or_else(|| {
+        panic!(
+            "a message ends in its newline: {:?}",
+            &read[..read.len().min(80)]
+        )
+    });
+    let value: Value = serde_json::from_str(body)
+        .unwrap_or_else(|_| panic!("a message is JSON: {:?}", &body[..body.len().min(80)]));
+    let got = if member == "text" {
+        &value["log"]["text"]
+    } else {
+        &value["log"]["line"][member]
+    };
+    assert_eq!(
+        got.as_str(),
+        Some(wanted),
+        "the message carries the line written"
+    );
+}
+
 /// Waits, a bounded while, for a condition another thread makes true.
 fn eventually(what: &str, mut condition: impl FnMut() -> bool) {
     let until = Instant::now() + Duration::from_secs(10);
@@ -286,8 +311,10 @@ fn eventually(what: &str, mut condition: impl FnMut() -> bool) {
     }
 }
 
-/// A run script that waits for the test to release it.
-const WAIT_FOR_RELEASE: &str = "while [ ! -e \"$d/release\" ]; do sleep 0.02; done\n";
+/// A run script that waits for the test to release it, **for at most 30
+/// seconds and only while the fixture stands**, so a test that fails before
+/// its release leaves no stand-in waiting past it.
+const WAIT_FOR_RELEASE: &str = "n=0; while [ ! -e \"$d/release\" ] && [ -d \"$d\" ] && [ $n -lt 1500 ]; do sleep 0.02; n=$((n+1)); done\n";
 
 // ---------------------------------------------------------------------------
 // Admission and the opening
@@ -921,7 +948,21 @@ fn the_trace_is_spliced_to_the_relay() {
     first.extend_from_slice(request);
     first.push(b'\n');
     client.stream.write_all(&first).unwrap();
-    let (mut accepted, _) = relay.accept().unwrap();
+    // **The dial is waited for a bounded while**: a service that refuses
+    // without dialling fails here with its reply, not by hanging.
+    relay.set_nonblocking(true).unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    let mut accepted = loop {
+        match relay.accept() {
+            Ok((accepted, _)) => break accepted,
+            Err(_) if Instant::now() < until => std::thread::sleep(Duration::from_millis(10)),
+            Err(e) => panic!(
+                "no dial within 5 seconds ({e}); the service said {:?}",
+                client.line()
+            ),
+        }
+    };
+    accepted.set_nonblocking(false).unwrap();
     accepted
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
@@ -978,13 +1019,16 @@ fn the_log_carries_lines_as_appended() {
             r#"{{"log":{{"line":{{"wall_ms":1,"uid":{uid},"verb":"load"}},"through_service":true}}}}"#
         )
     );
-    fx.append("{\"uid\":4242,\"verb\":\"show\"}\n");
+    // **Another uid is derived from this one**, so it differs whatever uid
+    // the test runs as.
+    let other = uid.wrapping_add(1);
+    fx.append(&format!("{{\"uid\":{other},\"verb\":\"show\"}}\n"));
     assert_eq!(
         client.line(),
-        r#"{"log":{"line":{"uid":4242,"verb":"show"},"through_service":false}}"#
+        format!(r#"{{"log":{{"line":{{"uid":{other},"verb":"show"}},"through_service":false}}}}"#)
     );
     fx.append(&format!(
-        "{{\"actor\":\"relay\",\"uid\":4242,\"peer_uid\":{uid}}}\n"
+        "{{\"actor\":\"relay\",\"uid\":{other},\"peer_uid\":{uid}}}\n"
     ));
     assert_eq!(client.value()["log"]["through_service"], Value::Bool(true));
     fx.append("not an object\n");
@@ -1058,6 +1102,8 @@ fn a_reading_connector_takes_a_burst_of_escaped_lines_whole() {
     let fx = fixture("log-burst");
     let mut client = fx.opened("log");
     let lines = 300;
+    let written = "\u{1}".repeat(4000);
+    let wanted = written.clone();
     let reader = std::thread::spawn(move || {
         let (mut got, mut behind) = (0, false);
         let mut text = String::new();
@@ -1069,12 +1115,15 @@ fn a_reading_connector_takes_a_burst_of_escaped_lines_whole() {
                     behind = true;
                     break;
                 }
-                Ok(_) => got += 1,
+                Ok(_) => {
+                    assert_log_message(&text, "text", &wanted);
+                    got += 1;
+                }
             }
         }
         (got, behind)
     });
-    fx.append(&format!("{}\n", "\u{1}".repeat(4000)).repeat(lines));
+    fx.append(&format!("{written}\n").repeat(lines));
     let (got, behind) = reader.join().unwrap();
     assert!(!behind, "a reading connector reads no log_behind");
     assert_eq!(got, lines, "every line arrives");
@@ -1131,17 +1180,21 @@ fn a_reading_connector_that_pauses_is_not_closed() {
     let fx = fixture("log-pause");
     let mut client = fx.opened("log");
     let lines = 1024;
-    let line = format!("{{\"pad\":\"{}\"}}\n", "b".repeat(4000));
+    let pad = "b".repeat(4000);
+    let line = format!("{{\"pad\":\"{pad}\"}}\n");
     fx.append(&line.repeat(lines));
-    let _ = client.line();
+    let mut text = String::new();
+    client.reader.read_line(&mut text).unwrap();
+    assert_log_message(&text, "pad", &pad);
     std::thread::sleep(Duration::from_millis(300));
-    let (mut got, mut text) = (1, String::new());
+    let mut got = 1;
     while got < lines {
         text.clear();
         match client.reader.read_line(&mut text) {
             Ok(0) | Err(_) => break,
             Ok(_) => {
                 assert!(!text.contains("log_behind"), "no log_behind after a pause");
+                assert_log_message(&text, "pad", &pad);
                 got += 1;
             }
         }
@@ -1319,5 +1372,231 @@ fn the_transcript_is_the_services_own() {
     assert_eq!(
         kept, text,
         "the transcript the service makes is the one kept"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Edges: a line beside the answer, a late exit, a refused thread, a full
+// relay queue, a refused newer log, a log cut and grown
+// ---------------------------------------------------------------------------
+
+/// **A line already waiting when the work answers is outstanding** (section
+/// 8.4): it was sent before the answer was, so it is refused, never read as
+/// the next ask. With nothing waiting, the answer is taken. Perturbation:
+/// take the answer before looking at the connection, and the waiting line
+/// reads as a new ask.
+#[test]
+fn a_line_waiting_when_the_answer_comes_is_outstanding() {
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    theirs.write_all(format!("{RUN_ASK}\n").as_bytes()).unwrap();
+    let (tx, rx) = mpsc::channel();
+    tx.send("final").unwrap();
+    assert!(
+        matches!(outstanding(&mut ours, &[], &rx), Waited::Outstanding),
+        "a line beside the answer is outstanding"
+    );
+    let (mut ours, _theirs) = UnixStream::pair().unwrap();
+    let (tx, rx) = mpsc::channel();
+    tx.send("final").unwrap();
+    assert!(
+        matches!(outstanding(&mut ours, &[], &rx), Waited::Got("final")),
+        "with nothing waiting the answer is taken"
+    );
+}
+
+/// **An exit seen past the deadline is late** (section 8.4): a pause that
+/// runs past the deadline and past sudo's exit never makes a grant of it. An
+/// exit seen in time is the answer. Perturbation: judge an exit without the
+/// deadline, and the late exit reads as exited 0.
+#[test]
+fn an_exit_seen_past_the_deadline_is_late() {
+    let child = |script: &str| {
+        Command::new("/bin/sh")
+            .arg("-c")
+            .arg(script)
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let kept = Arc::new(Mutex::new(Kept::default()));
+    let (_done, drained) = mpsc::channel();
+    let mut late = child("sleep 0.3");
+    let deadline = Instant::now() + Duration::from_millis(100);
+    let paused = AtomicBool::new(false);
+    let answer = by_deadline(&mut late, deadline, &kept, &drained, || {
+        assert!(!paused.swap(true, Ordering::SeqCst), "one pause, past both");
+        std::thread::sleep(Duration::from_millis(700));
+    });
+    assert!(
+        matches!(answer, Bounded::Late(_)),
+        "an exit seen late is late"
+    );
+    let mut early = child("exit 0");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let answer = by_deadline(&mut early, deadline, &kept, &drained, || {
+        std::thread::sleep(Duration::from_millis(5))
+    });
+    assert!(
+        matches!(answer, Bounded::Exited(status, _) if status.code() == Some(0)),
+        "an exit seen in time is the answer"
+    );
+}
+
+/// **A drain the OS will not start runs nothing and holds nothing**: the
+/// run's two drains are reserved before sudo starts, so a refused thread is
+/// `not_started`, the root program's line is never run, and the agent stands
+/// free for the next verb. Perturbation: start sudo before reserving the
+/// drains, and the run's line is in the stand-in's argv.
+#[test]
+fn a_drain_the_os_refuses_runs_nothing_and_holds_nothing() {
+    let fx = fixture_with("drain-refused", |service| {
+        service.spawn = Box::new(|name, job| {
+            if name == "run-stderr" {
+                Err(std::io::Error::other("the OS refuses the thread"))
+            } else {
+                spawn_thread(name, job)
+            }
+        });
+    });
+    fx.put("granted", "load\n");
+    let mut client = fx.opened("control");
+    client.send(&verb_ask("load"));
+    assert_eq!(word(&client.value()), "not_started");
+    assert!(
+        !fx.argv().contains(&fx.run_line("load")),
+        "the root program's line never ran: {:?}",
+        fx.argv()
+    );
+    client.send(RUN_ASK);
+    let run = client.value();
+    assert_eq!(run["run"]["standing"], Value::Array(vec![]), "nothing held");
+    assert_eq!(run["run"]["ended"], Value::Null, "nothing kept as ended");
+}
+
+/// **A relay whose queue is full leaves no dial behind** (section 8.5): the
+/// dial is refused `relay_unreachable` at its deadline and its socket closed,
+/// so once the relay drains its queue no connect of the service's arrives.
+/// Perturbation: dial blocking in a thread of its own, and that thread's
+/// connect arrives after the refusal.
+#[test]
+fn a_relay_whose_queue_is_full_leaves_no_dial_behind() {
+    use nix::errno::Errno;
+    use nix::sys::socket::{
+        AddressFamily, Backlog, SockFlag, SockType, UnixAddr, bind, connect, listen, socket,
+    };
+    let fx = fixture("relay-full");
+    let door = fx.dir.join("coordination/weaver.run/a1/trace.sock");
+    let address = UnixAddr::new(&door).unwrap();
+    let held = socket(
+        AddressFamily::Unix,
+        SockType::Stream,
+        SockFlag::SOCK_CLOEXEC,
+        None,
+    )
+    .unwrap();
+    bind(held.as_raw_fd(), &address).unwrap();
+    listen(&held, Backlog::new(0).unwrap()).unwrap();
+    let relay = UnixListener::from(held);
+    let mut fillers = Vec::new();
+    loop {
+        let fd = socket(
+            AddressFamily::Unix,
+            SockType::Stream,
+            SockFlag::SOCK_NONBLOCK | SockFlag::SOCK_CLOEXEC,
+            None,
+        )
+        .unwrap();
+        match connect(fd.as_raw_fd(), &address) {
+            Ok(()) => fillers.push(fd),
+            Err(Errno::EAGAIN) => break,
+            Err(e) => panic!("a filler's connect: {e}"),
+        }
+        assert!(fillers.len() < 64, "the relay's queue fills");
+    }
+    let mut client = fx.client();
+    client.send(&opening("trace", "a1"));
+    assert_eq!(word(&client.value()), "relay_unreachable");
+    relay.set_nonblocking(true).unwrap();
+    let mut accepted = 0;
+    let until = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < until {
+        match relay.accept() {
+            Ok(_) => accepted += 1,
+            Err(_) => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+    assert_eq!(
+        accepted,
+        fillers.len(),
+        "no dial of the service's arrives late"
+    );
+}
+
+/// **A newer log connection that is refused closes no older one** (section
+/// 8.6): one that sends a byte past its opening line is answered `open`, then
+/// refused, and the older goes on carrying lines. Perturbation: count the
+/// newer connection before it is judged, and the older is closed.
+#[test]
+fn a_newer_log_connection_that_is_refused_closes_no_older() {
+    let fx = fixture("log-refused-newer");
+    let mut older = fx.opened("log");
+    let mut newer = fx.client();
+    newer
+        .stream
+        .write_all(format!("{}\nx", opening("log", "a1")).as_bytes())
+        .unwrap();
+    assert_eq!(newer.line(), open_line());
+    assert_eq!(word(&newer.value()), "ask_malformed");
+    fx.append("{\"after\":1}\n");
+    assert_eq!(
+        older.value()["log"]["line"]["after"],
+        1,
+        "the older still carries lines"
+    );
+}
+
+/// **A log cut and grown past the offset is a truncation** (section 8.6): the
+/// file rewritten in place, longer than what was read and never shorter, is
+/// the same inode and no shorter, and the bytes before the offset tell it.
+/// Perturbation: judge a truncation by the length alone, and the rewritten
+/// file's suffix goes out as lines.
+#[test]
+fn a_log_cut_and_grown_past_the_offset_is_a_truncation() {
+    let fx = fixture("log-regrown");
+    let mut client = fx.opened("log");
+    fx.append("{\"a\":1}\n");
+    assert_eq!(client.value()["log"]["line"]["a"], 1);
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(fx.log_path())
+        .unwrap();
+    file.write_all_at(b"{\"b\":22}\n{\"c\":3}\n", 0).unwrap();
+    assert_eq!(client.line(), r#"{"log":{"discontinuity":"truncated"}}"#);
+    assert_eq!(
+        client.value()["log"]["line"]["b"],
+        22,
+        "the file read again from its start"
+    );
+}
+
+/// **A newer log connection that closes its side before `open` replaces
+/// nothing** (section 8.6): its close stands on the socket when the service
+/// looks after sending `open`, so the older goes on carrying lines.
+/// Perturbation: judge the newer by `pending` alone, and the older is
+/// closed.
+#[test]
+fn a_newer_log_connection_closed_before_open_replaces_nothing() {
+    let fx = fixture("log-closed-newer");
+    let mut older = fx.opened("log");
+    let mut newer = fx.client();
+    newer.send(&opening("log", "a1"));
+    newer.stream.shutdown(std::net::Shutdown::Write).unwrap();
+    assert_eq!(newer.line(), open_line());
+    assert!(newer.closed(), "the newer is closed");
+    fx.append("{\"after\":1}\n");
+    assert_eq!(
+        older.value()["log"]["line"]["after"],
+        1,
+        "the older still carries lines"
     );
 }
