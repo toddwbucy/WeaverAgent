@@ -4737,7 +4737,14 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for unit in ADMIN_UNITS:
             self.assertIn(f"  {unit:<22} NEW\n", result.stdout)
+        # The service's unit is the one with the bin folder put in, so it
+        # reads unchanged only where the plan renders the template.
         self.install_units(installed)
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        result = self.run_script("update-stack.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for unit in ADMIN_UNITS:
+            self.assertIn(f"  {unit:<22} unchanged\n", result.stdout)
         (Path(self.env["WEAVER_UNIT_DIR"]) / "weaver-admin.service").write_text("[Service]\n")
         shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
         result = self.run_script("update-stack.sh")
