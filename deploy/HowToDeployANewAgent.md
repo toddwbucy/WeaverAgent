@@ -252,8 +252,10 @@ admission. The last step runs one line through the rule as `weaver-admin` (`vali
 for the operator role, `show` for the observer), the way `weaver-admin-service` does. A
 process's groups are fixed at its start, so a running service takes the new agent's
 groups only when it restarts: where the stack laid the service's units, the script
-restarts a running `weaver-admin-service` and starts its socket and service. A gate-con
-already running takes the new agent's gate group only when WeaverWeb restarts it.
+enables the socket and the service, restarts a running `weaver-admin-service`, and
+starts both. An agent made under another admin base is none of the service's, which is
+left as it is. A gate-con already running takes the new agent's gate group only when
+WeaverWeb restarts it.
 
 The declaration the script writes is a working default: the artifact, the devices and
 the context the options above name (`[0]` and 32768 tokens by default), an empty tool

@@ -585,9 +585,9 @@ answers each of them. **Act one's code stack builds it**: the binary and its ins
 beside the other members in the stack's fifth child, and in its sixth the socket and
 service units that stand it, `weaver-admin.socket` and `weaver-admin.service`, with the
 owner, mode and account section 8.1 names and the kill mode section 8.4 requires. Both
-stack scripts lay them and enable them, and start them where the weaver-admin account
-and the connector's account stand; the first agent's creation makes those accounts and
-starts them. Sections 0 to 3 name the service, under the weaver-admin account, as the
+stack scripts lay them, and enable and start them where the weaver-admin account and the
+connector's account stand, since the socket names both and fails at boot without them;
+the first agent's creation makes those accounts, then enables and starts them. Sections 0 to 3 name the service, under the weaver-admin account, as the
 rule's caller and the trace's reader.
 
 **Three things carry the name, and this section says which one at each site.** The

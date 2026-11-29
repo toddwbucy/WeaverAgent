@@ -1314,6 +1314,7 @@ BACKUP=""
 UNITS_TOUCHED=0
 SERVICE_RESTARTED=0
 RESTARTS=()
+REMOVED_UNITS=()
 
 # **A rollback restores only the binaries this run actually replaced.** A
 # death inside the install loop leaves later members never backed up and
@@ -1411,6 +1412,14 @@ restore() {
         sudo cp -a --remove-destination -- "$BACKUP/units/$unit" "$ADMIN_UNIT_DIR/$unit" \
           || { printf '  FAILED to restore %s\n' "$ADMIN_UNIT_DIR/$unit" >&2; failed=1; }
       else
+        # **One this run laid new is stopped and disabled while its file
+        # stands**, since systemd cannot name a unit whose file is gone, and
+        # is restarted by nothing below.
+        if admin_systemd && sudo test -f "$ADMIN_UNIT_DIR/$unit"; then
+          sudo systemctl disable --now -- "$unit" \
+            || { printf '  FAILED to stop and disable %s\n' "$unit" >&2; failed=1; }
+        fi
+        REMOVED_UNITS+=("$unit")
         printf '  removing %s, which the box did not hold before this run\n' "$ADMIN_UNIT_DIR/$unit" >&2
         sudo rm -f -- "$ADMIN_UNIT_DIR/$unit" \
           || { printf '  FAILED to remove %s\n' "$ADMIN_UNIT_DIR/$unit" >&2; failed=1; }
@@ -1420,9 +1429,13 @@ restore() {
   if admin_systemd && { [ "$UNITS_TOUCHED" -eq 1 ] || [ "$SERVICE_RESTARTED" -eq 1 ]; }; then
     sudo systemctl daemon-reload \
       || { printf '  FAILED: systemctl daemon-reload\n' >&2; failed=1; }
-    if [ "$SERVICE_RESTARTED" -eq 1 ]; then
-      sudo systemctl try-restart "${RESTARTS[@]}" \
-        || { printf '  FAILED to restart %s on what was put back\n' "${RESTARTS[*]}" >&2; failed=1; }
+    again=()
+    for unit in "${RESTARTS[@]}"; do
+      case " ${REMOVED_UNITS[*]} " in *" $unit "*) ;; *) again+=("$unit") ;; esac
+    done
+    if [ "$SERVICE_RESTARTED" -eq 1 ] && [ ${#again[@]} -gt 0 ]; then
+      sudo systemctl try-restart "${again[@]}" \
+        || { printf '  FAILED to restart %s on what was put back\n' "${again[*]}" >&2; failed=1; }
     fi
   fi
   # The loader's entry this run wrote goes, and the cache is rebuilt over
@@ -1655,13 +1668,17 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]
   # them after the verify, with the service's restart (below).
   if [ ${#UNITS_CHANGED[@]} -gt 0 ]; then
     sudo install -d -o root -g root -m 0700 "$BACKUP/units"
+    # **Every copy before any laying**, so a laying that fails part way finds
+    # each unit the box held in the backup, and removes only one it never
+    # held. One the box never held has no copy.
     for unit in "${UNITS_CHANGED[@]}"; do
-      # One the box never held has no copy, and the restore removes it.
       if [ -f "$ADMIN_UNIT_DIR/$unit" ]; then
         sudo cp -a -- "$ADMIN_UNIT_DIR/$unit" "$BACKUP/units/$unit"
       fi
-      # Set before the laying, so one that ends the run part way is undone.
-      UNITS_TOUCHED=1
+    done
+    # Set before the laying, so one that ends the run part way is undone.
+    UNITS_TOUCHED=1
+    for unit in "${UNITS_CHANGED[@]}"; do
       lay_admin_unit "$REPO" "$BIN_DIR" "$unit" || rollback "$ADMIN_UNIT_DIR/$unit could not be laid"
       printf '  laid %s\n' "$ADMIN_UNIT_DIR/$unit"
     done
@@ -1875,9 +1892,9 @@ done
 # **The weaver-admin service runs what is installed before the rules come
 # back** (deploy/admin-service.sh). It is not stopped for the window: the
 # rules are held, so every verb asked meanwhile reads not granted, and a stop
-# would end only its connections. systemd reads the units again, both are
-# enabled, and a service that runs is restarted where its binary or a unit
-# changed. Under KillMode=process the restart ends the service's own process
+# would end only its connections. systemd reads the units again, a service
+# that runs is restarted where its binary or a unit changed, and both are
+# enabled and started where their accounts stand. Under KillMode=process the restart ends the service's own process
 # and signals no root program it started (the operator contract section 8.4).
 say "the admin service"
 if admin_systemd; then

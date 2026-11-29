@@ -985,8 +985,10 @@ plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft: the agent ha
 plan "logs            $HOME_DIR/admin.log and worker.log, made by admin at the first verb"
 plan "sudo rule       $SUDO_RULE      $ADMIN_USER, $CONNECTOR_ROLE: $VERBS, !pam_session"
 plan "store engine    $ENGINE         which the deployed member must carry"
-if [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
-  plan "admin service   systemctl try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start weaver-admin.socket weaver-admin.service"
+if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
+  plan "admin service   left as it is: it serves $ADMIN_SERVED_BASE alone"
+elif [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
+  plan "admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start both"
 fi
 
 # What must not already be there. Creation is refused rather than merged,
@@ -1567,11 +1569,17 @@ fi
 # until it restarts. Under KillMode=process the restart ends no run it started
 # (the operator contract section 8.4). A start already standing changes
 # nothing. One systemctl refuses is said, and the agent stands made all the same.
-if [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
-  if root systemctl try-restart weaver-admin.service && root systemctl start weaver-admin.socket weaver-admin.service; then
-    printf '   started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s\n' "$NAME"
+# **Only for the base the service serves**: it reads /etc/weaver/admin alone,
+# so an agent made under another base is none of its, and the service the box
+# runs for its other agents is not restarted for it.
+if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
+  printf '   the weaver-admin service serves %s alone, so it is not restarted for an agent under %s\n' "$ADMIN_SERVED_BASE" "$ADMIN_BASE"
+elif [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd; then
+  if root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
+    && root systemctl start weaver-admin.socket weaver-admin.service; then
+    printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s\n' "$NAME"
   else
-    printf '   WARNING: weaver-admin.service did not restart or start: run as root systemctl try-restart weaver-admin.service, then systemctl start weaver-admin.socket weaver-admin.service, and read why with journalctl -u weaver-admin.service\n'
+    printf '   WARNING: weaver-admin.service did not enable, restart or start: run as root systemctl enable weaver-admin.socket weaver-admin.service, systemctl try-restart weaver-admin.service, then systemctl start weaver-admin.socket weaver-admin.service, and read why with journalctl -u weaver-admin.service\n'
   fi
 fi
 printf '   validate it before loading, with the validate verb of %q for %s as root,\n' "$ADMIN_BINARY" "$NAME"

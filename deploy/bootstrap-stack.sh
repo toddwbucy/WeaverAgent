@@ -415,7 +415,7 @@ for unit in $ADMIN_UNITS; do
   plan "lay $ADMIN_UNIT_DIR/$unit (root:root 0644) from deploy/units/$unit.in: $(admin_unit_state "$REPO" "$PREFIX/bin" "$unit")"
 done
 if admin_systemd; then
-  plan "then systemctl daemon-reload, enable $ADMIN_UNITS, and start them where weaver-admin and weaver-admincon stand"
+  plan "then systemctl daemon-reload, try-restart $ADMIN_UNITS where they run, and enable and start them where weaver-admin and weaver-admincon stand"
 else
   plan "systemd does not manage this box: the units are laid, and nothing enables or starts them"
 fi
@@ -485,7 +485,10 @@ for unit in $ADMIN_UNITS; do
   plan "laid $ADMIN_UNIT_DIR/$unit"
 done
 if admin_systemd; then
-  enable_admin_service || die "systemctl refused a step for the weaver-admin service's units, named above"
+  # A service left running (a purge stops none) is restarted onto what this
+  # run laid. One that does not run is left as it is.
+  # shellcheck disable=SC2086
+  enable_admin_service $ADMIN_UNITS || die "systemctl refused a step for the weaver-admin service's units, named above"
 else
   plan "systemd does not manage this box: nothing enabled or started"
 fi

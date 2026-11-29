@@ -9,11 +9,17 @@
 # - ADMIN_UNITS: the two units, the socket first.
 # - The socket names two box accounts, weaver-admin and weaver-admincon, which
 #   create-agent.sh makes with the first agent. Until both stand the units are
-#   laid and enabled and not started, and create-agent.sh starts them once it
-#   has made the accounts.
+#   laid and neither enabled nor started, and create-agent.sh enables and
+#   starts them once it has made the accounts.
+# - The service serves one admin base, /etc/weaver/admin (weaver-admin-service's
+#   fixed base), so an agent made under another is none of its.
+#
+# The unit folder, the run folder and the served base come from the
+# environment only for the deploy tests' fixture.
 
 ADMIN_UNIT_DIR=${WEAVER_UNIT_DIR:-/etc/systemd/system}
 ADMIN_UNITS="weaver-admin.socket weaver-admin.service"
+ADMIN_SERVED_BASE=${WEAVER_ADMIN_SERVED_BASE:-/etc/weaver/admin}
 
 # **systemd manages this box**: its run folder (WEAVER_SYSTEMD_RUN, else
 # /run/systemd/system) stands and systemctl resolves.
@@ -59,9 +65,11 @@ lay_admin_unit() {
   sudo mv -T -- "$ADMIN_UNIT_DIR/.$3.new" "$ADMIN_UNIT_DIR/$3"
 }
 
-# **enable_admin_service [UNIT...]**: systemd reads the units again, both are
-# enabled, each UNIT that runs is restarted so it runs what is now installed,
-# and where both accounts stand the two are started. A changed socket unit
+# **enable_admin_service [UNIT...]**: systemd reads the units again, each UNIT
+# that runs is restarted so it runs what is now installed, and where both
+# accounts stand the two are enabled and started. Where they do not, neither
+# is enabled: the socket names both accounts, and a socket enabled before
+# they stand fails at every boot until they do. A changed socket unit
 # takes effect only when the socket is restarted, and a restart of the service
 # alone keeps the old socket; the socket's restart carries the service's, by
 # its Requires=. Under KillMode=process a restart ends the service's own
@@ -70,18 +78,18 @@ lay_admin_unit() {
 # and answers 1 where systemctl refused one.
 enable_admin_service() {
   sudo systemctl daemon-reload || return 1
-  # shellcheck disable=SC2086
-  sudo systemctl enable $ADMIN_UNITS || return 1
-  printf '  enabled %s\n' "$ADMIN_UNITS"
   if [ $# -gt 0 ]; then
     sudo systemctl try-restart "$@" || return 1
     printf '  restarted %s where it ran, so it runs what is installed\n' "$*"
   fi
   if admin_accounts_stand; then
     # shellcheck disable=SC2086
+    sudo systemctl enable $ADMIN_UNITS || return 1
+    printf '  enabled %s\n' "$ADMIN_UNITS"
+    # shellcheck disable=SC2086
     sudo systemctl start $ADMIN_UNITS || return 1
     printf '  started %s\n' "$ADMIN_UNITS"
   else
-    printf '  not started: weaver-admin and weaver-admincon do not both stand yet, and create-agent.sh starts the units once it has made them\n'
+    printf '  not enabled or started: weaver-admin and weaver-admincon do not both stand yet, and create-agent.sh enables and starts the units once it has made them\n'
   fi
 }
