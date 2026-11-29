@@ -17,9 +17,10 @@
 //! place, as a process of its own under the launcher's walls, composing
 //! through the same seat over `weaver-harness-loop-contract`
 //! (`weaver-harness-Spec` section 2.5). Today's loop written as wires is
-//! `tests/fixtures/loop-wires-today.py`, held to `compose` by the cross
-//! test, and the identity run (`tools/identity-run/`) is the gate on the
-//! wires taking over.
+//! the default loop, `loop-runner/default-wires.py`, held to `compose` by
+//! the cross test and to compose's recorded expectations by
+//! `tests/default_loop.rs`, and the identity run (`tools/identity-run/`) is
+//! the gate on the wires taking over.
 
 use weaver_harness::{Ports, Recalled, Seat, SessionShape, TurnError, TurnOutcome};
 use weaver_traits::{ContentBlock, Message, Role};

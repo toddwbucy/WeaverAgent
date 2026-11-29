@@ -53,12 +53,12 @@ The tools beside this file:
    `deploy/decommission.sh` is not used anywhere in this run: it would remove the
    stack, its record and every `weaver-` account.
 5. **The two wire files.** The wires arm runs today's wire file,
-   `crates/weaver-harness/tests/fixtures/loop-wires-today.py`, from the same commit as
+   `loop-runner/default-wires.py`, from the same commit as
    the stack. The negative arm runs the same file with one byte of its prompt text
    changed:
 
    ```sh
-   cp loop-wires-today.py wires-today.py
+   cp default-wires.py wires-today.py
    sed 's/^SYSTEM_PROMPT = "You are a careful/SYSTEM_PROMPT = "You are a cAreful/' \
        wires-today.py >wires-negative.py
    cmp -l wires-today.py wires-negative.py   # exactly one line: one byte differs

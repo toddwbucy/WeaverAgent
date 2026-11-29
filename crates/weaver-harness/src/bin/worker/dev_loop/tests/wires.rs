@@ -1,6 +1,6 @@
 //! Today's loop as wires (`weaver-harness-loop-contract` section 8, the brief of
 //! 2026-11-25 item 9): the compiled [`compose`] and the wire file
-//! `tests/fixtures/loop-wires-today.py`, run by `loop-runner/runner.py` under
+//! `loop-runner/default-wires.py`, the default loop, run by `loop-runner/runner.py` under
 //! `/usr/bin/python3 -I -B -S` behind the loop relay, each against a recording seat given
 //! the same answers. The seat records every read and every ask with its arguments, and
 //! the delta's roles and bytes, so the two records compare whole. The inputs reach each
@@ -23,7 +23,7 @@ use weaver_types::{TurnContext, TurnKey};
 
 const WIRES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/tests/fixtures/loop-wires-today.py"
+    "/../../loop-runner/default-wires.py"
 );
 const RUNNER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
 const PYTHON: &str = "/usr/bin/python3";
@@ -768,5 +768,115 @@ fn serde_json_s_private_raw_value_member_is_the_one_known_difference() {
             ("the member first with another after it", vec![], user("y")),
         ],
         "(shape, what compose quotes, what the wires quote)"
+    );
+}
+
+// ---- The default loop's expectations, recorded off compose.
+
+/// Where the recorder writes and `tests/default_loop.rs` reads.
+const EXPECTED: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/default-loop-expected.json"
+);
+
+/// A case's inputs as the seat answers them, in the fixture's form.
+fn inputs(case: &Case) -> serde_json::Value {
+    use serde_json::json;
+    json!({
+        "seated": case.seated,
+        "independent": case.independent,
+        "first_turn": case.first_turn,
+        "fullness": case.fullness.map(|(a, b)| [a, b]),
+        "flush": case.flush.map(|(a, b)| [a, b]),
+        "recall": case.recall.as_ref().map(|events| events
+            .iter()
+            .map(|e| json!({
+                "kind": e.kind,
+                "run": e.run,
+                "turn": e.turn,
+                "sequence": e.sequence,
+                "pairs": e.pairs,
+            }))
+            .collect::<Vec<_>>()),
+        "shape": case.shape.as_ref().map(|shape| shape
+            .runs
+            .iter()
+            .map(|run| json!({"run": run.run, "kinds": run.kinds}))
+            .collect::<Vec<_>>()),
+        "text": case.text,
+    })
+}
+
+/// A record in the fixture's form: each ask by its name, with its argument where it has
+/// one, and the turn's delta as each message's role and its blocks' texts.
+fn asked_json(asked: &[Asked]) -> serde_json::Value {
+    use serde_json::json;
+    asked
+        .iter()
+        .map(|ask| match ask {
+            Asked::Seated => json!("seated"),
+            Asked::TurnContext => json!("turn_context"),
+            Asked::FirstTurn => json!("first_turn"),
+            Asked::Fullness => json!("fullness"),
+            Asked::Shape => json!("session_shape"),
+            Asked::Flush(keep) => json!({ "flush": keep }),
+            Asked::Recall(last) => json!({ "recall": last }),
+            Asked::Turn(messages) => json!({ "turn": messages }),
+        })
+        .collect()
+}
+
+/// The fixture's text: every case's name, inputs, compose's record and its answer.
+fn recorded() -> String {
+    let cases: Vec<serde_json::Value> = cases()
+        .iter()
+        .map(|case| {
+            let mut seat = Recording::new(case);
+            let answer = compose(&mut seat, &case.text);
+            serde_json::json!({
+                "name": case.name,
+                "inputs": inputs(case),
+                "asked": asked_json(&seat.asked()),
+                "answer": answered(&answer),
+            })
+        })
+        .collect();
+    let document = serde_json::json!({ "recorded_from": "compose", "cases": cases });
+    let text = serde_json::to_string_pretty(&document).expect("the record");
+    // ASCII only, as every file here: a character past U+007F can stand only inside a
+    // string, where its `\u` escape (a surrogate pair past U+FFFF) reads back the same.
+    let mut ascii = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_ascii() {
+            ascii.push(c);
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                ascii.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    ascii + "\n"
+}
+
+/// **The recorder** (the Python loop's brief, L1): writes compose's records for every
+/// case of the cross test to `tests/fixtures/default-loop-expected.json`, which
+/// `tests/default_loop.rs` holds the default loop to after compose is gone. Run by hand,
+/// once, where the cases or compose change:
+/// `cargo test -p weaver-harness --locked --bin worker -- --ignored record_the_default_loop`.
+#[test]
+#[ignore = "the recorder: writes tests/fixtures/default-loop-expected.json"]
+fn record_the_default_loop_s_expectations() {
+    std::fs::write(EXPECTED, recorded()).expect("the fixture written");
+}
+
+/// **The fixture is what compose records today**: while compose stands, a case or a
+/// sentence changed without the recorder run fails here. Perturbation: change one byte
+/// of the fixture's text, and this fails.
+#[test]
+fn the_default_loop_s_recorded_expectations_are_compose_s() {
+    let held = std::fs::read_to_string(EXPECTED).expect("the fixture");
+    assert!(
+        held == recorded(),
+        "tests/fixtures/default-loop-expected.json is not what compose records: run the recorder"
     );
 }
