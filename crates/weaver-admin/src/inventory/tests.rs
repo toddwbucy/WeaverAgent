@@ -195,28 +195,33 @@ fn a_rule_the_mode_would_defeat_is_named_rather_than_left_to_connect() {
 }
 
 /// **The reach check reads the gate group, not the agent's own**, per
-/// `weaver-admin-Spec` section 6. The identity asked about is a system user
-/// that stands with a group of its own name and **no `<name>-gate` group**,
-/// `root` first: nothing forbids a host a `root-gate` group, so the next
-/// candidate serves where one stands, and a host where every candidate has
-/// one fails rather than passing unchecked. Perturbation: look up the
-/// identity's own group, and this reads that group as present.
+/// `weaver-admin-Spec` section 6. The accounts are fixture tables, never the
+/// host's (#667's review): a user `weaver-x` stands with a group of its own
+/// name and no `weaver-x-gate` group, so the lookup answers
+/// `UserWithoutGroup`. Perturbation: look up the identity's own group, and
+/// this reads that group as present.
 #[test]
 fn the_reach_check_reads_the_gate_group() {
-    let identity = ["root", "bin", "daemon", "nobody"]
-        .into_iter()
-        .find(|name| {
-            matches!(nix::unistd::User::from_name(name), Ok(Some(_)))
-                && matches!(nix::unistd::Group::from_name(name), Ok(Some(_)))
-                && matches!(
-                    nix::unistd::Group::from_name(&gate_group_of(name)),
-                    Ok(None)
-                )
-        })
-        .expect("a system user with a group of its name and no gate group stands");
+    let groups = |name: &str| -> nix::Result<Option<(u32, Vec<String>)>> {
+        Ok((name == "weaver-x").then(|| (4100, vec!["weaver-x".to_string()])))
+    };
+    let users = |name: &str| -> nix::Result<bool> { Ok(name == "weaver-x") };
     assert!(
-        matches!(resolved_group(identity), ResolvedGroup::UserWithoutGroup),
-        "the {identity} user stands and no {identity}-gate group does"
+        matches!(
+            resolved_group_by("weaver-x", groups, users),
+            ResolvedGroup::UserWithoutGroup
+        ),
+        "the weaver-x user stands and no weaver-x-gate group does"
+    );
+    let gate = |name: &str| -> nix::Result<Option<(u32, Vec<String>)>> {
+        Ok((name == "weaver-x-gate").then(|| (4101, vec![])))
+    };
+    assert!(
+        matches!(
+            resolved_group_by("weaver-x", gate, users),
+            ResolvedGroup::Present { gid: 4101, .. }
+        ),
+        "the gate group, where it stands, is the one read"
     );
 }
 

@@ -1629,7 +1629,15 @@ fn dial_by(door: &Path, deadline: Instant) -> std::io::Result<Dialled> {
             Err(e) => return Err(e.into()),
         }
     }
+    // **A connect observed at or after the deadline is late** (#667's review):
+    // the retry after `EAGAIN` sleeps up to the deadline and connects once more,
+    // and the `EINPROGRESS` wait breaks on readiness, so either success can land
+    // past it. Checked once here, where every success arrives, so the dial's
+    // bound holds and the caller's 1 second for `open` never starts late.
     let connected = Instant::now();
+    if connected >= deadline {
+        return Ok(Dialled::Late);
+    }
     let relay = UnixStream::from(fd);
     relay.set_nonblocking(false)?;
     Ok(Dialled::Connected(relay, connected))
@@ -1844,6 +1852,24 @@ impl Before {
     }
 }
 
+/// **One read at `offset`, kept only where the history before it still
+/// stands after the read** (#667's review, section 8.6): a writer that cuts
+/// and regrows the file between the tick's check and this read would hand over
+/// the new file's bytes at the old offset, and the prefix would be lost with
+/// no `truncated`. `None` is that rewrite: nothing is taken from the read.
+fn read_kept(
+    file: &std::fs::File,
+    offset: u64,
+    before: &Before,
+    chunk: &mut [u8],
+) -> std::io::Result<Option<usize>> {
+    let n = file.read_at(chunk, offset)?;
+    if n > 0 && !before.stands(file, offset) {
+        return Ok(None);
+    }
+    Ok(Some(n))
+}
+
 fn log(
     service: &Arc<Service>,
     mut stream: UnixStream,
@@ -2006,9 +2032,16 @@ fn tail(
         let mut chunk = vec![0_u8; 64 * 1024];
         while offset < len && unsent.len() < LOG_UNSENT {
             let want = ((len - offset) as usize).min(chunk.len());
-            match file.read_at(&mut chunk[..want], offset) {
-                Ok(0) => break,
-                Ok(n) => {
+            match read_kept(&file, offset, &before, &mut chunk[..want]) {
+                Ok(None) => {
+                    offset = 0;
+                    before = Before::default();
+                    lines = Lines::default();
+                    discontinuity("truncated", &mut unsent);
+                    break;
+                }
+                Ok(Some(0)) => break,
+                Ok(Some(n)) => {
                     let taken = lines.take(service.own_uid, &chunk[..n], &mut unsent, LOG_UNSENT);
                     before.extend(&chunk[..taken]);
                     offset += taken as u64;
