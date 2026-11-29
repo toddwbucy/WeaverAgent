@@ -66,7 +66,7 @@ The tools beside this file:
    ```
 
    Write both sha256 values into the run's notes. The first must equal the sha256 the
-   act's reports give for the fixture.
+   act's reports give for `loop-runner/default-wires.py`.
 
 ## 2. The owner checks no build-machine test reaches
 

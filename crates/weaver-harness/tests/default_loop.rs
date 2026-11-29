@@ -1,5 +1,6 @@
 //! **The default loop's own test** (the Python loop's brief of 2026-11-29, L1): the
-//! product's default loop, `loop-runner/default-wires.py`, run by `loop-runner/runner.py`
+//! product's default loop, `loop-runner/default-wires.py` (which the deploy scripts do
+//! not lay yet), run by `loop-runner/runner.py`
 //! under `/usr/bin/python3 -I -B -S` behind the loop relay, against a seat that answers
 //! each case from `tests/fixtures/default-loop-expected.json` and records every ask with
 //! its arguments and the delta's roles and texts. Each record and each answer is compared
@@ -32,6 +33,8 @@ const EXPECTED: &str = concat!(
     "/tests/fixtures/default-loop-expected.json"
 );
 const PYTHON: &str = "/usr/bin/python3";
+/// The cross test's case count when the fixture was recorded.
+const CASES: usize = 31;
 
 /// The relay's reason lines, read back.
 #[derive(Clone, Default)]
@@ -249,15 +252,18 @@ fn the_default_loop_asks_and_sends_what_compose_recorded() {
             .expect("the fixture's JSON");
     assert_eq!(fixture["recorded_from"], "compose");
     let cases = fixture["cases"].as_array().expect("the cases");
-    assert!(
-        cases.len() >= 30,
-        "the fixture holds every case: {}",
-        cases.len()
+    // Every case of the cross test, pinned: a fixture recorded from fewer cases holds the
+    // default loop to less, and fails here.
+    assert_eq!(
+        cases.len(),
+        CASES,
+        "the fixture holds every case of the cross test"
     );
     let (mut relay, lines, child) = wired(DEFAULT_LOOP);
     let mut turned = 0;
-    for case in cases {
-        let name = case["name"].as_str().expect("a name");
+    for (index, case) in cases.iter().enumerate() {
+        // Three names stand twice among the cases: the index names the one.
+        let name = format!("case {index}, {}", case["name"].as_str().expect("a name"));
         let mut seat = Recording::new(&case["inputs"]);
         let answer = relay.pass(&mut seat, &text(&case["inputs"]["text"]));
         let asked = Value::Array(seat.asked.borrow().clone());

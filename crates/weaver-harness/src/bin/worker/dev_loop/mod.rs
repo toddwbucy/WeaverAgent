@@ -17,7 +17,8 @@
 //! place, as a process of its own under the launcher's walls, composing
 //! through the same seat over `weaver-harness-loop-contract`
 //! (`weaver-harness-Spec` section 2.5). Today's loop written as wires is
-//! the default loop, `loop-runner/default-wires.py`, held to `compose` by
+//! the default loop, `loop-runner/default-wires.py` (which the deploy scripts
+//! do not lay yet), held to `compose` by
 //! the cross test and to compose's recorded expectations by
 //! `tests/default_loop.rs`, and the identity run (`tools/identity-run/`) is
 //! the gate on the wires taking over.
