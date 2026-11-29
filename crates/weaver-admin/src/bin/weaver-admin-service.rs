@@ -152,6 +152,10 @@ struct Service {
     instance: String,
     timing: Timing,
     connections_bound: usize,
+    /// The send buffer a log connection is set to: `None` in production,
+    /// where the system's default stands. A test sets it, so how much the
+    /// queue holds past the socket does not rest on the host's defaults.
+    log_send_buffer: Option<usize>,
     ids: Ids,
     clock: Clock,
     /// How a drain worker is started, `spawn_thread` in production.
@@ -271,6 +275,7 @@ impl Service {
             instance,
             timing: PRODUCTION,
             connections_bound: CONNECTIONS,
+            log_send_buffer: None,
             ids: Box::new(|| random::random_hex(8)),
             clock: Box::new(wall_ms),
             spawn: Box::new(spawn_thread),
@@ -1924,6 +1929,9 @@ fn log(
     arrived: Instant,
 ) {
     let unread = |detail: String| Refusal::new("log_unread", detail);
+    if let Some(size) = service.log_send_buffer {
+        let _ = nix::sys::socket::setsockopt(&stream, nix::sys::socket::sockopt::SndBuf, &size);
+    }
     let path = match service.log_path(agent) {
         Ok(path) => path,
         Err(detail) => return refuse(stream, unread(detail)),
