@@ -249,9 +249,11 @@ the shell's own `[`, so a `test` command that ignores supplementary groups chang
 answer. Then the sudo rule is staged, checked with `visudo -cf` again, and installed,
 and only after all of it does the root move to `/etc/weaver/admin/<name>/`, which is the
 admission. The last step runs one line through the rule as `weaver-admin` (`validate`
-for the operator role, `show` for the observer), the way `weaver-admin-service` will. A
-gate-con or `weaver-admin-service` already running takes the new agent's groups only
-when it restarts, since a process's groups are fixed at its start.
+for the operator role, `show` for the observer), the way `weaver-admin-service` does. A
+process's groups are fixed at its start, so a running service takes the new agent's
+groups only when it restarts: where the stack laid the service's units, the script
+restarts a running `weaver-admin-service` and starts its socket and service. A gate-con
+already running takes the new agent's gate group only when WeaverWeb restarts it.
 
 The declaration the script writes is a working default: the artifact, the devices and
 the context the options above name (`[0]` and 32768 tokens by default), an empty tool
