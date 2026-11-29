@@ -312,11 +312,11 @@ of the newest run the holdings carry, which a save point carries across loads. T
 store keeps the history of what the loads seated and decides none of them, per
 `weaver-state-PRD` section 4.
 
-**`[state-management]` is the declaration's table for the compiled loop's settings**,
+**`[state-management]` is the declaration's table for the loop's settings**,
 and its grammar is this crate's, on the operator's ruling of 2026-10-02 on #58's sixth
 question, and its meaning is `weaver-harness-Spec`'s, with the loop. It is an optional
 top-level table: absent, every setting stands at its compiled default. Its members
-arrive with the act that compiles the loop, each a typed key this section then names,
+arrive with the act that gives the loop its settings, each a typed key this section then names,
 and until then the table carries no key, so any member refuses `UnknownField` under the
 unknown-key rule below, as every key no organ registered does.
 
@@ -1782,8 +1782,8 @@ and required on the wire, per section 2's `turn-context`. **`wires` rides the en
 of 2026-11-26**, the loop admin found standing in the agent's own folder
 (`weaver-admin-Spec` section 4): the wire file's path as admin read it, and `sha256`,
 the lowercase hex sha256 of the bytes it read, which the relay compares with the
-runner's `hello` (`weaver-harness-loop-contract`). It is absent where no loop folder
-stands and under a diagnostic binding, never null, and the compiled loop runs. An
+runner's `hello` (`weaver-harness-loop-contract`). It is absent under a diagnostic binding
+alone, never null: a serving binding with no loop folder is refused before the enter. An
 unknown member of it refuses. The interpreter and the grant are not in it: the launcher
 reads them from the grant file the stack laid (`weaver-harness-Spec` section 2.5).
 

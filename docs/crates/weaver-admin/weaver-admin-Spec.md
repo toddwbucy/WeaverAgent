@@ -514,7 +514,7 @@ section 3 states where that obligation lands now.
 
 **A diagnostic binding has no gate** (the operator's ruling of 2026-10-09 on #1; `weaver-agent-PRD` section 6.1): its Gate column reads absent in every state, every gate step (the raise, `ToolInterrupt`, the quiesce, the drain's refusals through the gate, the lower) is skipped, and each state's other columns hold as written, but for three states its harness column does not follow: **it runs no wind-down, so it goes from S4 straight to S6, skipping S5** (`weaver-harness-Spec` section 6, item 3); **it takes no save point, so S6 is the lower alone and S9 is unreachable**; and S3 has no tool call out through a gate. It keeps no state, so its `Left` carries `no_state` true and concludes by the no-state row (`Closed`), graceful or forced.
 
-**Transitions: the operator's verbs.** Each cell is the next state, what is recorded and what is answered. "Refuse X" leaves the state unchanged. The lock rule precedes the state (`weaver-agent-PRD` section 6.1, commands one at a time): a verb that needs the invocation lock while another invocation holds it refuses `InvocationInFlight`, whatever the state, `show` alone reading beside a holder and `force-unload` alone joining one, and only a holder that is an `unload` (the forced unload, joining, below). The cells of S1 and S4 to S11 are for that holder living; a verb that finds the invocation lock free there, its holder killed, is outside the envelope and gets the conservative answer below (outside the envelope).
+**Transitions: the operator's verbs.** Each cell is the next state, what is recorded and what is answered. "Refuse X" leaves the state unchanged. The lock rule precedes the state (`weaver-agent-PRD` section 6.1, commands one at a time): a verb that needs the invocation lock while another invocation holds it refuses `InvocationInFlight`, whatever the state, `show` alone reading beside a holder (and `read-loop`, which takes no lock and is no row of this table) and `force-unload` alone joining one, and only a holder that is an `unload` (the forced unload, joining, below). The cells of S1 and S4 to S11 are for that holder living; a verb that finds the invocation lock free there, its holder killed, is outside the envelope and gets the conservative answer below (outside the envelope).
 
 | State | `load` | `unload` (graceful) | `force-unload` | `save-point` | `restore` | `show` |
 |---|---|---|---|---|---|---|
@@ -532,7 +532,7 @@ section 3 states where that obligation lands now.
 
 The live restore, a reload of state without a process restart, is A5's, with the decode seam's `Reopen`; A5 adds its row. Until then `restore` names the save point the next load restores, in every state where it takes the invocation lock.
 
-**`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock, reads beside any holder as `show` does, and answers alike in every state.
+**`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state.
 
 **A worker that accepts and does not answer** (section 10, wedged) is S2, S3 or S9 to the verbs, which cannot tell which: `load` refuses `Unanswered`; `unload` and `force-unload` direct their leave and escalate past its bound (I3); `save-point` directs its directive and refuses `Unanswered` past its bound; `restore` names the save point; `show` answers `Unanswered` (the ladder's (ii)).
 
@@ -1654,10 +1654,7 @@ the bytes read (`weaver-types-Spec` section 4). A `loop/` without a wire file re
 never read as no loop. Nothing is cached between verbs, so a laid change takes effect at
 the next load alone. The grant file and the interpreter are not admin's: the launcher
 judges them (`weaver-harness-Spec` section 2.5). A diagnostic binding looks at nothing
-and carries no loop. The replacement serving load, which no command dispatches until the
-foundation's cutover, composes no loop yet: where `loop/` stands it refuses
-`ConfigInvalid` naming `loop` before any lock or fork, so it never serves an agent with
-a loop laid by the compiled loop, and the refusal stands until it carries the election.
+and carries no loop.
 
 **`install-loop` lays the wire file**, on the operator's words of 2026-11-29: "the loop
 goes in through the weaver-admin service". It takes the invocation lock, so it never
@@ -1665,9 +1662,9 @@ lays beside a load reading the folder. It touches no running agent, which goes o
 the file its load read.
 
 **Its standard input is the operator contract's frame** (section 8.9): one line of at
-most 4096 bytes with its newline, an object naming `length`, an integer from 1 to 262144,
-and `sha256`, 64 lowercase hex characters. Then exactly `length` bytes, and the end of
-input. It reads at most one byte past the line's bound and one past the count. Then, in
+most 4096 bytes with its newline, exactly `{"length":N,"sha256":"<hex>"}` and no other
+member, `N` an integer from 1 to 262144 and `<hex>` 64 lowercase hex characters. Then
+exactly `N` bytes, and the end of input. It reads at most one byte past the line's bound and one past the count. Then, in
 order:
 
 1. **The input is judged.** Each of the following refuses `LoopRefused` naming its
@@ -1675,26 +1672,31 @@ order:
    - `frame`: a line out of its shape, or bytes short of `length` or past it;
    - `digest`: a digest that differs;
    - `encoding`: bytes that are not UTF-8, or that hold a NUL.
-2. **The agent's folder is judged** as the table above judges it. `loop/` is made
-   `root:weaver-<name> 0750` where it does not stand, with no access entry, and judged
-   where it does.
+2. **The agent's folder is judged** as the table above judges it. `install-loop` never
+   makes it: `deploy/create-agent.sh` lays it, and where it does not stand the install
+   refuses `BoundaryUnverified` naming it. `loop/` is made `root:weaver-<name> 0750`
+   where it does not stand, with no access entry, and judged where it does.
 3. **The file is written and replaced atomically.**
    - The temporary file `loop/.wires.py.partial` is made with `O_EXCL` and set to
      `root:weaver-<name> 0640` through its descriptor. A stale one, which a killed
      install left, is removed first, under the lock.
-   - It is written and synced, renamed over `wires.py`, and the folder is synced.
+   - It is written and synced, and its modification time is set to the wall clock
+     through its descriptor. It is then renamed over `wires.py`, and the folder is
+     synced. So the file's modification time is the moment the install laid it.
    - So a load or a read finds the old file or the new one, whole.
 4. **The folder is judged again by the load's own judge**, the same code, and the bytes
    it read are compared with the digest. So an install a load would refuse is never
    answered installed. A refusal here answers the judge's refusal, the file laid.
-5. **The outcome is recorded and answered.** One `admin.log` line names the sha256 and
-   the byte count (section 8). The answer is `LoopInstalled`, naming `sha256` and
-   `bytes`.
+5. **The outcome is recorded and answered.** From step 3 on, every outcome writes one
+   `admin.log` line naming the sha256 and the byte count laid, a refusal at step 4
+   included, so the log names what stands in place of the old file (section 8). The
+   answer is `LoopInstalled`, naming `sha256` and `bytes`.
 
 A refusal before step 3 leaves the folder as it stood.
 
 **`read-loop` reads it back**, on the operator's words of 2026-11-29: "it needs to be in
-and out". It takes no lock and writes nothing in the agent's folder. It judges the loop
+and out". It takes no lock, not even the brief shared hold `show` takes, so it never
+waits on a holder, and it writes nothing in the agent's folder. It judges the loop
 folder with the load's own judge, which opens only `wires.py` in it and reads at most
 one byte past 256 KiB. It answers on standard output:
 
@@ -2115,8 +2117,8 @@ loop**, as `--loop-launcher` and `--loop-grant`, together or not at all
 launcher is `weaver-loop-launch` beside the worker binary the operator placed, and the
 grant file is `lib/weaver-loop/grant` under that binary's prefix, where the stack lays
 it. Admin reads neither. The launcher judges the grant file, and the worker forks the
-launcher. Where no loop folder stands, the vector carries neither flag, so a worker
-serving the compiled loop starts with the arguments it started with before. A worker
+launcher. Where the enter carries no loop, under a diagnostic binding alone, the vector
+carries neither flag. A worker
 binary with no prefix above it refuses a load that carries a loop,
 `BoundaryUnverified`. Enforced by
 `admin_hands_the_loops_paths_only_where_the_enter_carries_a_loop` and

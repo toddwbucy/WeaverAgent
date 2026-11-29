@@ -993,8 +993,8 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
 
   A diagnostic binding names none and starts none.
 - **The composer.** The load names the loop the run composes with (`weaver-trace-Spec`
-  section 3): the compiled one exactly as before, or the binary with the wire file's path
-  and the digest admin read. The load is authored before the loop starts, so the digest
+  section 3): for a serving run the binary with the wire file's path and the digest admin
+  read, and for a diagnostic run, which composes no loop, the binary alone. The load is authored before the loop starts, so the digest
   is the election's, and the relay refuses a `hello` naming another. The load's `stack`
   map names the organ binaries admin started and not the launcher or the runner's files.
   Their record is the install tuple's: `member.weaver-loop-launch` and the three `loop.`
@@ -1010,7 +1010,7 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   grant file's path that is not UTF-8 refuses the same before any fork. Where the pair,
   the pipe or the fork itself fails, the load is refused `BindFailed`. The rollback
   lowers the gate and the SPU. Until it does, the gate stands, and a dialer's request
-  that reaches the worker is refused, never turned by the compiled loop: a run whose
+  that reaches the worker is refused, never turned: a run whose
   enter was refused after the load serves no dialer. The worker's standard error carries
   one line, `{"organ": "harness", "loop": "refused", ...}` for `ConfigInvalid` and
   `"loop": "not-started"` for `BindFailed`, with the reason, the launcher's and the

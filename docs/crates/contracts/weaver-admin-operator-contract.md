@@ -1005,7 +1005,7 @@ service:
 | Asks outstanding on a connection | 1 | `refused` `ask_outstanding`, closed |
 | The grants of the version opened read | 10 seconds from the ask | `refused` `grants_unread` |
 | One verb's grant read | 10 seconds from the ask | `refused` `grant_unread` |
-| Runs standing of one agent | 1, with any `show` beside it, or an `unload` and a `force-unload` beside it | `refused` `busy`, naming the run |
+| Runs standing of one agent | 1, with any `show` or `read-loop` beside it, or an `unload` and a `force-unload` beside it | `refused` `busy`, naming the run |
 | The root program's object | 64 KiB | `fault` |
 | The root program's standard error kept | 16 KiB | cut, `stderr_cut` true |
 | A line the service sends on a control connection | 256 KiB: a 64 KiB object, 16 KiB of standard error at most 96 KiB escaped, and the members | a connector bounding its read here reads past it as a fault |
@@ -1195,12 +1195,16 @@ and `sha256`, then exactly `length` raw bytes.
   - the principal kept in the service's own log.
 
   Where it is refused, its bytes are dropped.
-- **The service writes the frame to the root program's standard input**: one line naming
-  the ask's `length` and `sha256`, then the bytes, then the end of input. The service
+- **The service writes the frame to the root program's standard input**: one line,
+  exactly `{"length":N,"sha256":"<hex>"}` with the ask's two values and no other member,
+  the principal left out, then the bytes, then the end of input (`weaver-admin-Spec`
+  section 4). The service
   judges neither the digest nor the text. The root program judges both, and a refusal of
   either travels inside its object.
 - **`ran` carries the root program's object.** At exit 0 it is `LoopInstalled`, naming
-  `sha256` and `bytes`. At exit 1 it is a refusal (`weaver-admin-Spec` section 4):
+  `sha256` and `bytes`. At exit 1 it is a refusal: any refusal a root line answers before
+  it reaches the loop (a name, an agent, a boundary file), and the install's own
+  (`weaver-admin-Spec` section 4):
   - `LoopRefused`, naming what in the input failed;
   - `BoundaryUnverified`, for a loop folder out of shape;
   - `InvocationInFlight`, where another command holds the agent.
@@ -1224,8 +1228,8 @@ and `sha256`, then exactly `length` raw bytes.
   ```
 
   then the bytes.
-  - `laid` is the wire file's modification time, which the install's rename sets, in
-    UTC to the second.
+  - `laid` is the wire file's modification time, which the install sets to the moment it
+    lays the file, in UTC to the second.
   - The service sends the header only once the bytes agree with the root program's count
     and digest. So a connector reads a frame whose bytes are what was read, or no frame.
 - **Where none is laid:** the root program exits 0 with `NoLoop`, and the answer is
@@ -1236,7 +1240,7 @@ and `sha256`, then exactly `length` raw bytes.
 - **A fault:** the answer is `fault` for any other end, or for a header that disagrees
   with what follows it. That covers a short count, bytes past the count, a digest that
   differs, and a header past 4096 bytes or of another shape.
-- **A read takes no lock and changes nothing.** It writes no file and no trace event,
+- **A read takes no lock, not even `show`'s shared hold, and changes nothing.** It writes no file and no trace event,
   and its `admin.log` line is a read's, as `show`'s is (`weaver-admin-Spec` section 8).
   It names what is laid, which the next load runs. What the running load runs is the
   `load` event's composer, `file` and `sha256` (`weaver-trace-Spec` section 3), which a
@@ -1355,6 +1359,6 @@ It reaches no agent and no privileged program.
   sudo and the relay, is the other seat's, against section 8.
 - The loop in and out, version 2, on the operator's words of 2026-11-29. Section 8.9
   here, with sections 2, 3, 4.1, 8.2, 8.3, 8.7, 8.8 and 8.10, `weaver-admin-Spec`
-  sections 2, 3, 4 and 8, `weaver-types-Spec` section 4.2 and `weaver-harness-Spec`
-  sections 1, 2.5 and 6 land in the Python loop's act, whose code children build them.
+  sections 2, 3, 4 and 8, `weaver-types-Spec` sections 2 and 4, `weaver-trace-Spec` section 3 and
+  `weaver-harness-Spec` sections 1, 2.5 and 6 land in the Python loop's act, whose code children build them.
   WeaverWeb's half, admin-con's two asks, is the other seat's, against section 8.9.

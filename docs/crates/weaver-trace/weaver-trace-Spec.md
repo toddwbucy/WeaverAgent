@@ -887,8 +887,8 @@ recoverable from the record.
 
 **The `load` event names its loop and its member**, as of 2026-09-03, per the charter's
 section 3.1. `composer` is the loop that assembles the run's prompts: `binary` names the
-worker that ran it, the harness's own name for itself, and the compiled Rust loop emits
-neither `file` nor `sha256`, its composer unchanged by a byte. A run composed by a loop
+worker that ran it, the harness's own name for itself, and a run with no loop, a
+diagnostic one, emits neither `file` nor `sha256`. A run composed by a loop
 admin found standing (`weaver-harness-Spec` section 2.5) writes the same `binary`, `file`
 as the wire file's path as admin read it, `/etc/weaver/<agent>/loop/wires.py`, and
 `sha256` as the digest admin read and the loop's `hello` named, and no further member.
