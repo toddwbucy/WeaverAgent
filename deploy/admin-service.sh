@@ -45,6 +45,11 @@ ADMIN_BEFORE_READ=0
 # try-restart, so a rollback restarts a unit only where the step can have
 # restarted it, never after a step refused at its daemon-reload.
 ADMIN_RESTART_ISSUED=0
+# ADMIN_START_ISSUED is 1 from the moment enable_admin_service issues its
+# start, so a rollback stops each unit that did not run before whatever its
+# state then reads (#667's second review): a service in its automatic-restart
+# wait reads activating, and only a stop cancels its retry.
+ADMIN_START_ISSUED=0
 
 # **admin_root COMMAND...**: how admin_restarts and admin_settled reach
 # systemctl as root. sudo for the stack scripts. create-agent.sh defines it
@@ -213,6 +218,7 @@ enable_admin_service() {
     sudo systemctl enable $ADMIN_UNITS || return 1
     printf '  enabled %s\n' "$ADMIN_UNITS"
     # shellcheck disable=SC2086
+    ADMIN_START_ISSUED=1
     sudo systemctl start $ADMIN_UNITS || return 1
     printf '  started %s\n' "$ADMIN_UNITS"
     # shellcheck disable=SC2206
