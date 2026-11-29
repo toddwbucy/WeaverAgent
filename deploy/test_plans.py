@@ -1214,6 +1214,11 @@ elif name == 'sudo':
         # One state a line in the units' order, as systemctl prints them, and
         # 3 where any is not active. UNIT_STATE names "unit=state ..." for the
         # units that read other than active.
+        # UNIT_STATE=silent prints nothing and answers 1, as a systemctl that
+        # reaches no manager does.
+        if os.environ.get('UNIT_STATE') == 'silent':
+            print('Failed to connect to bus: No such file or directory', file=sys.stderr)
+            sys.exit(1)
         named = dict(p.split('=', 1) for p in os.environ.get('UNIT_STATE', '').split())
         states = [named.get(u, 'active') for u in rest[1:]]
         print('\n'.join(states))
@@ -4737,6 +4742,14 @@ esac
         self.assertIn("FAILED: weaver-admin.service is activating, not active: read why with journalctl -u "
                       "weaver-admin.service", result.stderr)
         self.assertNotIn("weaver-admin.socket is", result.stderr)
+        # An answer with no state in it, as from a systemctl that reaches no
+        # manager, reads unknown and refuses. Perturbation: read a missing
+        # line as active, and the silent answer passes.
+        self.log.unlink()
+        result = self.admin_helper("enable_admin_service || echo refused", UNIT_STATE="silent", BOX_PASSWD=accounts)
+        self.assertIn("refused", result.stdout)
+        for unit in ADMIN_UNITS:
+            self.assertIn(f"FAILED: {unit} is unknown, not active", result.stderr)
         # Where the accounts do not stand, a service the operator runs is
         # still restarted and checked, and one that was not running is not.
         self.log.unlink()
