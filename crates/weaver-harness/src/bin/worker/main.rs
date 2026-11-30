@@ -1,21 +1,20 @@
 //! conforms: harness-dev-boundary-in-the-filesystem
 //!
 //! The worker composition root, framework whole, per `weaver-harness-Spec`
-//! sections 1 and 6: it composes loop 0 and mounts the one dev directory.
-//! The `dev_` prefix marks what is yours, and nothing in this file is.
+//! sections 1 and 6: it composes loop 0, and every serving run's loop is the
+//! Python process its enter names (section 2.5), composing through the same
+//! seat over `weaver-harness-loop-contract`. No loop is compiled into this
+//! binary.
 //!
 //! This bin target compiles as its own crate linking the library, which is
 //! what keeps the blade real: the crate-private constructor stays out of
-//! reach from here and from `dev_loop`, so the loop composes the granted
-//! surface or does not compile.
+//! reach from here.
 //!
 //! Arguments are a provisioning fact, per the charter: the coordination
 //! socket path to bind, the SPU binary, the gate binary, then the
 //! deployment's construction parameters as named flags. No argument carries
 //! an identity: the system prompt is state, seated at the open from the state
 //! member's answer, per `weaver-harness-Spec` section 6.1.
-
-mod dev_loop;
 
 use std::process::ExitCode;
 
@@ -141,15 +140,11 @@ fn main() -> ExitCode {
         }
     };
 
-    // Loop 0 serves, and the one name that crosses the dev boundary is the
-    // entry below: the seat and the parsed request go across, the response
-    // content comes back, and nothing else does in either direction.
-    // The loop is compiled into this binary, so the record names the binary
-    // and no file, per `weaver-trace-Spec` section 3.
-    match harness.serve(
-        weaver_harness::LoopIdentity::compiled("worker"),
-        dev_loop::drive,
-    ) {
+    // Loop 0 serves. The binary is the composer's one fact this root names:
+    // a serving run's record carries it beside the wire file and digest its
+    // enter names, and a diagnostic run's names the binary alone, per
+    // `weaver-trace-Spec` section 3.
+    match harness.serve(weaver_harness::LoopIdentity::compiled("worker")) {
         Ok(_) => ExitCode::SUCCESS,
         Err(fault) => {
             eprintln!("worker: service ended below the exchange layer: {fault:?}");

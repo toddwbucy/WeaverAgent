@@ -126,13 +126,8 @@ impl Peer {
                 weaver_harness::OrganParameters::default(),
             )
             .expect("listen");
-            // The inert entry: these tests drive directives alone, so no
-            // frame ever arrives to call it.
-            harness.serve(composer, |_: &mut weaver_harness::Ports<'_>, _: &str| {
-                Err(weaver_harness::TurnError::Unlicensed {
-                    turn: weaver_types::TurnKey("t-0".into()),
-                })
-            })
+            // These tests drive directives alone, so no frame ever arrives.
+            harness.serve(composer)
         });
         let peer = Peer {
             fd: dial(&path),

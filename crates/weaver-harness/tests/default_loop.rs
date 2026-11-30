@@ -5,9 +5,9 @@
 //! each case from `tests/fixtures/default-loop-expected.json` and records every ask with
 //! its arguments and the delta's roles and texts. Each record and each answer is compared
 //! whole with the one compose made when the fixture was recorded, so the default loop is
-//! held to today's loop with no compiled loop in reach. The recorder, and the test that
-//! holds the fixture to compose while compose stands, are in the worker's
-//! `dev_loop/tests/wires.rs`.
+//! held to the loop the fixture was recorded from, which was compiled into the worker
+//! until the Python loop's act removed it (L5): the fixture is now the one record of
+//! that loop's behaviour, and changing it changes what the default loop is held to.
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
