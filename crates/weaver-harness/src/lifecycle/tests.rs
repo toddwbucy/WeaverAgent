@@ -8349,6 +8349,7 @@ fn an_organ_death_met_with_the_record_broken_ends_service() {
         panic!("the serve loop, not this wake, unwinds the run");
     };
     assert!(run.spu.is_some(), "nothing is torn down");
+    assert_eq!(run.turn_ordinal, 1, "the death was met inside a turn");
 }
 
 /// **A gate that dies at rest with the record broken ends service** (the
@@ -9670,6 +9671,14 @@ fn a_held_frame_is_not_served_over_a_latched_record() {
     let (mut harness, _dir) = harness_entered(run);
     let served = harness.serve_shelf(&mut None);
     assert!(served.is_err(), "service ends: {served:?}");
+    let ChannelState::Entered(run) = &harness.state else {
+        panic!("the serve loop, not the shelf, unwinds the run");
+    };
+    assert_eq!(
+        run.held_frames.len(),
+        1,
+        "the frame is still held, never served"
+    );
 }
 
 /// **An unwind over a latched record names `StreamWriteFailed`** (#116):
@@ -10282,7 +10291,11 @@ fn containment_a_live_gates_bad_frame_kills_nothing() {
         .expect("frame sends");
     let tools_leaf = layout.leaf("worker/tools");
     let gate_stand_in = std::thread::spawn(move || {
-        let _open = gate_peer.recv().expect("the call");
+        let open = gate_peer.recv().expect("the call");
+        assert!(
+            matches!(open.payload, weaver_types::Payload::Tool(_)),
+            "the turn's call reaches the gate: {open:?}"
+        );
         let command = crate::tools_cgroup::tests::escaper_in(&tools_leaf);
         // Octets the harness cannot read, the gate standing.
         let _ = sock_send(

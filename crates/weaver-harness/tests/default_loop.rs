@@ -33,7 +33,8 @@ const EXPECTED: &str = concat!(
     "/tests/fixtures/default-loop-expected.json"
 );
 const PYTHON: &str = "/usr/bin/python3";
-/// The cross test's case count when the fixture was recorded.
+/// The fixture's case count, as recorded. The fixture is no longer re-recorded: its
+/// recorder went with the compiled loop it recorded, so a case changes by hand.
 const CASES: usize = 31;
 
 /// The relay's reason lines, read back.
@@ -252,13 +253,9 @@ fn the_default_loop_asks_and_sends_what_compose_recorded() {
             .expect("the fixture's JSON");
     assert_eq!(fixture["recorded_from"], "compose");
     let cases = fixture["cases"].as_array().expect("the cases");
-    // Every case of the cross test, pinned: a fixture recorded from fewer cases holds the
+    // Every recorded case, pinned: a fixture holding fewer cases holds the
     // default loop to less, and fails here.
-    assert_eq!(
-        cases.len(),
-        CASES,
-        "the fixture holds every case of the cross test"
-    );
+    assert_eq!(cases.len(), CASES, "the fixture holds every recorded case");
     let (mut relay, lines, child) = wired(DEFAULT_LOOP);
     let mut turned = 0;
     for (index, case) in cases.iter().enumerate() {
