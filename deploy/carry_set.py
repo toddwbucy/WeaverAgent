@@ -289,8 +289,9 @@ def judge_placed(prefix, named):
 def judge_loop_folder(prefix):
     """The runner's folder holds the loop runner's files and the grant and
     nothing else, a `__pycache__` among what it refuses, and the pycache
-    folder stands empty, each a directory and no link, as the launcher reads
-    them. Returns the placed grant's sha256."""
+    folder stands empty, each a directory and no link that no group or other
+    can write, as deploy/loop-grant.sh's loop_placing_refusal holds them
+    where it lays them. Returns the placed grant's sha256."""
     folder = os.path.join(prefix, PLACED_AT["loop"])
     pycache = os.path.join(prefix, LOOP_PYCACHE)
     for at in (folder, pycache):
@@ -300,6 +301,8 @@ def judge_loop_folder(prefix):
             raise Refused(f"{at} was not made") from None
         if not stat.S_ISDIR(st.st_mode):
             raise Refused(f"{at} is not a directory")
+        if st.st_mode & 0o022:
+            raise Refused(f"{at} has mode {stat.S_IMODE(st.st_mode):04o}, which its group or others can write in")
     held = sorted(os.listdir(folder))
     if held != sorted((*LOOP_FILES, LOOP_GRANT)):
         stranger = sorted(set(held) - set(LOOP_FILES) - {LOOP_GRANT})

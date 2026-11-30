@@ -12918,6 +12918,10 @@ class CarrySetTests(unittest.TestCase):
             ("weaver-loop-pycache is not empty", lambda: (lib / "weaver-loop-pycache" / "x.pyc").write_text("x"),
              report),
             ("weaver-loop-pycache was not made", lambda: (lib / "weaver-loop-pycache").rmdir(), report),
+            ("weaver-loop has mode 0775, which its group or others can write in",
+             lambda: (lib / "weaver-loop").chmod(0o775), report),
+            ("weaver-loop-pycache has mode 0757, which its group or others can write in",
+             lambda: (lib / "weaver-loop-pycache").chmod(0o757), report),
             ("whose sha256", lambda: ((lib / "libcudart.so.13.9").write_text("other\n"),),
              report.replace("libcudart.so.13 (", "libcudart.so.13.9 (")),
             ("libcuda.so.1 => not found", lambda: None,
@@ -12956,7 +12960,9 @@ class CarrySetTests(unittest.TestCase):
     def test_the_loop_runner_is_named_as_loop_grant_sh_names_it(self):
         """**carry_set.py places the runner where the scripts lay it**: its
         LOOP_FILES and its two folders are deploy/loop-grant.sh's LOOP_FILES
-        and loop_paths. Perturbation: rename either and they differ."""
+        and loop_paths, and deploy/install-tuple.sh's build half names those
+        files and its install tuple those and the grant. Perturbation: rename
+        either and they differ."""
         import importlib.util
         spec = importlib.util.spec_from_file_location("carry_set_names", DEPLOY / "carry_set.py")
         carry = importlib.util.module_from_spec(spec)
@@ -12969,6 +12975,11 @@ class CarrySetTests(unittest.TestCase):
         self.assertEqual(folder, "/P/" + carry.PLACED_AT["loop"])
         self.assertEqual(pycache, "/P/" + carry.LOOP_PYCACHE)
         self.assertEqual(self.LOOP_FILES, carry.LOOP_FILES)
+        text = (DEPLOY / "install-tuple.sh").read_text()
+        for function, names in (("build_tuple", carry.LOOP_FILES), ("install_tuple", (*carry.LOOP_FILES, "grant"))):
+            body = text.split(f"\n{function}() {{\n", 1)[1].split("\n}\n", 1)[0]
+            loops = re.findall(r"^  for f in ([^;]+); do$", body, re.M)
+            self.assertEqual([tuple(words.split()) for words in loops if "runner.py" in words], [names], function)
 
     def run_set(self, *args):
         return subprocess.run([sys.executable, str(DEPLOY / "carry_set.py"), *args],

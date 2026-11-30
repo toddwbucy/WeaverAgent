@@ -1000,7 +1000,9 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   map names the organ binaries admin started and not the launcher or the runner's files.
   Their record is the install tuple's: `member.weaver-loop-launch` and the four `loop.`
   lines, the runner, the board, the default loop and the grant as laid
-  (`deploy/install-tuple.sh`).
+  (`deploy/install-tuple.sh`; on a box installed from a carry set, the build
+  half carries the three files' lines and `deploy/carry_set.py` writes
+  `loop.grant` from the grant the install computed).
 - **The start comes last.** Once the gate stands, the worker makes the loop's pair with
   `SOCK_CLOEXEC`, forks the launcher by the organ fork with the far end at 3 and the last
   word's pipe at 2, drops its copies of the far end and the pipe's write end in the same

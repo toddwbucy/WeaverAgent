@@ -332,9 +332,12 @@ while IFS=$'\t' read -r kind _ mode path; do
   fi
 done <<<"$ROWS"
 # The grant from the text the operator's step computed, written by root into
-# root's own folder: nothing the operator can still write is placed.
-printf '%s\n' "$LOOP_GRANT" | sudo tee "$LOOP_DIR/grant" >/dev/null
-sudo chmod 0644 "$LOOP_DIR/grant"
+# root's closed copy, so nothing the operator can still write is placed, and
+# staged beside its name by `install -T` and renamed over it, as lay_loop
+# lays it: never written through a link, never read in part.
+printf '%s\n' "$LOOP_GRANT" | sudo tee "$STAGING/grant" >/dev/null
+sudo install -T -o root -g root -m 0644 "$STAGING/grant" "$LOOP_DIR/.grant.new"
+sudo mv -T -- "$LOOP_DIR/.grant.new" "$LOOP_DIR/grant"
 plan "placed the set's entries under $PREFIX, and laid $LOOP_DIR ($LOOP_FILES grant) and $LOOP_PYCACHE"
 # **The SPU as admin's start step runs it**: the library path alone, none of
 # the operator's loader variables. Read whole, then judged.
