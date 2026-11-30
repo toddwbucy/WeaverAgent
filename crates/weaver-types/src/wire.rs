@@ -854,9 +854,10 @@ pub struct EnterPayload {
     /// **The loop admin found standing**, per `weaver-admin-harness-contract`
     /// sections 3 and 5 and `weaver-admin-Spec` section 4: the wire file's
     /// path as admin read it and the sha256 of the bytes it read, which the
-    /// relay compares with the runner's `hello`. Absent where no loop folder
-    /// stands, and then the compiled loop runs. Never present under a
-    /// diagnostic binding. The interpreter and the grant stay out of it: the
+    /// relay compares with the runner's `hello`. Absent under a diagnostic
+    /// binding alone: a serving binding with no loop folder is refused before
+    /// the enter (`weaver-types-Spec` section 4), and the worker refuses a
+    /// serving enter without it. The interpreter and the grant stay out of it: the
     /// launcher reads them from the grant file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<WiresElection>,

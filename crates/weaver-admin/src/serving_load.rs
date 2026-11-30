@@ -139,11 +139,10 @@ fn run_authorized(
 /// **This composition carries no loop yet, so a loop folder standing refuses
 /// it**, `ConfigInvalid` naming `loop`, before any lock or fork. The enter it
 /// builds has no `wires` member and the worker it starts is handed no
-/// launcher, so at the foundation's cutover an agent with `loop/` laid would
-/// otherwise be served by the compiled loop, which `weaver-harness-Spec`
-/// section 2.5 says never happens. The refusal holds until this composition
-/// judges the folder as `run_load` does and carries the election. A folder
-/// whose standing cannot be read refuses `BoundaryUnverified`.
+/// launcher, and the worker refuses a serving enter naming no loop
+/// (`weaver-harness-Spec` section 2.5), so this composition serves no agent
+/// until it judges the folder as `run_load` does and carries the election.
+/// A folder whose standing cannot be read refuses `BoundaryUnverified`.
 fn refuse_a_standing_loop(
     config: &ServiceConfig,
     agent: &AgentName,

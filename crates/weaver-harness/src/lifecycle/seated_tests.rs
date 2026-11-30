@@ -291,7 +291,7 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
-            loop_launch: None,
+            loop_launch: some_launch(),
             classify: None,
             spu,
             gate: "/nonexistent/weaver-gate".into(),
@@ -345,7 +345,12 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
             keys: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
-        wires: None,
+        // Every serving enter names its loop (section 2.5), and this one's
+        // never starts, the gate's fork failing first: the load names the
+        // election, and the turns below are the hand-built run's compiled
+        // entry (`dev_loop::drive`), not the named loop's, until the entry
+        // is removed. No assertion here reads the composer.
+        wires: Some(election()),
     };
     let state_end = match identity {
         None => None,

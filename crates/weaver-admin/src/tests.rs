@@ -5952,11 +5952,12 @@ fn only_a_serving_binding_looks_for_the_loop() {
 /// **The agent's folder is vouched for by its ancestors**, per Spec section
 /// 4, as the territory is: where the folder stands, an ancestor writable by
 /// others refuses `BoundaryUnverified`, and the same layout with that
-/// ancestor closed answers no loop. The inventory names this uid's own group,
-/// so the control passes the group's resolution and reaches the folder.
+/// ancestor closed reaches the folder and refuses `ConfigInvalid` naming
+/// `loop`, no loop being laid. The inventory names this uid's own group, so
+/// the control passes the group's resolution and reaches the folder.
 /// Skipped, naming why, where the scratch's own ancestors cannot be vouched
-/// for. Perturbation: drop the ancestors' judgment, and the row answers no
-/// loop.
+/// for. Perturbation: drop the ancestors' judgment, and the row refuses
+/// naming `loop`.
 #[test]
 fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -6026,7 +6027,9 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
     // The control: every ancestor closed, the folder holding no loop/.
     assert_eq!(
         judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
-        Ok(())
+        Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        })
     );
     assert_eq!(inventory.wires, None);
     // The row: the folder's parent writable by others, with no sticky bit.
@@ -6034,6 +6037,124 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
     let refused = judge_loop(&config, &AgentName("alpha".into()), &mut inventory);
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(refused, Err(LifecycleRefusal::BoundaryUnverified));
+}
+
+/// **A serving binding with no loop laid refuses `ConfigInvalid` naming
+/// `loop`**, per Spec section 4, on the operator's ruling of 2026-11-29 that
+/// every serving agent runs a Python loop: the agent's folder absent, and the
+/// folder standing with no `loop/`, each refuse and carry none, and the
+/// control, a wire file laid in its shape, carries its election. The
+/// inventory names this uid's own group, so each row passes the group's
+/// resolution and reaches the folder. Skipped, naming why, where the
+/// scratch's own ancestors cannot be vouched for. Perturbation: carry the
+/// judgment's absence as before, and both rows pass; refuse with any other
+/// refusal, and both rows name it.
+#[test]
+fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-loop-none-{}", std::process::id())),
+    );
+    let base = scratch.0.join("etc");
+    std::fs::create_dir_all(base.join("admin/alpha")).unwrap();
+    for dir in [&scratch.0, &base, &base.join("admin")] {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    if judge_ancestors(&base, &[nix::unistd::geteuid().as_raw(), 0]).is_err() {
+        eprintln!(
+            "SKIP a_serving_binding_with_no_loop_laid_refuses_naming_loop: the scratch's own \
+             ancestors cannot be vouched for here"
+        );
+        return;
+    }
+    let group = nix::unistd::Group::from_gid(nix::unistd::getegid())
+        .ok()
+        .flatten()
+        .expect("this uid's group resolves");
+    let declaration = weaver_types::parse(concat!(
+        "session = \"s-1\"\n",
+        "tool-set = []\n",
+        "\n",
+        "[spu-instruction.decoder]\n",
+        "residual-readout-election = false\n",
+        "tunable-values = {}\n",
+        "\n",
+        "[spu-instruction.decoder.model-binding]\n",
+        "artifact = \"qwen3-4b-instruct\"\n",
+        "devices = [0]\n",
+        "\n",
+        "[gate-instruction.access-rule]\n",
+        "allowed-uids = [0]\n",
+        "allowed-gids = []\n",
+        "denied-uids = [1701]\n",
+        "\n",
+        "[trace-sink]\n",
+        "kind = \"file\"\n",
+        "path = \"/nonexistent/territory/trace.ndjson\"\n",
+        "create = true\n",
+    ))
+    .expect("the declaration parses");
+    let gate_instruction = declaration
+        .gate_instruction
+        .clone()
+        .expect("a serving declaration");
+    let mut config = unread_config();
+    config.root = base.join("admin/alpha");
+    let fresh = || inventory::Inventory {
+        config: declaration.clone(),
+        identity: group.name.clone(),
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Serving {
+            gate_instruction: gate_instruction.clone(),
+            shell: None,
+        },
+        lineage: None,
+        member_account: None,
+        shell: None,
+        wires: None,
+    };
+    let refused = LifecycleRefusal::ConfigInvalid {
+        field: Some(weaver_types::FieldName("loop".into())),
+    };
+    // The agent's folder absent.
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Err(refused.clone()),
+        "the agent's folder absent"
+    );
+    assert_eq!(inventory.wires, None);
+    // The folder standing, with no loop/.
+    let folder = base.join("alpha");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Err(refused),
+        "the folder standing with no loop/"
+    );
+    assert_eq!(inventory.wires, None);
+    // The control: a wire file laid in its shape is carried.
+    let laid = folder.join("loop");
+    std::fs::create_dir(&laid).unwrap();
+    std::fs::set_permissions(&laid, std::fs::Permissions::from_mode(0o750)).unwrap();
+    std::fs::write(laid.join("wires.py"), b"abc").unwrap();
+    std::fs::set_permissions(
+        laid.join("wires.py"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Ok(())
+    );
+    assert_eq!(
+        inventory.wires.map(|wires| wires.sha256),
+        Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into()),
+        "the control carries the laid file's digest"
+    );
 }
 
 /// A scratch configuration whose agent's folder, `<base>/alpha`, sits beside

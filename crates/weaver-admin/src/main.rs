@@ -1110,9 +1110,11 @@ fn take_inventory(
 /// **The loop admin finds standing, judged by `validate` and `load`**, per
 /// Spec section 4: under a serving binding the agent's own folder beside the
 /// config base is looked in for `loop/`, and where it stands in its shape
-/// the enter carries the wire file's path and digest. Absent, the compiled
-/// loop runs. A piece out of its shape refuses `BoundaryUnverified`, said on
-/// standard error. A diagnostic binding looks at nothing and carries none.
+/// the enter carries the wire file's path and digest. **Every serving agent
+/// runs a Python loop**, so where the folder or `loop/` does not stand the
+/// binding refuses `ConfigInvalid` naming `loop`, said on standard error, and
+/// no run starts. A piece out of its shape refuses `BoundaryUnverified`, said
+/// on standard error. A diagnostic binding looks at nothing and carries none.
 fn judge_loop(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -1146,13 +1148,21 @@ fn judge_loop(
             );
             LifecycleRefusal::BoundaryUnverified
         })?;
-    inventory.wires =
-        loop_folder::judge(&folder, nix::unistd::geteuid().as_raw(), group.gid.as_raw()).map_err(
-            |why| {
-                diag!("weaver-admin: {why}");
-                LifecycleRefusal::BoundaryUnverified
-            },
-        )?;
+    let judged = loop_folder::judge(&folder, nix::unistd::geteuid().as_raw(), group.gid.as_raw())
+        .map_err(|why| {
+        diag!("weaver-admin: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    })?;
+    let Some(wires) = judged else {
+        diag!(
+            "weaver-admin: config invalid: no loop is laid in {}, and a serving agent runs one",
+            folder.join("loop").display()
+        );
+        return Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        });
+    };
+    inventory.wires = Some(wires);
     Ok(())
 }
 

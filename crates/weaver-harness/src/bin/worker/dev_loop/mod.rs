@@ -12,17 +12,18 @@
 //! you hold, and a loop that needs a port the seat does not offer is a
 //! charter change entering through the front door, not an import.
 //!
-//! **This loop runs where no loop is laid.** A wire file root lays in the
-//! agent's loop folder, `/etc/weaver/<agent>/loop/wires.py`, runs in its
-//! place, as a process of its own under the launcher's walls, composing
-//! through the same seat over `weaver-harness-loop-contract`
-//! (`weaver-harness-Spec` section 2.5). Today's loop written as wires is
-//! the default loop, `loop-runner/default-wires.py` (which `create-agent.sh`
-//! lays as each agent's loop), held to `compose` by
-//! the cross test and to compose's recorded expectations by
-//! `tests/default_loop.rs`. Loops are Python on the operator's ruling of
-//! 2026-11-29, which drops the identity run as the gate, and this compiled
-//! loop goes once a serving load refuses an agent with no loop.
+//! **This loop serves no load.** Every serving run composes with the wire
+//! file root lays in the agent's loop folder,
+//! `/etc/weaver/<agent>/loop/wires.py`, as a process of its own under the
+//! launcher's walls, composing through the same seat over
+//! `weaver-harness-loop-contract` (`weaver-harness-Spec` section 2.5), and a
+//! serving load with none laid is refused, by admin's inventory and by the
+//! worker. Today's loop written as wires is the default loop,
+//! `loop-runner/default-wires.py` (which `create-agent.sh` lays as each
+//! agent's loop), held to `compose` by the cross test and to compose's
+//! recorded expectations by `tests/default_loop.rs`. Loops are Python on the
+//! operator's ruling of 2026-11-29, which drops the identity run as the gate,
+//! and this compiled loop is removed next.
 
 use weaver_harness::{Ports, Recalled, Seat, SessionShape, TurnError, TurnOutcome};
 use weaver_traits::{ContentBlock, Message, Role};

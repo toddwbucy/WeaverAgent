@@ -512,7 +512,7 @@ fn the_declared_election_reaches_the_tee() {
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
-            loop_launch: None,
+            loop_launch: some_launch(),
             classify: None,
             spu: "/nonexistent/weaver-spu".into(),
             gate: "/nonexistent/weaver-gate".into(),
@@ -569,7 +569,8 @@ fn the_declared_election_reaches_the_tee() {
             }],
         },
         turn_context: weaver_types::TurnContext::Continuous,
-        wires: None,
+        // Every serving enter names its loop (section 2.5).
+        wires: Some(election()),
     };
 
     // The fan-out fails after-load at the SPU exec, which is the point:
@@ -713,21 +714,34 @@ fn some_launch() -> Option<crate::loop_arm::LoopLaunch> {
     })
 }
 
-/// **A loop the worker cannot start is refused before the load**, per
-/// `weaver-harness-Spec` section 2.5: an enter naming a wire file to a worker
-/// handed no launcher, and one under a diagnostic binding, which starts no
-/// runner, each refuse `ConfigInvalid` on `loop` before the sink is taken, so
-/// the record holds nothing and the compiled loop never runs in its place.
-/// Perturbation: drop either half of the refusal, and its row goes on to the
-/// load.
+/// **A loop the worker cannot start, and a serving run with none, are
+/// refused before the load**, per `weaver-harness-Spec` section 2.5: an enter
+/// naming a wire file to a worker handed no launcher, one under a diagnostic
+/// binding, which starts no runner, and a serving enter naming none to a
+/// worker handed a launcher each refuse `ConfigInvalid` on `loop` before the
+/// sink is taken, so the record holds nothing and no loop compiled into the
+/// worker serves in its place. Perturbation: drop any one of the three
+/// clauses, and its row goes on to the load.
 #[test]
-fn an_enter_naming_a_wire_file_is_refused_before_the_load() {
-    for (row, launch, binding) in [
-        ("no launcher handed", None, serving_binding()),
+fn an_enter_naming_a_loop_it_cannot_start_or_a_serving_enter_naming_none_is_refused() {
+    for (row, launch, binding, wires) in [
+        (
+            "no launcher handed",
+            None,
+            serving_binding(),
+            Some(election()),
+        ),
         (
             "a diagnostic binding",
             some_launch(),
             weaver_types::EnterBinding::Diagnostic,
+            Some(election()),
+        ),
+        (
+            "a serving enter naming none",
+            some_launch(),
+            serving_binding(),
+            None,
         ),
     ] {
         let dir = crate::scratch::dir(format!(
@@ -738,7 +752,7 @@ fn an_enter_naming_a_wire_file_is_refused_before_the_load() {
         let sink_path = dir.join("trace.ndjson");
         let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
         let mut harness = loop_harness(&dir, launch);
-        match harness.enter(loop_enter(binding, Some(election())), Some(sink), None) {
+        match harness.enter(loop_enter(binding, wires), Some(sink), None) {
             Err(EnterFailure::BeforeLoad(refusal)) => assert_eq!(
                 refusal,
                 LifecycleRefusal::ConfigInvalid {
@@ -747,7 +761,7 @@ fn an_enter_naming_a_wire_file_is_refused_before_the_load() {
                 "{row}"
             ),
             Err(EnterFailure::AfterLoad(..)) => panic!("{row}: refused after the load"),
-            Ok(_) => panic!("{row}: an enter naming a wire file was served"),
+            Ok(_) => panic!("{row}: served"),
         }
         assert_eq!(
             std::fs::read(&sink_path).expect("the sink"),
@@ -758,64 +772,50 @@ fn an_enter_naming_a_wire_file_is_refused_before_the_load() {
 }
 
 /// **The load names the loop it composes with**, per `weaver-trace-Spec`
-/// section 3 and `weaver-harness-Spec` section 2.5: an enter carrying no loop
-/// writes the compiled composer exactly as before, `{"binary":"test"}` to the
-/// byte, and one carrying a loop to a worker handed a launcher writes the
-/// binary, the wire file's path and the digest admin read, and nothing more.
-/// Both loads then refuse at the missing SPU, after the load. Perturbation:
-/// take the composer from `serve` alone, and the wires row names no file;
-/// add a member to the compiled one, and its bytes differ.
+/// section 3 and `weaver-harness-Spec` section 2.5: an enter carrying a loop
+/// to a worker handed a launcher writes the binary, the wire file's path and
+/// the digest admin read, and nothing more. The load then refuses at the
+/// missing SPU, after the load. Perturbation: take the composer from `serve`
+/// alone, and the load names no file.
 #[test]
-fn the_load_names_the_loop_it_composes_with_and_the_compiled_composer_is_unchanged() {
-    for (row, wires, want) in [
-        (
-            "compiled",
-            None,
-            r#""composer":{"binary":"test"}"#.to_string(),
-        ),
-        (
-            "wires",
-            Some(election()),
-            format!(
-                r#""composer":{{"binary":"test","file":"/etc/weaver/a1/loop/wires.py","sha256":"{}"}}"#,
-                "ab".repeat(32)
-            ),
-        ),
-    ] {
-        let dir = crate::scratch::dir(format!(
-            "weaver-loop-composer-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let sink_path = dir.join("trace.ndjson");
-        let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
-        let mut harness = loop_harness(&dir, some_launch());
-        match harness.enter(loop_enter(serving_binding(), wires), Some(sink), None) {
-            Err(EnterFailure::AfterLoad(..)) => {}
-            Err(EnterFailure::BeforeLoad(refusal)) => {
-                panic!("{row}: refused before the load: {refusal:?}")
-            }
-            Ok(_) => panic!("{row}: served with no SPU"),
-        }
-        let held = std::fs::read_to_string(&sink_path).expect("the sink");
-        let load = held.lines().next().expect("a load");
-        assert!(load.contains(r#""kind":"load""#), "{row}: {load}");
-        assert!(load.contains(&want), "{row}: {load}");
-    }
-}
-
-/// **A loop arm over the real runner, started by a launcher that lays no
-/// walls**: a shell script standing as the launcher that executes the
-/// interpreter on `loop-runner/runner.py` and the wire file it is handed,
-/// with the cross test's wires. The arm's fork, relay and stop are the
-/// worker's own. The scratch folder holds the script.
-fn unwalled_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
-    use std::os::unix::fs::PermissionsExt as _;
+fn the_load_names_the_loop_it_composes_with() {
+    let want = format!(
+        r#""composer":{{"binary":"test","file":"/etc/weaver/a1/loop/wires.py","sha256":"{}"}}"#,
+        "ab".repeat(32)
+    );
     let dir = crate::scratch::dir(format!(
-        "weaver-loop-unwalled-{}-{:?}",
+        "weaver-loop-composer-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));
+    let sink_path = dir.join("trace.ndjson");
+    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let mut harness = loop_harness(&dir, some_launch());
+    match harness.enter(
+        loop_enter(serving_binding(), Some(election())),
+        Some(sink),
+        None,
+    ) {
+        Err(EnterFailure::AfterLoad(..)) => {}
+        Err(EnterFailure::BeforeLoad(refusal)) => {
+            panic!("refused before the load: {refusal:?}")
+        }
+        Ok(_) => panic!("served with no SPU"),
+    }
+    let held = std::fs::read_to_string(&sink_path).expect("the sink");
+    let load = held.lines().next().expect("a load");
+    assert!(load.contains(r#""kind":"load""#), "{load}");
+    assert!(load.contains(&want), "{load}");
+}
+
+/// **A launcher that lays no walls, and the cross test's wires**: a shell
+/// script in `dir` standing as the launcher, executing the interpreter on
+/// `loop-runner/runner.py` and the wire file it is handed, and the election
+/// naming `tests/fixtures/loop-wires-cross.py` with its digest.
+fn unwalled_launch(
+    dir: &std::path::Path,
+) -> (crate::loop_arm::LoopLaunch, weaver_types::WiresElection) {
+    use std::os::unix::fs::PermissionsExt as _;
     let runner = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
     let wires = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -843,6 +843,19 @@ fn unwalled_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
         file: wires.into(),
         sha256,
     };
+    (launch, election)
+}
+
+/// **A loop arm over the real runner, started by a launcher that lays no
+/// walls** ([`unwalled_launch`]). The arm's fork, relay and stop are the
+/// worker's own. The scratch folder holds the script.
+fn unwalled_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
+    let dir = crate::scratch::dir(format!(
+        "weaver-loop-unwalled-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let (launch, election) = unwalled_launch(&dir);
     // SAFETY: the arm is started and stopped on this test's thread.
     let arm = unsafe {
         crate::loop_arm::LoopArm::start_bounded(
@@ -1153,10 +1166,10 @@ impl crate::seat::Seat for TurnRecording {
 }
 
 /// **A run holding a loop arm answers by its relay and calls no entry**, per
-/// `weaver-harness-Spec` section 2.5, and a run holding none calls the entry:
-/// the loop's `turn` reaches the seat and its answer comes back unchanged.
-/// Perturbation: call the entry whatever the run holds, and the loop's row
-/// calls it.
+/// `weaver-harness-Spec` section 2.5, and a hand-built run holding none
+/// calls the entry: the loop's `turn` reaches the seat and its answer comes
+/// back unchanged. Perturbation: call the entry whatever the run holds, and
+/// the loop's row calls it.
 #[test]
 fn a_run_holding_a_loop_arm_answers_by_its_relay_and_calls_no_entry() {
     let (mut arm, _dir) = unwalled_arm();
@@ -1336,7 +1349,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
-            loop_launch: None,
+            loop_launch: some_launch(),
             classify: None,
             spu: "/nonexistent/weaver-spu".into(),
             gate: "/nonexistent/weaver-gate".into(),
@@ -1390,7 +1403,8 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
             keys: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
-        wires: None,
+        // Every serving enter names its loop (section 2.5).
+        wires: Some(election()),
     };
     // The fan-out fails after-load at the SPU exec, which is the arm
     // this test exists for: the bracket stands and the refusal is the
@@ -1475,13 +1489,14 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
 /// **The load names the member it was handed and the composer serve set**,
 /// through `enter` itself and not the payload's shape alone, per Spec
 /// section 6.1's third route: `state_member` is the presence of the end
-/// on this enter, true with one and false without, and `composer` is what
-/// the binary handed in, read back with its file and digest so a default
-/// could not pass as the handed value.
+/// on this enter, true with one and false without, and `composer` is the
+/// binary serve was handed, with the file and digest the enter's loop named,
+/// so a default could not pass as either.
 ///
 /// Perturbation: author `state_member: false` regardless of the end, or
 /// author a compiled composer regardless of what serve set, and this
-/// fails on the standing case.
+/// fails on the standing case. Take the composer from serve alone, and it
+/// fails on the file.
 ///
 /// **The load names the turn context the enter carried** (#423,
 /// `weaver-trace-Spec` section 3): each case enters with a different
@@ -1502,18 +1517,14 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
         let mut harness = Harness {
             coordination: listener,
             organs: OrganBinaries {
-                loop_launch: None,
+                loop_launch: some_launch(),
                 classify: None,
                 spu: "/nonexistent/weaver-spu".into(),
                 gate: "/nonexistent/weaver-gate".into(),
             },
             parameters: OrganParameters::default(),
             state: ChannelState::BeforeEnter,
-            composer: Some(weaver_trace::LoopIdentity::file(
-                "pyworker",
-                std::path::Path::new("/deployed/loop.py"),
-                Some("cd".repeat(32)),
-            )),
+            composer: Some(weaver_trace::LoopIdentity::compiled("pyworker")),
         };
         let payload = weaver_types::EnterPayload {
             session: SessionId("s-named".into()),
@@ -1564,7 +1575,11 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             } else {
                 weaver_types::TurnContext::Continuous
             },
-            wires: None,
+            // Every serving enter names its loop (section 2.5).
+            wires: Some(weaver_types::WiresElection {
+                file: "/deployed/loop.py".into(),
+                sha256: "cd".repeat(32),
+            }),
         };
         // The member's end, where it stands: one half of a pair the test
         // holds, the way admin's spawn hands the harness its half, its
@@ -1634,7 +1649,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
-            loop_launch: None,
+            loop_launch: some_launch(),
             classify: None,
             spu: "/nonexistent/weaver-spu".into(),
             gate: "/nonexistent/weaver-gate".into(),
@@ -1692,7 +1707,8 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
             keys: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
-        wires: None,
+        // Every serving enter names its loop (section 2.5).
+        wires: Some(election()),
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -1871,7 +1887,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
-            loop_launch: None,
+            loop_launch: some_launch(),
             classify: None,
             spu: "/nonexistent/weaver-spu".into(),
             gate: "/nonexistent/weaver-gate".into(),
@@ -1912,7 +1928,8 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         wind_down_bound: None,
         state_election: weaver_types::StateElection::default(),
         turn_context: weaver_types::TurnContext::Continuous,
-        wires: None,
+        // Every serving enter names its loop (section 2.5).
+        wires: Some(election()),
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2091,7 +2108,7 @@ fn enter_against_a_member_seating(
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
-            loop_launch: None,
+            loop_launch: some_launch(),
             classify: None,
             spu: "/nonexistent/weaver-spu".into(),
             gate: "/nonexistent/weaver-gate".into(),
@@ -2151,7 +2168,8 @@ fn enter_against_a_member_seating(
             keys: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
-        wires: None,
+        // Every serving enter names its loop (section 2.5).
+        wires: (!diagnostic).then(election),
     };
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     // Every line the member reads and every directive the gate stand-in
@@ -3415,7 +3433,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
-            loop_launch: None,
+            loop_launch: some_launch(),
             classify: None,
             spu: "/nonexistent/weaver-spu".into(),
             gate: "/nonexistent/weaver-gate".into(),
@@ -3469,7 +3487,8 @@ fn an_enter_with_no_member_seats_no_prefix() {
             keys: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
-        wires: None,
+        // Every serving enter names its loop (section 2.5).
+        wires: Some(election()),
     };
     let mut run = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -3522,7 +3541,7 @@ fn the_declared_elections_reach_the_load_record() {
         let mut harness = Harness {
             coordination: listener,
             organs: OrganBinaries {
-                loop_launch: None,
+                loop_launch: some_launch(),
                 classify: None,
                 spu: "/nonexistent/weaver-spu".into(),
                 gate: "/nonexistent/weaver-gate".into(),
@@ -3579,7 +3598,8 @@ fn the_declared_elections_reach_the_load_record() {
                 }],
             },
             turn_context: weaver_types::TurnContext::Continuous,
-            wires: None,
+            // Every serving enter names its loop (section 2.5).
+            wires: Some(election()),
         };
         let mut run = match harness.enter(payload, Some(sink), None) {
             Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -3791,17 +3811,20 @@ fn the_turn_rehearses_on_the_device() {
     let gate = std::env::var("WEAVER_GATE_BIN")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| target.join("weaver-gate"));
+    let python = std::path::Path::new("/usr/bin/python3");
     if std::env::var("WEAVER_REHEARSAL").is_err()
         || !fixture.exists()
         || !spu.exists()
         || !gate.exists()
+        || !python.exists()
     {
         eprintln!(
             "SKIP the_turn_rehearses_on_the_device: set WEAVER_REHEARSAL=1 with the \
-             device-featured SPU built, needs {} and {} and {}",
+             device-featured SPU built, needs {} and {} and {}, and {} for the loop",
             fixture.display(),
             spu.display(),
-            gate.display()
+            gate.display(),
+            python.display()
         );
         return;
     }
@@ -3812,11 +3835,18 @@ fn the_turn_rehearses_on_the_device() {
     let gate_socket = scratch.join("gate.sock");
     std::fs::remove_file(&gate_socket).ok();
 
+    // Every serving enter names its loop (section 2.5): the cross test's
+    // wires, started by a launcher that lays no walls on `/usr/bin/python3`,
+    // forked inside this run's delegated scope. They ask `seated` and turn
+    // one user message, `<text>, seated <bool>`, so the model reads the
+    // frame's text with that suffix, where the compiled closure here sent
+    // the text alone.
+    let (launch, election) = unwalled_launch(&scratch);
     let (coordination, _coordination_dir) = test_listener();
     let mut harness = Harness {
         coordination,
         organs: OrganBinaries {
-            loop_launch: None,
+            loop_launch: Some(launch),
             classify: None,
             spu: spu.clone(),
             gate: gate.clone(),
@@ -3875,7 +3905,7 @@ fn the_turn_rehearses_on_the_device() {
         wind_down_bound: None,
         state_election: weaver_types::StateElection::default(),
         turn_context: weaver_types::TurnContext::Continuous,
-        wires: None,
+        wires: Some(election),
     };
 
     // The real fan-out: real forks, real admit against real weights,
@@ -3916,16 +3946,11 @@ fn the_turn_rehearses_on_the_device() {
         .expect("the frame sends");
 
     let mut verb_slot = None;
+    // The run's loop answers the turn; the entry is carried and never called.
     harness
         .serve_gate_wake(
-            &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-                let delta = vec![weaver_traits::Message {
-                    role: weaver_traits::Role::User,
-                    content: vec![weaver_traits::ContentBlock::Text {
-                        text: text.to_string(),
-                    }],
-                }];
-                ports.turn(delta)
+            &mut |_: &mut crate::engine::Ports<'_>, _: &str| {
+                panic!("the run's loop answers the turn, never the entry")
             },
             &mut verb_slot,
         )
