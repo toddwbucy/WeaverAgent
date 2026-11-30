@@ -1,7 +1,7 @@
 # Brief: the Python loop, and weaver-admin opened just enough
 
 **Filed:** 2026-11-29. **Base:** `act/the-python-loop`, on the head of
-`act/the-admin-accounts` at `61df7a6d` (#667), which holds the service, its contract
+`act/the-admin-accounts` at `f52be2ea` (#667), which holds the service, its contract
 and `create-agent.sh`'s rule that this act changes. When #667 reaches `main`, this act's
 base pull request is retargeted to `main`.
 **Authority:** the operator's words of 2026-11-29, quoted below, and the planning seat's
