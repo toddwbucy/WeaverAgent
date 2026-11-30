@@ -622,6 +622,50 @@ fn a_read_answers_the_bytes_their_digest_and_the_time_and_writes_nothing() {
     );
 }
 
+/// **A read that loses the race with an install's rename reads again, once**
+/// (Spec section 4: `read-loop` takes no lock): a wire file renamed over the
+/// one the read has open, which then stands at link count 0, is read again
+/// and the new file answered; a file replaced under both reads is refused.
+/// Perturbation: refuse the first loss, and the first case is refused.
+#[test]
+fn a_read_that_loses_the_race_with_a_rename_reads_again_once() {
+    let (owner, group) = ids();
+    let base = laid("read-race", b"old");
+    let folder = base.join("a1");
+    let wire = folder.join(LOOP_FOLDER).join(WIRE_FILE);
+    let replace = |with: &[u8]| {
+        let partial = folder.join(LOOP_FOLDER).join(PARTIAL);
+        std::fs::write(&partial, with).expect("write");
+        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o640)).expect("mode");
+        std::fs::rename(&partial, &wire).expect("rename");
+    };
+    let mut renames = 0;
+    let judged = judge_reading_with(&folder, owner, group, || {
+        if renames == 0 {
+            replace(b"abc");
+        }
+        renames += 1;
+    })
+    .expect("read again")
+    .expect("laid");
+    assert_eq!(renames, 2, "read twice");
+    assert_eq!(judged.bytes, b"abc");
+    assert_eq!(judged.election.sha256, ABC);
+
+    let mut renames = 0;
+    let Err(refused) = judge_reading_with(&folder, owner, group, || {
+        replace(if renames % 2 == 0 { b"one" } else { b"two" });
+        renames += 1;
+    }) else {
+        panic!("a file replaced under both reads is refused");
+    };
+    assert_eq!(renames, 2, "read twice, not more");
+    assert!(
+        refused.contains("was replaced while it was read"),
+        "{refused}"
+    );
+}
+
 /// **The time's rendering**, against values this crate did not compute.
 #[test]
 fn the_laid_time_is_utc_to_the_second() {
@@ -719,7 +763,8 @@ fn a_frame_takes_one_byte_past_its_count_and_no_more() {
 
 /// **A `loop/` the install made is removed where it refuses before the
 /// rename** (Spec section 4): two rows, the made folder's owner refused (a
-/// group the test does not hold), and the made folder refused by the loop
+/// group the test does not hold, a row not run where this process may chown
+/// to it), and the made folder refused by the loop
 /// folder's judge (its mode disturbed once it is shaped). Either way the
 /// agent's folder is left as it stood, with no `loop/` to refuse a later
 /// install, load or read. Perturbation: keep the made folder in either
@@ -737,14 +782,25 @@ fn a_loop_folder_the_install_made_is_removed_where_it_refuses() {
         .expect("a group the test does not hold");
     let base = bare("install-made-owner");
     let folder = base.join("a1");
-    let refused = install(&folder, owner, foreign, &frame_of(b"abc")).expect_err("refused");
-    assert!(!refused.laid);
-    assert!(refused.why.contains("owner"), "{}", refused.why);
-    assert!(
-        !folder.join(LOOP_FOLDER).exists(),
-        "the made loop/ is removed: {}",
-        refused.why
-    );
+    // **The first row needs a chown to that group to fail**, which a process
+    // holding CAP_CHOWN (a run as root) does not meet: probed on a file of
+    // the test's own, and the row named as not run rather than failed.
+    let probe = base.join("chown-probe");
+    std::fs::write(&probe, b"").expect("the probe");
+    let chowns = std::os::unix::fs::chown(&probe, None, Some(foreign)).is_ok();
+    std::fs::remove_file(&probe).expect("the probe removed");
+    if chowns {
+        eprintln!("NOT RUN the owner row: this process may chown to group {foreign}");
+    } else {
+        let refused = install(&folder, owner, foreign, &frame_of(b"abc")).expect_err("refused");
+        assert!(!refused.laid);
+        assert!(refused.why.contains("owner"), "{}", refused.why);
+        assert!(
+            !folder.join(LOOP_FOLDER).exists(),
+            "the made loop/ is removed: {}",
+            refused.why
+        );
+    }
 
     let (_, group) = ids();
     let base = bare("install-made-judged");
@@ -806,9 +862,11 @@ fn a_wire_file_with_another_link_refuses() {
 
 /// **An input not ended within its bound refuses `frame`** (Spec section 4,
 /// step 1): a whole frame whose writer stays open, and half a line whose
-/// writer stays open, each refused once the bound passes, never waited on.
-/// Perturbation: read without the poll, and the read waits for an end that
-/// never comes, so the answer misses its 10 seconds here.
+/// writer stays open, each refused once the bound passes, never waited on:
+/// no sooner than its 300 ms and within 2 seconds of the read's start.
+/// Perturbations: read without the poll, and the read waits for an end that
+/// never comes, so the receive misses its 10 seconds; hold the bound tenfold,
+/// and the refusal misses its 2; refuse at once, and it comes before 300 ms.
 #[test]
 fn an_input_not_ended_within_its_bound_refuses_frame() {
     for (row, sent) in [
@@ -819,13 +877,19 @@ fn an_input_not_ended_within_its_bound_refuses_frame() {
         nix::unistd::write(&write_end, &sent).expect("the frame");
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
+            let started = std::time::Instant::now();
             let input = Input::new(read_end.as_fd(), std::time::Duration::from_millis(300));
-            let _ = tx.send(read_frame(input).map(|_| ()));
+            let _ = tx.send((read_frame(input).map(|_| ()), started.elapsed()));
         });
-        let answered = rx
+        let (answered, took) = rx
             .recv_timeout(std::time::Duration::from_secs(10))
             .unwrap_or_else(|_| panic!("{row}: the read waited past its bound"));
         assert_eq!(answered, Err(LoopInput::Frame), "{row}");
+        assert!(
+            took >= std::time::Duration::from_millis(300)
+                && took < std::time::Duration::from_secs(2),
+            "{row}: refused after {took:?}, not near its 300 ms"
+        );
         drop(write_end);
     }
 }

@@ -2031,13 +2031,15 @@ fn an_install_loop_whose_bytes_run_late_starts_nothing() {
     let fx = fixture("install-late");
     fx.put("granted", "install-loop\n");
     let mut c = fx.opened_v2();
+    // The wait runs from the line, so the clock starts before it is sent:
+    // started after, it would read less than the wait the service kept.
+    let asked = Instant::now();
     c.stream
         .write_all(format!("{}\n", install_ask(WIRES)).as_bytes())
         .unwrap();
     c.stream.write_all(&WIRES[..10]).unwrap();
-    let asked = Instant::now();
     assert_eq!(word(&c.value()), "ask_malformed");
-    assert!(asked.elapsed() >= Duration::from_millis(500));
+    assert!(asked.elapsed() >= Duration::from_millis(600));
     assert!(c.closed());
     let mut d = fx.opened_v2();
     d.stream
@@ -2135,11 +2137,39 @@ fn a_loop_read_sends_the_frame_the_root_program_wrote() {
     );
 }
 
+/// **`laid` is a day its month has in that year** (section 8.9): every real
+/// day admitted, a leap day of a leap year and of a fourth century among
+/// them, and no other. Perturbations: February always 28 days, the century
+/// rule or the fourth-century rule dropped, or April given 31, and a row
+/// fails.
+#[test]
+fn laid_is_a_day_its_month_has_in_that_year() {
+    for admitted in [
+        "2028-02-29T00:00:00Z",
+        "2000-02-29T00:00:00Z",
+        "2026-02-28T23:59:59Z",
+        "2026-01-31T12:00:00Z",
+        "2026-12-31T12:00:00Z",
+        "2026-04-30T12:00:00Z",
+    ] {
+        assert!(utc_second(admitted), "{admitted} is a day");
+    }
+    for refused in [
+        "2026-02-29T00:00:00Z",
+        "2100-02-29T00:00:00Z",
+        "2026-04-31T00:00:00Z",
+        "2026-06-31T00:00:00Z",
+        "2026-01-00T00:00:00Z",
+    ] {
+        assert!(!utc_second(refused), "{refused} is no day");
+    }
+}
+
 /// **A loop read that is no frame is `none`, `ran` or a `fault`, never part
 /// of a frame**, section 8.9: `no_loop` alone is `none`, a refusal at exit
 /// 1 is `ran`, and a short count, bytes past the count, a digest that
 /// differs, a header of another shape (a `laid` out of its layout or its
-/// ranges, a member past its four) or past 4096 bytes, another answer, bytes
+/// ranges, a day its month does not have among them, a member past its four) or past 4096 bytes, another answer, bytes
 /// after `no_loop`, or another exit is a `fault`. The connection stands after
 /// each, no frame byte sent. Perturbations: skip the digest check, or the
 /// count's, admit a header of any member count, judge `laid` by its layout alone, or admit
@@ -2196,6 +2226,18 @@ fn a_loop_read_that_is_no_frame_is_none_ran_or_fault() {
             "fault",
         ),
         (with(header(&good, LAID), "cat \"$d/wires\"", 2), "fault"),
+        (
+            with(header(&good, "2026-02-29T23:30:00Z"), "cat \"$d/wires\"", 0),
+            "fault",
+        ),
+        (
+            with(header(&good, "2100-02-29T23:30:00Z"), "cat \"$d/wires\"", 0),
+            "fault",
+        ),
+        (
+            with(header(&good, "2026-04-31T23:30:00Z"), "cat \"$d/wires\"", 0),
+            "fault",
+        ),
         (
             with(header(&good, "2026-13-29T23:30:00Z"), "cat \"$d/wires\"", 0),
             "fault",

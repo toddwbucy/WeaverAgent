@@ -831,6 +831,9 @@ fn launch_over(
 ) -> (crate::loop_arm::LoopLaunch, weaver_types::WiresElection) {
     use std::os::unix::fs::PermissionsExt as _;
     let runner = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
+    // The runner's path single-quoted for the shell, a quote inside it
+    // closed, escaped and reopened: a checkout's path is any path.
+    let runner = format!("'{}'", runner.replace('\'', r"'\''"));
     let script = dir.join("launch");
     std::fs::write(
         &script,
@@ -9909,12 +9912,14 @@ fn the_gate_is_forked_with_its_end_at_3_and_tools_at_4() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("tools")).unwrap();
     let report = base.join("report");
+    let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let stand_in = base.join("gate");
     std::fs::write(
         &stand_in,
         format!(
-            "#!/bin/sh\nls /proc/$$/fd > {report}.tmp\nreadlink /proc/$$/fd/4 >> {report}.tmp\nmv {report}.tmp {report}\n",
-            report = report.display()
+            "#!/bin/sh\nls /proc/$$/fd > {tmp}\nreadlink /proc/$$/fd/4 >> {tmp}\nmv {tmp} {report}\n",
+            tmp = quote(&format!("{}.tmp", report.display())),
+            report = quote(&report.display().to_string())
         ),
     )
     .unwrap();

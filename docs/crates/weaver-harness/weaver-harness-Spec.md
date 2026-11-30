@@ -993,8 +993,9 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
 
   A diagnostic binding names none and starts none.
 - **The composer.** The load names the loop the run composes with (`weaver-trace-Spec`
-  section 3): for a serving run the binary with the wire file's path and the digest admin
-  read, and for a diagnostic run, which composes no loop, the binary alone. The load is authored before the loop starts, so the digest
+  section 3): the binary with the wire file's path and the digest admin read. A
+  diagnostic run composes no loop and authors no load: its record opens with
+  `replay.opened` (`weaver-diagnostic-Spec` section 4). The load is authored before the loop starts, so the digest
   is the election's, and the relay refuses a `hello` naming another. The load's `stack`
   map names the organ binaries admin started and not the launcher or the runner's files.
   Their record is the install tuple's: `member.weaver-loop-launch` and the three `loop.`

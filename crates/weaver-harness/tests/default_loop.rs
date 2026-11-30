@@ -51,9 +51,22 @@ impl Write for Lines {
     }
 }
 
+/// **The runner, reaped when an assertion fails**: the unwind runs this
+/// drop, which kills the runner and waits for it. A runner that ignores the
+/// relay's close is not covered: `ended` reads its standard error to the end
+/// first, and waits with it.
+struct Runner(Child);
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// The runner as deployed, on the far end of a pair placed at descriptor 3, and the
 /// relay made on the near end, which has read the loop's `hello`.
-fn wired(wires: &str) -> (LoopRelay<Lines>, Lines, Child) {
+fn wired(wires: &str) -> (LoopRelay<Lines>, Lines, Runner) {
     let (near, far) = nix::sys::socket::socketpair(
         nix::sys::socket::AddressFamily::Unix,
         nix::sys::socket::SockType::SeqPacket,
@@ -79,9 +92,11 @@ fn wired(wires: &str) -> (LoopRelay<Lines>, Lines, Child) {
         });
     }
     // No skip: a seat with no interpreter fails here.
-    let child = command
-        .spawn()
-        .expect("the interpreter at /usr/bin/python3");
+    let child = Runner(
+        command
+            .spawn()
+            .expect("the interpreter at /usr/bin/python3"),
+    );
     drop::<OwnedFd>(far);
     let lines = Lines::default();
     let relay = LoopRelay::make(near, &digest, lines.clone()).expect("the loop's hello");
@@ -90,16 +105,17 @@ fn wired(wires: &str) -> (LoopRelay<Lines>, Lines, Child) {
 
 /// The relay closed, the runner's exit and what it said. Standard error is read to its
 /// end before the wait: a runner that fills the pipe would otherwise never exit.
-fn ended(relay: LoopRelay<Lines>, mut child: Child) -> (bool, String) {
+fn ended(relay: LoopRelay<Lines>, mut child: Runner) -> (bool, String) {
     drop(relay);
     let mut said = String::new();
     child
+        .0
         .stderr
         .take()
         .expect("piped")
         .read_to_string(&mut said)
         .expect("the runner's standard error");
-    let status = child.wait().expect("the runner's exit");
+    let status = child.0.wait().expect("the runner's exit");
     (status.success(), said)
 }
 

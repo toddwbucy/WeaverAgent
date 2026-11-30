@@ -141,9 +141,9 @@ fn main() -> ExitCode {
     };
 
     // Loop 0 serves. The binary is the composer's one fact this root names:
-    // a serving run's record carries it beside the wire file and digest its
-    // enter names, and a diagnostic run's names the binary alone, per
-    // `weaver-trace-Spec` section 3.
+    // a serving run's load carries it beside the wire file and digest its
+    // enter names, per `weaver-trace-Spec` section 3. A diagnostic run
+    // authors no load.
     match harness.serve(weaver_harness::LoopIdentity::compiled("worker")) {
         Ok(_) => ExitCode::SUCCESS,
         Err(fault) => {
