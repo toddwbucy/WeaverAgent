@@ -2304,8 +2304,11 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             # **Until its default loop is laid it does not stand made** (the
             # loop act's L2): a stop between the admission and install-loop's
             # answer says the agent is admitted without its loop and asks for
-            # the take-down, keeping the signal's number. Perturbation: drop
-            # the note's look at LOOP_LAID, and it reads made.
+            # the take-down, keeping the signal's number. The lines the script
+            # runs once install-loop's answer is read are the ones run here.
+            # Perturbations: drop the note's look at LOOP_LAID, and it reads
+            # made; drop LOOP_LAID=1 from those lines, and a stop after the
+            # loop is laid asks for the take-down.
             script = (self.repo / "deploy" / "create-agent.sh").read_text()
             note = script[script.index("STANDING=() LAYING=''"):script.index("trap 'rc=$?")]
             traps = script[script.index("trap 'rc=$?"):script.index("\ndone\n", script.index("trap 'rc=$?")) + len("\ndone\n")]
@@ -2322,6 +2325,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             # during the next laying names it as what may stand.
             # Perturbation: give the remedy whatever the base, and the
             # unserved agent is told to restart a service that is not its.
+            answered = 'die "$NAME is admitted, but install-loop did not lay the default loop: $answer"\nfi\n'
+            looped_lines = script[script.index(answered) + len(answered):
+                                  script.index("printf '   %s laid through install-loop")]
+            self.assertIn("laid\n", looped_lines)
             unlooped = ("ADMITTED WITHOUT ITS LOOP: m1 was admitted at /x/m1 before this run stopped{how}, and its "
                         "default loop was not laid, so a serving load refuses it (weaver-admin-Spec section 4).")
             for end, code, how, applies, looped in (("exit 1\n", 1, "", True, True),
@@ -2334,7 +2341,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 program = ("set -euo pipefail\nNAME=m1 STAGE=/x/.m1.partial AGENT_ROOT=/x/m1\n"
                            + f"service_step_applies() {{ {'true' if applies else 'false'}; }}\n" + note + traps
                            + 'STANDING+=("the folder /f" "the staged agent root $STAGE" "the sudo rule /r")\n'
-                           + rename + "LAYING=''\n" + ("LOOP_LAID=1\n" if looped else "") + end)
+                           + rename + "LAYING=''\n"
+                           + ("laying 'the loop /w'\n" + looped_lines if looped else "") + end)
                 run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
                 self.assertEqual(run.returncode, code, run.stderr)
                 laying = end.split("'")[1] if "laying" in end else None
@@ -5696,9 +5704,9 @@ esac
         self.assertNotIn("--exclude", build)
         self.assertIn("weaver-spu/cuda", build[-1])
         # The eight members, the shell's busybox and applet list (#29), the
-        # loop runner's three files and its pycache folder, and the admin
-        # service's two units.
-        self.assertEqual(result.stdout.count("NEW"), 16)
+        # loop runner's three files, the default loop and its pycache folder,
+        # and the admin service's two units.
+        self.assertEqual(result.stdout.count("NEW"), 17)
         for shell_file in ("busybox ", "busybox.applets "):
             self.assertIn("  " + shell_file, result.stdout)
         self.assertIn("plan only. rerun with --install", result.stdout)
