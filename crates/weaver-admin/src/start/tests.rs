@@ -599,6 +599,7 @@ fn every_exclusive_verb_records_its_name() {
         HolderVerb::Restore,
         HolderVerb::Stop,
         HolderVerb::Validate,
+        HolderVerb::InstallLoop,
         HolderVerb::Seed,
         HolderVerb::BindState,
         HolderVerb::PlanUpdate,
@@ -612,6 +613,7 @@ fn every_exclusive_verb_records_its_name() {
             | HolderVerb::Restore
             | HolderVerb::Stop
             | HolderVerb::Validate
+            | HolderVerb::InstallLoop
             | HolderVerb::Seed
             | HolderVerb::BindState
             | HolderVerb::PlanUpdate => {}

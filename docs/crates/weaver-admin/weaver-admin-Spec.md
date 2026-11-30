@@ -1646,7 +1646,7 @@ piece and the check on standard error:
 | --- | --- |
 | The agent's folder | a directory, root's, written by no group and no other, no access entry, and its ancestors judged as the territory's are |
 | `loop/` | a directory, `root:weaver-<name> 0750`, no access entry |
-| `loop/wires.py` | a regular file, `root:weaver-<name> 0640`, no access entry, at most 256 KiB |
+| `loop/wires.py` | a regular file, `root:weaver-<name> 0640`, one link, no access entry, of 1 byte to 256 KiB |
 
 The wire file is opened through the judged `loop/` descriptor and read once through its
 own, at most one byte past the bound, and the enter carries its path and the sha256 of
@@ -1664,12 +1664,14 @@ the file its load read.
 **Its standard input is the operator contract's frame** (section 8.9): one line of at
 most 4096 bytes with its newline, exactly `{"length":N,"sha256":"<hex>"}` and no other
 member, `N` an integer from 1 to 262144 and `<hex>` 64 lowercase hex characters. Then
-exactly `N` bytes, and the end of input. It reads at most one byte past the line's bound and one past the count. Then, in
-order:
+exactly `N` bytes, and the end of input. It reads its input straight from the
+descriptor, at most one byte past the line's bound and one past the count, and waits
+for the whole of it at most 30 seconds from its start. Then, in order:
 
 1. **The input is judged.** Each of the following refuses `LoopRefused` naming its
    cause, and nothing is written:
-   - `frame`: a line out of its shape, or bytes short of `length` or past it;
+   - `frame`: a line out of its shape, bytes short of `length` or past it, or an input
+     not ended within the 30 seconds;
    - `digest`: a digest that differs;
    - `encoding`: bytes that are not UTF-8, or that hold a NUL.
 2. **The agent's folder is judged** as the table above judges it. `install-loop` never
@@ -1687,12 +1689,14 @@ order:
 4. **The folder is judged again by the load's own judge**, the same code, and the bytes
    it read are compared with the digest. So an install a load would refuse is never
    answered installed. A refusal here answers the judge's refusal, the file laid.
-5. **The outcome is recorded and answered.** From step 3 on, every outcome writes one
-   `admin.log` line naming the sha256 and the byte count laid, a refusal at step 4
+5. **The outcome is recorded and answered.** From the rename on, every outcome's
+   `admin.log` line names the sha256 and the byte count laid, a refusal at step 4
    included, so the log names what stands in place of the old file (section 8). The
    answer is `LoopInstalled`, naming `sha256` and `bytes`.
 
-A refusal before step 3 leaves the folder as it stood.
+A refusal before the rename leaves the agent's folder as it stood: a `loop/` the install
+made is removed through the agent's folder's descriptor, so a folder left closed or empty
+never refuses a later install, load or read.
 
 **`read-loop` reads it back**, on the operator's words of 2026-11-29: "it needs to be in
 and out". It takes no lock, not even the brief shared hold `show` takes, so it never
@@ -1701,14 +1705,16 @@ folder with the load's own judge, which opens only `wires.py` in it and reads at
 one byte past 256 KiB. It answers on standard output:
 
 - **No loop:** where the agent's folder or `loop/` does not stand, `NoLoop`, alone, at
-  exit 0.
+  exit 0. The agent's folder is judged first, as the load judges it, so one out of its
+  shape refuses even where no `loop/` stands.
 - **A laid loop:** where the file stands and judges, at exit 0, `LoopLaid` on one line,
   then exactly the bytes read, then nothing. `LoopLaid` names `sha256` and `bytes` of
   those bytes, and `laid`, the file's modification time read from the judged descriptor,
-  in UTC (RFC 3339, to the second).
+  in UTC (RFC 3339, to the second). The bytes are the answer, so where the write of the
+  line or the bytes fails, the program exits non-zero.
 - **A refusal:** where the judge refuses, that refusal at exit 1, so a reader is told
   why a load would refuse. That covers a piece out of shape, a `loop/` with no wire file,
-  and a file past the bound.
+  an empty file, a file of more than one link, and a file past the bound.
 
 ```graph
 node: admin-identity-from-validated-name

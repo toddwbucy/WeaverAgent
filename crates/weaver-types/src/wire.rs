@@ -495,6 +495,23 @@ pub enum LifecycleAnswer {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         constituents: Vec<u32>,
     },
+    /// **`install-loop`'s answer**, per `weaver-types-Spec` section 4.2: the
+    /// sha256 and the byte count of the wire file laid.
+    LoopInstalled {
+        sha256: String,
+        bytes: u64,
+    },
+    /// **`read-loop`'s answer where a loop is laid**: the sha256 and the byte
+    /// count of the bytes read, and `laid`, the file's modification time in
+    /// UTC, RFC 3339 to the second. The one answer followed on standard
+    /// output by more than itself: exactly `bytes` raw bytes after its line.
+    LoopLaid {
+        sha256: String,
+        bytes: u64,
+        laid: String,
+    },
+    /// `read-loop`'s answer where the agent's folder or `loop/` does not stand.
+    NoLoop,
 }
 
 /// **What a standing run was built from**, per `weaver-types-Spec` section
@@ -632,6 +649,23 @@ pub enum LifecycleRefusal {
     /// gate with its connection standing (`weaver-admin-Spec` section 3, S4 x
     /// dialer request).
     Unloading,
+    /// **An install's input refused before a byte is laid**, per
+    /// `weaver-types-Spec` section 4.2: `cause` names which part failed.
+    LoopRefused {
+        cause: LoopInput,
+    },
+}
+
+/// **What in an install's input failed**, per `weaver-admin-Spec` section 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoopInput {
+    /// The frame's line, or the count of the bytes after it.
+    Frame,
+    /// The bytes' sha256 against the line's.
+    Digest,
+    /// Bytes that are not UTF-8, or that hold a NUL.
+    Encoding,
 }
 
 type StateManagementRefusalFields = (
