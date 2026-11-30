@@ -3,7 +3,9 @@
 //! kept standing by systemd under the weaver-admin account, which holds every
 //! agent's sudo rule and the trace reader's role. It answers the admin
 //! connector on one local socket, four exchanges: the grants, a verb, the
-//! trace from a position, and the agent's `admin.log` lines. It runs the root
+//! trace from a position, and the agent's `admin.log` lines. Version 2 adds
+//! the loop in and out on a control connection (section 8.9): `install_loop`
+//! and `loop`, each run as a fixed root line. It runs the root
 //! program `weaver-admin` only through sudo, one fixed line per verb, and
 //! reads that verb's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -26,6 +28,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
+use sha2::{Digest as _, Sha256};
 
 #[path = "../name_rule.rs"]
 mod name_rule;
@@ -34,9 +37,20 @@ mod random;
 
 const LISTENER_FD: RawFd = 3;
 
-/// The contract version this service speaks, section 8.2.
-const VERSION: u64 = 1;
+/// The contract version this service speaks, section 8.2, and every version
+/// at or below it, each answered as it was written.
+const VERSION: u64 = 2;
+const VERSIONS: &str = "[1,2]";
 const PURPOSES: [&str; 3] = ["control", "trace", "log"];
+
+/// **Version 2's two root lines** (section 8.9), named after the eight in a
+/// grants answer of a version 2 connection: the lines `install_loop` and
+/// `loop` run. Neither is a verb of the `verb` ask.
+const LOOP_LINES: [&str; 2] = ["install-loop", "read-loop"];
+
+/// A frame's bytes, section 8.9: 1 to 262144, the root program's bound on
+/// the wire file.
+const FRAME_BOUND: usize = 262_144;
 
 /// The eight verbs, in the order a grants answer names them (section 8.3).
 const VERBS: [&str; 8] = [
@@ -85,8 +99,10 @@ struct Timing {
     judge_cut: Duration,
     /// A trace's `open`, from the dial's connect: 1 second.
     open_after_connect: Duration,
-    /// A grant's read, or the eight, from the ask: 10 seconds.
+    /// A grant's read, or every read of a grants ask, from the ask: 10 seconds.
     grant: Duration,
+    /// An `install_loop`'s bytes, from its line: 10 seconds (section 8.9).
+    frame: Duration,
     /// How often a log connection looks at its file, inside section 8.6's 1 second.
     log_tick: Duration,
     /// How long a log connector may take no byte while 1 MiB stands unsent
@@ -100,6 +116,7 @@ const PRODUCTION: Timing = Timing {
     judge_cut: Duration::from_secs(8),
     open_after_connect: Duration::from_secs(1),
     grant: Duration::from_secs(10),
+    frame: Duration::from_secs(10),
     log_tick: Duration::from_millis(100),
     log_stall: Duration::from_secs(1),
 };
@@ -115,7 +132,8 @@ struct Run {
 #[derive(Default)]
 struct Agent {
     standing: Vec<Run>,
-    /// The last final line of a run that ended, a `show` excepted.
+    /// The last final line of a run that ended, a `show` or a `read-loop`
+    /// excepted.
     ended: Option<String>,
     control: usize,
     log_generation: u64,
@@ -304,11 +322,12 @@ impl Service {
         }
     }
 
-    fn open_line(&self) -> String {
+    /// The `open` line, naming the version the connection opened at.
+    fn open_line(&self, version: u64) -> String {
         message(
             "open",
             &[
-                ("version", VERSION.to_string()),
+                ("version", version.to_string()),
                 ("instance", js(&self.instance)),
             ],
         )
@@ -577,6 +596,7 @@ fn serve(service: Arc<Service>, listener: UnixListener) -> std::io::Error {
 struct Opening {
     purpose: &'static str,
     agent: String,
+    version: u64,
 }
 
 /// **The opening line judged**, section 8.2, in the order of its table:
@@ -609,13 +629,16 @@ fn judge_opening(line: &[u8]) -> Result<Opening, Refusal> {
     if version > VERSION {
         let mut refusal = Refusal::new(
             "version_unknown",
-            format!("this service speaks version {VERSION}"),
+            format!("this service speaks versions 1 to {VERSION}"),
         );
-        refusal.extra = Some(("versions", format!("[{VERSION}]")));
+        refusal.extra = Some(("versions", VERSIONS.to_string()));
         return Err(refusal);
     }
     let Some(purpose) = PURPOSES.iter().find(|p| **p == purpose) else {
-        let mut refusal = Refusal::new("purpose_unknown", "the purpose is not one of version 1's");
+        let mut refusal = Refusal::new(
+            "purpose_unknown",
+            format!("the purpose is not one of version {version}'s"),
+        );
         let list: Vec<String> = PURPOSES.iter().map(|p| js(p)).collect();
         refusal.extra = Some(("purposes", format!("[{}]", list.join(","))));
         return Err(refusal);
@@ -629,6 +652,7 @@ fn judge_opening(line: &[u8]) -> Result<Opening, Refusal> {
     Ok(Opening {
         purpose,
         agent: agent.to_string(),
+        version,
     })
 }
 
@@ -669,9 +693,23 @@ fn connection(service: &Arc<Service>, mut stream: UnixStream, accepted: Instant)
     };
     let _ = stream.set_read_timeout(None);
     match opening.purpose {
-        "control" => control(service, stream, &opening.agent, pending),
-        "log" => log(service, stream, &opening.agent, pending, arrived),
-        _ => trace(service, stream, &opening.agent, pending, arrived),
+        "control" => control(service, stream, &opening.agent, opening.version, pending),
+        "log" => log(
+            service,
+            stream,
+            &opening.agent,
+            opening.version,
+            pending,
+            arrived,
+        ),
+        _ => trace(
+            service,
+            stream,
+            &opening.agent,
+            opening.version,
+            pending,
+            arrived,
+        ),
     }
 }
 
@@ -752,6 +790,16 @@ enum Ask {
         principal: String,
     },
     Run,
+    /// Version 2's `install_loop`: the frame's line judged, its bytes to come.
+    InstallLoop {
+        length: usize,
+        sha256: String,
+        principal: String,
+    },
+    /// Version 2's `loop`.
+    Loop {
+        principal: String,
+    },
 }
 
 /// An ask judged: one that closes the connection, or one that leaves it standing.
@@ -781,7 +829,18 @@ fn judge_principal(value: Option<&Value>) -> Option<String> {
     }
 }
 
-fn judge_ask(line: &[u8]) -> Result<Ask, Judged> {
+/// 64 lowercase hex characters, a frame's `sha256` (section 8.9).
+fn hex64(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// **An ask judged at the version its connection opened at**, section 8.2:
+/// an ask whose body names `length` is malformed but a version 2
+/// `install_loop`, and an ask of a later version is unknown.
+fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let malformed = |detail: &str| Judged::Close(Refusal::new("ask_malformed", detail));
     let value: Value =
         serde_json::from_slice(line).map_err(|_| malformed("the line does not parse"))?;
@@ -792,12 +851,47 @@ fn judge_ask(line: &[u8]) -> Result<Ask, Judged> {
         Some((tag, Value::Object(body))) if top.len() == 1 => (tag.as_str(), body),
         _ => return Err(malformed("the line is not one member naming an ask")),
     };
-    if body.contains_key("length") {
-        return Err(malformed("an ask naming length is not of version 1"));
+    let loop_asks = version >= 2;
+    if body.contains_key("length") && !(loop_asks && tag == "install_loop") {
+        return Err(malformed(if loop_asks {
+            "an ask naming length is an install_loop alone"
+        } else {
+            "an ask naming length is not of version 1"
+        }));
     }
     match tag {
         "grants" => Ok(Ask::Grants),
         "run" => Ok(Ask::Run),
+        // **A line that frames nothing closes the connection** (section
+        // 8.9), since what follows it can no longer be told from a line.
+        "install_loop" if loop_asks => {
+            let length = body
+                .get("length")
+                .and_then(Value::as_u64)
+                .filter(|n| (1..=FRAME_BOUND as u64).contains(n))
+                .ok_or_else(|| {
+                    malformed("the frame's length is not an integer from 1 to 262144")
+                })?;
+            let sha256 = body
+                .get("sha256")
+                .and_then(Value::as_str)
+                .filter(|s| hex64(s))
+                .ok_or_else(|| {
+                    malformed("the frame's sha256 is not 64 lowercase hex characters")
+                })?;
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            Ok(Ask::InstallLoop {
+                length: length as usize,
+                sha256: sha256.to_string(),
+                principal,
+            })
+        }
+        "loop" if loop_asks => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            Ok(Ask::Loop { principal })
+        }
         "verb" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
@@ -814,7 +908,7 @@ fn judge_ask(line: &[u8]) -> Result<Ask, Judged> {
         }
         _ => Err(Judged::Stand(Refusal::new(
             "ask_unknown",
-            "the ask is not one of version 1's",
+            format!("the ask is not one of version {version}'s"),
         ))),
     }
 }
@@ -837,7 +931,13 @@ impl Drop for ControlSlot<'_> {
     }
 }
 
-fn control(service: &Arc<Service>, mut stream: UnixStream, agent: &str, mut pending: Vec<u8>) {
+fn control(
+    service: &Arc<Service>,
+    mut stream: UnixStream,
+    agent: &str,
+    version: u64,
+    mut pending: Vec<u8>,
+) {
     let counted = service.agent_exists(agent);
     let admitted = !counted
         || service.with_agent(agent, |a| {
@@ -856,7 +956,7 @@ fn control(service: &Arc<Service>, mut stream: UnixStream, agent: &str, mut pend
         agent,
         counted,
     };
-    if send(&mut stream, &service.open_line()).is_err() {
+    if send(&mut stream, &service.open_line(version)).is_err() {
         return;
     }
     loop {
@@ -871,7 +971,7 @@ fn control(service: &Arc<Service>, mut stream: UnixStream, agent: &str, mut pend
             Err(_) => return,
         };
         let asked = Instant::now();
-        let ask = match judge_ask(&line) {
+        let ask = match judge_ask(&line, version) {
             Ok(ask) => ask,
             Err(Judged::Close(refusal)) => return refuse(stream, refusal),
             Err(Judged::Stand(refusal)) => {
@@ -881,65 +981,215 @@ fn control(service: &Arc<Service>, mut stream: UnixStream, agent: &str, mut pend
                 continue;
             }
         };
-        let stands = match ask {
-            Ask::Run => send(&mut stream, &service.run_answer(agent)).is_ok(),
+        let flow = match ask {
+            Ask::Run => match send(&mut stream, &service.run_answer(agent)) {
+                Ok(()) => Flow::Stands,
+                Err(_) => Flow::Ends,
+            },
             Ask::Grants => {
                 let (tx, rx) = mpsc::channel();
                 let (svc, name) = (Arc::clone(service), agent.to_string());
                 std::thread::spawn(move || {
-                    let _ = tx.send(svc.grants(&name, asked));
+                    let _ = tx.send(svc.grants(&name, version, asked));
                 });
                 match outstanding(&mut stream, &pending, &rx) {
-                    Waited::Got(line) => send(&mut stream, &line).is_ok(),
-                    Waited::Outstanding => return refuse_outstanding(stream),
-                    Waited::Closed => false,
+                    Waited::Got(line) => match send(&mut stream, &line) {
+                        Ok(()) => Flow::Stands,
+                        Err(_) => Flow::Ends,
+                    },
+                    Waited::Outstanding => Flow::Outstanding,
+                    Waited::Closed => Flow::Ends,
                 }
             }
-            Ask::Verb { verb, principal } => {
-                let watch = match stream.try_clone() {
-                    Ok(watch) => watch,
-                    Err(e) => {
-                        let refusal = Refusal::new(
-                            "not_started",
-                            format!("the connection could not be watched, so nothing ran: {e}"),
-                        );
-                        if send(&mut stream, &refusal.line()).is_err() {
-                            return;
-                        }
-                        continue;
-                    }
-                };
-                let closed = Arc::new(AtomicBool::new(false));
-                let (tx, rx) = mpsc::channel();
-                let (svc, name, flag) =
-                    (Arc::clone(service), agent.to_string(), Arc::clone(&closed));
-                std::thread::spawn(move || {
-                    svc.verb(&name, verb, &principal, asked, (&flag, watch), &tx)
-                });
-                loop {
-                    match outstanding(&mut stream, &pending, &rx) {
-                        Waited::Got(Event::Started(line)) => {
-                            if send(&mut stream, &line).is_err() {
-                                break false;
-                            }
-                        }
-                        Waited::Got(Event::Final(line)) => break send(&mut stream, &line).is_ok(),
-                        Waited::Outstanding => {
-                            closed.store(true, Ordering::SeqCst);
-                            return refuse_outstanding(stream);
-                        }
-                        Waited::Closed => {
-                            closed.store(true, Ordering::SeqCst);
-                            break false;
-                        }
-                    }
+            Ask::Verb { verb, principal } => asked_run(
+                service,
+                &mut stream,
+                &pending,
+                agent,
+                verb,
+                principal,
+                asked,
+                None,
+            ),
+            Ask::Loop { principal } => asked_run(
+                service,
+                &mut stream,
+                &pending,
+                agent,
+                "read-loop",
+                principal,
+                asked,
+                None,
+            ),
+            // **The ask arrives with its last byte** (section 8.9, K10): every
+            // byte up to the frame's length is the frame's and none is a
+            // line, and the grant's 10 seconds run from the last byte. The
+            // root program is handed exactly the frame's two values and the
+            // bytes, the principal left out.
+            Ask::InstallLoop {
+                length,
+                sha256,
+                principal,
+            } => match read_frame(
+                &mut stream,
+                &mut pending,
+                length,
+                asked + service.timing.frame,
+            ) {
+                Err(FrameError::Late) => {
+                    return refuse(
+                        stream,
+                        Refusal::new(
+                            "ask_malformed",
+                            "the frame's bytes did not all arrive within 10 seconds of its line",
+                        ),
+                    );
                 }
-            }
+                Err(FrameError::Closed) => return,
+                Ok(bytes) => {
+                    let mut input =
+                        format!("{{\"length\":{length},\"sha256\":\"{sha256}\"}}\n").into_bytes();
+                    input.extend_from_slice(&bytes);
+                    asked_run(
+                        service,
+                        &mut stream,
+                        &pending,
+                        agent,
+                        "install-loop",
+                        principal,
+                        Instant::now(),
+                        Some(input),
+                    )
+                }
+            },
         };
-        if !stands {
-            return;
+        match flow {
+            Flow::Stands => {}
+            Flow::Ends => return,
+            Flow::Outstanding => return refuse_outstanding(stream),
         }
     }
+}
+
+/// What a control connection does after an ask's exchange.
+enum Flow {
+    Stands,
+    Ends,
+    /// A line arrived while the ask was outstanding.
+    Outstanding,
+}
+
+/// **A run asked on a control connection** (sections 8.4 and 8.9): a verb,
+/// or the root line of an `install_loop` or a `loop`, its grant read and its
+/// run carried in a thread of its own while the connection is watched.
+/// `input`, where given, is the root program's whole standard input.
+#[allow(clippy::too_many_arguments)]
+fn asked_run(
+    service: &Arc<Service>,
+    stream: &mut UnixStream,
+    pending: &[u8],
+    agent: &str,
+    verb: &'static str,
+    principal: String,
+    asked: Instant,
+    input: Option<Vec<u8>>,
+) -> Flow {
+    let watch = match stream.try_clone() {
+        Ok(watch) => watch,
+        Err(e) => {
+            let refusal = Refusal::new(
+                "not_started",
+                format!("the connection could not be watched, so nothing ran: {e}"),
+            );
+            return match send(stream, &refusal.line()) {
+                Ok(()) => Flow::Stands,
+                Err(_) => Flow::Ends,
+            };
+        }
+    };
+    let closed = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = mpsc::channel();
+    let (svc, name, flag) = (Arc::clone(service), agent.to_string(), Arc::clone(&closed));
+    std::thread::spawn(move || {
+        svc.verb(&name, verb, &principal, asked, (&flag, watch), input, &tx)
+    });
+    loop {
+        match outstanding(stream, pending, &rx) {
+            Waited::Got(Event::Started(line)) => {
+                if send(stream, &line).is_err() {
+                    return Flow::Ends;
+                }
+            }
+            Waited::Got(Event::Final(line)) => {
+                return match send(stream, &line) {
+                    Ok(()) => Flow::Stands,
+                    Err(_) => Flow::Ends,
+                };
+            }
+            // **A frame is sent whole or not at all** (S9): its line, then
+            // the bytes, in one write.
+            Waited::Got(Event::Framed(line, bytes)) => {
+                let mut all = Vec::with_capacity(line.len() + 1 + bytes.len());
+                all.extend_from_slice(line.as_bytes());
+                all.push(b'\n');
+                all.extend_from_slice(&bytes);
+                return match stream.write_all(&all) {
+                    Ok(()) => Flow::Stands,
+                    Err(_) => Flow::Ends,
+                };
+            }
+            Waited::Outstanding => {
+                closed.store(true, Ordering::SeqCst);
+                return Flow::Outstanding;
+            }
+            Waited::Closed => {
+                closed.store(true, Ordering::SeqCst);
+                return Flow::Ends;
+            }
+        }
+    }
+}
+
+enum FrameError {
+    Late,
+    Closed,
+}
+
+/// **An `install_loop`'s bytes**, exactly `length` of them, from `pending`
+/// and then the stream, by `deadline` (section 8.9). Bytes past them stay in
+/// `pending`, where they are a line sent while the ask is outstanding.
+fn read_frame(
+    stream: &mut UnixStream,
+    pending: &mut Vec<u8>,
+    length: usize,
+    deadline: Instant,
+) -> Result<Vec<u8>, FrameError> {
+    while pending.len() < length {
+        let left = match deadline.checked_duration_since(Instant::now()) {
+            Some(left) if !left.is_zero() => left,
+            _ => return Err(FrameError::Late),
+        };
+        if stream.set_read_timeout(Some(left)).is_err() {
+            return Err(FrameError::Closed);
+        }
+        let mut chunk = vec![0_u8; (length - pending.len()).min(64 * 1024)];
+        match stream.read(&mut chunk) {
+            Ok(0) => return Err(FrameError::Closed),
+            Ok(n) => pending.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                return Err(FrameError::Late);
+            }
+            Err(_) => return Err(FrameError::Closed),
+        }
+    }
+    let _ = stream.set_read_timeout(None);
+    Ok(pending.drain(..length).collect())
 }
 
 fn refuse_outstanding(stream: UnixStream) {
@@ -1049,6 +1299,8 @@ fn byte_waiting(stream: &UnixStream) -> bool {
 enum Event {
     Started(String),
     Final(String),
+    /// A `loop` frame: its line, then exactly the bytes it names.
+    Framed(String, Vec<u8>),
 }
 
 /// **The connection's state now**, read before a run is taken (section 8.4,
@@ -1167,6 +1419,13 @@ fn child_command(program: &Path) -> Command {
     command
 }
 
+/// **A run that machine A does not hold** (section 8.8): a `show` or a
+/// `read-loop`, each starting beside any run, never listed in `standing`
+/// and never kept as `ended`.
+fn beside(verb: &str) -> bool {
+    verb == "show" || verb == "read-loop"
+}
+
 impl Service {
     /// **A drain worker reserved before its child starts**: the thread
     /// stands before any pipe exists and drains the one pipe it is sent, so a
@@ -1262,12 +1521,14 @@ impl Service {
         grant
     }
 
-    /// **The grants ask**, section 8.3: the eight reads, all by 10 seconds
-    /// from the ask, or `grants_unread`, never a shorter list.
-    fn grants(&self, agent: &str, asked: Instant) -> String {
+    /// **The grants ask**, section 8.3: the reads of the version opened, the
+    /// eight and at version 2 the loop's two lines after them, all by 10
+    /// seconds from the ask, or `grants_unread`, never a shorter list.
+    fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
         let deadline = asked + self.timing.grant;
         let mut granted = Vec::new();
-        for verb in VERBS {
+        let loop_lines: &[&str] = if version >= 2 { &LOOP_LINES } else { &[] };
+        for verb in VERBS.iter().chain(loop_lines) {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
                 Grant::NotGranted => {}
@@ -1305,13 +1566,13 @@ impl Service {
         })
     }
 
-    /// **Machine A takes a run**, section 8.8: a `show` beside anything and
-    /// held by nothing, a `force-unload` beside a lone `unload`, any other
-    /// verb only where none stands. The id is drawn here, before the root
-    /// program starts.
+    /// **Machine A takes a run**, section 8.8: a `show` or a `read-loop`
+    /// beside anything and held by nothing, a `force-unload` beside a lone
+    /// `unload`, any other verb, an `install-loop` among them, only where none
+    /// stands. The id is drawn here, before the root program starts.
     fn take_run(&self, agent: &str, verb: &'static str) -> Result<String, Refusal> {
         self.with_agent(agent, |a| {
-            if verb != "show" {
+            if !beside(verb) {
                 let admits = match a.standing.as_slice() {
                     [] => true,
                     [only] => only.verb == "unload" && verb == "force-unload",
@@ -1325,7 +1586,7 @@ impl Service {
             }
             let id = (self.ids)()
                 .map_err(|e| Refusal::new("not_started", format!("no run id is drawn: {e}")))?;
-            if verb != "show" {
+            if !beside(verb) {
                 a.standing.push(Run {
                     id: id.clone(),
                     verb,
@@ -1338,7 +1599,10 @@ impl Service {
 
     /// **A verb ask**, section 8.4: the grant read in the request, then
     /// machine A, then the root program through sudo, carried to its end
-    /// whether or not the connection stands.
+    /// whether or not the connection stands. Section 8.9's two asks run here
+    /// by their root lines: `install-loop` with `input` as the root program's
+    /// standard input, and `read-loop`, whose answer is a frame.
+    #[allow(clippy::too_many_arguments)]
     fn verb(
         &self,
         agent: &str,
@@ -1346,6 +1610,7 @@ impl Service {
         principal: &str,
         asked: Instant,
         (closed, watch): (&AtomicBool, UnixStream),
+        input: Option<Vec<u8>>,
         tx: &mpsc::Sender<Event>,
     ) {
         let refused = |refusal: Refusal| {
@@ -1380,31 +1645,49 @@ impl Service {
             self.record_run(&id, agent, verb, principal, "not_started");
             refused(Refusal::new("not_started", detail));
         };
-        // **Both drains stand before sudo starts**, so a thread the OS will
-        // not start leaves nothing running and nothing held.
+        // **Both drains, and the feed of an input, stand before sudo
+        // starts**, so a thread the OS will not start leaves nothing running
+        // and nothing held. A `read-loop`'s output is kept to its header's
+        // bound, the frame's and one byte past, so bytes past the count are
+        // seen.
+        let out_keep = if verb == "read-loop" {
+            LINE_BOUND + FRAME_BOUND + 1
+        } else {
+            OBJECT_BOUND + 1
+        };
         let out = Arc::new(Mutex::new(Kept::default()));
         let err = Arc::new(Mutex::new(Kept::default()));
         let (done, finished) = mpsc::channel();
         let reserved = self
-            .reserve_drain("run-stdout", OBJECT_BOUND + 1, &out, done.clone())
+            .reserve_drain("run-stdout", out_keep, &out, done.clone())
             .and_then(|o| {
                 Ok((
                     o,
                     self.reserve_drain("run-stderr", STDERR_KEPT, &err, done.clone())?,
                 ))
+            })
+            .and_then(|(o, e)| {
+                let feed = match input {
+                    Some(bytes) => Some(self.reserve_feed(bytes)?),
+                    None => None,
+                };
+                Ok((o, e, feed))
             });
         drop(done);
-        let (out_pipe, err_pipe) = match reserved {
+        let (out_pipe, err_pipe, feed) = match reserved {
             Ok(pipes) => pipes,
             Err(e) => {
                 return not_started(format!(
-                    "the root program's output could not be read, so nothing ran: {e}"
+                    "the root program's output or input could not be served, so nothing ran: {e}"
                 ));
             }
         };
         let mut command = child_command(&self.sudo);
         command.arg("-n").arg(&self.admin).arg(verb).arg(agent);
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        if feed.is_some() {
+            command.stdin(Stdio::piped());
+        }
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(e) => {
@@ -1420,6 +1703,12 @@ impl Service {
             }
         });
         let _ = tx.send(Event::Started(message("started", &[("run", js(&id))])));
+        // **The frame reaches the root program only now**, after the grant
+        // answered granted and sudo started (S9), and its end of input
+        // follows the bytes.
+        if let (Some(feed), Some(stdin)) = (feed, child.stdin.take()) {
+            let _ = feed.send(stdin);
+        }
         if let Some(pipe) = child.stdout.take() {
             let _ = out_pipe.send(Box::new(pipe));
         }
@@ -1437,15 +1726,45 @@ impl Service {
         }
         let out = std::mem::take(&mut *out.lock().unwrap_or_else(|p| p.into_inner()));
         let err = std::mem::take(&mut *err.lock().unwrap_or_else(|p| p.into_inner()));
-        let (line, outcome) = final_line(&id, verb, status.ok(), &out, &err);
-        if verb != "show" {
+        let (event, outcome) = if verb == "read-loop" {
+            loop_answer(&id, verb, status.ok(), &out, &err)
+        } else {
+            let (line, outcome) = final_line(&id, verb, status.ok(), &out, &err);
+            (Event::Final(line), outcome)
+        };
+        // A run machine A holds ends in a final line, the frame being a
+        // `read-loop`'s alone.
+        if !beside(verb)
+            && let Event::Final(line) = &event
+        {
             self.with_agent(agent, |a| {
                 a.standing.retain(|r| r.id != id);
                 a.ended = Some(line.clone());
             });
         }
         self.record_run(&id, agent, verb, principal, &outcome);
-        let _ = tx.send(Event::Final(line));
+        let _ = tx.send(event);
+    }
+
+    /// **A feed reserved before its child starts**, as a drain is: the
+    /// thread stands before sudo runs and writes the input to the one
+    /// standard input it is sent, then closes it, the root program's end of
+    /// input. A write the root program cuts short by its own refusal is
+    /// dropped, its answer being the authority.
+    fn reserve_feed(
+        &self,
+        bytes: Vec<u8>,
+    ) -> std::io::Result<mpsc::Sender<std::process::ChildStdin>> {
+        let (tx, rx) = mpsc::channel::<std::process::ChildStdin>();
+        (self.spawn)(
+            "run-stdin",
+            Box::new(move || {
+                if let Ok(mut stdin) = rx.recv() {
+                    let _ = stdin.write_all(&bytes);
+                }
+            }),
+        )?;
+        Ok(tx)
     }
 
     fn record_run(&self, id: &str, agent: &str, verb: &str, principal: &str, outcome: &str) {
@@ -1523,6 +1842,98 @@ fn final_line(
     (line, format!("ran, exit {code}"))
 }
 
+/// **A `read-loop`'s final line**, section 8.9: at exit 0, its header and
+/// exactly the bytes the header names, their count and sha256 agreeing, sent
+/// as the `loop` frame, or `NoLoop` alone, sent as `loop` `none`. A refusal at
+/// exit 1 travels as `ran`, and any other end, a header that disagrees with
+/// what follows it included, is a `fault`.
+fn loop_answer(
+    id: &str,
+    verb: &str,
+    status: Option<ExitStatus>,
+    out: &Kept,
+    err: &Kept,
+) -> (Event, String) {
+    if status.and_then(|s| s.code()) != Some(0) {
+        let (line, outcome) = final_line(id, verb, status, out, err);
+        return (Event::Final(line), outcome);
+    }
+    let fault = |detail: &str| {
+        let line = message(
+            "fault",
+            &[("run", js(id)), ("verb", js(verb)), ("detail", js(detail))],
+        );
+        (Event::Final(line), format!("fault: {detail}"))
+    };
+    if out.total > out.bytes.len() {
+        return fault("its standard output is past a header and 262144 bytes");
+    }
+    let Some(at) = out.bytes.iter().take(LINE_BOUND).position(|b| *b == b'\n') else {
+        return fault("its header is past 4096 bytes or ends without a newline");
+    };
+    let (head, rest) = (&out.bytes[..at], &out.bytes[at + 1..]);
+    let Ok(Value::Object(header)) = serde_json::from_slice::<Value>(head) else {
+        return fault("its header is not one JSON object");
+    };
+    match header.get("kind").and_then(Value::as_str) {
+        Some("no_loop") if header.len() == 1 => {
+            if !rest.is_empty() {
+                return fault("bytes follow its no_loop");
+            }
+            (
+                Event::Final(message("loop", &[("none", "{}".into())])),
+                "ran, no loop".into(),
+            )
+        }
+        Some("loop_laid") if header.len() == 4 => {
+            let sha256 = header
+                .get("sha256")
+                .and_then(Value::as_str)
+                .filter(|s| hex64(s));
+            let count = header
+                .get("bytes")
+                .and_then(Value::as_u64)
+                .filter(|n| (1..=FRAME_BOUND as u64).contains(n));
+            let laid = header
+                .get("laid")
+                .and_then(Value::as_str)
+                .filter(|l| utc_second(l));
+            let (Some(sha256), Some(count), Some(laid)) = (sha256, count, laid) else {
+                return fault("its header is of another shape");
+            };
+            if rest.len() as u64 != count {
+                return fault("the bytes are not the count its header names");
+            }
+            if format!("{:x}", Sha256::digest(rest)) != sha256 {
+                return fault("the bytes' sha256 is not the one its header names");
+            }
+            let line = message(
+                "loop",
+                &[
+                    ("length", count.to_string()),
+                    ("sha256", js(sha256)),
+                    ("laid", js(laid)),
+                ],
+            );
+            (Event::Framed(line, rest.to_vec()), "ran, loop sent".into())
+        }
+        _ => fault("its answer is neither loop_laid nor no_loop"),
+    }
+}
+
+/// `YYYY-MM-DDTHH:MM:SSZ`, a time in UTC to the second (section 8.9's `laid`).
+fn utc_second(text: &str) -> bool {
+    let b = text.as_bytes();
+    b.len() == 20
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            10 => *c == b'T',
+            13 | 16 => *c == b':',
+            19 => *c == b'Z',
+            _ => c.is_ascii_digit(),
+        })
+}
+
 // ---------------------------------------------------------------------------
 // The trace
 // ---------------------------------------------------------------------------
@@ -1534,6 +1945,7 @@ fn trace(
     service: &Arc<Service>,
     mut stream: UnixStream,
     agent: &str,
+    version: u64,
     pending: Vec<u8>,
     arrived: Instant,
 ) {
@@ -1571,7 +1983,7 @@ fn trace(
             );
         }
     }
-    if send(&mut stream, &service.open_line()).is_err() {
+    if send(&mut stream, &service.open_line(version)).is_err() {
         return;
     }
     let _ = stream.set_write_timeout(None);
@@ -1925,6 +2337,7 @@ fn log(
     service: &Arc<Service>,
     mut stream: UnixStream,
     agent: &str,
+    version: u64,
     pending: Vec<u8>,
     arrived: Instant,
 ) {
@@ -1970,7 +2383,7 @@ fn log(
             )),
         );
     };
-    if send(&mut stream, &service.open_line()).is_err() {
+    if send(&mut stream, &service.open_line(version)).is_err() {
         return;
     }
     // **The newer connection replaces the older only once it has opened**:

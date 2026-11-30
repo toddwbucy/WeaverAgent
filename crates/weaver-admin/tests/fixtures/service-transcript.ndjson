@@ -1,5 +1,5 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":2,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks version 1\",\"versions\":[1]}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":3,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 2\",\"versions\":[1,2]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -38,3 +38,16 @@
 {"case":"log","from":"service","line":"{\"log\":{\"text\":\"a line that is no object\",\"through_service\":false}}"}
 {"case":"log","from":"service","line":"{\"log\":{\"oversized\":9000}}"}
 {"case":"log","from":"service","line":"{\"log\":{\"discontinuity\":\"truncated\"}}"}
+{"case":"loop at version 1","from":"connector","line":"{\"loop\":{\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"loop at version 1","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 1's\"}}"}
+{"case":"control at version 2","from":"connector","line":"{\"weaver_admin\":{\"version\":2,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 2","from":"service","line":"{\"open\":{\"version\":2,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"grants at version 2","from":"connector","line":"{\"grants\":{}}"}
+{"case":"grants at version 2","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"load\",\"unload\",\"read-loop\"]}}"}
+{"case":"loop none","from":"connector","line":"{\"loop\":{\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"loop none","from":"service","line":"{\"started\":{\"run\":\"0000000000000003\"}}"}
+{"case":"loop none","from":"service","line":"{\"loop\":{\"none\":{}}}"}
+{"case":"verb names a root line","from":"connector","line":"{\"verb\":{\"verb\":\"read-loop\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"verb names a root line","from":"service","line":"{\"refused\":{\"word\":\"verb_unknown\",\"detail\":\"the verb is not one of the eight\"}}"}
+{"case":"length outside install_loop","from":"connector","line":"{\"loop\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"length outside install_loop","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop alone\"}}"}
