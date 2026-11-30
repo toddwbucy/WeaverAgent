@@ -12470,8 +12470,10 @@ class CarrySetTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="weaver-carry-test-")
         self.addCleanup(self.tmp.cleanup)
         self.set = Path(self.tmp.name) / "set"
-        for d in ("bin", "lib", "deploy"):
+        for d in ("bin", "lib", "deploy", "units"):
             (self.set / d).mkdir(parents=True)
+        (self.set / "units" / "weaver-admin.service.in").write_text("[Service]\n")
+        (self.set / "units" / "weaver-admin.service.in").chmod(0o644)
         (self.set / "bin" / "worker").write_text("worker\n")
         (self.set / "bin" / "worker").chmod(0o755)
         (self.set / "bin" / "Zed").write_text("upper case sorts first in C order\n")
@@ -12502,15 +12504,17 @@ class CarrySetTests(unittest.TestCase):
             f"file\t{digest('build-tuple')}\t0644\tbuild-tuple",
             f"file\t{digest('deploy/turn.py')}\t0755\tdeploy/turn.py",
             "link\tlibllama.so.0.0.1\t-\tlib/libllama.so.0",
-            f"file\t{digest('lib/libllama.so.0.0.1')}\t0755\tlib/libllama.so.0.0.1"])
+            f"file\t{digest('lib/libllama.so.0.0.1')}\t0755\tlib/libllama.so.0.0.1",
+            f"file\t{digest('units/weaver-admin.service.in')}\t0644\tunits/weaver-admin.service.in"])
         self.assertEqual((self.set / "MANIFEST").stat().st_mode & 0o7777, 0o644)
         self.assertNotEqual(self.write().returncode, 0, "a set holding a manifest is not written again")
 
     def test_writing_refuses_what_a_reader_would_refuse(self):
         """Each rule refuses, naming the entry, and writes no manifest: a
         mode other than 0755 or 0644, a link to a path, a link to a name the
-        set lacks, an entry outside the three directories, a directory
-        inside one, a name with a blank, no build-tuple, and a commit that
+        set lacks, an entry outside the four directories, a directory
+        inside one (deploy/units/ among them), a name with a blank, no
+        build-tuple, no units directory, and a commit that
         is not 40 hex digits. Perturbation: drop any rule and its case
         writes a manifest."""
         cases = (
@@ -12522,6 +12526,8 @@ class CarrySetTests(unittest.TestCase):
             ("is not a name of printable ASCII", lambda: (self.set / "deploy" / "a b").write_text("x")),
             ("the set holds no build-tuple", lambda: (self.set / "build-tuple").unlink()),
             ("the set holds no deploy directory", lambda: shutil.rmtree(self.set / "deploy")),
+            ("the set holds no units directory", lambda: shutil.rmtree(self.set / "units")),
+            ("deploy/units is neither a file nor a link", lambda: (self.set / "deploy" / "units").mkdir()),
         )
         for said, damage in cases:
             with self.subTest(said=said):
@@ -12574,11 +12580,13 @@ class CarrySetTests(unittest.TestCase):
         """**`tuple` judges the placed stack against the set**: each placed
         file equal to its row, the build half's member digests equal to the
         rows, and each runtime file the build half names resolving in the
-        stack's library directory with the build's sha256. It prints the
-        build half, the runtime lines and the carry line. Perturbations:
-        skip the placed files' check and a swapped placed file passes; drop
-        the runtime digest comparison and a runtime file of other bytes
-        passes."""
+        stack's library directory with the build's sha256. The unit
+        templates are not placed, and none stands under the prefix here. It
+        prints the build half, the runtime lines and the carry line.
+        Perturbations: skip the placed files' check and a swapped placed file
+        passes; drop the runtime digest comparison and a runtime file of
+        other bytes passes; judge `units/` as placed and the stack is
+        refused."""
         cudart = self.set / "lib" / "libcudart.so.13.0.1"
         cudart.write_text("cudart\n")
         cudart.chmod(0o755)
