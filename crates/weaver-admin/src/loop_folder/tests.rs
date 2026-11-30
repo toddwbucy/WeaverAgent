@@ -669,9 +669,17 @@ fn the_second_judge_refuses_with_the_file_laid() {
     let base = laid("install-second", b"old");
     let folder = base.join("a1");
     let wire = folder.join(LOOP_FOLDER).join(WIRE_FILE);
-    let refused = install_with(&folder, owner, group, &frame_of(b"abc"), || {
-        std::fs::set_permissions(&wire, std::fs::Permissions::from_mode(0o644)).expect("disturb");
-    })
+    let refused = install_with(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"abc"),
+        |_| {},
+        || {
+            std::fs::set_permissions(&wire, std::fs::Permissions::from_mode(0o644))
+                .expect("disturb");
+        },
+    )
     .expect_err("refused at the second judge");
     assert!(refused.laid, "the old file was replaced");
     assert!(refused.why.contains("0640"), "{}", refused.why);
@@ -711,11 +719,11 @@ fn a_frame_takes_one_byte_past_its_count_and_no_more() {
 
 /// **A `loop/` the install made is removed where it refuses before the
 /// rename** (Spec section 4): two rows, the made folder's owner refused (a
-/// group the test does not hold), and the made folder refused by the judge
-/// (an access entry it inherits from the agent's folder's default, skipped
-/// where setfacl cannot set one). Either way the agent's folder is left as it
-/// stood, with no `loop/` to refuse a later install, load or read.
-/// Perturbation: keep the made folder in either branch, and its row finds it.
+/// group the test does not hold), and the made folder refused by the loop
+/// folder's judge (its mode disturbed once it is shaped). Either way the
+/// agent's folder is left as it stood, with no `loop/` to refuse a later
+/// install, load or read. Perturbation: keep the made folder in either
+/// branch, and its row finds it.
 #[test]
 fn a_loop_folder_the_install_made_is_removed_where_it_refuses() {
     let (owner, _) = ids();
@@ -741,17 +749,24 @@ fn a_loop_folder_the_install_made_is_removed_where_it_refuses() {
     let (_, group) = ids();
     let base = bare("install-made-judged");
     let folder = base.join("a1");
-    let set = std::process::Command::new("setfacl")
-        .args(["-d", "-m", "u:nobody:r"])
-        .arg(&folder)
-        .status();
-    if !set.is_ok_and(|status| status.success()) {
-        eprintln!("SKIP the judged row: setfacl could not set a default entry here");
-        return;
-    }
-    let refused = install(&folder, owner, group, &frame_of(b"abc")).expect_err("refused");
+    let refused = install_with(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"abc"),
+        |made| {
+            std::fs::set_permissions(made, std::fs::Permissions::from_mode(0o700))
+                .expect("disturb");
+        },
+        || {},
+    )
+    .expect_err("refused");
     assert!(!refused.laid);
-    assert!(refused.why.contains("access-control"), "{}", refused.why);
+    assert!(
+        refused.why.starts_with("the loop folder") && refused.why.contains("0750"),
+        "the loop folder's judge refused it: {}",
+        refused.why
+    );
     assert!(
         !folder.join(LOOP_FOLDER).exists(),
         "the made loop/ is removed: {}",

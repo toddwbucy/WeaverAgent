@@ -196,16 +196,18 @@ pub(crate) fn install(
     group: u32,
     frame: &Frame,
 ) -> Result<(), NotInstalled> {
-    install_with(folder, owner, group, frame, || {})
+    install_with(folder, owner, group, frame, |_| {}, || {})
 }
 
-/// [`install`], with `between` run after the rename and before the second
-/// judge, which a test uses to disturb what was laid.
+/// [`install`], with `made` run on a `loop/` this install made once it is
+/// shaped, and `between` run after the rename and before the second judge,
+/// which tests use to disturb what was made or laid.
 fn install_with(
     folder: &Path,
     owner: u32,
     group: u32,
     frame: &Frame,
+    made: impl FnOnce(&Path),
     between: impl FnOnce(),
 ) -> Result<(), NotInstalled> {
     let before = |why: String| NotInstalled { why, laid: false };
@@ -217,7 +219,7 @@ fn install_with(
     };
     let loop_path = folder.join(LOOP_FOLDER);
     let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
-    let (held, made) = match open_loop_folder(&agent, &loop_path) {
+    let (held, made_here) = match open_loop_folder(&agent, &loop_path) {
         Ok(Some(fd)) => (fd, false),
         Ok(None) => {
             nix::sys::stat::mkdirat(
@@ -227,7 +229,10 @@ fn install_with(
             )
             .map_err(|e| before(said(&format!("cannot be made ({e})"))))?;
             match shape_made_folder(&agent, owner, group) {
-                Ok(fd) => (fd, true),
+                Ok(fd) => {
+                    made(&loop_path);
+                    (fd, true)
+                }
                 Err(why) => {
                     remove_made_folder(&agent);
                     return Err(before(said(&why)));
@@ -241,7 +246,7 @@ fn install_with(
     // left `root:root 0700` or empty never refuses a later install, load or
     // read.
     let outcome = lay(held, folder, &loop_path, owner, group, frame, between);
-    if made && matches!(&outcome, Err(refused) if !refused.laid) {
+    if made_here && matches!(&outcome, Err(refused) if !refused.laid) {
         remove_made_folder(&agent);
     }
     outcome
