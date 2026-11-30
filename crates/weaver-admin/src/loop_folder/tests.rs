@@ -676,3 +676,35 @@ fn the_second_judge_refuses_with_the_file_laid() {
     assert!(refused.laid, "the old file was replaced");
     assert!(refused.why.contains("0640"), "{}", refused.why);
 }
+
+/// A reader that counts the bytes taken from it.
+struct Counted<'a> {
+    bytes: &'a [u8],
+    taken: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl std::io::Read for Counted<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let n = std::io::Read::read(&mut self.bytes, buffer)?;
+        self.taken.set(self.taken.get() + n);
+        Ok(n)
+    }
+}
+
+/// **The install takes nothing past the one byte the Spec allows** (section
+/// 4, step 1): a frame followed by more input is refused `frame` having
+/// taken the line, the count and one byte. Perturbation: read through a
+/// buffer of the default size, and the reader is drained.
+#[test]
+fn a_frame_takes_one_byte_past_its_count_and_no_more() {
+    let mut input = framed(b"abc", ABC);
+    let whole = input.len();
+    input.extend_from_slice(&[b'#'; 10_000]);
+    let taken = std::rc::Rc::new(std::cell::Cell::new(0));
+    let reader = Counted {
+        bytes: &input,
+        taken: taken.clone(),
+    };
+    assert_eq!(read_frame(reader).map(|_| ()), Err(LoopInput::Frame));
+    assert_eq!(taken.get(), whole + 1);
+}

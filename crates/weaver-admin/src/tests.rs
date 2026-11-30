@@ -6109,3 +6109,16 @@ fn a_read_answers_beside_another_command_at_once() {
     assert_eq!(answered, Ok(Said::from(LifecycleAnswer::NoLoop)));
     assert!(started.elapsed() < std::time::Duration::from_secs(1));
 }
+
+/// **`read-loop` answers `NoLoop` where `loop/` does not stand**, before the
+/// agent's group is resolved (Spec section 4): the agent's folder stands,
+/// the test's own, with no `loop/`, and no group of the agent's name exists.
+/// Perturbation: look only at the agent's folder, and this refuses
+/// `BoundaryUnverified` at the group.
+#[test]
+fn a_read_answers_no_loop_where_the_loop_folder_does_not_stand() {
+    let (config, base) = loop_config("read-no-loop");
+    std::fs::create_dir_all(base.join("alpha")).unwrap();
+    let answered = read_loop(&config, &AgentName("alpha".into()));
+    assert_eq!(answered, Ok(Said::from(LifecycleAnswer::NoLoop)));
+}

@@ -541,10 +541,11 @@ fn install_loop(
 /// **`read-loop`**, per Spec section 4: no lock, the load's own judge, and
 /// the bytes it read after the answer's line.
 fn read_loop(config: &ServiceConfig, agent: &AgentName) -> Result<Said, LifecycleRefusal> {
-    // An agent's folder that does not stand holds no loop, whatever the
-    // agent's group: the answer needs nothing more.
+    // An agent's folder or `loop/` that does not stand holds no loop,
+    // whatever the agent's group: the answer needs nothing more.
+    let absent = |path: &std::path::Path| matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
     if let Some(folder) = loop_folder::agent_folder(&config.root, &agent.0)
-        && matches!(std::fs::symlink_metadata(&folder), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        && (absent(&folder) || absent(&folder.join(loop_folder::LOOP_FOLDER)))
     {
         return Ok(Said::from(LifecycleAnswer::NoLoop));
     }

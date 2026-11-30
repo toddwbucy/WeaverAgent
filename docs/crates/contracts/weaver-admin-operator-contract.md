@@ -1219,7 +1219,8 @@ and `sha256`, then exactly `length` raw bytes.
 
 - **It is a verb ask by the verb `read-loop`, as `show` is.** Its grant is read in the
   request. It starts beside any run, and is never listed in `standing` or kept as
-  `ended`. `started` is sent once its root program runs.
+  `ended`. `started` is sent once sudo is running on its fixed line, as section 8.4
+  has it.
 - **Its final line, where a loop is laid.** The root program exits 0, having written its
   header and exactly the bytes the header names. The service then sends the frame:
 

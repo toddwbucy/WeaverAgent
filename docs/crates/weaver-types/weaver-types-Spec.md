@@ -1461,8 +1461,6 @@ pub enum LifecycleDirective {
     SavePointVerb { agent: AgentName },
     Restore { agent: AgentName },
     ForceUnload { agent: AgentName },
-    InstallLoop { agent: AgentName },
-    ReadLoop { agent: AgentName },
 }
 
 pub enum LifecycleAnswer {
@@ -1560,10 +1558,10 @@ before, and what each prints in each state is `weaver-admin-operator-contract` s
 the manifest. The three verbs mirror the command line as `SavePointVerb`, `Restore` and
 `ForceUnload`, the first named apart from the directive the worker receives.
 
-**The Python loop's act (2026-11-29) adds two directives, three answers and one
-refusal**, for the loop in and out (`weaver-admin-Spec` section 4, the loop folder, and
-`weaver-admin-operator-contract` section 8.9). Neither directive reaches the worker.
-- **`InstallLoop` and `ReadLoop`** mirror `install-loop` and `read-loop`.
+**The Python loop's act (2026-11-29) adds three answers and one refusal**, for the loop
+in and out (`weaver-admin-Spec` section 4, the loop folder, and
+`weaver-admin-operator-contract` section 8.9). The two command lines add no directive:
+neither reaches the worker, and admin answers each itself.
 - **`LoopInstalled`** answers an install: the sha256 and the byte count laid.
 - **`LoopLaid`** answers a read where a loop is laid. It names the sha256 and the byte
   count of the bytes read, and `laid`, the file's modification time in UTC, RFC 3339 to
@@ -1952,17 +1950,17 @@ interrupted. `Enter` answers `Ready`, `Leave` and `JoinLeave` answer `Left`,
 or `AtRest`, `Admit` answers `Admitted`, `Release` answers `Released`, `Raise` answers
 `GateReady`, `Quiesce` answers `GateQuiesced`, `Lower` answers `GateStopped`, `Validate`
 answers `Validated`, `Restore` answers `RestoreNamed`, `Load`, `Unload` and
-`ForceUnload` answer `State`, `InstallLoop` answers `LoopInstalled`, `ReadLoop`
-answers `LoopLaid` or `NoLoop`, and `Observe` and `Show` each answer `State` or
+`ForceUnload` answer `State`, and `Observe` and `Show` each answer `State` or
 `InTransition`, `Observe`'s `State` carrying the load's facts beside the state where a
-run stands. Sixteen of the twenty have a single answering case. `Stop` has two,
+run stands. Fifteen of the eighteen have a single answering case. `Stop` has two,
 `TurnAborted` or `AtRest`, selected by whether a turn was in flight, and both are clean
 closes rather than a refusal, per `weaver-admin-harness-contract` section 3; `Show` has
 two, `InTransition` where another invocation holds the invocation lock, per
 `weaver-admin-Spec` section 3; and `Observe` has two, `InTransition` while a leave is
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
-is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. `ReadLoop` has two, `LoopLaid` where a loop is laid and `NoLoop`
-where none is, per `weaver-admin-Spec` section 4. A before-load
+is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
+`LoopInstalled`, and `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
+is, per `weaver-admin-Spec` section 4. A before-load
 refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
 a `LifecycleRefusal` instead, which is the second half of what one answer per request
 means. `Validated` exists because validation reports an outcome without transitioning

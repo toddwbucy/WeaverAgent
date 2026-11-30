@@ -99,7 +99,10 @@ fn frame_line(line: &[u8]) -> Option<(u64, String)> {
 /// of bytes and the end of input, reading at most one byte past either; then
 /// the digest; then the text. The first part that fails is the cause.
 pub(crate) fn read_frame(input: impl std::io::Read) -> Result<Frame, LoopInput> {
-    let mut reader = std::io::BufReader::new(input);
+    // A buffer of one byte, so the line is read a byte at a time and the
+    // count's read goes straight to the input: nothing past the one byte the
+    // Spec allows is taken from the descriptor.
+    let mut reader = std::io::BufReader::with_capacity(1, input);
     let mut line = Vec::new();
     (&mut reader)
         .take(FRAME_LINE_BOUND)

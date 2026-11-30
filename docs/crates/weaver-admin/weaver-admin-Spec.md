@@ -1687,8 +1687,8 @@ order:
 4. **The folder is judged again by the load's own judge**, the same code, and the bytes
    it read are compared with the digest. So an install a load would refuse is never
    answered installed. A refusal here answers the judge's refusal, the file laid.
-5. **The outcome is recorded and answered.** From step 3 on, every outcome writes one
-   `admin.log` line naming the sha256 and the byte count laid, a refusal at step 4
+5. **The outcome is recorded and answered.** From the rename on, every outcome's
+   `admin.log` line names the sha256 and the byte count laid, a refusal at step 4
    included, so the log names what stands in place of the old file (section 8). The
    answer is `LoopInstalled`, naming `sha256` and `bytes`.
 
