@@ -44,12 +44,10 @@ mod containment;
 mod inventory;
 mod log;
 mod loop_folder;
-// Complete replacement operations, inactive until FOUNDATION-TRANSITION cutover.
 mod name_rule;
 mod random;
 mod save_points;
 mod scope;
-// Paired replacement Enter producer, dormant until the coupled cutover.
 // Dormant root lifecycle composition; selected only with the qualified worker.
 #[allow(dead_code)]
 mod serving_capture_window;
