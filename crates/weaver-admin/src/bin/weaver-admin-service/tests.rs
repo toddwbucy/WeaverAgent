@@ -51,11 +51,14 @@ impl Service {
                 open_after_connect: Duration::from_secs(1),
                 grant: Duration::from_millis(1500),
                 frame: Duration::from_millis(600),
+                send: Duration::from_millis(600),
+                feed: Duration::from_millis(600),
                 log_tick: Duration::from_millis(20),
                 log_stall: Duration::from_secs(1),
             },
             connections_bound: CONNECTIONS,
             log_send_buffer: None,
+            control_send_buffer: None,
             ids: Box::new(move || Ok(format!("{:016x}", next.fetch_add(1, Ordering::SeqCst) + 1))),
             clock: Box::new(|| CLOCK_MS),
             spawn: Box::new(spawn_thread),
@@ -1887,9 +1890,10 @@ fn the_grants_of_version_2_name_the_loops_two_lines_after_the_eight() {
     assert_eq!(fx.argv().len(), 18, "version 1 reads the eight alone");
 }
 
-/// **The loop asks are version 2's alone**, section 8.2: at version 1
-/// `loop` is `ask_unknown` and the connection stands, and an ask naming
-/// `length`, an `install_loop` among them, is `ask_malformed` and closes it.
+/// **The loop asks are version 2's alone**, sections 8.2 and 8.9: at
+/// version 1 `loop`, and an `install_loop` not naming `length`, is
+/// `ask_unknown` and the connection stands, and an ask naming `length`, an
+/// `install_loop` among them, is `ask_malformed` and closes it.
 /// At version 2 an ask naming `length` other than `install_loop` closes it,
 /// and a `verb` naming either root line is `verb_unknown`. Nothing is read
 /// or run. Perturbations: judge every ask at version 2, and version 1's
@@ -1902,6 +1906,8 @@ fn the_loop_asks_are_version_2_s_alone() {
     let mut c = fx.opened("control");
     c.send(LOOP_ASK);
     assert_eq!(word(&c.value()), "ask_unknown");
+    c.send(r#"{"install_loop":{"principal":{"kind":"server"}}}"#);
+    assert_eq!(word(&c.value()), "ask_unknown", "without length, unknown");
     c.send(&install_ask(WIRES));
     assert_eq!(word(&c.value()), "ask_malformed");
     assert!(c.closed());
@@ -2055,7 +2061,12 @@ fn an_install_loop_is_a_verb_and_a_loop_read_starts_beside_any_run() {
     let fx = fixture("install-a");
     let mut c = fx.opened_v2();
     send_install(&mut c, WIRES);
-    assert_eq!(word(&c.value()), "not_granted");
+    let refused = c.value();
+    assert_eq!(word(&refused), "not_granted");
+    assert_eq!(
+        refused["refused"]["detail"],
+        "the grant read of the root line install-loop answers not granted"
+    );
     assert_eq!(fx.argv(), vec![fx.read_line("install-loop")]);
     fx.put("granted", "install-loop\nunload\nread-loop\n");
     fx.put("run-unload", WAIT_FOR_RELEASE);
@@ -2299,6 +2310,12 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         Event::Final(line) => assert_eq!(line, r#"{"loop":{"none":{}}}"#),
         _ => panic!("NoLoop is none"),
     }
+    // A `no_loop` carrying a member past its kind says so.
+    let out = b"{\"kind\":\"no_loop\",\"agent\":\"a1\"}\n".to_vec();
+    match loop_answer("r", "read-loop", exit0, &kept(out), &none).0 {
+        Event::Final(line) => assert!(line.contains("its no_loop carries a member"), "{line}"),
+        _ => panic!("a no_loop with a member is a fault"),
+    }
     // A header padded by whitespace inside its object to the bound.
     let header = |len: usize| {
         let core = format!(
@@ -2322,4 +2339,104 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         Event::Final(line) => assert!(line.starts_with(r#"{"fault""#), "{line}"),
         _ => panic!("a header past 4096 bytes is a fault"),
     }
+}
+
+/// **A control send not written within its bound closes the connection**
+/// (section 8.7): a connector that asks a `loop` and never reads holds its
+/// place no longer than the bound, the frame far past what the socket holds
+/// at a send buffer the test sets, and the control slot is freed.
+/// Perturbation: write the frame without the bound, and the slot stays held.
+#[test]
+fn a_control_send_not_written_within_its_bound_closes_the_connection() {
+    let fx = fixture_with("send-bound", |s| s.control_send_buffer = Some(4096));
+    fx.put("granted", "read-loop\n");
+    let big = vec![b'#'; FRAME_BOUND];
+    std::fs::write(fx.dir.join("wires"), &big).unwrap();
+    let header = format!(
+        r#"{{"kind":"loop_laid","sha256":"{}","bytes":{},"laid":"{LAID}"}}"#,
+        sha(&big),
+        big.len()
+    );
+    fx.put(
+        "run-read-loop",
+        &format!("printf '%s\\n' '{header}'; cat \"$d/wires\"; exit 0\n"),
+    );
+    let mut c = fx.opened_v2();
+    c.send(LOOP_ASK);
+    assert!(c.value().get("started").is_some());
+    let control = || fx.service.with_agent("a1", |a| a.control);
+    assert_eq!(control(), 1);
+    // Read nothing more, and wait for the service to give up the send.
+    eventually("the control slot is freed", || control() == 0);
+    let mut rest = Vec::new();
+    let _ = c.reader.read_to_end(&mut rest);
+    assert!(
+        rest.len() < FRAME_BOUND,
+        "the frame was not sent whole: {} bytes",
+        rest.len()
+    );
+}
+
+/// **A byte past an `install_loop`'s frame is a line sent while the ask is
+/// outstanding** (section 8.8), refused `ask_outstanding` before its grant
+/// is read, so a refused ask runs no `sudo -n -l`. Perturbation: look for the
+/// byte only once the run is under way, and a grant read is made.
+#[test]
+fn a_byte_past_the_frame_is_outstanding_before_the_grant_is_read() {
+    let fx = fixture("past-frame");
+    fx.put("granted", "install-loop\n");
+    let mut c = fx.opened_v2();
+    let mut all = format!("{}\n", install_ask(WIRES)).into_bytes();
+    all.extend_from_slice(WIRES);
+    all.extend_from_slice(b"{\"run\":{}}\n");
+    c.stream.write_all(&all).unwrap();
+    assert_eq!(word(&c.value()), "ask_outstanding");
+    assert!(c.closed());
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
+}
+
+/// **The feed is bounded, joined with the run, and a failed one is logged**
+/// (sections 8.7 and 8.9): a root program that refuses and leaves a
+/// descendant holding its input unread is answered `ran` once the feed's
+/// bound ends the write, well before the descendant ends, and the service's
+/// own log names the feed. A root program that closes its input unread logs
+/// nothing, its refusal being the authority. Perturbations: drop the join,
+/// and no line is logged; log a closed input, and the first run logs.
+#[test]
+fn a_feed_that_does_not_finish_with_the_run_is_logged() {
+    let fx = fixture("feed");
+    fx.put("granted", "install-loop\n");
+    let refusal = "printf '{\"kind\":\"loop_refused\",\"cause\":\"frame\"}\\n'; exit 1\n";
+    fx.put("run-install-loop", &format!("exec 0<&-\n{refusal}"));
+    let big = vec![b'#'; 200 * 1024];
+    let mut c = fx.opened_v2();
+    send_install(&mut c, &big);
+    assert!(c.value().get("started").is_some());
+    assert_eq!(c.value()["ran"]["exit_code"], 1);
+    assert!(
+        !fx.log.text().contains("feed_failed"),
+        "an input closed unread is no failure: {}",
+        fx.log.text()
+    );
+    fx.put(
+        "run-install-loop",
+        // A background job's input is /dev/null unless it is named, so the
+        // pipe is handed to it through a descriptor of its own.
+        &format!("exec 3<&0\nsleep 5 <&3 >/dev/null 2>&1 &\n{refusal}"),
+    );
+    send_install(&mut c, &big);
+    assert!(c.value().get("started").is_some());
+    let asked = Instant::now();
+    assert_eq!(c.value()["ran"]["exit_code"], 1);
+    assert!(
+        asked.elapsed() < Duration::from_secs(4),
+        "the feed's bound, not the descendant, ends the run"
+    );
+    let log = fx.log.text();
+    assert!(
+        log.lines().any(|l| l.contains("\"event\":\"feed_failed\"")
+            && l.contains("the input was not taken within its bound")),
+        "{log}"
+    );
 }

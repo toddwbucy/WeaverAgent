@@ -2,12 +2,13 @@
 //! section 8 and `weaver-admin-Spec` sections 1 and 2: admin's third binary,
 //! kept standing by systemd under the weaver-admin account, which holds every
 //! agent's sudo rule and the trace reader's role. It answers the admin
-//! connector on one local socket, four exchanges: the grants, a verb, the
-//! trace from a position, and the agent's `admin.log` lines. Version 2 adds
-//! the loop in and out on a control connection (section 8.9): `install_loop`
-//! and `loop`, each run as a fixed root line. It runs the root
-//! program `weaver-admin` only through sudo, one fixed line per verb, and
-//! reads that verb's grant with `sudo -n -l` in every request. It shares two
+//! connector on one local socket. Version 1 carries four exchanges: the
+//! grants, a verb, the trace from a position, and the agent's `admin.log`
+//! lines. Version 2 adds two, the loop in and out on a control connection
+//! (section 8.9): `install_loop` and `loop`, each run as a fixed root line,
+//! and its grants name ten lines where version 1's name eight. It runs the
+//! root program `weaver-admin` only through sudo, one fixed line per verb or
+//! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
 //! links nothing else of it.
 //!
@@ -108,6 +109,12 @@ struct Timing {
     grant: Duration,
     /// An `install_loop`'s bytes, from its line: 10 seconds (section 8.9).
     frame: Duration,
+    /// A send on a control connection, written whole from its first byte:
+    /// 10 seconds (section 8.7).
+    send: Duration,
+    /// An `install-loop`'s input, fed whole from the root program's start:
+    /// 30 seconds, the root program's own bound on reading it (section 8.7).
+    feed: Duration,
     /// How often a log connection looks at its file, inside section 8.6's 1 second.
     log_tick: Duration,
     /// How long a log connector may take no byte while 1 MiB stands unsent
@@ -122,6 +129,8 @@ const PRODUCTION: Timing = Timing {
     open_after_connect: Duration::from_secs(1),
     grant: Duration::from_secs(10),
     frame: Duration::from_secs(10),
+    send: SEND_BOUND,
+    feed: Duration::from_secs(30),
     log_tick: Duration::from_millis(100),
     log_stall: Duration::from_secs(1),
 };
@@ -179,6 +188,10 @@ struct Service {
     /// where the system's default stands. A test sets it, so how much the
     /// queue holds past the socket does not rest on the host's defaults.
     log_send_buffer: Option<usize>,
+    /// The send buffer a control connection is set to, as the log's: `None`
+    /// in production. A test sets it, so whether a send can wait on its
+    /// connector does not rest on the host's defaults.
+    control_send_buffer: Option<usize>,
     ids: Ids,
     clock: Clock,
     /// How a drain worker is started, `spawn_thread` in production.
@@ -299,6 +312,7 @@ impl Service {
             timing: PRODUCTION,
             connections_bound: CONNECTIONS,
             log_send_buffer: None,
+            control_send_buffer: None,
             ids: Box::new(|| random::random_hex(8)),
             clock: Box::new(wall_ms),
             spawn: Box::new(spawn_thread),
@@ -414,9 +428,57 @@ fn send(stream: &mut UnixStream, line: &str) -> std::io::Result<()> {
     stream.write_all(&bytes)
 }
 
-/// Sends a refusal and closes the connection.
-fn refuse(mut stream: UnixStream, refusal: Refusal) {
-    let _ = send(&mut stream, &refusal.line());
+/// A send's bound, section 8.7: 10 seconds from its first byte.
+const SEND_BOUND: Duration = Duration::from_secs(10);
+
+/// **A send written whole within its bound, or the connection closed**
+/// (section 8.7): a connector that stops reading holds its place no longer
+/// than the bound, whatever the send's size.
+fn write_within(stream: &mut UnixStream, bytes: &[u8], bound: Duration) -> std::io::Result<()> {
+    let deadline = Instant::now() + bound;
+    let mut rest = bytes;
+    let written = loop {
+        if rest.is_empty() {
+            break Ok(());
+        }
+        let left = match deadline.checked_duration_since(Instant::now()) {
+            Some(left) if !left.is_zero() => left,
+            _ => break Err(std::io::ErrorKind::TimedOut.into()),
+        };
+        if let Err(e) = stream.set_write_timeout(Some(left)) {
+            break Err(e);
+        }
+        match stream.write(rest) {
+            Ok(0) => break Err(std::io::ErrorKind::WriteZero.into()),
+            Ok(n) => rest = &rest[n..],
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => break Err(e),
+        }
+    };
+    let _ = stream.set_write_timeout(None);
+    if written.is_err() {
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+    }
+    written
+}
+
+/// One line, its newline added, written within `bound`.
+fn send_within(stream: &mut UnixStream, line: &str, bound: Duration) -> std::io::Result<()> {
+    let mut bytes = Vec::with_capacity(line.len() + 1);
+    bytes.extend_from_slice(line.as_bytes());
+    bytes.push(b'\n');
+    write_within(stream, &bytes, bound)
+}
+
+/// Sends a refusal, within the send's bound, and closes the connection.
+fn refuse(stream: UnixStream, refusal: Refusal) {
+    refuse_within(stream, refusal, SEND_BOUND);
+}
+
+/// Sends a refusal within `bound`, a control connection's own, and closes
+/// the connection.
+fn refuse_within(mut stream: UnixStream, refusal: Refusal, bound: Duration) {
+    let _ = send_within(&mut stream, &refusal.line(), bound);
     let _ = stream.shutdown(std::net::Shutdown::Both);
 }
 
@@ -943,6 +1005,10 @@ fn control(
     version: u64,
     mut pending: Vec<u8>,
 ) {
+    let bound = service.timing.send;
+    if let Some(size) = service.control_send_buffer {
+        let _ = nix::sys::socket::setsockopt(&stream, nix::sys::socket::sockopt::SndBuf, &size);
+    }
     let counted = service.agent_exists(agent);
     let admitted = !counted
         || service.with_agent(agent, |a| {
@@ -951,9 +1017,10 @@ fn control(
                 .is_some()
         });
     if !admitted {
-        return refuse(
+        return refuse_within(
             stream,
             Refusal::new("full", "8 control connections stand for this agent"),
+            bound,
         );
     }
     let _slot = ControlSlot {
@@ -961,16 +1028,17 @@ fn control(
         agent,
         counted,
     };
-    if send(&mut stream, &service.open_line(version)).is_err() {
+    if send_within(&mut stream, &service.open_line(version), bound).is_err() {
         return;
     }
     loop {
         let line = match read_line(&mut stream, &mut pending, None) {
             Ok(line) => line,
             Err(LineError::TooLong) => {
-                return refuse(
+                return refuse_within(
                     stream,
                     Refusal::new("ask_malformed", "the line is past 4096 bytes"),
+                    bound,
                 );
             }
             Err(_) => return,
@@ -978,16 +1046,16 @@ fn control(
         let asked = Instant::now();
         let ask = match judge_ask(&line, version) {
             Ok(ask) => ask,
-            Err(Judged::Close(refusal)) => return refuse(stream, refusal),
+            Err(Judged::Close(refusal)) => return refuse_within(stream, refusal, bound),
             Err(Judged::Stand(refusal)) => {
-                if send(&mut stream, &refusal.line()).is_err() {
+                if send_within(&mut stream, &refusal.line(), bound).is_err() {
                     return;
                 }
                 continue;
             }
         };
         let flow = match ask {
-            Ask::Run => match send(&mut stream, &service.run_answer(agent)) {
+            Ask::Run => match send_within(&mut stream, &service.run_answer(agent), bound) {
                 Ok(()) => Flow::Stands,
                 Err(_) => Flow::Ends,
             },
@@ -998,7 +1066,7 @@ fn control(
                     let _ = tx.send(svc.grants(&name, version, asked));
                 });
                 match outstanding(&mut stream, &pending, &rx) {
-                    Waited::Got(line) => match send(&mut stream, &line) {
+                    Waited::Got(line) => match send_within(&mut stream, &line, bound) {
                         Ok(()) => Flow::Stands,
                         Err(_) => Flow::Ends,
                     },
@@ -1042,19 +1110,26 @@ fn control(
                 asked + service.timing.frame,
             ) {
                 Err(FrameError::Late) => {
-                    return refuse(
+                    return refuse_within(
                         stream,
                         Refusal::new(
                             "ask_malformed",
                             "the frame's bytes did not all arrive within 10 seconds of its line",
                         ),
+                        bound,
                     );
                 }
                 Err(FrameError::Closed) => return,
+                // **A byte past the frame is a line sent while the ask is
+                // outstanding**, refused before the grant's read, so a
+                // refused ask runs no `sudo -n -l`.
+                Ok(_) if !pending.is_empty() || byte_waiting(&stream) => Flow::Outstanding,
                 Ok(bytes) => {
-                    let mut input =
-                        format!("{{\"length\":{length},\"sha256\":\"{sha256}\"}}\n").into_bytes();
+                    let header = format!("{{\"length\":{length},\"sha256\":\"{sha256}\"}}\n");
+                    let mut input = Vec::with_capacity(header.len() + bytes.len());
+                    input.extend_from_slice(header.as_bytes());
                     input.extend_from_slice(&bytes);
+                    drop(bytes);
                     asked_run(
                         service,
                         &mut stream,
@@ -1071,7 +1146,7 @@ fn control(
         match flow {
             Flow::Stands => {}
             Flow::Ends => return,
-            Flow::Outstanding => return refuse_outstanding(stream),
+            Flow::Outstanding => return refuse_outstanding(stream, bound),
         }
     }
 }
@@ -1106,7 +1181,7 @@ fn asked_run(
                 "not_started",
                 format!("the connection could not be watched, so nothing ran: {e}"),
             );
-            return match send(stream, &refusal.line()) {
+            return match send_within(stream, &refusal.line(), service.timing.send) {
                 Ok(()) => Flow::Stands,
                 Err(_) => Flow::Ends,
             };
@@ -1121,12 +1196,12 @@ fn asked_run(
     loop {
         match outstanding(stream, pending, &rx) {
             Waited::Got(Event::Started(line)) => {
-                if send(stream, &line).is_err() {
+                if send_within(stream, &line, service.timing.send).is_err() {
                     return Flow::Ends;
                 }
             }
             Waited::Got(Event::Final(line)) => {
-                return match send(stream, &line) {
+                return match send_within(stream, &line, service.timing.send) {
                     Ok(()) => Flow::Stands,
                     Err(_) => Flow::Ends,
                 };
@@ -1138,7 +1213,7 @@ fn asked_run(
                 all.extend_from_slice(line.as_bytes());
                 all.push(b'\n');
                 all.extend_from_slice(&bytes);
-                return match stream.write_all(&all) {
+                return match write_within(stream, &all, service.timing.send) {
                     Ok(()) => Flow::Stands,
                     Err(_) => Flow::Ends,
                 };
@@ -1194,16 +1269,20 @@ fn read_frame(
         }
     }
     let _ = stream.set_read_timeout(None);
-    Ok(pending.drain(..length).collect())
+    // **The frame takes the buffer that held it**, and what follows it gets
+    // a fresh one, so no connection keeps a frame's capacity past its ask.
+    let rest = pending.split_off(length);
+    Ok(std::mem::replace(pending, rest))
 }
 
-fn refuse_outstanding(stream: UnixStream) {
-    refuse(
+fn refuse_outstanding(stream: UnixStream, bound: Duration) {
+    refuse_within(
         stream,
         Refusal::new(
             "ask_outstanding",
             "a line arrived while an ask is outstanding",
         ),
+        bound,
     );
 }
 
@@ -1424,6 +1503,53 @@ fn child_command(program: &Path) -> Command {
     command
 }
 
+/// **The root program's input written within `bound`**, then closed: the
+/// pipe is set non-blocking and each write waits for room by `poll` up to the
+/// deadline, so a reader that never reads ends the write rather than holding
+/// it.
+fn feed_within(
+    mut stdin: std::process::ChildStdin,
+    bytes: &[u8],
+    bound: Duration,
+) -> std::io::Result<()> {
+    use nix::fcntl::{FcntlArg, OFlag, fcntl};
+    let deadline = Instant::now() + bound;
+    let flags = fcntl(&stdin, FcntlArg::F_GETFL).map_err(std::io::Error::from)?;
+    fcntl(
+        &stdin,
+        FcntlArg::F_SETFL(OFlag::from_bits_retain(flags) | OFlag::O_NONBLOCK),
+    )
+    .map_err(std::io::Error::from)?;
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        match stdin.write(rest) {
+            Ok(0) => return Err(std::io::ErrorKind::WriteZero.into()),
+            Ok(n) => rest = &rest[n..],
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "the input was not taken within its bound",
+                    ));
+                }
+                let mut fd = nix::libc::pollfd {
+                    fd: stdin.as_raw_fd(),
+                    events: nix::libc::POLLOUT,
+                    revents: 0,
+                };
+                let millis = left.as_millis().clamp(1, i32::MAX as u128) as i32;
+                // SAFETY: poll on one pollfd this frame owns, for a descriptor
+                // it borrows.
+                let _ = unsafe { nix::libc::poll(&mut fd, 1, millis) };
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
 /// **A run that machine A does not hold** (section 8.8): a `show` or a
 /// `read-loop`, each starting beside any run, never listed in `standing`
 /// and never kept as `ended`.
@@ -1624,10 +1750,12 @@ impl Service {
         match self.read_grant(agent, verb, asked + self.timing.grant) {
             Grant::Granted => {}
             Grant::NotGranted => {
-                return refused(Refusal::new(
-                    "not_granted",
-                    "the verb's grant read answers not granted",
-                ));
+                let detail = if LOOP_LINES.contains(&verb) {
+                    format!("the grant read of the root line {verb} answers not granted")
+                } else {
+                    "the verb's grant read answers not granted".into()
+                };
+                return refused(Refusal::new("not_granted", detail));
             }
             Grant::Unread(detail) => return refused(Refusal::new("grant_unread", detail)),
         }
@@ -1673,7 +1801,7 @@ impl Service {
             })
             .and_then(|(o, e)| {
                 let feed = match input {
-                    Some(bytes) => Some(self.reserve_feed(bytes)?),
+                    Some(bytes) => Some(self.reserve_feed(bytes, self.timing.feed)?),
                     None => None,
                 };
                 Ok((o, e, feed))
@@ -1686,6 +1814,10 @@ impl Service {
                     "the root program's output or input could not be served, so nothing ran: {e}"
                 ));
             }
+        };
+        let (feed, fed) = match feed {
+            Some((feed, fed)) => (Some(feed), Some(fed)),
+            None => (None, None),
         };
         let mut command = child_command(&self.sudo);
         command.arg("-n").arg(&self.admin).arg(verb).arg(agent);
@@ -1729,6 +1861,27 @@ impl Service {
                 break;
             }
         }
+        // **The feed is joined with the run.** Its own bound ends it, so the
+        // join waits for its end, and a write that failed is logged, but for
+        // the root program closing its input early, whose answer is the
+        // authority on why.
+        if let Some(fed) = fed {
+            let failed = match fed.recv_timeout(self.timing.feed + PIPE_DRAIN) {
+                Ok(Err(e)) if e.kind() != std::io::ErrorKind::BrokenPipe => Some(e.to_string()),
+                Err(mpsc::RecvTimeoutError::Timeout) => Some("the feed did not end".into()),
+                _ => None,
+            };
+            if let Some(detail) = failed {
+                self.record(
+                    "feed_failed",
+                    &[
+                        ("run", js(&id)),
+                        ("agent", js(agent)),
+                        ("detail", js(&detail)),
+                    ],
+                );
+            }
+        }
         let out = std::mem::take(&mut *out.lock().unwrap_or_else(|p| p.into_inner()));
         let err = std::mem::take(&mut *err.lock().unwrap_or_else(|p| p.into_inner()));
         let (event, outcome) = if verb == "read-loop" {
@@ -1753,23 +1906,32 @@ impl Service {
 
     /// **A feed reserved before its child starts**, as a drain is: the
     /// thread stands before sudo runs and writes the input to the one
-    /// standard input it is sent, then closes it, the root program's end of
-    /// input. A write the root program cuts short by its own refusal is
-    /// dropped, its answer being the authority.
+    /// standard input it is sent, within `bound` of receiving it, then closes
+    /// it, the root program's end of input, and says how the write ended on
+    /// the second channel, which the run joins. A process holding the input
+    /// unread holds the thread no longer than the bound.
+    #[allow(clippy::type_complexity)]
     fn reserve_feed(
         &self,
         bytes: Vec<u8>,
-    ) -> std::io::Result<mpsc::Sender<std::process::ChildStdin>> {
+        bound: Duration,
+    ) -> std::io::Result<(
+        mpsc::Sender<std::process::ChildStdin>,
+        mpsc::Receiver<std::io::Result<()>>,
+    )> {
         let (tx, rx) = mpsc::channel::<std::process::ChildStdin>();
+        let (fed_tx, fed_rx) = mpsc::channel();
         (self.spawn)(
             "run-stdin",
             Box::new(move || {
-                if let Ok(mut stdin) = rx.recv() {
-                    let _ = stdin.write_all(&bytes);
+                if let Ok(stdin) = rx.recv() {
+                    let written = feed_within(stdin, &bytes, bound);
+                    drop(bytes);
+                    let _ = fed_tx.send(written);
                 }
             }),
         )?;
-        Ok(tx)
+        Ok((tx, fed_rx))
     }
 
     fn record_run(&self, id: &str, agent: &str, verb: &str, principal: &str, outcome: &str) {
@@ -1881,7 +2043,10 @@ fn loop_answer(
         return fault("its header is not one JSON object");
     };
     match header.get("kind").and_then(Value::as_str) {
-        Some("no_loop") if header.len() == 1 => {
+        Some("no_loop") => {
+            if header.len() != 1 {
+                return fault("its no_loop carries a member past its kind");
+            }
             if !rest.is_empty() {
                 return fault("bytes follow its no_loop");
             }
@@ -1890,7 +2055,10 @@ fn loop_answer(
                 "ran, no loop".into(),
             )
         }
-        Some("loop_laid") if header.len() == 4 => {
+        Some("loop_laid") => {
+            if header.len() != 4 {
+                return fault("its loop_laid header carries other than its three members");
+            }
             let sha256 = header
                 .get("sha256")
                 .and_then(Value::as_str)

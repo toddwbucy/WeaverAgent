@@ -706,12 +706,13 @@ log connection `log_behind` and `ask_malformed` close it.
 | `not_granted` | control | the grant read of the verb, or of an ask's root line, answers not granted (sections 8.4 and 8.9) |
 | `grant_unread` | control | that grant cannot be read within 10 seconds |
 | `busy` | control | another run of the agent stands, a `show` or a `read-loop` excepted. The answer names it as `run` |
-| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, so nothing ran |
+| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s input could not be fed (its feed did not start), so nothing ran |
 | `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
 
 **A service answers every version at or below its own as that version was written**,
 so a newer connector reads `version_unknown` or `purpose_unknown` as "not here yet",
-and the exchanges of an older version never change. The `refused` line, its `word` and
+and the exchanges of an older version never change, but for the one exception section
+8.8 names. The `refused` line, its `word` and
 its `detail` are one shape on every connection: a refusal of the service's own is
 always this line, and never an exit code or a part of the root program's object.
 
@@ -1017,9 +1018,10 @@ service:
 | A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |
 | A frame's bytes (section 8.9) | 1 to 262144, with their sha256 | an `install_loop` framing outside it is `refused` `ask_malformed`, closed |
 | An `install_loop`'s bytes | 10 seconds from its line | `refused` `ask_malformed`, closed, nothing started |
-| The root program's standard input on an `install-loop` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `LoopRefused` `frame`, answered `ran`, nothing laid |
+| The root program's standard input on an `install-loop` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `LoopRefused` `frame`, answered `ran`, nothing laid. The service stops feeding at the same bound, and the run's final line waits for its feed to end |
 | A `read-loop`'s header on its standard output | 4096 bytes with its newline, then exactly the count it names | `fault`, nothing forwarded |
 | A `loop` answer | its line, at most 4096 bytes with its newline, then at most 262144 bytes | a connector bounding its read here reads past it as a fault |
+| A send on a control connection (`open`, a refusal, `grants`, `started`, `ran`, `fault`, `run`, a `loop` frame), and a refusal that closes a connection of any purpose | written whole within 10 seconds of its first byte | the connection closed, a run machine A admitted going on. A connector that stops reading holds no place past it |
 
 The connector's own bounds (its 960 seconds on a verb, its 1,080 seconds of grace at a
 stop, its 16 asks queued, its record bound of 2 MiB on the trace) are the connector's and
@@ -1087,6 +1089,7 @@ the M events.
 | K10 | V: 10 seconds pass from the line before the last byte | K9, `refused` `ask_malformed`, nothing started |
 | K10 | C: close | K9. Nothing starts |
 | K2 to K6 | C: a line while an ask is outstanding | K9, `refused` `ask_outstanding`. A run machine A admitted goes on. In K10 every byte up to the frame's `length` is the frame's, and none is a line |
+| K1 to K6, K10 | V: a send not written whole within 10 seconds (section 8.7) | K9, closed. A run machine A admitted goes on |
 | K7 | the relay: a close before any header byte | K9, the connector's side closed. Its cause is the relay's refusal of the position, a relay that died, or a request that reached the relay after its window, which close alike. The connector reads it as the refusal, or may first open once more at the same position (section 8.5) |
 | K7 | C closes, or the relay closes after a header byte | K9, the other side closed |
 | K7 | the relay: it admits a newer trace request of the agent and ends this connection | K9, the connector's side closed. A newer trace connection's opening alone closes nothing |
@@ -1118,6 +1121,14 @@ the M events.
 | A2 | sudo cannot be started on the line of the `unload` or the `force-unload` | A1, holding the other. The last ended stays as it was |
 | any | the asking connection closes | no change |
 | any | the service restarts | A0 with no run kept, under a new `instance`. A root program it started runs on, under the root program's own lock, where the install meets section 8.4's requirement |
+
+**Machine A is one per agent, whatever version each connection opened at.** A version 1
+connection sees a version 2 run under its own name, the one exception to section 8.2's
+rule that an older version's exchanges never change: an `install-loop` asked on a
+version 2 connection is named in a version 1 connection's `standing`, `ended` and `busy`
+as `install-loop`. One connector stands for an agent, so the two versions meet only
+where a connector changes version, and hiding a standing run would read as "did not run"
+for a run that stands.
 
 **The invariants.**
 
@@ -1160,8 +1171,9 @@ the M events.
 **Version 2 adds two control asks**, on the operator's answer of 2026-11-26 (77 (f))
 and his words of 2026-11-29, "On the loop one, it needs to be in and out":
 `install_loop` puts an agent's loop wire file in, and `loop` reads it back. Nothing of
-version 1 changes. On a version 1 connection `loop` is `ask_unknown`, and
-`install_loop`, whose body names `length`, is `ask_malformed` (section 8.2). Both asks
+version 1 changes. On a version 1 connection `loop` is `ask_unknown`, and so is an
+`install_loop` whose body does not name `length`. One that names it is `ask_malformed`
+(section 8.2). Both asks
 go through fixed root lines under sudo, `weaver-admin install-loop <agent>` and
 `weaver-admin read-loop <agent>` (`weaver-admin-Spec` sections 2 and 4), since the
 loop folder is root's, grouped to the agent's own group, and the weaver-admin account
