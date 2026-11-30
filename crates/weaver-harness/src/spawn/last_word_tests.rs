@@ -2,88 +2,80 @@
 
 use super::*;
 
-fn wait_snapshot(word: &LastWord, ready: impl Fn(&LastWordSnapshot) -> bool) -> LastWordSnapshot {
+/// What the reader's cell holds, the retained line read as JSON and whether
+/// the reader has met end-of-stream, read under the cell's lock.
+fn observed(word: &LastWord) -> (Option<serde_json::Value>, bool) {
+    let cell = word.cell.0.lock().unwrap_or_else(|p| p.into_inner());
+    let line = cell
+        .word
+        .as_deref()
+        .and_then(|line| serde_json::from_str(line).ok());
+    (line, cell.eof)
+}
+
+/// The first observation READY accepts, within the fixture bound.
+fn wait_observed(
+    word: &LastWord,
+    ready: impl Fn(&(Option<serde_json::Value>, bool)) -> bool,
+) -> (Option<serde_json::Value>, bool) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
-        if let Some(snapshot) = word.snapshot().filter(&ready) {
-            return snapshot;
+        let seen = observed(word);
+        if ready(&seen) {
+            return seen;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "stderr snapshot did not arrive"
+            "the reader did not reach the awaited state"
         );
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }
 
 #[test]
-fn last_word_snapshot_retains_typed_lines_without_consuming_or_waiting_for_eof() {
+fn the_last_word_retains_typed_lines_before_eof_and_take_does_not_consume_it() {
     use std::io::Write;
     let (word, write_end) = LastWord::stand().unwrap();
     let mut writer = std::fs::File::from(write_end);
-    let empty = wait_snapshot(&word, |_| true);
-    assert!(!empty.eof);
-    assert!(empty.word.is_none());
+    assert_eq!(observed(&word), (None, false));
     writer.write_all(b"not json\n{\"stage\":1}\n").unwrap();
-    let first = wait_snapshot(&word, |snapshot| snapshot.word.is_some());
-    assert!(!first.eof, "the actual pipe writer remains open");
-    assert_eq!(first.word, Some(serde_json::json!({"stage": 1})));
-    assert_eq!(wait_snapshot(&word, |_| true), first);
+    let first = wait_observed(&word, |seen| seen.0.is_some());
+    assert!(!first.1, "the actual pipe writer remains open");
+    assert_eq!(first.0, Some(serde_json::json!({"stage": 1})));
 
     writer
         .write_all(b"[\"final\",2]\nstill not json\n")
         .unwrap();
     drop(writer);
-    let final_word = wait_snapshot(&word, |snapshot| snapshot.eof);
-    assert_eq!(final_word.word, Some(serde_json::json!(["final", 2])));
-    assert_eq!(wait_snapshot(&word, |_| true), final_word);
+    let final_word = wait_observed(&word, |seen| seen.1);
+    assert_eq!(final_word.0, Some(serde_json::json!(["final", 2])));
     assert_eq!(word.take().as_deref(), Some("[\"final\",2]"));
-    assert_eq!(wait_snapshot(&word, |_| true), final_word);
+    assert_eq!(observed(&word), final_word);
     assert_eq!(word.take().as_deref(), Some("[\"final\",2]"));
 }
 
 #[test]
-fn last_word_snapshot_eof_without_json_keeps_the_word_absent() {
+fn the_last_word_at_eof_without_json_is_absent() {
     use std::io::Write;
     for bytes in [b"".as_slice(), b"garble only\n".as_slice()] {
         let (word, write_end) = LastWord::stand().unwrap();
         let mut writer = std::fs::File::from(write_end);
         writer.write_all(bytes).unwrap();
         drop(writer);
-        let snapshot = wait_snapshot(&word, |snapshot| snapshot.eof);
-        assert!(snapshot.word.is_none());
-        assert_eq!(wait_snapshot(&word, |_| true), snapshot);
+        let seen = wait_observed(&word, |seen| seen.1);
+        assert!(seen.0.is_none());
         assert!(word.take().is_none());
     }
 }
 
 #[test]
-fn last_word_snapshot_does_not_wait_for_the_reader_mutex() {
-    let (word, write_end) = LastWord::stand().unwrap();
-    std::thread::scope(|scope| {
-        let guard = word.cell.0.lock().unwrap();
-        let (sender, receiver) = std::sync::mpsc::channel();
-        let observed = &word;
-        let worker = scope.spawn(move || sender.send(observed.snapshot()).unwrap());
-        let received = receiver.recv_timeout(std::time::Duration::from_secs(5));
-        // Release the lock before failing or joining, so a blocking regression
-        // fails this assertion instead of trapping the scoped worker forever.
-        drop(guard);
-        worker.join().unwrap();
-        assert_eq!(received.expect("snapshot waited on the held mutex"), None);
-    });
-    drop(write_end);
-    assert!(wait_snapshot(&word, |snapshot| snapshot.eof).word.is_none());
-}
-
-#[test]
-fn last_word_snapshot_preserves_the_pipe_evidence_after_mutex_poisoning() {
+fn the_last_word_survives_mutex_poisoning() {
     use std::io::Write;
     let (word, write_end) = LastWord::stand().unwrap();
     let mut writer = std::fs::File::from(write_end);
     writer.write_all(b"{\"died\":\"typed reason\"}\n").unwrap();
     drop(writer);
-    let expected = wait_snapshot(&word, |snapshot| snapshot.eof);
+    let expected = wait_observed(&word, |seen| seen.1);
     let cell = word.cell.clone();
     assert!(
         std::thread::spawn(move || {
@@ -93,7 +85,7 @@ fn last_word_snapshot_preserves_the_pipe_evidence_after_mutex_poisoning() {
         .join()
         .is_err()
     );
-    assert_eq!(word.snapshot(), Some(expected));
+    assert_eq!(observed(&word), expected);
     assert_eq!(word.take().as_deref(), Some("{\"died\":\"typed reason\"}"));
 }
 
@@ -341,8 +333,8 @@ fn a_line_that_is_not_utf8_is_read_past_and_the_next_word_retained() {
     let mut writer = std::fs::File::from(write_end);
     writer.write_all(b"\xff\xfe not text\n{\"b\":2}\n").unwrap();
     drop(writer);
-    let snapshot = wait_snapshot(&word, |snapshot| snapshot.eof);
-    assert_eq!(snapshot.word, Some(serde_json::json!({"b": 2})));
+    let seen = wait_observed(&word, |seen| seen.1);
+    assert_eq!(seen.0, Some(serde_json::json!({"b": 2})));
 }
 
 #[test]
@@ -362,8 +354,8 @@ fn a_typed_line_past_the_bound_is_no_word_and_the_reader_reads_on() {
     });
     let writer = writing.join().unwrap();
     drop(writer);
-    let snapshot = wait_snapshot(&word, |snapshot| snapshot.eof);
-    assert_eq!(snapshot.word, Some(serde_json::json!({"d": 4})));
+    let seen = wait_observed(&word, |seen| seen.1);
+    assert_eq!(seen.0, Some(serde_json::json!({"d": 4})));
 
     let (word, write_end) = LastWord::stand().unwrap();
     let mut writer = std::fs::File::from(write_end);
@@ -373,6 +365,6 @@ fn a_typed_line_past_the_bound_is_no_word_and_the_reader_reads_on() {
         writer.write_all(b"\n{\"c\":3}\n").unwrap();
     });
     writing.join().unwrap();
-    let snapshot = wait_snapshot(&word, |snapshot| snapshot.eof);
-    assert_eq!(snapshot.word, Some(serde_json::json!({"c": 3})));
+    let seen = wait_observed(&word, |seen| seen.1);
+    assert_eq!(seen.0, Some(serde_json::json!({"c": 3})));
 }

@@ -713,18 +713,7 @@ impl Harness {
                 },
                 Ok(Wake::Connection) => {
                     let connection = pending.take().expect("the wake proved a connection");
-                    let received = if connection.is_diagnostic_wire() {
-                        match receive_entered(&connection, self.record_holds().is_err()) {
-                            Ok(Some(envelope)) => Ok((envelope, None, None)),
-                            Ok(None) => {
-                                pending = Some(connection);
-                                continue;
-                            }
-                            Err(fault) => Err(fault),
-                        }
-                    } else {
-                        connection.recv_with_descriptor()
-                    };
+                    let received = connection.recv_with_descriptor();
                     let (envelope, sink, state_end) = match received {
                         Ok(received) => received,
                         // The verb answered and admin closed. Ordinary, and
@@ -3708,7 +3697,7 @@ fn judge_open_reply(
     match reply {
         // Diagnostic and retiring serving callers consume the paired wire too.
         // They validate its exact echo and evidence without authoring a new
-        // diagnostic event or manufacturing foundation boot/place readiness.
+        // diagnostic event.
         Ok(crate::channel::DecodeReply::Answer(TokenAnswer::Opened(opened))) => {
             crate::open_evidence::validate(&opened, session)
                 .map(|()| opened.generation_limit)
@@ -4291,8 +4280,8 @@ fn hear_dial(
     fixed: bool,
     latched: bool,
 ) {
-    // The canonical Diagnostic decoder can itself refuse a repeated Enter.
-    // The record latch therefore precedes both decoding and ordinary dispatch.
+    // The record latch precedes the read, so a latched record reads and
+    // answers nothing.
     if latched {
         return;
     }
@@ -4304,7 +4293,7 @@ fn hear_dial(
     if !readable_by(&connection, deadline) {
         return;
     }
-    let Ok(Some(envelope)) = receive_entered(&connection, latched) else {
+    let Ok(envelope) = receive_entered(&connection, latched) else {
         return;
     };
     let answer = match envelope.payload {

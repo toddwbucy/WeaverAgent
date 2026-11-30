@@ -102,10 +102,6 @@ mod authorship;
 mod channel;
 mod engine;
 mod failure;
-// Additive state-flow mechanics. The qualified, coupled foundation cutover
-// replaces the legacy serving owners together, never one seam at a time.
-#[allow(dead_code)]
-mod flow;
 mod lifecycle;
 mod lifecycle_table;
 mod loop_arm;
@@ -119,16 +115,6 @@ mod state;
 mod tools;
 mod tools_cgroup;
 
-// Exercise the actual external worker adapter in the composed unit instrument.
-#[cfg(test)]
-extern crate self as weaver_harness;
-
-// The foundation owner, compiled into this crate's tests alone: the flow suite
-// drives it, and it is removed with `flow`.
-#[cfg(test)]
-#[path = "bin/worker/dev_loop/mod.rs"]
-mod dev_loop;
-
 pub use assembly::{Prompt, assemble};
 pub use authorship::{Author, licensed};
 pub use channel::{
@@ -138,51 +124,6 @@ pub use channel::{
 };
 pub use engine::{Ports, TurnError, TurnOutcome};
 pub use failure::{AdoptionFault, ChannelFault, Outcome, UnlicensedMessage};
-pub use flow::context::worker_startup::entered_rollback::forced::{
-    FoundationForcedLeave, FoundationForcedLeaveHandoff, FoundationForcedLeaveProgress,
-};
-pub use flow::context::worker_startup::entered_rollback::graceful_exit::{
-    FoundationGracefulLeave, FoundationGracefulLeaveHandoff, FoundationGracefulLeaveProgress,
-};
-pub use flow::context::worker_startup::entered_rollback::{
-    FoundationEnteredRollback, FoundationEnteredRollbackHandoff, FoundationEnteredRollbackProgress,
-};
-pub use flow::context::worker_startup::expired::{
-    FoundationExpiredEnter, FoundationExpiredRollback, FoundationExpiredRollbackExit,
-    FoundationExpiredRollbackProgress,
-};
-pub use flow::context::worker_startup::failed::{
-    FoundationStartupExit, FoundationStartupExitProgress, FoundationStartupHandoff,
-};
-pub use flow::context::worker_startup::input::flags::{
-    FoundationFlagObservation, FoundationFlags, FoundationFlagsError, FoundationFlagsRefusal,
-};
-pub use flow::context::worker_startup::input::generation::FoundationGeneration;
-pub use flow::context::worker_startup::input::generation::emission::{
-    FoundationEmission, FoundationOutbound, FoundationRepairAdmission, FoundationRestatement,
-};
-pub use flow::context::worker_startup::input::halt::exit::{
-    FoundationExitProgress, FoundationFailedExit, FoundationFailedHandoff,
-};
-pub use flow::context::worker_startup::input::halt::{FoundationHalt, FoundationHaltProgress};
-pub use flow::context::worker_startup::input::management::{
-    FoundationManagement, FoundationManagementProgress,
-};
-pub use flow::context::worker_startup::input::plan_ports::{
-    CheckedStepSuccessor, CheckedWork, ClosureEvidence, ClosureReceipt,
-    FoundationPlanAdmissionRefusal, FoundationPlanOperation, FoundationPlanOperationError,
-    FoundationPlanOutcome, FoundationPlanRequest,
-};
-pub use flow::context::worker_startup::input::wind_down::FoundationWindDownProgress;
-pub use flow::context::worker_startup::input::{
-    FoundationInput, FoundationInputProgress, FoundationInputResult, FoundationTurn,
-};
-pub use flow::context::worker_startup::rollback::{FoundationRollback, FoundationRollbackProgress};
-pub use flow::context::worker_startup::{
-    FoundationAdmission, FoundationAdmissionProgress, FoundationDiagnosticResult, FoundationEnter,
-    FoundationEnterProgress, FoundationProcessExit, FoundationProgram, FoundationRun,
-    FoundationServing,
-};
 pub use lifecycle::{Harness, OrganBinaries, OrganParameters};
 pub use loop_arm::{LoopArm, LoopLaunch, StartRefused};
 pub use loop_relay::{HelloRefused, LOOP_VERSION, LoopRelay};
@@ -202,7 +143,3 @@ mod scratch;
 
 #[cfg(test)]
 mod test_child;
-
-pub use flow::context::worker_startup::rollback::failed::{
-    FoundationRollbackExit, FoundationRollbackExitProgress, FoundationRollbackHandoff,
-};

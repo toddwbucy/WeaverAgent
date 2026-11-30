@@ -1,9 +1,9 @@
-//! Shared literal read/recall cases, without a dependency on the harness or types.
+//! Literal read/recall cases, without a dependency on the harness or types.
 //! The bridge below is test-only: production trace payloads stay serialize-only.
 use super::*;
 use serde_json::Value;
 
-const CORPUS: &str = include_str!("../../../weaver-harness/src/flow/fixtures/recall-sources.json");
+const CORPUS: &str = include_str!("../../tests/fixtures/recall-sources.json");
 
 fn number(value: &Value) -> DecimalU64 {
     DecimalU64(value.as_str().unwrap().parse().unwrap())

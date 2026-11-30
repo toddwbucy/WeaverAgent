@@ -1751,7 +1751,7 @@ impl<'a> Ports<'a> {
                     return Ok(());
                 };
                 match crate::lifecycle::receive_entered(connection, self.recorder.failed()) {
-                    Ok(Some(envelope)) => {
+                    Ok(envelope) => {
                         let exchange = envelope.exchange.clone();
                         match envelope.payload {
                             weaver_types::Payload::Directive(
@@ -1931,7 +1931,6 @@ impl<'a> Ports<'a> {
                             _ => return Err(TurnError::ChannelLost),
                         }
                     }
-                    Ok(None) => {}
                     Err(crate::failure::ChannelFault::Closed) => {
                         // The dialer left, and the stream continues.
                         *slot = None;
@@ -1965,9 +1964,8 @@ impl<'a> Ports<'a> {
             .send_directive(&TokenDirective::AppendAndGenerate {
                 turn: turn.clone(),
                 delta,
-                // This retiring engine sent canonical messages alone. Keep
-                // those rendered bytes until the foundation's placement
-                // owner supplies its exact measured proposal and schemas.
+                // This engine sends canonical messages alone, and no tool
+                // schemas beside them.
                 tool_schemas: Vec::new(),
                 sampling: carried.sampling,
                 max_tokens: carried.max_tokens,
@@ -2347,7 +2345,7 @@ impl<'a> Ports<'a> {
                         continue;
                     };
                     match crate::lifecycle::receive_entered(connection, self.recorder.failed()) {
-                        Ok(Some(envelope)) => {
+                        Ok(envelope) => {
                             let exchange = envelope.exchange.clone();
                             match envelope.payload {
                                 weaver_types::Payload::Directive(
@@ -2378,7 +2376,6 @@ impl<'a> Ports<'a> {
                                 _ => return Err(TurnError::ChannelLost),
                             }
                         }
-                        Ok(None) => {}
                         Err(crate::failure::ChannelFault::Closed) => {
                             *slot = None;
                         }

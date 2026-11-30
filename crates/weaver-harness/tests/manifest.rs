@@ -166,23 +166,18 @@ fn the_os_surface_is_one_crate() {
 }
 
 /// **The grant has one door, called at four sites, all in the function that
-/// closes a call** (`weaver-harness-Spec` section 6, #29). The replacement
-/// pair owner has one site after the terminal commit under Spec05. No other
-/// crate file may construct a result from a public outcome.
+/// closes a call** (`weaver-harness-Spec` section 6, #29). No other crate
+/// file may construct a result from a public outcome.
 ///
 /// Perturbation: add a constructor anywhere else and this fails.
 #[test]
-fn the_grant_is_constructed_only_at_the_legacy_and_committed_pair_doors() {
+fn the_grant_is_constructed_only_in_the_function_that_closes_a_call() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let engine = std::fs::read_to_string(root.join("engine.rs")).unwrap();
     let start = engine.find("    fn execute_call(").expect("execute_call");
     let end = start + engine[start..].find("\n    }\n").expect("its end");
     let calls = |text: &str| text.matches("ToolResult::granted(").count();
     assert_eq!(calls(&engine[start..end]), 4);
-    let pairs = std::fs::read_to_string(root.join("flow/pairs.rs")).unwrap();
-    let start = pairs.find("    pub(super) fn install_terminal(").unwrap();
-    let end = start + pairs[start..].find("\n    }\n").unwrap();
-    assert_eq!(calls(&pairs[start..end]), 1);
     fn visit(path: &std::path::Path, sites: &mut Vec<(std::path::PathBuf, usize)>) {
         for entry in std::fs::read_dir(path).unwrap() {
             let path = entry.unwrap().path();
@@ -200,17 +195,17 @@ fn the_grant_is_constructed_only_at_the_legacy_and_committed_pair_doors() {
     let mut sites = Vec::new();
     visit(&root, &mut sites);
     sites.sort();
-    assert_eq!(
-        sites,
-        vec![(root.join("engine.rs"), 4), (root.join("flow/pairs.rs"), 1)]
-    );
+    assert_eq!(sites, vec![(root.join("engine.rs"), 4)]);
 }
 
-/// A committed pair constructs the harness notice. Records, tests and replay
-/// cannot acquire a second constructor site. Removing its receipt checks is
-/// separately perturbed through the real pair driver.
+/// **No site constructs the harness's non-dispatch notice.** Its one
+/// constructor and the pair coordinator that called it left with the flow
+/// mechanics (L5b), so a call that returns is a new design, not a restored
+/// one, and this guard names it.
+///
+/// Perturbation: write the call anywhere under `src/` and this fails.
 #[test]
-fn non_dispatch_notice_has_one_pair_coordinator_construction_site() {
+fn the_non_dispatch_notice_has_no_construction_site() {
     fn visit(path: &std::path::Path, sites: &mut Vec<(std::path::PathBuf, usize)>) {
         for entry in std::fs::read_dir(path).unwrap() {
             let path = entry.unwrap().path();
@@ -228,5 +223,5 @@ fn non_dispatch_notice_has_one_pair_coordinator_construction_site() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut sites = Vec::new();
     visit(&root, &mut sites);
-    assert_eq!(sites, vec![(root.join("flow/pairs.rs"), 1)]);
+    assert_eq!(sites, Vec::<(std::path::PathBuf, usize)>::new());
 }
