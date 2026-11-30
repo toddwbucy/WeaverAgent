@@ -2,23 +2,37 @@
 //! `weaver-spu-adapter-binding-Spec-amendment` section 4 (ADP-4) and
 //! `weaver-harness-Spec` section 6's seated read. A real enter stands a
 //! stand-in SPU process (this binary run again) against a scripted state
-//! member, then the deployed loop, `dev_loop::drive` compiled in from the
-//! worker's own source, serves frames through the serve loop's frame path,
-//! and the stand-in records every delta the SPU was handed. The enter is
-//! real through the identity ask and the open and stops at the gate's fork,
-//! the gate binary being absent: what follows the fork is the gate's step
-//! alone (the tools directory, the pair, the raise), which sets nothing the
-//! seated read holds, and the test stands a gate peer in its place.
+//! member, then the deployed loop, `loop-runner/default-wires.py` as
+//! `create-agent.sh` lays it, serves frames through the serve loop's frame
+//! path and the run's loop arm, and the stand-in records every delta the SPU
+//! was handed. The enter is real through the identity ask and the open and
+//! stops at the gate's fork, the gate binary being absent: what follows the
+//! fork is the gate's step and the loop's start (the tools directory, the
+//! pair, the raise, the runner), which set nothing the seated read holds, and
+//! the test stands a gate peer and the loop, unwalled, in their place.
 
 use super::*;
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::PermissionsExt;
 
-// The deployed loop itself (compiled in at the crate root), so the seat's
-// half of the rule is read through the loop that consumes it rather than a
-// copy of its judgment.
-use crate::dev_loop;
+/// The deployed loop, so the seat's half of the rule is read through the
+/// loop that consumes it rather than a copy of its judgment.
+const DEFAULT_WIRES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../loop-runner/default-wires.py"
+);
+
+/// The deployed loop's own prompt, read from its wires: the
+/// `SYSTEM_PROMPT = "..."` line, a string with no escape in it.
+fn system_prompt() -> String {
+    let wires = std::fs::read_to_string(DEFAULT_WIRES).expect("the default wires");
+    let line = wires
+        .lines()
+        .find_map(|line| line.strip_prefix("SYSTEM_PROMPT = "))
+        .expect("the wires carry their prompt");
+    serde_json::from_str(line).expect("a plain quoted string")
+}
 
 /// The variable that turns [`seated_spu_child`] into the stand-in SPU,
 /// naming the directory it records into. Set only by the wrapper script
@@ -196,6 +210,7 @@ struct Entered {
     root: crate::scratch::Scratch,
     spu: nix::unistd::Pid,
     _coordination: crate::scratch::Scratch,
+    _wires: crate::scratch::Scratch,
 }
 
 impl Entered {
@@ -205,7 +220,8 @@ impl Entered {
     }
 
     /// Serves one frame through the serve loop's frame path, the deployed
-    /// loop across the crossing, and answers the delta the SPU was handed.
+    /// loop composing through the seat, and answers the delta the SPU was
+    /// handed.
     fn turn(&mut self, ordinal: u64, text: &str) -> Vec<weaver_traits::Message> {
         let line = serde_json::json!({ "text": text }).to_string();
         self.gate
@@ -221,7 +237,7 @@ impl Entered {
             })
             .expect("the frame sends");
         self.harness
-            .serve_gate_wake(&mut dev_loop::drive, &mut None)
+            .serve_gate_wake(&mut None)
             .expect("the wake serves");
         let answer = self.gate.recv().expect("the response frame returns");
         assert_eq!(answer.exchange.ordinal, ordinal);
@@ -255,8 +271,14 @@ impl Entered {
 
 impl Drop for Entered {
     fn drop(&mut self) {
-        // Dropping the run closes the harness's decode end, which ends the
-        // stand-in; the member's thread ends at its own end-of-file.
+        // The loop is stopped and reaped first. Dropping the run closes the
+        // harness's decode end, which ends the stand-in; the member's thread
+        // ends at its own end-of-file.
+        if let ChannelState::Entered(run) = &mut self.harness.state
+            && let Some(arm) = run.loop_arm.take()
+        {
+            arm.stop(None);
+        }
         self.harness.state = ChannelState::BeforeEnter;
         let _ = nix::sys::wait::waitpid(self.spu, None);
     }
@@ -272,6 +294,8 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
     );
     let root = crate::scratch::dir(tag.clone());
     let coordination_dir = crate::scratch::dir(format!("{tag}-c"));
+    let wires_dir = crate::scratch::dir(format!("{tag}-w"));
+    let (launch, election) = launch_over(&wires_dir, DEFAULT_WIRES);
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let spu = root.0.join("spu");
     std::fs::write(
@@ -345,12 +369,10 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
             keys: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
-        // Every serving enter names its loop (section 2.5), and this one's
-        // never starts, the gate's fork failing first: the load names the
-        // election, and the turns below are the hand-built run's compiled
-        // entry (`dev_loop::drive`), not the named loop's, until the entry
-        // is removed. No assertion here reads the composer.
-        wires: Some(election()),
+        // Every serving enter names its loop (section 2.5): this one names
+        // the default wires, which the enter never starts, the gate's fork
+        // failing first, and the fixture stands below.
+        wires: Some(election.clone()),
     };
     let state_end = match identity {
         None => None,
@@ -405,6 +427,18 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
         last_word: crate::spawn::LastWord::quiet(),
         shell_granted: false,
     });
+    // **The fixture stands the loop the enter did not reach**, unwalled, over
+    // the wire file and digest the enter named.
+    // SAFETY: started on this test's thread, and stopped by `Entered`'s drop.
+    let arm = unsafe {
+        crate::loop_arm::LoopArm::start_bounded(
+            &launch,
+            &election,
+            crate::loop_relay::Bounds::contract(),
+        )
+    }
+    .expect("the default loop starts");
+    run.loop_arm = Some(arm);
     harness.state = ChannelState::Entered(Box::new(run));
     Entered {
         harness,
@@ -412,6 +446,7 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
         root,
         spu: spu_pid,
         _coordination: coordination_dir,
+        _wires: wires_dir,
     }
 }
 
@@ -432,20 +467,21 @@ fn texts(delta: &[weaver_traits::Message]) -> Vec<(weaver_traits::Role, String)>
         .collect()
 }
 
-/// **A seated prefix takes no compiled prompt, no continuity line and a
-/// bare re-entry**, per ADP-4: an agent loaded as admin loads it, with no
+/// **A seated prefix takes no loop prompt, no continuity line and a bare
+/// re-entry**, per ADP-4: an agent loaded as admin loads it, with no
 /// positional identity and a member whose identity answer carries the
 /// seeded prompt, reads seated, and the deployed loop's first delta is the
 /// request alone; at pressure the re-entry is the recall text without the
-/// compiled prompt.
+/// loop's prompt.
 ///
-/// Perturbations: push the compiled prompt unconditionally (in
-/// `contribution` or `reentry_text`) and the delta assertions fail; read
+/// Perturbations: push the loop's prompt unconditionally (in the default
+/// wires' `contribution` or `reentry_text`) and the delta assertions fail; read
 /// `Prompt.identity` as the predicate and the seat reads unseated, the
 /// assembled identity being empty; read the Open's `prefix_tokens` and the
 /// unseated case below fails, the BOS counting.
 #[test]
-fn a_seated_prefix_takes_no_compiled_prompt_no_continuity_and_a_bare_reentry() {
+fn a_seated_prefix_takes_no_loop_prompt_no_continuity_and_a_bare_reentry() {
+    let prompt = system_prompt();
     let mut entered = enter_seated(Some(SEEDED));
     assert_eq!(
         entered.opened_with().len(),
@@ -458,7 +494,7 @@ fn a_seated_prefix_takes_no_compiled_prompt_no_continuity_and_a_bare_reentry() {
     assert_eq!(
         texts(&first),
         vec![(weaver_traits::Role::User, "hello".to_string())],
-        "the first delta is the request alone: no compiled prompt, no continuity line"
+        "the first delta is the request alone: no loop prompt, no continuity line"
     );
 
     let second = entered.turn(2, "and again");
@@ -475,22 +511,23 @@ fn a_seated_prefix_takes_no_compiled_prompt_no_continuity_and_a_bare_reentry() {
         !second
             .iter()
             .chain(first.iter())
-            .any(|m| texts_of(m).contains(dev_loop::SYSTEM_PROMPT)),
-        "the compiled prompt rides nowhere"
+            .any(|m| texts_of(m).contains(&prompt)),
+        "the loop's prompt rides nowhere"
     );
 }
 
-/// **An unseeded open with a BOS prefix carries the compiled prompt**, per
+/// **An unseeded open with a BOS prefix carries the loop's prompt**, per
 /// ADP-4: a llama-family agent before its seeding turn opens with one
 /// token, the BOS, and nothing seated, so the seat reads unseated and the
-/// deployed loop leads with its compiled prompt and the continuity line,
-/// and re-enters with the compiled prompt at the re-entry's head. The
+/// deployed loop leads with its own prompt and the continuity line, and
+/// re-enters with that prompt at the re-entry's head. The
 /// storeless agent reads unseated too.
 ///
 /// Perturbation: read the Open's `prefix_tokens` (non-zero here) as the
 /// predicate and the seat reads seated.
 #[test]
-fn an_unseeded_open_with_a_bos_prefix_carries_the_compiled_prompt() {
+fn an_unseeded_open_with_a_bos_prefix_carries_the_loops_prompt() {
+    let prompt = system_prompt();
     let mut entered = enter_seated(Some(UNSEEDED));
     assert!(
         entered.opened_with().is_empty(),
@@ -502,8 +539,8 @@ fn an_unseeded_open_with_a_bos_prefix_carries_the_compiled_prompt() {
     assert_eq!(first.len(), 2, "the opening and the request: {first:?}");
     assert_eq!(first[0].0, weaver_traits::Role::System);
     assert!(
-        first[0].1.starts_with(dev_loop::SYSTEM_PROMPT),
-        "the compiled prompt leads: {}",
+        first[0].1.starts_with(&prompt),
+        "the loop's prompt leads: {}",
         first[0].1
     );
     assert!(
@@ -518,8 +555,8 @@ fn an_unseeded_open_with_a_bos_prefix_carries_the_compiled_prompt() {
     let second = texts(&entered.turn(2, "and again"));
     assert_eq!(second.len(), 2, "the re-entry and the request: {second:?}");
     assert!(
-        second[0].1.starts_with(dev_loop::SYSTEM_PROMPT),
-        "the re-entry restores the compiled prompt: {}",
+        second[0].1.starts_with(&prompt),
+        "the re-entry restores the loop's prompt: {}",
         second[0].1
     );
     drop(entered);
@@ -528,7 +565,7 @@ fn an_unseeded_open_with_a_bos_prefix_carries_the_compiled_prompt() {
     assert!(storeless.opened_with().is_empty());
     assert!(!storeless.seated(), "no member, nothing seated");
     let first = texts(&storeless.turn(1, "hello"));
-    assert!(first[0].1.starts_with(dev_loop::SYSTEM_PROMPT), "{first:?}");
+    assert!(first[0].1.starts_with(&prompt), "{first:?}");
 }
 
 /// **The identity recall names the messages the Open carried, by digest**

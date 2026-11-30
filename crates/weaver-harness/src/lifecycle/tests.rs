@@ -815,12 +815,22 @@ fn the_load_names_the_loop_it_composes_with() {
 fn unwalled_launch(
     dir: &std::path::Path,
 ) -> (crate::loop_arm::LoopLaunch, weaver_types::WiresElection) {
+    launch_over(
+        dir,
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/loop-wires-cross.py"
+        ),
+    )
+}
+
+/// [`unwalled_launch`] over the wire file `wires`.
+fn launch_over(
+    dir: &std::path::Path,
+    wires: &str,
+) -> (crate::loop_arm::LoopLaunch, weaver_types::WiresElection) {
     use std::os::unix::fs::PermissionsExt as _;
     let runner = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
-    let wires = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/loop-wires-cross.py"
-    );
     let script = dir.join("launch");
     std::fs::write(
         &script,
@@ -865,6 +875,39 @@ fn unwalled_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
         )
     }
     .expect("the unwalled loop starts");
+    (arm, dir)
+}
+
+/// **A run's loop that turns the request's text unchanged**: an arm over the
+/// real runner and `tests/fixtures/loop-wires-echo.py`, started as
+/// [`unwalled_arm`] starts its own. Each pass is one `turn` of one user
+/// message carrying the text, so the scripted organs of a test that serves a
+/// frame see that turn and nothing of a loop's own. A run dropped without a
+/// leave leaves its runner to its end of file and to the parent-death signal
+/// the fork arms, which fires when the test's thread ends.
+fn echo_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
+    let dir = crate::scratch::dir(format!(
+        "weaver-loop-echo-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let (launch, election) = launch_over(
+        &dir,
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/loop-wires-echo.py"
+        ),
+    );
+    // SAFETY: the arm is started on this test's thread, and a runner no leave
+    // stops is ended by the parent-death signal when that thread ends.
+    let arm = unsafe {
+        crate::loop_arm::LoopArm::start_bounded(
+            &launch,
+            &election,
+            crate::loop_relay::Bounds::contract(),
+        )
+    }
+    .expect("the echo loop starts");
     (arm, dir)
 }
 
@@ -1120,81 +1163,60 @@ fn a_failed_forks_line_is_written_best_effort() {
     assert!(recorded.loop_arm.is_none() && failing.loop_arm.is_none());
 }
 
-/// A seat recording each turn's text, answering a refusal no relay makes.
-#[derive(Default)]
-struct TurnRecording {
-    turned: Vec<String>,
-}
-
-impl crate::seat::Seat for TurnRecording {
-    fn first_turn(&self) -> bool {
-        true
-    }
-    fn seated(&self) -> bool {
-        false
-    }
-    fn turn_context(&self) -> weaver_types::TurnContext {
-        weaver_types::TurnContext::Continuous
-    }
-    fn fullness(&self) -> Option<(u64, u64)> {
-        None
-    }
-    fn flush(&mut self, _keep: u64) -> Option<(u64, u64)> {
-        None
-    }
-    fn recall(&mut self, _last_turns: Option<u64>) -> Option<Vec<crate::state::Recalled>> {
-        None
-    }
-    fn session_shape(&mut self) -> Option<crate::state::SessionShape> {
-        None
-    }
-    fn turn(
-        &mut self,
-        delta: Vec<weaver_traits::Message>,
-    ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError> {
-        for message in delta {
-            for block in message.content {
-                if let weaver_traits::ContentBlock::Text { text } = block {
-                    self.turned.push(text);
-                }
-            }
-        }
-        Err(crate::engine::TurnError::Unlicensed {
-            turn: TurnKey("t-loop".into()),
-        })
-    }
-}
-
-/// **A run holding a loop arm answers by its relay and calls no entry**, per
-/// `weaver-harness-Spec` section 2.5, and a hand-built run holding none
-/// calls the entry: the loop's `turn` reaches the seat and its answer comes
-/// back unchanged. Perturbation: call the entry whatever the run holds, and
-/// the loop's row calls it.
+/// **A line to a run holding no loop is refused before the seat**, per
+/// `weaver-harness-Spec` section 2.5: no serving run holds none, since its
+/// enter is refused before the load, and a run that held none is answered
+/// `refused` naming the absence, no turn opened, the SPU never asked and the
+/// run standing; no code of the worker's own answers in a loop's place.
+/// Perturbation: answer an arm-less run's line by the seat's own turn, and
+/// the record carries a turn.
 #[test]
-fn a_run_holding_a_loop_arm_answers_by_its_relay_and_calls_no_entry() {
-    let (mut arm, _dir) = unwalled_arm();
-    let mut entered = 0;
-    let mut entry = |_: &mut TurnRecording, _: &str| {
-        entered += 1;
-        Err(crate::engine::TurnError::ChannelLost)
+fn a_line_to_a_run_holding_no_loop_is_refused_before_the_seat() {
+    let (mut run, _spare, sink_path) = entered_run(None);
+    assert!(run.loop_arm.is_none(), "the helper's run holds no loop");
+    let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+    run.gate = Some(GateChannel {
+        channel: gate_end,
+        pid: nix::unistd::Pid::from_raw(1),
+        last_word: crate::spawn::LastWord::quiet(),
+        shell_granted: true,
+    });
+    let gate_peer = gate_peer.into_channel();
+    let (mut harness, _dir) = harness_entered(run);
+    gate_peer
+        .send(&OrganEnvelope {
+            exchange: ExchangeId {
+                opener: Opener::Gate,
+                ordinal: 1,
+            },
+            position: Position::Open,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                br#"{"text":"hello"}"#,
+            )),
+        })
+        .expect("frame sends");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
+    let answer = gate_peer.recv().expect("the refusal returns");
+    let weaver_types::Payload::Frame(frame) = answer.payload else {
+        panic!("a frame answers a frame");
     };
-    let mut seat = TurnRecording::default();
-    let answered = compose_turn(Some(&mut arm), &mut seat, "hello", &mut entry);
+    let line = String::from_utf8(frame.octets().expect("decodes")).expect("utf8");
+    assert!(line.contains("refused"), "{line}");
+    assert!(line.contains("no loop stands for this run"), "{line}");
     assert!(
-        matches!(&answered, Err(crate::engine::TurnError::Unlicensed { turn }) if turn.0 == "t-loop"),
-        "{answered:?}"
+        matches!(&harness.state, ChannelState::Entered(run) if run.turn_in_flight.is_none()),
+        "the run stands, no turn in flight"
     );
-    assert_eq!(seat.turned, ["hello, seated False"]);
-    let answered = compose_turn(None, &mut seat, "hello", &mut entry);
-    assert!(matches!(
-        answered,
-        Err(crate::engine::TurnError::ChannelLost)
-    ));
-    assert_eq!(
-        entered, 1,
-        "the entry is called for the run holding no loop alone"
-    );
-    arm.stop(None);
+    drop(harness);
+    let kinds: Vec<String> = std::fs::read_to_string(&sink_path)
+        .expect("the sink")
+        .lines()
+        .map(|line| {
+            let event: serde_json::Value = serde_json::from_str(line).expect("a record line");
+            event["kind"].as_str().unwrap_or_default().to_string()
+        })
+        .collect();
+    assert_eq!(kinds, ["load"], "nothing past the load is authored");
 }
 
 /// **Every leave stops the loop after the lower**, per `weaver-harness-Spec`
@@ -3946,14 +3968,8 @@ fn the_turn_rehearses_on_the_device() {
         .expect("the frame sends");
 
     let mut verb_slot = None;
-    // The run's loop answers the turn; the entry is carried and never called.
     harness
-        .serve_gate_wake(
-            &mut |_: &mut crate::engine::Ports<'_>, _: &str| {
-                panic!("the run's loop answers the turn, never the entry")
-            },
-            &mut verb_slot,
-        )
+        .serve_gate_wake(&mut verb_slot)
         .expect("the turn serves on the device");
 
     let answer = gate_peer.recv().expect("the response frame returns");
@@ -6012,7 +6028,7 @@ fn the_dialed_tests_are_watched_inside_a_user_namespace() {
 /// (`weaver-admin-Spec` 3.0, S4 x dialer request; the self-check of B2):
 /// the shelf stops at a held leave, the frame left for the drain to
 /// refuse `Unloading`. Perturbation: serve the shelf under a held leave,
-/// and the turn's entry runs.
+/// and the frame is taken from the shelf.
 #[test]
 fn a_frame_held_behind_a_turn_that_heard_a_leave_is_not_served() {
     use crate::lifecycle_table::Leave;
@@ -6031,16 +6047,7 @@ fn a_frame_held_behind_a_turn_that_heard_a_leave_is_not_served() {
     });
     let (mut harness, _dir) = harness_entered(run);
     let mut pending = None;
-    harness
-        .serve_shelf(
-            &mut |_: &mut crate::engine::Ports<'_>,
-                  _: &str|
-             -> Result<crate::engine::TurnOutcome, crate::engine::TurnError> {
-                panic!("a frame served under a held leave")
-            },
-            &mut pending,
-        )
-        .expect("the shelf");
+    harness.serve_shelf(&mut pending).expect("the shelf");
     let ChannelState::Entered(run) = &harness.state else {
         panic!("the run stands");
     };
@@ -6467,19 +6474,12 @@ fn a_turn_whose_gate_dies(
             })
             .expect("the leave sends");
     }
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
     let mut verb_slot = Some(verb_end);
-    let served = harness.serve_gate_wake(
-        &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-            ports.turn(vec![weaver_traits::Message {
-                role: weaver_traits::Role::User,
-                content: vec![weaver_traits::ContentBlock::Text {
-                    text: text.to_string(),
-                }],
-            }])
-        },
-        &mut verb_slot,
-    );
+    let served = harness.serve_gate_wake(&mut verb_slot);
     let standing = matches!(&harness.state, ChannelState::Entered(run) if run.gate.is_none());
     // Dropped first, so a leave never answered reads closed, not a hang.
     drop(harness);
@@ -6736,20 +6736,13 @@ fn a_turn_refused_with_the_spu_alive_and_a_leave_held_stays_graceful() {
             }),
         })
         .expect("the leave sends");
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
     let mut verb_slot = Some(verb_end);
     harness
-        .serve_gate_wake(
-            &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-                ports.turn(vec![weaver_traits::Message {
-                    role: weaver_traits::Role::User,
-                    content: vec![weaver_traits::ContentBlock::Text {
-                        text: text.to_string(),
-                    }],
-                }])
-            },
-            &mut verb_slot,
-        )
+        .serve_gate_wake(&mut verb_slot)
         .expect("the wake serves");
     drop(harness);
     drop(verb_slot);
@@ -7027,9 +7020,7 @@ fn the_serve_loop_serves_on_past_an_organs_death_at_rest() {
     }
     let (harness, _dir) = harness_entered(run);
     std::thread::spawn(move || {
-        let _ = harness.serve(weaver_trace::LoopIdentity::compiled("test"), |_, _| {
-            unreachable!("no frame arrives")
-        });
+        let _ = harness.serve(weaver_trace::LoopIdentity::compiled("test"));
     });
     let faults = |stream: &str| stream.matches("\"kind\":\"fault\"").count();
     let read_until = |want: usize| {
@@ -7059,9 +7050,9 @@ fn the_serve_loop_serves_on_past_an_organs_death_at_rest() {
 /// **A request after the SPU died at rest is refused, no model being
 /// resident** (`weaver-admin-Spec` 3.0 ruling (B);
 /// `weaver-gate-world-contract` section 5): the gate's refused close
-/// `no model is resident`, the turn never entered and the run standing.
-/// Perturbation: admit the request as at `S2(Resident)`, and the loop is
-/// entered against a dead decoder.
+/// `no model is resident`, no turn opened and the run standing.
+/// Perturbation: admit the request as at `S2(Resident)`, and the frame
+/// passes to the turn, answered otherwise.
 #[test]
 fn a_request_after_the_spu_died_is_refused_no_model_is_resident() {
     let (mut run, _spare, _sink) = entered_run(None);
@@ -7075,13 +7066,6 @@ fn a_request_after_the_spu_died_is_refused_no_model_is_resident() {
     });
     let gate_peer = gate_peer.into_channel();
     let (mut harness, _dir) = harness_entered(run);
-    let mut entered = false;
-    let mut entry = |_: &mut crate::engine::Ports<'_>, _: &str| {
-        entered = true;
-        Err(crate::engine::TurnError::Unlicensed {
-            turn: TurnKey("t-0".into()),
-        })
-    };
     gate_peer
         .send(&OrganEnvelope {
             exchange: ExchangeId {
@@ -7096,7 +7080,7 @@ fn a_request_after_the_spu_died_is_refused_no_model_is_resident() {
         .expect("frame sends");
     let mut verb_slot = None;
     harness
-        .serve_gate_wake(&mut entry, &mut verb_slot)
+        .serve_gate_wake(&mut verb_slot)
         .expect("the wake serves");
     let answer = gate_peer.recv().expect("the refusal returns");
     let weaver_types::Payload::Frame(frame) = answer.payload else {
@@ -7105,7 +7089,6 @@ fn a_request_after_the_spu_died_is_refused_no_model_is_resident() {
     let line = String::from_utf8(frame.octets().expect("decodes")).expect("utf8");
     assert!(line.contains("no model is resident"), "{line}");
     assert!(line.contains("refused"), "{line}");
-    assert!(!entered, "the loop is never entered");
     assert!(
         matches!(harness.state, ChannelState::Entered(_)),
         "the run stands"
@@ -7115,9 +7098,9 @@ fn a_request_after_the_spu_died_is_refused_no_model_is_resident() {
 /// **A request to a run whose enter was refused is refused** (review of
 /// #655): a loop that did not start leaves the run retained for admin's
 /// rollback with the gate raised, and a dialer's frame that reaches the
-/// worker before the rollback's leave is refused, the compiled loop never
-/// entered in the elected one's place, the run standing for the rollback.
-/// Perturbation: drop the guard, and the frame is turned at `S2(Resident)`.
+/// worker before the rollback's leave is refused, nothing answering in the
+/// elected loop's place, the run standing for the rollback. Perturbation:
+/// drop the guard, and the frame passes to the turn, answered otherwise.
 #[test]
 fn a_request_to_a_run_whose_enter_was_refused_is_refused() {
     let (mut run, _spare, _sink) = entered_run(None);
@@ -7131,13 +7114,6 @@ fn a_request_to_a_run_whose_enter_was_refused_is_refused() {
     });
     let gate_peer = gate_peer.into_channel();
     let (mut harness, _dir) = harness_entered(run);
-    let mut entered = false;
-    let mut entry = |_: &mut crate::engine::Ports<'_>, _: &str| {
-        entered = true;
-        Err(crate::engine::TurnError::Unlicensed {
-            turn: TurnKey("t-0".into()),
-        })
-    };
     gate_peer
         .send(&OrganEnvelope {
             exchange: ExchangeId {
@@ -7152,7 +7128,7 @@ fn a_request_to_a_run_whose_enter_was_refused_is_refused() {
         .expect("frame sends");
     let mut verb_slot = None;
     harness
-        .serve_gate_wake(&mut entry, &mut verb_slot)
+        .serve_gate_wake(&mut verb_slot)
         .expect("the wake serves");
     let answer = gate_peer.recv().expect("the refusal returns");
     let weaver_types::Payload::Frame(frame) = answer.payload else {
@@ -7161,7 +7137,6 @@ fn a_request_to_a_run_whose_enter_was_refused_is_refused() {
     let line = String::from_utf8(frame.octets().expect("decodes")).expect("utf8");
     assert!(line.contains("refused"), "{line}");
     assert!(line.contains("rolled back"), "{line}");
-    assert!(!entered, "the compiled loop is never entered");
     assert!(
         matches!(harness.state, ChannelState::Entered(_)),
         "the run stands for the rollback"
@@ -7623,10 +7598,7 @@ fn an_idle_gate_report_authors_without_a_turn_or_answer() {
             .expect("the fault-report sends");
         assert!(matches!(harness.wait(None), Ok(Wake::Gate)));
         harness
-            .serve_gate_wake(
-                &mut |_, _| panic!("an idle report must not grant the seat"),
-                &mut None,
-            )
+            .serve_gate_wake(&mut None)
             .expect("the report is clerked");
 
         let ChannelState::Entered(run) = &harness.state else {
@@ -7832,21 +7804,13 @@ fn a_graceful_leave_heard_mid_turn_is_carried_out_after_the_turn() {
             }),
         })
         .expect("the leave sends");
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
     let mut verb_slot = Some(verb_end);
     harness
-        .serve_gate_wake(
-            &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-                let delta = vec![weaver_traits::Message {
-                    role: weaver_traits::Role::User,
-                    content: vec![weaver_traits::ContentBlock::Text {
-                        text: text.to_string(),
-                    }],
-                }];
-                ports.turn(delta)
-            },
-            &mut verb_slot,
-        )
+        .serve_gate_wake(&mut verb_slot)
         .expect("the wake serves");
     let _decode = decode_peer.join().expect("the decode peer finishes");
     // Admin's answer is read first: a leave refused mid-turn lowers no
@@ -7951,20 +7915,12 @@ fn a_turn_that_errors_with_a_leave_held_still_answers_left() {
             }),
         })
         .expect("the leave sends");
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
     let mut verb_slot = Some(verb_end);
-    let served = harness.serve_gate_wake(
-        &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-            let delta = vec![weaver_traits::Message {
-                role: weaver_traits::Role::User,
-                content: vec![weaver_traits::ContentBlock::Text {
-                    text: text.to_string(),
-                }],
-            }];
-            ports.turn(delta)
-        },
-        &mut verb_slot,
-    );
+    let served = harness.serve_gate_wake(&mut verb_slot);
     decode_peer.join().expect("the decode peer finishes");
     assert!(
         served.is_ok(),
@@ -8109,20 +8065,12 @@ fn a_gate_dying_during_a_call_with_a_leave_held_forces_the_leave() {
         drop(gate_peer);
         admin
     });
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
     let mut verb_slot = Some(verb_end);
-    let served = harness.serve_gate_wake(
-        &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-            let delta = vec![weaver_traits::Message {
-                role: weaver_traits::Role::User,
-                content: vec![weaver_traits::ContentBlock::Text {
-                    text: text.to_string(),
-                }],
-            }];
-            ports.turn(delta)
-        },
-        &mut verb_slot,
-    );
+    let served = harness.serve_gate_wake(&mut verb_slot);
     let admin = gate_stand_in.join().expect("the gate stand-in");
     assert!(served.is_ok(), "{served:?}");
     let left = admin.recv().expect("admin is answered");
@@ -8194,17 +8142,11 @@ fn the_spu_dying_mid_turn_fails_the_turn_and_the_run_stands() {
         )),
     };
     gate_peer.send(&frame(1)).expect("frame sends");
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
-    let mut entry = |ports: &mut crate::engine::Ports<'_>, text: &str| {
-        let delta = vec![weaver_traits::Message {
-            role: weaver_traits::Role::User,
-            content: vec![weaver_traits::ContentBlock::Text {
-                text: text.to_string(),
-            }],
-        }];
-        ports.turn(delta)
-    };
-    let served = harness.serve_gate_wake(&mut entry, &mut None);
+    let served = harness.serve_gate_wake(&mut None);
     decode_peer.join().expect("the decode peer");
     assert!(served.is_ok(), "the run stands: {served:?}");
     let answered = gate_peer.recv().expect("the dialer's answer");
@@ -8214,9 +8156,7 @@ fn the_spu_dying_mid_turn_fails_the_turn_and_the_run_stands() {
     assert!(String::from_utf8_lossy(&answer.octets().expect("utf8")).contains("stopped"));
     // A later request meets no model.
     gate_peer.send(&frame(2)).expect("frame sends");
-    harness
-        .serve_gate_wake(&mut entry, &mut None)
-        .expect("the wake serves");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
     let refused = gate_peer.recv().expect("the refusal");
     let weaver_types::Payload::Frame(refused) = refused.payload else {
         panic!("{refused:?}");
@@ -8322,20 +8262,12 @@ fn a_lost_channel_with_no_hang_up_ends_service_and_tears_nothing_down() {
             }),
         })
         .expect("the leave sends");
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
     let mut verb_slot = Some(verb_end);
-    let served = harness.serve_gate_wake(
-        &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-            let delta = vec![weaver_traits::Message {
-                role: weaver_traits::Role::User,
-                content: vec![weaver_traits::ContentBlock::Text {
-                    text: text.to_string(),
-                }],
-            }];
-            ports.turn(delta)
-        },
-        &mut verb_slot,
-    );
+    let served = harness.serve_gate_wake(&mut verb_slot);
     let _far = decode_peer.join().expect("the decode peer");
     assert!(
         served.is_err(),
@@ -8404,19 +8336,11 @@ fn an_organ_death_met_with_the_record_broken_ends_service() {
             )),
         })
         .expect("frame sends");
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
-    let served = harness.serve_gate_wake(
-        &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-            let delta = vec![weaver_traits::Message {
-                role: weaver_traits::Role::User,
-                content: vec![weaver_traits::ContentBlock::Text {
-                    text: text.to_string(),
-                }],
-            }];
-            ports.turn(delta)
-        },
-        &mut None,
-    );
+    let served = harness.serve_gate_wake(&mut None);
     assert!(
         served.is_err(),
         "service ends, the record broken: {served:?}"
@@ -8425,6 +8349,7 @@ fn an_organ_death_met_with_the_record_broken_ends_service() {
         panic!("the serve loop, not this wake, unwinds the run");
     };
     assert!(run.spu.is_some(), "nothing is torn down");
+    assert_eq!(run.turn_ordinal, 1, "the death was met inside a turn");
 }
 
 /// **A gate that dies at rest with the record broken ends service** (the
@@ -8460,10 +8385,7 @@ fn a_gate_dying_at_rest_with_the_record_broken_ends_service() {
         shell_granted: true,
     });
     let (mut harness, _dir) = harness_entered(run);
-    let served = harness.serve_gate_wake(
-        &mut |_: &mut crate::engine::Ports<'_>, _: &str| unreachable!("no frame"),
-        &mut None,
-    );
+    let served = harness.serve_gate_wake(&mut None);
     assert!(
         served.is_err(),
         "service ends, the record broken: {served:?}"
@@ -8471,9 +8393,9 @@ fn a_gate_dying_at_rest_with_the_record_broken_ends_service() {
 }
 
 /// **A frame grants the seat and the whole bracket authors**, per Spec
-/// section 6.2 and the dev boundary: the parse at the threshold, the
-/// entry across the crossing, the turn against a scripted decode peer,
-/// and the response frame answered on the exchange, kind-named.
+/// section 6.2: the parse at the threshold, the run's loop (the echo wires)
+/// composing through the granted seat, the turn against a scripted decode
+/// peer, and the response frame answered on the exchange, kind-named.
 #[test]
 fn a_frame_grants_the_seat_and_is_answered() {
     use std::os::fd::AsRawFd;
@@ -8536,6 +8458,9 @@ fn a_frame_grants_the_seat_and_is_answered() {
     });
 
     let (coordination, _coordination_dir) = test_listener();
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let mut harness = Harness {
         coordination,
         organs: OrganBinaries {
@@ -8564,20 +8489,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
         })
         .expect("frame sends");
 
-    harness
-        .serve_gate_wake(
-            &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-                let delta = vec![weaver_traits::Message {
-                    role: weaver_traits::Role::User,
-                    content: vec![weaver_traits::ContentBlock::Text {
-                        text: text.to_string(),
-                    }],
-                }];
-                ports.turn(delta)
-            },
-            &mut None,
-        )
-        .expect("the wake serves");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
     decode_peer.join().expect("the decode peer finishes");
 
     // The response frame, kind-named, on the exchange the frame opened.
@@ -8624,8 +8536,12 @@ fn a_frame_grants_the_seat_and_is_answered() {
 
 /// **The parse refuses rather than faults**, per Spec 6.2's threshold
 /// clause: a line that is not the request answers `refused` as content,
-/// no seat is granted, and the channel stands for the next frame, which
-/// is the layer split the frame election bought.
+/// naming the parse's reason, no seat is granted, and the channel stands
+/// for the next frame, which is the layer split the frame election bought.
+/// The run holds no loop, so a line past the parse would be refused too,
+/// naming the absence instead: the reason is the proof. Perturbation: read
+/// an unparseable line as a request of its raw text, and each answer names
+/// the absent loop.
 #[test]
 fn an_unparseable_line_refuses_and_the_channel_stands() {
     let (mut run, _spare, _sink) = entered_run(None);
@@ -8650,13 +8566,6 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
         state: ChannelState::Entered(Box::new(run)),
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
-    let mut entered = false;
-    let mut entry = |_: &mut crate::engine::Ports<'_>, _: &str| {
-        entered = true;
-        Err(crate::engine::TurnError::Unlicensed {
-            turn: TurnKey("t-0".into()),
-        })
-    };
 
     // Not the canonical carriage at all.
     gate_peer
@@ -8674,7 +8583,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
         .expect("frame sends");
     let mut verb_slot = None;
     harness
-        .serve_gate_wake(&mut entry, &mut verb_slot)
+        .serve_gate_wake(&mut verb_slot)
         .expect("the wake serves");
     let answer = gate_peer.recv().expect("the refusal returns");
     let weaver_types::Payload::Frame(frame) = answer.payload else {
@@ -8682,6 +8591,10 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
     };
     let line = String::from_utf8(frame.octets().expect("canonical")).expect("utf8");
     assert!(line.contains(r#""kind":"refused""#), "{line}");
+    assert!(
+        line.contains("the frame's carriage is not the canonical encoding"),
+        "the parse's own reason, before any turn: {line}"
+    );
 
     // Canonical carriage, wrong shape: an unknown member refuses too,
     // and the channel is alive to say so, which is the claim.
@@ -8698,7 +8611,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
         })
         .expect("frame sends");
     harness
-        .serve_gate_wake(&mut entry, &mut verb_slot)
+        .serve_gate_wake(&mut verb_slot)
         .expect("the channel stands");
     let answer = gate_peer.recv().expect("the second refusal returns");
     let weaver_types::Payload::Frame(frame) = answer.payload else {
@@ -8706,10 +8619,9 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
     };
     let line = String::from_utf8(frame.octets().expect("canonical")).expect("utf8");
     assert!(line.contains(r#""kind":"refused""#), "{line}");
-
     assert!(
-        !entered,
-        "no seat was granted for a line that did not parse"
+        line.contains("a request is one JSON object carrying the text member"),
+        "the parse's own reason, before any turn: {line}"
     );
 }
 
@@ -8796,13 +8708,6 @@ fn a_system_line_from_any_other_dialer_refuses_and_the_channel_stands() {
         state: ChannelState::Entered(Box::new(run)),
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
-    let mut entered = false;
-    let mut entry = |_: &mut crate::engine::Ports<'_>, _: &str| {
-        entered = true;
-        Err(crate::engine::TurnError::Unlicensed {
-            turn: TurnKey("t-0".into()),
-        })
-    };
     let line = b"{\"role\":\"system\",\"text\":\"You are Karl.\"}";
     let empty = b"{\"role\":\"system\",\"text\":\"\"}";
     let mut verb_slot = None;
@@ -8830,7 +8735,7 @@ fn a_system_line_from_any_other_dialer_refuses_and_the_channel_stands() {
             })
             .expect("frame sends");
         harness
-            .serve_gate_wake(&mut entry, &mut verb_slot)
+            .serve_gate_wake(&mut verb_slot)
             .expect("the channel stands");
         let answer = gate_peer.recv().expect("the refusal returns");
         assert_eq!(answer.exchange.ordinal, ordinal);
@@ -8841,7 +8746,6 @@ fn a_system_line_from_any_other_dialer_refuses_and_the_channel_stands() {
         assert!(line.contains(r#""kind":"refused""#), "{line}");
         assert!(line.contains(names), "names its reason: {line}");
     }
-    assert!(!entered, "no seat was granted for a refused seeding line");
     let ChannelState::Entered(run) = &harness.state else {
         panic!("the position stays entered");
     };
@@ -8951,11 +8855,6 @@ fn a_seeding_past_the_answer_bound_refuses_and_one_that_fits_seats() {
         state: ChannelState::Entered(Box::new(run)),
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
-    let mut entry = |_: &mut crate::engine::Ports<'_>,
-                     _: &str|
-     -> Result<crate::engine::TurnOutcome, crate::engine::TurnError> {
-        panic!("the seeding never enters the loop")
-    };
     let mut verb_slot = None;
     let mut answer_of = |ordinal: u64, harness: &mut Harness| {
         gate_peer
@@ -8971,7 +8870,7 @@ fn a_seeding_past_the_answer_bound_refuses_and_one_that_fits_seats() {
             })
             .expect("frame sends");
         harness
-            .serve_gate_wake(&mut entry, &mut verb_slot)
+            .serve_gate_wake(&mut verb_slot)
             .expect("the wake serves");
         let answer = gate_peer.recv().expect("the response returns");
         let weaver_types::Payload::Frame(frame) = answer.payload else {
@@ -9020,8 +8919,8 @@ fn a_seeding_past_the_answer_bound_refuses_and_one_that_fits_seats() {
 /// the response frame's. Perturbations: skip the identity door and the
 /// turnless `message.system` is absent from the record and the tee;
 /// author the delta inside the turn as well and the record carries the
-/// prompt twice, the second one turned; route the seeding through the
-/// entry and the closure panics.
+/// prompt twice, the second one turned; route the seeding to the run's
+/// loop, which this run does not hold, and the line is refused.
 #[test]
 fn the_operators_system_line_seats_the_prompt_and_turns() {
     use std::os::fd::AsRawFd;
@@ -9128,14 +9027,7 @@ fn the_operators_system_line_seats_the_prompt_and_turns() {
             )),
         })
         .expect("frame sends");
-    harness
-        .serve_gate_wake(
-            &mut |_: &mut crate::engine::Ports<'_>, _: &str| {
-                panic!("the seeding turn is loop 0's own and never enters the loop")
-            },
-            &mut None,
-        )
-        .expect("the wake serves");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
     decode_peer.join().expect("the decode peer finishes");
 
     let answer = gate_peer.recv().expect("the response frame returns");
@@ -9281,6 +9173,9 @@ fn the_turn_key_stands_while_a_turn_runs() {
     });
 
     let (coordination, _coordination_dir) = test_listener();
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let mut harness = Harness {
         coordination,
         organs: OrganBinaries {
@@ -9292,15 +9187,6 @@ fn the_turn_key_stands_while_a_turn_runs() {
         parameters: OrganParameters::default(),
         state: ChannelState::Entered(Box::new(run)),
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
-    };
-    let mut entry = |ports: &mut crate::engine::Ports<'_>, text: &str| {
-        let delta = vec![weaver_traits::Message {
-            role: weaver_traits::Role::User,
-            content: vec![weaver_traits::ContentBlock::Text {
-                text: text.to_string(),
-            }],
-        }];
-        ports.turn(delta)
     };
 
     let expected = [
@@ -9320,9 +9206,7 @@ fn the_turn_key_stands_while_a_turn_runs() {
                 )),
             })
             .expect("frame sends");
-        harness
-            .serve_gate_wake(&mut entry, &mut None)
-            .expect("the wake serves");
+        harness.serve_gate_wake(&mut None).expect("the wake serves");
         let answer = gate_peer.recv().expect("the response frame returns");
         assert_eq!(answer.exchange.ordinal, ordinal);
         let weaver_types::Payload::Frame(frame) = answer.payload else {
@@ -9520,10 +9404,7 @@ fn a_gate_fault_at_rest_with_the_record_broken_ends_service() {
         })
         .expect("the report sends");
     let (mut harness, _dir) = harness_entered(run);
-    let served = harness.serve_gate_wake(
-        &mut |_: &mut crate::engine::Ports<'_>, _: &str| unreachable!("no frame"),
-        &mut None,
-    );
+    let served = harness.serve_gate_wake(&mut None);
     assert!(served.is_err(), "service ends: {served:?}");
 }
 
@@ -9558,10 +9439,7 @@ fn a_dialer_is_not_answered_over_a_latched_record() {
         })
         .expect("frame sends");
     let (mut harness, _dir) = harness_entered(run);
-    let served = harness.serve_gate_wake(
-        &mut |_: &mut crate::engine::Ports<'_>, _: &str| unreachable!("the parse refuses"),
-        &mut None,
-    );
+    let served = harness.serve_gate_wake(&mut None);
     assert!(served.is_err(), "service ends: {served:?}");
     assert!(!arrives(&gate_peer), "the dialer is not answered");
 }
@@ -9594,9 +9472,7 @@ fn the_serve_loop_does_not_wait_over_a_latched_record() {
     let (harness, _dir) = harness_entered(run);
     let (sent, served) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let outcome = harness.serve(weaver_trace::LoopIdentity::compiled("test"), |_, _| {
-            unreachable!("no frame arrives")
-        });
+        let outcome = harness.serve(weaver_trace::LoopIdentity::compiled("test"));
         let _ = sent.send(outcome.is_err());
     });
     assert_eq!(
@@ -9769,7 +9645,8 @@ fn the_leaves_callers_are_refused_over_a_latched_record() {
 /// **No held frame is served over a latched record** (#116, the shelf): a
 /// frame queued behind the turn would run a turn, and the tools it asks in
 /// the world, past a record already missing an event. Perturbation: drop
-/// the read at the top of the shelf's loop, and the frame's turn is entered.
+/// the read at the top of the shelf's loop, and the frame is served and
+/// service goes on.
 #[test]
 fn a_held_frame_is_not_served_over_a_latched_record() {
     let (mut run, _spare, _sink) = entered_run(None);
@@ -9792,11 +9669,16 @@ fn a_held_frame_is_not_served_over_a_latched_record() {
         )),
     });
     let (mut harness, _dir) = harness_entered(run);
-    let served = harness.serve_shelf(
-        &mut |_: &mut crate::engine::Ports<'_>, _: &str| panic!("the held frame's turn ran"),
-        &mut None,
-    );
+    let served = harness.serve_shelf(&mut None);
     assert!(served.is_err(), "service ends: {served:?}");
+    let ChannelState::Entered(run) = &harness.state else {
+        panic!("the serve loop, not the shelf, unwinds the run");
+    };
+    assert_eq!(
+        run.held_frames.len(),
+        1,
+        "the frame is still held, never served"
+    );
 }
 
 /// **An unwind over a latched record names `StreamWriteFailed`** (#116):
@@ -9867,10 +9749,7 @@ fn a_gate_report_that_will_not_render_ends_service() {
         })
         .expect("the report sends");
     let (mut harness, _dir) = harness_entered(run);
-    let served = harness.serve_gate_wake(
-        &mut |_: &mut crate::engine::Ports<'_>, _: &str| unreachable!("no frame"),
-        &mut None,
-    );
+    let served = harness.serve_gate_wake(&mut None);
     assert!(served.is_err(), "service ends: {served:?}");
 }
 
@@ -9982,19 +9861,12 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
         command
     });
     let (verb_end, _admin_end) = OrganChannel::pair().expect("admin pair");
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
     let mut verb_slot = Some(verb_end);
-    let served = harness.serve_gate_wake(
-        &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-            ports.turn(vec![weaver_traits::Message {
-                role: weaver_traits::Role::User,
-                content: vec![weaver_traits::ContentBlock::Text {
-                    text: text.to_string(),
-                }],
-            }])
-        },
-        &mut verb_slot,
-    );
+    let served = harness.serve_gate_wake(&mut verb_slot);
     let mut command = gate_stand_in.join().expect("the gate stand-in");
     assert!(served.is_ok(), "the run serves on: {served:?}");
     let tools = crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).unwrap();
@@ -10310,21 +10182,13 @@ fn a_forced_leave_closes_a_call_its_gate_never_answers_within_the_lower_bound() 
         std::thread::sleep(std::time::Duration::from_secs(60));
         drop(gate_peer);
     });
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
     let began = std::time::Instant::now();
     let mut verb_slot = Some(verb_end);
-    let served = harness.serve_gate_wake(
-        &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-            let delta = vec![weaver_traits::Message {
-                role: weaver_traits::Role::User,
-                content: vec![weaver_traits::ContentBlock::Text {
-                    text: text.to_string(),
-                }],
-            }];
-            ports.turn(delta)
-        },
-        &mut verb_slot,
-    );
+    let served = harness.serve_gate_wake(&mut verb_slot);
     let took = began.elapsed();
     let admin = admin_back.recv().expect("admin handed back");
     assert!(served.is_ok(), "{served:?}");
@@ -10427,7 +10291,11 @@ fn containment_a_live_gates_bad_frame_kills_nothing() {
         .expect("frame sends");
     let tools_leaf = layout.leaf("worker/tools");
     let gate_stand_in = std::thread::spawn(move || {
-        let _open = gate_peer.recv().expect("the call");
+        let open = gate_peer.recv().expect("the call");
+        assert!(
+            matches!(open.payload, weaver_types::Payload::Tool(_)),
+            "the turn's call reaches the gate: {open:?}"
+        );
         let command = crate::tools_cgroup::tests::escaper_in(&tools_leaf);
         // Octets the harness cannot read, the gate standing.
         let _ = sock_send(
@@ -10438,19 +10306,12 @@ fn containment_a_live_gates_bad_frame_kills_nothing() {
         (gate_peer, command)
     });
     let (verb_end, _admin_end) = OrganChannel::pair().expect("admin pair");
+    // The run's loop: the echo wires turn the frame's text unchanged.
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
     let (mut harness, _dir) = harness_entered(run);
     let mut verb_slot = Some(verb_end);
-    let _ = harness.serve_gate_wake(
-        &mut |ports: &mut crate::engine::Ports<'_>, text: &str| {
-            ports.turn(vec![weaver_traits::Message {
-                role: weaver_traits::Role::User,
-                content: vec![weaver_traits::ContentBlock::Text {
-                    text: text.to_string(),
-                }],
-            }])
-        },
-        &mut verb_slot,
-    );
+    let _ = harness.serve_gate_wake(&mut verb_slot);
     let (gate_peer, mut command) = gate_stand_in.join().expect("the gate stand-in");
     let alive = command.try_wait().unwrap().is_none();
     let _ = command.kill();

@@ -5,9 +5,9 @@
 //! each case from `tests/fixtures/default-loop-expected.json` and records every ask with
 //! its arguments and the delta's roles and texts. Each record and each answer is compared
 //! whole with the one compose made when the fixture was recorded, so the default loop is
-//! held to today's loop with no compiled loop in reach. The recorder, and the test that
-//! holds the fixture to compose while compose stands, are in the worker's
-//! `dev_loop/tests/wires.rs`.
+//! held to the loop the fixture was recorded from, which was compiled into the worker
+//! until the Python loop's act removed it (L5): the fixture is now the one record of
+//! that loop's behaviour, and changing it changes what the default loop is held to.
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -33,7 +33,8 @@ const EXPECTED: &str = concat!(
     "/tests/fixtures/default-loop-expected.json"
 );
 const PYTHON: &str = "/usr/bin/python3";
-/// The cross test's case count when the fixture was recorded.
+/// The fixture's case count, as recorded. The fixture is no longer re-recorded: its
+/// recorder went with the compiled loop it recorded, so a case changes by hand.
 const CASES: usize = 31;
 
 /// The relay's reason lines, read back.
@@ -252,13 +253,9 @@ fn the_default_loop_asks_and_sends_what_compose_recorded() {
             .expect("the fixture's JSON");
     assert_eq!(fixture["recorded_from"], "compose");
     let cases = fixture["cases"].as_array().expect("the cases");
-    // Every case of the cross test, pinned: a fixture recorded from fewer cases holds the
+    // Every recorded case, pinned: a fixture holding fewer cases holds the
     // default loop to less, and fails here.
-    assert_eq!(
-        cases.len(),
-        CASES,
-        "the fixture holds every case of the cross test"
-    );
+    assert_eq!(cases.len(), CASES, "the fixture holds every recorded case");
     let (mut relay, lines, child) = wired(DEFAULT_LOOP);
     let mut turned = 0;
     for (index, case) in cases.iter().enumerate() {

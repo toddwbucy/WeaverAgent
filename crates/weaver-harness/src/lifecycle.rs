@@ -668,25 +668,17 @@ impl Harness {
     /// directive is the lifecycle interior's, judged against the channel's
     /// state, answered or refused, out-of-order refused and not queued. A
     /// report is clerked, no turn opening and no seat granted. A frame is
-    /// the one arrival owed an answer: `entry` is the loop the binary
-    /// carries across the dev boundary, called with the granted surface and
+    /// the one arrival owed an answer: the run's loop, the process its enter
+    /// named (Spec section 2.5), composes through the granted surface over
     /// the parsed request, and its return is the response the frame's
-    /// exchange is answered with. The composition root supplies no identity:
+    /// exchange is answered with. `composer` names the binary in the record's
+    /// loop composition, beside the wire file and digest each serving enter
+    /// carries. The composition root supplies no identity:
     /// the prefix is the state member's `identity` answer, seated at the
     /// open per Spec section 6.1, and the loop reads only whether one was
     /// seated ([`crate::Ports::seated`]). The tool schemas are the ones the
     /// enter elects (`offered_schemas`, #29).
-    pub fn serve<F>(
-        mut self,
-        composer: weaver_trace::LoopIdentity,
-        entry: F,
-    ) -> Result<Outcome, ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    pub fn serve(mut self, composer: weaver_trace::LoopIdentity) -> Result<Outcome, ChannelFault> {
         // **The composer is the binary's fact and it names it once**, before
         // any enter can author a load.
         self.composer = Some(composer);
@@ -694,20 +686,10 @@ impl Harness {
         // on: the listener leaves the read set while a verb's connection is
         // being served, which is what holds the contract's
         // one-exchange-in-flight rule now that no fleet map does.
-        self.serve_loop(entry, None)
+        self.serve_loop(None)
     }
 
-    fn serve_loop<F>(
-        mut self,
-        mut entry: F,
-        mut pending: Option<OrganChannel>,
-    ) -> Result<Outcome, ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    fn serve_loop(mut self, mut pending: Option<OrganChannel>) -> Result<Outcome, ChannelFault> {
         loop {
             // **No wait over a record that failed** (#116): a wake that
             // authored and announced nothing is still not served past.
@@ -787,7 +769,7 @@ impl Harness {
                     }
                 }
                 Ok(Wake::Gate) => {
-                    if let Err(fault) = self.serve_gate_wake(&mut entry, &mut pending) {
+                    if let Err(fault) = self.serve_gate_wake(&mut pending) {
                         self.unwind_if_entered(weaver_types::FaultCase::OrganDeathObserved, &fault);
                         return Err(fault);
                     }
@@ -914,17 +896,7 @@ impl Harness {
     /// frame grants the seat, a report is clerked, and the gate gone is the
     /// survivor's fault to report, the run standing so admin can still
     /// leave.
-    fn serve_gate_wake<F>(
-        &mut self,
-        entry: &mut F,
-        pending: &mut Option<OrganChannel>,
-    ) -> Result<(), ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    fn serve_gate_wake(&mut self, pending: &mut Option<OrganChannel>) -> Result<(), ChannelFault> {
         let envelope = {
             let ChannelState::Entered(run) = &mut self.state else {
                 return Ok(());
@@ -947,7 +919,7 @@ impl Harness {
         };
         match envelope.payload {
             weaver_types::Payload::Frame(frame) => {
-                self.serve_frame(envelope.exchange, frame, entry, pending)?;
+                self.serve_frame(envelope.exchange, frame, pending)?;
                 // A leave the turn held is carried out now, the turn closed
                 // and its dialer answered.
                 self.carry_out_held_leave().map(|_| ())
@@ -973,24 +945,17 @@ impl Harness {
         }
     }
 
-    /// A frame grants the seat, per section 6.2 and the dev boundary: the
-    /// parse at the threshold, the entry with the granted surface, and the
+    /// A frame grants the seat, per section 6.2: the parse at the threshold,
+    /// the run's loop composing through the granted surface, and the
     /// response frame answered on the exchange. The parse refuses rather
     /// than faults, per the ruling: a line that is not the request answers
     /// `refused` as content and the channel stands.
-    fn serve_one_frame<F>(
+    fn serve_one_frame(
         &mut self,
         exchange: ExchangeId,
         frame: weaver_types::TurnFrame,
-        entry: &mut F,
         pending: &mut Option<OrganChannel>,
-    ) -> Result<(), ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    ) -> Result<(), ChannelFault> {
         let ChannelState::Entered(run) = &mut self.state else {
             return Ok(());
         };
@@ -1029,8 +994,8 @@ impl Harness {
             ),
             Ok(Request { text, system }) => 'turn: {
                 // The seat, granted at loaded-and-idle: the assembly read,
-                // the grant across the dev boundary, and the take-back at
-                // the entry's return.
+                // the grant to the composer, and the take-back at its
+                // return.
                 let structure = run
                     .recorder
                     .structure()
@@ -1122,6 +1087,35 @@ impl Harness {
                         Ok(Err(_)) => return Err(ChannelFault::Closed),
                     }
                 }
+                // **Which loop answers the turn**, per Spec section 2.5: the
+                // seeding line is loop 0's own and crosses to no loop, the
+                // prompt appended and the model answering per Spec 6.1, and
+                // every other line is the run's loop's, by its relay's pass
+                // through the same seat. The loop is the run's own, from its
+                // enter, so two loads of one binary may run different loops.
+                // A serving enter naming none is refused before the load, so
+                // no serving run holds none, and a diagnostic run raises no
+                // gate to carry a line; a run that held none would be refused
+                // here, before the seat is granted, and never answered by
+                // code of its own.
+                enum Composer<'arm> {
+                    Seed(weaver_traits::Message),
+                    Loop(&'arm mut crate::loop_arm::LoopArm),
+                }
+                let composer = match seeding {
+                    Some(message) => Composer::Seed(message),
+                    None => match run.loop_arm.as_mut() {
+                        Some(arm) => Composer::Loop(arm),
+                        None => {
+                            break 'turn render_close(
+                                "refused",
+                                "reason",
+                                "no loop stands for this run",
+                                None,
+                            );
+                        }
+                    },
+                };
                 let gate_port = run.gate.as_ref().map(|gate| crate::engine::GatePort {
                     channel: &gate.channel,
                     ordinal: &mut run.gate_ordinal,
@@ -1150,12 +1144,9 @@ impl Harness {
                     run.carried,
                 );
                 ports.hold_leave(&mut run.leave, run.drain_bound);
-                // The seeding turn is loop 0's own and crosses the dev
-                // boundary nowhere: the prompt is appended and the model
-                // answers, per Spec 6.1. Every other line is the loop's.
-                let ran = match seeding {
-                    Some(message) => ports.seed(message),
-                    None => compose_turn(run.loop_arm.as_mut(), &mut ports, &text, entry),
+                let ran = match composer {
+                    Composer::Seed(message) => ports.seed(message),
+                    Composer::Loop(arm) => arm.pass(&mut ports, &text),
                 };
                 // The interrupt's instant anchors the leave this turn held.
                 let interrupted = ports.interrupted_at();
@@ -1289,38 +1280,21 @@ impl Harness {
     /// that recursed would let a client that speaks through every execution
     /// grow the stack with the shelf; the loop re-reads the queue after
     /// each turn instead, the depth constant however long the shelf runs.
-    fn serve_frame<F>(
+    fn serve_frame(
         &mut self,
         exchange: ExchangeId,
         frame: weaver_types::TurnFrame,
-        entry: &mut F,
         pending: &mut Option<OrganChannel>,
-    ) -> Result<(), ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
-        self.serve_one_frame(exchange, frame, entry, pending)?;
-        self.serve_shelf(entry, pending)
+    ) -> Result<(), ChannelFault> {
+        self.serve_one_frame(exchange, frame, pending)?;
+        self.serve_shelf(pending)
     }
 
     /// The shelf's flat loop, after a frame's turn ([`Self::serve_frame`]).
     /// **A leave held by the turn leaves the shelf to its drain** (3.0, S4
     /// x dialer request): a frame queued behind the turn is refused
     /// `Unloading` there, never served as a turn under the leave.
-    fn serve_shelf<F>(
-        &mut self,
-        entry: &mut F,
-        pending: &mut Option<OrganChannel>,
-    ) -> Result<(), ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    fn serve_shelf(&mut self, pending: &mut Option<OrganChannel>) -> Result<(), ChannelFault> {
         loop {
             // **No held frame is served over a latched record** (#116): a
             // turn, and the tools it runs in the world, never start past a
@@ -1340,7 +1314,7 @@ impl Harness {
             };
             match held.payload {
                 weaver_types::Payload::Frame(frame) => {
-                    self.serve_one_frame(held.exchange, frame, entry, pending)?;
+                    self.serve_one_frame(held.exchange, frame, pending)?;
                 }
                 weaver_types::Payload::Fault(report) => {
                     let ChannelState::Entered(run) = &mut self.state else {
@@ -3181,25 +3155,6 @@ unsafe fn start_loop_saying(
                 field: Some(weaver_types::FieldName("loop".into())),
             })
         }
-    }
-}
-
-/// **Which loop answers a turn**, per `weaver-harness-Spec` section 2.5: a
-/// run holding a loop arm answers by its relay's pass, the loop composing
-/// through the same seat, and the compiled entry is not called. A serving
-/// enter naming no loop is refused before the load, so no serving run holds
-/// none: the entry arm below is reached by the suite's hand-built runs alone,
-/// until the compiled loop and the entry are removed. The loop is the run's
-/// own, from its enter, so two loads of one binary may run different loops.
-fn compose_turn<S: crate::seat::Seat>(
-    arm: Option<&mut crate::loop_arm::LoopArm>,
-    seat: &mut S,
-    text: &str,
-    entry: &mut impl FnMut(&mut S, &str) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError> {
-    match arm {
-        Some(arm) => arm.pass(seat, text),
-        None => entry(seat, text),
     }
 }
 
