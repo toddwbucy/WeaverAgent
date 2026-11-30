@@ -3,7 +3,8 @@
 //! one, the loop folder `loop/` with its wire file `wires.py`. Admin judges
 //! both on their descriptors, reads the wire file once and carries its path
 //! and the sha256 of the bytes it read on the enter. Where no loop folder
-//! stands, the enter carries none.
+//! stands, the judgment answers none: `read-loop` answers `no_loop`, and a
+//! serving load refuses `ConfigInvalid` naming `loop` (`judge_loop`).
 //!
 //! **`install-loop` lays the wire file and `read-loop` reads it back**, per the
 //! same section: the install reads the operator contract's frame (section

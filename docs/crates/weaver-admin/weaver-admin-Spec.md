@@ -4511,8 +4511,13 @@ perturbation-verified:
   appliance (`tools/identity-run/PROCEDURE.md` section 2).
   `only_a_serving_binding_looks_for_the_loop` in `src/tests.rs` watches the binding's
   guard, and `an_agents_folder_under_an_ancestor_others_can_write_refuses` the folder's
-  ancestors, beside a control that answers no loop. The perturbation drops any one check,
-  and its row is admitted.
+  ancestors, beside a control that refuses `ConfigInvalid` naming `loop`. The
+  perturbation drops any one check, and its row is admitted.
+- **A serving binding with no loop laid refuses `ConfigInvalid` naming `loop`**, watched
+  by `a_serving_binding_with_no_loop_laid_refuses_naming_loop` in `src/tests.rs`: the
+  agent's folder absent and the folder with no `loop/` each refuse and carry none, beside
+  a control whose laid wire file is carried with its digest. The perturbation carries the
+  judgment's absence, and both rows are admitted.
 - **The lock stands where the agent cannot replace it**, watched by the agent's uid
   trying to unlink and recreate `run.lock`: refused by the root-owned run directory.
   The perturbation places it in the runtime directory, and a second worker starts.

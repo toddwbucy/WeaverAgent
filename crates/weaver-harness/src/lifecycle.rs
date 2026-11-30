@@ -457,7 +457,8 @@ struct Run {
     carried: Option<crate::engine::Carried>,
     /// **The loop arm**, per `weaver-harness-Spec` section 2.5: the runner,
     /// its relay and its last word, where the enter carried a loop admin found
-    /// standing, and `None` where the compiled loop runs. Taken by the stop
+    /// standing, and `None` under a diagnostic binding, which starts no
+    /// runner, a serving enter naming none being refused. Taken by the stop
     /// after the gate is lowered, so a leave tried again finds none.
     loop_arm: Option<crate::loop_arm::LoopArm>,
     /// **A run whose enter was refused after the load serves no dialer.** It
@@ -2050,16 +2051,19 @@ impl Harness {
         mut setup: Option<&mut diagnostic_setup::Setup<'_>>,
     ) -> Result<Run, EnterFailure> {
         let state_member = state_end.is_some();
-        // **A loop this worker cannot start is refused before the load**,
-        // per `weaver-harness-Spec` section 2.5: an enter that names a wire
-        // file to a worker handed no launcher, or under a diagnostic binding,
-        // which starts no runner, never falls back to the compiled loop, so a
-        // loop the operator laid is never replaced by another one silently.
+        // **A loop this worker cannot start, and a serving run with none,
+        // are refused before the load**, per `weaver-harness-Spec` section
+        // 2.5: an enter that names a wire file to a worker handed no
+        // launcher, or under a diagnostic binding, which starts no runner,
+        // and a serving enter naming none, since every serving run composes
+        // with a laid loop and no loop is compiled in to serve in its place.
         // Refused before the sink is taken, so the stream stays clean.
-        if payload.wires.is_some()
-            && (self.organs.loop_launch.is_none()
-                || matches!(payload.binding, weaver_types::EnterBinding::Diagnostic))
-        {
+        let serving = matches!(payload.binding, weaver_types::EnterBinding::Serving { .. });
+        let unstartable = match &payload.wires {
+            Some(_) => self.organs.loop_launch.is_none() || !serving,
+            None => serving,
+        };
+        if unstartable {
             return Err(EnterFailure::BeforeLoad(LifecycleRefusal::ConfigInvalid {
                 field: Some(weaver_types::FieldName("loop".into())),
             }));
@@ -2202,8 +2206,9 @@ impl Harness {
         // are one absence on disk.
         // **The composer names the loop this run composes with**, per
         // `weaver-trace-Spec` section 3 and `weaver-harness-Spec` section 2.5:
-        // the binary's own where no loop stands, unchanged by a byte, and
-        // where the enter carries one, the binary with the wire file's path
+        // the binary's own for a diagnostic run, which composes no loop,
+        // unchanged by a byte, and for a serving run, whose enter always
+        // carries one, the binary with the wire file's path
         // and the digest admin read. The load is authored before the loop
         // starts, so the digest is the election's, and the relay refuses any
         // `hello` naming another and the load rolls back: a run that serves
@@ -3181,9 +3186,11 @@ unsafe fn start_loop_saying(
 
 /// **Which loop answers a turn**, per `weaver-harness-Spec` section 2.5: a
 /// run holding a loop arm answers by its relay's pass, the loop composing
-/// through the same seat, and the compiled entry is not called. A run holding
-/// none calls the entry as before. The choice is the run's own, from its
-/// enter, so two loads of one binary may run different loops.
+/// through the same seat, and the compiled entry is not called. A serving
+/// enter naming no loop is refused before the load, so no serving run holds
+/// none: the entry arm below is reached by the suite's hand-built runs alone,
+/// until the compiled loop and the entry are removed. The loop is the run's
+/// own, from its enter, so two loads of one binary may run different loops.
 fn compose_turn<S: crate::seat::Seat>(
     arm: Option<&mut crate::loop_arm::LoopArm>,
     seat: &mut S,

@@ -56,10 +56,10 @@ fn the_agents_folder_stands_beside_the_config_base() {
     assert_eq!(agent_folder(Path::new("a1"), "a1"), None);
 }
 
-/// **Where no loop folder stands, the compiled loop runs**: an absent
-/// agent's folder and an agent's folder with no `loop/` both answer none.
-/// Perturbation: refuse an absent folder, and every agent laid before the
-/// loop folder refuses its load.
+/// **Where no loop folder stands, the judgment answers none**: an absent
+/// agent's folder and an agent's folder with no `loop/` both answer none,
+/// which `read-loop` answers `no_loop` and a serving load refuses naming
+/// `loop`. Perturbation: refuse an absent folder, and its row fails.
 #[test]
 fn no_loop_folder_is_no_election() {
     let (owner, group) = ids();
