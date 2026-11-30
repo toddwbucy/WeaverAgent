@@ -31,7 +31,9 @@
 # root, so a root made by hand without it fails at exec. The deploy copy is
 # judged against the programs this box carries (deploy/program_check.py), the
 # names in WEAVER_PROGRAM_DIRS. On any refusal or signal after a file is
-# placed, what was placed is removed, with each directory this run made.
+# placed and before the stack record stands, what was placed is removed, with
+# each directory this run made. A refusal at the service's units, once the
+# record stands, leaves the stack installed and says so.
 #
 # It then writes the stack record as bootstrap-stack.sh does, into a
 # directory root makes beside it and renames to it last, so the record stands
@@ -67,6 +69,7 @@
 #   WEAVER_PROGRAM_DIRS  /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 #                                               the directories whose programs the deploy
 #                                               copy may call
+#   WEAVER_UNIT_DIR      /etc/systemd/system    where the service's units are laid
 set -euo pipefail
 
 say()  { printf '\n== %s\n' "$*"; }
@@ -179,7 +182,7 @@ done
 # Each place this script makes is judged as bootstrap-stack.sh judges it, the
 # prefix among them, since its library directory joins every agent's library
 # path.
-for placed in "$PREFIX" "$ADMIN_BASE" "$STACK" "$AGENT_DIR"; do
+for placed in "$PREFIX" "$ADMIN_BASE" "$STACK" "$AGENT_DIR" "$ADMIN_UNIT_DIR"; do
   at=$placed
   while ! standing "$at"; do at=$(dirname -- "$at"); done
   if [ "$at" = "$placed" ]; then
@@ -209,7 +212,7 @@ for unit in $ADMIN_UNITS; do
   # a blank word inside the plan's line, which set -e does not see.
   unit_state=$(admin_unit_state "$SET/units" "$PREFIX/bin" "$unit") \
     || die "the state of $ADMIN_UNIT_DIR/$unit could not be read against the set's units/$unit.in"
-  plan "lay $ADMIN_UNIT_DIR/$unit (root:root 0644) from root's copy of units/$unit.in: $unit_state"
+  plan "lay $ADMIN_UNIT_DIR/$unit (root:root 0644) from root's checked copy of units/$unit.in, this set's reading $unit_state"
 done
 if admin_systemd; then
   plan "then systemctl daemon-reload, try-restart $ADMIN_UNITS where they run, and enable and start them where weaver-admin and weaver-admincon stand, refusing unless each it reached reads active after a settle, the service restarted by systemd no time in it"
@@ -366,7 +369,9 @@ trap 'exit 143' TERM HUP
 # shell renders each, and every entry in it is root's. The stack stands from
 # here, so a refusal names it as installed and removes root's copy alone.
 say "admin service"
-NOT_LAID="the stack stands installed at $PREFIX and its record at $STACK"
+# The units stay as far as the step got: laid, and enabled and started where
+# the accounts stood, and the take-down removes neither.
+NOT_LAID="the stack stands installed at $PREFIX and its record at $STACK, and the units this step laid stay in $ADMIN_UNIT_DIR, enabled and started where the accounts stood. Stop and disable them first (systemctl disable --now $ADMIN_UNITS), since the take-down removes no unit"
 sudo chmod 0711 "$STAGING"
 for unit in $ADMIN_UNITS; do
   lay_admin_unit "$STAGING/units" "$PREFIX/bin" "$unit" \

@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# **The weaver-admin service's units**, laid by bootstrap-stack.sh and
-# update-stack.sh, one definition for both (act one, child 6; the operator
+# **The weaver-admin service's units**, laid by bootstrap-stack.sh,
+# update-stack.sh and install-carry.sh, one definition for all three (act one,
+# child 6; the operator
 # contract section 8). Sourced, never run. The units' text is each unit's
 # `<unit>.in`, read from the folder the caller names (the repository's
 # deploy/units, or the units/ of a carry set root has checked), with the
@@ -76,8 +77,7 @@ admin_bin_dir_plain() {
 }
 
 # **render_admin_unit UNITS BIN_DIR UNIT**: the unit's text, UNITS/UNIT.in
-# with the install's bin
-# folder put in, on standard output. Put in by the shell's own replacement,
+# with the install's bin folder put in, on standard output. Put in by the shell's own replacement,
 # the folder quoted, so no character of its path is read as a pattern's.
 render_admin_unit() {
   local text

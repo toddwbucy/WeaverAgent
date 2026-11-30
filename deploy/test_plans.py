@@ -7466,16 +7466,19 @@ esac
         enabling and starting neither where the accounts they name do not
         stand. A template swapped under root's copy is refused before
         anything is placed. A prefix the unit cannot name unquoted is refused
-        before sudo. Perturbations: drop the laying, and no unit stands; leave
-        the templates out of root's copy, and the install refuses; drop the
-        prefix refusal, and the run with a blank in its prefix proceeds."""
+        before sudo, and so is a unit folder another principal could write.
+        Perturbations: drop the laying, and no unit stands; leave the
+        templates out of root's copy, and the install refuses; drop the
+        prefix refusal, and the run with a blank in its prefix proceeds; drop
+        the unit folder from the judged places, and the open folder is laid."""
         carried, sha = self.carried()
         units = Path(self.env["WEAVER_UNIT_DIR"])
         (self.root / "run-systemd").mkdir(exist_ok=True)
         result = self.install_carry(carried, sha, WEAVER_SYSTEMD_RUN=str(self.root / "run-systemd"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for unit in ADMIN_UNITS:
-            self.assertIn(f"lay {units / unit} (root:root 0644) from root's copy of units/{unit}.in: NEW", result.stdout)
+            self.assertIn(f"lay {units / unit} (root:root 0644) from root's checked copy of units/{unit}.in, "
+                          "this set's reading NEW", result.stdout)
             self.assertFalse((units / unit).exists())
         self.log.unlink(missing_ok=True)
         result = self.install_carry(carried, sha, "--install", WEAVER_SYSTEMD_RUN=str(self.root / "run-systemd"))
@@ -7504,6 +7507,16 @@ esac
         self.assertIn("root's copy of the set is not the set", result.stderr)
         self.assertFalse([unit for unit in ADMIN_UNITS if (units / unit).exists()])
         self.assertFalse(self.run_stack.exists())
+        # **A unit folder another principal could write** is refused before
+        # sudo, since root writes the units into it.
+        open_units = self.root / "open-units"
+        open_units.mkdir()
+        open_units.chmod(0o777)
+        self.log.unlink(missing_ok=True)
+        result = self.install_carry(carried, sha, "--install", WEAVER_UNIT_DIR=str(open_units))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"{open_units} is not held closed by root at {open_units}", result.stderr)
+        self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
         # **A prefix the unit cannot name** is refused before sudo.
         self.log.unlink(missing_ok=True)
         result = self.install_carry(carried, sha, "--install", WEAVER_PREFIX=str(self.root / "run prefix"))

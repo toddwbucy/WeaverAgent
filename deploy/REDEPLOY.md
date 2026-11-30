@@ -564,12 +564,16 @@ trusts the digest given to it. The install then:
 
 On any refusal or signal after step 1 and before the record stands, it removes what it
 placed, root's copy, the record it was filling, and each directory it made. A refusal
-at step 6 leaves the stack installed and says so; the way on is the take-down and a
-fresh install below.
+at step 6 leaves the stack installed and the units as far as the step laid them, and
+says so: the operator stops and disables the units (`systemctl disable --now
+weaver-admin.socket weaver-admin.service`), since `decommission.sh` removes no unit, and
+then takes the box down and installs afresh as below.
 
 **The loop runner is not carried yet.** A carried box has no `<prefix>/lib/weaver-loop/`,
-so for an agent whose folder lays a loop the launcher has no grant to judge
-(`weaver-admin-Spec` section 6), and only the compiled loop serves there.
+so an agent whose folder lays a loop cannot run it there: admin hands the launcher
+`lib/weaver-loop/grant` under the prefix, and the launcher judges a grant that is not
+there (`weaver-admin-Spec` section 6). Only an agent with no loop folder serves, on the
+compiled loop.
 
 **There is no loader entry and no ldconfig.** The runtime files are in `<prefix>/lib`
 beside the engine libraries. The stack record names `library-path = <prefix>/lib`,
