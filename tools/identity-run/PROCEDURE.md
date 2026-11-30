@@ -58,7 +58,7 @@ The tools beside this file:
    changed:
 
    ```sh
-   cp default-wires.py wires-today.py
+   cp loop-runner/default-wires.py wires-today.py
    sed 's/^SYSTEM_PROMPT = "You are a careful/SYSTEM_PROMPT = "You are a cAreful/' \
        wires-today.py >wires-negative.py
    cmp -l wires-today.py wires-negative.py   # exactly one line: one byte differs

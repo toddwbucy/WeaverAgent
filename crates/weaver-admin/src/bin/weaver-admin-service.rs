@@ -2095,8 +2095,9 @@ fn loop_answer(
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ`, a time in UTC to the second (section 8.9's
-/// `laid`): its layout, and each field in its range, a day of 01 to 31 in any
-/// month, as the root program's calendar writes none outside them.
+/// `laid`): its layout, and each field in its range, the day one its month
+/// has in that year (Gregorian leap years), as the root program's calendar
+/// writes no other.
 fn utc_second(text: &str) -> bool {
     let b = text.as_bytes();
     let layout = b.len() == 20
@@ -2108,9 +2109,17 @@ fn utc_second(text: &str) -> bool {
             _ => c.is_ascii_digit(),
         });
     let field = |at: usize| u32::from(b[at] - b'0') * 10 + u32::from(b[at + 1] - b'0');
+    let days_in = |year: u32, month: u32| match month {
+        4 | 6 | 9 | 11 => 30,
+        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
+            29
+        }
+        2 => 28,
+        _ => 31,
+    };
     layout
         && (1..=12).contains(&field(5))
-        && (1..=31).contains(&field(8))
+        && (1..=days_in(field(0) * 100 + field(2), field(5))).contains(&field(8))
         && field(11) < 24
         && field(14) < 60
         && field(17) < 60

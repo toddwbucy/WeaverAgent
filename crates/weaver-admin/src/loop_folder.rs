@@ -403,12 +403,51 @@ pub(crate) fn judge_reading(
     owner: u32,
     group: u32,
 ) -> Result<Option<Judged>, String> {
+    judge_reading_with(folder, owner, group, || {})
+}
+
+/// [`judge_reading`], with `opened` run between the wire file's open and its
+/// look, which tests use to rename another file over it there.
+///
+/// **A read that loses the race with an install's rename is read again,
+/// once.** `read-loop` takes no lock (Spec section 4), so an install may
+/// rename its new wire file over the one this read has open, which then
+/// stands at link count 0: the read judged nothing that stands. The second
+/// read opens what the rename laid. A second loss is refused, as the first
+/// was before.
+fn judge_reading_with(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    mut opened: impl FnMut(),
+) -> Result<Option<Judged>, String> {
+    match judge_reading_once(folder, owner, group, &mut opened)? {
+        Reading::Judged(judged) => Ok(judged),
+        Reading::Replaced(_) => match judge_reading_once(folder, owner, group, &mut opened)? {
+            Reading::Judged(judged) => Ok(judged),
+            Reading::Replaced(why) => Err(why),
+        },
+    }
+}
+
+/// One read's outcome: judged, or a wire file replaced while it was open.
+enum Reading {
+    Judged(Option<Judged>),
+    Replaced(String),
+}
+
+fn judge_reading_once(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    opened: &mut impl FnMut(),
+) -> Result<Reading, String> {
     let Some(agent) = open_agent_folder(folder, owner)? else {
-        return Ok(None);
+        return Ok(Reading::Judged(None));
     };
     let loop_path = folder.join(LOOP_FOLDER);
     let Some(held) = open_loop_folder(&agent, &loop_path)? else {
-        return Ok(None);
+        return Ok(Reading::Judged(None));
     };
     judge_loop_folder(&held, &loop_path, owner, group)?;
 
@@ -422,6 +461,7 @@ pub(crate) fn judge_reading(
             Err(Errno::ELOOP) => return Err(said("is a link")),
             Err(e) => return Err(said(&format!("does not open ({e})"))),
         };
+    opened();
     let metadata = stat(&wires).map_err(|e| said(&format!("does not stat ({e})")))?;
     if !metadata.is_file() {
         return Err(said("is not a regular file"));
@@ -434,6 +474,9 @@ pub(crate) fn judge_reading(
     }
     if metadata.mode() & 0o7777 != WIRE_FILE_MODE {
         return Err(said("is not mode 0640"));
+    }
+    if metadata.nlink() == 0 {
+        return Ok(Reading::Replaced(said("was replaced while it was read")));
     }
     if metadata.nlink() != 1 {
         return Err(said("has a link count other than 1"));
@@ -463,11 +506,11 @@ pub(crate) fn judge_reading(
         .ok_or_else(|| said("is not named in UTF-8"))?
         .to_owned();
     let sha256 = hex_digest(&bytes);
-    Ok(Some(Judged {
+    Ok(Reading::Judged(Some(Judged {
         election: WiresElection { file, sha256 },
         bytes,
         modified: metadata.mtime(),
-    }))
+    })))
 }
 
 /// How every folder of the loop's is opened: never through a link.

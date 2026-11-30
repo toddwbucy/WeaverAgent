@@ -831,6 +831,9 @@ fn launch_over(
 ) -> (crate::loop_arm::LoopLaunch, weaver_types::WiresElection) {
     use std::os::unix::fs::PermissionsExt as _;
     let runner = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
+    // The runner's path single-quoted for the shell, a quote inside it
+    // closed, escaped and reopened: a checkout's path is any path.
+    let runner = format!("'{}'", runner.replace('\'', r"'\''"));
     let script = dir.join("launch");
     std::fs::write(
         &script,
