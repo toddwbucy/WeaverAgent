@@ -547,7 +547,10 @@ command -v python3 >/dev/null || die "python3 is not on PATH, and the default lo
 bad=$(held_closed "$DEFAULT_LOOP") || die "the default loop at $DEFAULT_LOOP is not held closed by root at $bad"
 LOOP_SHA=$(python3 -c '
 import hashlib, sys
-b = open(sys.argv[1], "rb").read()
+try:
+    b = open(sys.argv[1], "rb").read()
+except OSError as e:
+    sys.exit("cannot be read: %s" % e.strerror)
 try:
     b.decode("utf-8")
 except UnicodeDecodeError:
@@ -557,7 +560,7 @@ if b"\0" in b:
 if not 1 <= len(b) <= 262144:
     sys.exit("holds %d bytes, outside 1 to 262144" % len(b))
 print(hashlib.sha256(b).hexdigest())' "$DEFAULT_LOOP" 2>&1) \
-  || die "the default loop at $DEFAULT_LOOP $LOOP_SHA, which install-loop refuses"
+  || die "the default loop at $DEFAULT_LOOP $LOOP_SHA, so install-loop would refuse it, and nothing was made"
 # **Admin starts the relay from beside the worker for a file sink**
 # (weaver-admin-Spec section 9), so a box without it is refused here rather
 # than at the first load.
@@ -1233,7 +1236,7 @@ say "accounts"
 # made** (#667's review): a run stopped after the admission, by a refusal or a
 # signal, says so and that the weaver-admin service's state is not verified,
 # with how to enable, restart and check it, and never asks for a take-down.
-STANDING=() LAYING='' STOPPED_BY='' ADMITTED=0 ADMITTING=0
+STANDING=() LAYING='' STOPPED_BY='' ADMITTED=0 ADMITTING=0 LOOP_LAID=0
 laying() { LAYING=$1; }
 # **The admission is read off the disk where a signal beat its record**
 # (#667's second review): bash runs a signal's trap once the rename returns,
@@ -1256,6 +1259,16 @@ standing_note() {
     ADMITTED=1 LAYING=''
   fi
   printf '\n' >&2
+  # **An admitted agent whose default loop is not laid is not made**: a
+  # serving load refuses an agent with no loop (weaver-admin-Spec section 4),
+  # so a run stopped between the admission and install-loop's answer asks for
+  # the take-down.
+  if [ "$ADMITTED" -eq 1 ] && [ "$LOOP_LAID" -eq 0 ]; then
+    printf 'ADMITTED WITHOUT ITS LOOP: %s was admitted at %s before this run stopped%s, and its default loop was not laid, so a serving load refuses it (weaver-admin-Spec section 4).\n' "$NAME" "$AGENT_ROOT" "$how" >&2
+    [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
+    printf 'Take %s down by deploy/HowToDeployANewAgent.md section 7 before creating it again.\n' "$NAME" >&2
+    return 0
+  fi
   if [ "$ADMITTED" -eq 1 ]; then
     printf 'STANDS MADE: %s was admitted at %s before this run stopped%s, and needs no take-down.\n' "$NAME" "$AGENT_ROOT" "$how" >&2
     [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
@@ -1609,14 +1622,16 @@ printf '   %s laid, root:root 0755\n' "$ETC_FOLDER"
 # operator contract's frame (section 8.9), so the modes, the access-entry
 # check and the load's own judge are the one code path the service's install
 # runs. The answer must be `loop_installed` naming the sha256 judged above. A
-# refusal leaves an admitted agent no load accepts, so the run stops saying
-# so, without the exit trap's note that the agent needs no take-down.
+# refusal leaves an admitted agent no load accepts, so the run stops, and the
+# exit trap's note asks for the take-down. The writer's own stderr is dropped:
+# a refusal before admin reads the frame breaks its pipe, and admin's answer
+# is the authority.
 laying "the agent's loop $ETC_FOLDER/loop/wires.py"
 said=$(python3 -c '
 import hashlib, sys
 b = open(sys.argv[1], "rb").read()
 sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)
-' "$DEFAULT_LOOP" | admin_as_root install-loop "$NAME" 2>&1) || true
+' "$DEFAULT_LOOP" 2>/dev/null | admin_as_root install-loop "$NAME" 2>&1) || true
 answer=$(printf '%s\n' "$said" | tail -n 1)
 if ! python3 -c '
 import json, sys
@@ -1626,9 +1641,9 @@ except ValueError:
     sys.exit(1)
 sys.exit(0 if isinstance(d, dict) and d.get("kind") == "loop_installed" and d.get("sha256") == sys.argv[2] else 1)
 ' "$answer" "$LOOP_SHA"; then
-  trap - EXIT
-  die "$NAME is admitted, but install-loop did not lay the default loop: $answer. A serving load refuses an agent with no loop (weaver-admin-Spec section 4): take $NAME down by deploy/HowToDeployANewAgent.md section 7, then create it again"
+  die "$NAME is admitted, but install-loop did not lay the default loop: $answer"
 fi
+LOOP_LAID=1
 laid
 printf '   %s laid through install-loop: the default loop, sha256 %s\n' "$ETC_FOLDER/loop/wires.py" "$LOOP_SHA"
 

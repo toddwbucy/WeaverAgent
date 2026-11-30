@@ -2301,6 +2301,11 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             # signal traps and the admission's lines run as the script holds
             # them. Perturbation: drop ADMITTED=1, and the take-down note
             # is written for an agent that stands made.
+            # **Until its default loop is laid it does not stand made** (the
+            # loop act's L2): a stop between the admission and install-loop's
+            # answer says the agent is admitted without its loop and asks for
+            # the take-down, keeping the signal's number. Perturbation: drop
+            # the note's look at LOOP_LAID, and it reads made.
             script = (self.repo / "deploy" / "create-agent.sh").read_text()
             note = script[script.index("STANDING=() LAYING=''"):script.index("trap 'rc=$?")]
             traps = script[script.index("trap 'rc=$?"):script.index("\ndone\n", script.index("trap 'rc=$?")) + len("\ndone\n")]
@@ -2317,20 +2322,30 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             # during the next laying names it as what may stand.
             # Perturbation: give the remedy whatever the base, and the
             # unserved agent is told to restart a service that is not its.
-            for end, code, how, applies in (("exit 1\n", 1, "", True),
-                                            ("kill -TERM $$\nsleep 5\n", 128 + signal.SIGTERM, " on SIGTERM", True),
-                                            ("laying 'the folder /e'\nexit 1\n", 1, "", False),
-                                            ("exit 1\n", 1, "", False),
-                                            ("laying 'the folder /e'\nexit 1\n", 1, "", True)):
+            unlooped = ("ADMITTED WITHOUT ITS LOOP: m1 was admitted at /x/m1 before this run stopped{how}, and its "
+                        "default loop was not laid, so a serving load refuses it (weaver-admin-Spec section 4).")
+            for end, code, how, applies, looped in (("exit 1\n", 1, "", True, True),
+                                                    ("kill -TERM $$\nsleep 5\n", 128 + signal.SIGTERM, " on SIGTERM", True, True),
+                                                    ("laying 'the folder /e'\nexit 1\n", 1, "", False, True),
+                                                    ("exit 1\n", 1, "", False, True),
+                                                    ("laying 'the folder /e'\nexit 1\n", 1, "", True, True),
+                                                    ("laying 'the loop /l'\nexit 1\n", 1, "", True, False),
+                                                    ("kill -TERM $$\nsleep 5\n", 128 + signal.SIGTERM, " on SIGTERM", True, False)):
                 program = ("set -euo pipefail\nNAME=m1 STAGE=/x/.m1.partial AGENT_ROOT=/x/m1\n"
                            + f"service_step_applies() {{ {'true' if applies else 'false'}; }}\n" + note + traps
                            + 'STANDING+=("the folder /f" "the staged agent root $STAGE" "the sudo rule /r")\n'
-                           + rename + "LAYING=''\n" + end)
+                           + rename + "LAYING=''\n" + ("LOOP_LAID=1\n" if looped else "") + end)
                 run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
                 self.assertEqual(run.returncode, code, run.stderr)
-                want = [made[0].format(how=how)]
-                if "laying" in end: want.append("MAY STAND: the folder /e, which this run was laying when it stopped.")
-                if applies: want.append(made[1])
+                laying = end.split("'")[1] if "laying" in end else None
+                if looped:
+                    want = [made[0].format(how=how)]
+                    if laying: want.append(f"MAY STAND: {laying}, which this run was laying when it stopped.")
+                    if applies: want.append(made[1])
+                else:
+                    want = [unlooped.format(how=how)]
+                    if laying: want.append(f"MAY STAND: {laying}, which this run was laying when it stopped.")
+                    want.append("Take m1 down by deploy/HowToDeployANewAgent.md section 7 before creating it again.")
                 self.assertEqual(run.stderr.strip().splitlines(), want)
             # **A signal pending across the admitting rename** (#667's second
             # review): bash runs the trap once the rename returns, before
@@ -2358,7 +2373,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     self.assertEqual(run.returncode, 128 + signal.SIGTERM, run.stderr)
                     lines = run.stderr.strip().splitlines()
                     if moved:
-                        self.assertEqual(lines, [made[0].replace("/x/m1", f"{place}/m1").format(how=" on SIGTERM")])
+                        # Admitted, read off the disk, and its loop not laid.
+                        self.assertEqual(lines, [unlooped.replace("/x/m1", f"{place}/m1").format(how=" on SIGTERM"),
+                                                 "Take m1 down by deploy/HowToDeployANewAgent.md section 7 before "
+                                                 "creating it again."])
                     else:
                         self.assertIn("Take m1 down by deploy/HowToDeployANewAgent.md section 7 before creating it again.",
                                       lines)
@@ -2825,10 +2843,11 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_an_install_not_answered_loop_installed_stops_the_run(self):
         """**An admitted agent with no loop is not left reading made**: an
         answer other than `loop_installed`, or one naming another sha256, stops
-        the run, saying the agent is admitted without the default loop and to
-        take it down and create it again, without the exit trap's note that it
-        needs no take-down. Perturbation: drop the answer's check, and each
-        case reads made; compare the kind alone, and the other sha256 does."""
+        the run, and the exit trap's note says the agent is admitted without
+        its loop and to take it down, never that it stands made and needs no
+        take-down. Perturbations: drop the answer's check, and each case reads
+        made; compare the kind alone, and the other sha256 does; drop the
+        note's look at the loop, and it says STANDS MADE."""
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         for answer in ('{"kind":"refused","reason":"boundary_unverified"}',
                        '{"kind":"loop_installed","sha256":"' + "0" * 64 + '","bytes":1}',
@@ -2838,19 +2857,22 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.env["INSTALL_LOOP_ANSWER"] = answer
                 result = self.create("--apply")
                 self.assertNotEqual(result.returncode, 0, result.stdout)
-                self.assertIn(f"m1 is admitted, but install-loop did not lay the default loop: {answer}.", result.stderr)
-                self.assertIn("take m1 down by deploy/HowToDeployANewAgent.md section 7, then create it again",
-                              result.stderr)
+                self.assertIn(f"m1 is admitted, but install-loop did not lay the default loop: {answer}", result.stderr)
+                self.assertIn(f"ADMITTED WITHOUT ITS LOOP: m1 was admitted at {self.config / 'm1'} before this run "
+                              "stopped, and its default loop was not laid", result.stderr)
+                self.assertIn("MAY STAND: the agent's loop", result.stderr)
+                self.assertIn("Take m1 down by deploy/HowToDeployANewAgent.md section 7", result.stderr)
                 self.assertNotIn("STANDS MADE", result.stderr)
                 self.assertNotIn("== made", result.stdout)
                 self.assertEqual(len(self.install_loop_calls()), 1)
 
     def test_no_script_but_create_agent_lays_a_loop(self):
         """**An update never re-lays an agent's loop** (the loop brief's
-        decision 5): `install-loop` is named in code by create-agent.sh alone,
-        so neither update-stack.sh nor any other deploy script replaces a loop
-        the operator laid. Perturbation: add an install-loop call to
-        update-stack.sh, and this names it."""
+        decision 5): the verb `install-loop` is written in code by
+        create-agent.sh alone, so no other deploy script calls it by name, its
+        generic admin helpers included (a verb held in a variable is outside
+        this scan). Perturbation: add an install-loop call to update-stack.sh,
+        and this names it."""
         naming = sorted(script.name for script in DEPLOY.glob("*.sh")
                         if any("install-loop" in line for line in script.read_text().splitlines()
                                if not line.lstrip().startswith("#")))
@@ -2858,12 +2880,16 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def test_a_run_refused_before_the_admission_asks_for_no_loop(self):
         """**No loop after a refused run**: a run refused before the admission
-        (visudo refusing the rule here) asks admin for no install, so no
-        agent's folder or loop stands. Perturbation: lay the loop before the
-        admission, and this sees the call."""
-        self.env.update(ALLOW_APPLY_CHECKS="1", VISUDO_FAIL="1")
+        asks admin for no install, so no agent's folder or loop stands. The
+        refusal here is the wall's, the last before the rule and the
+        admission: the admin account could write the territory. Perturbation:
+        lay the loop before the wall is verified, and this sees the call."""
+        self.env.update(ALLOW_APPLY_CHECKS="1", GROUP_WRITES="1")
         result = self.create("--apply")
         self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("CAN WRITE", result.stderr)
+        self.assertFalse((self.config / "m1").exists())
+        self.assertFalse((self.root / "m1").exists(), "no agent's folder stands")
         self.assertEqual(self.install_loop_calls(), [])
         self.assertFalse([c for c in self.calls() if "install-loop" in c], self.calls())
 

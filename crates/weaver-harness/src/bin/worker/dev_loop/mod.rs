@@ -20,8 +20,9 @@
 //! the default loop, `loop-runner/default-wires.py` (which `create-agent.sh`
 //! lays as each agent's loop), held to `compose` by
 //! the cross test and to compose's recorded expectations by
-//! `tests/default_loop.rs`, and the identity run (`tools/identity-run/`) is
-//! the gate on the wires taking over.
+//! `tests/default_loop.rs`. Loops are Python on the operator's ruling of
+//! 2026-11-29, which drops the identity run as the gate, and this compiled
+//! loop goes once a serving load refuses an agent with no loop.
 
 use weaver_harness::{Ports, Recalled, Seat, SessionShape, TurnError, TurnOutcome};
 use weaver_traits::{ContentBlock, Message, Role};
