@@ -237,21 +237,49 @@ impl Seat for Recording {
             })
             .collect();
         self.ask(json!({ "turn": messages }));
-        Ok(TurnOutcome {
-            turn: TurnKey("t-1".to_string()),
-            emission: "the answer".to_string(),
-            stopped: false,
-            aborted: false,
-            truncated: false,
-            unrecovered: Vec::new(),
-        })
+        Ok(seated_outcome())
     }
 }
 
-/// An answer as the recorder wrote it.
-fn answered(result: &Result<TurnOutcome, TurnError>) -> String {
+/// The seat's outcome for every turn, which the relay hands back as the pass's answer.
+fn seated_outcome() -> TurnOutcome {
+    TurnOutcome {
+        turn: TurnKey("t-1".to_string()),
+        emission: "the answer".to_string(),
+        stopped: false,
+        aborted: false,
+        truncated: false,
+        unrecovered: Vec::new(),
+    }
+}
+
+/// An answer as the recorder wrote it. **A turned answer is the seat's whole outcome**:
+/// its turn key, `stopped`, `aborted`, `truncated` and `unrecovered` are compared with
+/// the seat's beside the emission the fixture records, so a relay that rebuilt the
+/// outcome instead of returning the seat's own fails here.
+fn answered(result: &Result<TurnOutcome, TurnError>, name: &str) -> String {
     match result {
-        Ok(outcome) => format!("turned: {}", outcome.emission),
+        Ok(outcome) => {
+            let seated = seated_outcome();
+            assert_eq!(
+                (
+                    &outcome.turn,
+                    outcome.stopped,
+                    outcome.aborted,
+                    outcome.truncated,
+                    &outcome.unrecovered,
+                ),
+                (
+                    &seated.turn,
+                    seated.stopped,
+                    seated.aborted,
+                    seated.truncated,
+                    &seated.unrecovered,
+                ),
+                "{name}: the turn's outcome is not the seat's own"
+            );
+            format!("turned: {}", outcome.emission)
+        }
         Err(TurnError::ChannelLost) => "ChannelLost".to_string(),
         Err(other) => format!("{other:?}"),
     }
@@ -261,7 +289,8 @@ fn answered(result: &Result<TurnOutcome, TurnError>) -> String {
 /// every recorded case, and the runner ends with its counts and no other line.
 /// Perturbations, each in the default loop: `RECALL_TURNS` 4 to 3, the pressure ratio's
 /// 5 to 4, one word of `CONTINUITY`, the independent branch's test negated, and
-/// `QUOTE_BOUND` 600 to 599. Each fails here.
+/// `QUOTE_BOUND` 600 to 599. Each fails here, as does a relay whose pass answers another
+/// turn key or flips one of the outcome's flags.
 #[test]
 fn the_default_loop_asks_and_sends_what_compose_recorded() {
     let fixture: Value =
@@ -284,7 +313,7 @@ fn the_default_loop_asks_and_sends_what_compose_recorded() {
             asked, case["asked"],
             "{name}: the default loop asked otherwise"
         );
-        assert_eq!(answered(&answer), text(&case["answer"]), "{name}");
+        assert_eq!(answered(&answer, &name), text(&case["answer"]), "{name}");
         if asked
             .as_array()
             .and_then(|a| a.last())
