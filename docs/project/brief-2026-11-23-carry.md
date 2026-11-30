@@ -69,6 +69,7 @@ The Planner's rulings on the plan, 2026-11-23:
 | First child: no silent pass without pacman | The cccl version is read from the header nvcc reads first, by no package manager, and an unreadable or out-of-window version refuses before the build in both build scripts. `NVCC_CCBIN` refuses before the build where it is not an executable file, and its path and version line join the install tuple as `ccbin`. An unset `CUDA_LIB_DIR` derives from the toolkit beside the `nvcc` on `PATH`, or refuses. `engine_resolved` refuses a version-not-found line. |
 | Second child: the carry set | `bootstrap-stack.sh --carry DIR` writes the members, the shell, the engine libraries and the CUDA runtime files with their links, the deploy copy, a manifest, and the build half of the install tuple with `build-runtime.<name>` and `build-os`. It installs nothing, refuses a dirty tree and works with no card. |
 | Third child: the install | `install-carry.sh <set> <manifest sha256> [--install]` checks the set in a staging copy that root holds and refuses on any difference. It installs and checks resolution through the library path alone. It refuses unless each runtime file equals the build's, judges the deploy copy against the box's own programs, and writes the stack record and the install tuple whole. `agent_tuple.py` binds the runtime to the build's digests. `update-stack.sh` refuses a carried box. |
+| Main and the service (2026-11-30) | A merge of `main`, which took the loop seam, the admin socket contract, the loop process and the admin accounts since the base. The set carries the weaver-admin service's unit templates in `units/`, and `install-carry.sh` lays them as `bootstrap-stack.sh` does and refuses a prefix the unit cannot name. The loop runner is not carried yet. |
 
 ## The carry set
 
@@ -81,12 +82,13 @@ The Planner's rulings on the plan, 2026-11-23:
   lib/           the engine libraries and the CUDA runtime files the SPU resolves,
                  each versioned file with its links
   deploy/        every file deploy/deployed-copy.txt names, the list included
+  units/         the weaver-admin service's unit templates, laid rendered, never placed
 ```
 
 The manifest has one entry per row, tab-separated and sorted by path:
 `file<TAB><sha256><TAB><0755|0644><TAB><path>` or `link<TAB><target><TAB>-<TAB><path>`.
-Every path is relative, has no `..`, and lies under `bin/`, `lib/` or `deploy/`, or is
-`build-tuple`. A link's target is one name in the same directory. The set holds no
+Every path is relative, has no `..`, and lies under `bin/`, `lib/`, `deploy/` or
+`units/`, or is `build-tuple`. A link's target is one name in the same directory. The set holds no
 entry that the manifest does not name.
 
 ## Out

@@ -62,8 +62,8 @@ nothing else.
 | Sudo rule: the agent's fixed command lines, granted to the box's weaver-admin account | `/etc/sudoers.d/weaver-<name>` (root 0440) | create-agent |
 | The agent's own folder, where root lays a loop folder `loop/` with its `wires.py` by hand (`weaver-admin-Spec` section 4) | `/etc/weaver/<name>/` (root:root 0755) | create-agent, once the agent is admitted |
 | Members: `worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service` | `<prefix>/bin/` | bootstrap, update-stack |
-| The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and enable and start them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service |
-| The loop runner: `runner.py`, `weaver_board.py` and `grant`, the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack |
+| The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and install-carry from a carry set's `units/` (section 3a), and each enables and starts them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service |
+| The loop runner: `runner.py`, `weaver_board.py` and `grant`, the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack; not yet carried (section 3a) |
 | The agent's shell (#29): the static `busybox` and its applet list `busybox.applets` | `<prefix>/bin/` (root 0755 and 0644), named by the record's `shell-binary` | bootstrap, update-stack |
 | Engine libraries `libggml*`, `libllama*` | `<prefix>/lib/`, reached by `/etc/ld.so.conf.d/weaver.conf` and named by the record's `library-path`, which admin sets as the worker's `LD_LIBRARY_PATH` | bootstrap, update-stack |
 | Model artifacts, hash-pinned | `<prefix>/models/` | operator, by hand |
@@ -397,7 +397,7 @@ What it does, so the log can say which step a failure was at:
    `deploy/busybox.config`, refused where `oldconfig` would change it, built static and
    refused where it names an ELF interpreter, and its applet list written from its own
    `--list`.
-5. Installs the six members to `<prefix>/bin` (root, 0755), `weaver-trace-relay`
+5. Installs the members (the table in section 1) to `<prefix>/bin` (root, 0755), `weaver-trace-relay`
    beside the worker where admin finds it, and the `libggml*` and `libllama*` objects
    to `<prefix>/lib`, from llama-cpp-sys's `out/lib` under the target's `build/`
    directory (the copies at the target root are bare links that dangle), versioned
@@ -500,7 +500,12 @@ directory that came to stand meanwhile, so `<dir>` is a whole set or does not st
   lib/          the engine libraries, and libcudart, libcublas, libcublasLt and
                 libcurand, each versioned file beside its links
   deploy/       every file deploy/deployed-copy.txt names, the list included
+  units/        the weaver-admin service's unit templates, deploy/units/*.in
 ```
+
+A set's directories hold files and links and no folder, so the unit templates travel
+in a directory of their own and are never placed under the prefix: the install lays
+them rendered.
 
 The manifest opens with `# weaver carry set 1` and `# commit <40 hex>`, and its rows are
 `file<TAB><sha256><TAB><0755|0644><TAB><path>` and `link<TAB><target><TAB>-<TAB><path>`
@@ -526,7 +531,9 @@ On the run box, as the operator, with sudo for the install step, from the set it
 It needs no compiler and no CUDA toolkit, only python3 and ldd. Like
 `bootstrap-stack.sh`, it refuses where a stack record stands, the admin base holds
 anything, `<prefix>/bin`, `<prefix>/lib` or `<prefix>/deploy` stands, or a place it
-makes is not held closed by root. It refuses a set whose manifest's sha256 is not the
+makes is not held closed by root. Before sudo, it refuses a prefix holding a character
+outside `[A-Za-z0-9/._-]`, which the service's unit cannot name unquoted, as
+`bootstrap-stack.sh` does. It refuses a set whose manifest's sha256 is not the
 one named, and a set that holds any entry other than exactly those its manifest names.
 It refuses to run from any deploy copy but that of the set it installs. It runs as the
 operator from the set it checks, so it answers for the set only as far as the operator
@@ -538,7 +545,7 @@ trusts the digest given to it. The install then:
    one named and its copy of `deploy/carry_set.py` is the file that manifest names, and
    then runs that copy;
 2. places `bin/`, `lib/` and `deploy/` under the prefix as root, with the manifest's
-   modes;
+   modes, and never `units/`;
 3. reads the placed SPU with `<prefix>/lib` alone as its library path, and refuses
    unless every library and symbol version resolves, the driver's own `libcuda`
    included, the engine and each runtime file resolve from `<prefix>/lib`, and each
@@ -548,10 +555,21 @@ trusts the digest given to it. The install then:
 5. writes the stack record as section 3 step 6 does, and the install tuple: the build
    half as carried, a `runtime.` line for each runtime file as it resolves here, and
    `carry = <manifest sha256>`. It fills the record in a directory beside it and renames
-   that directory into place last, so the record stands whole or not at all.
+   that directory into place last, so the record stands whole or not at all;
+6. once the record stands, lays the weaver-admin service's units as section 3 does,
+   each rendered from root's checked copy of `units/` with `<prefix>/bin`, in
+   `/etc/systemd/system` (root 0644). systemd reads them again, and they are enabled
+   and started where `weaver-admin` and `weaver-admincon` stand, which on a first
+   install they do not, so `create-agent.sh` starts them with the first agent.
 
-On any refusal or signal after step 1, it removes what it placed, root's copy, the
-record it was filling, and each directory it made.
+On any refusal or signal after step 1 and before the record stands, it removes what it
+placed, root's copy, the record it was filling, and each directory it made. A refusal
+at step 6 leaves the stack installed and says so; the way on is the take-down and a
+fresh install below.
+
+**The loop runner is not carried yet.** A carried box has no `<prefix>/lib/weaver-loop/`,
+so for an agent whose folder lays a loop the launcher has no grant to judge
+(`weaver-admin-Spec` section 6), and only the compiled loop serves there.
 
 **There is no loader entry and no ldconfig.** The runtime files are in `<prefix>/lib`
 beside the engine libraries. The stack record names `library-path = <prefix>/lib`,

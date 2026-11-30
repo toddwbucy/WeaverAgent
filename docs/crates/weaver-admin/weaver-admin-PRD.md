@@ -1157,7 +1157,7 @@ cgroup v2. The suite builds and tests on Fedora 45, on the operator's ruling of
 **A carry set states by commit what code it carries.** It holds the stack's members, the
 agent's shell, the engine's libraries with their links, the CUDA runtime files that the
 SPU resolves, the deployment scripts that an install and the making of an agent need,
-and a manifest that names each file by its sha256 and each link by its target. It holds
+the templates of the weaver-admin service's units, and a manifest that names each file by its sha256 and each link by its target. It holds
 the build's half of the install tuple, read on the build box, which is the only box
 that can read it: the commit, the toolchain, the features, the engine and its sources,
 the CUDA compiler, the host compiler, the CCCL version, the build box's distribution, and
@@ -1179,7 +1179,8 @@ root, checks that the SPU resolves its engine and its runtime from the stack's l
 directory alone, with no library or symbol version missing, writes the stack record, and
 writes the install tuple whole: the build's half as carried, each member and library
 digest read again on the run box and equal to the carried one, and the runtime files as
-the run box resolves them.
+the run box resolves them. It then lays the weaver-admin service's units, rendered for
+the run box.
 
 **A fresh build from one commit names every byte the stack ships.** The stack's build
 takes two settings, on the operator's ruling of 2026-11-15: one fixes the compiler's

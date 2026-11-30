@@ -21,8 +21,8 @@ sudo. `<name>` is the agent's name: a unix user, a group and a directory, so
 `create-agent.sh` takes lowercase letters and digits, 2 to 16 characters, and refuses
 `gatecon`, `stack` and any name beginning `admin` (`weaver-admin-Spec` section 4). Paths
 below are the defaults, and a box's real values are in the stack record
-`/etc/weaver/stack/`, one file per key, which `bootstrap-stack.sh` wrote and the scripts
-read, and in each agent's own root `/etc/weaver/admin/<name>/`, which is all admin reads
+`/etc/weaver/stack/`, one file per key, which `bootstrap-stack.sh` (or, on a box
+installed from a carry set, `install-carry.sh`) wrote and the scripts read, and in each agent's own root `/etc/weaver/admin/<name>/`, which is all admin reads
 besides the territory that root names (`WEAVER_ADMIN_CONFIG` names another base, but a
 delegated invocation under sudo always reads `/etc/weaver/admin`). **The whole agent
 lives in its territory** (the operator's ruling of 2026-10-07 on #1): the declaration,
@@ -94,8 +94,8 @@ apply: `newgrp` selects one group in one shell.
 
 ## 1. Before you start
 
-- The stack is installed: `ls /opt/weaver/bin` shows the seven members (with
-  `weaver-trace-relay` beside the worker) and the shell's `busybox` and
+- The stack is installed: `ls /opt/weaver/bin` shows the members (`deploy/REDEPLOY.md`
+  section 1's table, `weaver-trace-relay` beside the worker) and the shell's `busybox` and
   `busybox.applets` (#29), `ls /etc/weaver/stack` shows the stack
   record, and `ls /etc/weaver/admin` shows the agents already admitted, one root each.
 - On a box whose stack was installed from a carry set (`deploy/REDEPLOY.md` section
@@ -103,7 +103,8 @@ apply: `newgrp` selects one group in one shell.
   the box holds no checkout: `<prefix>/deploy/create-agent.sh`,
   `<prefix>/deploy/verify-load.sh` and the others that copy holds. The take-down for a
   newer set is the exception: it runs the new set's own `deploy/decommission.sh`
-  (`REDEPLOY.md` section 3a).
+  (`REDEPLOY.md` section 3a). A carry set does not carry the loop runner yet, so an
+  agent there serves the compiled loop alone (`REDEPLOY.md` section 3a).
 - The artifact is on the box, under `/opt/weaver/models`, and its hash is known. An
   agent's identity is its artifact as much as its prompt, so record the sha256 in the
   run log with the declaration's.
