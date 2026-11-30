@@ -105,6 +105,12 @@ fn the_verb_and_its_agent_arrive_as_arguments() {
             "force-unload",
             Request::ForceUnload(AgentName("alpha".into())),
         ),
+        // The loop's two lines, of the Python loop's act.
+        (
+            "install-loop",
+            Request::InstallLoop(AgentName("alpha".into())),
+        ),
+        ("read-loop", Request::ReadLoop(AgentName("alpha".into()))),
     ] {
         assert_eq!(
             parse_arguments([verb.to_string(), "alpha".to_string()]),

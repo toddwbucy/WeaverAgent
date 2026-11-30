@@ -1,8 +1,7 @@
-//! The seat a loop composes against, named once in the library so the
-//! compiled loop (`dev_loop`) and the loop relay (`loop_relay`) are written
-//! against one trait and one stand-in seat tests both
-//! (`weaver-harness-loop-contract` section 2.2, the brief of 2026-11-25
-//! item 4). Moved here unchanged from the worker's `dev_loop`.
+//! The seat a loop composes against, named once in the library: the loop
+//! relay (`loop_relay`) is written against this trait, and one stand-in seat
+//! tests it (`weaver-harness-loop-contract` section 2.2, the brief of
+//! 2026-11-25 item 4).
 
 use weaver_traits::Message;
 use weaver_types::TurnContext;

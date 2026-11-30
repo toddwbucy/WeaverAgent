@@ -34,6 +34,11 @@ pub enum Request {
     Restore(AgentName),
     /// The unload that completes without its leave save point.
     ForceUnload(AgentName),
+    /// Lay the agent's loop wire file from the frame on standard input, per
+    /// `weaver-admin-Spec` section 4.
+    InstallLoop(AgentName),
+    /// Read the agent's loop wire file back, taking no lock.
+    ReadLoop(AgentName),
     /// Root-only replacement command, admitted by the foundation parser.
     PlanUpdate(AgentName),
 }
@@ -50,6 +55,8 @@ impl Request {
             | Request::SavePoint(agent)
             | Request::Restore(agent)
             | Request::ForceUnload(agent)
+            | Request::InstallLoop(agent)
+            | Request::ReadLoop(agent)
             | Request::PlanUpdate(agent) => agent,
         }
     }
@@ -107,6 +114,8 @@ where
         "save-point" => Ok(Request::SavePoint(named(rest)?)),
         "restore" => Ok(Request::Restore(named(rest)?)),
         "force-unload" => Ok(Request::ForceUnload(named(rest)?)),
+        "install-loop" => Ok(Request::InstallLoop(named(rest)?)),
+        "read-loop" => Ok(Request::ReadLoop(named(rest)?)),
         "plan-update" if foundation => Ok(Request::PlanUpdate(named(rest)?)),
         _ => Err(LifecycleRefusal::Malformed),
     }

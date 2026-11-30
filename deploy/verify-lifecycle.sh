@@ -584,10 +584,10 @@ last_event() { events_since 0 "$1" | tail -n 1; }
 # **One unseeded turn, read from the record**, the events on stdin. A seeding is
 # the turnless message.system the identity door authors, the event carrying no
 # `turn` (weaver-harness-Spec section 6.1), and an agent with no seeding sender
-# holds none. Its first turn is led by the loop's compiled prompt, a
+# holds none. Its first turn is led by the loop's own prompt, a
 # message.system inside the bracket carrying the turn, since nothing is seated
 # (Loops/basic-inference-loop.md section 6, ADP-4). The prompt's words are the
-# loop's (dev_loop's SYSTEM_PROMPT) and are not read here: the mark is the turn
+# loop's (the default wires' SYSTEM_PROMPT) and are not read here: the mark is the turn
 # and the position. The bracket's open and close carry its turn as every event
 # inside does (engine.rs authors both with the key), and an event outside a
 # bracket, a close with no open or an open never closed is a broken record.

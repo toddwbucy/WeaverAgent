@@ -781,7 +781,8 @@ fn the_no_system_turn_families_render_a_seated_prefix() {
 /// conforms: spu-system-folds-where-the-template-has-no-system-turn
 #[test]
 fn every_conversational_family_renders_the_roles_a_loop_emits() {
-    // What `dev_loop::contribution` puts in a delta: the opening and the
+    // What the default loop's `contribution` (`loop-runner/default-wires.py`)
+    // puts in a delta: the opening and the
     // re-entry are System, the request is User, and the model answers.
     let emitted = [Role::System, Role::User, Role::Assistant];
     let families = conversational_families();
@@ -829,7 +830,8 @@ fn every_conversational_family_renders_the_roles_a_loop_emits() {
 /// renders each role in isolation and so cannot see what a *sequence*
 /// becomes.
 ///
-/// `dev_loop::contribution` emits `[System(framing), User(request)]` on a
+/// The default loop's `contribution` (`loop-runner/default-wires.py`) emits
+/// `[System(framing), User(request)]` on a
 /// first turn and after every flush. With the fold wired into
 /// `render_identity` only, that reached the decode seam unfolded and
 /// rendered as two user turns back to back - a shape both published

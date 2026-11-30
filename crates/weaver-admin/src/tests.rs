@@ -5952,11 +5952,12 @@ fn only_a_serving_binding_looks_for_the_loop() {
 /// **The agent's folder is vouched for by its ancestors**, per Spec section
 /// 4, as the territory is: where the folder stands, an ancestor writable by
 /// others refuses `BoundaryUnverified`, and the same layout with that
-/// ancestor closed answers no loop. The inventory names this uid's own group,
-/// so the control passes the group's resolution and reaches the folder.
+/// ancestor closed reaches the folder and refuses `ConfigInvalid` naming
+/// `loop`, no loop being laid. The inventory names this uid's own group, so
+/// the control passes the group's resolution and reaches the folder.
 /// Skipped, naming why, where the scratch's own ancestors cannot be vouched
-/// for. Perturbation: drop the ancestors' judgment, and the row answers no
-/// loop.
+/// for. Perturbation: drop the ancestors' judgment, and the row refuses
+/// naming `loop`.
 #[test]
 fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -6026,7 +6027,9 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
     // The control: every ancestor closed, the folder holding no loop/.
     assert_eq!(
         judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
-        Ok(())
+        Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        })
     );
     assert_eq!(inventory.wires, None);
     // The row: the folder's parent writable by others, with no sticky bit.
@@ -6034,4 +6037,279 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
     let refused = judge_loop(&config, &AgentName("alpha".into()), &mut inventory);
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(refused, Err(LifecycleRefusal::BoundaryUnverified));
+}
+
+/// **A serving binding with no loop laid refuses `ConfigInvalid` naming
+/// `loop`**, per Spec section 4, on the operator's ruling of 2026-11-29 that
+/// every serving agent runs a Python loop: the agent's folder absent, and the
+/// folder standing with no `loop/`, each refuse and carry none, and the
+/// control, a wire file laid in its shape, carries its election. The
+/// inventory names this uid's own group, so each row passes the group's
+/// resolution and reaches the folder. Skipped, naming why, where the
+/// scratch's own ancestors cannot be vouched for. Perturbation: carry the
+/// judgment's absence as before, and both rows pass; refuse with any other
+/// refusal, and both rows name it.
+#[test]
+fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-loop-none-{}", std::process::id())),
+    );
+    let base = scratch.0.join("etc");
+    std::fs::create_dir_all(base.join("admin/alpha")).unwrap();
+    for dir in [&scratch.0, &base, &base.join("admin")] {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    if judge_ancestors(&base, &[nix::unistd::geteuid().as_raw(), 0]).is_err() {
+        eprintln!(
+            "SKIP a_serving_binding_with_no_loop_laid_refuses_naming_loop: the scratch's own \
+             ancestors cannot be vouched for here"
+        );
+        return;
+    }
+    let group = nix::unistd::Group::from_gid(nix::unistd::getegid())
+        .ok()
+        .flatten()
+        .expect("this uid's group resolves");
+    let declaration = weaver_types::parse(concat!(
+        "session = \"s-1\"\n",
+        "tool-set = []\n",
+        "\n",
+        "[spu-instruction.decoder]\n",
+        "residual-readout-election = false\n",
+        "tunable-values = {}\n",
+        "\n",
+        "[spu-instruction.decoder.model-binding]\n",
+        "artifact = \"qwen3-4b-instruct\"\n",
+        "devices = [0]\n",
+        "\n",
+        "[gate-instruction.access-rule]\n",
+        "allowed-uids = [0]\n",
+        "allowed-gids = []\n",
+        "denied-uids = [1701]\n",
+        "\n",
+        "[trace-sink]\n",
+        "kind = \"file\"\n",
+        "path = \"/nonexistent/territory/trace.ndjson\"\n",
+        "create = true\n",
+    ))
+    .expect("the declaration parses");
+    let gate_instruction = declaration
+        .gate_instruction
+        .clone()
+        .expect("a serving declaration");
+    let mut config = unread_config();
+    config.root = base.join("admin/alpha");
+    let fresh = || inventory::Inventory {
+        config: declaration.clone(),
+        identity: group.name.clone(),
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Serving {
+            gate_instruction: gate_instruction.clone(),
+            shell: None,
+        },
+        lineage: None,
+        member_account: None,
+        shell: None,
+        wires: None,
+    };
+    let refused = LifecycleRefusal::ConfigInvalid {
+        field: Some(weaver_types::FieldName("loop".into())),
+    };
+    // The agent's folder absent.
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Err(refused.clone()),
+        "the agent's folder absent"
+    );
+    assert_eq!(inventory.wires, None);
+    // The folder standing, with no loop/.
+    let folder = base.join("alpha");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Err(refused),
+        "the folder standing with no loop/"
+    );
+    assert_eq!(inventory.wires, None);
+    // The control: a wire file laid in its shape is carried.
+    let laid = folder.join("loop");
+    std::fs::create_dir(&laid).unwrap();
+    std::fs::set_permissions(&laid, std::fs::Permissions::from_mode(0o750)).unwrap();
+    std::fs::write(laid.join("wires.py"), b"abc").unwrap();
+    std::fs::set_permissions(
+        laid.join("wires.py"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Ok(())
+    );
+    assert_eq!(
+        inventory.wires.map(|wires| wires.sha256),
+        Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into()),
+        "the control carries the laid file's digest"
+    );
+}
+
+/// A scratch configuration whose agent's folder, `<base>/alpha`, sits beside
+/// its config base, `<base>/admin`, and does not stand.
+fn loop_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+    let (mut config, base) = scratch_config(tag);
+    config.root = base.join("admin").join("alpha");
+    std::fs::create_dir_all(&config.root).unwrap();
+    (config, base)
+}
+
+/// A frame of `abc` as the service writes it.
+fn abc_frame() -> Vec<u8> {
+    let mut frame = format!(
+        "{{\"length\":3,\"sha256\":\"{}\"}}\n",
+        crate::loop_folder::hex_digest(b"abc")
+    )
+    .into_bytes();
+    frame.extend_from_slice(b"abc");
+    frame
+}
+
+/// **`install-loop` takes the invocation lock** (Spec section 4): beside
+/// another command holding it, the install refuses `InvocationInFlight`,
+/// lays nothing and names nothing laid. Perturbation: lay without the lock,
+/// and this answers otherwise.
+#[test]
+fn an_install_refuses_beside_another_command() {
+    let (config, _base) = loop_config("install-lock");
+    let holder = holding_as(&config, "load");
+    let mut laid = None;
+    let answered = install_loop(
+        &config,
+        &AgentName("alpha".into()),
+        &abc_frame()[..],
+        &mut laid,
+    );
+    end(holder);
+    assert_eq!(answered, Err(LifecycleRefusal::InvocationInFlight));
+    assert_eq!(laid, None);
+}
+
+/// **An install's input is judged before its lock** (Spec section 4, step
+/// 1): a frame out of its form refuses `LoopRefused` naming `frame` even
+/// beside a holder. Perturbation: take the lock first, and this answers
+/// `InvocationInFlight`.
+#[test]
+fn an_installs_input_is_judged_before_its_lock() {
+    let (config, _base) = loop_config("install-input");
+    let holder = holding_as(&config, "load");
+    let mut laid = None;
+    let answered = install_loop(&config, &AgentName("alpha".into()), &b"abc"[..], &mut laid);
+    end(holder);
+    assert_eq!(
+        answered,
+        Err(LifecycleRefusal::LoopRefused {
+            cause: weaver_types::LoopInput::Frame
+        })
+    );
+}
+
+/// **`read-loop` takes no lock** (Spec section 4): beside another command
+/// holding the invocation lock it answers at once, here `NoLoop` for an
+/// agent's folder that does not stand. Perturbation: take the lock, shared
+/// or not, and this refuses or waits.
+#[test]
+fn a_read_answers_beside_another_command_at_once() {
+    let (config, _base) = loop_config("read-lock");
+    let holder = holding_as(&config, "load");
+    let started = std::time::Instant::now();
+    let answered = read_loop(&config, &AgentName("alpha".into()));
+    end(holder);
+    assert_eq!(answered, Ok(Said::from(LifecycleAnswer::NoLoop)));
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+}
+
+/// **`read-loop` answers `NoLoop` where `loop/` does not stand**, before the
+/// agent's group is resolved (Spec section 4): the agent's folder stands,
+/// the test's own, with no `loop/`, and no group of the agent's name exists.
+/// Perturbation: look only at the agent's folder, and this refuses
+/// `BoundaryUnverified` at the group.
+#[test]
+fn a_read_answers_no_loop_where_the_loop_folder_does_not_stand() {
+    let (config, base) = loop_config("read-no-loop");
+    std::fs::create_dir_all(base.join("alpha")).unwrap();
+    let answered = read_loop(&config, &AgentName("alpha".into()));
+    assert_eq!(answered, Ok(Said::from(LifecycleAnswer::NoLoop)));
+}
+
+/// **The binary's input takes one byte past the frame from the descriptor,
+/// and no more** (Spec section 4, step 1): a frame followed by more bytes, on
+/// a pipe read through `input_of`, the binary's own construction, is
+/// refused `frame`, and every byte but the one past the count is still in the
+/// pipe. Perturbation: read the descriptor through a buffer, as
+/// `std::io::stdin()` does, and the pipe is drained.
+#[test]
+fn the_binarys_input_takes_one_byte_past_the_frame_and_no_more() {
+    use std::io::Read as _;
+    use std::os::fd::AsFd as _;
+    let (read_end, write_end) = nix::unistd::pipe().expect("a pipe");
+    let mut sent = abc_frame();
+    sent.extend_from_slice(&[b'#'; 1000]);
+    nix::unistd::write(&write_end, &sent).expect("the frame");
+    drop(write_end);
+    assert_eq!(
+        crate::loop_folder::read_frame(input_of(read_end.as_fd())).map(|_| ()),
+        Err(weaver_types::LoopInput::Frame)
+    );
+    let mut left = Vec::new();
+    std::fs::File::from(read_end)
+        .read_to_end(&mut left)
+        .expect("the rest");
+    assert_eq!(left.len(), 999, "one byte past the count was taken");
+}
+
+/// **`read-loop` judges the agent's folder before it answers `NoLoop`**
+/// (Spec section 4), as the load does: an agent's folder writable by others,
+/// with no `loop/`, refuses, so a read tells why a load would refuse.
+/// Perturbation: look for `loop/` before the folder's judge, and this answers
+/// `NoLoop`.
+#[test]
+fn a_read_judges_the_agents_folder_before_it_answers_no_loop() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (config, base) = loop_config("read-judged-first");
+    let folder = base.join("alpha");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o777)).unwrap();
+    assert_eq!(
+        read_loop(&config, &AgentName("alpha".into())),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+}
+
+/// **A failed write of the answer and its bytes is an error** (Spec section
+/// 4, `read-loop`), which the binary exits non-zero on: the bytes are the
+/// answer, and a cut answer is never a whole one. Perturbation: discard the
+/// bytes' write error, and this answers `Ok`.
+#[test]
+fn a_failed_write_of_the_answer_is_an_error() {
+    struct Cut(usize);
+    impl std::io::Write for Cut {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if self.0 == 0 {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            let n = bytes.len().min(self.0);
+            self.0 -= n;
+            Ok(n)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let answer = LifecycleAnswer::NoLoop;
+    let line = surface::render_answer(&answer).len() + 1;
+    assert!(write_said(&mut Cut(line), &answer, b"abc").is_err());
+    assert!(write_said(&mut Cut(line + 3), &answer, b"abc").is_ok());
 }

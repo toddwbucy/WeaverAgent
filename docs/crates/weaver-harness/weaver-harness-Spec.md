@@ -138,13 +138,18 @@ crossing's whole option space: an alternative realization of `dev_loop`
 composes against the same crossing without the framework moving, which is
 the general form and the only form this document states.
 
-**The compiled loop is developed and deployed in Rust**, on the operator's ruling of
-2026-10-20 (#180). The worker's `dev_loop` is the builder-facing surface, compiled against
-the granted seat. There is no `WEAVER_PY_LOOP` override or `--loop-file` argument, and the
-declaration parser refuses `loop-file` by name. The one other loop is a wire file admin
-finds standing in the agent's loop folder, run by the loop runner on the interpreter the
-grant names, under the launcher's walls, and answered by the relay through the same seat
-(section 2.5).
+**Loops are Python**, on the operator's ruling of 2026-11-29: "Loops are Python. The
+compiled-loop fallback is dropped for this release." A serving run composes with the
+wire file admin finds laid in the agent's loop folder. The loop runner runs it on the
+interpreter the grant names, under the launcher's walls, and the relay answers it
+through the granted seat (section 2.5).
+- **The default loop.** Every agent is laid with the product's default loop,
+  `loop-runner/default-wires.py`, which is today's loop written as wires, through
+  admin's `install-loop` (`weaver-admin-Spec` section 4). So a serving run with no loop
+  laid is refused, never served by a loop compiled into the worker.
+- **Compiling a loop to Rust** is a candidate for a second major release.
+- There is no `WEAVER_PY_LOOP` override or `--loop-file` argument, and the declaration
+  parser refuses `loop-file` by name.
 The compiled worker's argument parser continues to refuse unknown flags. Which worker
 binary admin starts stays a provisioning fact.
 
@@ -979,13 +984,18 @@ loop it found standing on the enter (`weaver-types-Spec` section 4), and hands t
 the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
 (`weaver-admin-Spec` section 6), held as `OrganBinaries::loop_launch`.
 
-- **Refused before the load:** an enter naming a wire file to a worker handed no
-  launcher, and one under a diagnostic binding, which starts no runner, each refuse
-  `ConfigInvalid` naming `loop` before the sink is taken. A loop the operator laid is
-  never replaced by the compiled loop silently.
+- **Refused before the load:** each of the following refuses `ConfigInvalid` naming
+  `loop` before the sink is taken:
+  - an enter naming a wire file to a worker handed no launcher;
+  - an enter naming one under a diagnostic binding, which starts no runner;
+  - a serving enter naming none, since every serving run composes with a laid loop
+    (section 1).
+
+  A diagnostic binding names none and starts none.
 - **The composer.** The load names the loop the run composes with (`weaver-trace-Spec`
-  section 3): the compiled one exactly as before, or the binary with the wire file's path
-  and the digest admin read. The load is authored before the loop starts, so the digest
+  section 3): the binary with the wire file's path and the digest admin read. A
+  diagnostic run composes no loop and authors no load: its record opens with
+  `replay.opened` (`weaver-diagnostic-Spec` section 4). The load is authored before the loop starts, so the digest
   is the election's, and the relay refuses a `hello` naming another. The load's `stack`
   map names the organ binaries admin started and not the launcher or the runner's files.
   Their record is the install tuple's: `member.weaver-loop-launch` and the three `loop.`
@@ -1001,7 +1011,7 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   grant file's path that is not UTF-8 refuses the same before any fork. Where the pair,
   the pipe or the fork itself fails, the load is refused `BindFailed`. The rollback
   lowers the gate and the SPU. Until it does, the gate stands, and a dialer's request
-  that reaches the worker is refused, never turned by the compiled loop: a run whose
+  that reaches the worker is refused, never turned: a run whose
   enter was refused after the load serves no dialer. The worker's standard error carries
   one line, `{"organ": "harness", "loop": "refused", ...}` for `ConfigInvalid` and
   `"loop": "not-started"` for `BindFailed`, with the reason, the launcher's and the
@@ -1011,9 +1021,9 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   `a_failed_forks_line_is_written_best_effort` for `BindFailed`, through a failed pair).
   Where the writer takes it, they pin its `organ` and its `loop`, and for the pair its
   reason. Where the writer fails, they pin the same refusal.
-- **The turn.** A run holding the loop arm answers each turn by the relay's pass,
-  through the same seat, and calls no compiled entry. A run holding none calls the entry.
-  The choice is the run's own.
+- **The turn.** A serving run holds the loop arm from its start and answers each turn
+  by the relay's pass, through the same seat. A serving enter with no loop was refused
+  above, so no serving run turns without one.
 - **The stop.** Every leave takes the arm after the gate is lowered and before the save
   point: the graceful one after its drain, the forced, the rollback and the unwind with
   none. The relay shuts its end down both ways (`LoopRelay::shut_down`), the end closes,
@@ -2449,11 +2459,11 @@ fails it: push the compiled prompt unconditionally, read the assembled identity,
 `prefix_tokens`.
 
 **The loop these ports serve is state management**, per the operator's rulings of
-2026-10-02 on issue #1 and `weaver-agent-PRD` section 5.5. **The compiled loop is the
-Rust loop compiled into the worker under `dev_loop`**, developed and tested through the
-same Rust surface as section 1 states, and it runs where no loop is laid. A loop laid in
-the agent's loop folder runs in its place and reaches these ports through the same seat,
-by the relay of section 2.5. No declaration elects a loop.
+2026-10-02 on issue #1 and `weaver-agent-PRD` section 5.5. **The loop is the wire file
+laid in the agent's loop folder**, the default loop where the operator laid no other
+(section 1), and it reaches these ports through the granted seat, by the relay of
+section 2.5. No declaration elects a loop, and a serving run with none laid does not
+start.
 The ports above are the loop's whole reach into the store and the classifier, so state
 management composes against the same granted surface as every loop and mints nothing.
 **Its opinions are settings in the declaration's `[state-management]` table**, each with

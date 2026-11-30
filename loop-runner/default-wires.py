@@ -1,7 +1,8 @@
-"""Today's loop as wires: dev_loop's compose (src/bin/worker/dev_loop/mod.rs) written to
-weaver-harness-loop-contract section 8, a test fixture of act 1. The worker's dev_loop
-suite (dev_loop/tests/wires.rs) runs compose and these wires against one recording seat
-and compares the asks in order, their arguments, and the delta's bytes."""
+"""The default loop, written to weaver-harness-loop-contract section 8: the loop that
+was compiled into the worker until the Python loop's act removed it, as wires.
+create-agent.sh lays it as every agent's loop/wires.py, and
+crates/weaver-harness/tests/default_loop.rs holds it to that loop's recorded
+expectations (tests/fixtures/default-loop-expected.json)."""
 import json
 import re
 
