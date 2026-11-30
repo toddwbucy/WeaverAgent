@@ -1,6 +1,6 @@
 //! **The default loop's own test** (the Python loop's brief of 2026-11-29, L1): the
-//! product's default loop, `loop-runner/default-wires.py` (which the deploy scripts do
-//! not lay yet), run by `loop-runner/runner.py`
+//! product's default loop, `loop-runner/default-wires.py` (which `create-agent.sh` lays
+//! as each agent's loop), run by `loop-runner/runner.py`
 //! under `/usr/bin/python3 -I -B -S` behind the loop relay, against a seat that answers
 //! each case from `tests/fixtures/default-loop-expected.json` and records every ask with
 //! its arguments and the delta's roles and texts. Each record and each answer is compared
