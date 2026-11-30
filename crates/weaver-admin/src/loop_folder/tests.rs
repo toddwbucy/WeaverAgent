@@ -864,8 +864,9 @@ fn a_wire_file_with_another_link_refuses() {
 /// step 1): a whole frame whose writer stays open, and half a line whose
 /// writer stays open, each refused once the bound passes, never waited on:
 /// no sooner than its 300 ms and within 2 seconds of the read's start.
-/// Perturbation: read without the poll, and the read waits for an end that
-/// never comes, so the answer misses its 2 seconds here.
+/// Perturbations: read without the poll, and the read waits for an end that
+/// never comes, so the receive misses its 10 seconds; hold the bound tenfold,
+/// and the refusal misses its 2; refuse at once, and it comes before 300 ms.
 #[test]
 fn an_input_not_ended_within_its_bound_refuses_frame() {
     for (row, sent) in [

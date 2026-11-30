@@ -102,8 +102,8 @@ fn a_listing_past_its_bound_is_killed_and_refused() {
     crate::test_isolation::write_executable(
         &holding,
         format!(
-            "#!/bin/sh\n(exec sleep 30) &\necho $! > {}\nprintf 'sh\\nash\\n'\n",
-            sleeper.display()
+            "#!/bin/sh\n(exec sleep 30) &\necho $! > '{}'\nprintf 'sh\\nash\\n'\n",
+            sleeper.display().to_string().replace('\'', "'\\''")
         ),
         0o755,
     );

@@ -413,8 +413,11 @@ pub(crate) fn judge_reading(
 /// once.** `read-loop` takes no lock (Spec section 4), so an install may
 /// rename its new wire file over the one this read has open, which then
 /// stands at link count 0: the read judged nothing that stands. The second
-/// read opens what the rename laid. A second loss is refused, as the first
-/// was before.
+/// read opens what the rename laid, or, where the file was removed rather
+/// than replaced, answers what a read of the folder now finds. A second loss
+/// is refused, as the first was before. A rename that lands after the look
+/// leaves the read answering the file that stood at its look, as any read
+/// made a moment before an install does.
 fn judge_reading_with(
     folder: &Path,
     owner: u32,

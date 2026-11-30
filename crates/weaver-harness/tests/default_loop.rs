@@ -51,9 +51,10 @@ impl Write for Lines {
     }
 }
 
-/// **The runner, reaped however the test ends**: a failed assertion unwinds
-/// through this drop, which kills the runner and waits for it, so no runner
-/// outlives its test unreaped.
+/// **The runner, reaped when an assertion fails**: the unwind runs this
+/// drop, which kills the runner and waits for it. A runner that ignores the
+/// relay's close is not covered: `ended` reads its standard error to the end
+/// first, and waits with it.
 struct Runner(Child);
 
 impl Drop for Runner {

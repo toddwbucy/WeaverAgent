@@ -2137,6 +2137,34 @@ fn a_loop_read_sends_the_frame_the_root_program_wrote() {
     );
 }
 
+/// **`laid` is a day its month has in that year** (section 8.9): every real
+/// day admitted, a leap day of a leap year and of a fourth century among
+/// them, and no other. Perturbations: February always 28 days, the century
+/// rule or the fourth-century rule dropped, or April given 31, and a row
+/// fails.
+#[test]
+fn laid_is_a_day_its_month_has_in_that_year() {
+    for admitted in [
+        "2028-02-29T00:00:00Z",
+        "2000-02-29T00:00:00Z",
+        "2026-02-28T23:59:59Z",
+        "2026-01-31T12:00:00Z",
+        "2026-12-31T12:00:00Z",
+        "2026-04-30T12:00:00Z",
+    ] {
+        assert!(utc_second(admitted), "{admitted} is a day");
+    }
+    for refused in [
+        "2026-02-29T00:00:00Z",
+        "2100-02-29T00:00:00Z",
+        "2026-04-31T00:00:00Z",
+        "2026-06-31T00:00:00Z",
+        "2026-01-00T00:00:00Z",
+    ] {
+        assert!(!utc_second(refused), "{refused} is no day");
+    }
+}
+
 /// **A loop read that is no frame is `none`, `ran` or a `fault`, never part
 /// of a frame**, section 8.9: `no_loop` alone is `none`, a refusal at exit
 /// 1 is `ran`, and a short count, bytes past the count, a digest that

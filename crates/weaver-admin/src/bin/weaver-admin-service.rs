@@ -2095,9 +2095,9 @@ fn loop_answer(
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ`, a time in UTC to the second (section 8.9's
-/// `laid`): its layout, and each field in its range, the day one its month
-/// has in that year (Gregorian leap years), as the root program's calendar
-/// writes no other.
+/// `laid`): its layout, and each field in its range, the day within the
+/// days its month has in that year (Gregorian leap years), as the root
+/// program's calendar writes no other.
 fn utc_second(text: &str) -> bool {
     let b = text.as_bytes();
     let layout = b.len() == 20
