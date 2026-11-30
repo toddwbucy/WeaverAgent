@@ -117,9 +117,9 @@
 # leaving any session's containment, so a session would no longer break the
 # agent's lifetime. It stays off because none is needed and the granted rule
 # does not change (the operator contract section 2). The
-# observer role grants `show`, and the operator role adds
-# `validate`, `load`, `unload`, `stop`, `save-point`, `restore` and
-# `force-unload`, the eight lines `VERBS` below names. The rule is checked with
+# observer role grants `show` and `read-loop`, and the operator role adds
+# `validate`, `load`, `unload`, `stop`, `save-point`, `restore`,
+# `force-unload` and `install-loop`, the ten lines `VERBS` below names. The rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
@@ -285,8 +285,8 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload" ;;
-  observer) VERBS="show" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop" ;;
+  observer) VERBS="show read-loop" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac
 # **The decoder's three values refuse here what a load refuses without the
@@ -409,7 +409,9 @@ AGENT_ROOT="$ADMIN_BASE/$NAME"
 STAGE="$ADMIN_BASE/.$NAME.partial"
 # **The agent's own folder beside the admin base** (weaver-admin-Spec section
 # 4): /etc/weaver/<name>/ where the base is /etc/weaver/admin, root:root 0755.
-# Admin's load looks in it for the loop folder loop/, which root lays by hand.
+# Admin's load looks in it for the loop folder loop/, which this script lays
+# with the product's default loop through `weaver-admin install-loop`, once the
+# agent is admitted.
 ETC_FOLDER="$(dirname -- "$ADMIN_BASE")/$NAME"
 
 # **held_closed PATH: admin's rule for what a root process may trust**, per
@@ -495,6 +497,16 @@ source "$(dirname "${BASH_SOURCE[0]}")/admin-service.sh"
 admin_root() {
   root "$@"
 }
+# **admin_as_root VERB: the installed weaver-admin run as root on this
+# agent**, naming the admin base, which sudo would otherwise strip (sudo's
+# env_reset), as update-stack.sh names it. Standard input passes through.
+admin_as_root() {
+  if [ "$ROOT_OPERATOR" -eq 1 ]; then
+    WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" "$@"
+  else
+    sudo WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" "$@"
+  fi
+}
 # **The weaver-admin service's step applies to this agent** where its base is
 # the one the service serves, the stack laid both units, and systemd manages
 # the box: the plan and the step below run under it, and the note gives the
@@ -521,6 +533,31 @@ refuse_python_install "$PREFIX" "$(dirname -- "$WORKER_BINARY")"
 # installed weaver-admin, by its canonical path, held closed by admin's rule.
 ADMIN_BINARY=$(realpath -e -- "$PREFIX/bin/weaver-admin" 2>/dev/null) || die "no weaver-admin at $PREFIX/bin/weaver-admin"
 bad=$(held_closed "$ADMIN_BINARY") || die "weaver-admin at $ADMIN_BINARY is not held closed by root at $bad, so no sudo rule names it"
+# **The product's default loop, which every agent is laid with** (the
+# operator's ruling of 2026-11-29, weaver-admin-Spec section 4): the stack lays
+# it in the loop runner's folder, and this script hands its bytes to
+# `weaver-admin install-loop` once the agent is admitted. It is judged here,
+# before anything is made: held closed by root, a regular file that is no
+# link, of 1 byte to 256 KiB, UTF-8 with no NUL, as the root program would
+# judge it. Its sha256 is the one the install's answer must name.
+DEFAULT_LOOP="$PREFIX/lib/weaver-loop/default-wires.py"
+command -v python3 >/dev/null || die "python3 is not on PATH, and the default loop is judged with it"
+{ [ -f "$DEFAULT_LOOP" ] && [ ! -L "$DEFAULT_LOOP" ]; } \
+  || die "no default loop at $DEFAULT_LOOP, a regular file that is no link: update-stack.sh lays it"
+bad=$(held_closed "$DEFAULT_LOOP") || die "the default loop at $DEFAULT_LOOP is not held closed by root at $bad"
+LOOP_SHA=$(python3 -c '
+import hashlib, sys
+b = open(sys.argv[1], "rb").read()
+try:
+    b.decode("utf-8")
+except UnicodeDecodeError:
+    sys.exit("is not UTF-8")
+if b"\0" in b:
+    sys.exit("holds a NUL")
+if not 1 <= len(b) <= 262144:
+    sys.exit("holds %d bytes, outside 1 to 262144" % len(b))
+print(hashlib.sha256(b).hexdigest())' "$DEFAULT_LOOP" 2>&1) \
+  || die "the default loop at $DEFAULT_LOOP $LOOP_SHA, which install-loop refuses"
 # **Admin starts the relay from beside the worker for a file sink**
 # (weaver-admin-Spec section 9), so a box without it is refused here rather
 # than at the first load.
@@ -1003,7 +1040,8 @@ plan "state room      $STATE_DIR       $MEMBER_USER 0700, which the agent's uid 
 plan "store           sqlite in memory, its save points in the state room"
 plan "save points     $SAVE_POINTS     root:$ACCESS_GROUP 0750, the published copies and their manifest"
 plan "agent root      $AGENT_ROOT      root 0755, keys 0644, copied from $STACK"
-plan "agent's folder  $ETC_FOLDER      root:root 0755, empty: admin's load looks in it for the loop folder loop/"
+plan "agent's folder  $ETC_FOLDER      root:root 0755, laid once the agent is admitted"
+plan "agent's loop    $ETC_FOLDER/loop/wires.py  the default loop $DEFAULT_LOOP (sha256 $LOOP_SHA), laid through install-loop after the admission"
 plan "spu-binary      $SPU_BINARY$( [ -n "$SPU_OVERRIDE" ] && printf '  (--spu, in place of the stack record'"'"'s)' )"
 plan "operator key    $OPERATOR_UID ($OPERATOR)"
 plan "roles.toml      trace-reader = $ADMIN_USER"
@@ -1559,14 +1597,40 @@ for i in "${!STANDING[@]}"; do
 done
 LAYING=''
 printf '   %s admitted at %s\n' "$NAME" "$AGENT_ROOT"
-# **The agent's own folder, empty** (weaver-admin-Spec section 4), laid once
-# the agent is admitted, so a run refused before the admission leaves none.
-# Where it does not stand, admin's load runs the compiled loop. A five-digit
-# mode, so no setgid bit of /etc/weaver's survives.
+# **The agent's own folder** (weaver-admin-Spec section 4), laid once the
+# agent is admitted, so a run refused before the admission leaves none. A
+# five-digit mode, so no setgid bit of /etc/weaver's survives.
 laying "the folder $ETC_FOLDER"
 root install -d -o root -g root -m 00755 "$ETC_FOLDER"
 laid
 printf '   %s laid, root:root 0755\n' "$ETC_FOLDER"
+# **The agent's loop, the product's default** (the operator's ruling of
+# 2026-11-29): its bytes handed to the root program's `install-loop` in the
+# operator contract's frame (section 8.9), so the modes, the access-entry
+# check and the load's own judge are the one code path the service's install
+# runs. The answer must be `loop_installed` naming the sha256 judged above. A
+# refusal leaves an admitted agent no load accepts, so the run stops saying
+# so, without the exit trap's note that the agent needs no take-down.
+laying "the agent's loop $ETC_FOLDER/loop/wires.py"
+said=$(python3 -c '
+import hashlib, sys
+b = open(sys.argv[1], "rb").read()
+sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)
+' "$DEFAULT_LOOP" | admin_as_root install-loop "$NAME" 2>&1) || true
+answer=$(printf '%s\n' "$said" | tail -n 1)
+if ! python3 -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and d.get("kind") == "loop_installed" and d.get("sha256") == sys.argv[2] else 1)
+' "$answer" "$LOOP_SHA"; then
+  trap - EXIT
+  die "$NAME is admitted, but install-loop did not lay the default loop: $answer. A serving load refuses an agent with no loop (weaver-admin-Spec section 4): take $NAME down by deploy/HowToDeployANewAgent.md section 7, then create it again"
+fi
+laid
+printf '   %s laid through install-loop: the default loop, sha256 %s\n' "$ETC_FOLDER/loop/wires.py" "$LOOP_SHA"
 
 say "made"
 # **The group add applies to a login taken after it.** `usermod -aG` changes

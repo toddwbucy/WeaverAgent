@@ -10,12 +10,15 @@
 # admin does not read it.
 #
 # The runner's folder is <prefix>/lib/weaver-loop/, root:root 0755, holding
-# runner.py, weaver_board.py and grant, each root:root 0644. The pycache folder
+# runner.py, weaver_board.py, default-wires.py and grant, each root:root 0644.
+# default-wires.py is the product's default loop, which create-agent.sh lays
+# as each agent's loop through `weaver-admin install-loop` (weaver-admin-Spec
+# section 4): the runner never reads it from here. The pycache folder
 # is <prefix>/lib/weaver-loop-pycache/, root:root 0755 and empty, outside the
 # runner's folder: the runner starts with -B and writes no bytecode there. No
 # __pycache__ ships beside the runner, and one standing is refused.
 
-LOOP_FILES="runner.py weaver_board.py"
+LOOP_FILES="runner.py weaver_board.py default-wires.py"
 
 # loop_paths PREFIX: sets LOOP_DIR and LOOP_PYCACHE under PREFIX.
 loop_paths() {
