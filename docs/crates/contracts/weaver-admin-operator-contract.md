@@ -1017,6 +1017,7 @@ service:
 | A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |
 | A frame's bytes (section 8.9) | 1 to 262144, with their sha256 | an `install_loop` framing outside it is `refused` `ask_malformed`, closed |
 | An `install_loop`'s bytes | 10 seconds from its line | `refused` `ask_malformed`, closed, nothing started |
+| The root program's standard input on an `install-loop` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `LoopRefused` `frame`, answered `ran`, nothing laid |
 | A `read-loop`'s header on its standard output | 4096 bytes with its newline, then exactly the count it names | `fault`, nothing forwarded |
 | A `loop` answer | its line, at most 4096 bytes with its newline, then at most 262144 bytes | a connector bounding its read here reads past it as a fault |
 
@@ -1247,8 +1248,10 @@ and `sha256`, then exactly `length` raw bytes.
   `load` event's composer, `file` and `sha256` (`weaver-trace-Spec` section 3), which a
   connector compares with the read's `sha256`.
 
-**The record of an install.** The root program's install appends one `admin.log` line
-naming the sha256 and the byte count, as every verb's outcome does. The digest reaches
+**The record of an install.** The root program's install appends one `admin.log` line,
+as every verb's outcome does. From the rename on, that line names the sha256 and the
+byte count laid, a refusal of the judge after it included (`weaver-admin-Spec` section
+4). The digest reaches
 the trace at the next load, as the `load` event's composer, which names the loop the run
 composes with. That is how this contract meets the operator's ruling of 2026-11-26, that
 the root program "puts the file's digest in the trace": the trace stays the worker's

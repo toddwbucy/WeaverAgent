@@ -46,11 +46,15 @@ fn a_line_carries_who_asked_what_and_under_which_boundary() {
 /// this fails.
 #[test]
 fn an_install_line_names_what_was_laid() {
-    let path = std::env::temp_dir().join(format!(
-        "weaver-admin-log-laid-{}.ndjson",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_file(&path);
+    // A folder of the test's own, removed when the test ends, panicking
+    // included, so a failed assertion leaves nothing behind.
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-laid-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
     let mut log = OperationsLog::open(&path, None).unwrap();
     let mut laid = act("install-loop", "{\"kind\":\"boundary_unverified\"}", None);
     laid.laid = Some(("ab".repeat(32), 5120));
@@ -59,7 +63,6 @@ fn an_install_line_names_what_was_laid() {
         serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
     assert_eq!(line["sha256"], "ab".repeat(32));
     assert_eq!(line["bytes"], 5120);
-    let _ = std::fs::remove_file(&path);
 }
 
 /// **A link planted at the log's name is refused, never followed**, per

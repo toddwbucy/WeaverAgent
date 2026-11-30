@@ -708,3 +708,109 @@ fn a_frame_takes_one_byte_past_its_count_and_no_more() {
     assert_eq!(read_frame(reader).map(|_| ()), Err(LoopInput::Frame));
     assert_eq!(taken.get(), whole + 1);
 }
+
+/// **A `loop/` the install made is removed where it refuses before the
+/// rename** (Spec section 4): two rows, the made folder's owner refused (a
+/// group the test does not hold), and the made folder refused by the judge
+/// (an access entry it inherits from the agent's folder's default, skipped
+/// where setfacl cannot set one). Either way the agent's folder is left as it
+/// stood, with no `loop/` to refuse a later install, load or read.
+/// Perturbation: keep the made folder in either branch, and its row finds it.
+#[test]
+fn a_loop_folder_the_install_made_is_removed_where_it_refuses() {
+    let (owner, _) = ids();
+    let held: Vec<u32> = nix::unistd::getgroups()
+        .expect("groups")
+        .iter()
+        .map(|g| g.as_raw())
+        .collect();
+    let foreign = (0..65_534)
+        .find(|g| !held.contains(g) && *g != nix::unistd::getegid().as_raw())
+        .expect("a group the test does not hold");
+    let base = bare("install-made-owner");
+    let folder = base.join("a1");
+    let refused = install(&folder, owner, foreign, &frame_of(b"abc")).expect_err("refused");
+    assert!(!refused.laid);
+    assert!(refused.why.contains("owner"), "{}", refused.why);
+    assert!(
+        !folder.join(LOOP_FOLDER).exists(),
+        "the made loop/ is removed: {}",
+        refused.why
+    );
+
+    let (_, group) = ids();
+    let base = bare("install-made-judged");
+    let folder = base.join("a1");
+    let set = std::process::Command::new("setfacl")
+        .args(["-d", "-m", "u:nobody:r"])
+        .arg(&folder)
+        .status();
+    if !set.is_ok_and(|status| status.success()) {
+        eprintln!("SKIP the judged row: setfacl could not set a default entry here");
+        return;
+    }
+    let refused = install(&folder, owner, group, &frame_of(b"abc")).expect_err("refused");
+    assert!(!refused.laid);
+    assert!(refused.why.contains("access-control"), "{}", refused.why);
+    assert!(
+        !folder.join(LOOP_FOLDER).exists(),
+        "the made loop/ is removed: {}",
+        refused.why
+    );
+}
+
+/// **An empty wire file refuses** (Spec section 4's table: 1 byte to 256
+/// KiB), since the frame that would carry it back holds 1 to 262144 bytes.
+/// Perturbation: admit an empty read, and this answers an election.
+#[test]
+fn an_empty_wire_file_refuses() {
+    let (owner, group) = ids();
+    let base = laid("empty", b"");
+    let refused = judge(&base.join("a1"), owner, group).expect_err("refused");
+    assert!(refused.ends_with("is empty"), "{refused}");
+}
+
+/// **A wire file with a link count other than 1 refuses** (Spec section 4's
+/// table): a second name for the bytes is a second way to change them.
+/// Perturbation: drop the link count's check, and this answers an election.
+#[test]
+fn a_wire_file_with_another_link_refuses() {
+    let (owner, group) = ids();
+    let base = laid("links", b"abc");
+    std::fs::hard_link(
+        base.join("a1").join(LOOP_FOLDER).join(WIRE_FILE),
+        base.join("elsewhere"),
+    )
+    .expect("a second link");
+    let refused = judge(&base.join("a1"), owner, group).expect_err("refused");
+    assert!(
+        refused.ends_with("has a link count other than 1"),
+        "{refused}"
+    );
+}
+
+/// **An input not ended within its bound refuses `frame`** (Spec section 4,
+/// step 1): a whole frame whose writer stays open, and half a line whose
+/// writer stays open, each refused once the bound passes, never waited on.
+/// Perturbation: read without the poll, and the read waits for an end that
+/// never comes, so the answer misses its 10 seconds here.
+#[test]
+fn an_input_not_ended_within_its_bound_refuses_frame() {
+    for (row, sent) in [
+        ("a whole frame", framed(b"abc", ABC)),
+        ("half a line", b"{\"length\":3,".to_vec()),
+    ] {
+        let (read_end, write_end) = nix::unistd::pipe().expect("a pipe");
+        nix::unistd::write(&write_end, &sent).expect("the frame");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let input = Input::new(read_end.as_fd(), std::time::Duration::from_millis(300));
+            let _ = tx.send(read_frame(input).map(|_| ()));
+        });
+        let answered = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap_or_else(|_| panic!("{row}: the read waited past its bound"));
+        assert_eq!(answered, Err(LoopInput::Frame), "{row}");
+        drop(write_end);
+    }
+}

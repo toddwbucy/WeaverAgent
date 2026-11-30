@@ -281,21 +281,35 @@ impl From<LifecycleAnswer> for Said {
     }
 }
 
-/// The answer's line, then the bytes that follow it, written and flushed
-/// with the error discarded, as [`say`] does.
+/// The answer's line, then the bytes that follow it. **The bytes are the
+/// answer**, so where the write fails the program exits non-zero: a reader
+/// never takes a cut answer for a whole one.
 fn finish_said(outcome: Result<Said, LifecycleRefusal>) -> ! {
     match outcome {
         Ok(Said { answer, after }) if !after.is_empty() => {
-            use std::io::Write as _;
-            let mut out = std::io::stdout().lock();
-            let _ = writeln!(out, "{}", surface::render_answer(&answer));
-            let _ = out.write_all(&after);
-            let _ = out.flush();
-            std::process::exit(0);
+            match write_said(&mut std::io::stdout().lock(), &answer, &after) {
+                Ok(()) => std::process::exit(0),
+                Err(e) => {
+                    diag!("weaver-admin: the answer was not written ({e})");
+                    std::process::exit(surface::EXIT_REFUSED);
+                }
+            }
         }
         Ok(Said { answer, .. }) => finish_command(Ok(answer)),
         Err(refusal) => finish_command(Err(refusal)),
     }
+}
+
+/// The answer's line and the bytes after it, written and flushed, the first
+/// error returned.
+fn write_said(
+    out: &mut impl std::io::Write,
+    answer: &LifecycleAnswer,
+    after: &[u8],
+) -> std::io::Result<()> {
+    writeln!(out, "{}", surface::render_answer(answer))?;
+    out.write_all(after)?;
+    out.flush()
 }
 
 fn finish_command(outcome: Result<LifecycleAnswer, LifecycleRefusal>) -> ! {
@@ -391,7 +405,22 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
             surface::render_refusal(refusal)
         );
     })?;
-    dispatch_said(&config, request, serving_plan::update, std::io::stdin())
+    use std::os::fd::AsFd as _;
+    let standard_input = std::io::stdin();
+    dispatch_said(
+        &config,
+        request,
+        serving_plan::update,
+        input_of(standard_input.as_fd()),
+    )
+}
+
+/// **The verb's input, read straight from `fd`**, standard input's
+/// descriptor in the binary, never through `std::io::stdin()`'s own buffer:
+/// so the install takes at most one byte past its frame from the
+/// descriptor, and waits for it at most 30 seconds (Spec section 4).
+fn input_of(fd: std::os::fd::BorrowedFd<'_>) -> impl std::io::Read + '_ {
+    loop_folder::Input::new(fd, loop_folder::INPUT_BOUND)
 }
 
 #[cfg(test)]
@@ -541,13 +570,26 @@ fn install_loop(
 /// **`read-loop`**, per Spec section 4: no lock, the load's own judge, and
 /// the bytes it read after the answer's line.
 fn read_loop(config: &ServiceConfig, agent: &AgentName) -> Result<Said, LifecycleRefusal> {
-    // An agent's folder or `loop/` that does not stand holds no loop,
-    // whatever the agent's group: the answer needs nothing more.
-    let absent = |path: &std::path::Path| matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
-    if let Some(folder) = loop_folder::agent_folder(&config.root, &agent.0)
-        && (absent(&folder) || absent(&folder.join(loop_folder::LOOP_FOLDER)))
-    {
-        return Ok(Said::from(LifecycleAnswer::NoLoop));
+    // **The agent's folder is judged first, as the load judges it**, so a
+    // read tells why a load would refuse. Then an agent's folder or `loop/`
+    // that does not stand holds no loop, whatever the agent's group.
+    let Some(folder) = loop_folder::agent_folder(&config.root, &agent.0) else {
+        diag!(
+            "weaver-admin: the agent's root {} has no folder two levels above it",
+            config.root.display()
+        );
+        return Err(LifecycleRefusal::BoundaryUnverified);
+    };
+    if std::fs::symlink_metadata(&folder).is_ok() {
+        judge_ancestors(&folder, &[nix::unistd::geteuid().as_raw(), 0])?;
+    }
+    match loop_folder::loop_stands(&folder, nix::unistd::geteuid().as_raw()) {
+        Ok(true) => {}
+        Ok(false) => return Ok(Said::from(LifecycleAnswer::NoLoop)),
+        Err(why) => {
+            diag!("weaver-admin: {why}");
+            return Err(LifecycleRefusal::BoundaryUnverified);
+        }
     }
     let (folder, group) = loop_place(config, agent)?;
     match loop_folder::judge_reading(&folder, nix::unistd::geteuid().as_raw(), group) {

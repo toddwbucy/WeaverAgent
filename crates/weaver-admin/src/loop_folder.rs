@@ -12,7 +12,7 @@
 //! judge, returning the bytes it read and the file's modification time.
 
 use std::io::{BufRead as _, Read as _, Write as _};
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::{MetadataExt, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
@@ -35,6 +35,54 @@ pub(crate) const WIRE_FILE_MODE: u32 = 0o640;
 pub(crate) const PARTIAL: &str = ".wires.py.partial";
 /// The most bytes the frame's line may hold, its newline included.
 pub(crate) const FRAME_LINE_BOUND: u64 = 4096;
+/// The longest an install waits for its whole frame and the end of its
+/// input, from its start (Spec section 4): past it, `frame`.
+pub(crate) const INPUT_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// **The install's standard input, read straight from its descriptor**: no
+/// buffer of its own, so nothing past what the frame's read asks is taken
+/// from the descriptor, and no read waits past the deadline, which answers
+/// `TimedOut`. The descriptor is borrowed, never closed.
+pub(crate) struct Input<'a> {
+    fd: BorrowedFd<'a>,
+    deadline: std::time::Instant,
+}
+
+impl<'a> Input<'a> {
+    pub(crate) fn new(fd: BorrowedFd<'a>, bound: std::time::Duration) -> Input<'a> {
+        Input {
+            fd,
+            deadline: std::time::Instant::now() + bound,
+        }
+    }
+}
+
+impl std::io::Read for Input<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+        loop {
+            let left = self
+                .deadline
+                .saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            let millis = u16::try_from(left.as_millis().max(1)).unwrap_or(u16::MAX);
+            let mut ready = [PollFd::new(self.fd, PollFlags::POLLIN)];
+            match poll(&mut ready, PollTimeout::from(millis)) {
+                Ok(0) => continue,
+                Ok(_) => {}
+                Err(Errno::EINTR) => continue,
+                Err(e) => return Err(e.into()),
+            }
+            match nix::unistd::read(self.fd, buffer) {
+                Ok(n) => return Ok(n),
+                Err(Errno::EINTR | Errno::EAGAIN) => continue,
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+}
 
 /// **A wire file judged and read**: the election the enter carries, the bytes
 /// read through the judged descriptor, and the file's modification time in
@@ -161,82 +209,94 @@ fn install_with(
     between: impl FnOnce(),
 ) -> Result<(), NotInstalled> {
     let before = |why: String| NotInstalled { why, laid: false };
-    let directory = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
-    let agent = match nix::fcntl::open(folder, directory, nix::sys::stat::Mode::empty()) {
-        Ok(fd) => fd,
-        Err(Errno::ENOENT) => {
-            return Err(before(format!(
-                "the agent's folder {} does not stand, and an install never makes it",
-                folder.display()
-            )));
-        }
-        Err(e) => {
-            return Err(before(format!(
-                "the agent's folder {} does not open ({e})",
-                folder.display()
-            )));
-        }
+    let Some(agent) = open_agent_folder(folder, owner).map_err(before)? else {
+        return Err(before(format!(
+            "the agent's folder {} does not stand, and an install never makes it",
+            folder.display()
+        )));
     };
-    let said = |what: &str| format!("the agent's folder {} {what}", folder.display());
-    let metadata = stat(&agent).map_err(|e| before(said(&format!("does not stat ({e})"))))?;
-    if metadata.uid() != owner {
-        return Err(before(said("is not root's")));
-    }
-    if metadata.mode() & 0o022 != 0 {
-        return Err(before(said("is writable by its group or by others")));
-    }
-    no_access_entries(&agent).map_err(|why| before(said(&why)))?;
-
     let loop_path = folder.join(LOOP_FOLDER);
     let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
-    let held = match nix::fcntl::openat(
-        agent.as_fd(),
-        LOOP_FOLDER,
-        directory,
-        nix::sys::stat::Mode::empty(),
-    ) {
-        Ok(fd) => fd,
-        Err(Errno::ENOENT) => {
-            // Made closed, then given its owner, group and mode through its
-            // own descriptor, so it never stands open to another principal.
+    let (held, made) = match open_loop_folder(&agent, &loop_path) {
+        Ok(Some(fd)) => (fd, false),
+        Ok(None) => {
             nix::sys::stat::mkdirat(
                 agent.as_fd(),
                 LOOP_FOLDER,
                 nix::sys::stat::Mode::from_bits_truncate(0o700),
             )
             .map_err(|e| before(said(&format!("cannot be made ({e})"))))?;
-            let made = nix::fcntl::openat(
-                agent.as_fd(),
-                LOOP_FOLDER,
-                directory,
-                nix::sys::stat::Mode::empty(),
-            )
-            .map_err(|e| before(said(&format!("does not open once made ({e})"))))?;
-            std::os::unix::fs::fchown(&made, Some(owner), Some(group))
-                .map_err(|e| before(said(&format!("cannot be given its owner ({e})"))))?;
-            std::fs::File::from(
-                made.try_clone()
-                    .map_err(|e| before(said(&format!("does not open ({e})"))))?,
-            )
-            .set_permissions(std::fs::Permissions::from_mode(LOOP_FOLDER_MODE))
-            .map_err(|e| before(said(&format!("cannot be given its mode ({e})"))))?;
-            made
+            match shape_made_folder(&agent, owner, group) {
+                Ok(fd) => (fd, true),
+                Err(why) => {
+                    remove_made_folder(&agent);
+                    return Err(before(said(&why)));
+                }
+            }
         }
-        Err(Errno::ELOOP) => return Err(before(said("is a link"))),
-        Err(Errno::ENOTDIR) => return Err(before(said("is not a directory"))),
-        Err(e) => return Err(before(said(&format!("does not open ({e})")))),
+        Err(why) => return Err(before(why)),
     };
-    let metadata = stat(&held).map_err(|e| before(said(&format!("does not stat ({e})"))))?;
-    if metadata.uid() != owner {
-        return Err(before(said("is not root's")));
+    // **A refusal before the rename leaves the agent's folder as it stood**
+    // (Spec section 4): a `loop/` this install made is removed, so a folder
+    // left `root:root 0700` or empty never refuses a later install, load or
+    // read.
+    let outcome = lay(held, folder, &loop_path, owner, group, frame, between);
+    if made && matches!(&outcome, Err(refused) if !refused.laid) {
+        remove_made_folder(&agent);
     }
-    if metadata.gid() != group {
-        return Err(before(said("is not grouped to the agent's group")));
+    outcome
+}
+
+/// `loop/` made closed by the install, given its owner, group and mode
+/// through its own descriptor, so it never stands open to another
+/// principal.
+fn shape_made_folder(agent: &OwnedFd, owner: u32, group: u32) -> Result<OwnedFd, String> {
+    let made = nix::fcntl::openat(
+        agent.as_fd(),
+        LOOP_FOLDER,
+        DIRECTORY,
+        nix::sys::stat::Mode::empty(),
+    )
+    .map_err(|e| format!("does not open once made ({e})"))?;
+    std::os::unix::fs::fchown(&made, Some(owner), Some(group))
+        .map_err(|e| format!("cannot be given its owner ({e})"))?;
+    std::fs::File::from(
+        made.try_clone()
+            .map_err(|e| format!("does not open ({e})"))?,
+    )
+    .set_permissions(std::fs::Permissions::from_mode(LOOP_FOLDER_MODE))
+    .map_err(|e| format!("cannot be given its mode ({e})"))?;
+    Ok(made)
+}
+
+/// The `loop/` an install made, removed through the agent's descriptor. A
+/// failure is said on standard error and leaves it, which the next judge
+/// refuses by name.
+fn remove_made_folder(agent: &OwnedFd) {
+    if let Err(e) = nix::unistd::unlinkat(
+        agent.as_fd(),
+        LOOP_FOLDER,
+        nix::unistd::UnlinkatFlags::RemoveDir,
+    ) {
+        eprintln!("weaver-admin: the loop folder this install made was not removed ({e})");
     }
-    if metadata.mode() & 0o7777 != LOOP_FOLDER_MODE {
-        return Err(before(said("is not mode 0750")));
-    }
-    no_access_entries(&held).map_err(|why| before(said(&why)))?;
+}
+
+/// The install from the loop folder's judge on: the folder judged, the
+/// temporary file laid and renamed, the folder synced, `between`, and the
+/// judge again.
+fn lay(
+    held: OwnedFd,
+    folder: &Path,
+    loop_path: &Path,
+    owner: u32,
+    group: u32,
+    frame: &Frame,
+    between: impl FnOnce(),
+) -> Result<(), NotInstalled> {
+    let before = |why: String| NotInstalled { why, laid: false };
+    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
+    judge_loop_folder(&held, loop_path, owner, group).map_err(before)?;
 
     // A temporary file a killed install left is removed first, under the lock.
     match nix::unistd::unlinkat(
@@ -337,61 +397,14 @@ pub(crate) fn judge_reading(
     owner: u32,
     group: u32,
 ) -> Result<Option<Judged>, String> {
-    let directory = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
-    let agent = match nix::fcntl::open(folder, directory, nix::sys::stat::Mode::empty()) {
-        Ok(fd) => fd,
-        Err(Errno::ENOENT) => return Ok(None),
-        Err(Errno::ELOOP) => {
-            return Err(format!("the agent's folder {} is a link", folder.display()));
-        }
-        Err(Errno::ENOTDIR) => {
-            return Err(format!(
-                "the agent's folder {} is not a directory",
-                folder.display()
-            ));
-        }
-        Err(e) => {
-            return Err(format!(
-                "the agent's folder {} does not open ({e})",
-                folder.display()
-            ));
-        }
+    let Some(agent) = open_agent_folder(folder, owner)? else {
+        return Ok(None);
     };
-    let said = |what: &str| format!("the agent's folder {} {what}", folder.display());
-    let metadata = stat(&agent).map_err(|e| said(&format!("does not stat ({e})")))?;
-    if metadata.uid() != owner {
-        return Err(said("is not root's"));
-    }
-    if metadata.mode() & 0o022 != 0 {
-        return Err(said("is writable by its group or by others"));
-    }
-    no_access_entries(&agent).map_err(|why| said(&why))?;
-
     let loop_path = folder.join(LOOP_FOLDER);
-    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
-    let held = match nix::fcntl::openat(
-        agent.as_fd(),
-        LOOP_FOLDER,
-        directory,
-        nix::sys::stat::Mode::empty(),
-    ) {
-        Ok(fd) => fd,
-        Err(Errno::ENOENT) => return Ok(None),
-        Err(Errno::ELOOP) => return Err(said("is a link")),
-        Err(Errno::ENOTDIR) => return Err(said("is not a directory")),
-        Err(e) => return Err(said(&format!("does not open ({e})"))),
+    let Some(held) = open_loop_folder(&agent, &loop_path)? else {
+        return Ok(None);
     };
-    let metadata = stat(&held).map_err(|e| said(&format!("does not stat ({e})")))?;
-    if metadata.uid() != owner {
-        return Err(said("is not root's"));
-    }
-    if metadata.gid() != group {
-        return Err(said("is not grouped to the agent's group"));
-    }
-    if metadata.mode() & 0o7777 != LOOP_FOLDER_MODE {
-        return Err(said("is not mode 0750"));
-    }
-    no_access_entries(&held).map_err(|why| said(&why))?;
+    judge_loop_folder(&held, &loop_path, owner, group)?;
 
     let wire_path = loop_path.join(WIRE_FILE);
     let said = |what: &str| format!("the wire file {} {what}", wire_path.display());
@@ -416,6 +429,9 @@ pub(crate) fn judge_reading(
     if metadata.mode() & 0o7777 != WIRE_FILE_MODE {
         return Err(said("is not mode 0640"));
     }
+    if metadata.nlink() != 1 {
+        return Err(said("has a link count other than 1"));
+    }
     if metadata.len() > WIRE_FILE_BOUND {
         return Err(said("holds more than 256 KiB"));
     }
@@ -431,6 +447,11 @@ pub(crate) fn judge_reading(
     if bytes.len() as u64 > WIRE_FILE_BOUND {
         return Err(said("holds more than 256 KiB"));
     }
+    // **An empty file is no loop the frame can carry** (operator contract
+    // section 8.9, 1 to 262144 bytes): refused, never answered laid.
+    if bytes.is_empty() {
+        return Err(said("is empty"));
+    }
     let file = wire_path
         .to_str()
         .ok_or_else(|| said("is not named in UTF-8"))?
@@ -441,6 +462,90 @@ pub(crate) fn judge_reading(
         bytes,
         modified: metadata.mtime(),
     }))
+}
+
+/// How every folder of the loop's is opened: never through a link.
+const DIRECTORY: OFlag = OFlag::O_RDONLY
+    .union(OFlag::O_DIRECTORY)
+    .union(OFlag::O_NOFOLLOW)
+    .union(OFlag::O_CLOEXEC);
+
+/// **The agent's folder, opened and judged**, the one judge the load, the
+/// install and the read share (Spec section 4's table): `None` where it does
+/// not stand, its descriptor where it is a directory, `owner`'s, written by no
+/// group and no other, with no access entry, and the reason otherwise.
+pub(crate) fn open_agent_folder(folder: &Path, owner: u32) -> Result<Option<OwnedFd>, String> {
+    let said = |what: &str| format!("the agent's folder {} {what}", folder.display());
+    let agent = match nix::fcntl::open(folder, DIRECTORY, nix::sys::stat::Mode::empty()) {
+        Ok(fd) => fd,
+        Err(Errno::ENOENT) => return Ok(None),
+        Err(Errno::ELOOP) => return Err(said("is a link")),
+        Err(Errno::ENOTDIR) => return Err(said("is not a directory")),
+        Err(e) => return Err(said(&format!("does not open ({e})"))),
+    };
+    let metadata = stat(&agent).map_err(|e| said(&format!("does not stat ({e})")))?;
+    if metadata.uid() != owner {
+        return Err(said("is not root's"));
+    }
+    if metadata.mode() & 0o022 != 0 {
+        return Err(said("is writable by its group or by others"));
+    }
+    no_access_entries(&agent).map_err(|why| said(&why))?;
+    Ok(Some(agent))
+}
+
+/// **`loop/` opened through the judged agent's folder**, never through a
+/// link: `None` where it does not stand.
+pub(crate) fn open_loop_folder(
+    agent: &OwnedFd,
+    loop_path: &Path,
+) -> Result<Option<OwnedFd>, String> {
+    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
+    match nix::fcntl::openat(
+        agent.as_fd(),
+        LOOP_FOLDER,
+        DIRECTORY,
+        nix::sys::stat::Mode::empty(),
+    ) {
+        Ok(fd) => Ok(Some(fd)),
+        Err(Errno::ENOENT) => Ok(None),
+        Err(Errno::ELOOP) => Err(said("is a link")),
+        Err(Errno::ENOTDIR) => Err(said("is not a directory")),
+        Err(e) => Err(said(&format!("does not open ({e})"))),
+    }
+}
+
+/// **`loop/` judged on its descriptor**: `owner`'s, grouped to the agent's
+/// group, mode 0750, no access entry.
+fn judge_loop_folder(
+    held: &OwnedFd,
+    loop_path: &Path,
+    owner: u32,
+    group: u32,
+) -> Result<(), String> {
+    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
+    let metadata = stat(held).map_err(|e| said(&format!("does not stat ({e})")))?;
+    if metadata.uid() != owner {
+        return Err(said("is not root's"));
+    }
+    if metadata.gid() != group {
+        return Err(said("is not grouped to the agent's group"));
+    }
+    if metadata.mode() & 0o7777 != LOOP_FOLDER_MODE {
+        return Err(said("is not mode 0750"));
+    }
+    no_access_entries(held).map_err(|why| said(&why))
+}
+
+/// **Whether a loop stands to read**, the agent's folder judged first as the
+/// load judges it (Spec section 4): `false` where the agent's folder or
+/// `loop/` does not stand, and the agent's folder's refusal where it is out
+/// of its shape.
+pub(crate) fn loop_stands(folder: &Path, owner: u32) -> Result<bool, String> {
+    let Some(agent) = open_agent_folder(folder, owner)? else {
+        return Ok(false);
+    };
+    Ok(open_loop_folder(&agent, &folder.join(LOOP_FOLDER))?.is_some())
 }
 
 fn stat(fd: &OwnedFd) -> std::io::Result<std::fs::Metadata> {
