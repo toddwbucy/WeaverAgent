@@ -237,7 +237,7 @@ fn scenario(mode: &str, verb: &str) {
         uid: 65533,
         gid: 65533,
     });
-    let loaded = crate::serving_load::tests::setup(&f);
+    let loaded = super::seeded_load(&f);
     let directory = crate::prepare_run_directory(&f.config, 0).unwrap();
     start::prepare_runtime_directory(&f.config.coordination_root, &f.config.agent, 0, 0).unwrap();
     let invocation =

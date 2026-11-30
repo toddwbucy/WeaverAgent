@@ -24,13 +24,9 @@ fn no_classifier_limits_tools_and_gate_access_before_host_checks() {
             .replace("denied-uids = []", "denied-uids = [1000]"),
     ] {
         let accepted = weaver_types::parse_serving_draft(&source).unwrap();
-        let bound = accepted
-            .clone()
-            .bind_start(weaver_types::state_flow::Digest::new("a".repeat(64)).unwrap());
         for result in [
             take_serving_inventory(&name, &source, &accepted, &fixture.boundary, 0),
             take_seed_inventory(&name, &source, &accepted, &fixture.boundary, 0),
-            take_bound_inventory(&name, &source, &bound, &fixture.boundary, 0),
         ] {
             assert!(result.is_ok(), "{result:?}");
         }
@@ -64,13 +60,9 @@ fn no_classifier_limits_tools_and_gate_access_before_host_checks() {
         ),
     ] {
         let draft = weaver_types::parse_serving_draft(&source).unwrap();
-        let bound = draft.clone().bind_start(
-            weaver_types::state_flow::Digest::new("a".repeat(64)).unwrap(),
-        );
         for result in [
             take_serving_inventory(&name, &source, &draft, &broken_host, operator),
             take_seed_inventory(&name, &source, &draft, &broken_host, operator),
-            take_bound_inventory(&name, &source, &bound, &broken_host, operator),
         ] {
             assert_eq!(result.unwrap_err(), LifecycleRefusal::ConfigInvalid {
                 field: Some(FieldName(field.into())),

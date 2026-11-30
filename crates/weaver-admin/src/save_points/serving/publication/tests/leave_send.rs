@@ -188,7 +188,7 @@ fn drains_exact_refusal_under_original_leave_windows(held: bool) {
                 };
                 if expire_before_read {
                     let expired =
-                        crate::serving_load::window::raw_ns().unwrap() + SAVE_NS + 1_000_000_000;
+                        crate::serving_capture_window::raw_ns().unwrap() + SAVE_NS + 1_000_000_000;
                     with_test_times(&[expired], settle);
                 } else {
                     settle();
@@ -336,7 +336,7 @@ fn closed_send_postdecode_clock_failure_cannot_be_recovered_by_refusal() {
             },
             || pending(&mut owner),
         );
-        let now = crate::serving_load::window::raw_ns().unwrap();
+        let now = crate::serving_capture_window::raw_ns().unwrap();
         // Step, pre-poll and post-poll are timely. The complete decoded
         // acknowledgement then lacks a valid clock witness. Recovering the
         // clock cannot authorize that retained packet or the queued final.
@@ -361,7 +361,7 @@ fn publication_checkpoint_postdecode_clock_failure_cannot_be_recovered_by_refusa
         let original_index = fixture.index_bytes();
         refused_packet(&peer, &exchange, missed);
         packet(&peer, &exchange, final_refusal(missed));
-        let now = crate::serving_load::window::raw_ns().unwrap();
+        let now = crate::serving_capture_window::raw_ns().unwrap();
         // The checkpoint uses the sole nonblocking reader: step and its
         // pre-read check are timely, while the post-decode reading reverses.
         with_test_times(&[now, now, now - 1, now], || {
