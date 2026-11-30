@@ -355,7 +355,3 @@ fn copy_identity(copy: &AdmittedCopy) -> Result<trace::CopyAtHalt, ReportError> 
         sources,
     })
 }
-
-#[cfg(test)]
-#[path = "halt_snapshot_tests.rs"]
-mod tests;

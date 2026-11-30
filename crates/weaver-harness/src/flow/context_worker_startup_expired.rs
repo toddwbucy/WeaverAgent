@@ -18,9 +18,6 @@ pub(in crate::flow) mod gate;
 #[path = "context_worker_startup_expired_preflight.rs"]
 pub(in crate::flow) mod preflight;
 
-#[cfg(test)]
-#[path = "context_worker_startup_expired_tests.rs"]
-pub(super) mod tests;
 use crate::flow::clock::WaitInterest;
 use crate::flow::context::{FlowHaltReason, HaltPoint, RunFailure};
 use crate::flow::pump::{

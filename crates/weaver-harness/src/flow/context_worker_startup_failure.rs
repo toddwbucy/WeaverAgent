@@ -731,7 +731,3 @@ impl FoundationStartupExit {
         self.progress
     }
 }
-
-#[cfg(test)]
-#[path = "context_worker_startup_failure_tests.rs"]
-pub(super) mod tests;

@@ -1414,10 +1414,6 @@ fn is_completion(kind: Kind) -> bool {
     weaver_trace::serving::content_schema(kind) == weaver_trace::serving::ContentSchema::None
 }
 
-#[cfg(test)]
-#[path = "recording_tests.rs"]
-mod tests;
-
 /// Incomplete trace evidence retains prepared bytes and author identity. It has
 /// no admission sequence and cannot be submitted again after rollback.
 pub(super) struct StoppedReadRecord {

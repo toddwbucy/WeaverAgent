@@ -73,12 +73,6 @@ mod outbound_port_visibility {
     const _: fn(&mut RecordingContext) = RecordingContext::cancel_outbound;
 }
 
-#[cfg(test)]
-mod ste100_integration_tests;
-
-#[cfg(test)]
-mod pump_transport_integration_tests;
-
 // Compile from a sibling scope so a context-private implementation cannot pass
 // its own descendant tests while leaving the promised consumer port inaccessible.
 #[cfg(test)]

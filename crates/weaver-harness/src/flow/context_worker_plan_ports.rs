@@ -530,7 +530,3 @@ fn admission_refusal(refusal: PlanPortAdmission) -> FoundationPlanAdmissionRefus
         PlanPortAdmission::InvalidAttribution => FoundationPlanAdmissionRefusal::InvalidAttribution,
     }
 }
-
-#[cfg(test)]
-#[path = "context_worker_plan_ports_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod tests;

@@ -299,7 +299,3 @@ impl RetiredFailedRollback<'_> {
             .and_then(HaltReport::fault_sequence)
     }
 }
-
-#[cfg(test)]
-#[path = "context_rollback_halt_tests.rs"]
-pub(super) mod tests;

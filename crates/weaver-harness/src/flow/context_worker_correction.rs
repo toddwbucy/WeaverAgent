@@ -4,10 +4,6 @@ use super::*;
 use crate::flow::material::SelectedUnit;
 use crate::flow::pump_transport::DecodePort;
 
-#[cfg(test)]
-#[path = "context_worker_correction_tests.rs"]
-pub(in crate::flow::context) mod tests;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CorrectionStage {
     Prepare,

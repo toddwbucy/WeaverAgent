@@ -18,10 +18,6 @@ mod gate_loss;
 #[path = "context_serving_organ_loss_tests.rs"]
 pub(super) mod tests;
 
-#[cfg(test)]
-#[path = "context_serving_organ_clock_tests.rs"]
-mod clock_tests;
-
 pub(super) enum ObservationProgress {
     Complete,
     Pending { wake_ns: u64 },

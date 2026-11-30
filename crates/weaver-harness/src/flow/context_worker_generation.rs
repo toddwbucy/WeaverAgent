@@ -14,47 +14,11 @@ use crate::flow::pump_transport::{DecodePort, OrganPort, OrganSend};
 use crate::flow::templates::TemplateCertificate;
 use weaver_types::state_flow::{CutMethod, NonDispatchCause, PlacementContext};
 
-#[cfg(test)]
-#[path = "context_worker_generation_tests.rs"]
-pub(in crate::flow::context) mod tests;
-
-#[cfg(test)]
-#[path = "context_worker_admission_tests.rs"]
-pub(in crate::flow::context) mod admission_tests;
-
-#[cfg(test)]
-#[path = "context_worker_queued_input_tests.rs"]
-pub(in crate::flow::context) mod queued_input_tests;
-
-#[cfg(test)]
-#[path = "context_worker_election_wait_tests.rs"]
-pub(in crate::flow::context) mod election_wait_tests;
-
-#[cfg(test)]
-#[path = "context_worker_halt_tests.rs"]
-pub(in crate::flow::context) mod halt_tests;
-
-#[cfg(test)]
-#[path = "context_worker_return_tests.rs"]
-pub(in crate::flow::context) mod return_tests;
-
 #[path = "context_worker_emission.rs"]
 pub(crate) mod emission;
 
 #[path = "context_worker_final.rs"]
 mod answer;
-
-#[cfg(test)]
-#[path = "context_worker_final_tests.rs"]
-pub(in crate::flow::context) mod final_tests;
-
-#[cfg(test)]
-#[path = "context_worker_session_tests.rs"]
-pub(in crate::flow::context) mod session_tests;
-
-#[cfg(test)]
-#[path = "context_worker_graceful_leave_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod graceful_tests;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EngineStage {

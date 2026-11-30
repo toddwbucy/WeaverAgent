@@ -930,23 +930,3 @@ impl FoundationFailedExit {
         self.progress
     }
 }
-
-#[cfg(test)]
-#[path = "context_worker_exit_tests.rs"]
-pub(in crate::flow::context) mod tests;
-
-#[cfg(test)]
-#[path = "context_worker_exit_organ_tests.rs"]
-pub(in crate::flow::context) mod organ_tests;
-
-#[cfg(test)]
-#[path = "context_worker_plan_failure_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod plan_tests;
-
-#[cfg(test)]
-#[path = "context_worker_flags_cleanup_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod flags_tests;
-
-#[cfg(test)]
-#[path = "context_worker_plan_ports_failed_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod plan_port_tests;

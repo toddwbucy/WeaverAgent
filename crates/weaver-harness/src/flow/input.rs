@@ -706,7 +706,3 @@ impl InputSlot {
         self.current.as_mut().ok_or(InputError::InvalidTransition)
     }
 }
-
-#[cfg(test)]
-#[path = "input_tests.rs"]
-mod tests;

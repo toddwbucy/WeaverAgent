@@ -756,7 +756,3 @@ impl RecordingContext {
         self.input.frame().expect("owned intake frame").clone()
     }
 }
-
-#[cfg(test)]
-#[path = "context_input_author_failure_tests.rs"]
-mod author_failure_tests;

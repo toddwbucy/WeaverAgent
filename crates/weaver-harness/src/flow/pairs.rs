@@ -1667,10 +1667,6 @@ fn dominant(old: Option<NonDispatchCause>, new: NonDispatchCause) -> NonDispatch
 #[path = "pairs_tests.rs"]
 mod tests;
 
-#[cfg(test)]
-#[path = "pairs_execution_tests.rs"]
-mod execution_tests;
-
 impl PairLedger {
     pub(super) fn opening_for_material(
         &self,

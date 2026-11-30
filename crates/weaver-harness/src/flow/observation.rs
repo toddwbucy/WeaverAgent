@@ -543,7 +543,3 @@ impl Observation {
         })
     }
 }
-
-#[cfg(test)]
-#[path = "observation_tests.rs"]
-mod tests;

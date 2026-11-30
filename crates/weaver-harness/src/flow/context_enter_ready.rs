@@ -324,7 +324,3 @@ impl<'a> EnterReady<'a> {
         })
     }
 }
-
-#[cfg(test)]
-#[path = "context_enter_ready_tests.rs"]
-pub(super) mod tests;

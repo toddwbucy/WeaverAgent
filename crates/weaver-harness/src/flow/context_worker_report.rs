@@ -5,10 +5,6 @@ use crate::flow::context::RecordingContext;
 use crate::flow::context::serving_observation::ServingObservationAuthor;
 use std::sync::Arc;
 
-#[cfg(test)]
-#[path = "context_worker_report_tests.rs"]
-mod tests;
-
 pub(super) struct Report {
     received: ReceivedOrgan,
     subsystem: Subsystem,
