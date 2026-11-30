@@ -1919,8 +1919,9 @@ fn the_loop_asks_are_version_2_s_alone() {
 /// **An `install_loop` that frames nothing closes the connection**,
 /// section 8.9: a length out of 1 to 262144 or not an integer, a sha256 not
 /// 64 lowercase hex characters, or a principal of another shape, is
-/// `ask_malformed`, and nothing is read or run. Perturbation: admit a length
-/// of 262145, and its row waits for bytes instead.
+/// `ask_malformed`, and nothing is read or run, while a frame of 1 or of
+/// 262144 bytes is taken. Perturbation: admit a length of 262145, and its
+/// row is refused for its late bytes instead of its line.
 #[test]
 fn an_install_loop_that_frames_nothing_closes_the_connection() {
     let fx = fixture("frame-shape");
@@ -1947,10 +1948,24 @@ fn an_install_loop_that_frames_nothing_closes_the_connection() {
     ] {
         let mut c = fx.opened_v2();
         c.send(&line);
-        assert_eq!(word(&c.value()), "ask_malformed", "{line}");
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{line}");
+        // The line's own refusal, never the late bytes' a frame admitted and
+        // not sent would meet.
+        let detail = refused["refused"]["detail"].as_str().unwrap_or("");
+        assert!(!detail.contains("arrive"), "{line}: {detail}");
         assert!(c.closed(), "{line}");
     }
     assert!(fx.argv().is_empty());
+    // Both ends of the range frame: their bytes taken, the grant then read.
+    for length in [1, FRAME_BOUND] {
+        let bytes = vec![b'#'; length];
+        let mut c = fx.opened_v2();
+        send_install(&mut c, &bytes);
+        assert_eq!(word(&c.value()), "not_granted", "a frame of {length}");
+        c.send(RUN_ASK);
+        assert!(c.value().get("run").is_some(), "the connection stands");
+    }
 }
 
 /// **An `install_loop`'s bytes reach the root program as they arrived**,
@@ -2115,8 +2130,8 @@ fn a_loop_read_sends_the_frame_the_root_program_wrote() {
 /// differs, a header of another shape (a `laid` out of its layout or its
 /// ranges, a member past its four) or past 4096 bytes, another answer, bytes
 /// after `no_loop`, or another exit is a `fault`. The connection stands after
-/// each, no frame byte sent. Perturbations: skip the digest check, admit a
-/// header of any member count, judge `laid` by its layout alone, or admit
+/// each, no frame byte sent. Perturbations: skip the digest check, or the
+/// count's, admit a header of any member count, judge `laid` by its layout alone, or admit
 /// bytes after `no_loop`, and a row sends a frame or `none`.
 #[test]
 fn a_loop_read_that_is_no_frame_is_none_ran_or_fault() {
@@ -2132,8 +2147,18 @@ fn a_loop_read_that_is_no_frame_is_none_ran_or_fault() {
         format!("printf '%s\\n' '{head}'; {body}; exit {exit}")
     };
     let zeros = "0".repeat(64);
+    // A count that disagrees with the bytes beside a digest that agrees.
+    let miscounted = |count: usize| {
+        with(
+            format!(r#"{{"kind":"loop_laid","sha256":"{good}","bytes":{count},"laid":"{LAID}"}}"#),
+            "cat \"$d/wires\"",
+            0,
+        )
+    };
     let cases: Vec<(String, &str)> = vec![
         ("printf '{\"kind\":\"no_loop\"}\\n'; exit 0".into(), "none"),
+        (miscounted(n - 1), "fault"),
+        (miscounted(n + 1), "fault"),
         (
             "printf '{\"kind\":\"boundary_unverified\"}\\n'; exit 1".into(),
             "ran",
