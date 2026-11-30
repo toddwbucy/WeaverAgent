@@ -125,10 +125,8 @@ pub struct ToolResult {
 }
 
 impl ToolResult {
-    /// Crate-private: four legacy sites in `Engine::execute_call` and one
-    /// replacement site in the pair owner's `install_terminal`. The manifest
-    /// recursively pins those sites across the crate. The replacement requires
-    /// the exact terminal commit before construction.
+    /// Crate-private, and the type's one constructor: called at four sites,
+    /// all in `Engine::execute_call`, which the manifest pins.
     ///
     /// Every outcome becomes renderable content, in words the model reasons
     /// over, whichever of the exchange's four contents arrived: a result is

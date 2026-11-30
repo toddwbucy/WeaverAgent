@@ -198,30 +198,28 @@ fn the_grant_is_constructed_only_in_the_function_that_closes_a_call() {
     assert_eq!(sites, vec![(root.join("engine.rs"), 4)]);
 }
 
-/// **No site constructs the harness's non-dispatch notice.** Its one
-/// constructor and the pair coordinator that called it left with the flow
-/// mechanics (L5b), so a call that returns is a new design, not a restored
-/// one, and this guard names it.
+/// **A tool result has one constructor, `granted`.** The harness's
+/// non-dispatch notice, a second constructor, left with the flow mechanics
+/// (L5b), so a result that is not the gate's outcome is a new design, not a
+/// restored one, and this guard names it. The type's one field is private to
+/// `tools.rs`, so a literal elsewhere does not compile; inside it, the
+/// literals are counted, under whatever name a constructor takes.
 ///
-/// Perturbation: write the call anywhere under `src/` and this fails.
+/// Perturbation: add any function in `tools.rs` that builds a `ToolResult`
+/// (as `ToolResult { .. }` or `Self { .. }`) and this fails.
 #[test]
-fn the_non_dispatch_notice_has_no_construction_site() {
-    fn visit(path: &std::path::Path, sites: &mut Vec<(std::path::PathBuf, usize)>) {
-        for entry in std::fs::read_dir(path).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                visit(&path, sites);
-            } else if path.extension().is_some_and(|extension| extension == "rs") {
-                let source = std::fs::read_to_string(&path).unwrap();
-                let count = source.matches("ToolResult::not_dispatched(").count();
-                if count != 0 {
-                    sites.push((path, count));
-                }
-            }
-        }
-    }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut sites = Vec::new();
-    visit(&root, &mut sites);
-    assert_eq!(sites, Vec::<(std::path::PathBuf, usize)>::new());
+fn a_tool_result_has_one_constructor() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools.rs");
+    let source = std::fs::read_to_string(path).unwrap();
+    let literals: Vec<&str> = source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//"))
+        // Declarations and signatures end in the same brace; rustfmt sets
+        // every body on lines of its own.
+        .filter(|line| !line.starts_with("pub struct ToolResult") && !line.starts_with("impl "))
+        .filter(|line| !line.contains("fn "))
+        .filter(|line| line.contains("ToolResult {") || line.contains("Self {"))
+        .collect();
+    assert_eq!(literals, vec!["ToolResult { content }"]);
 }

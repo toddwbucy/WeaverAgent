@@ -3695,7 +3695,7 @@ fn judge_open_reply(
     diagnostic: &mut impl std::io::Write,
 ) -> Result<u64, LifecycleRefusal> {
     match reply {
-        // Diagnostic and retiring serving callers consume the paired wire too.
+        // Diagnostic and serving callers consume the paired wire too.
         // They validate its exact echo and evidence without authoring a new
         // diagnostic event.
         Ok(crate::channel::DecodeReply::Answer(TokenAnswer::Opened(opened))) => {
