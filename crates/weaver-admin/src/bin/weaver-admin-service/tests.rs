@@ -2110,12 +2110,14 @@ fn a_loop_read_sends_the_frame_the_root_program_wrote() {
 }
 
 /// **A loop read that is no frame is `none`, `ran` or a `fault`, never part
-/// of a frame**, section 8.9: `NoLoop` alone is `none`, a refusal at exit 1
-/// is `ran`, and a short count, bytes past the count, a digest that differs,
-/// a header of another shape or past 4096 bytes, another answer, bytes after
-/// `NoLoop`, or another exit is a `fault`. The connection stands after each,
-/// no frame byte sent. Perturbations: send the line before the digest is
-/// checked, or compare the count alone, and the digest's row sends a frame.
+/// of a frame**, section 8.9: `no_loop` alone is `none`, a refusal at exit
+/// 1 is `ran`, and a short count, bytes past the count, a digest that
+/// differs, a header of another shape (a `laid` out of its layout or its
+/// ranges, a member past its four) or past 4096 bytes, another answer, bytes
+/// after `no_loop`, or another exit is a `fault`. The connection stands after
+/// each, no frame byte sent. Perturbations: skip the digest check, admit a
+/// header of any member count, judge `laid` by its layout alone, or admit
+/// bytes after `no_loop`, and a row sends a frame or `none`.
 #[test]
 fn a_loop_read_that_is_no_frame_is_none_ran_or_fault() {
     let fx = fixture("loop-faults");
@@ -2158,6 +2160,24 @@ fn a_loop_read_that_is_no_frame_is_none_ran_or_fault() {
             "fault",
         ),
         (with(header(&good, LAID), "cat \"$d/wires\"", 2), "fault"),
+        (
+            with(header(&good, "2026-13-29T23:30:00Z"), "cat \"$d/wires\"", 0),
+            "fault",
+        ),
+        (
+            with(header(&good, "2026-11-29T24:30:00Z"), "cat \"$d/wires\"", 0),
+            "fault",
+        ),
+        (
+            with(
+                format!(
+                    r#"{{"kind":"loop_laid","sha256":"{good}","bytes":{n},"laid":"{LAID}","agent":"a1"}}"#
+                ),
+                "cat \"$d/wires\"",
+                0,
+            ),
+            "fault",
+        ),
         (
             "printf '{\"kind\":\"state\",\"state\":\"idle\"}\\n'; exit 0".into(),
             "fault",
@@ -2212,9 +2232,8 @@ fn an_install_whose_root_program_reads_nothing_is_answered() {
 /// `weaver-admin read-loop` writes its line, are a frame and `none`, a laid
 /// time the root program's calendar draws included, and a header line of
 /// exactly 4096 bytes with its newline is judged while one byte more is a
-/// fault. Perturbations: count the header members as the hand-written
-/// tests do but with another name, or bound the header at 4095 bytes, and a
-/// row fails.
+/// fault. Perturbation: bound the header at 4095 bytes, and the row at the
+/// bound fails.
 #[test]
 fn the_loop_judge_takes_the_root_programs_own_rendering() {
     use std::os::unix::process::ExitStatusExt as _;

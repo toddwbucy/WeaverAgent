@@ -40,7 +40,12 @@ const LISTENER_FD: RawFd = 3;
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
 const VERSION: u64 = 2;
-const VERSIONS: &str = "[1,2]";
+
+/// Every version spoken, `[1,...,VERSION]`, a `version_unknown`'s `versions`.
+fn versions() -> String {
+    let spoken: Vec<String> = (1..=VERSION).map(|v| v.to_string()).collect();
+    format!("[{}]", spoken.join(","))
+}
 const PURPOSES: [&str; 3] = ["control", "trace", "log"];
 
 /// **Version 2's two root lines** (section 8.9), named after the eight in a
@@ -631,7 +636,7 @@ fn judge_opening(line: &[u8]) -> Result<Opening, Refusal> {
             "version_unknown",
             format!("this service speaks versions 1 to {VERSION}"),
         );
-        refusal.extra = Some(("versions", VERSIONS.to_string()));
+        refusal.extra = Some(("versions", versions()));
         return Err(refusal);
     }
     let Some(purpose) = PURPOSES.iter().find(|p| **p == purpose) else {
@@ -1842,11 +1847,11 @@ fn final_line(
     (line, format!("ran, exit {code}"))
 }
 
-/// **A `read-loop`'s final line**, section 8.9: at exit 0, its header and
-/// exactly the bytes the header names, their count and sha256 agreeing, sent
-/// as the `loop` frame, or `NoLoop` alone, sent as `loop` `none`. A refusal at
-/// exit 1 travels as `ran`, and any other end, a header that disagrees with
-/// what follows it included, is a `fault`.
+/// **A `read-loop`'s final line**, section 8.9: at exit 0, a `loop_laid`
+/// header and exactly the bytes it names, their count and sha256 agreeing,
+/// sent as the `loop` frame, or `no_loop` alone, sent as `loop` `none`. A
+/// refusal at exit 1 travels as `ran`, and any other end, a header that
+/// disagrees with what follows it included, is a `fault`.
 fn loop_answer(
     id: &str,
     verb: &str,
@@ -1921,17 +1926,26 @@ fn loop_answer(
     }
 }
 
-/// `YYYY-MM-DDTHH:MM:SSZ`, a time in UTC to the second (section 8.9's `laid`).
+/// `YYYY-MM-DDTHH:MM:SSZ`, a time in UTC to the second (section 8.9's
+/// `laid`): its layout, and each field in its range, a day of 01 to 31 in any
+/// month, as the root program's calendar writes none outside them.
 fn utc_second(text: &str) -> bool {
     let b = text.as_bytes();
-    b.len() == 20
+    let layout = b.len() == 20
         && b.iter().enumerate().all(|(i, c)| match i {
             4 | 7 => *c == b'-',
             10 => *c == b'T',
             13 | 16 => *c == b':',
             19 => *c == b'Z',
             _ => c.is_ascii_digit(),
-        })
+        });
+    let field = |at: usize| u32::from(b[at] - b'0') * 10 + u32::from(b[at + 1] - b'0');
+    layout
+        && (1..=12).contains(&field(5))
+        && (1..=31).contains(&field(8))
+        && field(11) < 24
+        && field(14) < 60
+        && field(17) < 60
 }
 
 // ---------------------------------------------------------------------------
