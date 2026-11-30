@@ -276,37 +276,105 @@ fn the_stack_names_what_was_started_and_handed() {
 
 /// **The vector carries the root's values and nothing composed from the
 /// invocation's input**, per Spec
-/// section 6: the socket, the SPU the root names and the gate, then each
-/// named flag only where its value stands. Perturbation: substitute a
-/// fixed SPU path in `worker_arguments` and the first assertion fails;
-/// emit `--classify-binary` unconditionally and the bare vector carries it.
+/// section 6: the socket, the SPU the root names and the gate, the gate's
+/// socket in its door, then each named flag only where its value stands.
+/// Perturbation: substitute a fixed SPU path in `worker_arguments` and the
+/// first assertion fails; emit `--classify-binary` or the loop's two flags
+/// unconditionally and the bare vector carries them; name the gate's socket
+/// beside the coordination socket and the bare vector differs.
 #[test]
 fn the_roots_spu_reaches_the_vector() {
     let config = unread_config();
     let socket = config.coordination_socket();
-    let bare = start::worker_arguments(&socket, &config.spu, &config.gate, None, None);
+    let gate_socket = config.gate_socket();
+    assert_eq!(
+        gate_socket,
+        std::path::PathBuf::from("/nonexistent/weaver.run/alpha/gate/gate.sock"),
+        "the gate's socket stands in its door under the run directory"
+    );
+    let bare = start::worker_arguments(
+        &socket,
+        &config.spu,
+        &config.gate,
+        &gate_socket,
+        None,
+        None,
+        None,
+    );
     assert_eq!(
         bare,
         vec![
             socket.display().to_string(),
             "/nonexistent/alternate/custom-spu".to_string(),
             "/nonexistent/bin/weaver-gate".to_string(),
+            "--gate-socket".to_string(),
+            "/nonexistent/weaver.run/alpha/gate/gate.sock".to_string(),
         ]
     );
     let full = start::worker_arguments(
         &socket,
         &config.spu,
         &config.gate,
+        &gate_socket,
         Some("4096"),
         Some(std::path::Path::new("/opt/weaver/bin/weaver-spu-classify")),
+        Some((
+            std::path::Path::new("/opt/weaver/bin/weaver-loop-launch"),
+            std::path::Path::new("/opt/weaver/lib/weaver-loop/grant"),
+        )),
     );
     for (flag, value) in [
         ("--headroom-bytes", "4096"),
         ("--classify-binary", "/opt/weaver/bin/weaver-spu-classify"),
+        ("--loop-launcher", "/opt/weaver/bin/weaver-loop-launch"),
+        ("--loop-grant", "/opt/weaver/lib/weaver-loop/grant"),
     ] {
         let at = full.iter().position(|a| a == flag).expect(flag);
         assert_eq!(full[at + 1], value);
     }
+}
+
+/// **The loop's launcher stands beside the worker and its grant file in the
+/// runner's folder the stack lays** (section 6): `<prefix>/bin/worker` gives
+/// `<prefix>/bin/weaver-loop-launch` and `<prefix>/lib/weaver-loop/grant`,
+/// as `deploy/loop-grant.sh` lays them. Perturbation: derive the grant from
+/// the worker's own folder, and the second path differs.
+#[test]
+fn the_loops_launcher_and_grant_stand_where_the_stack_lays_them() {
+    assert_eq!(
+        start::loop_launch_beside(std::path::Path::new("/opt/weaver/bin/worker")),
+        Some((
+            std::path::PathBuf::from("/opt/weaver/bin/weaver-loop-launch"),
+            std::path::PathBuf::from("/opt/weaver/lib/weaver-loop/grant"),
+        ))
+    );
+    assert_eq!(
+        start::loop_launch_beside(std::path::Path::new("/worker")),
+        None
+    );
+}
+
+/// **Admin hands the loop's paths only where the enter carries a loop**, per
+/// `weaver-admin-Spec` section 6: none where it does not, the pair where it
+/// does, and a refusal naming the binary where the worker has no prefix.
+/// Perturbation: hand the pair whatever the enter carries, or none, and its
+/// row fails.
+#[test]
+fn admin_hands_the_loops_paths_only_where_the_enter_carries_a_loop() {
+    let worker = std::path::Path::new("/opt/weaver/bin/worker");
+    assert_eq!(start::loop_launch_for(false, worker), Ok(None));
+    assert_eq!(
+        start::loop_launch_for(true, worker),
+        Ok(start::loop_launch_beside(worker))
+    );
+    assert!(start::loop_launch_for(true, worker).unwrap().is_some());
+    let refused =
+        start::loop_launch_for(true, std::path::Path::new("/worker")).expect_err("no prefix");
+    assert!(refused.contains("/worker"), "{refused}");
+    assert_eq!(
+        start::loop_launch_for(false, std::path::Path::new("/worker")),
+        Ok(None)
+    );
 }
 
 /// The configuration as `validate`, `load` and `restore` read it: the
@@ -376,7 +444,7 @@ fn write_root(root: &std::path::Path) -> std::path::PathBuf {
         ("gate-binary", "/opt/weaver/bin/weaver-gate"),
         ("territory", territory_path.as_str()),
         ("operator", operator.as_str()),
-        ("roles.toml", "trace-reader = \"weaver-alpha-admincon\"\n"),
+        ("roles.toml", "trace-reader = \"weaver-admin\"\n"),
     ] {
         std::fs::write(root.join(name), text).unwrap();
     }
@@ -1015,6 +1083,7 @@ fn a_load_with_save_points_waiting_in_the_room_refuses() {
             gid: nix::unistd::getgid().as_raw(),
         }),
         shell: None,
+        wires: None,
     };
     assert_eq!(
         publish_then_select(&config, &AgentName("alpha".into()), &inventory).err(),
@@ -1339,7 +1408,7 @@ fn unread_config() -> ServiceConfig {
         access_gid: 1000,
         boundary: Ok(BoundaryRead {
             digest: "0".repeat(64),
-            reader: "weaver-alpha-admincon".into(),
+            reader: "weaver-admin".into(),
         }),
         root: PathBuf::from("/nonexistent/root"),
     }
@@ -2832,6 +2901,99 @@ fn the_coordination_root_is_judged_before_any_lock() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// **The load's account carries the gate group, and refuses without it**, per
+/// Spec section 6: every box carries a `root` user and a `root` group and no
+/// `root-gate` group, so the account `root` resolves its user and its own
+/// group and refuses on the gate group. Perturbation: take the gate's gid
+/// from the agent's own group, and the account resolves.
+#[test]
+fn an_account_without_its_gate_group_refuses() {
+    assert_eq!(
+        AgentAccount::resolve("root").err(),
+        Some(LifecycleRefusal::BoundaryUnverified),
+        "no root-gate group stands"
+    );
+}
+
+/// **The gate's door is laid `2750`, owned by the agent's account and grouped
+/// to the gate group**, per Spec section 6: made where absent, repaired where
+/// it stands at another mode, a `gate.sock` a dead gate left cleared, and a
+/// link at its name refused. Judged with this test's uid and primary group,
+/// production's being the agent's and the gate group's. Perturbation: lay the
+/// door at `0750`, or leave the stale socket, or follow the link, and the
+/// matching assertion fails.
+#[test]
+fn the_gates_door_is_laid_setgid_to_the_gate_group() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let me = nix::unistd::getuid().as_raw();
+    let my_group = nix::unistd::getgid().as_raw();
+    let base = std::env::temp_dir().join(format!("weaver-admin-door-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    // The folder goes on a pass and on a panic alike.
+    struct Removed(std::path::PathBuf);
+    impl Drop for Removed {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _removed = Removed(base.clone());
+    let run = base.join("weaver.run").join("a");
+    std::fs::create_dir_all(&run).unwrap();
+    // **The account's own group and its gate group differ**, so the door
+    // shows which one it was given. The agent's own gid is one no group on a
+    // box carries and this caller cannot take. Perturbation: lay the door
+    // with `account.gid`, and the chown is refused or the gid read below is
+    // not the gate group's.
+    let account = crate::AgentAccount {
+        uid: me,
+        gid: u32::MAX - 1,
+        gate_gid: my_group,
+        home: base.clone(),
+    };
+    let door = start::prepare_gate_door(&run, &account).unwrap();
+    assert_eq!(door, run.join("gate"));
+    assert_eq!(start::gate_socket(&run), run.join("gate").join("gate.sock"));
+    let laid = std::fs::symlink_metadata(&door).unwrap();
+    assert!(laid.is_dir());
+    assert_eq!(
+        laid.mode() & 0o7777,
+        0o2750,
+        "the door is setgid and closed to others"
+    );
+    assert_eq!((laid.uid(), laid.gid()), (me, my_group));
+    // A door another act left wider is repaired.
+    std::fs::set_permissions(&door, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let stale = door.join("gate.sock");
+    drop(std::os::unix::net::UnixListener::bind(&stale).unwrap());
+    assert!(std::fs::symlink_metadata(&stale).is_ok());
+    start::prepare_gate_door(&run, &account).unwrap();
+    assert_eq!(
+        std::fs::symlink_metadata(&door).unwrap().mode() & 0o7777,
+        0o2750,
+        "a wider door is set back"
+    );
+    assert!(
+        std::fs::symlink_metadata(&stale).is_err(),
+        "a stale gate.sock is cleared"
+    );
+    // A link at the door's name is refused, and its target left as it was.
+    std::fs::remove_dir(&door).unwrap();
+    let elsewhere = base.join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &door).unwrap();
+    assert_eq!(
+        start::prepare_gate_door(&run, &account).err(),
+        Some(LifecycleRefusal::BoundaryUnverified),
+        "a link at the door's name"
+    );
+    assert_eq!(
+        std::fs::metadata(&elsewhere).unwrap().mode() & 0o7777,
+        0o700,
+        "and the link's target is not repaired"
+    );
+}
+
 /// **The trace reader is judged at `validate` and `load`**, per Spec
 /// section 9: the agent's own account or its member's refuses naming
 /// `roles.toml`, a reader the box does not carry refuses the same way, a
@@ -2845,7 +3007,7 @@ fn the_trace_reader_is_judged() {
     let named = Err(LifecycleRefusal::ConfigInvalid {
         field: Some(weaver_types::FieldName("roles.toml".into())),
     });
-    let group = || Some((5000, vec!["weaver-alpha-admincon".to_string()]));
+    let group = || Some((5000, vec!["weaver-admin".to_string()]));
     assert_eq!(
         reader_verdict("weaver-alpha", &agent, Some(5000), group()),
         named
@@ -2865,12 +3027,12 @@ fn the_trace_reader_is_judged() {
         "not in the group"
     );
     assert_eq!(
-        reader_verdict("weaver-alpha-admincon", &agent, Some(100), None),
+        reader_verdict("weaver-admin", &agent, Some(100), None),
         Err(LifecycleRefusal::BoundaryUnverified),
         "the box carries no access group"
     );
     assert_eq!(
-        reader_verdict("weaver-alpha-admincon", &agent, Some(100), group()),
+        reader_verdict("weaver-admin", &agent, Some(100), group()),
         Ok(())
     );
     assert_eq!(
@@ -4358,7 +4520,14 @@ fn a_failed_dial_reads_the_worker_exit() {
 /// Perturbation: drop the suffix check and each name passes.
 #[test]
 fn a_reserved_suffix_refuses() {
-    for reserved in ["x-state", "x-trace", "x-relay", "x-admin", "x-admincon"] {
+    for reserved in [
+        "x-state",
+        "x-trace",
+        "x-relay",
+        "x-admin",
+        "x-admincon",
+        "x-gate",
+    ] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
             load_service_config(&AgentName(reserved.into()), false).err(),
@@ -4367,6 +4536,7 @@ fn a_reserved_suffix_refuses() {
         );
     }
     assert!(well_formed("x-relays"), "a suffix is matched whole");
+    assert!(well_formed("x-gates"), "the gate's suffix is matched whole");
 }
 
 /// **The names `gatecon` and `admincon` refuse as a reserved suffix does**,
@@ -4385,8 +4555,29 @@ fn a_box_account_name_refuses() {
             "{reserved}"
         );
     }
-    for admissible in ["gatecons", "xgatecon", "admincon1", "gate", "con"] {
+    for admissible in ["gatecons", "xgatecon", "xadmincon", "gate", "con"] {
         assert!(well_formed(admissible), "{admissible} is matched whole");
+    }
+}
+
+/// **A name beginning `admin`, and `stack`, refuse as a box account's name
+/// does**, per Spec section 4: the agent's own folder `/etc/weaver/<agent>/`
+/// stands beside the config bases, every `/etc/weaver/admin*`, and the stack's
+/// record, so `adminx` would lay a folder decommission reads as a config base.
+/// `stack` is matched whole, and `admin` only at the start. Perturbation: drop
+/// either check and its names pass.
+#[test]
+fn a_name_beside_the_config_bases_refuses() {
+    for reserved in ["admin", "adminx", "admin-1", "admin_x", "stack"] {
+        assert!(!well_formed(reserved), "{reserved}");
+        assert_eq!(
+            load_service_config(&AgentName(reserved.into()), false).err(),
+            Some(LifecycleRefusal::NoSuchAgent),
+            "{reserved}"
+        );
+    }
+    for admissible in ["xadmin", "badmin", "stacks", "astack", "stack1", "adm"] {
+        assert!(well_formed(admissible), "{admissible} is admissible");
     }
 }
 
@@ -4710,6 +4901,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         lineage: None,
         member_account: Some(member),
         shell: None,
+        wires: None,
     };
     let mut service = unread_config();
     // The territory's access group as judged, which no longer rides the
@@ -5693,4 +5885,153 @@ fn without_the_seam_productions_request_is_refused_in_the_suite() {
         Err(other) => panic!("the request's refusal is BoundaryUnverified, not {other:?}"),
         Ok(_) => panic!("the suite never stands the agent's scope"),
     }
+}
+
+/// **Only a serving binding looks for the loop**, per Spec section 4: a
+/// diagnostic binding carries no wire file and looks at nothing, so a root
+/// with no folder two levels above it, which a serving binding refuses,
+/// passes untouched. Perturbation: drop the binding's guard, and the
+/// diagnostic inventory refuses.
+#[test]
+fn only_a_serving_binding_looks_for_the_loop() {
+    let declaration = weaver_types::parse(concat!(
+        "session = \"s-1\"\n",
+        "tool-set = []\n",
+        "\n",
+        "[spu-instruction.decoder]\n",
+        "residual-readout-election = false\n",
+        "tunable-values = {}\n",
+        "\n",
+        "[spu-instruction.decoder.model-binding]\n",
+        "artifact = \"qwen3-4b-instruct\"\n",
+        "devices = [0]\n",
+        "\n",
+        "[gate-instruction.access-rule]\n",
+        "allowed-uids = [0]\n",
+        "allowed-gids = []\n",
+        "denied-uids = [1701]\n",
+        "\n",
+        "[trace-sink]\n",
+        "kind = \"file\"\n",
+        "path = \"/nonexistent/territory/trace.ndjson\"\n",
+        "create = true\n",
+    ))
+    .expect("the declaration parses");
+    let gate_instruction = declaration
+        .gate_instruction
+        .clone()
+        .expect("a serving declaration");
+    let mut config = unread_config();
+    config.root = PathBuf::from("alpha");
+    let inventory_with = |binding| inventory::Inventory {
+        config: declaration.clone(),
+        identity: "weaver-alpha".into(),
+        declaration: String::new(),
+        binding,
+        lineage: None,
+        member_account: None,
+        shell: None,
+        wires: None,
+    };
+    let mut diagnostic = inventory_with(weaver_types::EnterBinding::Diagnostic);
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut diagnostic),
+        Ok(())
+    );
+    assert_eq!(diagnostic.wires, None);
+    let mut serving = inventory_with(weaver_types::EnterBinding::Serving {
+        gate_instruction,
+        shell: None,
+    });
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut serving),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+}
+
+/// **The agent's folder is vouched for by its ancestors**, per Spec section
+/// 4, as the territory is: where the folder stands, an ancestor writable by
+/// others refuses `BoundaryUnverified`, and the same layout with that
+/// ancestor closed answers no loop. The inventory names this uid's own group,
+/// so the control passes the group's resolution and reaches the folder.
+/// Skipped, naming why, where the scratch's own ancestors cannot be vouched
+/// for. Perturbation: drop the ancestors' judgment, and the row answers no
+/// loop.
+#[test]
+fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-loop-ancestors-{}",
+        std::process::id()
+    )));
+    let base = scratch.0.join("etc");
+    std::fs::create_dir_all(base.join("admin/alpha")).unwrap();
+    std::fs::create_dir_all(base.join("alpha")).unwrap();
+    for dir in [&scratch.0, &base, &base.join("admin"), &base.join("alpha")] {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    if judge_ancestors(&base, &[nix::unistd::geteuid().as_raw(), 0]).is_err() {
+        eprintln!(
+            "SKIP an_agents_folder_under_an_ancestor_others_can_write_refuses: the scratch's own \
+             ancestors cannot be vouched for here"
+        );
+        return;
+    }
+    let group = nix::unistd::Group::from_gid(nix::unistd::getegid())
+        .ok()
+        .flatten()
+        .expect("this uid's group resolves");
+    let declaration = weaver_types::parse(concat!(
+        "session = \"s-1\"\n",
+        "tool-set = []\n",
+        "\n",
+        "[spu-instruction.decoder]\n",
+        "residual-readout-election = false\n",
+        "tunable-values = {}\n",
+        "\n",
+        "[spu-instruction.decoder.model-binding]\n",
+        "artifact = \"qwen3-4b-instruct\"\n",
+        "devices = [0]\n",
+        "\n",
+        "[gate-instruction.access-rule]\n",
+        "allowed-uids = [0]\n",
+        "allowed-gids = []\n",
+        "denied-uids = [1701]\n",
+        "\n",
+        "[trace-sink]\n",
+        "kind = \"file\"\n",
+        "path = \"/nonexistent/territory/trace.ndjson\"\n",
+        "create = true\n",
+    ))
+    .expect("the declaration parses");
+    let gate_instruction = declaration
+        .gate_instruction
+        .clone()
+        .expect("a serving declaration");
+    let mut config = unread_config();
+    config.root = base.join("admin/alpha");
+    let mut inventory = inventory::Inventory {
+        config: declaration,
+        identity: group.name,
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Serving {
+            gate_instruction,
+            shell: None,
+        },
+        lineage: None,
+        member_account: None,
+        shell: None,
+        wires: None,
+    };
+    // The control: every ancestor closed, the folder holding no loop/.
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Ok(())
+    );
+    assert_eq!(inventory.wires, None);
+    // The row: the folder's parent writable by others, with no sticky bit.
+    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let refused = judge_loop(&config, &AgentName("alpha".into()), &mut inventory);
+    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(refused, Err(LifecycleRefusal::BoundaryUnverified));
 }

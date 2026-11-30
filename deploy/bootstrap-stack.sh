@@ -79,6 +79,8 @@ cd "$REPO"
 source "$REPO/deploy/retired-python.sh"
 source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
+source "$REPO/deploy/loop-grant.sh"
+source "$REPO/deploy/admin-service.sh"
 
 # The operator's cargo, rustup and PATH do the building; root has none of
 # them. Measured 2026-09-30: under sudo the toolchain read empty and nvcc
@@ -108,8 +110,18 @@ AGENT_DIR=${WEAVER_AGENT_DIR:-/var/lib/weaver-agent}
 
 # A carry set touches no prefix on this box.
 [ -n "$CARRY" ] || refuse_python_install "$PREFIX" "$PREFIX/bin"
+# **The service's unit names the bin folder unquoted** (deploy/admin-service.sh),
+# so a prefix holding a space, a backslash or a percent sign would lay an
+# ExecStart= systemd splits or expands. Refused before anything is planned.
+admin_bin_dir_plain "$PREFIX/bin" \
+  || die "the prefix $PREFIX holds a character outside [A-Za-z0-9/._-], which the weaver-admin service's unit cannot name in ExecStart= unquoted: choose a plain prefix"
 
-MEMBERS="worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state"
+MEMBERS="worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service"
+# **The loop runner's folder and its grant** (weaver-harness-Spec section 2.5,
+# deploy/loop-grant.sh): the runner and the board from loop-runner/, and the
+# grant computed here, as the operator, from the interpreter that stands.
+LOOP_PYTHON=${WEAVER_LOOP_PYTHON:-/usr/bin/python3}
+loop_paths "$PREFIX"
 # The agent's shell (#29): the static busybox and its applet list, installed
 # beside the members, as update-stack.sh names them.
 SHELL_FILES="busybox busybox.applets"
@@ -149,7 +161,7 @@ plan "will build    $FEATURES"
 if [ -n "$CARRY" ]; then
   plan "will carry    $MEMBERS, the shell ($SHELL_FILES), the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE, the CUDA runtime files ($TUPLE_RUNTIME) and the deploy copy"
 else
-  plan "will install  $MEMBERS, the shell ($SHELL_FILES), and the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE"
+  plan "will install  $MEMBERS, the shell ($SHELL_FILES), the loop runner ($LOOP_FILES grant, in $LOOP_DIR, and its pycache folder), the weaver-admin service's units ($ADMIN_UNITS, in $ADMIN_UNIT_DIR), and the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE"
 fi
 
 command -v nvcc >/dev/null || die "no nvcc on PATH and the build carries $SPU_FEATURES"
@@ -565,9 +577,28 @@ for b in $MEMBERS; do plan "install $b -> $PREFIX/bin/$b  $(sha256sum < "$BUILT/
 plan "cp -a ${#LIBS[@]} library files and links -> $PREFIX/lib"
 plan "write $LDSO_CONF = $PREFIX/lib and $CUDA_LIB_DIR, then ldconfig"
 plan "install busybox -> $PREFIX/bin/busybox (root, 0755) and busybox.applets beside it (root, 0644)"
+LOOP_REFUSAL=$(loop_standing_refusal)
+[ -z "$LOOP_REFUSAL" ] || die "$LOOP_REFUSAL"
+LOOP_REFUSAL=$(loop_placing_refusal)
+[ -z "$LOOP_REFUSAL" ] || die "$LOOP_REFUSAL"
+LOOP_GRANT=$(loop_grant "$LOOP_PYTHON" "$LOOP_PYCACHE") || die "the loop runner's grant could not be computed from $LOOP_PYTHON"
+plan "install -d $LOOP_DIR (root:root 0755): $LOOP_FILES and grant (root:root 0644), the grant computed from $(sed -n 's/^interpreter [0-9a-f]* //p' <<<"$LOOP_GRANT")"
+plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
 plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
 plan "install -d $ADMIN_BASE (root:root 0755): empty; create-agent.sh adds one root per agent"
 plan "install -d $AGENT_DIR (root:root 0755): each agent's folder <name>/, root:root 0755, holding its territory weaver-<name>/ (root:weaver-<name>-state 0710, not setgid, its trace root:weaver-<name>-trace 0640) and its home home/"
+for unit in $ADMIN_UNITS; do
+  # Read first, so a read that fails is a refusal naming the unit rather than
+  # a blank word inside the plan's line, which set -e does not see.
+  unit_state=$(admin_unit_state "$REPO" "$PREFIX/bin" "$unit") \
+    || die "the state of $ADMIN_UNIT_DIR/$unit could not be read against deploy/units/$unit.in"
+  plan "lay $ADMIN_UNIT_DIR/$unit (root:root 0644) from deploy/units/$unit.in: $unit_state"
+done
+if admin_systemd; then
+  plan "then systemctl daemon-reload, try-restart $ADMIN_UNITS where they run, and enable and start them where weaver-admin and weaver-admincon stand, refusing unless each it reached reads active after a settle, the service restarted by systemd no time in it"
+else
+  plan "systemd does not manage this box: the units are laid, and nothing enables or starts them"
+fi
 [ -d "$PREFIX/models" ] && plan "$PREFIX/models stands: $(ls "$PREFIX/models" | wc -l) entries" || plan "$PREFIX/models is absent: copy the artifacts before declaring an agent"
 [ "$INSTALL" -eq 1 ] || { say "plan only. rerun with --install"; exit 0; }
 
@@ -582,6 +613,8 @@ done
 sudo install -o root -g root -m 0755 "$BUILT/busybox" "$PREFIX/bin/busybox"
 sudo install -o root -g root -m 0644 "$BUILT/busybox.applets" "$PREFIX/bin/busybox.applets"
 plan "installed busybox and busybox.applets"
+lay_loop "$REPO/loop-runner" "$LOOP_GRANT"
+plan "laid $LOOP_DIR ($LOOP_FILES grant) and $LOOP_PYCACHE"
 # Each placed by `install_library` (deploy/engine-libraries.sh), root's from
 # the moment it has a name.
 for f in "${LIBS[@]}"; do install_library "$f" "$PREFIX/lib/${f##*/}"; done
@@ -623,10 +656,27 @@ plan "admin base $ADMIN_BASE (empty)"
 # and each territory is reached by group, never by an access entry (#28).
 sudo install -d -o root -g root -m 0755 "$AGENT_DIR"
 
+# **The weaver-admin service's units** (deploy/admin-service.sh, the operator
+# contract section 8): laid, enabled, and started where both accounts they name
+# stand. create-agent.sh starts them once it has made the accounts.
+say "admin service"
+for unit in $ADMIN_UNITS; do
+  lay_admin_unit "$REPO" "$PREFIX/bin" "$unit" || die "$ADMIN_UNIT_DIR/$unit could not be laid"
+  plan "laid $ADMIN_UNIT_DIR/$unit"
+done
+if admin_systemd; then
+  # A service left running (a purge stops none) is restarted onto what this
+  # run laid. One that does not run is left as it is.
+  # shellcheck disable=SC2086
+  enable_admin_service $ADMIN_UNITS || die "systemctl refused a step for the weaver-admin service's units, or one is not active, named above"
+else
+  plan "systemd does not manage this box: nothing enabled or started"
+fi
+
 # **The install tuple** (deploy/install-tuple.sh), read from what this run
 # installed, the same record update-stack.sh writes after each install.
 say "tuple"
-TUPLE=$(install_tuple "$REPO" "$COMMIT" "$PREFIX/bin" "$PREFIX/lib" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}")
+TUPLE=$(install_tuple "$REPO" "$COMMIT" "$PREFIX/bin" "$PREFIX/lib" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR")
 printf '%s\n' "$TUPLE" | sed 's/^/   /'
 printf '%s\n' "$TUPLE" | sudo tee "$STACK/install-tuple" >/dev/null
 sudo chmod 0644 "$STACK/install-tuple"

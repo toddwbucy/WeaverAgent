@@ -43,7 +43,9 @@ mod conclusion;
 mod containment;
 mod inventory;
 mod log;
+mod loop_folder;
 // Complete replacement operations, inactive until FOUNDATION-TRANSITION cutover.
+mod name_rule;
 #[allow(dead_code)]
 mod offline_state;
 mod random;
@@ -174,6 +176,11 @@ impl ServiceConfig {
     /// The agent's root-owned run directory of section 3.
     fn run_directory(&self) -> PathBuf {
         start::run_directory(&self.coordination_root, &self.agent)
+    }
+
+    /// The gate's socket in its door, section 6, which admin hands the worker.
+    fn gate_socket(&self) -> PathBuf {
+        start::gate_socket(&self.run_directory())
     }
 
     /// The boundary file's digest where it read, for the operations log.
@@ -456,26 +463,7 @@ fn admissible(config: &ServiceConfig, agent: &AgentName) -> Result<(), Lifecycle
     Ok(())
 }
 
-/// The name's shape, judged before any path is built from it: non-empty
-/// ASCII letters, digits, `-` and `_`, so `.`, `..` and anything carrying `/`
-/// are refused. **A name ending in a reserved suffix is refused too**, per
-/// Spec section 4, since the agent's derived accounts and groups append
-/// `-state`, `-trace`, `-relay`, `-admin` and `-admincon` to `weaver-<name>`,
-/// and an agent named `x-relay` would collide with agent `x`'s relay.
-/// **The names `gatecon` and `admincon` are refused whole**, on the operator's
-/// ruling of 2026-11-10: `weaver-gatecon` and `weaver-admincon` are the box's
-/// two connector accounts, so an agent of either name would own one of them as
-/// its own identity.
-fn well_formed(agent: &str) -> bool {
-    const RESERVED: &[&str] = &["-state", "-trace", "-relay", "-admin", "-admincon"];
-    const BOX_ACCOUNTS: &[&str] = &["gatecon", "admincon"];
-    !agent.is_empty()
-        && agent
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        && !RESERVED.iter().any(|suffix| agent.ends_with(suffix))
-        && !BOX_ACCOUNTS.contains(&agent)
-}
+use name_rule::well_formed;
 
 /// The one inventory, called by both `validate` and `load`, so the two cannot
 /// drift.
@@ -908,7 +896,58 @@ fn take_inventory(
     agent: &AgentName,
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
     judge_reader(&config.require_boundary()?.reader, agent)?;
-    room_inventory(config, agent)
+    let mut inventory = room_inventory(config, agent)?;
+    judge_loop(config, agent, &mut inventory)?;
+    Ok(inventory)
+}
+
+/// **The loop admin finds standing, judged by `validate` and `load`**, per
+/// Spec section 4: under a serving binding the agent's own folder beside the
+/// config base is looked in for `loop/`, and where it stands in its shape
+/// the enter carries the wire file's path and digest. Absent, the compiled
+/// loop runs. A piece out of its shape refuses `BoundaryUnverified`, said on
+/// standard error. A diagnostic binding looks at nothing and carries none.
+fn judge_loop(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    inventory: &mut inventory::Inventory,
+) -> Result<(), LifecycleRefusal> {
+    if !matches!(
+        inventory.binding,
+        weaver_types::EnterBinding::Serving { .. }
+    ) {
+        return Ok(());
+    }
+    let Some(folder) = loop_folder::agent_folder(&config.root, &agent.0) else {
+        diag!(
+            "weaver-admin: the agent's root {} has no folder two levels above it",
+            config.root.display()
+        );
+        return Err(LifecycleRefusal::BoundaryUnverified);
+    };
+    // The folder's own ancestors are judged as the territory's are, where
+    // the folder stands: none held or writable by another principal.
+    if std::fs::symlink_metadata(&folder).is_ok() {
+        judge_ancestors(&folder, &[nix::unistd::geteuid().as_raw(), 0])?;
+    }
+    let group = nix::unistd::Group::from_name(&inventory.identity)
+        .ok()
+        .flatten()
+        .ok_or_else(|| {
+            diag!(
+                "weaver-admin: the agent's group {} does not resolve",
+                inventory.identity
+            );
+            LifecycleRefusal::BoundaryUnverified
+        })?;
+    inventory.wires =
+        loop_folder::judge(&folder, nix::unistd::geteuid().as_raw(), group.gid.as_raw()).map_err(
+            |why| {
+                diag!("weaver-admin: {why}");
+                LifecycleRefusal::BoundaryUnverified
+            },
+        )?;
+    Ok(())
 }
 
 /// **The shell's grant, built at the inventory where the declaration elects
@@ -1430,6 +1469,10 @@ fn run_load(
         account.uid,
         account.gid,
     )?;
+    // **The gate's door is laid before any fork** (Spec section 6), as root,
+    // grouped to the gate group the gate connector holds in place of the
+    // agent's own group.
+    start::prepare_gate_door(&config.run_directory(), &account)?;
     let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
         .map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
     // **The run is minted before the agent's cgroup is made**, per Spec
@@ -1506,6 +1549,16 @@ fn run_load(
         .map(|directory| directory.join("weaver-spu-classify"))
         .filter(|binary| binary.is_file());
     let stack = stack_digests(config, state_end.is_some(), classify.as_deref());
+    // **The loop's launcher and grant file are handed where the enter will
+    // carry a loop** (section 6), so a worker serving the compiled loop is
+    // started with the arguments it was started with before.
+    let loop_launch = match start::loop_launch_for(inventory.wires.is_some(), &config.worker) {
+        Ok(found) => found,
+        Err(why) => {
+            diag!("weaver-admin: {why}");
+            return Err(LifecycleRefusal::BoundaryUnverified);
+        }
+    };
     let socket_path = config.coordination_socket();
     let mut worker = start::spawn_worker(start::WorkerStart {
         binary: &config.worker,
@@ -1513,8 +1566,12 @@ fn run_load(
             &socket_path,
             &config.spu,
             &config.gate,
+            &config.gate_socket(),
             config.headroom_bytes.as_deref(),
             classify.as_deref(),
+            loop_launch
+                .as_ref()
+                .map(|(launcher, grant)| (launcher.as_path(), grant.as_path())),
         ),
         uid: account.uid,
         gid: account.gid,
@@ -1614,6 +1671,9 @@ fn run_load(
                 // declaration is silent, so the harness, which holds no
                 // declaration, never re-derives an absence.
                 turn_context: inventory.config.turn_context.unwrap_or_default(),
+                // **The loop admin found standing** (Spec section 4), judged
+                // by the inventory above under a serving binding alone.
+                wires: inventory.wires.clone(),
             }),
         }),
     };
@@ -2273,6 +2333,9 @@ fn name_pids(pids: &[i32]) -> String {
 struct AgentAccount {
     uid: u32,
     gid: u32,
+    /// The gate group `weaver-<name>-gate`, which the gate's door is grouped
+    /// to (Spec section 6).
+    gate_gid: u32,
     home: PathBuf,
 }
 
@@ -2286,9 +2349,32 @@ impl AgentAccount {
             .ok()
             .flatten()
             .ok_or(LifecycleRefusal::BoundaryUnverified)?;
+        // **An agent made before the gate group existed carries none**, and
+        // refuses here naming it, so it is taken down and made again rather
+        // than served by its old door (the operator's ruling of 2026-10-08).
+        let gate_name = inventory::gate_group_of(identity);
+        // A lookup that fails is told apart from a group that is absent, so
+        // the remedy for an absent one is never given for an unreadable
+        // group database.
+        let gate = match nix::unistd::Group::from_name(&gate_name) {
+            Ok(Some(gate)) => gate,
+            Ok(None) => {
+                diag!(
+                    "weaver-admin: the group {gate_name} is not provisioned, so the gate's door cannot be laid"
+                );
+                return Err(LifecycleRefusal::BoundaryUnverified);
+            }
+            Err(error) => {
+                diag!(
+                    "weaver-admin: the group {gate_name} could not be looked up ({error}), so the gate's door cannot be laid"
+                );
+                return Err(LifecycleRefusal::BoundaryUnverified);
+            }
+        };
         Ok(AgentAccount {
             uid: user.uid.as_raw(),
             gid: group.gid.as_raw(),
+            gate_gid: gate.gid.as_raw(),
             home: user.dir,
         })
     }

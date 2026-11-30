@@ -48,6 +48,20 @@ pub const DECODE_MESSAGE_BOUND: usize = 8 * 1024 * 1024;
 /// Defined here once, the floor, so the gate and the harness read one value.
 pub const LOWER_BOUND_MS: u64 = 10_000;
 
+/// **The loop's pass bound**, per `weaver-harness-loop-contract` section 5 on
+/// the Planner's ruling of 2026-11-25: the loop relay's waits on the loop's
+/// socket in one pass, reads and sends together and the slices of a segment
+/// series included, are summed, and the pass breaks when the sum passes this.
+/// The harness's time inside a port call is not counted. The loop's `hello`
+/// has a bound of its own of the same length. Defined here once, the floor,
+/// beside the lower bound.
+pub const LOOP_PASS_BOUND_MS: u64 = 10_000;
+
+/// **The asks one pass may make**, per `weaver-harness-loop-contract` section
+/// 3: the relay counts the asks of the open pass, and the next past this is a
+/// break, so a loop that asks without end cannot hold its pass open.
+pub const LOOP_PASS_ASKS: u64 = 64;
+
 /// **The leave bound**, per `weaver-admin-Spec` section 3 (I3): admin waits
 /// this long on a harness's `Left` from the moment a force can act, and the
 /// harness's legs from the lower on sum inside it, the trace's drain, the
@@ -803,6 +817,26 @@ pub struct EnterPayload {
     /// same reason. The harness lends it to loop 1's seat and names it on the
     /// load event.
     pub turn_context: crate::config::TurnContext,
+    /// **The loop admin found standing**, per `weaver-admin-harness-contract`
+    /// sections 3 and 5 and `weaver-admin-Spec` section 4: the wire file's
+    /// path as admin read it and the sha256 of the bytes it read, which the
+    /// relay compares with the runner's `hello`. Absent where no loop folder
+    /// stands, and then the compiled loop runs. Never present under a
+    /// diagnostic binding. The interpreter and the grant stay out of it: the
+    /// launcher reads them from the grant file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<WiresElection>,
+}
+
+/// The loop admin found standing, per `weaver-types-Spec` section 4: the wire
+/// file's path and admin's digest of the bytes it read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct WiresElection {
+    /// The wire file's path as admin read it, `/etc/weaver/<agent>/loop/wires.py`.
+    pub file: String,
+    /// The sha256 hex of the bytes admin read, lowercase.
+    pub sha256: String,
 }
 
 /// A save point's lineage as admin resolved it from the stamp, per

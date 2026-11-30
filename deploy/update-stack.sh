@@ -72,6 +72,8 @@ die() { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
 source "$REPO/deploy/retired-python.sh"
 source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
+source "$REPO/deploy/loop-grant.sh"
+source "$REPO/deploy/admin-service.sh"
 # **Every drop to an agent's account is the operator's sudo** (#590): this
 # script has no root mode, and nothing of the operator's environment reaches
 # the account (account-drop.sh). Its one drop, member_said, follows the
@@ -363,6 +365,11 @@ refuse_python_binary "$(read_key spu-binary)" "the stack's spu-binary"
 PREFIX=$(read_key prefix)
 [[ "$PREFIX" == /* ]] || die "no absolute prefix in the stack record $STACK"
 refuse_python_install "$PREFIX" "$BIN_DIR"
+# **The service's unit names the bin folder unquoted** (deploy/admin-service.sh),
+# so a bin folder holding a space, a backslash or a percent sign would lay an
+# ExecStart= systemd splits or expands. Refused before anything is planned.
+admin_bin_dir_plain "$BIN_DIR" \
+  || die "the stack's bin folder $BIN_DIR holds a character outside [A-Za-z0-9/._-], which the weaver-admin service's unit cannot name in ExecStart= unquoted"
 # **The engine's libraries go where the record's `library-path` names**, the
 # directory bootstrap-stack.sh made and copied into each agent's root, which
 # admin judges and sets as the worker's LD_LIBRARY_PATH (weaver-admin-Spec
@@ -738,11 +745,18 @@ BUILT="$BUILT/release"
 # repository on 2026-09-30. The build below is
 # the whole workspace, the frontend having left the repository on 2026-09-26.
 # A member joins the installed set by being written here.
-MEMBERS="worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state"
+MEMBERS="worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service"
 # **The agent's shell** (#29): the static busybox build-busybox.sh writes
 # beside the members, and its applet list, installed into the members'
 # directory and rolled back with them.
 SHELL_FILES="busybox busybox.applets"
+# **The loop runner's folder and its grant** (weaver-harness-Spec section 2.5,
+# deploy/loop-grant.sh), under the stack record's prefix: the runner and the
+# board from loop-runner/, and the grant computed again at every run, as the
+# operator, from the interpreter that stands, laid and rolled back with the
+# binaries.
+LOOP_PYTHON=${WEAVER_LOOP_PYTHON:-/usr/bin/python3}
+loop_paths "$PREFIX"
 
 MEMBER_FEATURES=weaver-state/sqlite
 SPU_FEATURES=weaver-spu/cuda
@@ -797,8 +811,8 @@ printf '  will build    %s\n' "$FEATURES"
 # **The line names all three things the plan lists and the install moves**:
 # the members, the shell's two files and the engine libraries, as
 # deploy/REDEPLOY.md says. It named the members and the libraries alone.
-printf '  will install  %s, the shell (%s), and the engine libraries (%s) built by %s\n' \
-  "$MEMBERS" "$SHELL_FILES" "$LIB_GLOBS" "$ENGINE_CRATE"
+printf '  will install  %s, the shell (%s), the loop runner (%s grant, in %s, and its pycache folder), the weaver-admin service'"'"'s units (%s, in %s), and the engine libraries (%s) built by %s\n' \
+  "$MEMBERS" "$SHELL_FILES" "$LOOP_FILES" "$LOOP_DIR" "$ADMIN_UNITS" "$ADMIN_UNIT_DIR" "$LIB_GLOBS" "$ENGINE_CRATE"
 # **One line, because the query answers once per device.** Three cards gave
 # three lines into one `%s`, so two of them printed with no label and no
 # indent. The driver is the box's, not the card's, so the first answer is the
@@ -1206,6 +1220,51 @@ else
   printf '  %-22s NEW      %s and %s, then ldconfig\n' "$LDSO_CONF" "$LIB_DIR" "$CUDA_LIB_DIR"
   LDSO_WRITE=1
 fi
+# **The loop runner's files, each compared with what stands**, the grant as
+# computed now: a file the box never held is NEW, and the pycache folder is
+# made where absent. A __pycache__ beside the runner, or a pycache folder that
+# holds anything, refuses before anything is moved.
+LOOP_REFUSAL=$(loop_standing_refusal)
+[ -z "$LOOP_REFUSAL" ] || die "$LOOP_REFUSAL"
+LOOP_REFUSAL=$(loop_placing_refusal)
+[ -z "$LOOP_REFUSAL" ] || die "$LOOP_REFUSAL"
+LOOP_GRANT=$(loop_grant "$LOOP_PYTHON" "$LOOP_PYCACHE") \
+  || die "the loop runner's grant could not be computed from $LOOP_PYTHON"
+LOOP_CHANGED=()
+LOOP_PYCACHE_NEW=0
+for f in $LOOP_FILES grant; do
+  if [ "$f" = grant ]; then
+    n=$(printf '%s\n' "$LOOP_GRANT" | sha256sum)
+  else
+    n=$(sha256sum < "$REPO/loop-runner/$f")
+  fi
+  n=${n%% *}
+  if [ ! -f "$LOOP_DIR/$f" ]; then
+    printf '  %-22s NEW      %s\n' "weaver-loop/$f" "${n:0:12}"
+    LOOP_CHANGED+=("$f")
+    continue
+  fi
+  d=$(sha256sum < "$LOOP_DIR/$f")
+  d=${d%% *}
+  if [ "$d" = "$n" ]; then
+    printf '  %-22s unchanged\n' "weaver-loop/$f"
+  else
+    printf '  %-22s CHANGED  %s -> %s\n' "weaver-loop/$f" "${d:0:12}" "${n:0:12}"
+    LOOP_CHANGED+=("$f")
+  fi
+done
+if [ ! -d "$LOOP_PYCACHE" ]; then
+  printf '  %-22s NEW      empty, root:root 0755\n' "weaver-loop-pycache"
+  LOOP_PYCACHE_NEW=1
+fi
+# **The weaver-admin service's units, each as this run would lay it**
+# (deploy/admin-service.sh) against what stands in the unit folder.
+UNITS_CHANGED=()
+for unit in $ADMIN_UNITS; do
+  state=$(admin_unit_state "$REPO" "$BIN_DIR" "$unit")
+  printf '  %-22s %s\n' "$unit" "$state"
+  [ "$state" = unchanged ] || UNITS_CHANGED+=("$unit")
+done
 # **What --install does to the agents, said before it does it** (#99 area 2
 # review, R2): every agent's connector rule is held out of sudo's reading and
 # every agent unloaded before any binary is replaced, and the rules come back
@@ -1229,8 +1288,9 @@ printf '  --install ends, once verified, by writing the install tuple to %s\n' "
 # repair exactly the state a failed run leaves behind. Only a plan run stops
 # on this.
 if [ ${#CHANGED[@]} -eq 0 ] && [ ${#LIB_CHANGED[@]} -eq 0 ] && [ ${#LIB_LINKS[@]} -eq 0 ] && [ ${#LIB_STALE[@]} -eq 0 ] \
-  && [ "$LDSO_WRITE" -eq 0 ]; then
-  printf '  every deployed binary and engine library already matches the build\n'
+  && [ "$LDSO_WRITE" -eq 0 ] && [ ${#LOOP_CHANGED[@]} -eq 0 ] && [ "$LOOP_PYCACHE_NEW" -eq 0 ] \
+  && [ ${#UNITS_CHANGED[@]} -eq 0 ]; then
+  printf '  every deployed binary, engine library, loop runner file and unit already matches the build\n'
   if [ "$INSTALL" -eq 0 ]; then
     say "the box is current at $AFTER"
     exit 0
@@ -1259,6 +1319,8 @@ refuse_legacy_units
 ADDED=()
 LIB_ADDED=()
 LDSO_WRITTEN=0
+LOOP_TOUCHED=0
+LOOP_DIR_NEW=0
 # The agent the verify step has loaded right now, empty whenever none is. Every
 # rollback from inside that step happens with a worker running, and a restore
 # that leaves it running puts the old binaries under a live agent that came up
@@ -1269,6 +1331,10 @@ SHELL_KEY_WRITTEN=0
 RESTORED=0
 INSTALL_DONE=0
 BACKUP=""
+UNITS_TOUCHED=0
+SERVICE_RESTARTED=0
+RESTARTS=()
+REMOVED_UNITS=()
 
 # **A rollback restores only the binaries this run actually replaced.** A
 # death inside the install loop leaves later members never backed up and
@@ -1330,6 +1396,132 @@ restore() {
       sudo cp -a --remove-destination -- "$BACKUP/lib/$f" "$LIB_DIR/$f" \
         || { printf '  FAILED to restore %s\n' "$LIB_DIR/$f" >&2; failed=1; }
     done
+  fi
+  # **The loop runner's files go back as the binaries do**: a file the box
+  # held is put back from the backup, one it never held is removed, any stage
+  # this run left is removed, and a folder this run made goes once empty.
+  if [ "$LOOP_TOUCHED" -eq 1 ]; then
+    for f in "${LOOP_CHANGED[@]}"; do
+      if sudo test -f "$BACKUP/weaver-loop/$f"; then
+        sudo cp -a --remove-destination -- "$BACKUP/weaver-loop/$f" "$LOOP_DIR/$f" \
+          || { printf '  FAILED to restore %s\n' "$LOOP_DIR/$f" >&2; failed=1; }
+      else
+        printf '  removing %s, which the box did not hold before this run\n' "$LOOP_DIR/$f" >&2
+        sudo rm -f -- "$LOOP_DIR/$f" \
+          || { printf '  FAILED to remove %s\n' "$LOOP_DIR/$f" >&2; failed=1; }
+      fi
+    done
+    for f in $LOOP_FILES grant; do
+      sudo rm -f -- "$LOOP_DIR/.$f.new" \
+        || { printf '  FAILED to remove %s\n' "$LOOP_DIR/.$f.new" >&2; failed=1; }
+    done
+    [ "$LOOP_DIR_NEW" -eq 0 ] || sudo rmdir -- "$LOOP_DIR" \
+      || { printf '  FAILED to remove %s\n' "$LOOP_DIR" >&2; failed=1; }
+    [ "$LOOP_PYCACHE_NEW" -eq 0 ] || sudo rmdir -- "$LOOP_PYCACHE" \
+      || { printf '  FAILED to remove %s\n' "$LOOP_PYCACHE" >&2; failed=1; }
+  fi
+  # **The service's units go back as the binaries do**: a unit the box held
+  # is put back from the backup, one it never held is removed, and systemd
+  # reads what stands again. A service this run restarted runs the binary
+  # put back, restarted again where it runs.
+  if [ "$UNITS_TOUCHED" -eq 1 ]; then
+    for unit in "${UNITS_CHANGED[@]}"; do
+      sudo rm -f -- "$ADMIN_UNIT_DIR/.$unit.new" \
+        || { printf '  FAILED to remove %s\n' "$ADMIN_UNIT_DIR/.$unit.new" >&2; failed=1; }
+      if sudo test -f "$BACKUP/units/$unit"; then
+        sudo cp -a --remove-destination -- "$BACKUP/units/$unit" "$ADMIN_UNIT_DIR/$unit" \
+          || { printf '  FAILED to restore %s\n' "$ADMIN_UNIT_DIR/$unit" >&2; failed=1; }
+      else
+        # **One this run laid new is stopped and disabled while its file
+        # stands**, since systemd cannot name a unit whose file is gone, and
+        # is restarted by nothing below.
+        if admin_systemd && sudo test -f "$ADMIN_UNIT_DIR/$unit"; then
+          sudo systemctl disable --now -- "$unit" \
+            || { printf '  FAILED to stop and disable %s\n' "$unit" >&2; failed=1; }
+        fi
+        REMOVED_UNITS+=("$unit")
+        printf '  removing %s, which the box did not hold before this run\n' "$ADMIN_UNIT_DIR/$unit" >&2
+        sudo rm -f -- "$ADMIN_UNIT_DIR/$unit" \
+          || { printf '  FAILED to remove %s\n' "$ADMIN_UNIT_DIR/$unit" >&2; failed=1; }
+      fi
+    done
+  fi
+  if admin_systemd && { [ "$UNITS_TOUCHED" -eq 1 ] || [ "$SERVICE_RESTARTED" -eq 1 ]; }; then
+    sudo systemctl daemon-reload \
+      || { printf '  FAILED: systemctl daemon-reload\n' >&2; failed=1; }
+    # **The units come back to what ran before the step, on what was put
+    # back** (#667's review). A unit enable_admin_service read active before
+    # its first step is restarted where the step restarted it or it no longer
+    # reads active: restarted rather than try-restarted, since a failed step
+    # can leave one stopped or failed, where try-restart does nothing, and a
+    # unit the step left running untouched is not restarted for nothing. A
+    # unit that did not run before and runs now was started by the step, on
+    # what this run installed, so it is stopped. Then each restarted unit
+    # must settle (deploy/admin-service.sh). **Where the read of what ran
+    # before is not whole** (a signal during it, a manager that printed no
+    # state), nothing is stopped, and the units the step restarted are
+    # try-restarted onto what was put back, as before that read existed. Where
+    # the step restarted nothing, no binary or unit changed, so a unit it
+    # started runs what the box holds and is left running, enabled as the
+    # stack lays it where both accounts stand. A unit this run laid where the
+    # box held none was disabled, stopped and removed above.
+    # The step counts as having restarted its units from the moment it
+    # issued their try-restart (ADMIN_RESTART_ISSUED), so a step refused
+    # before that, at its daemon-reload, has the rollback restart nothing.
+    # **The socket is never stopped where the service ran before**: the
+    # service Requires= it, so the socket's stop would stop the service too,
+    # and nothing below would start it again.
+    again=() halt=()
+    if [ "$SERVICE_RESTARTED" -eq 1 ] && [ "$ADMIN_RESTART_ISSUED" -ne 1 ]; then
+      :
+    elif [ "$SERVICE_RESTARTED" -eq 1 ] && [ "$ADMIN_BEFORE_READ" -ne 1 ]; then
+      for unit in "${RESTARTS[@]}"; do
+        case " ${REMOVED_UNITS[*]} " in *" $unit "*) ;; *) again+=("$unit") ;; esac
+      done
+      if [ ${#again[@]} -gt 0 ]; then
+        sudo systemctl try-restart "${again[@]}" \
+          || { printf '  FAILED to restart %s on what was put back\n' "${again[*]}" >&2; failed=1; }
+      fi
+      again=()
+    elif [ "$SERVICE_RESTARTED" -eq 1 ]; then
+      for unit in $ADMIN_UNITS; do
+        case " ${REMOVED_UNITS[*]} " in *" $unit "*) continue ;; esac
+        now=$(sudo systemctl is-active "$unit") || :
+        case " ${ADMIN_ACTIVE_BEFORE[*]} " in
+          *" $unit "*)
+            case " ${RESTARTS[*]} " in
+              *" $unit "*) again+=("$unit") ;;
+              *) [ "$now" = active ] || again+=("$unit") ;;
+            esac
+            ;;
+          *)
+            # A unit that did not run before is stopped where the step
+            # started it, whatever it reads now (activating, in systemd's
+            # restart wait, is a retry only a stop cancels), or where it reads
+            # anything but inactive or failed: a service a connection
+            # activated through the socket in the step runs the binary being
+            # rolled back, and the next connection starts what was put back.
+            if [ "$ADMIN_START_ISSUED" -eq 1 ] || { [ -n "$now" ] && [ "$now" != inactive ] && [ "$now" != failed ]; }; then
+              served_before=0
+              case " ${ADMIN_ACTIVE_BEFORE[*]} " in *" weaver-admin.service "*) served_before=1 ;; esac
+              [ "$unit" = weaver-admin.socket ] && [ "$served_before" -eq 1 ] || halt+=("$unit")
+            fi
+            ;;
+        esac
+      done
+    fi
+    if [ ${#halt[@]} -gt 0 ]; then
+      sudo systemctl stop "${halt[@]}" \
+        || { printf '  FAILED to stop %s, which the step started on what this run installed\n' "${halt[*]}" >&2; failed=1; }
+    fi
+    if [ ${#again[@]} -gt 0 ]; then
+      if sudo systemctl restart "${again[@]}"; then
+        admin_settled "${again[@]}" \
+          || { printf '  FAILED: %s did not settle on what was put back, named above\n' "${again[*]}" >&2; failed=1; }
+      else
+        printf '  FAILED to restart %s on what was put back\n' "${again[*]}" >&2; failed=1
+      fi
+    fi
   fi
   # The loader's entry this run wrote goes, and the cache is rebuilt over
   # what now stands, whenever this run touched either.
@@ -1478,7 +1670,8 @@ for agent in $AGENTS; do
 done
 
 if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]} -gt 0 ] || [ ${#LIB_STALE[@]} -gt 0 ] \
-  || [ "$LDSO_WRITE" -eq 1 ]; then
+  || [ "$LDSO_WRITE" -eq 1 ] || [ ${#LOOP_CHANGED[@]} -gt 0 ] || [ "$LOOP_PYCACHE_NEW" -eq 1 ] \
+  || [ ${#UNITS_CHANGED[@]} -gt 0 ]; then
   say "install"
   # **Exclusive, not merely named.** A seconds-resolution name with
   # `mkdir -p` lets two runs in one second share a directory, and the
@@ -1536,6 +1729,44 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]
     printf '%s\n%s\n' "$LIB_DIR" "$CUDA_LIB_DIR" | sudo tee "$LDSO_CONF" >/dev/null
     sudo chmod 0644 "$LDSO_CONF"
     printf '  wrote %s (%s, %s)\n' "$LDSO_CONF" "$LIB_DIR" "$CUDA_LIB_DIR"
+  fi
+  # **The loop runner's files, under the same window and the same backup**:
+  # each file this run replaces is kept in the backup's weaver-loop/ first,
+  # and the folders this run makes are recorded, so a rollback puts back what
+  # stood and removes what did not.
+  if [ ${#LOOP_CHANGED[@]} -gt 0 ] || [ "$LOOP_PYCACHE_NEW" -eq 1 ]; then
+    sudo install -d -o root -g root -m 0700 "$BACKUP/weaver-loop"
+    [ -d "$LOOP_DIR" ] || LOOP_DIR_NEW=1
+    for f in "${LOOP_CHANGED[@]}"; do
+      if [ -f "$LOOP_DIR/$f" ]; then
+        sudo cp -a -- "$LOOP_DIR/$f" "$BACKUP/weaver-loop/$f"
+      fi
+    done
+    # Set before the laying, so one that ends the run part way is undone.
+    LOOP_TOUCHED=1
+    lay_loop "$REPO/loop-runner" "$LOOP_GRANT"
+    printf '  laid %s (%s grant) and %s\n' "$LOOP_DIR" "$LOOP_FILES" "$LOOP_PYCACHE"
+  fi
+  # **The weaver-admin service's units, under the same window and the same
+  # backup**: each unit this run replaces is kept in the backup's units/
+  # first, and one the box never held is removed by a rollback. systemd reads
+  # them after the verify, with the service's restart (below).
+  if [ ${#UNITS_CHANGED[@]} -gt 0 ]; then
+    sudo install -d -o root -g root -m 0700 "$BACKUP/units"
+    # **Every copy before any laying**, so a laying that fails part way finds
+    # each unit the box held in the backup, and removes only one it never
+    # held. One the box never held has no copy.
+    for unit in "${UNITS_CHANGED[@]}"; do
+      if [ -f "$ADMIN_UNIT_DIR/$unit" ]; then
+        sudo cp -a -- "$ADMIN_UNIT_DIR/$unit" "$BACKUP/units/$unit"
+      fi
+    done
+    # Set before the laying, so one that ends the run part way is undone.
+    UNITS_TOUCHED=1
+    for unit in "${UNITS_CHANGED[@]}"; do
+      lay_admin_unit "$REPO" "$BIN_DIR" "$unit" || rollback "$ADMIN_UNIT_DIR/$unit could not be laid"
+      printf '  laid %s\n' "$ADMIN_UNIT_DIR/$unit"
+    done
   fi
   if [ "$LDSO_WRITE" -eq 1 ] || [ $(( ${#LIB_CHANGED[@]} + ${#LIB_LINKS[@]} + ${#LIB_STALE[@]} )) -gt 0 ]; then
     sudo ldconfig
@@ -1743,6 +1974,36 @@ done
 # Agents that stand and none of which verified still roll back.
 [ -z "$AGENTS" ] || [ "$VERIFIED" -gt 0 ] || rollback "no agent root under $ADMIN_BASE could be verified"
 
+# **The weaver-admin service runs what is installed before the rules come
+# back** (deploy/admin-service.sh). It is not stopped for the window: the
+# rules are held, so every verb asked meanwhile reads not granted, and a stop
+# would end only its connections. systemd reads the units again, a service
+# that runs is restarted where its binary or a unit changed, and both are
+# enabled and started where their accounts stand. Under KillMode=process the restart ends the service's own process
+# and signals no root program it started (the operator contract section 8.4).
+# After a settle each unit started or restarted must read active, and the
+# service restarted by systemd no time in it: a new binary that exits at once
+# is a refused step, and the install rolls back: where the step issued its
+# restart, a unit that ran before the step and that the step restarted or
+# left down is restarted onto what is put back, and a unit the step started is
+# stopped, the socket never where the service ran before.
+say "the admin service"
+if admin_systemd; then
+  # What restarts: the socket where its unit changed, which restarts the
+  # service with it, and the service where its binary or its unit changed.
+  RESTARTS=()
+  case " ${UNITS_CHANGED[*]} " in *" weaver-admin.socket "*) RESTARTS+=(weaver-admin.socket) ;; esac
+  case " ${CHANGED[*]} ${UNITS_CHANGED[*]} " in
+    *" weaver-admin-service "* | *" weaver-admin.service "*) RESTARTS+=(weaver-admin.service) ;;
+  esac
+  # Set before the step, so a refusal part way restarts them on what is put back.
+  [ ${#RESTARTS[@]} -eq 0 ] || SERVICE_RESTARTED=1
+  enable_admin_service "${RESTARTS[@]}" \
+    || rollback "systemctl refused a step for the weaver-admin service, or a unit of it is not active, named above"
+else
+  printf '  systemd does not manage this box: nothing enabled or restarted\n'
+fi
+
 # The verified install stands, so the held rules come back; every agent is
 # left unloaded, as the verify leaves it.
 say "the connector rules, put back"
@@ -1755,7 +2016,7 @@ restore_rules || die "the install stands verified, but a connector rule named ab
 # digest; no driver and no card. It replaces the previous run's record whole,
 # an earlier form's included.
 say "tuple"
-TUPLE=$(install_tuple "$REPO" "$COMMIT" "$BIN_DIR" "$LIB_DIR" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}")
+TUPLE=$(install_tuple "$REPO" "$COMMIT" "$BIN_DIR" "$LIB_DIR" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR")
 printf '%s\n' "$TUPLE" | sed 's/^/  /'
 printf '%s\n' "$TUPLE" | sudo tee "$STACK/install-tuple" >/dev/null
 sudo chmod 0644 "$STACK/install-tuple"
