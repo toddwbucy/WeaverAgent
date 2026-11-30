@@ -54,6 +54,7 @@ impl Service {
                 log_stall: Duration::from_secs(1),
             },
             connections_bound: CONNECTIONS,
+            log_send_buffer: None,
             ids: Box::new(move || Ok(format!("{:016x}", next.fetch_add(1, Ordering::SeqCst) + 1))),
             clock: Box::new(|| CLOCK_MS),
             spawn: Box::new(spawn_thread),
@@ -1263,20 +1264,25 @@ fn a_log_connector_that_does_not_read_is_closed() {
 /// connection at its first tick.
 #[test]
 fn a_burst_after_a_pause_below_the_limit_is_not_closed() {
-    let fx = fixture("log-burst-after-pause");
+    // **The sockets' buffers are set, not the host's**: the service's send
+    // buffer and the client's receive buffer at 64 KiB each, which the kernel
+    // doubles, so the first batch outruns them on any host and the queue
+    // stands through the pause, below 1 MiB (#667's third review).
+    use nix::sys::socket::{getsockopt, setsockopt, sockopt};
+    const SET: usize = 64 * 1024;
+    let fx = fixture_with("log-burst-after-pause", |service| {
+        service.log_send_buffer = Some(SET);
+    });
     let mut client = fx.opened("log");
+    setsockopt(&client.stream, sockopt::RcvBuf, &SET).unwrap();
     let pad = "c".repeat(1000);
     let line = format!("{{\"pad\":\"{pad}\"}}\n");
     let (first, burst) = (600, 4096);
-    // **The first batch must outrun the sockets' buffers**, or the queue
-    // stands empty through the pause and the test measures nothing: the
-    // service's send buffer is the system's default, as the client's is.
-    use nix::sys::socket::{getsockopt, sockopt};
-    let buffers = getsockopt(&client.stream, sockopt::SndBuf).unwrap()
-        + getsockopt(&client.stream, sockopt::RcvBuf).unwrap();
+    let held = 2 * SET + getsockopt(&client.stream, sockopt::RcvBuf).unwrap();
     assert!(
-        first * line.len() > buffers + 64 * 1024,
-        "the sockets' buffers ({buffers} bytes) hold the first batch: raise it"
+        first * line.len() > held + 64 * 1024 && first * line.len() < LOG_UNSENT,
+        "the first batch ({} bytes) stands above the buffers ({held}) and below 1 MiB",
+        first * line.len()
     );
     client
         .stream
