@@ -25,8 +25,8 @@ weaver-trace = { path = "../weaver-trace" }
 # kind selects the arm.
 weaver-diagnostic = { path = "../weaver-diagnostic" }
 weaver-internal = { path = "../weaver-internal" }
-# `float_roundtrip` makes serde_json's float parse correctly rounded. dev_loop's compose
-# parses each recalled content with it, so a worker built alone reads a number at the edge
+# `float_roundtrip` makes serde_json's float parse correctly rounded. The loop relay
+# parses each frame's numbers with it, so a worker built alone reads a number at the edge
 # of a double's range as a worker built with the workspace does (weaver-state turns the
 # feature on too), and as the loop's wires read it in Python
 # (weaver-harness-loop-contract section 8). Without it the fast parse refuses

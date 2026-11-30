@@ -68,6 +68,9 @@
 //!         LifecycleAnswer::Validated => "validated",
 //!         LifecycleAnswer::InTransition { .. } => "in_transition",
 //!         LifecycleAnswer::State { .. } => "state",
+//!         LifecycleAnswer::LoopInstalled { .. } => "loop_installed",
+//!         LifecycleAnswer::LoopLaid { .. } => "loop_laid",
+//!         LifecycleAnswer::NoLoop => "no_loop",
 //!     }
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
@@ -97,6 +100,7 @@
 //!         LifecycleRefusal::ActivityNotAtRest => "activity_not_at_rest",
 //!         LifecycleRefusal::SavePointNotTaken { .. } => "save_point_not_taken",
 //!         LifecycleRefusal::Unloading => "unloading",
+//!         LifecycleRefusal::LoopRefused { .. } => "loop_refused",
 //!     }
 //! }
 //! ```
@@ -128,8 +132,8 @@ pub use wire::{
     FaultReport, Finish, Generation, InputRefusal, InvalidUtf8, KillCause, LEAVE_BOUND_MS,
     LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS, LabelAnswer,
     LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
-    LifecycleRefusal, Lineage, LoadFacts, MAX_ENVELOPE_BYTES, Opened, Opener, OrganEnvelope,
-    Payload, Position, RefusalRecord, RefusingOrgan, Reset, ResetReason, RunId,
+    LifecycleRefusal, Lineage, LoadFacts, LoopInput, MAX_ENVELOPE_BYTES, Opened, Opener,
+    OrganEnvelope, Payload, Position, RefusalRecord, RefusingOrgan, Reset, ResetReason, RunId,
     SAMPLING_COUNT_CEILING, Sampling, SamplingMember, SavePointLeg, SavePointReport, ScoredLabel,
     SegmentPreamble, SessionId, TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution,
     ToolOutcome, TurnFrame, TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason,

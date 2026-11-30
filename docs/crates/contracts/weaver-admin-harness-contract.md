@@ -537,8 +537,9 @@ the state election the tee applies, resolved to the ruled default where the decl
 is silent, the store election the member stands on, resolved to the embedded engine
 where the declaration is silent, the turn-context election, resolved to `continuous`
 where the declaration is silent (#423), the loop it found standing, the wire file's path
-and the digest of the bytes it read, judged on their descriptors, and none where no loop
-folder stands or the binding is diagnostic, the
+and the digest of the bytes it read, judged on their descriptors, and none under a
+diagnostic binding alone, a serving load with no loop folder standing being refused
+`ConfigInvalid` naming `loop` before the enter (`weaver-admin-Spec` section 4), the
 lineage of the save point the load restores, its digest, the run, sequence and last turn
 it covers, whether it was named at a restore, where the offline builder made it from a
 record that record's session and the run and turn of its cut, resolved by admin from the
@@ -606,7 +607,8 @@ frame the gate admitted is answered, recorded refused, or recorded as a turn the
 stopped, before the leave's save point is taken (I5). It guarantees that an enter naming
 a wire file runs that loop or refuses, and is never served by the compiled loop in its
 place: a worker handed no launcher, or an enter under a diagnostic binding, refuses before
-the load, `ConfigInvalid` naming `loop`, and a loop that does not start, whose launcher
+the load, `ConfigInvalid` naming `loop`. A serving enter naming no wire file refuses the
+same before the load, so no serving run turns without a loop. A loop that does not start, whose launcher
 refuses or whose `hello` is not the one expected, refuses after the load, `ConfigInvalid`
 naming `loop` (`BindFailed` where the fork itself fails), and the load rolls back
 (`weaver-harness-Spec` section 2.5).

@@ -123,9 +123,8 @@ mod tools_cgroup;
 #[cfg(test)]
 extern crate self as weaver_harness;
 
-// The worker's loop, compiled once into this crate's tests: the flow suite
-// drives its foundation owner and the seated suite (`lifecycle/seated_tests.rs`)
-// its deployed `drive`, each through the seat loop zero grants.
+// The foundation owner, compiled into this crate's tests alone: the flow suite
+// drives it, and it is removed with `flow`.
 #[cfg(test)]
 #[path = "bin/worker/dev_loop/mod.rs"]
 mod dev_loop;

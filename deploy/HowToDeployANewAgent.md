@@ -61,7 +61,7 @@ table.
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
 | Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, plus `territory` (the territory's path), `operator` (the operator's uid, 0 where root is the operator) and `roles.toml` (`trace-reader = "weaver-admincon"`) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
-| Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with its `wires.py` goes in it, laid by root by hand | root:root 0755, made empty by create-agent once the agent is admitted; admin's inventory looks in it for `loop/`, and an agent without it runs the compiled loop (`weaver-admin-Spec` section 4) |
+| Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with its `wires.py` goes in it, laid through `weaver-admin install-loop` with the product's default loop `<prefix>/lib/weaver-loop/default-wires.py` | root:root 0755, made by create-agent once the agent is admitted, which then lays the default loop in it through `install-loop`; admin's inventory looks in it for `loop/`, and a serving load of an agent without it is refused `ConfigInvalid` naming `loop` (`weaver-admin-Spec` section 4): an agent made before create-agent laid the default loop is taken down and recreated, as every earlier layout is |
 | Sudo rule | `/etc/sudoers.d/weaver-<name>` | root 0440, checked by `visudo` |
 | Run directory | `<coordination-root>/weaver.run/<name>/`: `run.lock`, `admin.lock`, `trace.sock` | made by admin, root 0755 |
 
@@ -388,7 +388,7 @@ place. Never stage it under `/tmp`, where any local user can make the name first
 
 ```sh
 A=<a>; ADMIN=$(realpath -e -- <prefix>/bin/weaver-admin); lines=""
-for verb in show validate load unload stop save-point restore force-unload; do
+for verb in show validate load unload stop save-point restore force-unload read-loop install-loop; do
   lines="$lines${lines:+, }$ADMIN $verb $A"
 done
 sudo grep -qE '^[#@]includedir[[:space:]]+/etc/sudoers\.d([[:space:]]|$)' /etc/sudoers \
@@ -401,10 +401,23 @@ sudo grep -qE '^[#@]includedir[[:space:]]+/etc/sudoers\.d([[:space:]]|$)' /etc/s
 && sudo -l -U weaver-admin
 ```
 
-These are the operator role's eight command lines, as `create-agent.sh` grants them.
-The observer role's rule grants the `show` line alone: run the loop over `show`
-only. A chain that stops after `mktemp` leaves the dot-named stage, which sudo
-ignores; remove it by hand.
+These are the operator role's ten command lines, as `create-agent.sh` grants them.
+The observer role's rule grants the `show` and `read-loop` lines alone: run the loop
+over `show read-loop` only. A chain that stops after `mktemp` leaves the dot-named
+stage, which sudo ignores; remove it by hand.
+
+**Once the root is admitted, lay the agent's own folder and its loop**, as
+`create-agent.sh` lays them: the folder root's, and the product's default loop handed
+to `install-loop` in the operator contract's frame (a line naming its `length` and
+`sha256`, then the bytes), which answers `loop_installed` with the same sha256.
+
+```sh
+N=<name>; ADMIN=$(realpath -e -- <prefix>/bin/weaver-admin)
+D=<prefix>/lib/weaver-loop/default-wires.py
+sudo install -d -o root -g root -m 00755 /etc/weaver/$N \
+&& python3 -c 'import hashlib, sys; b = open(sys.argv[1], "rb").read(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' "$D" \
+   | sudo "$ADMIN" install-loop $N
+```
 
 The declaration is written by hand. karl's, which loaded on 2026-09-30, is the shape,
 in the grammar of 2026-10-06, its prompt no longer in it, and its access rule moved
