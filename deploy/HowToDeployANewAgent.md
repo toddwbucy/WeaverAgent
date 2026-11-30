@@ -103,9 +103,9 @@ apply: `newgrp` selects one group in one shell.
   the box holds no checkout: `<prefix>/deploy/create-agent.sh`,
   `<prefix>/deploy/verify-load.sh` and the others that copy holds. The take-down for a
   newer set is the exception: it runs the new set's own `deploy/decommission.sh`
-  (`REDEPLOY.md` section 3a). A carry set does not carry the loop runner yet, so an
-  agent there whose folder lays a loop cannot run it, and an agent with no loop folder
-  serves the compiled loop (`REDEPLOY.md` section 3a).
+  (`REDEPLOY.md` section 3a). The carry set carries the loop runner and its install
+  computes the grant on the box, so `create-agent.sh` lays the default loop there as
+  on any box.
 - The artifact is on the box, under `/opt/weaver/models`, and its hash is known. An
   agent's identity is its artifact as much as its prompt, so record the sha256 in the
   run log with the declaration's.

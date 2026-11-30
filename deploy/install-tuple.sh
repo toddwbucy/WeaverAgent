@@ -176,10 +176,12 @@ install_tuple() {
   printf 'cccl = %s\n' "${n:-unknown}"
 }
 
-# build_tuple REPO COMMIT BIN_DIR LIB_DIR FEATURES "MEMBER..." "LIBRARY..." RESOLVED
+# build_tuple REPO COMMIT BIN_DIR LIB_DIR FEATURES "MEMBER..." "LIBRARY..." RESOLVED LOOP_DIR
 # **The build's half of the tuple, which a carry set carries** as
 # `build-tuple` (weaver-admin-PRD section 7.2): the install tuple's lines with
-# `build-os` after `ccbin` and, in place of each `runtime.` line, a
+# `build-os` after `ccbin`, the `loop.` lines of the loop runner's three files
+# as the set carries them in LOOP_DIR but no `loop.grant`, which the run box's
+# install computes and writes, and, in place of each `runtime.` line, a
 # `build-runtime.<name> = <sha256>` line, the digest of the runtime file the
 # set carries in LIB_DIR. RESOLVED is carry_resolved's answer, one
 # `<library name><TAB><file>` line per runtime file the built SPU resolved
@@ -188,11 +190,15 @@ install_tuple() {
 # install reads its own. (`ccbin` names the build box's host compiler by its
 # path, as every install tuple does.)
 build_tuple() {
-  local repo=$1 commit=$2 bin_dir=$3 lib_dir=$4 features=$5 members=$6 libraries=$7 resolved=$8
-  local name file n
+  local repo=$1 commit=$2 bin_dir=$3 lib_dir=$4 features=$5 members=$6 libraries=$7 resolved=$8 loop_dir=$9
+  local name file n f
   tuple_head "$repo" "$commit" "$features"
   printf 'build-os = %s\n' "$(tuple_os)"
   tuple_digests "$bin_dir" "$lib_dir" "$members" "$libraries"
+  for f in runner.py weaver_board.py default-wires.py; do
+    n=$(sha256sum 2>/dev/null < "$loop_dir/$f" | cut -d' ' -f1)
+    printf 'loop.%s = %s\n' "$f" "${n:-unknown}"
+  done
   for name in $TUPLE_RUNTIME; do
     file=$(printf '%s\n' "$resolved" | awk -F '\t' -v want="lib$name.so" '!seen && (index($1, want ".") == 1 || $1 == want) {seen = 1; print $2}')
     n=""

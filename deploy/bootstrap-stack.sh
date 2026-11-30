@@ -11,7 +11,9 @@
 # does, then writes into DIR, which must not stand yet, the members, the
 # shell, the engine libraries, the CUDA runtime files the built SPU resolves
 # from the toolkit whose nvcc built it, the deploy copy
-# (deploy/deployed-copy.txt), the build's half of the install tuple
+# (deploy/deployed-copy.txt), the weaver-admin service's unit templates, the
+# loop runner's three files without the grant, which the run box computes,
+# the build's half of the install tuple
 # (`build-tuple`, deploy/install-tuple.sh) and a manifest
 # (deploy/carry_set.py). Its last line is the manifest's sha256, which names
 # the set. It installs nothing, here or anywhere, and reads nothing of this
@@ -159,7 +161,7 @@ plan "will build    $FEATURES"
 # The line names all three things this script installs: the members, the
 # shell and the engine libraries. It named the members alone.
 if [ -n "$CARRY" ]; then
-  plan "will carry    $MEMBERS, the shell ($SHELL_FILES), the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE, the CUDA runtime files ($TUPLE_RUNTIME), the deploy copy and the weaver-admin service's unit templates ($ADMIN_UNITS)"
+  plan "will carry    $MEMBERS, the shell ($SHELL_FILES), the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE, the CUDA runtime files ($TUPLE_RUNTIME), the deploy copy, the weaver-admin service's unit templates ($ADMIN_UNITS) and the loop runner ($LOOP_FILES, its grant computed by the run box's install)"
 else
   plan "will install  $MEMBERS, the shell ($SHELL_FILES), the loop runner ($LOOP_FILES grant, in $LOOP_DIR, and its pycache folder), the weaver-admin service's units ($ADMIN_UNITS, in $ADMIN_UNIT_DIR), and the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE"
 fi
@@ -507,7 +509,7 @@ plan "libraries     $(printf '%s ' "${LIBS[@]##*/}")"
 # its own name with its mode set, 0755, or 0644 for the applet list and any
 # deploy file not executable here; a link as a link.
 write_carry() {
-  local rc=0 ldd_said resolved staging line name file target deployed now status
+  local rc=0 ldd_said resolved staging line name file target deployed now status f
   [[ "$SYS_OUT" != *:* ]] || die "the engine's output directory $SYS_OUT holds a colon, so no library path can name it"
   ldd_said=$(spu_ldd "$BUILT/weaver-spu" "$SYS_OUT:$TOOLKIT_LIB") || rc=$?
   [ "$rc" -eq 0 ] || { printf '%s\n' "$ldd_said" >&2; die "ldd could not read the built weaver-spu (it exited $rc)"; }
@@ -517,7 +519,7 @@ write_carry() {
   fi
   staging=$(mktemp -d "$CARRY_PARENT/.carry-XXXXXX") || die "no directory to fill could be made in $CARRY_PARENT"
   trap 'rm -rf -- "$staging"' EXIT
-  mkdir -m 0755 -- "$staging/bin" "$staging/lib" "$staging/deploy" "$staging/units"
+  mkdir -m 0755 -- "$staging/bin" "$staging/lib" "$staging/deploy" "$staging/units" "$staging/loop"
   for b in $MEMBERS busybox; do install -m 0755 -- "$BUILT/$b" "$staging/bin/$b"; done
   install -m 0644 -- "$BUILT/busybox.applets" "$staging/bin/busybox.applets"
   for f in "${LIBS[@]}"; do
@@ -542,8 +544,12 @@ write_carry() {
   # run box's bin folder and lays it where systemd reads units, never under
   # the prefix (deploy/install-carry.sh).
   for unit in $ADMIN_UNITS; do install -m 0644 -- "$REPO/deploy/units/$unit.in" "$staging/units/$unit.in"; done
+  # **The loop runner's files travel without their grant** (deploy/loop-grant.sh):
+  # the grant names the interpreter and the libraries of the box that runs
+  # the loop, so the run box's install computes it there.
+  for f in $LOOP_FILES; do install -m 0644 -- "$REPO/loop-runner/$f" "$staging/loop/$f"; done
   build_tuple "$REPO" "$COMMIT" "$staging/bin" "$staging/lib" "$FEATURES" "$MEMBERS $SHELL_FILES" \
-    "${LIB_NAMES[*]}" "$resolved" >"$staging/build-tuple"
+    "${LIB_NAMES[*]}" "$resolved" "$staging/loop" >"$staging/build-tuple"
   chmod 0644 -- "$staging/build-tuple"
   sed 's/^/   /' "$staging/build-tuple"
   # **The tree is still the commit the set names**, read again once the

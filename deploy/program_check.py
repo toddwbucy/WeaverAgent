@@ -122,7 +122,7 @@ WRAPPERS = frozenset("sh sudo env xargs find tar".split())
 # wrapped() refuses the mode.
 LEAVES = {
     "reads or writes files and text": "basename cat chattr chmod chown cp cut date dirname du getfacl grep lsattr "
-                                      "ls mkdir mkfifo mktemp mv numfmt realpath rm rmdir setfacl sha256sum stat "
+                                      "ls mkdir mkfifo mktemp mv numfmt readlink realpath rm rmdir setfacl sha256sum stat "
                                       "tail tee tr wc zstd",
     "reads or sets accounts and groups": "getent groupadd groupdel id logname useradd userdel usermod",
     "reads or sets the system's state by name": "findmnt ldconfig nvidia-smi pgrep repquota setquota systemctl "
@@ -192,6 +192,7 @@ OPTIONS = {
     ("install", "-o"): ("argument", "create-agent.sh:1162"),
     ("install", "-g"): ("argument", "create-agent.sh:1162"),
     ("install", "-m"): ("argument", "create-agent.sh:1162"),
+    ("install", "-T"): ("flag", "loop-grant.sh:191"),
     ("visudo", "-cqf"): ("argument", "create-agent.sh:1072"),
     ("sed", "-n"): ("flag", "create-agent.sh:1443"),
 }
@@ -214,6 +215,9 @@ DYNAMIC = {
     ("decommission.sh", '"$ADMIN_BIN"'): "weaver-admin, the stack's own binary, which the image does not carry",
     ("verify-load.sh", '"$ADMIN"'): "weaver-admin, the stack's own binary, which the image does not carry",
     ("decommission.sh", '"$NVCC"'): "nvcc as `command -v nvcc` found it, run only when found (GUARDED)",
+    ("install-carry.sh", '"$LOOP_PYTHON"'): "the loop runner's interpreter, WEAVER_LOOP_PYTHON (by default "
+                                            "/usr/bin/python3), which loop_grant runs as the operator for its "
+                                            "version alone and reads with ldd",
     ("account-drop.sh", "$fd"): "eval's `exec $fd>&-` closes a descriptor the case above it admits as a number, "
                                 "and runs nothing",
 }
@@ -289,6 +293,7 @@ OWN_WRAPPERS = {
     "read_as_owner": (),
     "as_account": ("--stdin ARG", "ARG", "NAME="),
     "admin_root": (),
+    "loop_grant": (),
 }
 
 # An array run as a command is read in each subset of its appends, so the

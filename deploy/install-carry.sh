@@ -52,6 +52,18 @@
 # unit names the bin folder unquoted, so a prefix holding a character outside
 # [A-Za-z0-9/._-] is refused before anything.
 #
+# **The loop runner** (weaver-harness-Spec section 2.5, deploy/loop-grant.sh)
+# is laid as bootstrap-stack.sh lays it: the set's `loop/` files, from root's
+# checked copy, in PREFIX/lib/weaver-loop/ with the grant, root's 0644, and the
+# pycache folder beside it empty, each folder root's 0755. **The grant is
+# computed here**, as the operator and before sudo, from this box's
+# interpreter (WEAVER_LOOP_PYTHON), since it names that interpreter, its
+# loader and its libraries: one that does not resolve or is older than
+# Python 3.12 is refused before anything is placed. The judgment after
+# placing holds the folder to the three files and the grant and the pycache
+# folder empty, and the install tuple gains `loop.grant`, the build half
+# carrying the three files' digests.
+#
 # **This is a first install only.** A box whose stack record stands takes a
 # newer set after the new set's own deploy/decommission.sh, which archives and
 # removes every agent on the box and the stack, and then this script
@@ -70,6 +82,7 @@
 #                                               the directories whose programs the deploy
 #                                               copy may call
 #   WEAVER_UNIT_DIR      /etc/systemd/system    where the service's units are laid
+#   WEAVER_LOOP_PYTHON   /usr/bin/python3       the interpreter the loop runner's grant names
 set -euo pipefail
 
 say()  { printf '\n== %s\n' "$*"; }
@@ -79,6 +92,7 @@ die()  { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
 HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/retired-python.sh"
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/admin-service.sh"
+source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/loop-grant.sh"
 
 [ "$(id -u)" -ne 0 ] || die "run as the operator, not under sudo; the install step asks for sudo itself"
 
@@ -104,6 +118,8 @@ OPERATOR=${WEAVER_OPERATOR:-${SUDO_USER:-$USER}}
 AGENT_DIR=${WEAVER_AGENT_DIR:-/var/lib/weaver-agent}
 PROGRAM_DIRS=${WEAVER_PROGRAM_DIRS:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
 [[ "$PREFIX" == /?* ]] || die "WEAVER_PREFIX $PREFIX is not an absolute path below /"
+LOOP_PYTHON=${WEAVER_LOOP_PYTHON:-/usr/bin/python3}
+loop_paths "$PREFIX"
 
 refuse_python_install "$PREFIX" "$PREFIX/bin"
 admin_bin_dir_plain "$PREFIX/bin" \
@@ -120,6 +136,7 @@ plan "stack record  $STACK"
 plan "agent dir     $AGENT_DIR"
 plan "programs in   $PROGRAM_DIRS"
 plan "units in      $ADMIN_UNIT_DIR"
+plan "loop python   $LOOP_PYTHON"
 
 # **held_closed PATH: admin's rule for what a root process may trust**, per
 # weaver-admin-Spec section 9 (`judge_ancestors`). PATH, resolved to its
@@ -200,9 +217,16 @@ ROWS=$(python3 "$HERE/carry_set.py" rows "$SET" "$SHA") || die "the manifest's r
 plan "commit        $COMMIT"
 plan "entries       $(wc -l <<<"$ROWS"), each equal to its manifest row"
 
+# The grant, as the operator, before anything is asked of sudo: an
+# interpreter that cannot run the loop refuses the install here.
+LOOP_GRANT=$(loop_grant "$LOOP_PYTHON" "$LOOP_PYCACHE") \
+  || die "the loop runner's grant could not be computed from $LOOP_PYTHON (said above), so no agent on this box could load its loop; nothing is placed"
+
 say "plan"
 plan "copy the set into a directory root makes closed under $PREFIX, and check it there"
-plan "install -d $PREFIX/bin $PREFIX/lib $PREFIX/deploy  (root, 0755), and each entry from the checked copy but the unit templates, which are laid rendered"
+plan "install -d $PREFIX/bin $PREFIX/lib $PREFIX/deploy  (root, 0755), and each entry from the checked copy but the unit templates, which are laid rendered, and the loop runner's files, which go in its folder"
+plan "install -d $LOOP_DIR (root:root 0755): $LOOP_FILES from the set's loop/ and grant (root:root 0644), the grant computed from $(sed -n 's/^interpreter [0-9a-f]* //p' <<<"$LOOP_GRANT")"
+plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
 plan "no loader entry and no ldconfig: library-path = $PREFIX/lib"
 plan "judge the deploy copy against the programs in $PROGRAM_DIRS"
 plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
@@ -261,7 +285,7 @@ make_dir() {
 }
 make_dir "$PREFIX"
 STAGING=$(sudo mktemp -d "$PREFIX/.carry-XXXXXX") || die "root could not make the directory to check the set in"
-sudo install -d -o root -g root -m 0755 "$STAGING/bin" "$STAGING/lib" "$STAGING/deploy" "$STAGING/units"
+sudo install -d -o root -g root -m 0755 "$STAGING/bin" "$STAGING/lib" "$STAGING/deploy" "$STAGING/units" "$STAGING/loop"
 sudo install -o root -g root -m 0644 "$SET/MANIFEST" "$STAGING/MANIFEST"
 while IFS=$'\t' read -r kind _ mode path; do
   if [ "$kind" = link ]; then
@@ -291,17 +315,27 @@ sudo python3 -I "$CHECKER" check "$STAGING" "$SHA" >/dev/null \
 plan "checked root's copy"
 PLACED=1
 sudo install -d -o root -g root -m 0755 "$PREFIX/bin" "$PREFIX/lib" "$PREFIX/deploy"
+sudo install -d -o root -g root -m 0755 "$LOOP_DIR" "$LOOP_PYCACHE"
 # The unit templates are laid rendered once the record stands, never placed.
+# The loop runner's files, files alone (carry_set.py), go in its folder.
 while IFS=$'\t' read -r kind _ mode path; do
-  case $path in build-tuple | units/*) continue ;; esac
+  case $path in
+    build-tuple | units/*) continue ;;
+    loop/*) dest=$LOOP_DIR/${path#loop/} ;;
+    *) dest=$PREFIX/$path ;;
+  esac
   if [ "$kind" = link ]; then
-    sudo cp -a --remove-destination -- "$STAGING/$path" "$PREFIX/$path"
-    sudo chown -h root:root -- "$PREFIX/$path"
+    sudo cp -a --remove-destination -- "$STAGING/$path" "$dest"
+    sudo chown -h root:root -- "$dest"
   else
-    sudo install -o root -g root -m "$mode" "$STAGING/$path" "$PREFIX/$path"
+    sudo install -o root -g root -m "$mode" "$STAGING/$path" "$dest"
   fi
 done <<<"$ROWS"
-plan "placed the set's entries under $PREFIX"
+# The grant from the text the operator's step computed, written by root into
+# root's own folder: nothing the operator can still write is placed.
+printf '%s\n' "$LOOP_GRANT" | sudo tee "$LOOP_DIR/grant" >/dev/null
+sudo chmod 0644 "$LOOP_DIR/grant"
+plan "placed the set's entries under $PREFIX, and laid $LOOP_DIR ($LOOP_FILES grant) and $LOOP_PYCACHE"
 # **The SPU as admin's start step runs it**: the library path alone, none of
 # the operator's loader variables. Read whole, then judged.
 rc=0

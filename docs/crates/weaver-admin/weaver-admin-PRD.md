@@ -1157,11 +1157,15 @@ cgroup v2. The suite builds and tests on Fedora 45, on the operator's ruling of
 **A carry set states by commit what code it carries.** It holds the stack's members, the
 agent's shell, the engine's libraries with their links, the CUDA runtime files that the
 SPU resolves, the deployment scripts that an install and the making of an agent need,
-the templates of the weaver-admin service's units, and a manifest that names each file by its sha256 and each link by its target. It holds
+the templates of the weaver-admin service's units, the loop runner's files with the
+product's default loop, and a manifest that names each file by its sha256 and each link by its target. It holds
 the build's half of the install tuple, read on the build box, which is the only box
 that can read it: the commit, the toolchain, the features, the engine and its sources,
-the CUDA compiler, the host compiler, the CCCL version, the build box's distribution, and
-the digests of the runtime files that the build resolved. **The identity of a carry set
+the CUDA compiler, the host compiler, the CCCL version, the build box's distribution, the
+digests of the loop runner's files, and the digests of the runtime files that the build
+resolved. **The loop runner's grant is the run box's**: it names the interpreter and the
+libraries that run the loop, so no carry set holds it, and the install computes it from
+the run box's interpreter before anything is placed, per `weaver-harness-Spec` section 2.5. **The identity of a carry set
 is its manifest's sha256**, and the install tuple of each box that installed it names
 that digest.
 
@@ -1178,9 +1182,9 @@ copy that root holds before anything is placed. The install then places the stac
 root, checks that the SPU resolves its engine and its runtime from the stack's library
 directory alone, with no library or symbol version missing, writes the stack record, and
 writes the install tuple whole: the build's half as carried, each member and library
-digest read again on the run box and equal to the carried one, and the runtime files as
-the run box resolves them. It then lays the weaver-admin service's units, rendered for
-the run box.
+digest read again on the run box and equal to the carried one, the grant it computed,
+and the runtime files as the run box resolves them. It then lays the weaver-admin
+service's units, rendered for the run box.
 
 **A fresh build from one commit names every byte the stack ships.** The stack's build
 takes two settings, on the operator's ruling of 2026-11-15: one fixes the compiler's

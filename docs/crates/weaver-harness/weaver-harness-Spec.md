@@ -998,8 +998,9 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   `replay.opened` (`weaver-diagnostic-Spec` section 4). The load is authored before the loop starts, so the digest
   is the election's, and the relay refuses a `hello` naming another. The load's `stack`
   map names the organ binaries admin started and not the launcher or the runner's files.
-  Their record is the install tuple's: `member.weaver-loop-launch` and the three `loop.`
-  lines, the runner, the board and the grant as laid (`deploy/install-tuple.sh`).
+  Their record is the install tuple's: `member.weaver-loop-launch` and the four `loop.`
+  lines, the runner, the board, the default loop and the grant as laid
+  (`deploy/install-tuple.sh`).
 - **The start comes last.** Once the gate stands, the worker makes the loop's pair with
   `SOCK_CLOEXEC`, forks the launcher by the organ fork with the far end at 3 and the last
   word's pipe at 2, drops its copies of the far end and the pipe's write end in the same
@@ -1068,7 +1069,9 @@ keeps. No runner starts with a wall missing.
 
 **The grant file.** The stack's install computes it on the machine that runs the loop
 (`deploy/loop-grant.sh`, sourced by `bootstrap-stack.sh` and `update-stack.sh`, which
-lay it with the runner and the board and compute it again at every run), from the
+lay it with the runner and the board and compute it again at every run, and by
+`install-carry.sh`, which computes it on the run box, since a carry set holds the
+runner's files and never the grant), from the
 resolved interpreter, its loader and the libraries the loader resolves for it,
 every link resolved to its file, and the interpreter's standard library. The loader is
 the line `ldd` starts with a path, with or without an arrow to its file, and the vdso,

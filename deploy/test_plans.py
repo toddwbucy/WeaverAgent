@@ -7309,12 +7309,16 @@ esac
         file beside its links, the deploy copy with every file
         deploy/deployed-copy.txt names, `build-tuple`, and a manifest that
         names every entry, sorted, whose sha256 is the run's last line. The
-        build half carries `build-os` and a `build-runtime.` digest of each
+        build half carries `build-os`, a `build-runtime.` digest of each
         carried runtime file in place of the install tuple's `runtime.`
-        lines. No sudo and no ldconfig is called, and nothing of the box's
-        stack is written. Perturbations: drop the link rows from the manifest
-        and the links are unnamed; carry the runtime file without its link
-        and the set lacks the name the SPU links."""
+        lines, and the `loop.` digests of the loop runner's three files the
+        set carries in `loop/`, at 0644 and as the repository holds them,
+        but no `loop.grant`, which the run box computes. No sudo and no
+        ldconfig is called, and nothing of the box's stack is written.
+        Perturbations: drop the link rows from the manifest and the links
+        are unnamed; carry the runtime file without its link and the set
+        lacks the name the SPU links; leave the loop directory out of the
+        build half and its keys are missing."""
         result = self.carry()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         carried = self.sets / "set-1"
@@ -7368,11 +7372,17 @@ esac
             self.assertEqual((carried / "units" / f"{unit}.in").read_bytes(),
                              (self.repo / "deploy" / "units" / f"{unit}.in").read_bytes())
             self.assertEqual(next(r[2] for r in rows if r[3] == f"units/{unit}.in"), "0644")
+        # The loop runner's three files, as the repository holds them, and
+        # no grant, which the run box computes.
+        self.assertEqual(sorted(p.name for p in (carried / "loop").iterdir()),
+                         sorted(["runner.py", "weaver_board.py", "default-wires.py"]))
+        for name in ("runner.py", "weaver_board.py", "default-wires.py"):
+            self.assertEqual((carried / "loop" / name).read_bytes(),
+                             (self.repo / "loop-runner" / name).read_bytes())
+            self.assertEqual(next(r[2] for r in rows if r[3] == f"loop/{name}"), "0644")
         tuple_lines = (carried / "build-tuple").read_text().splitlines()
         keys = [line.split(" = ", 1)[0] for line in tuple_lines]
-        # The loop runner is not carried yet, so the build half names none of
-        # its files.
-        expected = [k for k in self.TUPLE_KEYS if not k.startswith(("runtime.", "loop."))]
+        expected = [k for k in self.TUPLE_KEYS if not k.startswith("runtime.") and k != "loop.grant"]
         expected.insert(expected.index("ccbin") + 1, "build-os")
         expected[-1:-1] = ["build-runtime.cudart", "build-runtime.cublas", "build-runtime.cublaslt",
                            "build-runtime.curand"]
@@ -7383,6 +7393,8 @@ esac
                          hashlib.sha256((carried / "lib" / "libcudart.so.99.1.2").read_bytes()).hexdigest())
         self.assertEqual(facts["member.weaver-spu"],
                          hashlib.sha256((carried / "bin" / "weaver-spu").read_bytes()).hexdigest())
+        self.assertEqual(facts["loop.default-wires.py"],
+                         hashlib.sha256((carried / "loop" / "default-wires.py").read_bytes()).hexdigest())
         self.assertNotEqual(facts["build-os"], "")
         self.assertFalse([c for c in self.calls() if c[0] in ("sudo", "ldconfig")], self.calls())
         for absent in ("new-prefix", "new-stack", "new-admin", "new-agents"):
@@ -7611,13 +7623,17 @@ esac
         section 7.2, deploy/install-carry.sh): the plan checks the set and
         places nothing; the install places every entry from root's checked
         copy, writes the stack record with `library-path` the stack's library
-        directory, and writes the install tuple whole: the build half as
-        carried, each runtime file as the placed SPU resolves it, and
-        `carry = <manifest sha256>`, which agent_tuple.py reads. No loader
-        entry is written and ldconfig is never called, and root's copy is
-        removed. Perturbations: copy the tuple's member lines unread and a
-        placed file swapped after the check is not caught (the unit test);
-        leave out the carry line and update-stack.sh no longer knows the box."""
+        directory, lays the loop runner's folder as bootstrap-stack.sh lays
+        it (the carried files, the grant computed on this box, and the
+        pycache folder empty), and writes the install tuple whole: the build
+        half as carried, `loop.grant` of the placed grant, each runtime file
+        as the placed SPU resolves it, and `carry = <manifest sha256>`, which
+        agent_tuple.py reads. No loader entry is written and ldconfig is
+        never called, and root's copy is removed. Perturbations: copy the
+        tuple's member lines unread and a placed file swapped after the
+        check is not caught (the unit test); leave out the carry line and
+        update-stack.sh no longer knows the box; place `loop/` under the
+        prefix as named and the runner's folder is not made."""
         carried, sha = self.carried()
         loader = self.ldso_conf.read_text()
         self.log.unlink(missing_ok=True)
@@ -7634,25 +7650,35 @@ esac
             kind, value, mode, path = row.split("\t")
             if path == "build-tuple" or path.startswith("units/"):
                 continue
-            placed = self.run_prefix / path
+            placed = self.run_prefix / ("lib/weaver-" + path if path.startswith("loop/") else path)
             if kind == "link":
                 self.assertEqual(os.readlink(placed), value, path)
             else:
                 self.assertEqual(hashlib.sha256(placed.read_bytes()).hexdigest(), value, path)
         self.assertEqual((self.run_stack / "library-path").read_text(), f"{self.run_prefix / 'lib'}\n")
         self.assertEqual((self.run_stack / "spu-binary").read_text(), f"{self.run_prefix / 'bin' / 'weaver-spu'}\n")
+        folder = self.run_prefix / "lib" / "weaver-loop"
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                         sorted(["runner.py", "weaver_board.py", "default-wires.py", "grant"]))
+        self.assertFalse((self.run_prefix / "loop").exists())
+        self.assertEqual((folder / "grant").read_text(), self.loop_grant(self.run_prefix))
+        self.assertEqual((folder / "grant").stat().st_mode & 0o7777, 0o644)
+        self.assertEqual(list((self.run_prefix / "lib" / "weaver-loop-pycache").iterdir()), [])
+        self.assertIn("loop python   /usr/bin/python3", result.stdout)
         record = (self.run_stack / "install-tuple").read_text()
         build = (carried / "build-tuple").read_text()
         self.assertTrue(record.startswith(build), record)
         tail = record[len(build):].splitlines()
         cudart = (self.run_prefix / "lib" / "libcudart.so.99.1.2")
         self.assertEqual(tail, [
+            f"loop.grant = {hashlib.sha256((folder / 'grant').read_bytes()).hexdigest()}",
             f"runtime.cudart = {hashlib.sha256(cudart.read_bytes()).hexdigest()} {cudart}",
             *[line for line in tail if line.startswith(("runtime.cublas ", "runtime.cublaslt ", "runtime.curand "))],
             f"carry = {sha}"])
-        self.assertEqual(len(tail), 5, tail)
+        self.assertEqual(len(tail), 6, tail)
         install = _agent_tuple().read_install_tuple(self.run_stack / "install-tuple")
         self.assertEqual(install["facts"]["carry"], sha)
+        self.assertEqual(sorted(install["loop"]), sorted(["runner.py", "weaver_board.py", "default-wires.py", "grant"]))
         self.assertEqual(sorted(install["build_runtime"]), ["cublas", "cublaslt", "cudart", "curand"])
         self.assertFalse([c for c in self.calls() if "ldconfig" in c], self.calls())
         self.assertEqual(self.ldso_conf.read_text(), loader)
@@ -7820,6 +7846,7 @@ esac
         the swapped file installs."""
         carried, sha = self.carried()
         for swapped, said in (("turn.py", "deploy/turn.py is not as the manifest names it"),
+                              ("runner.py", "loop/runner.py is not as the manifest names it"),
                               ("carry_set.py", "root's copy of deploy/carry_set.py is not the file the manifest names")):
             with self.subTest(swapped=swapped):
                 result = self.install_carry(carried, sha, "--install", CARRY_SWAP=swapped)
@@ -7828,6 +7855,32 @@ esac
                 self.assertIn(said, result.stderr)
                 self.assertFalse(self.run_prefix.exists())
                 self.assertFalse(self.run_stack.exists())
+
+    def test_install_carry_computes_the_grant_from_this_boxs_interpreter_before_sudo(self):
+        """**The loop runner's grant is the run box's** (deploy/install-carry.sh,
+        deploy/loop-grant.sh): it is computed as the operator from this box's
+        interpreter, WEAVER_LOOP_PYTHON, before sudo, in the plan and the
+        install alike. One older than Python 3.12, or a name that is not an
+        executable file, refuses there, places nothing and calls no sudo.
+        Perturbation: compute the grant after the copy root checks and the
+        install refuses only once root has made its copy."""
+        carried, sha = self.carried()
+        old = self.root / "old-python" / "python3.11"
+        old.parent.mkdir()
+        old.write_text("#!/bin/sh\nexit 1\n")
+        old.chmod(0o755)
+        for named, said in ((old, "is older than Python 3.12, which the runner needs"),
+                            (self.root / "no-python", "which is not an executable file")):
+            for args in ((), ("--install",)):
+                with self.subTest(named=named.name, args=args):
+                    self.log.unlink(missing_ok=True)
+                    result = self.install_carry(carried, sha, *args, WEAVER_LOOP_PYTHON=str(named))
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(said, result.stderr)
+                    self.assertIn("the loop runner's grant could not be computed", result.stderr)
+                    self.assertNotIn("\n== plan", result.stdout)
+                    self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+                    self.assertFalse(self.run_prefix.exists())
 
     def test_install_carry_runs_only_from_the_set_it_installs(self):
         """**The script is the set's own**: run from another set's deploy
@@ -11868,7 +11921,8 @@ class ProgramCheckTests(unittest.TestCase):
                "account-drop.sh": [f"as_account nobody {h}"],
                "retired-python.sh": [f"root {h}"],
                "admin-service.sh": [],
-               "install-carry.sh": []}
+               "install-carry.sh": [],
+               "loop-grant.sh": [f"loop_grant {h} /dev/null"]}
         with tempfile.TemporaryDirectory() as scratch:
             copy, names = self.copied(Path(scratch))
             shells = [n for n in names if n.endswith(".sh")]
@@ -12667,13 +12721,17 @@ class CarrySetTests(unittest.TestCase):
     from a build."""
 
     COMMIT = "0123456789abcdef0123456789abcdef01234567"
+    LOOP_FILES = ("runner.py", "weaver_board.py", "default-wires.py")
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="weaver-carry-test-")
         self.addCleanup(self.tmp.cleanup)
         self.set = Path(self.tmp.name) / "set"
-        for d in ("bin", "lib", "deploy", "units"):
+        for d in ("bin", "lib", "deploy", "units", "loop"):
             (self.set / d).mkdir(parents=True)
+        for name in self.LOOP_FILES:
+            (self.set / "loop" / name).write_text(f"{name}\n")
+            (self.set / "loop" / name).chmod(0o644)
         (self.set / "units" / "weaver-admin.service.in").write_text("[Service]\n")
         (self.set / "units" / "weaver-admin.service.in").chmod(0o644)
         (self.set / "bin" / "worker").write_text("worker\n")
@@ -12707,6 +12765,9 @@ class CarrySetTests(unittest.TestCase):
             f"file\t{digest('deploy/turn.py')}\t0755\tdeploy/turn.py",
             "link\tlibllama.so.0.0.1\t-\tlib/libllama.so.0",
             f"file\t{digest('lib/libllama.so.0.0.1')}\t0755\tlib/libllama.so.0.0.1",
+            f"file\t{digest('loop/default-wires.py')}\t0644\tloop/default-wires.py",
+            f"file\t{digest('loop/runner.py')}\t0644\tloop/runner.py",
+            f"file\t{digest('loop/weaver_board.py')}\t0644\tloop/weaver_board.py",
             f"file\t{digest('units/weaver-admin.service.in')}\t0644\tunits/weaver-admin.service.in"])
         self.assertEqual((self.set / "MANIFEST").stat().st_mode & 0o7777, 0o644)
         self.assertNotEqual(self.write().returncode, 0, "a set holding a manifest is not written again")
@@ -12714,11 +12775,13 @@ class CarrySetTests(unittest.TestCase):
     def test_writing_refuses_what_a_reader_would_refuse(self):
         """Each rule refuses, naming the entry, and writes no manifest: a
         mode other than 0755 or 0644, a link to a path, a link to a name the
-        set lacks, an entry outside the four directories, a directory
-        inside one (deploy/units/ among them), a name with a blank, no
-        build-tuple, no units directory, and a commit that
-        is not 40 hex digits. Perturbation: drop any rule and its case
-        writes a manifest."""
+        set lacks, an entry outside the five directories, a directory
+        inside one (deploy/units/ and loop/__pycache__ among them), a name
+        with a blank, no build-tuple, no units or loop directory, a loop
+        entry that is not one of the runner's files, is a link or is not
+        0644, a runner's file missing, and a commit that is not 40 hex
+        digits. Perturbation: drop any rule and its case writes a
+        manifest."""
         cases = (
             ("bin/worker has mode 0700", lambda: (self.set / "bin" / "worker").chmod(0o700)),
             ("is a link to '../bin/worker'", lambda: (self.set / "lib" / "up").symlink_to("../bin/worker")),
@@ -12730,6 +12793,15 @@ class CarrySetTests(unittest.TestCase):
             ("the set holds no deploy directory", lambda: shutil.rmtree(self.set / "deploy")),
             ("the set holds no units directory", lambda: shutil.rmtree(self.set / "units")),
             ("deploy/units is neither a file nor a link", lambda: (self.set / "deploy" / "units").mkdir()),
+            ("the set holds no loop directory", lambda: shutil.rmtree(self.set / "loop")),
+            ("loop/__pycache__ is neither a file nor a link", lambda: (self.set / "loop" / "__pycache__").mkdir()),
+            ("loop/test_runner.py is not one of the loop runner's files",
+             lambda: ((self.set / "loop" / "test_runner.py").write_text("x"),
+                      (self.set / "loop" / "test_runner.py").chmod(0o644))),
+            ("loop/runner.py is not a file of mode 0644", lambda: (self.set / "loop" / "runner.py").chmod(0o755)),
+            ("loop/runner.py is not a file of mode 0644",
+             lambda: ((self.set / "loop" / "runner.py").unlink(), (self.set / "loop" / "runner.py").symlink_to("weaver_board.py"))),
+            ("the set holds no loop/default-wires.py", lambda: (self.set / "loop" / "default-wires.py").unlink()),
         )
         for said, damage in cases:
             with self.subTest(said=said):
@@ -12778,41 +12850,74 @@ class CarrySetTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(said, result.stderr)
 
+    def place(self, prefix):
+        """Place the set under PREFIX as install-carry.sh does: bin/, lib/ and
+        deploy/ as named, the loop runner's files in its folder with a grant,
+        and the pycache folder empty."""
+        shutil.rmtree(prefix, ignore_errors=True)
+        for d in ("bin", "lib", "deploy"):
+            shutil.copytree(self.set / d, prefix / d, symlinks=True)
+        folder = prefix / "lib" / "weaver-loop"
+        folder.mkdir()
+        for name in self.LOOP_FILES:
+            shutil.copy2(self.set / "loop" / name, folder / name)
+        (folder / "grant").write_text("weaver-loop-grant 1\n")
+        (folder / "grant").chmod(0o644)
+        (prefix / "lib" / "weaver-loop-pycache").mkdir()
+
     def test_the_install_tuple_binds_the_placed_stack_to_the_set(self):
         """**`tuple` judges the placed stack against the set**: each placed
-        file equal to its row, the build half's member digests equal to the
-        rows, and each runtime file the build half names resolving in the
+        file equal to its row, the loop runner's in its folder; the build
+        half's member and loop digests equal to the rows, each of the
+        runner's files named; the runner's folder holding the three files
+        and a grant of mode 0644 and nothing else, and the pycache folder
+        empty; and each runtime file the build half names resolving in the
         stack's library directory with the build's sha256. The unit
         templates are not placed, and none stands under the prefix here. It
-        prints the build half, the runtime lines and the carry line.
-        Perturbations: skip the placed files' check and a swapped placed file
-        passes; drop the runtime digest comparison and a runtime file of
-        other bytes passes; judge `units/` as placed and the stack is
-        refused."""
+        prints the build half, `loop.grant`, the runtime lines and the carry
+        line. Perturbations: skip the placed files' check and a swapped
+        placed file passes; drop the runtime digest comparison and a runtime
+        file of other bytes passes; judge `units/` as placed and the stack
+        is refused; drop the folder's listing and a `__pycache__` in it
+        passes; drop the grant's mode check and a 0600 grant passes; drop the
+        loop rows' naming check and a build half without loop.runner.py
+        passes."""
         cudart = self.set / "lib" / "libcudart.so.13.0.1"
         cudart.write_text("cudart\n")
         cudart.chmod(0o755)
         (self.set / "lib" / "libcudart.so.13").symlink_to("libcudart.so.13.0.1")
         digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-        build = (f"commit = {self.COMMIT}\nmember.worker = {digest(self.set / 'bin' / 'worker')}\n"
+        loop = "".join(f"loop.{name} = {digest(self.set / 'loop' / name)}\n" for name in self.LOOP_FILES)
+        build = (f"commit = {self.COMMIT}\nmember.worker = {digest(self.set / 'bin' / 'worker')}\n{loop}"
                  f"build-runtime.cudart = {digest(cudart)}\n")
         (self.set / "build-tuple").write_text(build)
         self.assertEqual(self.write().returncode, 0)
         sha = digest(self.set / "MANIFEST")
         prefix = Path(self.tmp.name) / "prefix"
-        for d in ("bin", "lib", "deploy"):
-            shutil.copytree(self.set / d, prefix / d, symlinks=True)
+        self.place(prefix)
         lib = prefix / "lib"
+        grant = lib / "weaver-loop" / "grant"
         report = (f"\tlibllama.so.0 => {lib}/libllama.so.0 (0x0000)\n"
                   f"\tlibcudart.so.13 => {lib}/libcudart.so.13 (0x0000)\n"
                   "\tlibcuda.so.1 => /fixture-driver/libcuda.so.1 (0x0000)\n")
         result = self.run_set("tuple", str(self.set), str(prefix), report, sha)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, build + f"runtime.cudart = {digest(cudart)} {lib / 'libcudart.so.13.0.1'}\n"
+        self.assertEqual(result.stdout, build + f"loop.grant = {digest(grant)}\n"
+                                               f"runtime.cudart = {digest(cudart)} {lib / 'libcudart.so.13.0.1'}\n"
                                                f"carry = {sha}\n")
         cases = (
             ("is not the file the manifest names", lambda: (prefix / "bin" / "worker").write_text("swapped\n"),
              report),
+            ("weaver-loop/runner.py is not the file the manifest names",
+             lambda: (lib / "weaver-loop" / "runner.py").write_text("swapped\n"), report),
+            ("weaver-loop/runner.py was not placed", lambda: (lib / "weaver-loop" / "runner.py").unlink(), report),
+            ("holds __pycache__, which is not the loop runner's",
+             lambda: (lib / "weaver-loop" / "__pycache__").mkdir(), report),
+            ("holds no grant", lambda: grant.unlink(), report),
+            ("grant is not a file of mode 0644", lambda: grant.chmod(0o600), report),
+            ("weaver-loop-pycache is not empty", lambda: (lib / "weaver-loop-pycache" / "x.pyc").write_text("x"),
+             report),
+            ("weaver-loop-pycache was not made", lambda: (lib / "weaver-loop-pycache").rmdir(), report),
             ("whose sha256", lambda: ((lib / "libcudart.so.13.9").write_text("other\n"),),
              report.replace("libcudart.so.13 (", "libcudart.so.13.9 (")),
             ("libcuda.so.1 => not found", lambda: None,
@@ -12820,25 +12925,50 @@ class CarrySetTests(unittest.TestCase):
         )
         for said, damage, told in cases:
             with self.subTest(said=said):
-                shutil.rmtree(prefix)
-                for d in ("bin", "lib", "deploy"):
-                    shutil.copytree(self.set / d, prefix / d, symlinks=True)
+                self.place(prefix)
                 damage()
                 result = self.run_set("tuple", str(self.set), str(prefix), told, sha)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(said, result.stderr)
-        shutil.rmtree(prefix)
-        for d in ("bin", "lib", "deploy"):
-            shutil.copytree(self.set / d, prefix / d, symlinks=True)
-        # A build half whose member digest is not the file its row names.
-        (self.set / "build-tuple").write_text(build.replace(f"member.worker = {digest(self.set / 'bin' / 'worker')}",
-                                                            "member.worker = " + "0" * 64))
-        (self.set / "MANIFEST").unlink()
-        self.assertEqual(self.write().returncode, 0)
-        other = digest(self.set / "MANIFEST")
-        result = self.run_set("tuple", str(self.set), str(prefix), report, other)
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("build-tuple's member.worker is not the digest of the file the manifest names", result.stderr)
+        # A build half that does not bind the set's files: a member or a
+        # runner's file of other bytes, a runner's file unnamed, or the
+        # grant, which the install writes.
+        halves = (
+            ("build-tuple's member.worker is not the digest of the file the manifest names",
+             build.replace(f"member.worker = {digest(self.set / 'bin' / 'worker')}", "member.worker = " + "0" * 64)),
+            ("build-tuple's loop.runner.py is not the digest of the file the manifest names",
+             build.replace(f"loop.runner.py = {digest(self.set / 'loop' / 'runner.py')}", "loop.runner.py = " + "0" * 64)),
+            ("build-tuple names no loop.runner.py",
+             build.replace(f"loop.runner.py = {digest(self.set / 'loop' / 'runner.py')}\n", "")),
+            ("build-tuple carries a key the install writes", build + "loop.grant = " + "0" * 64 + "\n"),
+        )
+        for said, half in halves:
+            with self.subTest(said=said):
+                self.place(prefix)
+                (self.set / "build-tuple").write_text(half)
+                (self.set / "MANIFEST").unlink()
+                self.assertEqual(self.write().returncode, 0)
+                other = digest(self.set / "MANIFEST")
+                result = self.run_set("tuple", str(self.set), str(prefix), report, other)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(said, result.stderr)
+
+    def test_the_loop_runner_is_named_as_loop_grant_sh_names_it(self):
+        """**carry_set.py places the runner where the scripts lay it**: its
+        LOOP_FILES and its two folders are deploy/loop-grant.sh's LOOP_FILES
+        and loop_paths. Perturbation: rename either and they differ."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("carry_set_names", DEPLOY / "carry_set.py")
+        carry = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(carry)
+        said = subprocess.run(["bash", "-c", 'source "$1"; loop_paths /P; printf "%s\\n" "$LOOP_FILES" "$LOOP_DIR" "$LOOP_PYCACHE"',
+                               "-", str(DEPLOY / "loop-grant.sh")], text=True, capture_output=True, timeout=20)
+        self.assertEqual(said.returncode, 0, said.stderr)
+        files, folder, pycache = said.stdout.splitlines()
+        self.assertEqual(tuple(files.split()), carry.LOOP_FILES)
+        self.assertEqual(folder, "/P/" + carry.PLACED_AT["loop"])
+        self.assertEqual(pycache, "/P/" + carry.LOOP_PYCACHE)
+        self.assertEqual(self.LOOP_FILES, carry.LOOP_FILES)
 
     def run_set(self, *args):
         return subprocess.run([sys.executable, str(DEPLOY / "carry_set.py"), *args],

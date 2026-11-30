@@ -8,13 +8,18 @@
                                                judge the stack placed under PREFIX and print
                                                its install tuple
 
-A carry set is a directory holding `build-tuple` and the four directories
-`bin/`, `lib/`, `deploy/` and `units/`, each holding files and links only.
-`units/` holds the weaver-admin service's unit templates (deploy/units/*.in),
-which the install renders and lays where systemd reads units, never under
-the prefix; the other three are placed under the prefix as named. Its manifest
-names every entry: one row per entry, tab-separated, sorted by path in C
-order, after two header lines.
+A carry set is a directory holding `build-tuple` and the five directories
+`bin/`, `lib/`, `deploy/`, `units/` and `loop/`, each holding files and links
+only. `units/` holds the weaver-admin service's unit templates
+(deploy/units/*.in), which the install renders and lays where systemd reads
+units, never under the prefix. `loop/` holds the loop runner's three files,
+`runner.py`, `weaver_board.py` and the product's default loop
+`default-wires.py` (deploy/loop-grant.sh's LOOP_FILES), each a file of mode
+0644 and nothing else: the install places them in the runner's folder
+PREFIX/lib/weaver-loop/ beside the grant it computes on the run box, which no
+set carries. The other three are placed under the prefix as named. Its
+manifest names every entry: one row per entry, tab-separated, sorted by path
+in C order, after two header lines.
 
     # weaver carry set 1
     # commit <40 hex>
@@ -22,7 +27,7 @@ order, after two header lines.
     link<TAB><target><TAB>-<TAB><path>
 
 A path is relative, printable ASCII with no blank, and lies directly under one
-of the four directories, or is `build-tuple`. A file's mode is 0755 or 0644.
+of the five directories, or is `build-tuple`. A file's mode is 0755 or 0644.
 A link's target is one name in the same directory, which the set holds. The
 manifest's sha256 is the set's identity. Writing refuses, naming the entry,
 where the set holds anything these rules do not admit, so a manifest is never
@@ -38,14 +43,18 @@ a caller places what the named manifest says, read once.
 
 **The install tuple** (`tuple`, weaver-admin-PRD section 7.2): with the stack
 placed under PREFIX, each placed file must equal its manifest row by digest
-and mode and each placed link its target, the build half's `member.` and
-`library.` digests must equal the rows of the files they name, and REPORT,
+and mode and each placed link its target, the build half's `member.`,
+`library.` and `loop.` digests must equal the rows of the files they name,
+each `loop/` row named by one, and REPORT,
 ldd's output for PREFIX/bin/weaver-spu with PREFIX/lib alone as the library
 path, must name no library and no symbol version not found, the driver's
 own included, resolve every engine library to a file in PREFIX/lib, and
 resolve each runtime file the build half names (`build-runtime.<name>`) to a
-file in PREFIX/lib whose sha256 is the build's. It prints the build half as
-carried, then a `runtime.<name> = <sha256> <file>` line for each runtime
+file in PREFIX/lib whose sha256 is the build's. **The runner's folder** must
+hold the three files and `grant` and nothing else, the grant a file of mode
+0644, and the pycache folder PREFIX/lib/weaver-loop-pycache/ must stand empty.
+It prints the build half as carried, then `loop.grant = <sha256>` of the
+placed grant, then a `runtime.<name> = <sha256> <file>` line for each runtime
 file as it resolves here, then `carry = <manifest sha256>`.
 """
 
@@ -56,10 +65,17 @@ import stat
 import sys
 
 HEADER = "# weaver carry set 1"
-DIRECTORIES = ("bin", "lib", "deploy", "units")
+DIRECTORIES = ("bin", "lib", "deploy", "units", "loop")
 # The directories whose entries are rendered and laid elsewhere, never placed
 # under the prefix.
 NOT_PLACED = ("units",)
+# **The loop runner's files** (deploy/loop-grant.sh, LOOP_FILES and
+# loop_paths): carried in `loop/`, placed in the runner's folder, where the
+# install adds the grant, beside the pycache folder it leaves empty.
+LOOP_FILES = ("runner.py", "weaver_board.py", "default-wires.py")
+LOOP_GRANT = "grant"
+PLACED_AT = {"loop": "lib/weaver-loop"}
+LOOP_PYCACHE = "lib/weaver-loop-pycache"
 TUPLE = "build-tuple"
 MODES = {0o755: "0755", 0o644: "0644"}
 NAME = re.compile(r"[\x21-\x7e]+")
@@ -129,7 +145,23 @@ def rows(root, manifest=False):
         if not os.path.isdir(os.path.join(root, name)):
             raise Refused(f"the set holds no {name} directory")
     found.sort(key=lambda p: p.encode("ascii"))
-    return [entry_row(root, path) for path in found]
+    made = [entry_row(root, path) for path in found]
+    judge_loop_rows(made)
+    return made
+
+
+def judge_loop_rows(named):
+    """`loop/` holds the loop runner's files, each once and each a file of
+    mode 0644, and nothing else."""
+    loop = {r.split("\t")[3][len("loop/"):]: r.split("\t") for r in named if r.split("\t")[3].startswith("loop/")}
+    for name, (kind, _, mode, path) in loop.items():
+        if name not in LOOP_FILES:
+            raise Refused(f"{path} is not one of the loop runner's files, {', '.join(LOOP_FILES)}")
+        if kind != "file" or mode != "0644":
+            raise Refused(f"{path} is not a file of mode 0644")
+    for name in LOOP_FILES:
+        if name not in loop:
+            raise Refused(f"the set holds no loop/{name}")
 
 
 def write(root, commit):
@@ -190,6 +222,7 @@ def read_manifest(root, sha):
         raise Refused("the manifest's rows are not sorted by path in C order, each path once")
     if TUPLE not in paths:
         raise Refused(f"the manifest names no {TUPLE}")
+    judge_loop_rows(body)
     return commit, body
 
 
@@ -227,6 +260,13 @@ def tuple_lines(raw):
     return text, lines
 
 
+def placed_at(prefix, path):
+    """Where the entry PATH of a set is placed under PREFIX: `loop/<name>` in
+    the runner's folder, any other as named."""
+    top, _, rest = path.partition("/")
+    return os.path.join(prefix, PLACED_AT[top], rest) if top in PLACED_AT else os.path.join(prefix, path)
+
+
 def judge_placed(prefix, named):
     """Each placed entry under PREFIX equal to its manifest row: every row
     but `build-tuple` and those of a directory not placed (`units/`)."""
@@ -234,7 +274,7 @@ def judge_placed(prefix, named):
         kind, value, mode, path = row.split("\t")
         if path == TUPLE or path.split("/", 1)[0] in NOT_PLACED:
             continue
-        placed = os.path.join(prefix, path)
+        placed = placed_at(prefix, path)
         try:
             st = os.lstat(placed)
         except OSError:
@@ -246,6 +286,34 @@ def judge_placed(prefix, named):
             raise Refused(f"{placed} is not the file the manifest names")
 
 
+def judge_loop_folder(prefix):
+    """The runner's folder holds the loop runner's files and the grant and
+    nothing else, a `__pycache__` among what it refuses, and the pycache
+    folder stands empty, each a directory and no link, as the launcher reads
+    them. Returns the placed grant's sha256."""
+    folder = os.path.join(prefix, PLACED_AT["loop"])
+    pycache = os.path.join(prefix, LOOP_PYCACHE)
+    for at in (folder, pycache):
+        try:
+            st = os.lstat(at)
+        except OSError:
+            raise Refused(f"{at} was not made") from None
+        if not stat.S_ISDIR(st.st_mode):
+            raise Refused(f"{at} is not a directory")
+    held = sorted(os.listdir(folder))
+    if held != sorted((*LOOP_FILES, LOOP_GRANT)):
+        stranger = sorted(set(held) - set(LOOP_FILES) - {LOOP_GRANT})
+        raise Refused(f"{folder} holds {', '.join(stranger)}, which is not the loop runner's" if stranger
+                      else f"{folder} holds no {LOOP_GRANT}")
+    grant = os.path.join(folder, LOOP_GRANT)
+    st = os.lstat(grant)
+    if not stat.S_ISREG(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o644:
+        raise Refused(f"{grant} is not a file of mode 0644")
+    if os.listdir(pycache):
+        raise Refused(f"{pycache} is not empty, and the launcher refuses a pycache folder that holds anything")
+    return digest(grant)
+
+
 def install_tuple(root, prefix, report, sha):
     commit, named = read_manifest(root, sha)
     rows_by_path = {r.split("\t")[3]: r.split("\t") for r in named}
@@ -255,18 +323,22 @@ def install_tuple(root, prefix, report, sha):
     text, lines = tuple_lines(raw)
     if not text.endswith("\n"):
         raise Refused(f"{TUPLE} does not end with a newline")
-    if any(k.startswith("runtime.") or k == "carry" for k, _ in lines):
-        raise Refused(f"{TUPLE} carries a key the install writes, runtime. or carry")
+    if any(k.startswith("runtime.") or k in ("carry", f"loop.{LOOP_GRANT}") for k, _ in lines):
+        raise Refused(f"{TUPLE} carries a key the install writes, runtime., loop.{LOOP_GRANT} or carry")
     facts = dict(lines)
     if facts.get("commit") != commit:
         raise Refused(f"{TUPLE}'s commit is not the manifest's {commit}")
     judge_placed(prefix, named)
     for key, value in lines:
-        for head, directory in (("member.", "bin"), ("library.", "lib")):
+        for head, directory in (("member.", "bin"), ("library.", "lib"), ("loop.", "loop")):
             if key.startswith(head):
                 row = rows_by_path.get(f"{directory}/{key[len(head):]}")
                 if row is None or row[0] != "file" or row[1] != value:
                     raise Refused(f"{TUPLE}'s {key} is not the digest of the file the manifest names")
+    for name in LOOP_FILES:
+        if f"loop.{name}" not in facts:
+            raise Refused(f"{TUPLE} names no loop.{name}, the digest of the loop runner's file the set carries")
+    grant = judge_loop_folder(prefix)
     runtime = [(k[len("build-runtime."):], v) for k, v in lines if k.startswith("build-runtime.")]
     if not runtime:
         raise Refused(f"{TUPLE} names no build-runtime file")
@@ -305,7 +377,7 @@ def install_tuple(root, prefix, report, sha):
             out.append(f"runtime.{key} = {live} {file}")
     if bad:
         raise Refused("the placed weaver-spu does not resolve as the set carries it: " + "; ".join(bad))
-    return text + "\n".join(out) + f"\ncarry = {sha}\n"
+    return text + f"loop.{LOOP_GRANT} = {grant}\n" + "\n".join(out) + f"\ncarry = {sha}\n"
 
 
 def main(argv):

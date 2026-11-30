@@ -63,7 +63,7 @@ nothing else.
 | The agent's own folder, where create-agent lays the loop folder `loop/` with the product's default loop as its `wires.py`, through `weaver-admin install-loop` (`weaver-admin-Spec` section 4) | `/etc/weaver/<name>/` (root:root 0755) | create-agent, once the agent is admitted |
 | Members: `worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service` | `<prefix>/bin/` | bootstrap, update-stack |
 | The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and install-carry from a carry set's `units/` (section 3a), and each enables and starts them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service |
-| The loop runner: `runner.py`, `weaver_board.py`, the product's default loop `default-wires.py` (which `create-agent.sh` lays as each agent's loop) and `grant`, the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack; not yet carried (section 3a) |
+| The loop runner: `runner.py`, `weaver_board.py`, the product's default loop `default-wires.py` (which `create-agent.sh` lays as each agent's loop) and `grant`, the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack, and install-carry from a carry set's `loop/`, the grant computed on the run box (section 3a) |
 | The agent's shell (#29): the static `busybox` and its applet list `busybox.applets` | `<prefix>/bin/` (root 0755 and 0644), named by the record's `shell-binary` | bootstrap, update-stack |
 | Engine libraries `libggml*`, `libllama*` | `<prefix>/lib/`, reached by `/etc/ld.so.conf.d/weaver.conf` and named by the record's `library-path`, which admin sets as the worker's `LD_LIBRARY_PATH` | bootstrap, update-stack |
 | Model artifacts, hash-pinned | `<prefix>/models/` | operator, by hand |
@@ -501,16 +501,21 @@ directory that came to stand meanwhile, so `<dir>` is a whole set or does not st
                 libcurand, each versioned file beside its links
   deploy/       every file deploy/deployed-copy.txt names, the list included
   units/        the weaver-admin service's unit templates, deploy/units/*.in
+  loop/         the loop runner's runner.py, weaver_board.py and default-wires.py
 ```
 
 A set's directories hold files and links and no folder, so the unit templates travel
 in a directory of their own and are never placed under the prefix: the install lays
-them rendered.
+them rendered. The loop runner's three files travel in `loop/`, each a file of mode
+0644, and the install places them in `<prefix>/lib/weaver-loop/`. **No set carries the
+grant**: it names the interpreter, the loader and the libraries of the box that runs
+the loop, so the run box's install computes it there.
 
 The manifest opens with `# weaver carry set 1` and `# commit <40 hex>`, and its rows are
 `file<TAB><sha256><TAB><0755|0644><TAB><path>` and `link<TAB><target><TAB>-<TAB><path>`
 (`deploy/carry_set.py`). `build-tuple` holds the lines of section 3 step 6, with
-`build-os = <ID> <VERSION_ID>` (from os-release) after `ccbin` and a
+`build-os = <ID> <VERSION_ID>` (from os-release) after `ccbin`, the `loop.` lines of
+the three carried loop files but no `loop.grant`, and a
 `build-runtime.<name> = <sha256>` line for each carried runtime file in place of the
 `runtime.` lines. The run's last line is the manifest's sha256. Record it with the set:
 the install takes it as an argument.
@@ -528,7 +533,11 @@ On the run box, as the operator, with sudo for the install step, from the set it
 <set>/deploy/install-carry.sh <set> <manifest sha256> --install  # then install under sudo
 ```
 
-It needs no compiler and no CUDA toolkit, only python3 and ldd. Like
+It needs no compiler and no CUDA toolkit, only python3 and ldd, and the interpreter the
+loop runner runs under (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`). Before sudo,
+in the plan and the install alike, it computes the loop runner's grant from that
+interpreter as section 3 does, and refuses one that does not resolve or is older than
+Python 3.12. Like
 `bootstrap-stack.sh`, it refuses where a stack record stands, the admin base holds
 anything, `<prefix>/bin`, `<prefix>/lib` or `<prefix>/deploy` stands, or a place it
 makes is not held closed by root. Before sudo, it refuses a prefix holding a character
@@ -545,16 +554,21 @@ trusts the digest given to it. The install then:
    one named and its copy of `deploy/carry_set.py` is the file that manifest names, and
    then runs that copy;
 2. places `bin/`, `lib/` and `deploy/` under the prefix as root, with the manifest's
-   modes, and never `units/`;
+   modes, and never `units/`; lays the loop runner's folder `<prefix>/lib/weaver-loop/`
+   with the files of `loop/` and the grant computed before sudo, and the empty pycache
+   folder `<prefix>/lib/weaver-loop-pycache/`, each folder root's 0755 and each file
+   root's 0644;
 3. reads the placed SPU with `<prefix>/lib` alone as its library path, and refuses
    unless every library and symbol version resolves, the driver's own `libcuda`
    included, the engine and each runtime file resolve from `<prefix>/lib`, and each
-   runtime file's sha256 equals the build's `build-runtime.` digest;
+   runtime file's sha256 equals the build's `build-runtime.` digest; and refuses unless
+   the loop runner's folder holds the three files, each the build's `loop.` digest, and
+   the grant, and nothing else, and the pycache folder is empty;
 4. judges the deploy copy against the programs in `WEAVER_PROGRAM_DIRS` (by default
    `/usr/local/sbin`, `/usr/local/bin`, `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin`);
 5. writes the stack record as section 3 step 6 does, and the install tuple: the build
-   half as carried, a `runtime.` line for each runtime file as it resolves here, and
-   `carry = <manifest sha256>`. It fills the record in a directory beside it and renames
+   half as carried, `loop.grant` of the placed grant, a `runtime.` line for each runtime
+   file as it resolves here, and `carry = <manifest sha256>`. It fills the record in a directory beside it and renames
    that directory into place last, so the record stands whole or not at all;
 6. once the record stands, lays the weaver-admin service's units as section 3 does,
    each rendered from root's checked copy of `units/` with `<prefix>/bin`, in
@@ -569,11 +583,12 @@ says so: the operator stops and disables the units (`systemctl disable --now
 weaver-admin.socket weaver-admin.service`), since `decommission.sh` removes no unit, and
 then takes the box down and installs afresh as below.
 
-**The loop runner is not carried yet.** A carried box has no `<prefix>/lib/weaver-loop/`,
-so an agent whose folder lays a loop cannot run it there: admin hands the launcher
-`lib/weaver-loop/grant` under the prefix, and the launcher judges a grant that is not
-there (`weaver-admin-Spec` section 6). Only an agent with no loop folder serves, on the
-compiled loop.
+**The grant is the run box's.** It is computed once, at the install, from the
+interpreter that stood then. An interpreter replaced since (a distribution upgrade that
+moves Python or its libraries) leaves the grant stale, and the launcher refuses every
+load against it (`weaver-harness-Spec` section 2.5). A carried box takes no
+`update-stack.sh`, so the way to a fresh grant there is the take-down and a fresh
+install below.
 
 **There is no loader entry and no ldconfig.** The runtime files are in `<prefix>/lib`
 beside the engine libraries. The stack record names `library-path = <prefix>/lib`,
