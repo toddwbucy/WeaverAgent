@@ -1367,11 +1367,11 @@ fn the_opening_boundary_is_the_kept_history_s_last_byte() {
 }
 
 // ---------------------------------------------------------------------------
-// The shared transcript
+// The transcript
 // ---------------------------------------------------------------------------
 
 /// The exchanges of section 8 as the service's tests make them, one line
-/// each, which both repositories keep byte for byte.
+/// each, kept here as the fixture of what the service sends.
 const TRANSCRIPT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/service-transcript.ndjson"
@@ -1505,7 +1505,7 @@ fn the_transcript_is_the_services_own() {
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
         std::fs::write(TRANSCRIPT, &text).unwrap();
     }
-    let kept = std::fs::read_to_string(TRANSCRIPT).expect("the shared transcript");
+    let kept = std::fs::read_to_string(TRANSCRIPT).expect("the kept transcript");
     assert_eq!(
         kept, text,
         "the transcript the service makes is the one kept"
