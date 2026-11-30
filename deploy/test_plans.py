@@ -4880,7 +4880,7 @@ esac
         the box with none enables or starts them; drop the rename, and no
         unit stands."""
         bin_dir = self.root / "prefix \\ & bin"
-        lay = (f'for u in $ADMIN_UNITS; do lay_admin_unit "$REPO" {shlex.quote(str(bin_dir))} "$u"; done; '
+        lay = (f'for u in $ADMIN_UNITS; do lay_admin_unit "$REPO/deploy/units" {shlex.quote(str(bin_dir))} "$u"; done; '
                'enable_admin_service')
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.admin_helper(lay)
@@ -5098,12 +5098,12 @@ esac
         self.assertIn('source "$REPO/deploy/admin-service.sh"', text)
         for helper in ("lay_admin_unit() {", "enable_admin_service() {", "render_admin_unit() {"):
             self.assertNotIn(helper, text)
-        laid = text.index('lay_admin_unit "$REPO" "$PREFIX/bin" "$unit"')
+        laid = text.index('lay_admin_unit "$REPO/deploy/units" "$PREFIX/bin" "$unit"')
         self.assertLess(text.index("w agent-directory"), laid)
         # A service left running is restarted onto what bootstrap laid.
         self.assertLess(laid, text.index("enable_admin_service $ADMIN_UNITS ||"))
         self.assertLess(text.index("enable_admin_service $ADMIN_UNITS ||"), text.index("TUPLE=$(install_tuple "))
-        self.assertIn('admin_unit_state "$REPO" "$PREFIX/bin" "$unit"', text)
+        self.assertIn('admin_unit_state "$REPO/deploy/units" "$PREFIX/bin" "$unit"', text)
 
     def test_update_plans_each_admin_unit_against_what_stands(self):
         """**update-stack.sh plans each unit as it would lay it**: NEW where
@@ -7136,7 +7136,11 @@ esac
                 self.assertFalse(at.is_symlink(), path)
                 self.assertEqual(value, hashlib.sha256(at.read_bytes()).hexdigest(), path)
                 self.assertEqual(mode, f"{at.stat().st_mode & 0o7777:04o}", path)
-        members = ["worker", "weaver-admin", "weaver-trace-relay", "weaver-gate", "weaver-spu", "weaver-state"]
+        # The members as the script that wrote the set names them, so a member
+        # the script gains is carried without a second list here to keep.
+        text = (self.repo / "deploy" / "bootstrap-stack.sh").read_text()
+        members = text.split("\nMEMBERS=", 1)[1].splitlines()[0].strip('"').split()
+        self.assertIn("weaver-admin-service", members)
         self.assertEqual(sorted(p.name for p in (carried / "bin").iterdir()),
                          sorted(members + ["busybox", "busybox.applets"]))
         self.assertEqual({r[2] for r in rows if r[3].startswith("bin/")},
@@ -7154,9 +7158,19 @@ esac
                   if line and not line.startswith("#")]
         self.assertEqual(sorted(p.name for p in (carried / "deploy").iterdir()),
                          sorted(listed + ["deployed-copy.txt"]))
+        # The service's unit templates, in their own directory, as the
+        # repository holds them.
+        self.assertEqual(sorted(p.name for p in (carried / "units").iterdir()),
+                         sorted(f"{unit}.in" for unit in ADMIN_UNITS))
+        for unit in ADMIN_UNITS:
+            self.assertEqual((carried / "units" / f"{unit}.in").read_bytes(),
+                             (self.repo / "deploy" / "units" / f"{unit}.in").read_bytes())
+            self.assertEqual(next(r[2] for r in rows if r[3] == f"units/{unit}.in"), "0644")
         tuple_lines = (carried / "build-tuple").read_text().splitlines()
         keys = [line.split(" = ", 1)[0] for line in tuple_lines]
-        expected = [k for k in self.TUPLE_KEYS if not k.startswith("runtime.")]
+        # The loop runner is not carried yet, so the build half names none of
+        # its files.
+        expected = [k for k in self.TUPLE_KEYS if not k.startswith(("runtime.", "loop."))]
         expected.insert(expected.index("ccbin") + 1, "build-os")
         expected[-1:-1] = ["build-runtime.cudart", "build-runtime.cublas", "build-runtime.cublaslt",
                            "build-runtime.curand"]
@@ -7416,7 +7430,7 @@ esac
         self.assertIn(f"installed carry set {sha[:12]} at {self.CARRY_COMMIT}", result.stdout)
         for row in (carried / "MANIFEST").read_text().splitlines()[2:]:
             kind, value, mode, path = row.split("\t")
-            if path == "build-tuple":
+            if path == "build-tuple" or path.startswith("units/"):
                 continue
             placed = self.run_prefix / path
             if kind == "link":
@@ -7441,6 +7455,62 @@ esac
         self.assertFalse([c for c in self.calls() if "ldconfig" in c], self.calls())
         self.assertEqual(self.ldso_conf.read_text(), loader)
         self.assertEqual([p.name for p in self.run_prefix.iterdir() if p.name.startswith(".carry-")], [])
+
+    def test_install_carry_lays_the_admin_units_from_roots_copy_once_the_record_stands(self):
+        """**A carried box gets the weaver-admin service's units**
+        (deploy/install-carry.sh, deploy/admin-service.sh): the plan names
+        each unit as it would lay it and lays none; the install, once the
+        record stands, renders each from root's checked copy of the set's
+        `units/` with the placed bin folder, lays it root's 0644 where systemd
+        reads units, never under the prefix, and has systemd read them again,
+        enabling and starting neither where the accounts they name do not
+        stand. A template swapped under root's copy is refused before
+        anything is placed. A prefix the unit cannot name unquoted is refused
+        before sudo. Perturbations: drop the laying, and no unit stands; leave
+        the templates out of root's copy, and the install refuses; drop the
+        prefix refusal, and the run with a blank in its prefix proceeds."""
+        carried, sha = self.carried()
+        units = Path(self.env["WEAVER_UNIT_DIR"])
+        (self.root / "run-systemd").mkdir(exist_ok=True)
+        result = self.install_carry(carried, sha, WEAVER_SYSTEMD_RUN=str(self.root / "run-systemd"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for unit in ADMIN_UNITS:
+            self.assertIn(f"lay {units / unit} (root:root 0644) from root's copy of units/{unit}.in: NEW", result.stdout)
+            self.assertFalse((units / unit).exists())
+        self.log.unlink(missing_ok=True)
+        result = self.install_carry(carried, sha, "--install", WEAVER_SYSTEMD_RUN=str(self.root / "run-systemd"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertLess(result.stdout.index("== stack record"), result.stdout.index("== admin service"))
+        for unit in ADMIN_UNITS:
+            text = (carried / "units" / f"{unit}.in").read_text()
+            self.assertEqual("@BIN_DIR@" in text, unit.endswith(".service"))
+            self.assertEqual((units / unit).read_text(), text.replace("@BIN_DIR@", str(self.run_prefix / "bin")))
+            self.assertEqual((units / unit).stat().st_mode & 0o7777, 0o644)
+            self.assertFalse((units / f".{unit}.new").exists())
+        self.assertFalse((self.run_prefix / "units").exists())
+        calls = self.calls()
+        self.assertIn(["sudo", "systemctl", "daemon-reload"], calls)
+        self.assertNotIn(["sudo", "systemctl", "enable", *ADMIN_UNITS], calls)
+        self.assertIn("not enabled or started: weaver-admin and weaver-admincon do not both stand yet", result.stdout)
+        self.assertEqual([p.name for p in self.run_prefix.iterdir() if p.name.startswith(".carry-")], [])
+        # A template swapped under root's copy is refused before anything is
+        # placed, and no unit is laid from it.
+        for unit in ADMIN_UNITS:
+            (units / unit).unlink()
+        shutil.rmtree(self.run_prefix)
+        shutil.rmtree(self.run_stack)
+        result = self.install_carry(carried, sha, "--install", CARRY_SWAP="weaver-admin.service.in")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("root's copy of the set is not the set", result.stderr)
+        self.assertFalse([unit for unit in ADMIN_UNITS if (units / unit).exists()])
+        self.assertFalse(self.run_stack.exists())
+        # **A prefix the unit cannot name** is refused before sudo.
+        self.log.unlink(missing_ok=True)
+        result = self.install_carry(carried, sha, "--install", WEAVER_PREFIX=str(self.root / "run prefix"))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("holds a character outside [A-Za-z0-9/._-], which the weaver-admin service's unit cannot "
+                      "name in ExecStart= unquoted", result.stderr)
+        self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
 
     def test_install_carry_refuses_another_set_before_anything_is_placed(self):
         """**The manifest's sha256 names the set**: a digest that is not the

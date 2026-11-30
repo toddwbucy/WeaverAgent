@@ -159,7 +159,7 @@ plan "will build    $FEATURES"
 # The line names all three things this script installs: the members, the
 # shell and the engine libraries. It named the members alone.
 if [ -n "$CARRY" ]; then
-  plan "will carry    $MEMBERS, the shell ($SHELL_FILES), the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE, the CUDA runtime files ($TUPLE_RUNTIME) and the deploy copy"
+  plan "will carry    $MEMBERS, the shell ($SHELL_FILES), the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE, the CUDA runtime files ($TUPLE_RUNTIME), the deploy copy and the weaver-admin service's unit templates ($ADMIN_UNITS)"
 else
   plan "will install  $MEMBERS, the shell ($SHELL_FILES), the loop runner ($LOOP_FILES grant, in $LOOP_DIR, and its pycache folder), the weaver-admin service's units ($ADMIN_UNITS, in $ADMIN_UNIT_DIR), and the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE"
 fi
@@ -517,7 +517,7 @@ write_carry() {
   fi
   staging=$(mktemp -d "$CARRY_PARENT/.carry-XXXXXX") || die "no directory to fill could be made in $CARRY_PARENT"
   trap 'rm -rf -- "$staging"' EXIT
-  mkdir -m 0755 -- "$staging/bin" "$staging/lib" "$staging/deploy"
+  mkdir -m 0755 -- "$staging/bin" "$staging/lib" "$staging/deploy" "$staging/units"
   for b in $MEMBERS busybox; do install -m 0755 -- "$BUILT/$b" "$staging/bin/$b"; done
   install -m 0644 -- "$BUILT/busybox.applets" "$staging/bin/busybox.applets"
   for f in "${LIBS[@]}"; do
@@ -537,6 +537,11 @@ write_carry() {
     install -m "$target" -- "$REPO/deploy/$line" "$staging/deploy/$line"
   done <"$deployed"
   install -m 0644 -- "$deployed" "$staging/deploy/deployed-copy.txt"
+  # **The service's unit templates travel in their own directory**: the
+  # set's directories hold no folder, and the install renders each with the
+  # run box's bin folder and lays it where systemd reads units, never under
+  # the prefix (deploy/install-carry.sh).
+  for unit in $ADMIN_UNITS; do install -m 0644 -- "$REPO/deploy/units/$unit.in" "$staging/units/$unit.in"; done
   build_tuple "$REPO" "$COMMIT" "$staging/bin" "$staging/lib" "$FEATURES" "$MEMBERS $SHELL_FILES" \
     "${LIB_NAMES[*]}" "$resolved" >"$staging/build-tuple"
   chmod 0644 -- "$staging/build-tuple"
@@ -590,7 +595,7 @@ plan "install -d $AGENT_DIR (root:root 0755): each agent's folder <name>/, root:
 for unit in $ADMIN_UNITS; do
   # Read first, so a read that fails is a refusal naming the unit rather than
   # a blank word inside the plan's line, which set -e does not see.
-  unit_state=$(admin_unit_state "$REPO" "$PREFIX/bin" "$unit") \
+  unit_state=$(admin_unit_state "$REPO/deploy/units" "$PREFIX/bin" "$unit") \
     || die "the state of $ADMIN_UNIT_DIR/$unit could not be read against deploy/units/$unit.in"
   plan "lay $ADMIN_UNIT_DIR/$unit (root:root 0644) from deploy/units/$unit.in: $unit_state"
 done
@@ -661,7 +666,7 @@ sudo install -d -o root -g root -m 0755 "$AGENT_DIR"
 # stand. create-agent.sh starts them once it has made the accounts.
 say "admin service"
 for unit in $ADMIN_UNITS; do
-  lay_admin_unit "$REPO" "$PREFIX/bin" "$unit" || die "$ADMIN_UNIT_DIR/$unit could not be laid"
+  lay_admin_unit "$REPO/deploy/units" "$PREFIX/bin" "$unit" || die "$ADMIN_UNIT_DIR/$unit could not be laid"
   plan "laid $ADMIN_UNIT_DIR/$unit"
 done
 if admin_systemd; then

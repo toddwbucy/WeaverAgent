@@ -8,8 +8,11 @@
                                                judge the stack placed under PREFIX and print
                                                its install tuple
 
-A carry set is a directory holding `build-tuple` and the three directories
-`bin/`, `lib/` and `deploy/`, each holding files and links only. Its manifest
+A carry set is a directory holding `build-tuple` and the four directories
+`bin/`, `lib/`, `deploy/` and `units/`, each holding files and links only.
+`units/` holds the weaver-admin service's unit templates (deploy/units/*.in),
+which the install renders and lays where systemd reads units, never under
+the prefix; the other three are placed under the prefix as named. Its manifest
 names every entry: one row per entry, tab-separated, sorted by path in C
 order, after two header lines.
 
@@ -19,7 +22,7 @@ order, after two header lines.
     link<TAB><target><TAB>-<TAB><path>
 
 A path is relative, printable ASCII with no blank, and lies directly under one
-of the three directories, or is `build-tuple`. A file's mode is 0755 or 0644.
+of the four directories, or is `build-tuple`. A file's mode is 0755 or 0644.
 A link's target is one name in the same directory, which the set holds. The
 manifest's sha256 is the set's identity. Writing refuses, naming the entry,
 where the set holds anything these rules do not admit, so a manifest is never
@@ -53,7 +56,10 @@ import stat
 import sys
 
 HEADER = "# weaver carry set 1"
-DIRECTORIES = ("bin", "lib", "deploy")
+DIRECTORIES = ("bin", "lib", "deploy", "units")
+# The directories whose entries are rendered and laid elsewhere, never placed
+# under the prefix.
+NOT_PLACED = ("units",)
 TUPLE = "build-tuple"
 MODES = {0o755: "0755", 0o644: "0644"}
 NAME = re.compile(r"[\x21-\x7e]+")
@@ -222,10 +228,11 @@ def tuple_lines(raw):
 
 
 def judge_placed(prefix, named):
-    """Each placed entry under PREFIX equal to its manifest row."""
+    """Each placed entry under PREFIX equal to its manifest row: every row
+    but `build-tuple` and those of a directory not placed (`units/`)."""
     for row in named:
         kind, value, mode, path = row.split("\t")
-        if path == TUPLE:
+        if path == TUPLE or path.split("/", 1)[0] in NOT_PLACED:
             continue
         placed = os.path.join(prefix, path)
         try:

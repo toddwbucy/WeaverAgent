@@ -1261,7 +1261,7 @@ fi
 # (deploy/admin-service.sh) against what stands in the unit folder.
 UNITS_CHANGED=()
 for unit in $ADMIN_UNITS; do
-  state=$(admin_unit_state "$REPO" "$BIN_DIR" "$unit")
+  state=$(admin_unit_state "$REPO/deploy/units" "$BIN_DIR" "$unit")
   printf '  %-22s %s\n' "$unit" "$state"
   [ "$state" = unchanged ] || UNITS_CHANGED+=("$unit")
 done
@@ -1764,7 +1764,7 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]
     # Set before the laying, so one that ends the run part way is undone.
     UNITS_TOUCHED=1
     for unit in "${UNITS_CHANGED[@]}"; do
-      lay_admin_unit "$REPO" "$BIN_DIR" "$unit" || rollback "$ADMIN_UNIT_DIR/$unit could not be laid"
+      lay_admin_unit "$REPO/deploy/units" "$BIN_DIR" "$unit" || rollback "$ADMIN_UNIT_DIR/$unit could not be laid"
       printf '  laid %s\n' "$ADMIN_UNIT_DIR/$unit"
     done
   fi

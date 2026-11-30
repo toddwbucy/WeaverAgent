@@ -41,6 +41,15 @@
 # `carry = <manifest sha256>`, by which update-stack.sh knows a carried box
 # and refuses it. Nothing it writes reads this box's name or address.
 #
+# **The weaver-admin service's units** (deploy/admin-service.sh) are laid
+# once the record stands, as bootstrap-stack.sh lays them: each rendered from
+# root's checked copy of the set's `units/` with this install's bin folder,
+# root's 0644 where systemd reads units, never under the prefix; systemd reads
+# them again, and where weaver-admin and weaver-admincon stand they are
+# enabled and started (create-agent.sh does that once it has made them). The
+# unit names the bin folder unquoted, so a prefix holding a character outside
+# [A-Za-z0-9/._-] is refused before anything.
+#
 # **This is a first install only.** A box whose stack record stands takes a
 # newer set after the new set's own deploy/decommission.sh, which archives and
 # removes every agent on the box and the stack, and then this script
@@ -66,6 +75,7 @@ die()  { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
 
 HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/retired-python.sh"
+source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/admin-service.sh"
 
 [ "$(id -u)" -ne 0 ] || die "run as the operator, not under sudo; the install step asks for sudo itself"
 
@@ -93,6 +103,8 @@ PROGRAM_DIRS=${WEAVER_PROGRAM_DIRS:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/us
 [[ "$PREFIX" == /?* ]] || die "WEAVER_PREFIX $PREFIX is not an absolute path below /"
 
 refuse_python_install "$PREFIX" "$PREFIX/bin"
+admin_bin_dir_plain "$PREFIX/bin" \
+  || die "the prefix $PREFIX holds a character outside [A-Za-z0-9/._-], which the weaver-admin service's unit cannot name in ExecStart= unquoted: name a plain prefix"
 
 # ---------------------------------------------------------------- 1. box facts
 say "box"
@@ -104,6 +116,7 @@ plan "admin base    $ADMIN_BASE"
 plan "stack record  $STACK"
 plan "agent dir     $AGENT_DIR"
 plan "programs in   $PROGRAM_DIRS"
+plan "units in      $ADMIN_UNIT_DIR"
 
 # **held_closed PATH: admin's rule for what a root process may trust**, per
 # weaver-admin-Spec section 9 (`judge_ancestors`). PATH, resolved to its
@@ -186,11 +199,23 @@ plan "entries       $(wc -l <<<"$ROWS"), each equal to its manifest row"
 
 say "plan"
 plan "copy the set into a directory root makes closed under $PREFIX, and check it there"
-plan "install -d $PREFIX/bin $PREFIX/lib $PREFIX/deploy  (root, 0755), and each entry from the checked copy"
+plan "install -d $PREFIX/bin $PREFIX/lib $PREFIX/deploy  (root, 0755), and each entry from the checked copy but the unit templates, which are laid rendered"
 plan "no loader entry and no ldconfig: library-path = $PREFIX/lib"
 plan "judge the deploy copy against the programs in $PROGRAM_DIRS"
 plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
 plan "install -d $ADMIN_BASE and $AGENT_DIR (root:root 0755)"
+for unit in $ADMIN_UNITS; do
+  # Read first, so a read that fails is a refusal naming the unit rather than
+  # a blank word inside the plan's line, which set -e does not see.
+  unit_state=$(admin_unit_state "$SET/units" "$PREFIX/bin" "$unit") \
+    || die "the state of $ADMIN_UNIT_DIR/$unit could not be read against the set's units/$unit.in"
+  plan "lay $ADMIN_UNIT_DIR/$unit (root:root 0644) from root's copy of units/$unit.in: $unit_state"
+done
+if admin_systemd; then
+  plan "then systemctl daemon-reload, try-restart $ADMIN_UNITS where they run, and enable and start them where weaver-admin and weaver-admincon stand, refusing unless each it reached reads active after a settle, the service restarted by systemd no time in it"
+else
+  plan "systemd does not manage this box: the units are laid, and nothing enables or starts them"
+fi
 [ -d "$PREFIX/models" ] && plan "$PREFIX/models stands: $(ls "$PREFIX/models" | wc -l) entries" || plan "$PREFIX/models is absent: copy the artifacts before declaring an agent"
 [ "$INSTALL" -eq 1 ] || { say "plan only. rerun with --install"; exit 0; }
 
@@ -233,7 +258,7 @@ make_dir() {
 }
 make_dir "$PREFIX"
 STAGING=$(sudo mktemp -d "$PREFIX/.carry-XXXXXX") || die "root could not make the directory to check the set in"
-sudo install -d -o root -g root -m 0755 "$STAGING/bin" "$STAGING/lib" "$STAGING/deploy"
+sudo install -d -o root -g root -m 0755 "$STAGING/bin" "$STAGING/lib" "$STAGING/deploy" "$STAGING/units"
 sudo install -o root -g root -m 0644 "$SET/MANIFEST" "$STAGING/MANIFEST"
 while IFS=$'\t' read -r kind _ mode path; do
   if [ "$kind" = link ]; then
@@ -263,8 +288,9 @@ sudo python3 -I "$CHECKER" check "$STAGING" "$SHA" >/dev/null \
 plan "checked root's copy"
 PLACED=1
 sudo install -d -o root -g root -m 0755 "$PREFIX/bin" "$PREFIX/lib" "$PREFIX/deploy"
+# The unit templates are laid rendered once the record stands, never placed.
 while IFS=$'\t' read -r kind _ mode path; do
-  [ "$path" != build-tuple ] || continue
+  case $path in build-tuple | units/*) continue ;; esac
   if [ "$kind" = link ]; then
     sudo cp -a --remove-destination -- "$STAGING/$path" "$PREFIX/$path"
     sudo chown -h root:root -- "$PREFIX/$path"
@@ -332,6 +358,30 @@ sudo mv -T -n -- "$RECORD" "$STACK" || true
 RECORD=""
 PLACED=0
 MADE=()
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+# **The weaver-admin service's units**, rendered from root's checked copy:
+# its directory is made passable, never writable, by the operator whose
+# shell renders each, and every entry in it is root's. The stack stands from
+# here, so a refusal names it as installed and removes root's copy alone.
+say "admin service"
+NOT_LAID="the stack stands installed at $PREFIX and its record at $STACK"
+sudo chmod 0711 "$STAGING"
+for unit in $ADMIN_UNITS; do
+  lay_admin_unit "$STAGING/units" "$PREFIX/bin" "$unit" \
+    || die "$ADMIN_UNIT_DIR/$unit could not be laid. $NOT_LAID; put the cause right, then $TAKE_DOWN."
+  plan "laid $ADMIN_UNIT_DIR/$unit"
+done
+if admin_systemd; then
+  # A service left running (a purge stops none) is restarted onto what this
+  # run laid. One that does not run is left as it is.
+  # shellcheck disable=SC2086
+  enable_admin_service $ADMIN_UNITS \
+    || die "systemctl refused a step for the weaver-admin service's units, or one is not active, named above. $NOT_LAID; put the cause right, then $TAKE_DOWN."
+else
+  plan "systemd does not manage this box: nothing enabled or started"
+fi
 undo
 trap - EXIT INT TERM HUP
 say "installed carry set ${SHA:0:12} at $COMMIT"
