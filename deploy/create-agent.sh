@@ -1812,14 +1812,18 @@ fi
 if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
   printf '   the weaver-admin service serves %s alone, so it is not restarted for an agent under %s\n' "$ADMIN_SERVED_BASE" "$ADMIN_BASE"
 elif service_step_applies; then
+  # Where the gate-con step follows, a refusal here stops the run before it,
+  # so its recovery names the agent's path unit too.
+  GATE_PATH_RECOVERY=""
+  ! gate_path_step_applies || GATE_PATH_RECOVERY=", then systemctl enable --now $GATE_PATH_UNIT"
   if ! { root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
     && root systemctl start weaver-admin.socket weaver-admin.service; }; then
     trap - EXIT
-    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service"
+    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY"
   fi
   if ! admin_settled weaver-admin.socket weaver-admin.service; then
     trap - EXIT
-    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service"
+    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY"
   fi
   printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
 fi

@@ -269,38 +269,62 @@ pub(crate) fn read_keys(root: &Path) -> Result<Keys, LifecycleRefusal> {
 }
 
 /// **The binary judged as the organ binaries are**: a regular file, not a
-/// link, owned by `owner` and written by no group or other. Otherwise
-/// `BoundaryUnverified`, and nothing runs.
-fn judge_binary(binary: &Path, owner: u32) -> Result<(), LifecycleRefusal> {
+/// link, owned by `owner` and written by no group or other, every folder
+/// above it the same. The path is resolved once, the resolved file and its
+/// folders are what is judged, and the resolved path is what both commands
+/// run, so a link in a folder of the key's spelling cannot be turned between
+/// the judgment and the exec. Otherwise `BoundaryUnverified`, and nothing
+/// runs.
+fn judge_binary(binary: &Path, owner: u32) -> Result<PathBuf, LifecycleRefusal> {
     let refused = |why: String| {
         diag!("weaver-admin: {BINARY_KEY}: {why}");
         LifecycleRefusal::BoundaryUnverified
     };
-    let metadata = std::fs::symlink_metadata(binary)
+    let spelled = std::fs::symlink_metadata(binary)
         .map_err(|e| refused(format!("{} does not stand: {e}", binary.display())))?;
-    if !metadata.file_type().is_file() {
+    if !spelled.file_type().is_file() {
         return Err(refused(format!(
             "{} is not a regular file",
             binary.display()
         )));
     }
+    let resolved = std::fs::canonicalize(binary)
+        .map_err(|e| refused(format!("{} does not resolve: {e}", binary.display())))?;
+    let metadata = std::fs::symlink_metadata(&resolved)
+        .map_err(|e| refused(format!("{} does not stand: {e}", resolved.display())))?;
+    if !metadata.file_type().is_file() {
+        return Err(refused(format!(
+            "{} is not a regular file",
+            resolved.display()
+        )));
+    }
     if metadata.uid() != owner || metadata.mode() & 0o022 != 0 {
         return Err(refused(format!(
             "{} is not root's alone, owned by uid {} at mode {:o}",
-            binary.display(),
+            resolved.display(),
             metadata.uid(),
             metadata.mode() & 0o7777
         )));
     }
     // Every folder above it too, as the shell binary's are, so a swap
     // between this judgment and the exec needs root.
-    crate::judge_ancestors(binary, &[owner, 0]).map_err(|_| {
+    let walked = crate::judge_ancestors(&resolved, &[owner, 0]).map_err(|_| {
         refused(format!(
             "a folder above {} is not root's or is writable by a group or others",
-            binary.display()
+            resolved.display()
         ))
     })?;
-    Ok(())
+    // The walk resolves the path again: the folders it judged are those of
+    // the path it answers, which must be the path that runs.
+    if walked != resolved {
+        return Err(refused(format!(
+            "{} resolved to {} and then to {}",
+            binary.display(),
+            resolved.display(),
+            walked.display()
+        )));
+    }
+    Ok(resolved)
 }
 
 /// The temporary name `lay_file` writes `file` through: `.<name>.partial`
@@ -467,10 +491,12 @@ pub(crate) fn run_bounded(
         .map_err(|e| NotRan::Started(format!("the command does not run ({e})")))?;
     let group = child.id() as i32;
     let kill = |child: &mut std::process::Child| {
-        // SAFETY: a signal to the process group this function spawned.
-        unsafe {
-            nix::libc::kill(-group, nix::libc::SIGKILL);
-        }
+        // A signal to the process group this function spawned, whose id
+        // the unreaped leader holds.
+        let _ = nix::sys::signal::killpg(
+            nix::unistd::Pid::from_raw(group),
+            nix::sys::signal::Signal::SIGKILL,
+        );
         let _ = child.wait();
     };
     let mut stdout = child.stdout.take().expect("stdout is piped");
@@ -564,26 +590,68 @@ pub(crate) fn run_bounded(
                 }
             }
         }
-        if out_closed && err_closed && exited {
-            let status = child
-                .wait()
-                .map_err(|e| NotRan::Bound(format!("the command's end does not read ({e})")))?;
-            return Ok(Ran {
-                exit: status.code(),
-                stdout: out,
-                stderr: err,
-            });
-        }
-        if std::time::Instant::now() >= deadline {
-            kill(&mut child);
-            return Err(NotRan::Bound(format!(
-                "the command did not end within {}s",
-                bound.as_secs()
-            )));
+        match pass_verdict(
+            out_closed && err_closed && exited,
+            std::time::Instant::now(),
+            deadline,
+        ) {
+            Pass::Ended => {
+                let status = child
+                    .wait()
+                    .map_err(|e| NotRan::Bound(format!("the command's end does not read ({e})")))?;
+                return Ok(Ran {
+                    exit: status.code(),
+                    stdout: out,
+                    stderr: err,
+                });
+            }
+            Pass::Late => {
+                kill(&mut child);
+                return Err(NotRan::Bound(format!(
+                    "the command did not end within {}s",
+                    bound.as_secs()
+                )));
+            }
+            Pass::Again => {}
         }
         if !read_any {
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+}
+
+/// **A string as TOML writes it**, through the `toml` crate's own encoder,
+/// so every character TOML wants escaped is (U+007F among them, which a
+/// JSON encoder leaves bare).
+pub(crate) fn toml_string(text: &str) -> String {
+    toml::Value::String(text.to_string()).to_string()
+}
+
+/// What one pass of [`run_bounded`]'s loop decides.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Pass {
+    /// Both pipes closed and the leader ended, seen before the deadline.
+    Ended,
+    /// The deadline passed, whatever the pass saw.
+    Late,
+    /// Neither: another pass.
+    Again,
+}
+
+/// **The deadline is read before an end is taken** (Spec section 4, the
+/// command's bound): an end a pass sees at or past the deadline is refused
+/// as the bound passed, never taken as a run.
+pub(crate) fn pass_verdict(
+    ended: bool,
+    now: std::time::Instant,
+    deadline: std::time::Instant,
+) -> Pass {
+    if now >= deadline {
+        Pass::Late
+    } else if ended {
+        Pass::Ended
+    } else {
+        Pass::Again
     }
 }
 
@@ -637,7 +705,7 @@ fn lay_file(
 /// refused, a request no adopt took removed, `gate-con request` run as this
 /// process, and its line kept beside the key.
 pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    judge_binary(&keys.binary, who.owner)?;
+    let binary = judge_binary(&keys.binary, who.owner)?;
     let (config_folder, config_name) = open_folder(&keys.config, who)?;
     let (key_folder, key_name) = open_folder(&keys.key, who)?;
     let request_name = PathBuf::from(
@@ -665,7 +733,7 @@ pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, 
         })?;
     }
     // 3. The command, as root.
-    let mut command = std::process::Command::new(&keys.binary);
+    let mut command = std::process::Command::new(&binary);
     command
         .arg("request")
         .arg("--key-file")
@@ -795,7 +863,7 @@ pub(crate) fn adopt(
     gate_socket: &Path,
     after_commit: AfterCommit,
 ) -> Result<Adopted, LifecycleRefusal> {
-    judge_binary(&keys.binary, who.owner)?;
+    let binary = judge_binary(&keys.binary, who.owner)?;
     let (config_folder, config_name) = open_folder(&keys.config, who)?;
     let (key_folder, key_name) = open_folder(&keys.key, who)?;
     let request_name = PathBuf::from(
@@ -842,7 +910,7 @@ pub(crate) fn adopt(
     }
     let _removed = RunFolder(run_path.clone());
     let run = make_run_folder(&config_folder, &run_path, who, &request_line, answer)?;
-    let mut command = std::process::Command::new(&keys.binary);
+    let mut command = std::process::Command::new(&binary);
     command
         .arg("adopt")
         .arg("--request")
@@ -909,7 +977,7 @@ pub(crate) fn adopt(
             ),
         ));
     };
-    let quoted = serde_json::to_string(socket).expect("a string renders");
+    let quoted = toml_string(socket);
     bytes.extend_from_slice(format!("gate_socket = {quoted}\n").as_bytes());
     // The config as it will stand, parsed before it is laid: once laid it is
     // committed, so a config gate-con cannot read is refused here, never
@@ -1013,6 +1081,10 @@ fn make_run_folder(
     .map_err(|e| failed(format!("{} cannot be made ({e})", run_path.display())))?;
     let run = nix::fcntl::openat(config_folder.as_fd(), RUN_FOLDER, DIRECTORY, Mode::empty())
         .map_err(|e| failed(format!("{} does not open ({e})", run_path.display())))?;
+    // Its mode set through the descriptor, so a umask the operator runs
+    // under (0100, say) cannot leave it untraversable by the account.
+    nix::sys::stat::fchmod(run.as_fd(), Mode::from_bits_truncate(0o700))
+        .map_err(|e| failed(format!("{} cannot be set 0700 ({e})", run_path.display())))?;
     for (name, bytes) in [("request", request_line), ("answer", answer)] {
         let written = (|| -> std::io::Result<()> {
             let fd =
@@ -1045,16 +1117,15 @@ fn as_account(command: &mut std::process::Command, who: &Enrollment) {
     let uid = who.account_uid;
     let groups: Vec<nix::libc::gid_t> = who.account_groups.clone();
     // SAFETY: prctl, geteuid and the drop's three calls are
-    // async-signal-safe, and the group set is built before the fork.
+    // async-signal-safe and allocate nothing, and the group set is built
+    // before the fork.
     unsafe {
         command.pre_exec(move || {
-            if nix::libc::prctl(nix::libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            match nix::libc::geteuid() {
+            nix::sys::prctl::set_no_new_privs().map_err(std::io::Error::from)?;
+            match nix::unistd::geteuid().as_raw() {
                 0 => crate::inventory::drop_to(uid, &groups),
                 euid if euid == uid => Ok(()),
-                _ => Err(std::io::Error::from_raw_os_error(nix::libc::EPERM)),
+                _ => Err(std::io::Error::from(Errno::EPERM)),
             }
         });
     }

@@ -6436,3 +6436,83 @@ fn a_gate_adopt_names_the_agents_socket_and_what_it_laid() {
     assert_eq!(laid, Some((sha256, config_bytes.len() as u64)));
     assert_eq!(after.len(), 1, "{after:?}");
 }
+
+/// A config whose territory is `territory`, admin.log's group the suite's own.
+fn log_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+    let (mut config, base) = scratch_config(tag);
+    config.territory = base.join("territory");
+    std::fs::create_dir_all(&config.territory).unwrap();
+    config.access_gid = nix::unistd::getegid().as_raw();
+    (config, base)
+}
+
+const AFTER: [&str; 2] = [
+    "the config's folder did not sync (EIO)",
+    "the kept request did not remove (EIO)",
+];
+
+fn record_after(config: &ServiceConfig) -> String {
+    let mut lost = Vec::new();
+    record_laid_into(
+        config,
+        "gate-adopt",
+        "{\"ok\":true}",
+        None,
+        AFTER.iter().map(|s| s.to_string()).collect(),
+        &mut lost,
+    );
+    String::from_utf8(lost).unwrap()
+}
+
+/// **What failed after a commit outlives a lost log line** (Spec section
+/// 4, the adopt's step 5): where admin.log takes the line, nothing goes to standard error;
+/// where the territory is unjudged or admin.log does not open, each `after`
+/// line goes to standard error. Perturbation: drop the `after` lines from
+/// the lost line's words, and the open failure and the unjudged territory
+/// name none.
+#[test]
+fn the_after_lines_outlive_a_log_that_does_not_open() {
+    let (config, _base) = log_config("after-logged");
+    assert_eq!(record_after(&config), "", "the line went to admin.log");
+    let logged = std::fs::read_to_string(config.admin_log()).unwrap();
+    assert!(AFTER.iter().all(|line| logged.contains(line)), "{logged}");
+
+    let (mut config, _base) = log_config("after-no-open");
+    std::fs::create_dir(config.admin_log()).unwrap();
+    let lost = record_after(&config);
+    assert!(lost.contains("admin.log did not open"), "{lost}");
+    assert!(AFTER.iter().all(|line| lost.contains(line)), "{lost}");
+
+    config.territory_unjudged = true;
+    let lost = record_after(&config);
+    assert!(lost.contains("admin.log not written"), "{lost}");
+    assert!(AFTER.iter().all(|line| lost.contains(line)), "{lost}");
+}
+
+/// **And outlive a log that opens and does not take the line**: under a
+/// file size limit of zero, with the limit's signal ignored, the write
+/// fails `EFBIG`, and each `after` line goes to standard error. Run in a
+/// child of its own, since the limit is process-wide. Perturbation: discard
+/// the record's error, and nothing goes to standard error.
+#[test]
+fn the_after_lines_outlive_a_log_that_does_not_take_the_line() {
+    if crate::test_isolation::isolated!(the_after_lines_outlive_a_log_that_does_not_take_the_line) {
+        return;
+    }
+    let (config, _base) = log_config("after-no-record");
+    let limit = nix::libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: this child's own signal disposition and file size limit.
+    unsafe {
+        nix::libc::signal(nix::libc::SIGXFSZ, nix::libc::SIG_IGN);
+        assert_eq!(nix::libc::setrlimit(nix::libc::RLIMIT_FSIZE, &limit), 0);
+    }
+    let lost = record_after(&config);
+    assert!(
+        lost.contains("admin.log did not take the gate-adopt line"),
+        "{lost}"
+    );
+    assert!(AFTER.iter().all(|line| lost.contains(line)), "{lost}");
+}

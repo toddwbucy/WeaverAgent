@@ -588,6 +588,161 @@ exit 0"#,
     );
 }
 
+/// **The binary run is the binary judged** (Spec section 4): a key spelled
+/// through a linked folder is resolved once, and the resolved path is what
+/// both commands run, never the spelling. The stub records the path it was
+/// run by (`$0`). Perturbation: run the key's spelling, and the stub names
+/// the link.
+#[test]
+fn the_binary_run_is_the_resolved_path_judged() {
+    let mut f = ready("binary-resolved");
+    let via = f.base.join("via");
+    std::os::unix::fs::symlink(f.base.join("bin"), &via).unwrap();
+    let real = f.keys.binary.clone();
+    f.keys.binary = via.join("gate-con");
+    let script = std::fs::read_to_string(&real).unwrap().replacen(
+        "#!/bin/sh\n",
+        &format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$0\" >> '{}.run'\n",
+            f.witness.display()
+        ),
+        1,
+    );
+    std::fs::remove_file(&real).unwrap();
+    crate::test_isolation::write_executable(&real, script, 0o755);
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Ok(LifecycleAnswer::GateRequest {
+            request: PEM.to_string()
+        })
+    );
+    assert!(adopt_default(&f).is_ok());
+    let resolved = std::fs::canonicalize(&real).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(format!("{}.run", f.witness.display())).unwrap(),
+        format!("{0}\n{0}\n", resolved.display()),
+        "both commands ran the resolved path"
+    );
+}
+
+/// **An end seen at or past the deadline is refused** (Spec section 4, the
+/// command's bound): the pass reads the clock before it takes an end, so an
+/// end observed late is the bound passed, never a run. A command that ends
+/// at once under a bound of zero is refused every time. Perturbation: take
+/// the end before reading the clock, and the late end is taken.
+#[test]
+fn an_end_seen_past_the_deadline_is_refused() {
+    let now = std::time::Instant::now();
+    let later = now + Duration::from_millis(1);
+    assert_eq!(pass_verdict(true, later, now), Pass::Late);
+    assert_eq!(pass_verdict(true, now, now), Pass::Late);
+    assert_eq!(pass_verdict(false, later, now), Pass::Late);
+    assert_eq!(pass_verdict(true, now, later), Pass::Ended);
+    assert_eq!(pass_verdict(false, now, later), Pass::Again);
+    let f = ready("bound-zero");
+    for _ in 0..5 {
+        let mut command = std::process::Command::new(&f.keys.binary);
+        command.arg("probe");
+        assert!(matches!(
+            run_bounded(command, Duration::ZERO),
+            Err(NotRan::Bound(_))
+        ));
+    }
+}
+
+/// **The gate socket's path is written as TOML writes a string** (Spec
+/// section 4, the adopt's step 5): an ordinary path and one holding U+007F,
+/// which TOML wants escaped and a JSON encoder leaves bare, each parse back
+/// equal, and an adopt naming the second lays its config. Perturbation:
+/// encode with `serde_json`, and the second does not parse and the adopt is
+/// refused `config`.
+#[test]
+fn the_gate_socket_is_written_as_a_toml_string() {
+    for path in [
+        "/run/weaver/alpha/gate/gate.sock",
+        "/run/weaver/al\u{7f}pha/gate.sock",
+    ] {
+        let text = format!("gate_socket = {}\n", toml_string(path));
+        let parsed = text
+            .parse::<toml::Table>()
+            .unwrap_or_else(|e| panic!("{text}: {e}"));
+        assert_eq!(parsed["gate_socket"].as_str(), Some(path), "{text}");
+    }
+    let f = ready("socket-escaped");
+    f.requested();
+    let socket = "/run/weaver/al\u{7f}pha/gate.sock";
+    let adopted = adopt(
+        &f.keys,
+        &f.who,
+        ANSWER.as_bytes(),
+        Path::new(socket),
+        AfterCommit::REAL,
+    );
+    assert!(adopted.is_ok(), "{adopted:?}");
+    let laid = std::fs::read_to_string(&f.keys.config).unwrap();
+    let parsed = laid.parse::<toml::Table>().unwrap();
+    assert_eq!(parsed["gate_socket"].as_str(), Some(socket));
+}
+
+/// **The run folder is 0700 whatever the umask** (Spec section 4, the
+/// adopt's step 3): under a umask of 0100 the folder's creation alone
+/// leaves it 0600, which neither this process (unless root) nor the
+/// account can traverse; its mode is set through its descriptor. Run in a
+/// child of its own, since a umask is process-wide. Perturbation: drop the
+/// `fchmod`, and the adopt is refused.
+#[test]
+fn the_run_folder_is_0700_whatever_the_umask() {
+    if crate::test_isolation::isolated!(the_run_folder_is_0700_whatever_the_umask) {
+        return;
+    }
+    let f = ready("run-folder-umask");
+    f.requested();
+    nix::sys::stat::umask(Mode::from_bits_truncate(0o100));
+    let adopted = adopt_default(&f);
+    assert!(adopted.is_ok(), "{adopted:?}");
+    assert_eq!(
+        std::fs::read_to_string(format!("{}.answer", f.witness.display())).unwrap(),
+        format!("{ANSWER}\n"),
+        "the account read the run folder"
+    );
+}
+
+/// **The adopt's command runs under no new privileges** (Spec section 4,
+/// the adopt's step 3): a probe reading `NoNewPrivs` from its own status
+/// reads 1 under the account's pre-exec, and the control, run without it
+/// from this process, reads 0. Perturbation: drop the `prctl`, and the probe
+/// reads 0.
+#[test]
+fn the_adopts_command_runs_under_no_new_privileges() {
+    if nix::unistd::geteuid().is_root() {
+        return;
+    }
+    let f = ready("no-new-privs");
+    let probe = f.base.join("bin").join("probe");
+    crate::test_isolation::write_executable(
+        &probe,
+        "#!/bin/sh\nwhile IFS= read -r line; do\n  case $line in NoNewPrivs:*) printf '%s\\n' \"${line##*[!0-9]}\" ;; esac\ndone < /proc/self/status\nexit 0\n",
+        0o755,
+    );
+    let read = |account: bool| {
+        let mut command = std::process::Command::new(&probe);
+        if account {
+            as_account(&mut command, &f.who);
+        }
+        let ran = run_bounded(command, Duration::from_secs(5)).unwrap();
+        assert_eq!(ran.exit, Some(0));
+        String::from_utf8(ran.stdout).unwrap()
+    };
+    // A runner that already holds the flag (a sandbox, a unit with
+    // NoNewPrivileges=) hands it to every child, so the control cannot read
+    // unset there and the test cannot tell the pre-exec's call apart.
+    if read(false) != "0\n" {
+        eprintln!("SKIP: this test process already holds no_new_privs");
+        return;
+    }
+    assert_eq!(read(true), "1\n", "the account's command runs with it set");
+}
+
 /// **The binary is judged as the organ binaries are, and the folders as the
 /// install's** (Spec section 4): a binary or a folder its group may write,
 /// or a folder that does not stand, refuses `BoundaryUnverified`, nothing

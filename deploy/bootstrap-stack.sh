@@ -71,14 +71,16 @@ INSTALL=0
 # create-agent.sh copies into each new agent's root (weaver-admin-Spec
 # section 4), and recorded by its digest in the install tuple.
 GATE_CON=""
+# Given, even empty: an empty value is refused, never read as no option.
+GATE_CON_GIVEN=0
 while [ $# -gt 0 ]; do
   case $1 in
     --install) INSTALL=1; shift ;;
-    --gate-con) [ $# -ge 2 ] || die "--gate-con takes the path of an installed gate-con"; GATE_CON=$2; shift 2 ;;
+    --gate-con) [ $# -ge 2 ] || die "--gate-con takes the path of an installed gate-con"; GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;
     *) die "unknown argument $1" ;;
   esac
 done
-if [ -n "$GATE_CON" ]; then
+if [ "$GATE_CON_GIVEN" = 1 ]; then
   refusal=$(gate_con_refusal "$GATE_CON")
   [ -z "$refusal" ] || die "$refusal"
 fi

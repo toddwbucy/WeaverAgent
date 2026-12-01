@@ -3817,21 +3817,45 @@ fn record_laid(
     laid: Option<(String, u64)>,
     after: Vec<String>,
 ) {
+    record_laid_into(config, verb, outcome, laid, after, &mut std::io::stderr());
+}
+
+/// [`record_laid`], what the line cannot carry written to `lost`. **What
+/// failed after a commit outlives a lost line** (Spec section 4, the adopt's
+/// step 5): where
+/// admin.log is not written, does not open or does not take the line, each
+/// `after` line is written to `lost` (standard error), since it may be the
+/// only word that a committed config is not yet durable. Standard output and
+/// the answer are the caller's and do not change.
+fn record_laid_into(
+    config: &ServiceConfig,
+    verb: &'static str,
+    outcome: &str,
+    laid: Option<(String, u64)>,
+    after: Vec<String>,
+    lost: &mut dyn std::io::Write,
+) {
+    let mut lose = |why: String| {
+        let _ = writeln!(lost, "weaver-admin: {why}");
+        for line in &after {
+            let _ = writeln!(lost, "weaver-admin: {verb}: after the commit: {line}");
+        }
+    };
     // An unjudged territory is written nothing (K5): the line goes to
     // standard error alone.
     if config.territory_unjudged {
-        diag!(
-            "weaver-admin: {verb}: {outcome} (the territory did not judge; admin.log not written)"
-        );
+        lose(format!(
+            "{verb}: {outcome} (the territory did not judge; admin.log not written)"
+        ));
         return;
     }
     let Ok(mut operations) =
         log::OperationsLog::open(&config.admin_log(), Some(config.file_owner()))
     else {
-        diag!("weaver-admin: admin.log did not open; the {verb} line is lost");
+        lose(format!("admin.log did not open; the {verb} line is lost"));
         return;
     };
-    let _ = operations.record(&log::Act {
+    let recorded = operations.record(&log::Act {
         verb,
         agent: config.agent.clone(),
         command: format!("weaver-admin {verb} {}", config.agent),
@@ -3840,8 +3864,11 @@ fn record_laid(
         outcome: outcome.to_string(),
         spu: (verb == "load").then(|| config.spu.display().to_string()),
         laid,
-        after,
+        after: after.clone(),
     });
+    if let Err(e) = recorded {
+        lose(format!("admin.log did not take the {verb} line ({e})"));
+    }
 }
 
 /// The base the agents' roots stand under where `WEAVER_ADMIN_CONFIG` is unset.
