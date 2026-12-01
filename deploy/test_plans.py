@@ -7724,7 +7724,9 @@ esac
             self.assertEqual(next(r[2] for r in rows if r[3] == f"loop/{name}"), "0644")
         tuple_lines = (carried / "build-tuple").read_text().splitlines()
         keys = [line.split(" = ", 1)[0] for line in tuple_lines]
-        expected = [k for k in self.TUPLE_KEYS if not k.startswith("runtime.") and k != "loop.grant"]
+        # No gate-con line: gate-con is Weaver Web's, installed on the run
+        # box and never carried, so the build's half names none.
+        expected = [k for k in self.TUPLE_KEYS if not k.startswith("runtime.") and k not in ("loop.grant", "gate-con")]
         expected.insert(expected.index("ccbin") + 1, "build-os")
         expected[-1:-1] = ["build-runtime.cudart", "build-runtime.cublas", "build-runtime.cublaslt",
                            "build-runtime.curand"]
