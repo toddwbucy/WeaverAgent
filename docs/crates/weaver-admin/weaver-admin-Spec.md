@@ -1746,11 +1746,13 @@ console asks them through the service after a loop lands
   binary's), so a swap between the judgment and the exec needs root. The other two are the paths
   of gate-con's config, which gate-con's unit for the agent reads, and of its key. The
   deploy scripts lay both in one part folder of the agent's own folder beside the admin
-  base, `/etc/weaver/<name>/gate-con/`, beside the loop folder: the operator's rulings of
-  2026-11-25 and 2026-11-26 place gate-con's config there, root-owned, read per part.
-  The binary they name is `<prefix>/bin/gate-con`, Weaver Web's gate-con installed beside
-  the stack's own binaries by the box's own install, recorded by its digest in the
-  install tuple, and they write the three keys and lay the part only where it stands. A
+  base, `/etc/weaver/<name>/gate/`, beside the loop folder, as `gate-con.toml` and
+  `gate-con.key`: the operator's rulings of 2026-11-25 and 2026-11-26 place gate-con's
+  config there, root-owned, read per part. The binary they name is the stack record's
+  `gate-con-binary`, Weaver Web's gate-con installed by the box's own install and never
+  built here, which the stack scripts write from `--gate-con` and record by digest and
+  path in the install tuple as of that install. They write the three keys and lay the
+  part only where the stack record names it. A
   root holding none of the three refuses either line `ConfigInvalid` naming
   `gate-con-binary`, and one holding some refuses naming the first missing. Each names
   an absolute path to a file, spelled one way: no trailing `/` and no `.` or `..`

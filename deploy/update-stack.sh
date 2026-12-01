@@ -20,6 +20,9 @@
 #   --unload-timeout <s>                how long the install waits on each
 #                                       agent's graceful unload (default 300)
 #                                       before force-unload joins it
+#   --gate-con <path>                   Weaver Web's installed gate-con, written
+#                                       to the stack record as gate-con-binary;
+#                                       without it the key is left as it stands
 #
 # Plan mode writes git refs and build artifacts. On main it also fast-forwards
 # HEAD and rewrites the working tree. It invokes no sudo.

@@ -60,9 +60,10 @@ table.
 | Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; `deploy/turn.py <name> --system` reads it through the access group, for an agent with a seeding sender (section 4) |
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
-| Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary`, `gate-con-config` and `gate-con-key` where gate-con is installed at `<prefix>/bin/gate-con`, plus `territory` (the territory's path), `operator` (the operator's uid, 0 where root is the operator) and `roles.toml` (`trace-reader = "weaver-admincon"`) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
+| Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `territory` (the territory's path), `operator` (the operator's uid, 0 where root is the operator) and `roles.toml` (`trace-reader = "weaver-admincon"`) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
 | Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with its `wires.py` goes in it, laid through `weaver-admin install-loop` with the product's default loop `<prefix>/lib/weaver-loop/default-wires.py` | root:root 0755, made by create-agent once the agent is admitted, which then lays the default loop in it through `install-loop`; admin's inventory looks in it for `loop/`, and a serving load of an agent without it is refused `ConfigInvalid` naming `loop` (`weaver-admin-Spec` section 4): an agent made before create-agent laid the default loop is taken down and recreated, as every earlier layout is |
-| Gate-con's part of the agent's folder | `/etc/weaver/<name>/gate-con/`: `gate-con.key`, which the root program's `gate-request` has gate-con write, and `gate-con.toml`, which its `gate-adopt` lays, each named by the agent's root's `gate-con-key` and `gate-con-config` | the folder root:weaver-gatecon 0750 with one access entry, weaver-admin's `r-x`, made by create-agent after the agent's folder where gate-con is installed at `<prefix>/bin/gate-con`; the config root:weaver-gatecon 0640 with weaver-admin's one `r--` entry, laid by admin; the key root:weaver-gatecon 0640 with none, read by gate-con's group alone (`weaver-admin-Spec` section 4) |
+| Gate-con's part of the agent's folder | `/etc/weaver/<name>/gate/`: `gate-con.key`, which the root program's `gate-request` has gate-con write, and `gate-con.toml`, which its `gate-adopt` lays, each named by the agent's root's `gate-con-key` and `gate-con-config` | the folder root:weaver-gatecon 0750 with one access entry, weaver-admin's `r-x`, made by create-agent after the agent's folder where the stack record names `gate-con-binary`; the config root:weaver-gatecon 0640 with weaver-admin's one `r--` entry, laid by admin; the key root:weaver-gatecon 0640 with none, read by gate-con's group alone (`weaver-admin-Spec` section 4) |
+| Gate-con's start | `weaver-web-gate-con@<name>.path`, the agent's instance of Weaver Web's `.path` template, which starts `weaver-web-gate-con@<name>.service` once the config stands | enabled and started by create-agent where the stack record names `gate-con-binary` and Weaver Web's install has laid the template, the `.path` unit alone, which only waits; the service starts when `gate-adopt` lays the config. Admin starts no unit, and the units are Weaver Web's |
 | Sudo rule | `/etc/sudoers.d/weaver-<name>` | root 0440, checked by `visudo` |
 | Run directory | `<coordination-root>/weaver.run/<name>/`: `run.lock`, `admin.lock`, `trace.sock` | made by admin, root 0755 |
 
@@ -372,16 +373,15 @@ F=$(realpath -e -- "$(cat /etc/weaver/stack/agent-directory)")/$N \
 && sudo install -o root -g weaver-$N-admin -m 0640 $N-prompt.md "$T/system-prompt.md" \
 && sudo install -d -o root -g root -m 0755 "$R" \
 && { ok=1; for k in worker-binary spu-binary gate-binary coordination-root \
-                    library-path headroom-bytes load-bound-seconds shell-binary; do
+                    library-path headroom-bytes load-bound-seconds shell-binary gate-con-binary; do
        [ ! -f /etc/weaver/stack/$k ] || sudo cp -- /etc/weaver/stack/$k "$R/$k" || { ok=0; break; }
      done; [ "$ok" = 1 ]; } \
 && printf '%s\n' "$T" | sudo tee "$R/territory" >/dev/null \
 && id -u | sudo tee "$R/operator" >/dev/null \
 && printf 'trace-reader = "%s"\n' weaver-admin | sudo tee "$R/roles.toml" >/dev/null \
-&& { G=$(cat /etc/weaver/stack/prefix)/bin/gate-con; [ ! -e "$G" ] || {
-       printf '%s\n' "$G" | sudo tee "$R/gate-con-binary" >/dev/null \
-       && printf '%s\n' /etc/weaver/$N/gate-con/gate-con.toml | sudo tee "$R/gate-con-config" >/dev/null \
-       && printf '%s\n' /etc/weaver/$N/gate-con/gate-con.key | sudo tee "$R/gate-con-key" >/dev/null; }; } \
+&& { [ ! -f "$R/gate-con-binary" ] || {
+       printf '%s\n' /etc/weaver/$N/gate/gate-con.toml | sudo tee "$R/gate-con-config" >/dev/null \
+       && printf '%s\n' /etc/weaver/$N/gate/gate-con.key | sudo tee "$R/gate-con-key" >/dev/null; }; } \
 && sudo chmod 0644 "$R"/* \
 && echo "$N: staged at $R; install the sudo rule, then: sudo mv -T -- $R /etc/weaver/admin/$N"
 ```
@@ -406,17 +406,20 @@ sudo grep -qE '^[#@]includedir[[:space:]]+/etc/sudoers\.d([[:space:]]|$)' /etc/s
 && sudo -l -U weaver-admin
 ```
 
-These are the operator role's ten command lines, as `create-agent.sh` grants them.
+These are the operator role's twelve command lines, as `create-agent.sh` grants them.
 The observer role's rule grants the `show` and `read-loop` lines alone: run the loop
 over `show read-loop` only. The operator's grants `gate-request` and `gate-adopt` too,
 gate-con's enrollment (the operator contract section 8.11). A chain that stops after `mktemp` leaves the dot-named
 stage, which sudo ignores; remove it by hand.
 
 **Once the root is admitted, lay the agent's own folder, gate-con's part and its loop**,
-as `create-agent.sh` lays them: the folder root's; where gate-con is installed, its part
+as `create-agent.sh` lays them: the folder root's; where the stack record names
+`gate-con-binary`, its part
 `root:weaver-gatecon 0750` with weaver-admin's one `r-x` access entry, refused by the
 gate lines where any other entry stands, or a default access list on it or above it
-(check `/etc/weaver` and above with `getfacl -d` first: each prints no default entry);
+(check `/etc/weaver` and above with `getfacl -d` first: each prints no default entry),
+and the agent's instance of Weaver Web's `.path` template enabled and started where the
+template stands, which waits for the config `gate-adopt` lays;
 and the product's default loop handed to `install-loop` in the operator contract's
 frame (a line naming its `length` and `sha256`, then the bytes), which answers
 `loop_installed` with the same sha256.
@@ -425,9 +428,11 @@ frame (a line naming its `length` and `sha256`, then the bytes), which answers
 N=<name>; ADMIN=$(realpath -e -- <prefix>/bin/weaver-admin)
 D=<prefix>/lib/weaver-loop/default-wires.py
 sudo install -d -o root -g root -m 00755 /etc/weaver/$N \
-&& { [ ! -e "$(cat /etc/weaver/stack/prefix)/bin/gate-con" ] || {
-       sudo install -d -o root -g weaver-gatecon -m 00750 /etc/weaver/$N/gate-con \
-       && sudo setfacl -m u:weaver-admin:r-x -- /etc/weaver/$N/gate-con; }; } \
+&& { [ ! -f /etc/weaver/stack/gate-con-binary ] || {
+       sudo install -d -o root -g weaver-gatecon -m 00750 /etc/weaver/$N/gate \
+       && sudo setfacl -m u:weaver-admin:r-x -- /etc/weaver/$N/gate \
+       && { [ ! -f /etc/systemd/system/weaver-web-gate-con@.path ] \
+            || sudo systemctl enable --now weaver-web-gate-con@$N.path; }; }; } \
 && python3 -c 'import hashlib, sys; b = open(sys.argv[1], "rb").read(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' "$D" \
    | sudo "$ADMIN" install-loop $N
 ```
@@ -868,10 +873,14 @@ first.
 `show` reports any of them running. To take one agent down by hand, remove the pieces of
 section 0 in reverse. Unload it, and check `show` reads unloaded with no constituent.
 Remove its sudo rule `/etc/sudoers.d/weaver-<name>` first, so the service can run
-nothing more on it, then its root `/etc/weaver/admin/<name>/`, which ends its admission,
+nothing more on it, then disable and stop its gate-con instances
+(`sudo systemctl disable --now weaver-web-gate-con@<name>.path weaver-web-gate-con@<name>.service`),
+so the config's going starts nothing, then its root `/etc/weaver/admin/<name>/`, which ends its admission,
 then its own folder `/etc/weaver/<name>/` with any loop folder in it (archive a loop you
-mean to keep) and gate-con's part (its key and config are never kept: an agent made again
-under the name enrolls anew by `gate-request`), which `create-agent.sh` refuses while it
+mean to keep) and gate-con's part (by hand, its key and config are removed, never
+kept: an agent made again under the name enrolls anew by `gate-request`; `decommission.sh`
+archives `/etc/weaver` whole, the part with it, and disables and stops every agent's
+gate-con instances), which `create-agent.sh` refuses while it
 stands, and its run and runtime
 directories, `<coordination-root>/weaver.run/<name>/` and
 `<coordination-root>/weaver-<name>/`, the second holding the gate's and the harness's

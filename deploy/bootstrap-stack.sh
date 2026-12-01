@@ -4,6 +4,8 @@
 #
 #   deploy/bootstrap-stack.sh              plan: preflight, test, build; installs nothing, no sudo
 #   deploy/bootstrap-stack.sh --install    then install under sudo
+#   --gate-con <path>                      Weaver Web's installed gate-con, written to
+#                                          the stack record as gate-con-binary
 #
 # **This is the first install; `update-stack.sh` is every later one.** That
 # script diffs the built members and engine libraries against the installed

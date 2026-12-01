@@ -349,6 +349,12 @@ deploy/bootstrap-stack.sh              # preflight, tests, release build, plan
 deploy/bootstrap-stack.sh --install    # then install under sudo
 ```
 
+Where Weaver Web's install has laid gate-con, add `--gate-con <path>` to both runs: the
+stack record then names it as `gate-con-binary`, the install tuple records it, and every
+agent `create-agent.sh` makes gets gate-con's part (`weaver-admin-Spec` section 4). The
+path is a regular file, not a link, root's and written by no group or other. A gate-con
+laid later is named with `update-stack.sh --install --gate-con <path>`.
+
 What it does, so the log can say which step a failure was at:
 
 1. Prints the box facts and refuses if `cccl` is outside the 3.1.4-3.3.4 window, if
