@@ -1157,8 +1157,10 @@ refuse_keyed() {
 # sorted: each member that is not a folder and is at one of the PATHs, or
 # is under etc/weaver and named *.key. The members are compared by their
 # stored names, not tar's listing, which escapes a backslash and a newline
-# (#705's review), and a name is printed with its escapes. Non-zero where
-# ARCHIVE does not read back.
+# (#705's review), and a name is printed with its escapes. What follows
+# tar's end-of-archive marker, the record's padding, is read to the end,
+# so a tarball written with a large blocking factor does not leave zstd
+# writing into a closed pipe. Non-zero where ARCHIVE does not read back.
 archive_holds() {
   local -
   set -o pipefail
@@ -1172,6 +1174,8 @@ for member in tarfile.open(fileobj=sys.stdin.buffer, mode="r|"):
     name = os.fsencode(member.name)
     if not member.isdir() and (name in want or key.fullmatch(name)):
         held.add(name)
+while sys.stdin.buffer.read(1 << 16):
+    pass
 for name in sorted(held):
     print(ascii(os.fsdecode(name))[1:-1])
 ' "$@"

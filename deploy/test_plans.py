@@ -13502,9 +13502,10 @@ class DecommissionTests(unittest.TestCase):
         weaver-admin reads it (third round): a name holding a backslash or a
         newline, a key named with white space around it, and a tarball
         compressed as the archive writes it are each refused, and a folder
-        named *.key is not. Perturbations: rebuild nothing, drop the read-back's check, the named
-        path's, the removal, the trim, the folder's exemption, or compare
-        tar's listing, and a case fails."""
+        named *.key is not, nor a keyless tarball padded by a large blocking
+        factor past tar's end marker (fourth round). Perturbations: rebuild nothing, drop the read-back's check, the named
+        path's, the removal, the trim, the folder's exemption, the padding's
+        drain, or compare tar's listing, and a case fails."""
         archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
         rebuild = archive.index('mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")')
         self.assertLess(archive.index("The sudo rules are restored; unload each, then rerun"), rebuild)
@@ -13550,7 +13551,8 @@ class DecommissionTests(unittest.TestCase):
                     ("spaced.tar", ("a/gate/named-only",), " \u00a0/etc/weaver/a/gate/named-only\t\n", None),
                     ("slashed.tar", (slashed,), f"/etc/weaver/{slashed}\n", "a/gate/private\\\\id"),
                     ("newline.tar.zst", ("b/new\nline.key",), named, "b/new\\nline.key"),
-                    ("keyless.tar", (), named, None)):
+                    ("keyless.tar", (), named, None),
+                    ("padded.tar.zst", (), named, None)):
                 with self.subTest(archive=name):
                     (root / "gate-con-key").write_text(spelled, encoding="utf-8")
                     for left in (etc / "a" / "gate").iterdir():
@@ -13565,6 +13567,8 @@ class DecommissionTests(unittest.TestCase):
                     tar = ["tar", "-cf", str(out), "-C", scratch, "etc/weaver"]
                     if name.endswith(".zst"):
                         tar[1:1] = ["-I", "zstd -q"]
+                    if name.startswith("padded"):
+                        tar[1:1] = ["-b", "8192"]
                     subprocess.run(tar, check=True, timeout=60)
                     ran = subprocess.run(["bash", "-c", check, "x", str(out), str(root)], env=env, text=True,
                                          capture_output=True, timeout=20)
