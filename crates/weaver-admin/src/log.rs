@@ -38,7 +38,11 @@ pub struct Act {
     pub spu: Option<String>,
     /// For an install's line from its replace on: the sha256 and the byte
     /// count laid, a refusal at the second judge included, per Spec section 4.
+    /// For a `gate-adopt`'s line from its rename on: the config's.
     pub laid: Option<(String, u64)>,
+    /// What failed after a commit and refused nothing, per Spec section 4:
+    /// a `gate-adopt`'s unsynced folder, or its kept request left standing.
+    pub after: Vec<String>,
 }
 
 /// The log's writer: this crate's own file with this crate's own writer, a
@@ -173,6 +177,9 @@ impl OperationsLog {
         if let Some((sha256, bytes)) = &act.laid {
             line.insert("sha256".into(), sha256.clone().into());
             line.insert("bytes".into(), (*bytes).into());
+        }
+        if !act.after.is_empty() {
+            line.insert("after".into(), act.after.clone().into());
         }
         let mut rendered = serde_json::to_string(&serde_json::Value::Object(line))
             .map_err(std::io::Error::other)?;

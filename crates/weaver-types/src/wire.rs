@@ -512,6 +512,18 @@ pub enum LifecycleAnswer {
     },
     /// `read-loop`'s answer where the agent's folder or `loop/` does not stand.
     NoLoop,
+    /// **`gate-request`'s answer**, per `weaver-types-Spec` section 4.2: the
+    /// PKCS #10 certificate request in PEM, as `gate-con request` printed it.
+    GateRequest {
+        request: String,
+    },
+    /// **`gate-adopt`'s answer**: the `agent` and `agent_id` gate-con's
+    /// `adopted` line named, and the sha256 of the config laid.
+    GateAdopted {
+        agent: String,
+        agent_id: String,
+        sha256: String,
+    },
 }
 
 /// **What a standing run was built from**, per `weaver-types-Spec` section
@@ -654,6 +666,50 @@ pub enum LifecycleRefusal {
     LoopRefused {
         cause: LoopInput,
     },
+    /// **Gate-con's config already stands**, per `weaver-types-Spec` section
+    /// 4.2: a second enrollment is not opened.
+    GateEnrolled,
+    /// **No request stands for an adopt to check its answer against.**
+    GateNotRequested,
+    /// **An enrollment's step failed**, per `weaver-types-Spec` section 4.2:
+    /// `cause` names which. `exit` is gate-con's exit status where its
+    /// command ended with one, and `reason` gate-con's own words, its
+    /// `refused` line's reason or the last line of its standard error.
+    GateRefused {
+        cause: GateCause,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exit: Option<i32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+}
+
+/// **What in an enrollment failed**, per `weaver-admin-Spec` section 4,
+/// gate-con's enrollment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GateCause {
+    /// Gate-con's command did not end within its bound, or wrote past it.
+    Command,
+    /// `gate-con request` ended otherwise than with its `request` line, or a
+    /// key it would replace could not be removed, or its line not kept.
+    Request,
+    /// The adopt's frame: the line, the count, or the input's deadline.
+    Frame,
+    /// The bytes' sha256 against the line's.
+    Digest,
+    /// Bytes that are not UTF-8, that hold a NUL, or that are not one JSON
+    /// object.
+    Encoding,
+    /// `gate-con adopt` refused the answer, with its reason.
+    Answer,
+    /// `gate-con adopt` ended otherwise than `adopted` or `refused`, or could
+    /// not be run.
+    Adopt,
+    /// The config `gate-con adopt` wrote is out of its shape.
+    Config,
+    /// The config could not be laid before its rename landed.
+    Laying,
 }
 
 /// **What in an install's input failed**, per `weaver-admin-Spec` section 4.

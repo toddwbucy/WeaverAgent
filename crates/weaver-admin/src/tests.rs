@@ -5385,6 +5385,20 @@ fn the_member_spawn_is_watched_inside_a_user_namespace() {
     );
 }
 
+/// **A part's look that read no list is judged for its one reader** (Spec
+/// section 4, 77 (e)): no list passes; a filesystem keeping none is refused,
+/// since the config laid there must carry weaver-admin's entry and the line
+/// would otherwise fail after `gate-con adopt` ran; too many entries and any
+/// other failure are refused. Perturbation: pass the filesystem keeping none,
+/// as the custody look does, and the second assertion fails.
+#[test]
+fn a_part_on_a_filesystem_keeping_no_list_is_refused() {
+    assert_eq!(reader_list_unread(nix::errno::Errno::ENODATA), Ok(()));
+    assert!(reader_list_unread(nix::errno::Errno::EOPNOTSUPP).is_err());
+    assert!(reader_list_unread(nix::errno::Errno::ERANGE).is_err());
+    assert!(reader_list_unread(nix::errno::Errno::EIO).is_err());
+}
+
 /// **The access-control look fails closed** (#98; the custody audit's G16):
 /// an entry is one, no attribute or no support is none, and any other error
 /// is the look failing, never read as no entry. Perturbation: answer every
@@ -6312,4 +6326,193 @@ fn a_failed_write_of_the_answer_is_an_error() {
     let line = surface::render_answer(&answer).len() + 1;
     assert!(write_said(&mut Cut(line), &answer, b"abc").is_err());
     assert!(write_said(&mut Cut(line + 3), &answer, b"abc").is_ok());
+}
+
+// ---- gate-con's enrollment (Spec section 4) ----
+
+/// **`gate-request` takes the invocation lock before it reads anything**
+/// (Spec section 4): beside another command holding it, it refuses
+/// `InvocationInFlight` though the root holds no key. Perturbation: read
+/// the keys first, and this refuses `ConfigInvalid`.
+#[test]
+fn a_gate_request_refuses_beside_another_command() {
+    let (config, _base) = scratch_config("gate-request-lock");
+    let holder = holding_as(&config, "load");
+    let answered = gate_request_with(&config, || unreachable!("no account is resolved"));
+    end(holder);
+    assert_eq!(answered, Err(LifecycleRefusal::InvocationInFlight));
+}
+
+/// **A root holding no gate-con key refuses either line `ConfigInvalid`
+/// naming `gate-con-binary`** (Spec section 4). Perturbation: default the
+/// keys, and this reaches the account.
+#[test]
+fn a_gate_line_without_its_keys_names_the_binary_key() {
+    let (config, _base) = scratch_config("gate-request-keys");
+    assert_eq!(
+        gate_request_with(&config, || unreachable!("no account is resolved")),
+        Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("gate-con-binary".into()))
+        })
+    );
+}
+
+/// **`gate-adopt` judges its answer before its lock, then takes the lock**
+/// (Spec section 4): beside a holder, an input out of its form refuses
+/// `GateRefused` naming `frame`, and a whole one `InvocationInFlight`.
+/// Perturbation: take the lock first, and the first answers
+/// `InvocationInFlight`.
+#[test]
+fn a_gate_adopts_answer_is_judged_before_its_lock() {
+    let (config, _base) = scratch_config("gate-adopt-lock");
+    let holder = holding_as(&config, "load");
+    let (mut laid, mut after) = (None, Vec::new());
+    let early = gate_adopt_with(
+        &config,
+        &b"{}"[..],
+        || unreachable!("no account is resolved"),
+        gate_con::AfterCommit::REAL,
+        &mut laid,
+        &mut after,
+    );
+    let whole = gate_adopt_with(
+        &config,
+        &gate_con::tests::frame(gate_con::tests::ANSWER.as_bytes())[..],
+        || unreachable!("no account is resolved"),
+        gate_con::AfterCommit::REAL,
+        &mut laid,
+        &mut after,
+    );
+    end(holder);
+    assert_eq!(
+        early,
+        Err(LifecycleRefusal::GateRefused {
+            cause: weaver_types::GateCause::Frame,
+            exit: None,
+            reason: None,
+        })
+    );
+    assert_eq!(whole, Err(LifecycleRefusal::InvocationInFlight));
+    assert_eq!(laid, None);
+}
+
+/// **An adopt through the root's keys lays the agent's own gate socket, and
+/// hands the outcome's `admin.log` line what it laid and what failed after
+/// its commit** (Spec sections 4 and 8). Perturbation: drop either
+/// hand-back, or append another socket, and an assertion fails.
+#[test]
+fn a_gate_adopt_names_the_agents_socket_and_what_it_laid() {
+    let (config, _base) = scratch_config("gate-adopt-laid");
+    let box_ = gate_con::tests::ready("adopt-through-root");
+    box_.write_keys(&config.root);
+    box_.requested();
+    let (mut laid, mut after) = (None, Vec::new());
+    let failing = gate_con::AfterCommit {
+        sync_folder: |_| Err(std::io::Error::from_raw_os_error(nix::libc::EIO)),
+        remove_request: gate_con::AfterCommit::REAL.remove_request,
+    };
+    let answered = gate_adopt_with(
+        &config,
+        &gate_con::tests::frame(gate_con::tests::ANSWER.as_bytes())[..],
+        || Ok(box_.who.clone()),
+        failing,
+        &mut laid,
+        &mut after,
+    );
+    let config_bytes = std::fs::read(&box_.keys.config).unwrap();
+    assert!(
+        String::from_utf8_lossy(&config_bytes).ends_with(&format!(
+            "gate_socket = \"{}\"\n",
+            config.gate_socket().display()
+        )),
+        "{}",
+        String::from_utf8_lossy(&config_bytes)
+    );
+    let sha256 = crate::loop_folder::hex_digest(&config_bytes);
+    assert!(
+        matches!(&answered, Ok(LifecycleAnswer::GateAdopted { sha256: s, .. }) if *s == sha256),
+        "{answered:?}"
+    );
+    assert_eq!(laid, Some((sha256, config_bytes.len() as u64)));
+    assert_eq!(after.len(), 1, "{after:?}");
+}
+
+/// A config whose territory is `territory`, admin.log's group the suite's own.
+fn log_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+    let (mut config, base) = scratch_config(tag);
+    config.territory = base.join("territory");
+    std::fs::create_dir_all(&config.territory).unwrap();
+    config.access_gid = nix::unistd::getegid().as_raw();
+    (config, base)
+}
+
+const AFTER: [&str; 2] = [
+    "the config's folder did not sync (EIO)",
+    "the kept request did not remove (EIO)",
+];
+
+fn record_after(config: &ServiceConfig) -> String {
+    let mut lost = Vec::new();
+    record_laid_into(
+        config,
+        "gate-adopt",
+        "{\"ok\":true}",
+        None,
+        AFTER.iter().map(|s| s.to_string()).collect(),
+        &mut lost,
+    );
+    String::from_utf8(lost).unwrap()
+}
+
+/// **What failed after a commit outlives a lost log line** (Spec section
+/// 4, the adopt's step 5): where admin.log takes the line, nothing goes to standard error;
+/// where the territory is unjudged or admin.log does not open, each `after`
+/// line goes to standard error. Perturbation: drop the `after` lines from
+/// the lost line's words, and the open failure and the unjudged territory
+/// name none.
+#[test]
+fn the_after_lines_outlive_a_log_that_does_not_open() {
+    let (config, _base) = log_config("after-logged");
+    assert_eq!(record_after(&config), "", "the line went to admin.log");
+    let logged = std::fs::read_to_string(config.admin_log()).unwrap();
+    assert!(AFTER.iter().all(|line| logged.contains(line)), "{logged}");
+
+    let (mut config, _base) = log_config("after-no-open");
+    std::fs::create_dir(config.admin_log()).unwrap();
+    let lost = record_after(&config);
+    assert!(lost.contains("admin.log did not open"), "{lost}");
+    assert!(AFTER.iter().all(|line| lost.contains(line)), "{lost}");
+
+    config.territory_unjudged = true;
+    let lost = record_after(&config);
+    assert!(lost.contains("admin.log not written"), "{lost}");
+    assert!(AFTER.iter().all(|line| lost.contains(line)), "{lost}");
+}
+
+/// **And outlive a log that opens and does not take the line**: under a
+/// file size limit of zero, with the limit's signal ignored, the write
+/// fails `EFBIG`, and each `after` line goes to standard error. Run in a
+/// child of its own, since the limit is process-wide. Perturbation: discard
+/// the record's error, and nothing goes to standard error.
+#[test]
+fn the_after_lines_outlive_a_log_that_does_not_take_the_line() {
+    if crate::test_isolation::isolated!(the_after_lines_outlive_a_log_that_does_not_take_the_line) {
+        return;
+    }
+    let (config, _base) = log_config("after-no-record");
+    let limit = nix::libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: this child's own signal disposition and file size limit.
+    unsafe {
+        nix::libc::signal(nix::libc::SIGXFSZ, nix::libc::SIG_IGN);
+        assert_eq!(nix::libc::setrlimit(nix::libc::RLIMIT_FSIZE, &limit), 0);
+    }
+    let lost = record_after(&config);
+    assert!(
+        lost.contains("admin.log did not take the gate-adopt line"),
+        "{lost}"
+    );
+    assert!(AFTER.iter().all(|line| lost.contains(line)), "{lost}");
 }

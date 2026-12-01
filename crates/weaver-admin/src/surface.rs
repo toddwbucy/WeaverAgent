@@ -39,6 +39,12 @@ pub enum Request {
     InstallLoop(AgentName),
     /// Read the agent's loop wire file back, taking no lock.
     ReadLoop(AgentName),
+    /// The `gate-request` line: make gate-con's key and its certificate
+    /// request, per `weaver-admin-Spec` section 4, gate-con's enrollment.
+    GateKey(AgentName),
+    /// Adopt the console's answer from the frame on standard input into
+    /// gate-con's config.
+    GateAdopt(AgentName),
     /// Root-only replacement command, admitted by the foundation parser.
     PlanUpdate(AgentName),
 }
@@ -57,6 +63,8 @@ impl Request {
             | Request::ForceUnload(agent)
             | Request::InstallLoop(agent)
             | Request::ReadLoop(agent)
+            | Request::GateKey(agent)
+            | Request::GateAdopt(agent)
             | Request::PlanUpdate(agent) => agent,
         }
     }
@@ -116,6 +124,8 @@ where
         "force-unload" => Ok(Request::ForceUnload(named(rest)?)),
         "install-loop" => Ok(Request::InstallLoop(named(rest)?)),
         "read-loop" => Ok(Request::ReadLoop(named(rest)?)),
+        "gate-request" => Ok(Request::GateKey(named(rest)?)),
+        "gate-adopt" => Ok(Request::GateAdopt(named(rest)?)),
         "plan-update" if foundation => Ok(Request::PlanUpdate(named(rest)?)),
         _ => Err(LifecycleRefusal::Malformed),
     }

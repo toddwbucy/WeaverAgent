@@ -111,6 +111,9 @@ fn the_verb_and_its_agent_arrive_as_arguments() {
             Request::InstallLoop(AgentName("alpha".into())),
         ),
         ("read-loop", Request::ReadLoop(AgentName("alpha".into()))),
+        // Gate-con's two lines, of the gate-con act.
+        ("gate-request", Request::GateKey(AgentName("alpha".into()))),
+        ("gate-adopt", Request::GateAdopt(AgentName("alpha".into()))),
     ] {
         assert_eq!(
             parse_arguments([verb.to_string(), "alpha".to_string()]),

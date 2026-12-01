@@ -31,6 +31,10 @@
 #   loop.<file>           sha256 of the loop runner's runner.py, weaver_board.py,
 #                         the default loop default-wires.py and grant, as laid
 #                         in the runner's folder
+#   gate-con              `<sha256> <path>` of Weaver Web's gate-con where the
+#                         stack record's `gate-con-binary` names it (written
+#                         from `--gate-con`; never built here), or `unknown`
+#                         where it names none or the file does not hash
 #   runtime.<name>        each CUDA runtime file the installed SPU resolves, as
 #                         `<sha256> <path>`, the path the file the loader's name
 #                         leads to: cudart, cublas, cublaslt and curand
@@ -132,12 +136,14 @@ tuple_digests() {
   done
 }
 
-# install_tuple REPO COMMIT BIN_DIR LIB_DIR FEATURES "MEMBER..." "LIBRARY..." [LOOP_DIR]
+# install_tuple REPO COMMIT BIN_DIR LIB_DIR FEATURES "MEMBER..." "LIBRARY..." [LOOP_DIR [GATE_CON]]
 # COMMIT is the tree the script built from, read at its tree gate, never
 # again here: the checkout may move during a long build. LOOP_DIR is the loop
 # runner's folder, whose four files read `unknown` where it is not named.
+# GATE_CON is the gate-con the stack record names, `unknown` where none, or
+# where its path is not printable ASCII, which the tuple's reader refuses.
 install_tuple() {
-  local repo=$1 commit=$2 bin_dir=$3 lib_dir=$4 features=$5 members=$6 libraries=$7 loop_dir=${8:-}
+  local repo=$1 commit=$2 bin_dir=$3 lib_dir=$4 features=$5 members=$6 libraries=$7 loop_dir=${8:-} gate_con=${9:-}
   local ldd_said name path n digest f
   tuple_head "$repo" "$commit" "$features"
   tuple_digests "$bin_dir" "$lib_dir" "$members" "$libraries"
@@ -146,6 +152,10 @@ install_tuple() {
     [ -z "$loop_dir" ] || n=$(sha256sum 2>/dev/null < "$loop_dir/$f" | cut -d' ' -f1)
     printf 'loop.%s = %s\n' "$f" "${n:-unknown}"
   done
+  n=""
+  [ -z "$gate_con" ] || ! printable_path "$gate_con" || n=$(sha256sum 2>/dev/null < "$gate_con" | cut -d' ' -f1)
+  [ -z "$n" ] || n="$n $gate_con"
+  printf 'gate-con = %s\n' "${n:-unknown}"
   # What the installed SPU resolves: the first line naming each library in
   # ldd's order, as agent_tuple.py's resolved_as takes it, followed to the
   # file it names, whose versioned name carries the runtime's version, and
@@ -153,7 +163,8 @@ install_tuple() {
   # installed beside. The path is read whole, from the arrow to the last load
   # address, as engine_resolved reads it, since a directory may hold a space;
   # a library not found has no load address, and it or a file that does not
-  # hash reads `unknown`, as does a path that is not one absolute line. Each
+  # hash reads `unknown`, as does a path that is not one absolute line in
+  # printable ASCII, which the tuple's reader refuses (#705's review). Each
   # awk reads its input to the end: under `pipefail` a consumer that stops
   # early fails its producer.
   ldd_said=$(spu_ldd "$bin_dir/weaver-spu" "$lib_dir" || true)
@@ -166,7 +177,7 @@ install_tuple() {
     }')
     n=unknown
     [ -z "$path" ] || path=$(readlink -f -- "$path" 2>/dev/null) || path=""
-    if [[ "$path" == /* && "$path" != *$'\n'* ]]; then
+    if [[ "$path" == /* ]] && printable_path "$path"; then
       digest=$(sha256sum 2>/dev/null < "$path" | cut -d' ' -f1)
       [ -z "$digest" ] || n="$digest $path"
     fi

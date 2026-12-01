@@ -52,10 +52,12 @@
 # coordination root go with the agent.
 #
 # **Three modes, because the archive is verified before anything is removed.**
-# `--archive` writes tarballs, dumps, a box-facts file and a SHA256SUMS, then
-# reads every archive back. `--purge` re-verifies the sums and removes only
-# the paths the archive's own PURGE-LIST names, so a purge can never reach
-# past what was kept. Running `--purge` against a directory `--archive` did
+# `--archive` writes tarballs, dumps, a box-facts file, LEFT-OUT and a
+# SHA256SUMS, then reads every archive back. `--purge` re-verifies the sums
+# and removes only the paths the archive's own PURGE-LIST names, so a purge
+# can never reach past what was kept, but for every connector's private key
+# under /etc/weaver: never kept, each named by path in LEFT-OUT, and removed
+# with /etc/weaver. Running `--purge` against a directory `--archive` did
 # not finish refuses by name.
 # **The purge's order, root's record and its rerun are deploy/REDEPLOY.md
 # section 2's** (#140).
@@ -129,6 +131,22 @@ CONFIG_ROOTS=()
 for d in /etc/weaver/admin*; do [ -d "$d" ] && CONFIG_ROOTS+=("$d"); done
 
 read_key() { cat "$1/$2" 2>/dev/null || true; }
+# **gate_con_key ROOT: the path ROOT's `gate-con-key` names, spelled as the
+# file it is** (#705's review): trimmed as weaver-admin trims it, of the
+# Unicode white space Rust's str::trim takes, and each run of / made one, as
+# the kernel and tar's member names read it. Nothing where the key does not
+# read as UTF-8, which weaver-admin refuses.
+gate_con_key() {
+  python3 -I -c '
+import re, sys
+try:
+    text = open(sys.argv[1], "rb").read().decode("utf-8")
+except (OSError, UnicodeDecodeError):
+    sys.exit(0)
+space = "\t\n\x0b\x0c\r \x85\xa0\u1680" + "".join(map(chr, range(0x2000, 0x200B))) + "\u2028\u2029\u202f\u205f\u3000"
+sys.stdout.buffer.write(re.sub("/+", "/", text.strip(space)).encode("utf-8"))
+' "$1/gate-con-key" 2>/dev/null || true
+}
 # **stack_cccl: the CCCL version the stack was built against**, as the stack
 # record's install tuple states it (`cccl`, deploy/install-tuple.sh's
 # cccl_read, from the header the build's nvcc read), or `unknown` where no
@@ -275,10 +293,31 @@ sudo_rules() {
 }
 mapfile -t SUDO_RULES < <(sudo_rules /etc/sudoers.d)
 
+# **connector_keys ETC ROOT...: every connector's private key under ETC**
+# (weaver-admin-Spec section 4, the planning seat's note of 2026-12-01): the
+# key each agent root's `gate-con-key` names, where it stands under ETC as a
+# regular file and not a link, and every other regular file named `*.key`
+# under ETC, one per line, sorted, a name holding a newline never one (the
+# read-back refuses a tarball holding such a key). The archive leaves each
+# out and says so; the purge removes it with ETC.
+connector_keys() {
+  local etc=$1 r k; shift
+  {
+    for r in "$@"; do
+      k=$(gate_con_key "$r")
+      case $k in *$'\n'*) continue ;; esac
+      case $k in "$etc"/*) [ -f "$k" ] && [ ! -L "$k" ] && printf '%s\n' "$k" ;; esac
+    done
+    find "$etc" -not -type d -name '*.key' -not -name $'*\n*' -printf '%p\n' 2>/dev/null || true
+  } | sort -u
+}
+mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")
+
 say "config roots"
 for r in "${CONFIG_ROOTS[@]}"; do plan "$r  (allow-list: $(read_key "$r" allow-list | tr '\n' ' '))"; done
 [ ${#CONFIG_ROOTS[@]} -gt 0 ] || plan "none under /etc/weaver"
 for r in "${AGENT_ROOTS[@]}"; do plan "$r  (territory: $(read_key "$r" territory))"; done
+for k in "${CONNECTOR_KEYS[@]}"; do plan "$k  (a connector's private key: left out of the archive, removed by the purge)"; done
 for f in "${SUDO_RULES[@]}"; do
   case "${f##*/}" in
     *.updating) plan "$f  (sudo rule an install held and did not put back)" ;;
@@ -318,6 +357,31 @@ for u in "${UNITS[@]}"; do
   [ "$st" = active ] && ACTIVE_UNITS+=("$u")
 done
 [ ${#UNITS[@]} -gt 0 ] || plan "no weaver-worker@ units"
+# **Each agent's gate-con instances** (weaver-admin-Spec section 4): Weaver
+# Web's units, which create-agent.sh enabled from Weaver Web's template. An
+# agent has them where one is loaded or its `.path` is enabled, stopped and
+# unloaded or not, and both its `.path` and its `.service` are recorded with
+# the units above, so the purge disables and stops the pair, a service the
+# path starts after this look included, and a rerun acts on these alone.
+# Never refused as still active: the purge is what disables and stops them.
+declare -A GATE_AGENTS=()
+while IFS= read -r u; do
+  case $u in weaver-web-gate-con@*.path|weaver-web-gate-con@*.service) u=${u#weaver-web-gate-con@}; GATE_AGENTS["${u%.*}"]=1 ;; esac
+done < <(systemctl list-units 'weaver-web-gate-con@*' --all --no-legend --plain 2>/dev/null | awk '{print $1}')
+for a in "${!AGENTS[@]}"; do
+  case $(systemctl is-enabled "weaver-web-gate-con@$a.path" 2>/dev/null || true) in
+    enabled|enabled-runtime) GATE_AGENTS["$a"]=1 ;;
+  esac
+done
+GATE_UNITS=()
+for a in $(printf '%s\n' "${!GATE_AGENTS[@]}" | sort); do
+  GATE_UNITS+=("weaver-web-gate-con@$a.path" "weaver-web-gate-con@$a.service")
+done
+for u in "${GATE_UNITS[@]}"; do
+  plan "$u  $(systemctl is-active "$u" 2>/dev/null || true); the purge disables and stops it"
+done
+[ ${#GATE_UNITS[@]} -gt 0 ] || plan "no weaver-web-gate-con@ units"
+UNITS+=("${GATE_UNITS[@]}")
 
 say "runs"
 # **Each root's agent asked whether it runs**, through the admin the box
@@ -414,7 +478,11 @@ query_runs() {
   for u in "${WEAVER_USERS[@]}"; do
     if pgrep -u "$u" >/dev/null 2>&1; then
       if is_box_account "$u"; then
-        plan "$u  processes under $(box_account_role "$u"): not an agent; stop it before the purge removes the account"
+        if [ "$u" = weaver-gatecon ] && [ ${#GATE_UNITS[@]} -gt 0 ]; then
+          plan "$u  processes under $(box_account_role "$u"): not an agent; the purge disables and stops the gate-con instances listed above before it removes the account"
+        else
+          plan "$u  processes under $(box_account_role "$u"): not an agent; stop it before the purge removes the account"
+        fi
         continue
       fi
       plan "$u  running: processes under the account"
@@ -1121,11 +1189,63 @@ close_dest() {
     [ -z "$lists" ] || die "$1 still carries access-control lists"
   fi
 }
+# TAR_LEAVE_OUT: the paths, each spelled whole, the next tarz leaves out.
+TAR_LEAVE_OUT=()
 tarz() { # tarz OUT PATH... : preserve owners, modes, acls and xattrs
-  local out=$1; shift
-  tar --numeric-owner --acls --xattrs -I 'zstd -T0 -3' -cf - "$@" 2> >(grep -v 'Removing leading' >&2) | to_file "$out"
+  local out=$1 k leave=(); shift
+  for k in "${TAR_LEAVE_OUT[@]}"; do leave+=(--exclude="$k"); done
+  tar --numeric-owner --acls --xattrs --no-wildcards "${leave[@]}" -I 'zstd -T0 -3' -cf - "$@" 2> >(grep -v 'Removing leading' >&2) | to_file "$out"
 }
 sha_all() { find "$1" -maxdepth 1 -type f -exec sha256sum {} \; 2>/dev/null || true; }
+# **A tarball holding a key is removed, then refused** (refuse_keyed ARCHIVE
+# WHY..., #705's review): the refused tarball is not left in the destination
+# with the key in it, and a removal that fails says so.
+refuse_keyed() {
+  local archive=$1; shift
+  as_op rm -f -- "$archive" || die "$*. $archive could not be removed and still holds the key: remove it by hand"
+  die "$*. $archive is removed"
+}
+# **archive_holds ARCHIVE PATH...: the keys ARCHIVE holds**, one per line,
+# sorted: each member that is not a folder and is at one of the PATHs, or
+# is under etc/weaver and named *.key. The members are compared by their
+# stored names, not tar's listing, which escapes a backslash and a newline
+# (#705's review), and a name is printed with its escapes. What follows
+# tar's end-of-archive marker, the record's padding, is read to the end,
+# so a tarball written with a large blocking factor does not leave zstd
+# writing into a closed pipe. Non-zero where ARCHIVE does not read back.
+archive_holds() {
+  local -
+  set -o pipefail
+  local archive=$1; shift
+  as_op zstd -dcfq -- "$archive" | python3 -I -c '
+import os, re, sys, tarfile
+want = {re.sub(rb"/+", b"/", os.fsencode(p)).lstrip(b"/") for p in sys.argv[1:]}
+key = re.compile(rb"etc/weaver/(.*/)?[^/]*[.]key", re.S)
+held = set()
+for member in tarfile.open(fileobj=sys.stdin.buffer, mode="r|"):
+    name = os.fsencode(member.name)
+    if not member.isdir() and (name in want or key.fullmatch(name)):
+        held.add(name)
+while sys.stdin.buffer.read(1 << 16):
+    pass
+for name in sorted(held):
+    print(ascii(os.fsdecode(name))[1:-1])
+' "$@"
+}
+# **The archive of /etc/weaver holds no key** (etc_archive_keyless ARCHIVE
+# ROOT...): read back, it carries no member under etc/weaver named *.key,
+# and none at the path any agent root's `gate-con-key` names under
+# /etc/weaver, whatever its name (#705's review), listed or not, so a key
+# no discovery found is refused here rather than kept.
+etc_archive_keyless() {
+  local archive=$1 held r k named=(); shift
+  for r in "$@"; do
+    k=$(gate_con_key "$r")
+    case $k in /etc/weaver/?*) named+=("$k") ;; esac
+  done
+  held=$(archive_holds "$archive" "${named[@]}") || die "$archive does not read back"
+  [ -z "$held" ] || refuse_keyed "$archive" "$archive holds a connector's private key, which the archive leaves out: ${held//$'\n'/ }"
+}
 
 if [ "$MODE" = archive ]; then
   [ ${#ACTIVE_UNITS[@]} -eq 0 ] || die "units still active: ${ACTIVE_UNITS[*]}. Unload them (weaver-admin unload <agent>) or stop them, then rerun"
@@ -1159,6 +1279,16 @@ if [ "$MODE" = archive ]; then
     done
     die "agents run or cannot be read: ${RUNNING[*]}. The sudo rules are restored; unload each, then rerun"
   fi
+  # **The keys found again once the door is shut** and no agent runs: a
+  # gate-request that finished after discovery wrote its key by now. One
+  # still inside gate-con's command when the door shut can write its key
+  # after this scan; the read-back below refuses that tarball and removes
+  # it, failing closed, and a rerun takes the key.
+  FOUND_AT_DISCOVERY=" ${CONNECTOR_KEYS[*]} "
+  mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")
+  for k in "${CONNECTOR_KEYS[@]}"; do
+    [[ "$FOUND_AT_DISCOVERY" == *" $k "* ]] || plan "$k  (a connector's private key written after discovery: left out of the archive, removed by the purge)"
+  done
   as_op sh -c 'umask 077 && mkdir -p "$1"' _ "$DEST" || die "the operator cannot create $DEST"
   op_has -w "$DEST" || die "$DEST is not writable by $OPERATOR"
   # A run that died part way leaves files here the operator may not own;
@@ -1212,6 +1342,7 @@ if [ "$MODE" = archive ]; then
   plan "box-facts.txt"
 
   PURGE=()
+  ARCHIVED_AS=""
   # **archive_name PREFIX PATH: a readable name from the whole path**, its
   # slashes made dashes, so two directories that share a last component
   # (`/srv/weaver-agent` and `/var/lib/weaver-agent`) are told apart at a
@@ -1231,13 +1362,32 @@ if [ "$MODE" = archive ]; then
     done
     [ ${#present[@]} -gt 0 ] || return 0
     tarz "$DEST/$name.tar.zst" "${present[@]}"
+    ARCHIVED_AS="$DEST/$name.tar.zst"
     # Apparent size, not blocks: on NFS the blocks are not yet accounted
     # when this line prints, and du answered 512 for a 3 G tarball.
     plan "$name.tar.zst  $(as_op stat -c %s "$DEST/$name.tar.zst" | numfmt --to=iec)  <- ${present[*]}"
     PURGE+=("${present[@]}")
   }
 
-  [ -d /etc/weaver ] && archive_path etc-weaver /etc/weaver
+  # **No connector's private key is kept** (the planning seat's note of
+  # 2026-12-01): each is left out of /etc/weaver's tarball, checked absent
+  # from it, and named by path in LEFT-OUT. The purge removes it with
+  # /etc/weaver.
+  if [ -d /etc/weaver ]; then
+    TAR_LEAVE_OUT=("${CONNECTOR_KEYS[@]}")
+    archive_path etc-weaver /etc/weaver
+    TAR_LEAVE_OUT=()
+    if [ -n "${ARCHIVED_AS:-}" ]; then
+      etc_archive_keyless "$ARCHIVED_AS" "${AGENT_ROOTS[@]}"
+      held=$(archive_holds "$ARCHIVED_AS" "${CONNECTOR_KEYS[@]}") || die "$ARCHIVED_AS does not read back"
+      [ -z "$held" ] || refuse_keyed "$ARCHIVED_AS" "$ARCHIVED_AS holds a connector key, which the archive leaves out: ${held//$'\n'/ }"
+      for k in "${CONNECTOR_KEYS[@]}"; do
+        plan "left out of $ARCHIVED_AS: $k, a connector's private key"
+      done
+    fi
+  fi
+  { if [ ${#CONNECTOR_KEYS[@]} -gt 0 ]; then printf 'key %s\n' "${CONNECTOR_KEYS[@]}"; else echo none; fi; } \
+    | to_file "$DEST/LEFT-OUT"
   [ ${#SUDO_RULES[@]} -gt 0 ] && archive_path sudoers-weaver "${SUDO_RULES[@]}"
   [ ${#LDSO_CONFS[@]} -gt 0 ] && archive_path ld-so-conf "${LDSO_CONFS[@]}"
   for p in "${!PREFIXES[@]}"; do
@@ -1691,9 +1841,20 @@ fi
 PURGE_FAILED=0
 
 say "units"
-# The legacy units (a box from before #50) this purge recorded, and no other.
-for u in "${!HELD_UNIT[@]}"; do systemctl stop "$u" 2>/dev/null || true; systemctl reset-failed "$u" 2>/dev/null || true; plan "stopped $u"; done
-if [ ${#HELD_UNIT[@]} -gt 0 ]; then systemctl stop "$SLICE" 2>/dev/null && plan "stopped $SLICE" || true; fi
+# The units this purge recorded, and no other: each agent's gate-con instances
+# disabled and stopped, the `.path` before its service so the config's going
+# starts nothing; the legacy units (a box from before #50) stopped.
+LEGACY_HELD=0
+for u in $(printf '%s\n' "${!HELD_UNIT[@]}" | sort); do
+  case $u in
+    weaver-web-gate-con@*)
+      if systemctl disable --now "$u" 2>/dev/null; then plan "disabled and stopped $u"
+      else plan "$u: not disabled: systemctl refused; disable and stop it, then rerun the purge"; PURGE_FAILED=1
+      fi ;;
+    *) LEGACY_HELD=1; systemctl stop "$u" 2>/dev/null || true; systemctl reset-failed "$u" 2>/dev/null || true; plan "stopped $u" ;;
+  esac
+done
+if [ "$LEGACY_HELD" = 1 ]; then systemctl stop "$SLICE" 2>/dev/null && plan "stopped $SLICE" || true; fi
 
 
 say "the config roots"
@@ -1819,7 +1980,7 @@ fi
 say "what remains"
 for p in "${PURGED_PREFIXES[@]}"; do [ -d "$p" ] && find "$p" -maxdepth 1 -mindepth 1 -printf '   %p\n'; done
 getent passwd | awk -F: '$1 ~ /^weaver-/ {print "   account still present: "$1}'
-systemctl list-units 'weaver-worker@*' --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
+systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
 # **The record goes last**, and only once every removal it names was made: a
 # removal that failed keeps it, so the rerun finds the work left.
 if [ "$PURGE_FAILED" = 1 ]; then

@@ -41,6 +41,7 @@ mod agent_cgroup;
 mod channel;
 mod conclusion;
 mod containment;
+mod gate_con;
 mod inventory;
 mod log;
 mod loop_folder;
@@ -433,7 +434,7 @@ fn dispatch_with_plan(
 }
 
 /// **One verb, dispatched and recorded**, with `input` the standard input
-/// only `install-loop` reads (Spec section 2).
+/// only `install-loop` and `gate-adopt` read (Spec section 2).
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
@@ -452,10 +453,16 @@ fn dispatch_said(
         prepare_run_directory(config, 0)?;
     }
     let mut laid = None;
+    let mut after = Vec::new();
     let (verb, outcome): (&'static str, Result<Said, LifecycleRefusal>) = match request {
         surface::Request::InstallLoop(agent) => (
             "install-loop",
             install_loop(config, &agent, input, &mut laid).map(Said::from),
+        ),
+        surface::Request::GateKey(_) => ("gate-request", gate_request(config).map(Said::from)),
+        surface::Request::GateAdopt(_) => (
+            "gate-adopt",
+            gate_adopt(config, input, &mut laid, &mut after).map(Said::from),
         ),
         surface::Request::ReadLoop(agent) => ("read-loop", read_loop(config, &agent)),
         other => {
@@ -471,6 +478,7 @@ fn dispatch_said(
             Err(refusal) => surface::render_refusal(refusal),
         },
         laid,
+        after,
     );
     outcome
 }
@@ -491,8 +499,11 @@ fn dispatch_answer(
         surface::Request::Restore(agent) => ("restore", restore(config, &agent)),
         surface::Request::ForceUnload(_) => ("force-unload", force_unload(config)),
         surface::Request::PlanUpdate(agent) => ("plan-update", plan(config, &agent)),
-        surface::Request::InstallLoop(_) | surface::Request::ReadLoop(_) => {
-            unreachable!("dispatch_said answers the loop's two lines")
+        surface::Request::InstallLoop(_)
+        | surface::Request::ReadLoop(_)
+        | surface::Request::GateKey(_)
+        | surface::Request::GateAdopt(_) => {
+            unreachable!("dispatch_said answers the loop's and gate-con's lines")
         }
     }
 }
@@ -557,6 +568,61 @@ fn install_loop(
             Err(LifecycleRefusal::BoundaryUnverified)
         }
     }
+}
+
+/// **`gate-request`**, per Spec section 4, gate-con's enrollment: the
+/// invocation lock, then the root's three keys and the box's gate-con
+/// account, then the request.
+fn gate_request(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    gate_request_with(config, gate_con::box_enrollment)
+}
+
+fn gate_request_with(
+    config: &ServiceConfig,
+    who: impl FnOnce() -> Result<gate_con::Enrollment, LifecycleRefusal>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let _invocation =
+        start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::GateRequest)?;
+    let keys = gate_con::read_keys(&config.root)?;
+    gate_con::request(&keys, &who()?)
+}
+
+/// **`gate-adopt`**, per Spec section 4: the answer on `input` judged first,
+/// then the invocation lock, the keys and the account, then the adopt. From
+/// its commit on, `laid` names the config laid and `after` what failed after
+/// it, for the outcome's `admin.log` line.
+fn gate_adopt(
+    config: &ServiceConfig,
+    input: impl std::io::Read,
+    laid: &mut Option<(String, u64)>,
+    after: &mut Vec<String>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    gate_adopt_with(
+        config,
+        input,
+        gate_con::box_enrollment,
+        gate_con::AfterCommit::REAL,
+        laid,
+        after,
+    )
+}
+
+fn gate_adopt_with(
+    config: &ServiceConfig,
+    input: impl std::io::Read,
+    who: impl FnOnce() -> Result<gate_con::Enrollment, LifecycleRefusal>,
+    after_commit: gate_con::AfterCommit,
+    laid: &mut Option<(String, u64)>,
+    after: &mut Vec<String>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let answer = gate_con::read_answer(input)?;
+    let _invocation =
+        start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::GateAdopt)?;
+    let keys = gate_con::read_keys(&config.root)?;
+    let adopted = gate_con::adopt(&keys, &who()?, &answer, &config.gate_socket(), after_commit)?;
+    *laid = Some(adopted.laid);
+    *after = adopted.after;
+    Ok(adopted.answer)
 }
 
 /// **`read-loop`**, per Spec section 4: no lock, the load's own judge, and
@@ -3740,7 +3806,7 @@ fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
 /// digest in force, and the outcome. A log that cannot open costs the line,
 /// never the verb.
 fn record(config: &ServiceConfig, verb: &'static str, outcome: &str) {
-    record_laid(config, verb, outcome, None)
+    record_laid(config, verb, outcome, None, Vec::new())
 }
 
 /// [`record`], with an install's laid sha256 and byte count.
@@ -3749,22 +3815,47 @@ fn record_laid(
     verb: &'static str,
     outcome: &str,
     laid: Option<(String, u64)>,
+    after: Vec<String>,
 ) {
+    record_laid_into(config, verb, outcome, laid, after, &mut std::io::stderr());
+}
+
+/// [`record_laid`], what the line cannot carry written to `lost`. **What
+/// failed after a commit outlives a lost line** (Spec section 4, the adopt's
+/// step 5): where
+/// admin.log is not written, does not open or does not take the line, each
+/// `after` line is written to `lost` (standard error), since it may be the
+/// only word that a committed config is not yet durable. Standard output and
+/// the answer are the caller's and do not change.
+fn record_laid_into(
+    config: &ServiceConfig,
+    verb: &'static str,
+    outcome: &str,
+    laid: Option<(String, u64)>,
+    after: Vec<String>,
+    lost: &mut dyn std::io::Write,
+) {
+    let mut lose = |why: String| {
+        let _ = writeln!(lost, "weaver-admin: {why}");
+        for line in &after {
+            let _ = writeln!(lost, "weaver-admin: {verb}: after the commit: {line}");
+        }
+    };
     // An unjudged territory is written nothing (K5): the line goes to
     // standard error alone.
     if config.territory_unjudged {
-        diag!(
-            "weaver-admin: {verb}: {outcome} (the territory did not judge; admin.log not written)"
-        );
+        lose(format!(
+            "{verb}: {outcome} (the territory did not judge; admin.log not written)"
+        ));
         return;
     }
     let Ok(mut operations) =
         log::OperationsLog::open(&config.admin_log(), Some(config.file_owner()))
     else {
-        diag!("weaver-admin: admin.log did not open; the {verb} line is lost");
+        lose(format!("admin.log did not open; the {verb} line is lost"));
         return;
     };
-    let _ = operations.record(&log::Act {
+    let recorded = operations.record(&log::Act {
         verb,
         agent: config.agent.clone(),
         command: format!("weaver-admin {verb} {}", config.agent),
@@ -3773,7 +3864,11 @@ fn record_laid(
         outcome: outcome.to_string(),
         spu: (verb == "load").then(|| config.spu.display().to_string()),
         laid,
+        after: after.clone(),
     });
+    if let Err(e) = recorded {
+        lose(format!("admin.log did not take the {verb} line ({e})"));
+    }
 }
 
 /// The base the agents' roots stand under where `WEAVER_ADMIN_CONFIG` is unset.
@@ -4314,6 +4409,194 @@ fn acl_entry_answer(size: isize, errno: nix::errno::Errno) -> nix::Result<bool> 
         nix::errno::Errno::ENODATA | nix::errno::Errno::EOPNOTSUPP => Ok(false),
         other => Err(other),
     }
+}
+
+/// The POSIX ACL extended attributes and their encoding (`linux/posix_acl_xattr.h`):
+/// a little-endian version word, then one entry of tag, permission and id per
+/// eight bytes, sorted by tag and id.
+const ACL_ACCESS: &std::ffi::CStr = c"system.posix_acl_access";
+const ACL_DEFAULT: &std::ffi::CStr = c"system.posix_acl_default";
+const ACL_VERSION: u32 = 2;
+const ACL_USER_OBJ: u16 = 0x01;
+const ACL_USER: u16 = 0x02;
+const ACL_GROUP_OBJ: u16 = 0x04;
+const ACL_MASK: u16 = 0x10;
+const ACL_OTHER: u16 = 0x20;
+const ACL_UNDEFINED_ID: u32 = u32::MAX;
+/// More entries than this is a list no part of the install lays.
+const ACL_ENTRIES_READ: usize = 32;
+
+/// **A part's one reader, judged** (the operator's ruling of 2026-11-26, 77
+/// (e); Spec section 4): the node's access list, read on its descriptor,
+/// holds no named entry but one, for `reader` at exactly `perm`, beside the
+/// owner's, the owning group's, the mask's and others' (which the mode
+/// already shows), and the node carries no default list. A node with no
+/// list passes. **A filesystem keeping none is refused**: the part's config
+/// is laid with the reader's entry, which such a filesystem cannot hold, so
+/// the line refuses before any command runs rather than after. A list that
+/// does not read or parse is refused, never passed.
+fn admits_one_reader_fd(
+    node: std::os::fd::BorrowedFd<'_>,
+    reader: u32,
+    perm: u16,
+) -> Result<(), String> {
+    use std::os::fd::AsRawFd;
+    let mut buf = [0u8; 4 + 8 * ACL_ENTRIES_READ];
+    // SAFETY: a descriptor this frame borrows, a NUL-terminated name and a
+    // buffer of its stated length.
+    let n = unsafe {
+        nix::libc::fgetxattr(
+            node.as_raw_fd(),
+            ACL_ACCESS.as_ptr(),
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+        )
+    };
+    if n >= 0 {
+        let list = &buf[..n as usize];
+        if list.len() < 4
+            || (list.len() - 4) % 8 != 0
+            || u32::from_le_bytes([list[0], list[1], list[2], list[3]]) != ACL_VERSION
+        {
+            return Err("carries an access list that does not parse".into());
+        }
+        let mut named = 0;
+        for entry in list[4..].chunks_exact(8) {
+            let tag = u16::from_le_bytes([entry[0], entry[1]]);
+            let held = u16::from_le_bytes([entry[2], entry[3]]);
+            let id = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]);
+            match tag {
+                ACL_USER_OBJ | ACL_GROUP_OBJ | ACL_MASK | ACL_OTHER => {}
+                ACL_USER if id == reader && held == perm => named += 1,
+                ACL_USER => {
+                    return Err(format!(
+                        "carries an access entry for uid {id} at {held:o}, not weaver-admin's one read"
+                    ));
+                }
+                _ => {
+                    return Err(format!(
+                        "carries a named group's access entry (tag {tag:#x})"
+                    ));
+                }
+            }
+        }
+        if named > 1 {
+            return Err("carries weaver-admin's entry more than once".into());
+        }
+    } else {
+        reader_list_unread(nix::errno::Errno::last())?;
+    }
+    if carries_default_list_fd(node)
+        .map_err(|e| format!("has a default list that cannot be read ({e})"))?
+    {
+        return Err("carries a default access list".into());
+    }
+    Ok(())
+}
+
+/// **An access-list look that read nothing, judged** for a part's one
+/// reader: no list is none; a filesystem keeping none is refused, since the
+/// config laid there must carry the reader's entry; too many entries, or any
+/// other failure, is refused, never passed.
+fn reader_list_unread(errno: nix::errno::Errno) -> Result<(), String> {
+    match errno {
+        nix::errno::Errno::ENODATA => Ok(()),
+        nix::errno::Errno::EOPNOTSUPP => Err(
+            "stands on a filesystem that keeps no access list, so weaver-admin's entry cannot be laid"
+                .into(),
+        ),
+        nix::errno::Errno::ERANGE => Err(format!("carries more than {ACL_ENTRIES_READ} access entries")),
+        e => Err(format!("has an access list that cannot be read ({e})")),
+    }
+}
+
+/// Whether a node carries a default access list, on its descriptor.
+fn carries_default_list_fd(node: std::os::fd::BorrowedFd<'_>) -> nix::Result<bool> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: a size query with no buffer, on a descriptor this frame
+    // borrows and a NUL-terminated name.
+    let size = unsafe {
+        nix::libc::fgetxattr(
+            node.as_raw_fd(),
+            ACL_DEFAULT.as_ptr(),
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    acl_entry_answer(size, nix::errno::Errno::last())
+}
+
+/// **No folder above `path` carries a default access list** (Spec section
+/// 4), so nothing laid below inherits an entry the install did not lay.
+/// Each folder from `path`'s parent up to `/`, resolved once, is opened and
+/// looked at on its descriptor; one that does not open is refused.
+fn no_default_list_above(path: &std::path::Path) -> Result<(), String> {
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|e| format!("{} does not resolve ({e})", path.display()))?;
+    let mut above = canonical.parent();
+    while let Some(folder) = above {
+        let fd = nix::fcntl::open(
+            folder,
+            nix::fcntl::OFlag::O_RDONLY
+                | nix::fcntl::OFlag::O_DIRECTORY
+                | nix::fcntl::OFlag::O_CLOEXEC,
+            nix::sys::stat::Mode::empty(),
+        )
+        .map_err(|e| format!("{} does not open ({e})", folder.display()))?;
+        if carries_default_list_fd(std::os::fd::AsFd::as_fd(&fd))
+            .map_err(|e| format!("{}'s default list cannot be read ({e})", folder.display()))?
+        {
+            return Err(format!(
+                "{} carries a default access list",
+                folder.display()
+            ));
+        }
+        above = folder.parent();
+    }
+    Ok(())
+}
+
+/// **A file given its one reader's entry** (77 (e)), on its descriptor, by
+/// the program that writes it: the owner's, the owning group's and others'
+/// entries from `mode`, a named entry for `reader` at `perm`, and the mask
+/// over the group's and the reader's, so the mode's group bits do not move
+/// where `perm` grants no more than the group.
+fn lay_one_reader_fd(
+    node: std::os::fd::BorrowedFd<'_>,
+    mode: u32,
+    reader: u32,
+    perm: u16,
+) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let group = ((mode >> 3) & 0o7) as u16;
+    let entries = [
+        (ACL_USER_OBJ, ((mode >> 6) & 0o7) as u16, ACL_UNDEFINED_ID),
+        (ACL_USER, perm, reader),
+        (ACL_GROUP_OBJ, group, ACL_UNDEFINED_ID),
+        (ACL_MASK, group | perm, ACL_UNDEFINED_ID),
+        (ACL_OTHER, (mode & 0o7) as u16, ACL_UNDEFINED_ID),
+    ];
+    let mut list = ACL_VERSION.to_le_bytes().to_vec();
+    for (tag, held, id) in entries {
+        list.extend_from_slice(&tag.to_le_bytes());
+        list.extend_from_slice(&held.to_le_bytes());
+        list.extend_from_slice(&id.to_le_bytes());
+    }
+    // SAFETY: a descriptor this frame borrows, a NUL-terminated name and a
+    // buffer of its stated length.
+    let set = unsafe {
+        nix::libc::fsetxattr(
+            node.as_raw_fd(),
+            ACL_ACCESS.as_ptr(),
+            list.as_ptr().cast(),
+            list.len(),
+            0,
+        )
+    };
+    if set < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 /// **`library-path` is judged as the root is**, per Spec section 6: a

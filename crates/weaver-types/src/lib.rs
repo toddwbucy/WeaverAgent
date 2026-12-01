@@ -71,6 +71,8 @@
 //!         LifecycleAnswer::LoopInstalled { .. } => "loop_installed",
 //!         LifecycleAnswer::LoopLaid { .. } => "loop_laid",
 //!         LifecycleAnswer::NoLoop => "no_loop",
+//!         LifecycleAnswer::GateRequest { .. } => "gate_request",
+//!         LifecycleAnswer::GateAdopted { .. } => "gate_adopted",
 //!     }
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
@@ -101,6 +103,9 @@
 //!         LifecycleRefusal::SavePointNotTaken { .. } => "save_point_not_taken",
 //!         LifecycleRefusal::Unloading => "unloading",
 //!         LifecycleRefusal::LoopRefused { .. } => "loop_refused",
+//!         LifecycleRefusal::GateEnrolled => "gate_enrolled",
+//!         LifecycleRefusal::GateNotRequested => "gate_not_requested",
+//!         LifecycleRefusal::GateRefused { .. } => "gate_refused",
 //!     }
 //! }
 //! ```
@@ -129,9 +134,9 @@ pub use identity::{
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, DECODE_MESSAGE_BOUND,
     DIAGNOSTIC_CANCEL_BOUND_MS, ECHO_BOUND, EnterBinding, EnterPayload, ExchangeId, FaultCase,
-    FaultReport, Finish, Generation, InputRefusal, InvalidUtf8, KillCause, LEAVE_BOUND_MS,
-    LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS, LabelAnswer,
-    LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
+    FaultReport, Finish, GateCause, Generation, InputRefusal, InvalidUtf8, KillCause,
+    LEAVE_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS,
+    LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
     LifecycleRefusal, Lineage, LoadFacts, LoopInput, MAX_ENVELOPE_BYTES, Opened, Opener,
     OrganEnvelope, Payload, Position, RefusalRecord, RefusingOrgan, Reset, ResetReason, RunId,
     SAMPLING_COUNT_CEILING, Sampling, SamplingMember, SavePointLeg, SavePointReport, ScoredLabel,
