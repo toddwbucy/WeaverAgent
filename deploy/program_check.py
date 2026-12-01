@@ -188,6 +188,7 @@ OPTIONS = {
     ("tar", "-I"): ("code", "decommission.sh:1068"),
     ("tar", "-cf"): ("argument", "decommission.sh:1068"),
     ("tar", "-tf"): ("argument", "decommission.sh:1220"),
+    ("tar", "--no-wildcards"): ("flag", "decommission.sh:1125"),
     ("install", "-d"): ("flag", "create-agent.sh:1162"),
     ("install", "-o"): ("argument", "create-agent.sh:1162"),
     ("install", "-g"): ("argument", "create-agent.sh:1162"),

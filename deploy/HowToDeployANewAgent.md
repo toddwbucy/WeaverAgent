@@ -879,8 +879,9 @@ so the config's going starts nothing, then its root `/etc/weaver/admin/<name>/`,
 then its own folder `/etc/weaver/<name>/` with any loop folder in it (archive a loop you
 mean to keep) and gate-con's part (by hand, its key and config are removed, never
 kept: an agent made again under the name enrolls anew by `gate-request`; `decommission.sh`
-archives `/etc/weaver` whole, the part with it, and disables and stops every agent's
-gate-con instances), which `create-agent.sh` refuses while it
+archives `/etc/weaver` but leaves out every connector's private key, naming each in the
+archive's `LEFT-OUT`, removes them with `/etc/weaver` at the purge, and disables and stops
+every agent's gate-con instances), which `create-agent.sh` refuses while it
 stands, and its run and runtime
 directories, `<coordination-root>/weaver.run/<name>/` and
 `<coordination-root>/weaver-<name>/`, the second holding the gate's and the harness's

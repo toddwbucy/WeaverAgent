@@ -13344,6 +13344,63 @@ class DecommissionTests(unittest.TestCase):
                          "no line but a comment names the operator's directory")
         self.assertIn('read_key "$r" territory', self.script)
 
+    def test_the_archive_leaves_every_connector_key_out_and_names_it(self):
+        """**No connector's private key is archived** (weaver-admin-Spec
+        section 4, the planning seat's note of 2026-12-01): connector_keys
+        finds the key each root's `gate-con-key` names under /etc/weaver and
+        every other `*.key` file there, never a link, a missing file or one
+        outside; tarz leaves each out of the tarball it writes; the archive
+        checks the tarball, says each by path, and writes LEFT-OUT before
+        the sums. Perturbations: drop the root's key or the find, drop the
+        exclusion, or the LEFT-OUT record, and a case fails."""
+        with tempfile.TemporaryDirectory() as scratch:
+            etc = Path(scratch) / "etc-weaver"
+            gate = etc / "a" / "gate"
+            gate.mkdir(parents=True)
+            (gate / "gate-con.key").write_text("private")
+            (gate / "gate-con.toml").write_text("server = 1\n")
+            other = etc / "b" / "admin" / "admin-con.key"
+            other.parent.mkdir(parents=True)
+            other.write_text("private")
+            named = etc / "a" / "gate" / "named-only"
+            named.write_text("private")
+            (etc / "b" / "link.key").symlink_to(other)
+            outside = Path(scratch) / "outside.key"
+            outside.write_text("private")
+            roots = []
+            for name, key in (("a", named), ("b", outside), ("c", etc / "c" / "absent.key")):
+                root = Path(scratch) / "admin" / name
+                root.mkdir(parents=True)
+                (root / "gate-con-key").write_text(f"{key}\n")
+                roots.append(str(root))
+            env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+            read_key = next(l for l in self.script.splitlines() if l.startswith("read_key() {"))
+            program = read_key + "\n" + shell_function(self.script, "connector_keys") + 'connector_keys "$@"'
+            ran = subprocess.run(["bash", "-c", program, "x", str(etc), *roots], env=env, text=True,
+                                 capture_output=True, timeout=20)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            self.assertEqual(ran.stdout.splitlines(), sorted([str(gate / "gate-con.key"), str(other), str(named)]))
+            # tarz leaves each named path out of a real tarball.
+            out = Path(scratch) / "etc.tar.zst"
+            start = self.script.index("tarz() {")
+            body = self.script[start:self.script.index("\n}\n", start) + 3]
+            tarz = ('to_file() { cat > "$1"; }\nTAR_LEAVE_OUT=()\n' + body
+                    + 'TAR_LEAVE_OUT=("$2" "$3")\ntarz "$1" "$4"\n')
+            ran = subprocess.run(["bash", "-c", tarz, "x", str(out), str(gate / "gate-con.key"), str(other), str(etc)],
+                                 env=env, text=True, capture_output=True, timeout=60)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            members = subprocess.run(["tar", "-tf", str(out)], text=True, capture_output=True, timeout=60).stdout
+            self.assertNotIn("gate-con.key", members)
+            self.assertNotIn("admin-con.key", members)
+            self.assertIn("gate-con.toml", members)
+        archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
+        self.assertLess(archive.index('TAR_LEAVE_OUT=("${CONNECTOR_KEYS[@]}")'), archive.index("archive_path etc-weaver /etc/weaver"))
+        self.assertIn('holds the connector key $k, which the archive leaves out', archive)
+        self.assertLess(archive.index('to_file "$DEST/LEFT-OUT"'),
+                        archive.index("-not -name SHA256SUMS"))
+        self.assertIn("mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver \"${AGENT_ROOTS[@]}\")", self.script)
+        self.assertIn("a connector's private key: left out of the archive, removed by the purge", self.script)
+
     def test_each_roots_own_territory_outside_the_bases_is_archived(self):
         # A root names its territory; one outside every base is archived by
         # that path, one under a base rides the base's archive, and a root
@@ -15253,6 +15310,19 @@ class PurgeRecordTests(unittest.TestCase):
         self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
         self.assertIn(f"{base} in {box}/etc/weaver", ran.stderr)
         self.assertTrue(base.is_dir())
+
+    def test_the_purge_removes_each_connector_key_with_etc_weaver(self):
+        """**The purge removes the keys the archive left out**: /etc/weaver
+        goes whole, gate-con's key under an agent's part with it.
+        Perturbation: keep /etc/weaver, and the key stands."""
+        box = self.box()
+        key = box / "etc/weaver/a/gate/gate-con.key"
+        key.parent.mkdir(parents=True)
+        key.write_text("private")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertFalse(key.exists())
+        self.assertFalse((box / "etc/weaver").exists())
 
     def test_the_purge_disables_and_stops_each_agents_gate_con_instances(self):
         """**Decommission disables and stops gate-con's instances** (weaver-

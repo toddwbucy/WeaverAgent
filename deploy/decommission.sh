@@ -53,10 +53,12 @@
 # coordination root go with the agent.
 #
 # **Three modes, because the archive is verified before anything is removed.**
-# `--archive` writes tarballs, dumps, a box-facts file and a SHA256SUMS, then
-# reads every archive back. `--purge` re-verifies the sums and removes only
-# the paths the archive's own PURGE-LIST names, so a purge can never reach
-# past what was kept. Running `--purge` against a directory `--archive` did
+# `--archive` writes tarballs, dumps, a box-facts file, LEFT-OUT and a
+# SHA256SUMS, then reads every archive back. `--purge` re-verifies the sums
+# and removes only the paths the archive's own PURGE-LIST names, so a purge
+# can never reach past what was kept, but for every connector's private key
+# under /etc/weaver: never kept, each named by path in LEFT-OUT, and removed
+# with /etc/weaver. Running `--purge` against a directory `--archive` did
 # not finish refuses by name.
 # **The purge's order, root's record and its rerun are deploy/REDEPLOY.md
 # section 2's** (#140).
@@ -223,10 +225,29 @@ sudo_rules() {
 }
 mapfile -t SUDO_RULES < <(sudo_rules /etc/sudoers.d)
 
+# **connector_keys ETC ROOT...: every connector's private key under ETC**
+# (weaver-admin-Spec section 4, the planning seat's note of 2026-12-01): the
+# key each agent root's `gate-con-key` names, where it stands under ETC as a
+# regular file and not a link, and every other regular file named `*.key`
+# under ETC, one per line, sorted, a name holding a newline never one. The
+# archive leaves each out and says so; the purge removes it with ETC.
+connector_keys() {
+  local etc=$1 r k; shift
+  {
+    for r in "$@"; do
+      k=$(read_key "$r" gate-con-key); k=${k%$'\n'}
+      case $k in "$etc"/*) [ -f "$k" ] && [ ! -L "$k" ] && printf '%s\n' "$k" ;; esac
+    done
+    find "$etc" -type f -name '*.key' -not -name $'*\n*' -printf '%p\n' 2>/dev/null || true
+  } | sort -u
+}
+mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")
+
 say "config roots"
 for r in "${CONFIG_ROOTS[@]}"; do plan "$r  (allow-list: $(read_key "$r" allow-list | tr '\n' ' '))"; done
 [ ${#CONFIG_ROOTS[@]} -gt 0 ] || plan "none under /etc/weaver"
 for r in "${AGENT_ROOTS[@]}"; do plan "$r  (territory: $(read_key "$r" territory))"; done
+for k in "${CONNECTOR_KEYS[@]}"; do plan "$k  (a connector's private key: left out of the archive, removed by the purge)"; done
 for f in "${SUDO_RULES[@]}"; do
   case "${f##*/}" in
     *.updating) plan "$f  (sudo rule an install held and did not put back)" ;;
@@ -1098,9 +1119,12 @@ close_dest() {
     [ -z "$lists" ] || die "$1 still carries access-control lists"
   fi
 }
+# TAR_LEAVE_OUT: the paths, each spelled whole, the next tarz leaves out.
+TAR_LEAVE_OUT=()
 tarz() { # tarz OUT PATH... : preserve owners, modes, acls and xattrs
-  local out=$1; shift
-  tar --numeric-owner --acls --xattrs -I 'zstd -T0 -3' -cf - "$@" 2> >(grep -v 'Removing leading' >&2) | to_file "$out"
+  local out=$1 k leave=(); shift
+  for k in "${TAR_LEAVE_OUT[@]}"; do leave+=(--exclude="$k"); done
+  tar --numeric-owner --acls --xattrs --no-wildcards "${leave[@]}" -I 'zstd -T0 -3' -cf - "$@" 2> >(grep -v 'Removing leading' >&2) | to_file "$out"
 }
 sha_all() { find "$1" -maxdepth 1 -type f -exec sha256sum {} \; 2>/dev/null || true; }
 
@@ -1187,6 +1211,7 @@ if [ "$MODE" = archive ]; then
   plan "box-facts.txt"
 
   PURGE=()
+  ARCHIVED_AS=""
   # **archive_name PREFIX PATH: a readable name from the whole path**, its
   # slashes made dashes, so two directories that share a last component
   # (`/srv/weaver-agent` and `/var/lib/weaver-agent`) are told apart at a
@@ -1206,13 +1231,31 @@ if [ "$MODE" = archive ]; then
     done
     [ ${#present[@]} -gt 0 ] || return 0
     tarz "$DEST/$name.tar.zst" "${present[@]}"
+    ARCHIVED_AS="$DEST/$name.tar.zst"
     # Apparent size, not blocks: on NFS the blocks are not yet accounted
     # when this line prints, and du answered 512 for a 3 G tarball.
     plan "$name.tar.zst  $(as_op stat -c %s "$DEST/$name.tar.zst" | numfmt --to=iec)  <- ${present[*]}"
     PURGE+=("${present[@]}")
   }
 
-  [ -d /etc/weaver ] && archive_path etc-weaver /etc/weaver
+  # **No connector's private key is kept** (the planning seat's note of
+  # 2026-12-01): each is left out of /etc/weaver's tarball, checked absent
+  # from it, and named by path in LEFT-OUT. The purge removes it with
+  # /etc/weaver.
+  if [ -d /etc/weaver ]; then
+    TAR_LEAVE_OUT=("${CONNECTOR_KEYS[@]}")
+    archive_path etc-weaver /etc/weaver
+    TAR_LEAVE_OUT=()
+    if [ ${#CONNECTOR_KEYS[@]} -gt 0 ] && [ -n "${ARCHIVED_AS:-}" ]; then
+      members=$(as_op tar -tf "$ARCHIVED_AS") || die "$ARCHIVED_AS does not read back"
+      for k in "${CONNECTOR_KEYS[@]}"; do
+        ! grep -qxF -- "${k#/}" <<< "$members" || die "$ARCHIVED_AS holds the connector key $k, which the archive leaves out"
+        plan "left out of $ARCHIVED_AS: $k, a connector's private key"
+      done
+    fi
+  fi
+  { if [ ${#CONNECTOR_KEYS[@]} -gt 0 ]; then printf 'key %s\n' "${CONNECTOR_KEYS[@]}"; else echo none; fi; } \
+    | to_file "$DEST/LEFT-OUT"
   [ ${#SUDO_RULES[@]} -gt 0 ] && archive_path sudoers-weaver "${SUDO_RULES[@]}"
   [ ${#LDSO_CONFS[@]} -gt 0 ] && archive_path ld-so-conf "${LDSO_CONFS[@]}"
   for p in "${!PREFIXES[@]}"; do
