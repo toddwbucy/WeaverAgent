@@ -155,7 +155,8 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   descriptor sweep before exec (section 6).
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
-  `sigemptyset`, `sigprocmask` and `dup2` in `start.rs`, the first three again in the
+  `sigemptyset`, `sigprocmask` and `dup2` in `start.rs` (`dup2` and `fcntl` again in
+  `main.rs`'s member end), the first three again in the
   seeding spawn (`seed/process.rs`), and `setgroups`, `setresgid` and `setresuid`, the
   drop to an account (`inventory.rs`).
 - **Descriptors opened and set at the call**: `open`, `openat`, `mkfifoat`, `fchown` and

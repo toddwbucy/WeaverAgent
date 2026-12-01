@@ -13407,9 +13407,11 @@ class DecommissionTests(unittest.TestCase):
     def test_the_archive_leaves_every_connector_key_out_and_names_it(self):
         """**No connector's private key is archived** (weaver-admin-Spec
         section 4, the planning seat's note of 2026-12-01): connector_keys
-        finds the key each root's `gate-con-key` names under /etc/weaver and
-        every other `*.key` file there, never a link, a missing file or one
-        outside; tarz leaves each out of the tarball it writes; the archive
+        finds the key each root's `gate-con-key` names under /etc/weaver
+        (never a link, a missing file or one outside) and every other entry
+        there named `*.key` that is not a folder, a link among them, so the
+        leave-out list holds whatever the read-back would refuse (#705's
+        review); tarz leaves each out of the tarball it writes; the archive
         checks the tarball, says each by path, and writes LEFT-OUT before
         the sums. Perturbations: drop the root's key or the find, drop the
         exclusion, or the LEFT-OUT record, and a case fails."""
@@ -13439,7 +13441,8 @@ class DecommissionTests(unittest.TestCase):
             ran = subprocess.run(["bash", "-c", program, "x", str(etc), *roots], env=env, text=True,
                                  capture_output=True, timeout=20)
             self.assertEqual(ran.returncode, 0, ran.stderr)
-            self.assertEqual(ran.stdout.splitlines(), sorted([str(gate / "gate-con.key"), str(other), str(named)]))
+            self.assertEqual(ran.stdout.splitlines(),
+                             sorted([str(gate / "gate-con.key"), str(other), str(named), str(etc / "b" / "link.key")]))
             # tarz leaves each named path out of a real tarball.
             out = Path(scratch) / "etc.tar.zst"
             start = self.script.index("tarz() {")

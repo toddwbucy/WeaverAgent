@@ -238,7 +238,7 @@ connector_keys() {
       k=$(read_key "$r" gate-con-key); k=${k%$'\n'}
       case $k in "$etc"/*) [ -f "$k" ] && [ ! -L "$k" ] && printf '%s\n' "$k" ;; esac
     done
-    find "$etc" -type f -name '*.key' -not -name $'*\n*' -printf '%p\n' 2>/dev/null || true
+    find "$etc" -not -type d -name '*.key' -not -name $'*\n*' -printf '%p\n' 2>/dev/null || true
   } | sort -u
 }
 mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")
@@ -1170,8 +1170,10 @@ if [ "$MODE" = archive ]; then
     die "agents run or cannot be read: ${RUNNING[*]}. The sudo rules are restored; unload each, then rerun"
   fi
   # **The keys found again once the door is shut** and no agent runs: a
-  # gate-request that finished after discovery wrote its key by now, and no
-  # later one can.
+  # gate-request that finished after discovery wrote its key by now. One
+  # still inside gate-con's command when the door shut can write its key
+  # after this scan; the read-back below refuses that tarball, failing
+  # closed, and a rerun takes the key.
   FOUND_AT_DISCOVERY=" ${CONNECTOR_KEYS[*]} "
   mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")
   for k in "${CONNECTOR_KEYS[@]}"; do

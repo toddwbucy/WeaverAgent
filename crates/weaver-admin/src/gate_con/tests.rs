@@ -733,7 +733,13 @@ fn the_adopts_command_runs_under_no_new_privileges() {
         assert_eq!(ran.exit, Some(0));
         String::from_utf8(ran.stdout).unwrap()
     };
-    assert_eq!(read(false), "0\n", "the control starts with the flag unset");
+    // A runner that already holds the flag (a sandbox, a unit with
+    // NoNewPrivileges=) hands it to every child, so the control cannot read
+    // unset there and the test cannot tell the pre-exec's call apart.
+    if read(false) != "0\n" {
+        eprintln!("SKIP: this test process already holds no_new_privs");
+        return;
+    }
     assert_eq!(read(true), "1\n", "the account's command runs with it set");
 }
 

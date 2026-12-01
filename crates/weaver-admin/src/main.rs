@@ -3821,7 +3821,8 @@ fn record_laid(
 }
 
 /// [`record_laid`], what the line cannot carry written to `lost`. **What
-/// failed after a commit outlives a lost line** (Spec section 8): where
+/// failed after a commit outlives a lost line** (Spec section 4, the adopt's
+/// step 5): where
 /// admin.log is not written, does not open or does not take the line, each
 /// `after` line is written to `lost` (standard error), since it may be the
 /// only word that a committed config is not yet durable. Standard output and

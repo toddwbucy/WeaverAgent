@@ -308,12 +308,22 @@ fn judge_binary(binary: &Path, owner: u32) -> Result<PathBuf, LifecycleRefusal> 
     }
     // Every folder above it too, as the shell binary's are, so a swap
     // between this judgment and the exec needs root.
-    crate::judge_ancestors(&resolved, &[owner, 0]).map_err(|_| {
+    let walked = crate::judge_ancestors(&resolved, &[owner, 0]).map_err(|_| {
         refused(format!(
             "a folder above {} is not root's or is writable by a group or others",
             resolved.display()
         ))
     })?;
+    // The walk resolves the path again: the folders it judged are those of
+    // the path it answers, which must be the path that runs.
+    if walked != resolved {
+        return Err(refused(format!(
+            "{} resolved to {} and then to {}",
+            binary.display(),
+            resolved.display(),
+            walked.display()
+        )));
+    }
     Ok(resolved)
 }
 

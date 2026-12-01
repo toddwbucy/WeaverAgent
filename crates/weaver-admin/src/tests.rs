@@ -6465,7 +6465,7 @@ fn record_after(config: &ServiceConfig) -> String {
 }
 
 /// **What failed after a commit outlives a lost log line** (Spec section
-/// 8): where admin.log takes the line, nothing goes to standard error;
+/// 4, the adopt's step 5): where admin.log takes the line, nothing goes to standard error;
 /// where the territory is unjudged or admin.log does not open, each `after`
 /// line goes to standard error. Perturbation: drop the `after` lines from
 /// the lost line's words, and the open failure and the unjudged territory
