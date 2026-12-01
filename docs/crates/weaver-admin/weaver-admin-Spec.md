@@ -1825,9 +1825,15 @@ past the count, and waits for the whole at most 30 seconds from its start. In or
    the temporary file is removed. **Once the rename has landed the adopt is committed**:
    the config stands, so a refusal would leave the console a state in which every later
    ask answers `GateEnrolled` and nothing it can ask corrects. A failure of the folder's
-   sync after it is therefore no refusal: it goes on to step 6 and its `admin.log` line
-   names the unsynced folder. `local_address` is not appended: gate-con dials by the machine's routes
-   until a later ruling places it (the planning seat's decision of 2026-12-01).
+   sync after it is therefore no refusal: it goes on to step 6, the answer is still
+   `GateAdopted`, and its `admin.log` line names the unsynced folder. **The config is
+   durable only once the folder's sync succeeds.** After a failed sync a power loss can
+   undo the rename, so the box can come back with no config and, step 6 having run, no
+   kept request, while the console holds `GateAdopted`. The recovery is a fresh
+   enrollment: a `gate-request` on a box with no config passes step 1, removes the key
+   step 2 finds, and makes a new key and request. `local_address` is not appended:
+   gate-con dials by the machine's routes until a later ruling places it (the planning
+   seat's decision of 2026-12-01).
 6. **The kept request is removed**, and the answer is `GateAdopted`, naming `agent` and
    `agent_id` from gate-con's `adopted` line and the `sha256` of the config laid. Its
    `admin.log` line names that digest (section 8). A removal that fails is named in the
