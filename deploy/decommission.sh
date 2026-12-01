@@ -132,6 +132,22 @@ CONFIG_ROOTS=()
 for d in /etc/weaver/admin*; do [ -d "$d" ] && CONFIG_ROOTS+=("$d"); done
 
 read_key() { cat "$1/$2" 2>/dev/null || true; }
+# **gate_con_key ROOT: the path ROOT's `gate-con-key` names, spelled as the
+# file it is** (#705's review): trimmed as weaver-admin trims it, of the
+# Unicode white space Rust's str::trim takes, and each run of / made one, as
+# the kernel and tar's member names read it. Nothing where the key does not
+# read as UTF-8, which weaver-admin refuses.
+gate_con_key() {
+  python3 -I -c '
+import re, sys
+try:
+    text = open(sys.argv[1], "rb").read().decode("utf-8")
+except (OSError, UnicodeDecodeError):
+    sys.exit(0)
+space = "\t\n\x0b\x0c\r \x85\xa0\u1680" + "".join(map(chr, range(0x2000, 0x200B))) + "\u2028\u2029\u202f\u205f\u3000"
+sys.stdout.buffer.write(re.sub("/+", "/", text.strip(space)).encode("utf-8"))
+' "$1/gate-con-key" 2>/dev/null || true
+}
 
 # Every path admin's configs name, so the install tree is the one the box
 # actually ran and not the one this script remembers.
@@ -229,13 +245,15 @@ mapfile -t SUDO_RULES < <(sudo_rules /etc/sudoers.d)
 # (weaver-admin-Spec section 4, the planning seat's note of 2026-12-01): the
 # key each agent root's `gate-con-key` names, where it stands under ETC as a
 # regular file and not a link, and every other regular file named `*.key`
-# under ETC, one per line, sorted, a name holding a newline never one. The
-# archive leaves each out and says so; the purge removes it with ETC.
+# under ETC, one per line, sorted, a name holding a newline never one (the
+# read-back refuses a tarball holding such a key). The archive leaves each
+# out and says so; the purge removes it with ETC.
 connector_keys() {
   local etc=$1 r k; shift
   {
     for r in "$@"; do
-      k=$(read_key "$r" gate-con-key); k=${k%$'\n'}
+      k=$(gate_con_key "$r")
+      case $k in *$'\n'*) continue ;; esac
       case $k in "$etc"/*) [ -f "$k" ] && [ ! -L "$k" ] && printf '%s\n' "$k" ;; esac
     done
     find "$etc" -not -type d -name '*.key' -not -name $'*\n*' -printf '%p\n' 2>/dev/null || true
@@ -1135,21 +1153,41 @@ refuse_keyed() {
   as_op rm -f -- "$archive" || die "$*. $archive could not be removed and still holds the key: remove it by hand"
   die "$*. $archive is removed"
 }
+# **archive_holds ARCHIVE PATH...: the keys ARCHIVE holds**, one per line,
+# sorted: each member that is not a folder and is at one of the PATHs, or
+# is under etc/weaver and named *.key. The members are compared by their
+# stored names, not tar's listing, which escapes a backslash and a newline
+# (#705's review), and a name is printed with its escapes. Non-zero where
+# ARCHIVE does not read back.
+archive_holds() {
+  local -
+  set -o pipefail
+  local archive=$1; shift
+  as_op zstd -dcfq -- "$archive" | python3 -I -c '
+import os, re, sys, tarfile
+want = {re.sub(rb"/+", b"/", os.fsencode(p)).lstrip(b"/") for p in sys.argv[1:]}
+key = re.compile(rb"etc/weaver/(.*/)?[^/]*[.]key", re.S)
+held = set()
+for member in tarfile.open(fileobj=sys.stdin.buffer, mode="r|"):
+    name = os.fsencode(member.name)
+    if not member.isdir() and (name in want or key.fullmatch(name)):
+        held.add(name)
+for name in sorted(held):
+    print(ascii(os.fsdecode(name))[1:-1])
+' "$@"
+}
 # **The archive of /etc/weaver holds no key** (etc_archive_keyless ARCHIVE
 # ROOT...): read back, it carries no member under etc/weaver named *.key,
 # and none at the path any agent root's `gate-con-key` names under
 # /etc/weaver, whatever its name (#705's review), listed or not, so a key
 # no discovery found is refused here rather than kept.
 etc_archive_keyless() {
-  local archive=$1 members held r k; shift
-  members=$(as_op tar -tf "$archive") || die "$archive does not read back"
-  held=$(grep -E '^etc/weaver/(.*/)?[^/]*[.]key$' <<< "$members" || true)
+  local archive=$1 held r k named=(); shift
   for r in "$@"; do
-    k=$(read_key "$r" gate-con-key); k=${k%$'\n'}
-    case $k in /etc/weaver/?*) ;; *) continue ;; esac
-    if grep -qxF -- "${k#/}" <<< "$members"; then held+=$'\n'"${k#/}"; fi
+    k=$(gate_con_key "$r")
+    case $k in /etc/weaver/?*) named+=("$k") ;; esac
   done
-  held=$(sed '/^$/d' <<< "$held" | sort -u)
+  held=$(archive_holds "$archive" "${named[@]}") || die "$archive does not read back"
   [ -z "$held" ] || refuse_keyed "$archive" "$archive holds a connector's private key, which the archive leaves out: ${held//$'\n'/ }"
 }
 
@@ -1283,9 +1321,9 @@ if [ "$MODE" = archive ]; then
     TAR_LEAVE_OUT=()
     if [ -n "${ARCHIVED_AS:-}" ]; then
       etc_archive_keyless "$ARCHIVED_AS" "${AGENT_ROOTS[@]}"
-      members=$(as_op tar -tf "$ARCHIVED_AS") || die "$ARCHIVED_AS does not read back"
+      held=$(archive_holds "$ARCHIVED_AS" "${CONNECTOR_KEYS[@]}") || die "$ARCHIVED_AS does not read back"
+      [ -z "$held" ] || refuse_keyed "$ARCHIVED_AS" "$ARCHIVED_AS holds a connector key, which the archive leaves out: ${held//$'\n'/ }"
       for k in "${CONNECTOR_KEYS[@]}"; do
-        ! grep -qxF -- "${k#/}" <<< "$members" || refuse_keyed "$ARCHIVED_AS" "$ARCHIVED_AS holds the connector key $k, which the archive leaves out"
         plan "left out of $ARCHIVED_AS: $k, a connector's private key"
       done
     fi

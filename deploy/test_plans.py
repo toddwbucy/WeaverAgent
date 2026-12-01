@@ -13413,8 +13413,12 @@ class DecommissionTests(unittest.TestCase):
         leave-out list holds whatever the read-back would refuse (#705's
         review); tarz leaves each out of the tarball it writes; the archive
         checks the tarball, says each by path, and writes LEFT-OUT before
-        the sums. Perturbations: drop the root's key or the find, drop the
-        exclusion, or the LEFT-OUT record, and a case fails."""
+        the sums. **The root's key is read as weaver-admin reads it**
+        (#705's review, third round): white space Rust trims, a no-break
+        space among it, around the path, and a doubled /, still name the
+        key. Perturbations: drop the root's key or the find, the trim or the
+        /-run, drop the exclusion, or the LEFT-OUT record, and a case
+        fails."""
         with tempfile.TemporaryDirectory() as scratch:
             etc = Path(scratch) / "etc-weaver"
             gate = etc / "a" / "gate"
@@ -13426,23 +13430,31 @@ class DecommissionTests(unittest.TestCase):
             other.write_text("private")
             named = etc / "a" / "gate" / "named-only"
             named.write_text("private")
+            spaced = etc / "d" / "gate" / "private"
+            spaced.parent.mkdir(parents=True)
+            spaced.write_text("private")
+            doubled = etc / "e" / "gate" / "private"
+            doubled.parent.mkdir(parents=True)
+            doubled.write_text("private")
             (etc / "b" / "link.key").symlink_to(other)
             outside = Path(scratch) / "outside.key"
             outside.write_text("private")
             roots = []
-            for name, key in (("a", named), ("b", outside), ("c", etc / "c" / "absent.key")):
+            for name, text in (("a", f"{named}\n"), ("b", f"{outside}\n"), ("c", f"{etc / 'c' / 'absent.key'}\n"),
+                               ("d", f" \u00a0{spaced}\t\n"), ("e", str(doubled).replace("/gate/", "//gate/"))):
                 root = Path(scratch) / "admin" / name
                 root.mkdir(parents=True)
-                (root / "gate-con-key").write_text(f"{key}\n")
+                (root / "gate-con-key").write_text(text, encoding="utf-8")
                 roots.append(str(root))
             env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
-            read_key = next(l for l in self.script.splitlines() if l.startswith("read_key() {"))
-            program = read_key + "\n" + shell_function(self.script, "connector_keys") + 'connector_keys "$@"'
+            program = (shell_function(self.script, "gate_con_key") + shell_function(self.script, "connector_keys")
+                       + 'connector_keys "$@"')
             ran = subprocess.run(["bash", "-c", program, "x", str(etc), *roots], env=env, text=True,
                                  capture_output=True, timeout=20)
             self.assertEqual(ran.returncode, 0, ran.stderr)
             self.assertEqual(ran.stdout.splitlines(),
-                             sorted([str(gate / "gate-con.key"), str(other), str(named), str(etc / "b" / "link.key")]))
+                             sorted([str(gate / "gate-con.key"), str(other), str(named), str(etc / "b" / "link.key"),
+                                     str(spaced), str(doubled)]))
             # tarz leaves each named path out of a real tarball.
             out = Path(scratch) / "etc.tar.zst"
             start = self.script.index("tarz() {")
@@ -13459,9 +13471,14 @@ class DecommissionTests(unittest.TestCase):
         archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
         self.assertLess(archive.index('TAR_LEAVE_OUT=("${CONNECTOR_KEYS[@]}")'), archive.index("archive_path etc-weaver /etc/weaver"))
         # The read-back above refuses every listed key first, so this
-        # check is pinned by its text: it removes the tarball as that one does.
-        self.assertIn('|| refuse_keyed "$ARCHIVED_AS" "$ARCHIVED_AS holds the connector key $k, which the archive leaves out"',
+        # check is pinned by its text: it reads the stored names and removes
+        # the tarball as that one does.
+        self.assertIn('held=$(archive_holds "$ARCHIVED_AS" "${CONNECTOR_KEYS[@]}") || die', archive)
+        self.assertIn('[ -z "$held" ] || refuse_keyed "$ARCHIVED_AS" "$ARCHIVED_AS holds a connector key, which the archive leaves out: ',
                       archive)
+        self.assertEqual([l for l in self.script.splitlines() if "tar -tf" in l],
+                         ['    as_op tar -tf "$t" >/dev/null || die "$t does not read back"'],
+                         "no key check reads tar's escaped listing, only the whole read-back")
         self.assertLess(archive.index('to_file "$DEST/LEFT-OUT"'),
                         archive.index("-not -name SHA256SUMS"))
         self.assertIn("mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver \"${AGENT_ROOTS[@]}\")", self.script)
@@ -13475,9 +13492,14 @@ class DecommissionTests(unittest.TestCase):
         named in the plan. **And the tarball's read-back refuses any member
         under etc/weaver named *.key**, listed or not, **and any at the path
         a root's `gate-con-key` names, whatever its name**, and removes the
-        tarball it refuses (#705's review, second round). Perturbations:
-        rebuild nothing, drop the read-back's check, the named path's, or the
-        removal, and a case fails."""
+        tarball it refuses (#705's review, second round). **The members are
+        compared by their stored names** and the root's key read as
+        weaver-admin reads it (third round): a name holding a backslash or a
+        newline, a key named with white space around it, and a tarball
+        compressed as the archive writes it are each refused.
+        Perturbations: rebuild nothing, drop the read-back's check, the named
+        path's, the removal, the trim, or compare tar's listing, and a case
+        fails."""
         archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
         rebuild = archive.index('mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")')
         self.assertLess(archive.index("The sudo rules are restored; unload each, then rerun"), rebuild)
@@ -13511,27 +13533,39 @@ class DecommissionTests(unittest.TestCase):
             # takes a keyless tarball as it is.
             root = Path(scratch) / "admin" / "a"
             root.mkdir(parents=True)
-            (root / "gate-con-key").write_text("/etc/weaver/a/gate/named-only\n")
-            check = ('as_op() { "$@"; }\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n' + read_key + "\n"
-                     + shell_function(self.script, "refuse_keyed")
+            check = ('as_op() { "$@"; }\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n'
+                     + shell_function(self.script, "gate_con_key") + shell_function(self.script, "refuse_keyed")
+                     + shell_function(self.script, "archive_holds")
                      + shell_function(self.script, "etc_archive_keyless") + 'etc_archive_keyless "$1" "$2"\n')
-            for name, holds in (("keyed.tar", ("b/other.key", "a/gate/gate-con.key")), ("named.tar", ("a/gate/named-only",)),
-                                ("keyless.tar", ())):
+            named = "/etc/weaver/a/gate/named-only\n"
+            slashed = "a/gate/private\\id"
+            for name, holds, spelled, shown in (
+                    ("keyed.tar", ("b/other.key", "a/gate/gate-con.key"), named, None),
+                    ("named.tar", ("a/gate/named-only",), named, None),
+                    ("spaced.tar", ("a/gate/named-only",), " \u00a0/etc/weaver/a/gate/named-only\t\n", None),
+                    ("slashed.tar", (slashed,), f"/etc/weaver/{slashed}\n", "a/gate/private\\\\id"),
+                    ("newline.tar.zst", ("b/new\nline.key",), named, "b/new\\nline.key"),
+                    ("keyless.tar", (), named, None)):
                 with self.subTest(archive=name):
-                    Path(key).unlink(missing_ok=True)
-                    (etc / "b").mkdir(exist_ok=True)
-                    (etc / "b" / "other.key").unlink(missing_ok=True)
-                    (etc / "a" / "gate" / "named-only").unlink(missing_ok=True)
+                    (root / "gate-con-key").write_text(spelled, encoding="utf-8")
+                    for left in (etc / "a" / "gate").iterdir():
+                        if left.name != "gate-con.toml":
+                            left.unlink()
+                    shutil.rmtree(etc / "b", ignore_errors=True)
+                    (etc / "b").mkdir()
                     for member in holds:
                         (etc / member).write_text("private")
                     out = Path(scratch) / name
-                    subprocess.run(["tar", "-cf", str(out), "-C", scratch, "etc/weaver"], check=True, timeout=60)
+                    tar = ["tar", "-cf", str(out), "-C", scratch, "etc/weaver"]
+                    if name.endswith(".zst"):
+                        tar[1:1] = ["-I", "zstd -q"]
+                    subprocess.run(tar, check=True, timeout=60)
                     ran = subprocess.run(["bash", "-c", check, "x", str(out), str(root)], env=env, text=True,
                                          capture_output=True, timeout=20)
                     if holds:
                         self.assertNotEqual(ran.returncode, 0)
                         for member in holds:
-                            self.assertIn("etc/weaver/" + member, ran.stderr)
+                            self.assertIn("etc/weaver/" + (shown or member), ran.stderr)
                         self.assertIn(f"{out} is removed", ran.stderr)
                         self.assertFalse(out.exists(), "the refused tarball is removed")
                     else:
