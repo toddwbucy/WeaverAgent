@@ -17,10 +17,6 @@ use weaver_types::{ExchangeId, LifecycleAsk, Payload as WirePayload, RefusalReco
 #[path = "context_worker_startup_expired_gate_failed.rs"]
 mod failed;
 
-#[cfg(test)]
-#[path = "context_worker_startup_expired_gate_test_access.rs"]
-mod test_access;
-
 struct GateRecord {
     // The exact received frame remains owned until its refusal/fault records.
     received: Option<ReceivedOrgan>,

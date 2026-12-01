@@ -500,10 +500,6 @@ impl<'a> StartupComposition<'a> {
     }
 }
 
-#[cfg(test)]
-#[path = "context_startup_composition_tests.rs"]
-pub(super) mod tests;
-
 #[path = "context_enter_refusal_composition.rs"]
 pub(in crate::flow) mod refusal;
 

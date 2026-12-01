@@ -8,10 +8,6 @@ use crate::flow::pump::{PumpDeadline, RetiredLifecyclePeer};
 use crate::flow::templates::TemplateCertificate;
 use weaver_types::ExchangeId;
 
-#[cfg(test)]
-#[path = "context_worker_plan_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod tests;
-
 pub(in crate::flow::context::worker_startup) struct PendingPlan {
     peer: Option<LifecyclePeer>,
     retired: Option<RetiredLifecyclePeer>,

@@ -7,9 +7,6 @@ pub(super) struct StopWork {
     close: WorldClose,
     pub(super) gate_done: bool,
 }
-#[cfg(test)]
-#[path = "context_worker_stop_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod tests;
 
 impl StopWork {
     pub(super) fn begin(

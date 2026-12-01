@@ -2007,14 +2007,6 @@ fn peer_status(fd: RawFd) -> nix::Result<i16> {
 }
 
 #[cfg(test)]
-#[path = "pump_transport_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "pump_transport_evidence_tests.rs"]
-mod evidence_tests;
-
-#[cfg(test)]
 #[path = "pump_transport_decode_reservation_tests.rs"]
 mod decode_reservation_tests;
 

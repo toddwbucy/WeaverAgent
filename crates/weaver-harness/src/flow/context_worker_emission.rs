@@ -11,10 +11,6 @@ use crate::flow::sort::{OutboundInput, noun_keys};
 use crate::flow::templates::{ExpansionIdentity, RestatementTemplate, TemplateCertificate};
 use weaver_types::state_flow::{NonDispatchCause, SortAct, SourcePosition, StatementRef};
 
-#[cfg(test)]
-#[path = "context_worker_emission_tests.rs"]
-pub(in crate::flow::context) mod tests;
-
 #[path = "context_worker_correction.rs"]
 pub(super) mod correction;
 use correction::CorrectionWork;

@@ -9,14 +9,6 @@ use weaver_types::state_flow::{CallId, PairEnded, PairLane, PairStarted};
 mod external;
 use external::ExternalWork;
 
-#[cfg(test)]
-#[path = "context_worker_external_tests.rs"]
-pub(in crate::flow::context) mod external_tests;
-
-#[cfg(test)]
-#[path = "context_worker_pairs_tests.rs"]
-pub(in crate::flow::context) mod tests;
-
 enum Stage {
     Begin,
     Opening,

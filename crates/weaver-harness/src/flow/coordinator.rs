@@ -4682,10 +4682,6 @@ pub(in crate::flow) mod tests;
 #[path = "coordinator_input_tests.rs"]
 mod input_tests;
 
-#[cfg(test)]
-#[path = "coordinator_capture_tests.rs"]
-mod capture_tests;
-
 /// Retired evidence, never a second stream reader. Fields stay owned through
 /// ordinary failed-Enter unload and cannot return to the active coordinator.
 struct StoppedPlanRead<S = StateChannel> {

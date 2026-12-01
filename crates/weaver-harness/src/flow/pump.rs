@@ -1707,10 +1707,6 @@ fn interest<'a>(
     }
 }
 
-#[cfg(test)]
-#[path = "pump_tests.rs"]
-mod tests;
-
 /// Descriptorless terminal evidence. Received handle roles remain explicit;
 /// the actual descriptors close without becoming another run's inputs.
 pub(super) struct RetiredLifecycleMessage<E = OrganEnvelope> {

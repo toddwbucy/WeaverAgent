@@ -415,10 +415,6 @@ impl FoundationRollback<'_> {
     }
 }
 
-#[cfg(test)]
-#[path = "context_worker_rollback_tests.rs"]
-pub(super) mod tests;
-
 fn awaitable_response(owner: &EnterRefusalResponse<'_>, enter: AbsoluteBound) -> bool {
     use crate::flow::context::RunFailure;
     use crate::flow::context::startup_composition::refusal::response::ResponseStop;

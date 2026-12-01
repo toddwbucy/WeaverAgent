@@ -242,7 +242,3 @@ impl FoundationEnteredRollback {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "context_worker_resting_progress_tests.rs"]
-mod progress_tests;

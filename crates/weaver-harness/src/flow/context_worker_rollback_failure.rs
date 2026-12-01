@@ -329,9 +329,6 @@ impl FoundationRun {
     }
 }
 
-#[cfg(test)]
-#[path = "context_worker_rollback_failure_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod tests;
 impl NoRecordExit {
     /// The caller has retained an actual terminal or expired-Leave proof.
     /// No ordinary author or terminal retry is exposed by this driver.

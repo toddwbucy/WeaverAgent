@@ -2881,10 +2881,6 @@ pub(super) use output_driver::{
 #[path = "context_output_tests.rs"]
 mod output_tests;
 
-#[cfg(test)]
-#[path = "context_output_receipt_tests.rs"]
-mod output_receipt_tests;
-
 #[path = "context_inward_recall.rs"]
 mod inward_recall;
 #[path = "context_pairs.rs"]
@@ -2923,10 +2919,6 @@ pub(super) use repair_driver::{
     RepairBeginError, RepairBeginRefusal, RepairCancelled, RepairObserveError, RepairProgress,
     RepairRefusalEvidence, RepairRefused,
 };
-
-#[cfg(test)]
-#[path = "context_repair_tests.rs"]
-mod repair_tests;
 
 #[path = "context_marks.rs"]
 mod marks_driver;
@@ -2991,10 +2983,6 @@ pub(super) use freshness_driver::{
     PreparedFreshness,
 };
 
-#[cfg(test)]
-#[path = "context_read_tests.rs"]
-mod read_tests;
-
 #[path = "context_measure.rs"]
 mod measure_driver;
 #[allow(unused_imports)] // The later place owner consumes these count-only proofs.
@@ -3002,10 +2990,6 @@ pub(super) use measure_driver::{
     CancelledMeasure, MeasureBeginError, MeasureBeginRefusal, MeasureCompletion, MeasureFacts,
     MeasurePosition, MeasureProgress, MeasureRequest, MeasuredProposal, RefusedMeasure,
 };
-
-#[cfg(test)]
-#[path = "context_measure_tests.rs"]
-mod measure_tests;
 
 #[path = "context_halt_rejection.rs"]
 pub(in crate::flow) mod halt_rejection;

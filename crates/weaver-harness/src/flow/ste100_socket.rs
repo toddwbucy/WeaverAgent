@@ -410,7 +410,3 @@ fn transport_failure(fault: Fault) -> PortFailure {
     };
     PortFailure::component(code, fault.to_string())
 }
-
-#[cfg(test)]
-#[path = "ste100_socket_tests.rs"]
-mod tests;

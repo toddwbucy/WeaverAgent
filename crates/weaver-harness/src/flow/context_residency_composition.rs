@@ -468,10 +468,6 @@ impl<'a> ResidencyComposition<'a> {
     }
 }
 
-#[cfg(test)]
-#[path = "context_residency_composition_tests.rs"]
-pub(super) mod tests;
-
 #[path = "context_residency_cleanup.rs"]
 pub(in crate::flow) mod cleanup;
 

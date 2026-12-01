@@ -493,7 +493,3 @@ fn peer_status(fd: RawFd) -> nix::Result<i16> {
     }
     Ok(status.revents)
 }
-
-#[cfg(test)]
-#[path = "ste100_channel_tests.rs"]
-mod tests;

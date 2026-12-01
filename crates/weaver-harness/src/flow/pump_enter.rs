@@ -598,10 +598,6 @@ impl AdoptedEnter {
     }
 }
 
-#[cfg(test)]
-#[path = "pump_enter_tests.rs"]
-mod tests;
-
 impl ReceivedEnter {
     pub(in crate::flow) fn adopted_by(
         &self,

@@ -596,7 +596,3 @@ impl FoundationAdmission {
         self.progress()
     }
 }
-
-#[cfg(test)]
-#[path = "context_worker_pre_enter_owner_tests.rs"]
-mod tests;

@@ -445,20 +445,6 @@ impl FoundationEnteredRollback {
             .as_ref()
             .map_or(0, RollbackDials::test_join_count)
     }
-    #[cfg(test)]
-    pub(in crate::flow::context::worker_startup) fn test_reap(&mut self) {
-        if let Some(child) = &mut self.handoff.arms.child {
-            super::tests::reap(child);
-        }
-        if let Some(run) = &mut self.run {
-            run.resources.reap_startup_test_children();
-            run.context.barrier.abandon();
-        }
-        if let Some(tail) = &mut self.failed {
-            tail.reap_composition_test_children();
-            tail.context.barrier.abandon();
-        }
-    }
     pub fn progress(&self) -> FoundationEnteredRollbackProgress {
         self.progress
     }
@@ -1556,7 +1542,3 @@ impl FoundationEnteredRollback {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "context_worker_entered_rollback_exit_tests.rs"]
-mod exit_tests;

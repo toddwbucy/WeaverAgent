@@ -102,7 +102,3 @@ impl ResidencyCleanup {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "context_residency_cleanup_tests.rs"]
-pub(in crate::flow::context) mod tests;

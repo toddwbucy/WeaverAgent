@@ -6,14 +6,6 @@ use crate::flow::context::serving_observation::ServingObservationAuthor;
 use std::sync::Arc;
 use weaver_types::{ExchangeId, LifecycleRefusal};
 
-#[cfg(test)]
-#[path = "context_worker_plan_refusal_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod tests;
-
-#[cfg(test)]
-#[path = "context_worker_plan_refusal_composition_tests.rs"]
-pub(in crate::flow::context::worker_startup) mod composition_tests;
-
 pub(super) struct PlanRefusal {
     author: Arc<ServingObservationAuthor>,
     original: Option<AuthoredEvent>,

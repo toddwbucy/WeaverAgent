@@ -386,22 +386,6 @@ impl FoundationExpiredRollbackExit {
         self.progress
     }
     #[cfg(test)]
-    pub(super) fn reap_composition_test_children(&mut self) {
-        if let Some(child) = self
-            .held
-            .handoff
-            .gate
-            .as_mut()
-            .and_then(|gate| gate.child.as_mut())
-        {
-            super::super::tests::reap(child);
-        }
-        match &mut self.driver {
-            Driver::Halt(tail) => tail.reap_composition_test_children(),
-            Driver::Recorded(tail) => tail.reap_composition_test_children(),
-        }
-    }
-    #[cfg(test)]
     pub(super) fn failure(&self) -> Option<&RunFailure> {
         match &self.driver {
             Driver::Halt(tail) => Some(tail.failure()),

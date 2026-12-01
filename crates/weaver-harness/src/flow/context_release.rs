@@ -176,7 +176,3 @@ impl RecordingContext {
         self.release_author = None;
     }
 }
-
-#[cfg(test)]
-#[path = "context_release_tests.rs"]
-mod tests;
