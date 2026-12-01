@@ -24,6 +24,11 @@
 #   loop.<file>           sha256 of the loop runner's runner.py, weaver_board.py,
 #                         the default loop default-wires.py and grant, as laid
 #                         in the runner's folder
+#   gate-con              sha256 of Weaver Web's gate-con at <bin>/gate-con,
+#                         installed beside the members by the box's own install
+#                         and never built here, or `unknown` where none stands
+#                         (create-agent.sh lays an agent's gate-con part only
+#                         where it stands)
 #   runtime.<name>        each CUDA runtime file the installed SPU resolves, as
 #                         `<sha256> <path>`, the path the file the loader's name
 #                         leads to: cudart, cublas, cublaslt and curand
@@ -112,6 +117,8 @@ if len(found) == 1:
     [ -z "$loop_dir" ] || n=$(sha256sum 2>/dev/null < "$loop_dir/$f" | cut -d' ' -f1)
     printf 'loop.%s = %s\n' "$f" "${n:-unknown}"
   done
+  n=$(sha256sum 2>/dev/null < "$bin_dir/gate-con" | cut -d' ' -f1)
+  printf 'gate-con = %s\n' "${n:-unknown}"
   # What the installed SPU resolves: the first line naming each library in
   # ldd's order, as agent_tuple.py's resolved_as takes it, followed to the
   # file it names, whose versioned name carries the runtime's version, and

@@ -7541,7 +7541,7 @@ esac
                   "member.weaver-spu", "member.weaver-state", "member.weaver-loop-launch", "member.weaver-admin-service",
                   "member.busybox", "member.busybox.applets",
                   "library.libggml.so.0.9.1", "library.libllama.so.0.0.1",
-                  "loop.runner.py", "loop.weaver_board.py", "loop.default-wires.py", "loop.grant",
+                  "loop.runner.py", "loop.weaver_board.py", "loop.default-wires.py", "loop.grant", "gate-con",
                   "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand", "cccl"]
 
     def test_a_verified_install_prints_and_records_the_install_tuple(self):
@@ -7595,6 +7595,7 @@ esac
             path = (self.cuda_lib / file).resolve()
             self.assertEqual(facts[f"runtime.{key}"], f"{hashlib.sha256(path.read_bytes()).hexdigest()} {path}")
         self.assertEqual(facts["cccl"], "3.3.4-1")
+        self.assertEqual(facts["gate-con"], "unknown", "no gate-con is installed beside the members")
         self.assertFalse([key for key in facts if key in ("driver", "gpus") or key.startswith(("gpu.", "runtime.libcuda"))],
                          "the hardware half is read at each load, never stored")
         # The record reads as the helper takes it, a tuple of this form.
@@ -7641,14 +7642,27 @@ esac
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
         self.assertEqual(list(facts), ["commit", "toolchain", "features", "engine", "engine-source", "engine-vendored",
                                        "nvcc", "member.worker", "library.libllama.so.0.0.1", "loop.runner.py",
-                                       "loop.weaver_board.py", "loop.default-wires.py", "loop.grant", "runtime.cudart",
-                                       "runtime.cublas", "runtime.cublaslt", "runtime.curand", "cccl"])
+                                       "loop.weaver_board.py", "loop.default-wires.py", "loop.grant", "gate-con",
+                                       "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand", "cccl"])
         for key in ("toolchain", "engine-source", "engine-vendored", "member.worker", "library.libllama.so.0.0.1",
-                    "loop.runner.py", "loop.weaver_board.py", "loop.default-wires.py", "loop.grant", "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand"):
+                    "loop.runner.py", "loop.weaver_board.py", "loop.default-wires.py", "loop.grant", "gate-con",
+                    "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand"):
             self.assertEqual(facts[key], "unknown", key)
         self.assertEqual(facts["engine"], "llama-cpp-sys-2 unknown")
         self.assertEqual(facts["commit"], "fixture-commit", "the commit is the caller's, never read again")
         self.assertNotIn("NVIDIA-SMI", ran.stdout)
+        # **Gate-con, where it stands beside the members, by its sha256**
+        # (weaver-admin-Spec section 4): Weaver Web's binary, installed by the
+        # box's own install and never built here. Perturbation: read another
+        # name, and the digest reads unknown.
+        bin_dir = self.root / "gate-bin"
+        bin_dir.mkdir()
+        (bin_dir / "gate-con").write_bytes(b"fixture gate-con")
+        script = script.replace(shlex.quote(str(self.root / 'no-bin')), shlex.quote(str(bin_dir)))
+        ran = subprocess.run(["bash", "-c", script], env=env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
+        self.assertEqual(facts["gate-con"], hashlib.sha256(b"fixture gate-con").hexdigest())
 
     def ubuntu_box(self):
         """Lay out an Ubuntu box's CUDA as NVIDIA's repository installs it:
