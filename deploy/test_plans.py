@@ -1394,9 +1394,13 @@ elif name == 'sudo':
         sys.exit(subprocess.run([os.environ['FIXTURE_ADMIN'], *rest[1:]]).returncode)
     elif op == 'rm' and '-rf' in rest:
         # A recursive removal of what stands under the fixture, each target
-        # its own (install-carry.sh's undo).
+        # its own (install-carry.sh's undo). RM_RF_FAIL stands for a
+        # filesystem that refuses it, read-only say, removing nothing.
         targets = [pathlib.Path(mapped(a)) for a in rest[rest.index('--') + 1:]]
         assert targets and all(t.is_relative_to(root) and t != root for t in targets), targets
+        if os.environ.get('RM_RF_FAIL'):
+            print(f'rm: cannot remove {targets[0]}: Read-only file system', file=sys.stderr)
+            sys.exit(1)
         def remove():
             for t in targets:
                 if t.is_dir() and not t.is_symlink(): shutil.rmtree(t)
@@ -1733,7 +1737,7 @@ class PlanTests(unittest.TestCase):
                      "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE",
                      "BOX_PASSWD", "BOX_GROUP", "EXTRA_PASSWD", "STANDING_PASSWD", "GATECON_GROUPS", "ADMINCON_GROUPS",
                      "ADMIN_GROUPS", "GATECON_JOINED", "ADMIN_JOINED",
-                     "LD_LIBRARY_PATH", "LD_PRELOAD", "NO_NVIDIA", "LDD_RUNTIME", "FIXTURE_DRIVERS",
+                     "LD_LIBRARY_PATH", "LD_PRELOAD", "NO_NVIDIA", "LDD_RUNTIME", "FIXTURE_DRIVERS", "SUDO_NOPASS", "RM_RF_FAIL",
                      "NVCC_PREPEND_FLAGS", "NVCC_APPEND_FLAGS", "NVCC_CCBIN", "CUDA_PATH", "CUDA_ROOT"):
             self.env.pop(name, None)
         self.env["CUDA_LIB_DIR"] = str(self.cuda_lib)
@@ -7983,6 +7987,45 @@ esac
                 self.assertFalse(self.run_prefix.exists())
                 self.assertFalse(self.run_stack.exists())
 
+    def test_install_carry_names_what_its_undo_could_not_remove(self):
+        """**A refused install names what stands after its undo** (#629's
+        review): where root's removals fail, a read-only prefix say, each
+        placed directory still standing is printed with the way on.
+        Perturbation: drop the undo's look, and nothing is named."""
+        carried, sha = self.carried()
+        result = self.install_carry(carried, sha, "--install", LDD_DRIVER="none", RM_RF_FAIL="1")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("does not resolve as the set carries it", result.stderr)
+        self.assertIn(f"NOT REMOVED: {self.run_prefix}/bin {self.run_prefix}/lib {self.run_prefix}/deploy", result.stderr)
+        self.assertIn("a rerun refuses while any of the prefix's bin, lib or deploy stands", result.stderr)
+
+    def test_install_carry_refuses_a_file_for_a_folder_and_a_sticky_prefix(self):
+        """**Each place is a folder or absent, and where the install makes
+        names nobody else can** (#629's review): an agent directory that is
+        a file, and a prefix sticky and open to all, are refused before
+        sudo. A make_dir names its folders for the undo before it makes
+        them. Perturbations: drop the folder test, or judge the standing
+        prefix held closed alone, and a case passes to sudo; name the
+        folders after the make, and the text pin fails."""
+        carried, sha = self.carried()
+        not_a_folder = self.root / "agents-file"
+        not_a_folder.write_text("")
+        not_a_folder.chmod(0o644)
+        sticky = self.root / "sticky-prefix"
+        sticky.mkdir()
+        sticky.chmod(0o1777)
+        for env, said in (({"WEAVER_AGENT_DIR": str(not_a_folder)}, f"{not_a_folder} stands and is not a directory"),
+                          ({"WEAVER_PREFIX": str(sticky)},
+                           f"{sticky} is where this install makes names, and another principal could claim one first")):
+            with self.subTest(said=said):
+                self.log.unlink(missing_ok=True)
+                result = self.install_carry(carried, sha, "--install", **env)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(said, result.stderr)
+                self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+        body = shell_function((DEPLOY / "install-carry.sh").read_text(), "make_dir")
+        self.assertLess(body.index('MADE+=("${missing[@]}")'), body.index("sudo install -d"))
+
     def test_install_carry_judges_the_deploy_copy_against_this_boxs_programs(self):
         """**The deploy copy calls only programs the run box carries**
         (#610): a program directory lacking one the copy calls refuses and
@@ -12784,6 +12827,27 @@ class CarrySetTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(DEPLOY / "carry_set.py"), "write", str(self.set),
                                commit or self.COMMIT], text=True, capture_output=True, timeout=20)
 
+    def test_the_writer_refuses_a_manifest_the_checker_would(self):
+        """**The writer refuses a manifest past MANIFEST_CAP** (#629's
+        review), writing nothing, and writes one exactly at the cap, which
+        the check then takes. Perturbation: drop the writer's measure, and
+        the manifest past the cap is written."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("carry_set_cap", DEPLOY / "carry_set.py")
+        carry = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(carry)
+        carry.write(str(self.set), self.COMMIT)
+        size = (self.set / "MANIFEST").stat().st_size
+        (self.set / "MANIFEST").unlink()
+        carry.MANIFEST_CAP = size - 1
+        with self.assertRaisesRegex(carry.Refused, f"would be {size} octets, past the {size - 1}"):
+            carry.write(str(self.set), self.COMMIT)
+        self.assertFalse((self.set / "MANIFEST").exists())
+        carry.MANIFEST_CAP = size
+        carry.write(str(self.set), self.COMMIT)
+        sha = hashlib.sha256((self.set / "MANIFEST").read_bytes()).hexdigest()
+        self.assertEqual(carry.check(str(self.set), sha), self.COMMIT)
+
     def test_the_manifest_names_every_entry_sorted_by_path_in_c_order(self):
         """Every file by sha256 and mode, every link by its target, after the
         two header lines, sorted by path in C order. Perturbation: sort
@@ -12916,14 +12980,20 @@ class CarrySetTests(unittest.TestCase):
         passes; drop the grant's mode check and a 0600 grant passes; drop the
         loop rows' naming check and a build half without loop.runner.py
         passes."""
+        # Each runtime file the reader requires (#629's review).
+        stems = (("cudart", "libcudart"), ("cublas", "libcublas"), ("cublaslt", "libcublasLt"),
+                 ("curand", "libcurand"))
+        for key, stem in stems:
+            made = self.set / "lib" / f"{stem}.so.13.0.1"
+            made.write_text(f"{key}\n")
+            made.chmod(0o755)
+            (self.set / "lib" / f"{stem}.so.13").symlink_to(made.name)
         cudart = self.set / "lib" / "libcudart.so.13.0.1"
-        cudart.write_text("cudart\n")
-        cudart.chmod(0o755)
-        (self.set / "lib" / "libcudart.so.13").symlink_to("libcudart.so.13.0.1")
         digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
         loop = "".join(f"loop.{name} = {digest(self.set / 'loop' / name)}\n" for name in self.LOOP_FILES)
         build = (f"commit = {self.COMMIT}\nmember.worker = {digest(self.set / 'bin' / 'worker')}\n{loop}"
-                 f"build-runtime.cudart = {digest(cudart)}\n")
+                 + "".join(f"build-runtime.{key} = {digest(self.set / 'lib' / f'{stem}.so.13.0.1')}\n"
+                           for key, stem in stems))
         (self.set / "build-tuple").write_text(build)
         self.assertEqual(self.write().returncode, 0)
         sha = digest(self.set / "MANIFEST")
@@ -12932,13 +13002,14 @@ class CarrySetTests(unittest.TestCase):
         lib = prefix / "lib"
         grant = lib / "weaver-loop" / "grant"
         report = (f"\tlibllama.so.0 => {lib}/libllama.so.0 (0x0000)\n"
-                  f"\tlibcudart.so.13 => {lib}/libcudart.so.13 (0x0000)\n"
-                  "\tlibcuda.so.1 => /fixture-driver/libcuda.so.1 (0x0000)\n")
+                  + "".join(f"\t{stem}.so.13 => {lib}/{stem}.so.13 (0x0000)\n" for _, stem in stems)
+                  + "\tlibcuda.so.1 => /fixture-driver/libcuda.so.1 (0x0000)\n")
         result = self.run_set("tuple", str(self.set), str(prefix), report, sha)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, build + f"loop.grant = {digest(grant)}\n"
-                                               f"runtime.cudart = {digest(cudart)} {lib / 'libcudart.so.13.0.1'}\n"
-                                               f"carry = {sha}\n")
+                         + "".join(f"runtime.{key} = {digest(self.set / 'lib' / f'{stem}.so.13.0.1')} "
+                                   f"{lib / f'{stem}.so.13.0.1'}\n" for key, stem in stems)
+                         + f"carry = {sha}\n")
         cases = (
             ("is not the file the manifest names", lambda: (prefix / "bin" / "worker").write_text("swapped\n"),
              report),
@@ -12979,6 +13050,9 @@ class CarrySetTests(unittest.TestCase):
             ("build-tuple names no loop.runner.py",
              build.replace(f"loop.runner.py = {digest(self.set / 'loop' / 'runner.py')}\n", "")),
             ("build-tuple carries a key the install writes", build + "loop.grant = " + "0" * 64 + "\n"),
+            ("build-tuple names build-runtime cudart, not each of cudart, cublas, cublaslt, curand once",
+             "".join(line + "\n" for line in build.splitlines()
+                     if not line.startswith("build-runtime.") or line.startswith("build-runtime.cudart "))),
         )
         for said, half in halves:
             with self.subTest(said=said):
@@ -19013,6 +19087,12 @@ class RuntimeMirrorTests(unittest.TestCase):
         names = re.search(r'^TUPLE_RUNTIME="([^"]*)"$', script, re.M).group(1).split()
         self.assertEqual([(name.lower(), "lib" + name) for name in names],
                          list(_agent_tuple().RUNTIME_LIBRARIES))
+        # carry_set.py requires the same keys of a build half (#629's review).
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("carry_set_runtime", DEPLOY / "carry_set.py")
+        carry = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(carry)
+        self.assertEqual(carry.RUNTIME_KEYS, tuple(key for key, _ in _agent_tuple().RUNTIME_LIBRARIES))
 
 
 INSTALL_TUPLE_LINES = [
@@ -19217,6 +19297,7 @@ class AgentTupleInstallTests(unittest.TestCase):
         finally:
             cudart.write_bytes(kept)
         drifted, = [row for row in drift if "runtime cudart " in row]
+        self.assertIn("[FAULT:", drifted)
         self.assertIn("the new set's own deploy/decommission.sh and then install-carry.sh", drifted)
         self.assertNotIn("update-stack.sh", drifted)
         self.assertEqual(self.statuses([r for r in rows if r is not mine], "runtime "), {"recorded"})

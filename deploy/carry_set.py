@@ -82,6 +82,9 @@ NAME = re.compile(r"[\x21-\x7e]+")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 MANIFEST_CAP = 1 << 20
+# The runtime files the install records, agent_tuple.py's RUNTIME_LIBRARIES'
+# keys (RuntimeMirrorTests).
+RUNTIME_KEYS = ("cudart", "cublas", "cublaslt", "curand")
 TUPLE_CAP = 64 * 1024
 
 
@@ -170,9 +173,15 @@ def write(root, commit):
     if os.path.lexists(os.path.join(root, "MANIFEST")):
         raise Refused("the set already holds a MANIFEST")
     body = [HEADER, f"# commit {commit}", *rows(root)]
+    # **The writer refuses what the checker would** (#629's review): a
+    # manifest past MANIFEST_CAP octets is never written, and one exactly at
+    # it is.
+    text = ("\n".join(body) + "\n").encode("ascii")
+    if len(text) > MANIFEST_CAP:
+        raise Refused(f"the manifest would be {len(text)} octets, past the {MANIFEST_CAP} the check reads")
     fd = os.open(os.path.join(root, "MANIFEST"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-    with os.fdopen(fd, "w", encoding="ascii") as f:
-        f.write("\n".join(body) + "\n")
+    with os.fdopen(fd, "wb") as f:
+        f.write(text)
     os.chmod(os.path.join(root, "MANIFEST"), 0o644)
 
 
@@ -343,8 +352,14 @@ def install_tuple(root, prefix, report, sha):
             raise Refused(f"{TUPLE} names no loop.{name}, the digest of the loop runner's file the set carries")
     grant = judge_loop_folder(prefix)
     runtime = [(k[len("build-runtime."):], v) for k, v in lines if k.startswith("build-runtime.")]
-    if not runtime:
-        raise Refused(f"{TUPLE} names no build-runtime file")
+    # **Every runtime file the reader requires, and no other** (#629's
+    # review): agent_tuple.py refuses a record without each of its
+    # RUNTIME_LIBRARIES, so a build half naming fewer is refused here, before
+    # the record is published. RuntimeMirrorTests pins the two equal.
+    named = sorted(k for k, _ in runtime)
+    if named != sorted(RUNTIME_KEYS):
+        raise Refused(f"{TUPLE} names build-runtime {', '.join(named) or 'nothing'}, "
+                      f"not each of {', '.join(RUNTIME_KEYS)} once")
     lib = os.path.realpath(os.path.join(prefix, "lib"))
     resolved_re = re.compile(r"\s*(\S+)\s+=>\s+(.+)\s+\(0x[0-9a-fA-F]+\)\s*")
     version = re.compile(r":\s+version\s+[`'][^`']*'\s+not found\s+\(required by\s")

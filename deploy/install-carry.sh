@@ -202,10 +202,22 @@ done
 for placed in "$PREFIX" "$ADMIN_BASE" "$STACK" "$AGENT_DIR" "$ADMIN_UNIT_DIR"; do
   at=$placed
   while ! standing "$at"; do at=$(dirname -- "$at"); done
+  # **Each is a directory or absent** (#629's review): a file at the path
+  # would pass the ownership judgment, and make_dir leaves what stands.
+  [ -d "$at" ] || die "$at stands and is not a directory, so $placed cannot be made or used as one"
   if [ "$at" = "$placed" ]; then
     bad=$(held_closed "$at") || die "$placed is not held closed by root at $bad, so admin would refuse it"
   else
     bad=$(creatable_in "$at") || die "$placed would be made under $bad, where another principal could claim the missing name first"
+  fi
+done
+# **Where this install makes names, standing** (#629's review): the prefix
+# (its bin, lib and deploy, and the copy root checks) and the unit folder
+# (the two units) are judged creatable_in, not held closed alone, since a
+# sticky open folder lets another principal claim a missing name first.
+for made_in in "$PREFIX" "$ADMIN_UNIT_DIR"; do
+  if standing "$made_in"; then
+    bad=$(creatable_in "$made_in") || die "$made_in is where this install makes names, and another principal could claim one first at $bad"
   fi
 done
 
@@ -264,15 +276,31 @@ MADE=()
 # first and only if empty: none of the prefix's three directories and no
 # stack record stood before (section 1). A further signal during the undo
 # is ignored, so the undo always finishes.
+# **What the undo could not remove is named** (#629's review): each step
+# runs whatever the one before it met, and a path still standing after its
+# removal is printed, since a rerun refuses while the prefix's bin, lib or
+# deploy stands.
 undo() {
-  local i
+  local i p left=()
   trap '' INT TERM HUP
   if [ "$PLACED" -eq 1 ]; then
     sudo rm -rf -- "${PREFIX:?}/bin" "${PREFIX:?}/lib" "${PREFIX:?}/deploy" || true
+    for p in "$PREFIX/bin" "$PREFIX/lib" "$PREFIX/deploy"; do
+      if [ -e "$p" ] || [ -L "$p" ]; then left+=("$p"); fi
+    done
   fi
-  if [ -n "$STAGING" ]; then sudo rm -rf -- "${STAGING:?}" || true; fi
-  if [ -n "$RECORD" ]; then sudo rm -rf -- "${RECORD:?}" || true; fi
+  if [ -n "$STAGING" ]; then
+    sudo rm -rf -- "${STAGING:?}" || true
+    if [ -e "$STAGING" ] || [ -L "$STAGING" ]; then left+=("$STAGING"); fi
+  fi
+  if [ -n "$RECORD" ]; then
+    sudo rm -rf -- "${RECORD:?}" || true
+    if [ -e "$RECORD" ] || [ -L "$RECORD" ]; then left+=("$RECORD"); fi
+  fi
   for ((i = ${#MADE[@]} - 1; i >= 0; i--)); do sudo rmdir -- "${MADE[i]}" 2>/dev/null || true; done
+  if [ ${#left[@]} -gt 0 ]; then
+    printf '\nNOT REMOVED: %s. These stand after the undo, so what was placed is not all removed, and a rerun refuses while any of the prefix'"'"'s bin, lib or deploy stands: remove them as root, then rerun.\n' "${left[*]}" >&2
+  fi
 }
 trap undo EXIT
 trap 'exit 130' INT
@@ -284,8 +312,10 @@ make_dir() {
   local d=$1 missing=()
   while ! standing "$d"; do missing=("$d" "${missing[@]}"); d=$(dirname -- "$d"); done
   [ ${#missing[@]} -gt 0 ] || return 0
-  sudo install -d -o root -g root -m 0755 "${missing[@]}" || die "root could not make ${missing[-1]}"
+  # Named before the make, so a make that fails part way leaves no folder
+  # it made for the undo to miss; one never made is passed over by rmdir.
   MADE+=("${missing[@]}")
+  sudo install -d -o root -g root -m 0755 "${missing[@]}" || die "root could not make ${missing[-1]}"
 }
 make_dir "$PREFIX"
 STAGING=$(sudo mktemp -d "$PREFIX/.carry-XXXXXX") || die "root could not make the directory to check the set in"
