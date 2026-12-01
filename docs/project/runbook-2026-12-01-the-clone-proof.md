@@ -6,9 +6,12 @@ built elsewhere lays the agent's loop, the run box computes the loop runner's gr
 the load's trace event names the wire file and its sha256, and a turn is answered
 through the Python loop.
 
-**Every line below is not tried.** Each command is followed by what it should print,
-read from the scripts at the carry set's commit, not from a run. A line that prints
-something else stops the proof there, and the output is the finding.
+**Steps 6 to 10 ran on a fresh appliance clone on 2026-12-01 and passed** (the
+planning seat's run), and lines 26, 35 and 36 are corrected from it. **Every other line
+is not tried**, the mount of step 2 and the take-off of step 4 among them. Each command
+is followed by what it should print, read from the scripts at the carry set's commit, not
+from a run. A line that prints something else stops the proof there, and the output is
+the finding.
 
 ## The set
 
@@ -63,7 +66,7 @@ Every command runs as the operator's account with sudo on the clone, never under
    held by no other account. `create-agent.sh` judges each that way and refuses one
    that is not (`judge_box_account`), so an account that fails it stops the proof:
    it is not the proof's to change. **An account that is absent needs no step of
-   its own**: `create-agent.sh --apply` (line 20) lays each of the three that is
+   its own**: `create-agent.sh --apply` (line 29) lays each of the three that is
    absent before anything of the agent's, as a system account with no login shell,
    no home and its own group (`deploy/create-agent.sh`, "The box's three accounts
    are laid where absent, once per box"), printing `laid <name>, the box's
@@ -81,23 +84,69 @@ Every command runs as the operator's account with sudo on the clone, never under
    Should name the driver and list the cards. Without a driver the install refuses at
    `libcuda.so.1 => not found`.
 8. `findmnt -T "$(dirname MODEL)"; df -h "$(dirname MODEL)"; ls -l MODEL`
-   Should show the attached storage and the model file.
+   Should show the attached storage and the model file. Where the storage is a disk
+   not yet mounted, step 2 mounts it.
 9. `free -m; nproc`
    The memory and the cores the load runs in.
 
+## Step 2. Mount the models storage (only where the operator attached a disk for it)
+
+Nothing in the deploy copy mounts a models disk: it is the operator's, by hand
+(`REDEPLOY.md`, "Model artifacts, hash-pinned"). The lines take an ext4 labelled
+`weaver-models` and mount it read-only at `/opt/weaver/models`, which step 4 does not
+touch and `install-carry.sh`'s first-install check does not read. The agent's account
+reads the model through every folder from `/` traversable by others and the file
+readable by others, all of it outside its uid's reach.
+
+10. `lsblk -f`
+    Should list the disk with `FSTYPE` `ext4` and `LABEL` `weaver-models`.
+11. `getenforce`
+    Read it. Where it prints `Enforcing`, a newly mounted ext4 carries labels this
+    proof has not run under, and a denied open of the model at the load is a finding,
+    not a thing to work around.
+12. `sudo -n mkdir -p /opt/weaver/models`, then
+    `sudo -n mount -o ro,nodev,nosuid,noexec LABEL=weaver-models /opt/weaver/models`
+    Prints nothing.
+13. `findmnt /opt/weaver/models`
+    Should show the disk as `SOURCE`, `FSTYPE` `ext4` and `OPTIONS` beginning `ro`.
+14. `namei -l MODEL`
+    Should show every folder `drwxr-xr-x root root` and the file `-rw-r--r-- root
+    root`. Where one is not of that shape, remount the disk read-write, set it right
+    (`chown root:root`, `chmod 0644`, or 0755 for a folder), and remount it read-only.
+15. `sha256sum MODEL`
+    Should print the hash known for the model, for the run's record.
+
+The mount lasts until a reboot, which the proof does not need. To keep it, the fstab
+line is `LABEL=weaver-models /opt/weaver/models ext4 ro,nodev,nosuid,noexec,nofail 0 2`.
+
 ## Step 3. Copy the set and check it
 
-10. Copy `SET` onto the clone with `scp`, then `sha256sum SET/MANIFEST`.
+16. Copy `SET` onto the clone with `scp`, then `sha256sum SET/MANIFEST`.
    Should print `SHA`.
 
 ## Step 4. Take a standing stack off (only where step 0 found one and no agent)
 
-11. `sudo -n rm -rf -- /opt/weaver/bin /opt/weaver/lib /opt/weaver/deploy /etc/weaver/stack`
-    Prints nothing. Skip it on a clone with no stack.
+A standing set may have started the weaver-admin service, which runs from the prefix
+these lines remove. Its units are stopped, disabled and removed first, so nothing
+execs a removed binary between the take-off and the install, and the plan of step 5
+reads both units new, as on a box that never held a stack. Skip every line of this step
+on a clone with no stack.
+
+17. `sudo -n systemctl disable --now weaver-admin.socket weaver-admin.service`
+    Should print two `Removed ...` lines, the socket's `sockets.target.wants` link and
+    the service's `multi-user.target.wants` link, as the set's enable laid them.
+18. `systemctl is-active weaver-admin.socket weaver-admin.service`
+    Should print `inactive` twice.
+19. `sudo -n rm -f -- /etc/systemd/system/weaver-admin.socket /etc/systemd/system/weaver-admin.service`,
+    then `sudo -n systemctl daemon-reload`
+    Prints nothing.
+20. `sudo -n rm -rf -- /opt/weaver/bin /opt/weaver/lib /opt/weaver/deploy /etc/weaver/stack`
+    Prints nothing. `/opt/weaver/models` is not touched. The accounts stay:
+    `create-agent.sh` judges a standing account by its shape (`judge_box_account`).
 
 ## Step 5. The plan
 
-12. `bash SET/deploy/install-carry.sh SET SHA`
+21. `bash SET/deploy/install-carry.sh SET SHA`
     Should print, among its sections:
     ```
     == box
@@ -119,7 +168,7 @@ Every command runs as the operator's account with sudo on the clone, never under
 
 ## Step 6. The install
 
-13. `bash SET/deploy/install-carry.sh SET SHA --install`
+22. `bash SET/deploy/install-carry.sh SET SHA --install`
     Should print, in order, under `== install`:
     - `checked root's copy`
     - `placed the set's entries under /opt/weaver, and laid /opt/weaver/lib/weaver-loop (runner.py weaver_board.py default-wires.py grant) and /opt/weaver/lib/weaver-loop-pycache`
@@ -132,36 +181,37 @@ Every command runs as the operator's account with sudo on the clone, never under
       `weaver-admin` and `weaver-admincon` accounts stand
     - `== installed carry set a7cf1a5d9f0f at f4b8ff42b388779d8580b371429f244a4e61829b`
     A refusal removes what it placed and names why.
-14. `sudo -n grep -E '^(loop\.|carry )' /etc/weaver/stack/install-tuple`
+23. `sudo -n grep -E '^(loop\.|carry )' /etc/weaver/stack/install-tuple`
     Should print the three build-half lines `loop.runner.py = ...`,
     `loop.weaver_board.py = ...` and `loop.default-wires.py = ...`, then
     `loop.grant = <hex>`, then `carry = SHA`, in that order.
-15. `ls -la /opt/weaver/lib/weaver-loop/ /opt/weaver/lib/weaver-loop-pycache/`
+24. `ls -la /opt/weaver/lib/weaver-loop/ /opt/weaver/lib/weaver-loop-pycache/`
     Should list `runner.py`, `weaver_board.py`, `default-wires.py` and `grant`, each
     `-rw-r--r-- root root`, in a `drwxr-xr-x root root` folder, and an empty
     pycache folder of the same mode.
-16. `sha256sum < /opt/weaver/lib/weaver-loop/grant`
+25. `sha256sum < /opt/weaver/lib/weaver-loop/grant`
     Should print the hex of the tuple's `loop.grant`.
-17. `head -1 /opt/weaver/lib/weaver-loop/grant`
-    Should print `interpreter <sha256> <the resolved interpreter>`: the clone's own
-    interpreter, not the build box's.
-18. `systemctl is-active weaver-admin.socket weaver-admin.service`
+26. `sed -n 1,2p /opt/weaver/lib/weaver-loop/grant`
+    Should print `weaver-loop-grant 1`, then `interpreter <sha256> <the resolved
+    interpreter>`: the clone's own interpreter, not the build box's. The interpreter
+    line is the grant's second.
+27. `systemctl is-active weaver-admin.socket weaver-admin.service`
     Should print `active` twice where `weaver-admin` and `weaver-admincon` stood at
-    line 3. Where either was absent, both read `inactive` here, and line 20 lays the
+    line 3. Where either was absent, both read `inactive` here, and line 29 lays the
     accounts and starts the units.
 
 ## Step 7. One throwaway agent
 
-19. `bash /opt/weaver/deploy/create-agent.sh AGENT --engine sqlite --artifact MODEL --devices 0,1 --turn-context continuous`
+28. `bash /opt/weaver/deploy/create-agent.sh AGENT --engine sqlite --artifact MODEL --devices 0,1 --turn-context continuous`
     The plan. Should print, under `== plan for agent 'AGENT'`:
     `agent's loop    /etc/weaver/AGENT/loop/wires.py  the default loop /opt/weaver/lib/weaver-loop/default-wires.py (sha256 db2c85b3b186da9ed63634dc3f8430f8b53a48b70409066ee0d61f9402709ce7), laid through install-loop after the admission`,
     the digest the tuple's `loop.default-wires.py` names.
-20. The same with `--apply`.
+29. The same with `--apply`.
     Should end its `== admission` section with
     `/etc/weaver/AGENT/loop/wires.py laid through install-loop: the default loop, sha256 db2c85b3b186da9ed63634dc3f8430f8b53a48b70409066ee0d61f9402709ce7`,
     then `== made`. This is the real path: `create-agent.sh` handing the default loop
     to the real `weaver-admin install-loop` through the real sudo.
-21. `sudo -n sha256sum /etc/weaver/AGENT/loop/wires.py`
+30. `sudo -n sha256sum /etc/weaver/AGENT/loop/wires.py`
     Should print `db2c85b3b186da9ed63634dc3f8430f8b53a48b70409066ee0d61f9402709ce7`.
 
 ## Step 8. Load, then one turn
@@ -171,13 +221,13 @@ gate-con account alone, so no `turn.py --system` line reaches the harness, and t
 agent serves with no prompt seeded (`HowToDeployANewAgent.md`, the turn section).
 The turn goes as the gate-con account.
 
-22. `sudo bash /opt/weaver/deploy/verify-load.sh AGENT --keep`
+31. `sudo bash /opt/weaver/deploy/verify-load.sh AGENT --keep`
     Should print the event count and kinds, among them one `load`, the load event
     (cut after its stack map), the constituents each in the agent's cgroup, and leave
     the agent serving. The first load's wall time is measured here.
-23. `sudo -n -u weaver-gatecon python3 -I - AGENT "TEXT" < /opt/weaver/deploy/turn.py`
+32. `sudo -n -u weaver-gatecon python3 -I - AGENT "TEXT" < /opt/weaver/deploy/turn.py`
     Should print the model's answer.
-24. `sudo -n grep -c -E '"loop": ?"(refused|not-started)"' <territory>/worker.log`
+33. `sudo -n grep -c -E '"loop": ?"(refused|not-started)"' <territory>/worker.log`
     Should print `0`. `<territory>` is the agent root's `territory` key:
     `sudo -n cat /etc/weaver/admin/AGENT/territory`. It should print
     `<agent-directory>/AGENT/weaver-AGENT`, with `<agent-directory>` the stack record's
@@ -187,12 +237,12 @@ The turn goes as the gate-con account.
     `create-agent.sh` makes the agent's folder `<agent-directory>/AGENT/` and the
     territory `weaver-AGENT/` in it (`deploy/create-agent.sh`, `AGENT_FOLDER` and
     `HOME_DIR`). An agent directory on a drive other than the root disk is named by
-    `WEAVER_AGENT_DIR` on both `install-carry.sh` lines (12 and 13), before any agent
+    `WEAVER_AGENT_DIR` on both `install-carry.sh` lines (21 and 22), before any agent
     is made.
 
 ## Step 9. Read the trace
 
-25. Read the sink's last load event's composer. The sink is `<territory>/trace.ndjson`:
+34. Read the sink's last load event's composer. The sink is `<territory>/trace.ndjson`:
     `create-agent.sh` declares it as the trace sink's `path` and makes it before the
     first load, root-owned in the agent's trace group, 0640 (`deploy/create-agent.sh`,
     the declaration's `[trace-sink]` and the `territory` section).
@@ -205,33 +255,43 @@ The turn goes as the gate-con account.
     print(json.dumps(last["payload"]["composer"]))' <territory>/trace.ndjson
     ```
     Should print `{"binary": "...", "file": "/etc/weaver/AGENT/loop/wires.py", "sha256": "db2c85b3b186da9ed63634dc3f8430f8b53a48b70409066ee0d61f9402709ce7"}`,
-    the digest of line 21. The relay refuses a loop whose `hello` names another
+    the digest of line 30. The relay refuses a loop whose `hello` names another
     digest and the load rolls back, so a served turn shows the runner ran this file.
-26. The kinds after that load event:
+35. The kinds after that load event:
     ```
     sudo -n python3 -I -c 'import json,sys
     ev=[json.loads(l) for l in open(sys.argv[1])]
     i=max(n for n,e in enumerate(ev) if e.get("kind")=="load")
     print([e.get("kind") for e in ev[i:]])' <territory>/trace.ndjson
     ```
-    Should show `turn.started`, `message.user`, `model.request`, `model.output`,
-    `model.measurement`, `message.assistant` and `turn.closed`, with no `refusal`.
+    Should show `turn.started`, `message.system`, `message.user`, `model.request`,
+    `model.output`, `model.measurement`, `message.assistant` and `turn.closed`, with no
+    `refusal`.
 
 ## Step 10. The flush under `independent`
 
-27. `sudoedit <territory>/agent.toml`, setting `turn-context = "independent"`. The
+36. `sudoedit <territory>/agent.toml`, setting `turn-context = "independent"`. The
     declaration is the territory's `agent.toml` (`deploy/create-agent.sh`, `DECLARATION`),
-    root-owned in the agent's access group, 0640, which `sudoedit` keeps.
-28. `sudo /opt/weaver/bin/weaver-admin unload AGENT`
+    root-owned in the agent's access group, 0640, which `sudoedit` keeps. `sudoedit` is
+    interactive. The same edit without an editor (**not tried**):
+    ```
+    SUDO_EDITOR='sed -i s/^turn-context[[:space:]]*=.*/turn-context="independent"/' sudoedit -n <territory>/agent.toml
+    sudo -n grep '^turn-context' <territory>/agent.toml
+    ```
+    The second should print `turn-context="independent"`. sudo splits `SUDO_EDITOR` at
+    its spaces and reads no quotes, so the expression carries no space: the sed command
+    gets the double quotes as they stand, and TOML reads the key the same without the
+    spaces around `=`.
+37. `sudo /opt/weaver/bin/weaver-admin unload AGENT`
     Should answer `{"kind":"state","state":"unloaded"}`.
-29. `sudo bash /opt/weaver/deploy/verify-load.sh AGENT --keep`, then line 23 again.
-30. Line 26 again.
+38. `sudo bash /opt/weaver/deploy/verify-load.sh AGENT --keep`, then line 32 again.
+39. Line 35 again.
     Should show a `flush` before `turn.started`: the default loop's cut before every
     turn under `independent`.
 
 ## Step 11. Take the agent down, or leave it
 
-31. `sudo /opt/weaver/bin/weaver-admin unload AGENT`, then the take-down of
+40. `sudo /opt/weaver/bin/weaver-admin unload AGENT`, then the take-down of
     `HowToDeployANewAgent.md` section 7, or leave the clone standing. Which is the
     operator's.
 
@@ -240,7 +300,7 @@ The turn goes as the gate-con account.
 The trace's relay through the admin-con connector needs the clone paired with Weaver
 Web, which is its own proof once this one stands. Unrun, its shape is:
 
-32. Pair the clone with Weaver Web, as Weaver Web's runbook says.
-33. Load the agent and send one turn, as lines 22 and 23.
-34. Read the same load event on Weaver Web's side: its composer should equal line 25's,
+41. Pair the clone with Weaver Web, as Weaver Web's runbook says.
+42. Load the agent and send one turn, as lines 31 and 32.
+43. Read the same load event on Weaver Web's side: its composer should equal line 34's,
     byte for byte.
