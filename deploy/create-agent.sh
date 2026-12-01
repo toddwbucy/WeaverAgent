@@ -891,7 +891,11 @@ printf '%s\n' "$DECLARATION_TEXT" | python3 -c 'import sys, tomllib; tomllib.loa
 # Plan and apply interpret the same configuration. Only the read identity
 # differs. Validate all arguments above before asking for a sudo credential.
 if [ "$APPLY" -eq 1 ] && [ "$ROOT_OPERATOR" -eq 0 ]; then
-  sudo -v || die "--apply needs sudo"
+  # **The credential is taken without a password where sudo grants one** (the
+  # clone proof, 2026-12-01): an account holding NOPASSWD beside a password
+  # rule is asked a password by `sudo -v` while every `sudo -n <command>` runs,
+  # so `sudo -n true` is tried first.
+  { sudo -n true 2>/dev/null || sudo -v; } || die "--apply needs sudo"
 fi
 # **root CMD...: a root step** (#576): `sudo CMD...` where the operator runs
 # this script, and the command itself where root does. `root -n CMD...` is

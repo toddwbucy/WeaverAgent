@@ -6,9 +6,9 @@
 # start answers only once the binary is executed, so a binary that cannot run
 # fails the start. One that runs and exits at once is caught by the laying
 # scripts' check after a settle, its state and its restarts by systemd
-# (deploy/admin-service.sh). Laid by
-# bootstrap-stack.sh and update-stack.sh (deploy/admin-service.sh), which put the
-# install's bin folder in place of @BIN_DIR@.
+# (deploy/admin-service.sh). Laid by bootstrap-stack.sh, update-stack.sh and
+# install-carry.sh (deploy/admin-service.sh), which put the install's bin folder
+# in place of @BIN_DIR@.
 [Unit]
 Description=weaver-admin service
 Requires=weaver-admin.socket

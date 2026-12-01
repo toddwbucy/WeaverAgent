@@ -21,8 +21,8 @@ sudo. `<name>` is the agent's name: a unix user, a group and a directory, so
 `create-agent.sh` takes lowercase letters and digits, 2 to 16 characters, and refuses
 `gatecon`, `stack` and any name beginning `admin` (`weaver-admin-Spec` section 4). Paths
 below are the defaults, and a box's real values are in the stack record
-`/etc/weaver/stack/`, one file per key, which `bootstrap-stack.sh` wrote and the scripts
-read, and in each agent's own root `/etc/weaver/admin/<name>/`, which is all admin reads
+`/etc/weaver/stack/`, one file per key, which `bootstrap-stack.sh` (or, on a box
+installed from a carry set, `install-carry.sh`) wrote and the scripts read, and in each agent's own root `/etc/weaver/admin/<name>/`, which is all admin reads
 besides the territory that root names (`WEAVER_ADMIN_CONFIG` names another base, but a
 delegated invocation under sudo always reads `/etc/weaver/admin`). **The whole agent
 lives in its territory** (the operator's ruling of 2026-10-07 on #1): the declaration,
@@ -96,10 +96,18 @@ apply: `newgrp` selects one group in one shell.
 
 ## 1. Before you start
 
-- The stack is installed: `ls /opt/weaver/bin` shows the seven members (with
-  `weaver-trace-relay` beside the worker) and the shell's `busybox` and
+- The stack is installed: `ls /opt/weaver/bin` shows the members (`deploy/REDEPLOY.md`
+  section 1's table, `weaver-trace-relay` beside the worker) and the shell's `busybox` and
   `busybox.applets` (#29), `ls /etc/weaver/stack` shows the stack
   record, and `ls /etc/weaver/admin` shows the agents already admitted, one root each.
+- On a box whose stack was installed from a carry set (`deploy/REDEPLOY.md` section
+  3a), the deploy scripts are run from the stack's own copy, `<prefix>/deploy/`, since
+  the box holds no checkout: `<prefix>/deploy/create-agent.sh`,
+  `<prefix>/deploy/verify-load.sh` and the others that copy holds. The take-down for a
+  newer set is the exception: it runs the new set's own `deploy/decommission.sh`
+  (`REDEPLOY.md` section 3a). The carry set carries the loop runner and its install
+  computes the grant on the box, so `create-agent.sh` lays the default loop there as
+  on any box.
 - The artifact is on the box, under `/opt/weaver/models`, and its hash is known. An
   agent's identity is its artifact as much as its prompt, so record the sha256 in the
   run log with the declaration's.
@@ -567,10 +575,10 @@ Each line ends in one status word: `recorded`, `derivable`, `absent` or `FAULT`.
   `nvidia-smi --query-gpu=pci.bus_id,name,memory.total --format=csv,noheader` and put in
   bus order. That order is the one the SPU sees, under PAIR-1's
   `CUDA_DEVICE_ORDER=PCI_BUS_ID` mask. The cards are read at each load and never stored
-  (the operator's rulings of 2026-11-14: one image serves any host's cards), so they are
-  judged against what the declaration elected and nothing else. An ordinal past the
-  list is a `FAULT`. No list, as on a box where nvidia-smi reaches no card, reads
-  `absent`, and nvidia-smi's failure sentence is never taken for a card.
+  (the operator's rulings of 2026-11-14: the install records build facts only), so they
+  are judged against what the declaration elected and nothing else. An ordinal past the
+  list is a `FAULT`. No list, as on a box where nvidia-smi reaches no
+  card, reads `absent`, and nvidia-smi's failure sentence is never taken for a card.
 - **The live rows, the driver and its library.** The driver's version, read with
   `nvidia-smi --query-gpu=driver_version --format=csv,noheader`, and `libcuda` as the
   loader resolves it for the agent's SPU, by the file its name leads to and that file's
@@ -600,11 +608,13 @@ Each line ends in one status word: `recorded`, `derivable`, `absent` or `FAULT`.
     and only on an SPU and a library directory admin's rule holds closed. Where it
     cannot be read, each runtime file the install recorded is a `FAULT` naming why,
     never passed unbound. A file that changed, moved or no longer resolves is a
-    `FAULT`: the box has drifted from its install. A sealed image never shows one, and
-    a box updated since its install rewrites its record with
-    `update-stack.sh --install`. An agent made with `create-agent.sh --spu`, or whose
-    config root names a library path other than the stack record's, runs something
-    the install did not read, so its runtime rows are absent and say which.
+    `FAULT`: the box has drifted from its install. A box updated since its install
+    rewrites its record with `update-stack.sh --install`, and a box installed from a
+    carry set takes a newer set by the new set's own `deploy/decommission.sh` and a
+    fresh `install-carry.sh` (`REDEPLOY.md` section 3a). An agent made with
+    `create-agent.sh --spu`, or whose config root names a library path other than
+    the stack record's, runs something the install did not read, so its runtime rows
+    are absent and say which.
 
   A digest the install tuple reads `unknown` (the install could not resolve or hash that
   file) is printed as not bound, never as a `FAULT`. An install tuple of the earlier

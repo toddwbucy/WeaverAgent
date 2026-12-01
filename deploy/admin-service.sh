@@ -1,8 +1,11 @@
 # shellcheck shell=bash
-# **The weaver-admin service's units**, laid by bootstrap-stack.sh and
-# update-stack.sh, one definition for both (act one, child 6; the operator
-# contract section 8). Sourced, never run. The units' text is the repository's,
-# deploy/units/*.in, with the install's bin folder put in.
+# **The weaver-admin service's units**, laid by bootstrap-stack.sh,
+# update-stack.sh and install-carry.sh, one definition for all three (act one,
+# child 6; the operator
+# contract section 8). Sourced, never run. The units' text is each unit's
+# `<unit>.in`, read from the folder the caller names (the repository's
+# deploy/units, or the units/ of a carry set root has checked), with the
+# install's bin folder put in.
 #
 # - ADMIN_UNIT_DIR: where the units go, WEAVER_UNIT_DIR or /etc/systemd/system,
 #   each root's 0644.
@@ -73,16 +76,16 @@ admin_bin_dir_plain() {
   [[ $1 =~ ^[A-Za-z0-9/._-]+$ ]]
 }
 
-# **render_admin_unit REPO BIN_DIR UNIT**: the unit's text, the install's bin
-# folder put in, on standard output. Put in by the shell's own replacement,
+# **render_admin_unit UNITS BIN_DIR UNIT**: the unit's text, UNITS/UNIT.in
+# with the install's bin folder put in, on standard output. Put in by the shell's own replacement,
 # the folder quoted, so no character of its path is read as a pattern's.
 render_admin_unit() {
   local text
-  text=$(<"$1/deploy/units/$3.in") || return 1
+  text=$(<"$1/$3.in") || return 1
   printf '%s\n' "${text//@BIN_DIR@/"$2"}"
 }
 
-# **admin_unit_state REPO BIN_DIR UNIT**: NEW, CHANGED or unchanged, the unit
+# **admin_unit_state UNITS BIN_DIR UNIT**: NEW, CHANGED or unchanged, the unit
 # as this run would lay it against what stands, each read whole and compared
 # as text (a unit differing only in the newlines that end it reads unchanged).
 admin_unit_state() {
@@ -167,7 +170,7 @@ admin_settled() {
   return "$bad"
 }
 
-# **lay_admin_unit REPO BIN_DIR UNIT**: written beside its name as
+# **lay_admin_unit UNITS BIN_DIR UNIT**: written beside its name as
 # `.<unit>.new`, made root's 0644, then renamed over the name, so the name is
 # never a half-written unit.
 lay_admin_unit() {
