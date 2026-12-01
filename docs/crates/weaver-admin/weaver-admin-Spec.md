@@ -140,12 +140,13 @@ compile property, and the needed calls, `socket`, `bind`, `listen`, `accept`,
 `getsockopt` for the peer credential and the peer's pidfd, `sendmsg` with control messages, `open`, `mkfifo`,
 and `stat`, are all covered, as are the calls section 6.1's containment adds (`statfs`,
 `mkdirat`, `openat`, `fchmod`, `fchown`, `unlinkat`, `renameat`, `fsync`, and `read`
-and `write` on cgroup files). **Three calls are the stated exception to "no raw
+and `write` on cgroup files). **Four calls are the stated exception to "no raw
 `libc`"**, each made as a raw call through `nix`'s re-exported `libc`, adding no
 dependency: `pidfd_open` and `pidfd_send_signal` by system call number, for the
-escalation's pinned signal (section 3) and the run end's fallback (section 6.1), and
-`fgetxattr`, for the delegate mark section 6.1 reads, `nix` 0.31 exposing neither pidfd
-signalling nor extended attributes. Each descriptor a raw call opens is wrapped at once
+escalation's pinned signal (section 3) and the run end's fallback (section 6.1),
+`fgetxattr`, for the delegate mark section 6.1 reads and the access lists the install
+judges, and `fsetxattr`, for weaver-admin's one access entry on the config `gate-adopt`
+lays (section 4), `nix` 0.31 exposing neither pidfd signalling nor extended attributes. Each descriptor a raw call opens is wrapped at once
 as an owned one. That crate asserts the election where it argues it, so this
 one cites it and adds no second record for one decision. `sha2` joins on 2026-09-04 for
 the declaration file's digest and is the crate's one digest since, sha256 throughout.
@@ -1743,7 +1744,10 @@ console asks them through the service after a loop lands
   organ binaries are, root-owned and written by root alone, every folder above it
   root-owned and written by no group and no other (section 9's walk, as the shell
   binary's), so a swap between the judgment and the exec needs root. The other two are the paths
-  of gate-con's config, which Weaver Web's unit for the agent reads, and of its key. A
+  of gate-con's config, which gate-con's unit for the agent reads, and of its key. The
+  deploy scripts lay both in one part folder of the agent's own folder beside the admin
+  base, `/etc/weaver/<name>/gate-con/`, beside the loop folder: the operator's rulings of
+  2026-11-25 and 2026-11-26 place gate-con's config there, root-owned, read per part. A
   root holding none of the three refuses either line `ConfigInvalid` naming
   `gate-con-binary`, and one holding some refuses naming the first missing. Each names
   an absolute path to a file, spelled one way: no trailing `/` and no `.` or `..`
@@ -1756,15 +1760,26 @@ console asks them through the service after a loop lands
   the keys whose names meet. A binary that is one of those names, or stands inside the
   run folder, refuses naming `gate-con-binary`.
 - **Gate-con's account is resolved by name**, `weaver-gatecon`, with the group of its
-  name as its primary and the groups it holds. An account or a group that does not
-  resolve, or an account whose primary group is not its own, refuses
-  `BoundaryUnverified`: a box the deploy scripts did not lay.
+  name as its primary and the groups it holds, and so is weaver-admin's, `weaver-admin`,
+  the part's one reader. An account or a group that does not resolve, or gate-con's
+  account whose primary group is not its own, refuses `BoundaryUnverified`: a box the
+  deploy scripts did not lay.
 - **The folder each path stands in is the install's**, laid by the deploy scripts:
   a directory, root's, of a group gate-con's account holds, written by no group and open
-  to no other (its mode `& 0o027` is 0), with no access entry, and every folder above it
-  root's and written by no group or other (section 9's walk): gate-con's own rule for
-  the folders it reads its config and key from, so the root program never lays a config
-  gate-con then refuses to start on, and gate-con's account reaches both by its group.
+  to no other (its mode `& 0o027` is 0), and every folder above it root's and written by
+  no group or other (section 9's walk): gate-con's own rule for the folders it reads its
+  config and key from, so the root program never lays a config gate-con then refuses to
+  start on, and gate-con's account reaches both by its group. **Its access list holds no
+  named entry but weaver-admin's one, `r-x`** (the operator's ruling of 2026-11-26, 77
+  (e): each part has its one reader as its group, nothing for others, and weaver-admin
+  reads it through one access entry of its own), beside the owner's, the owning group's,
+  the mask's and others' entries the mode shows; another uid's entry, weaver-admin's at
+  another permission or twice, or a named group's is refused, as is a list that does not
+  read or parse. **No default access list stands on it or on any folder above it**, so
+  nothing laid there inherits an entry the install did not lay. Gate-con judges the folder
+  by its mode and group alone, admits a named read-only entry on its config and refuses
+  any named entry on its key (Weaver Web's `src/link/client.rs`), so what this line lays
+  is what gate-con starts on.
   Where one does not stand or is out of that shape, either line refuses
   `BoundaryUnverified` naming it. Neither line makes it.
 - **Both take the invocation lock** before they read the keys, `gate-adopt` after its
@@ -1798,7 +1813,9 @@ standard input. In order:
    and a key it left is removed.
 4. **The request is kept beside the key**, at `<gate-con-key>.request`, the line as
    printed: `root:weaver-gatecon 0640`, written to a temporary file made with `O_EXCL`,
-   synced and renamed over its name, and the key's folder synced. It holds no secret, and
+   synced and renamed over its name, and the key's folder synced, carrying no access
+   entry, as the key gate-con writes carries none: a key is read by its connector's group
+   alone (77 (c)), and the folder's lack of a default list leaves both bare. It holds no secret, and
    `gate-adopt` hands it to gate-con's check. A line that cannot be kept refuses
    `GateRefused` `request`, and the key is removed with it.
 5. **The answer is `GateRequest`**, naming `request`, the PEM the line carried. Its
@@ -1851,7 +1868,9 @@ past the count, and waits for the whole at most 30 seconds from its start. In or
 5. **The config is laid.** Its bytes, then the line `gate_socket = "<the gate's
    socket>"`, the path section 6 lays as `gate.sock` in the agent's gate door, go to a
    temporary file made with `O_EXCL` in `gate-con-config`'s folder:
-   - set to `root:weaver-gatecon 0640` through its descriptor, written and synced;
+   - set to `root:weaver-gatecon 0640` through its descriptor and given weaver-admin's one
+     access entry, `r--`, the mask `r--` with it, so the mode still reads 0640 (77 (e):
+     the entry is laid by the program that writes the file), written and synced;
    - renamed over `gate-con-config`, and the folder synced.
 
    So gate-con, reading its config as root's through its own group, finds no config or
