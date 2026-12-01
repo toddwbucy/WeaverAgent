@@ -1111,13 +1111,23 @@ if [ -n "$GATE_CON_BINARY" ]; then
 else
   plan "gate-con part   none: the stack record names no gate-con-binary, so gate-request and gate-adopt refuse ConfigInvalid naming it"
 fi
+# **The template stands where systemd lists it**, in whichever of its unit
+# folders Weaver Web's install laid it, read without privilege. The instance
+# is named by the agent alone and its template watches the served base's
+# folder, so an agent under another base gets no instance, as it gets no
+# service step.
+gate_template_stands() {
+  local listed
+  listed=$(systemctl list-unit-files --no-legend --plain "$GATE_PATH_TEMPLATE" 2>/dev/null) || return 1
+  [[ "$listed" == "$GATE_PATH_TEMPLATE"[[:space:]]* ]]
+}
 gate_path_step_applies() {
-  [ -n "$GATE_CON_BINARY" ] && [ -f "$ADMIN_UNIT_DIR/$GATE_PATH_TEMPLATE" ] && admin_systemd
+  [ -n "$GATE_CON_BINARY" ] && [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && admin_systemd && gate_template_stands
 }
 if gate_path_step_applies; then
   plan "gate-con start  systemctl enable --now $GATE_PATH_UNIT, which waits for $GATE_CONFIG; the service starts when gate-adopt lays it"
 elif [ -n "$GATE_CON_BINARY" ]; then
-  plan "gate-con start  none: Weaver Web's template $ADMIN_UNIT_DIR/$GATE_PATH_TEMPLATE does not stand, or systemd does not manage this box; enable $GATE_PATH_UNIT once Weaver Web's install lays it"
+  plan "gate-con start  none: systemd lists no $GATE_PATH_TEMPLATE, does not manage this box, or $ADMIN_BASE is not the base the service serves; enable $GATE_PATH_UNIT once Weaver Web's install lays the template"
 fi
 plan "spu-binary      $SPU_BINARY$( [ -n "$SPU_OVERRIDE" ] && printf '  (--spu, in place of the stack record'"'"'s)' )"
 plan "operator key    $OPERATOR_UID ($OPERATOR)"
@@ -1826,7 +1836,7 @@ if gate_path_step_applies; then
   fi
   printf '   enabled and started %s, which waits for %s\n' "$GATE_PATH_UNIT" "$GATE_CONFIG"
 elif [ -n "$GATE_CON_BINARY" ]; then
-  printf '   %s is not enabled: Weaver Web'"'"'s template %s does not stand, or systemd does not manage this box\n' "$GATE_PATH_UNIT" "$ADMIN_UNIT_DIR/$GATE_PATH_TEMPLATE"
+  printf '   %s is not enabled: systemd lists no %s, does not manage this box, or this is not the base the service serves\n' "$GATE_PATH_UNIT" "$GATE_PATH_TEMPLATE"
 fi
 printf '   validate it before loading, with the validate verb of %q for %s as root,\n' "$ADMIN_BINARY" "$NAME"
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'

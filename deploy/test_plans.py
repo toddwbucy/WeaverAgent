@@ -1081,6 +1081,14 @@ elif name == 'systemctl':
         print(''.join(line for line in os.environ.get('UNITS', '').splitlines(keepends=True)
                       if any(fnmatch.fnmatch(line.split()[0], p) for p in patterns)), end='')
         sys.exit(0)
+    if args[:1] == ['list-unit-files']:
+        # The unit files systemd lists: those standing in the fixture's unit
+        # folder, a look without privilege and not logged.
+        units = pathlib.Path(os.environ.get('WEAVER_UNIT_DIR', '/nonexistent'))
+        names = [a for a in args[1:] if not a.startswith('-')]
+        listed = [n for n in names if (units / n).is_file()]
+        print(''.join(f"{n} enabled -\n" for n in listed), end='')
+        sys.exit(0 if listed else 1)
     sys.exit(99)
 elif name == 'git':
     if args[0] == 'rev-parse': print('abcdef0')
@@ -2894,10 +2902,27 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.install_gate_con(template=False)
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("gate-con start  none: Weaver Web's template", result.stdout)
-        self.assertIn("weaver-web-gate-con@m1.path is not enabled: Weaver Web's template", result.stdout)
+        self.assertIn("gate-con start  none: systemd lists no weaver-web-gate-con@.path", result.stdout)
+        self.assertIn("weaver-web-gate-con@m1.path is not enabled: systemd lists no weaver-web-gate-con@.path",
+                      result.stdout)
         self.assertFalse([c for c in self.calls() if "weaver-web-gate-con@m1.path" in c], self.calls())
         self.assertTrue((self.config / "m1" / "gate-con-key").exists())
+
+    def test_gate_cons_instance_is_enabled_only_under_the_served_base(self):
+        # The instance is named by the agent alone and its template watches
+        # the served base's folder, so an agent under another base gets none,
+        # as it gets no service step; the template is found by asking systemd
+        # (the double lists the unit folder's files). Perturbation: drop the
+        # base's condition, and the instance is enabled.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        self.env["WEAVER_ADMIN_SERVED_BASE"] = str(self.root / "another-base")
+        self.install_gate_con()
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("or this is not the base the service serves", result.stdout)
+        self.assertFalse([c for c in self.calls() if "weaver-web-gate-con@m1.path" in c], self.calls())
+        text = (DEPLOY / "create-agent.sh").read_text()
+        self.assertIn('systemctl list-unit-files --no-legend --plain "$GATE_PATH_TEMPLATE"', text)
 
     def test_a_refused_gate_con_instance_stops_the_run_with_the_agent_made(self):
         # As the weaver-admin service's refusal: the agent stands whole, so
@@ -6381,8 +6406,14 @@ esac
         own.write_text("x")
         link = self.root / "gate-con-link"
         link.symlink_to(root_owned)
+        # The spelling admin compares names by: a trailing /, a . or a ..
+        # component is refused.
         cases = (("relative/gate-con", "takes an absolute path"), (str(link), "names a link"),
                  (str(self.root / "absent"), "names no regular file"), (str(own), "is not root's alone"),
+                 (root_owned + "/", "is not spelled one way"),
+                 (os.path.dirname(root_owned) + "/./" + os.path.basename(root_owned), "is not spelled one way"),
+                 (os.path.dirname(root_owned) + "/../" + os.path.basename(os.path.dirname(root_owned)) + "/"
+                  + os.path.basename(root_owned), "is not spelled one way"),
                  (root_owned, None))
         for path, said in cases:
             with self.subTest(path=path):
@@ -6394,6 +6425,22 @@ esac
                     self.assertEqual(ran.stdout, "")
                 else:
                     self.assertIn(said, ran.stdout)
+        # **Every folder above it, resolved, root's and closed** (admin's
+        # judge_ancestors): a folder above reading 0775, or another owner's,
+        # is refused; a sticky 1777 is taken. Perturbation: drop the walk, and
+        # the first two cases are taken.
+        parent = os.path.dirname(os.path.realpath(root_owned))
+        for answer, said in (("0 775", "above"), ("1000 755", "above"), ("0 1777", None)):
+            with self.subTest(above=answer):
+                stand_in = ('stat() { if [ "${@: -1}" = ' + shlex.quote(parent) + ' ]; then echo '
+                            + shlex.quote(answer) + '; else command stat "$@"; fi; }; ')
+                ran = subprocess.run(["bash", "-c", stand_in + f"source {shlex.quote(str(DEPLOY / 'install-tuple.sh'))}; "
+                                      f"gate_con_refusal {shlex.quote(root_owned)}"],
+                                     text=True, capture_output=True, timeout=20)
+                if said is None:
+                    self.assertEqual(ran.stdout, "")
+                else:
+                    self.assertIn(f"{parent} above {root_owned} is not root's alone", ran.stdout)
         for script in ("bootstrap-stack.sh", "update-stack.sh"):
             text = (DEPLOY / script).read_text()
             self.assertIn('refusal=$(gate_con_refusal "$GATE_CON")', text, script)
@@ -15230,6 +15277,27 @@ class PurgeRecordTests(unittest.TestCase):
         discovery = text[text.index('say "units"'):text.index('say "runs"')]
         self.assertLess(discovery.index("ACTIVE_UNITS+="), discovery.index('UNITS+=("${GATE_UNITS[@]}")'))
         self.assertIn("list-units 'weaver-web-gate-con@*'", discovery)
+
+    def test_discovery_records_each_agents_gate_con_pair_loaded_or_enabled(self):
+        """**An agent's gate-con instances are found loaded or enabled**: an
+        instance listed as loaded, or a `.path` enabled though stopped and
+        unloaded, records that agent's `.path` and `.service` both, so the
+        purge disables the pair, a service the path starts after the look
+        included; an agent with neither records none. Perturbations: drop the
+        enabled look, or record the listed unit alone, and a case fails."""
+        text = self.script
+        region = text[text.index("# **Each agent's gate-con instances**"):text.index('UNITS+=("${GATE_UNITS[@]}")')]
+        program = ("plan() { :; }\n"
+                   "systemctl() { case $1 in\n"
+                   "  list-units) printf 'weaver-web-gate-con@b.path loaded active waiting x\\n' ;;\n"
+                   "  is-enabled) [ \"$2\" = weaver-web-gate-con@a.path ] && echo enabled || { echo disabled; return 1; } ;;\n"
+                   "  *) return 3 ;; esac; }\n"
+                   "declare -A AGENTS=([a]=1 [b]=1 [c]=1)\n" + region + 'printf "%s\\n" "${GATE_UNITS[@]}"\n')
+        env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+        ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout.split(), ["weaver-web-gate-con@a.path", "weaver-web-gate-con@a.service",
+                                              "weaver-web-gate-con@b.path", "weaver-web-gate-con@b.service"])
 
     def test_a_rerun_stops_only_the_units_it_recorded(self):
         """A legacy unit (a box from before #50) found on a rerun and not

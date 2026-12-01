@@ -267,10 +267,25 @@ for u in "${UNITS[@]}"; do
 done
 [ ${#UNITS[@]} -gt 0 ] || plan "no weaver-worker@ units"
 # **Each agent's gate-con instances** (weaver-admin-Spec section 4): Weaver
-# Web's units, which create-agent.sh enabled from Weaver Web's template.
-# Recorded with the units above, so a rerun disables and stops only these, and
-# never refused as still active: the purge is what disables and stops them.
-mapfile -t GATE_UNITS < <(systemctl list-units 'weaver-web-gate-con@*' --all --no-legend --plain 2>/dev/null | awk '{print $1}')
+# Web's units, which create-agent.sh enabled from Weaver Web's template. An
+# agent has them where one is loaded or its `.path` is enabled, stopped and
+# unloaded or not, and both its `.path` and its `.service` are recorded with
+# the units above, so the purge disables and stops the pair, a service the
+# path starts after this look included, and a rerun acts on these alone.
+# Never refused as still active: the purge is what disables and stops them.
+declare -A GATE_AGENTS=()
+while IFS= read -r u; do
+  case $u in weaver-web-gate-con@*.path|weaver-web-gate-con@*.service) u=${u#weaver-web-gate-con@}; GATE_AGENTS["${u%.*}"]=1 ;; esac
+done < <(systemctl list-units 'weaver-web-gate-con@*' --all --no-legend --plain 2>/dev/null | awk '{print $1}')
+for a in "${!AGENTS[@]}"; do
+  case $(systemctl is-enabled "weaver-web-gate-con@$a.path" 2>/dev/null || true) in
+    enabled|enabled-runtime) GATE_AGENTS["$a"]=1 ;;
+  esac
+done
+GATE_UNITS=()
+for a in $(printf '%s\n' "${!GATE_AGENTS[@]}" | sort); do
+  GATE_UNITS+=("weaver-web-gate-con@$a.path" "weaver-web-gate-con@$a.service")
+done
 for u in "${GATE_UNITS[@]}"; do
   plan "$u  $(systemctl is-active "$u" 2>/dev/null || true); the purge disables and stops it"
 done
@@ -372,7 +387,11 @@ query_runs() {
   for u in "${WEAVER_USERS[@]}"; do
     if pgrep -u "$u" >/dev/null 2>&1; then
       if is_box_account "$u"; then
-        plan "$u  processes under $(box_account_role "$u"): not an agent; stop it before the purge removes the account"
+        if [ "$u" = weaver-gatecon ] && [ ${#GATE_UNITS[@]} -gt 0 ]; then
+          plan "$u  processes under $(box_account_role "$u"): not an agent; the purge disables and stops the gate-con instances listed above before it removes the account"
+        else
+          plan "$u  processes under $(box_account_role "$u"): not an agent; stop it before the purge removes the account"
+        fi
         continue
       fi
       plan "$u  running: processes under the account"

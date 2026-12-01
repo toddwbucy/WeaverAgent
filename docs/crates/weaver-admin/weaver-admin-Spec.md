@@ -1780,7 +1780,8 @@ console asks them through the service after a loop lands
   reads it through one access entry of its own), beside the owner's, the owning group's,
   the mask's and others' entries the mode shows; another uid's entry, weaver-admin's at
   another permission or twice, or a named group's is refused, as is a list that does not
-  read or parse. **No default access list stands on it or on any folder above it**, so
+  read or parse, and a folder on a filesystem that keeps no access list, where the
+  config's entry could not be laid once `gate-con adopt` had run. **No default access list stands on it or on any folder above it**, so
   nothing laid there inherits an entry the install did not lay. Gate-con judges the folder
   by its mode and group alone, admits a named read-only entry on its config and refuses
   any named entry on its key (Weaver Web's `src/link/client.rs`), so what this line lays

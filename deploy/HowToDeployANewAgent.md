@@ -431,7 +431,7 @@ sudo install -d -o root -g root -m 00755 /etc/weaver/$N \
 && { [ ! -f /etc/weaver/stack/gate-con-binary ] || {
        sudo install -d -o root -g weaver-gatecon -m 00750 /etc/weaver/$N/gate \
        && sudo setfacl -m u:weaver-admin:r-x -- /etc/weaver/$N/gate \
-       && { [ ! -f /etc/systemd/system/weaver-web-gate-con@.path ] \
+       && { [ -z "$(systemctl list-unit-files --no-legend 'weaver-web-gate-con@.path' 2>/dev/null)" ] \
             || sudo systemctl enable --now weaver-web-gate-con@$N.path; }; }; } \
 && python3 -c 'import hashlib, sys; b = open(sys.argv[1], "rb").read(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' "$D" \
    | sudo "$ADMIN" install-loop $N
