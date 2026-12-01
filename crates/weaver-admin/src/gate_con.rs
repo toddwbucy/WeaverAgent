@@ -151,9 +151,9 @@ fn config_invalid(name: &str) -> LifecycleRefusal {
 /// **The three keys read from the agent's root**, per Spec section 4: each
 /// absolute and naming a file. A root holding none refuses `ConfigInvalid`
 /// naming `gate-con-binary`, and one holding some names the first missing.
-/// The binary's, the config's, the key's and the kept request's paths all
-/// differ, and neither the config nor the key is named as the adopt's run
-/// folder, since each of those names is removed or replaced by root.
+/// Each is spelled one way. No two of the names root removes or writes
+/// coincide, the binary is none of them, and neither the config nor the key
+/// is named as the adopt's run folder.
 pub(crate) fn read_keys(root: &Path) -> Result<Keys, LifecycleRefusal> {
     let mut values = Vec::with_capacity(3);
     for name in [BINARY_KEY, CONFIG_KEY, KEY_KEY] {
@@ -199,10 +199,6 @@ pub(crate) fn read_keys(root: &Path) -> Result<Keys, LifecycleRefusal> {
         config,
         key,
     };
-    if keys.config == keys.key || keys.config == keys.request() {
-        diag!("weaver-admin: {CONFIG_KEY} names the key's own path or its request's");
-        return Err(config_invalid(CONFIG_KEY));
-    }
     // Every name root removes or writes, each with the key it follows from:
     // the key, the kept request and its temporary file, the config, its
     // temporary file and the adopt's run folder beside it. No two coincide,
@@ -1029,7 +1025,8 @@ fn as_account(command: &mut std::process::Command, who: &Enrollment) {
 
 /// **The config `gate-con adopt` wrote, judged**, per Spec section 4, step
 /// 4: a regular file of one link, the account's, of 1 byte to
-/// [`CONFIG_BOUND`], UTF-8, ending in a newline, naming no `gate_socket`.
+/// [`CONFIG_BOUND`], UTF-8. Whether it parses, `gate_socket` appended, is
+/// judged before the laying.
 fn judge_written(run: &OwnedFd, who: &Enrollment) -> Result<Vec<u8>, LifecycleRefusal> {
     let out = |why: &str| refused(GateCause::Config, None, why);
     let fd = nix::fcntl::openat(
@@ -1056,11 +1053,8 @@ fn judge_written(run: &OwnedFd, who: &Enrollment) -> Result<Vec<u8>, LifecycleRe
     if bytes.is_empty() || bytes.len() as u64 > CONFIG_BOUND {
         return Err(out("the config is empty or past its bound"));
     }
-    let Ok(text) = std::str::from_utf8(&bytes) else {
+    if std::str::from_utf8(&bytes).is_err() {
         return Err(out("the config is not UTF-8"));
-    };
-    if !text.ends_with('\n') {
-        return Err(out("the config does not end in a newline"));
     }
     Ok(bytes)
 }

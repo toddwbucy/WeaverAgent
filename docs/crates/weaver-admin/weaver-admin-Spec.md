@@ -1833,12 +1833,12 @@ past the count, and waits for the whole at most 30 seconds from its start. In or
      other end refuses `GateRefused` `adopt`, naming its exit and its reason.
    - The folder is removed at the line's end, whatever the outcome.
 4. **The config written is judged**: a regular file of one link, owned by
-   `weaver-gatecon`, of 1 byte to 64 KiB, UTF-8 and ending in a newline. With the line
-   step 5 appends, it parses as TOML to a document whose top-level `gate_socket` is that
-   line's string, checked before step 5 lays it, so a config gate-con cannot read is
-   refused before the commit: a `gate_socket` it already names, under any spelling, a
-   table left open at its end, or a string left unclosed. One out of that shape refuses
-   `GateRefused` `config`.
+   `weaver-gatecon`, of 1 byte to 64 KiB and UTF-8. With the line step 5 appends, it
+   parses as TOML to a document whose top-level `gate_socket` is that line's string,
+   checked before step 5 lays it, so a config gate-con cannot read is refused before the
+   commit: a `gate_socket` it already names, under any spelling, a table left open at its
+   end, a string left unclosed, or a last line with no newline, which the appended line
+   would join. One out of that shape refuses `GateRefused` `config`.
 5. **The config is laid.** Its bytes, then the line `gate_socket = "<the gate's
    socket>"`, the path section 6 lays as `gate.sock` in the agent's gate door, go to a
    temporary file made with `O_EXCL` in `gate-con-config`'s folder:
