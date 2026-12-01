@@ -419,12 +419,18 @@ ETC_FOLDER="$(dirname -- "$ADMIN_BASE")/$NAME"
 # gate-con's config and key, `root:weaver-gatecon 0750`, which weaver-admin
 # reads through one access entry of its own, `r-x` (77 (e)). The root program's
 # `gate-request` writes the key there and `gate-adopt` lays the config, each
-# named to it by the agent's root's `gate-con-config` and `gate-con-key`.
-# **Laid only where gate-con is installed**, at `<prefix>/bin/gate-con` beside
-# the stack's own binaries (the stack record's `prefix`, no key of its own; an
-# install touches its named members alone, so it stays): without it the agent
-# has no part, and both lines refuse `ConfigInvalid` naming `gate-con-binary`.
-GATE_PART="$ETC_FOLDER/gate-con"
+# named to it by the agent's root's `gate-con-config` and `gate-con-key`, the
+# names Weaver Web's unit reads. **Laid only where the stack record names
+# `gate-con-binary`**, which bootstrap-stack.sh and update-stack.sh write from
+# `--gate-con`: without it the agent has no part, and both lines refuse
+# `ConfigInvalid` naming `gate-con-binary`.
+GATE_PART="$ETC_FOLDER/gate"
+# **Gate-con's start, Weaver Web's units** (the brief's decision 2): the
+# agent's instance of Weaver Web's `.path` template waits for the config and
+# starts the service when `gate-adopt` lays it. This script enables that
+# instance alone, where the template stands; admin starts no unit.
+GATE_PATH_TEMPLATE=weaver-web-gate-con@.path
+GATE_PATH_UNIT="weaver-web-gate-con@$NAME.path"
 GATE_CONFIG="$GATE_PART/gate-con.toml"
 GATE_KEY="$GATE_PART/gate-con.key"
 
@@ -473,7 +479,7 @@ trim() {
 # for. A key that is absent, empty or unreadable refuses by name; only the
 # optional keys may be absent.
 REQUIRED_KEYS="worker-binary spu-binary gate-binary coordination-root"
-OPTIONAL_KEYS="headroom-bytes library-path load-bound-seconds shell-binary"
+OPTIONAL_KEYS="headroom-bytes library-path load-bound-seconds shell-binary gate-con-binary"
 stack_key() { # stack_key KEY required|optional
   local file="$STACK/$1" value
   [ -d "$STACK" ] || die "no stack record at $STACK: bootstrap-stack.sh writes it"
@@ -542,9 +548,9 @@ WORKER_BINARY=$(stack_key worker-binary required) || exit 1
 SPU_BINARY=${SPU_OVERRIDE:-$(stack_key spu-binary required)} || exit 1
 refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
 refuse_python_binary "$SPU_BINARY" "this agent's spu-binary"
-GATE_CON_BINARY=""
-[ ! -e "$PREFIX/bin/gate-con" ] || GATE_CON_BINARY="$PREFIX/bin/gate-con"
+GATE_CON_BINARY=$(stack_key gate-con-binary optional) || exit 1
 if [ -n "$GATE_CON_BINARY" ]; then
+  [[ "$GATE_CON_BINARY" == /* ]] || die "the stack record's gate-con-binary is not an absolute path: '$GATE_CON_BINARY'"
   command -v setfacl >/dev/null || die "setfacl is needed to lay weaver-admin's one access entry on gate-con's part $GATE_PART, and none is on PATH"
   # **No folder above the part carries a default access list** (weaver-admin-
   # Spec section 4): the agent's folder is made new under them, the part in
@@ -1094,7 +1100,15 @@ if [ -n "$GATE_CON_BINARY" ]; then
   plan "gate-con part   $GATE_PART  root:$GATECON_USER 0750 with $ADMIN_USER's one r-x entry, laid after the folder; gate-con-config $GATE_CONFIG and gate-con-key $GATE_KEY, which gate-request and gate-adopt lay"
   plan "gate-con-binary $GATE_CON_BINARY"
 else
-  plan "gate-con part   none: no gate-con is installed at $PREFIX/bin/gate-con, so gate-request and gate-adopt refuse ConfigInvalid naming gate-con-binary"
+  plan "gate-con part   none: the stack record names no gate-con-binary, so gate-request and gate-adopt refuse ConfigInvalid naming it"
+fi
+gate_path_step_applies() {
+  [ -n "$GATE_CON_BINARY" ] && [ -f "$ADMIN_UNIT_DIR/$GATE_PATH_TEMPLATE" ] && admin_systemd
+}
+if gate_path_step_applies; then
+  plan "gate-con start  systemctl enable --now $GATE_PATH_UNIT, which waits for $GATE_CONFIG; the service starts when gate-adopt lays it"
+elif [ -n "$GATE_CON_BINARY" ]; then
+  plan "gate-con start  none: Weaver Web's template $ADMIN_UNIT_DIR/$GATE_PATH_TEMPLATE does not stand, or systemd does not manage this box; enable $GATE_PATH_UNIT once Weaver Web's install lays it"
 fi
 plan "spu-binary      $SPU_BINARY$( [ -n "$SPU_OVERRIDE" ] && printf '  (--spu, in place of the stack record'"'"'s)' )"
 plan "operator key    $OPERATOR_UID ($OPERATOR)"
@@ -1557,9 +1571,9 @@ done
 printf '%s\n' "$HOME_DIR" | root tee "$STAGE/territory" >/dev/null
 printf '%s\n' "$OPERATOR_UID" | root tee "$STAGE/operator" >/dev/null
 # **Gate-con's three keys, all or none** (weaver-admin-Spec section 9): the
-# installed binary, and the config's and the key's paths in the part.
+# binary copied above with the stack's keys, and the config's and the key's
+# paths in the part.
 if [ -n "$GATE_CON_BINARY" ]; then
-  printf '%s\n' "$GATE_CON_BINARY" | root tee "$STAGE/gate-con-binary" >/dev/null
   printf '%s\n' "$GATE_CONFIG" | root tee "$STAGE/gate-con-config" >/dev/null
   printf '%s\n' "$GATE_KEY" | root tee "$STAGE/gate-con-key" >/dev/null
 fi
@@ -1791,6 +1805,19 @@ elif service_step_applies; then
     die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service"
   fi
   printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
+fi
+# **The agent's gate-con instance waits for its config** (the brief's
+# decision 2): enabled and started where Weaver Web's template stands, the
+# `.path` unit alone, so nothing runs until gate-adopt lays the config. A
+# refusal stops the run saying the agent stands made, as the service's does.
+if gate_path_step_applies; then
+  if ! root systemctl enable --now "$GATE_PATH_UNIT"; then
+    trap - EXIT
+    die "$NAME stands made, but systemctl refused to enable $GATE_PATH_UNIT. Read why with systemctl status $GATE_PATH_UNIT, then run as root systemctl enable --now $GATE_PATH_UNIT"
+  fi
+  printf '   enabled and started %s, which waits for %s\n' "$GATE_PATH_UNIT" "$GATE_CONFIG"
+elif [ -n "$GATE_CON_BINARY" ]; then
+  printf '   %s is not enabled: Weaver Web'"'"'s template %s does not stand, or systemd does not manage this box\n' "$GATE_PATH_UNIT" "$ADMIN_UNIT_DIR/$GATE_PATH_TEMPLATE"
 fi
 printf '   validate it before loading, with the validate verb of %q for %s as root,\n' "$ADMIN_BINARY" "$NAME"
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'

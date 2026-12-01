@@ -2684,12 +2684,14 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual((root / "territory").read_text(), str(self.decl) + "\n")
         self.assertEqual((root / "operator").read_text(), "12345\n")
         self.assertEqual((root / "roles.toml").read_text(), 'trace-reader = "weaver-admin"\n')
-        # A stack with no gate-con installed lays no part and no gate-con key
-        # (weaver-admin-Spec section 9: all three or none).
-        if not (self.root / "installed" / "bin" / "gate-con").exists():
+        # A stack naming no gate-con-binary lays no part, no gate-con key and
+        # enables no gate-con unit (weaver-admin-Spec section 9: all three or
+        # none).
+        if not (self.stack / "gate-con-binary").exists():
             for key in ("gate-con-binary", "gate-con-config", "gate-con-key"):
                 self.assertFalse((root / key).exists(), key)
-            self.assertFalse((self.root / "m1" / "gate-con").exists())
+            self.assertFalse((self.root / "m1" / "gate").exists())
+            self.assertFalse([c for c in self.calls() if "weaver-web-gate-con@m1.path" in c], self.calls())
         for retired in ("allow-list", "agent-config-directory", "spu-implementations", "agent-spu",
                         "agent.toml", "log-path", "run-tool", "control-tool", "unit-properties",
                         "declaration-directory"):
@@ -2799,41 +2801,90 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertFalse(any("turn.py" in " ".join(c) or "gate.sock" in " ".join(c) for c in calls), calls)
         self.assert_no_printed_root_command(result)
 
-    def test_gate_cons_part_is_laid_where_gate_con_is_installed(self):
+    def install_gate_con(self, template=True):
+        """The stack record naming gate-con's binary, as bootstrap-stack.sh
+        writes it from --gate-con, and Weaver Web's `.path` template laid in
+        the units folder where TEMPLATE. Answers the binary's path."""
+        binary = str(self.root / "installed" / "bin" / "gate-con")
+        (self.stack / "gate-con-binary").write_text(binary + "\n")
+        units = Path(self.env["WEAVER_UNIT_DIR"])
+        units.mkdir(parents=True, exist_ok=True)
+        if template:
+            (units / "weaver-web-gate-con@.path").write_text("[Path]\n")
+        return binary
+
+    def test_gate_cons_part_is_laid_where_the_stack_names_its_binary(self):
         # weaver-admin-Spec sections 4 and 9, the operator's rulings of
-        # 2026-11-25 and 2026-11-26 (77 (e)): where gate-con is installed at
-        # <prefix>/bin/gate-con, the agent's root carries the three keys, the config
-        # and the key named in one part of the agent's folder, and the part is
-        # laid root:weaver-gatecon 0750 with weaver-admin's one r-x entry after
-        # the folder. Where none is installed, the plan says so and nothing is
-        # laid.
-        # Perturbations: drop a key, the part's laying or its entry, and an
-        # assertion fails.
+        # 2026-11-25 and 2026-11-26 (77 (e)), the planning seat's notes of
+        # 2026-12-01: where the stack record names gate-con-binary, the
+        # agent's root carries the three keys, the config and the key named
+        # gate-con.toml and gate-con.key in the part /etc/weaver/<name>/gate/,
+        # laid root:weaver-gatecon 0750 with weaver-admin's one r-x entry
+        # after the folder, and the agent's instance of Weaver Web's `.path`
+        # template is enabled and started, alone. Where the stack names none,
+        # the plan says so and nothing is laid. Perturbations: drop a key, the
+        # part's laying, its entry or the instance's enable, and an assertion
+        # fails.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         plan = self.create()
         self.assertEqual(plan.returncode, 0, plan.stderr)
-        self.assertIn("gate-con part   none: no gate-con is installed at", plan.stdout)
-        binary = str(self.root / "installed" / "bin" / "gate-con")
-        Path(binary).write_text("#!/bin/sh\n")
+        self.assertIn("gate-con part   none: the stack record names no gate-con-binary", plan.stdout)
+        self.assertNotIn("gate-con start", plan.stdout)
+        binary = self.install_gate_con()
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         root = self.config / "m1"
-        part = self.root / "m1" / "gate-con"
+        part = self.root / "m1" / "gate"
         self.assertIn(f"gate-con part   {part}  root:weaver-gatecon 0750 with weaver-admin's one r-x entry",
                       result.stdout)
+        self.assertIn("gate-con start  systemctl enable --now weaver-web-gate-con@m1.path", result.stdout)
         self.assertEqual((root / "gate-con-binary").read_text(), binary + "\n")
         self.assertEqual((root / "gate-con-config").read_text(), f"{part}/gate-con.toml\n")
         self.assertEqual((root / "gate-con-key").read_text(), f"{part}/gate-con.key\n")
         calls = self.calls()
         laid = ["sudo", "install", "-d", "-o", "root", "-g", "weaver-gatecon", "-m", "00750", str(part)]
         entry = ["sudo", "setfacl", "-m", "u:weaver-admin:r-x", "--", str(part)]
+        enabled = ["sudo", "systemctl", "enable", "--now", "weaver-web-gate-con@m1.path"]
         self.assertIn(laid, calls)
         self.assertIn(entry, calls)
+        self.assertIn(enabled, calls)
+        self.assertFalse([c for c in calls if "weaver-web-gate-con@m1.service" in c], "the service is the .path unit's")
         folder = ["sudo", "install", "-d", "-o", "root", "-g", "root", "-m", "00755", str(self.root / "m1")]
         self.assertLess(calls.index(folder), calls.index(laid))
         self.assertLess(calls.index(laid), calls.index(entry))
+        self.assertLess(calls.index(entry), calls.index(enabled))
         self.assertTrue(part.is_dir())
         self.assertIn(f"{part} laid, root:weaver-gatecon 0750, weaver-admin's one r-x entry", result.stdout)
+        self.assertIn(f"enabled and started weaver-web-gate-con@m1.path, which waits for {part}/gate-con.toml",
+                      result.stdout)
+
+    def test_gate_cons_instance_waits_for_weaver_webs_template(self):
+        # The planning seat's note of 2026-12-01: where Weaver Web's `.path`
+        # template does not stand, the part and the keys are laid, the plan
+        # and the run say the instance is not enabled, and systemctl is not
+        # asked; where systemctl refuses the enable, the run stops saying the
+        # agent stands made. Perturbations: enable without the template, or
+        # pass over the refusal, and a case fails.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        self.install_gate_con(template=False)
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("gate-con start  none: Weaver Web's template", result.stdout)
+        self.assertIn("weaver-web-gate-con@m1.path is not enabled: Weaver Web's template", result.stdout)
+        self.assertFalse([c for c in self.calls() if "weaver-web-gate-con@m1.path" in c], self.calls())
+        self.assertTrue((self.config / "m1" / "gate-con-key").exists())
+
+    def test_a_refused_gate_con_instance_stops_the_run_with_the_agent_made(self):
+        # As the weaver-admin service's refusal: the agent stands whole, so
+        # the run stops naming the remedy and no take-down note is printed.
+        # Perturbation: drop the refusal, and the run succeeds.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        self.env["READ_FAIL"] = "enable"
+        self.install_gate_con()
+        result = self.create("--apply")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("m1 stands made, but systemctl refused to enable weaver-web-gate-con@m1.path", result.stderr)
+        self.assertNotIn("before creating it again", result.stderr)
 
     def test_a_default_list_above_gate_cons_part_is_refused(self):
         # weaver-admin-Spec section 4: the agent's folder and its part are
@@ -2841,8 +2892,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # an entry the root program's lines refuse; one is refused before
         # anything is made, naming the folder. Perturbation: drop the look,
         # and the plan runs.
-        (self.root / "installed" / "bin").mkdir(parents=True, exist_ok=True)
-        (self.root / "installed" / "bin" / "gate-con").write_text("#!/bin/sh\n")
+        self.install_gate_con()
         import struct
         entries = struct.pack("<I", 2) + b"".join(
             struct.pack("<HHI", tag, perm, 0xFFFFFFFF) for tag, perm in ((0x01, 7), (0x04, 5), (0x20, 0)))
