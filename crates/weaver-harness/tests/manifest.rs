@@ -203,10 +203,14 @@ fn the_grant_is_constructed_only_in_the_function_that_closes_a_call() {
 /// (L5b), so a result that is not the gate's outcome is a new design, not a
 /// restored one, and this guard names it. The type's one field is private to
 /// `tools.rs`, so a literal elsewhere does not compile; inside it, the
-/// literals are counted, under whatever name a constructor takes.
+/// literals are counted, under whatever name a constructor takes, and the one
+/// literal must stand in `granted`'s own body, so a second constructor that
+/// builds the result and has `granted` delegate to it is named too.
 ///
-/// Perturbation: add any function in `tools.rs` that builds a `ToolResult`
-/// (as `ToolResult { .. }` or `Self { .. }`) and this fails.
+/// Perturbations: add any function in `tools.rs` that builds a `ToolResult`
+/// (as `ToolResult { .. }` or `Self { .. }`), or move the literal into a
+/// `not_dispatched(content: String) -> ToolResult` that `granted` calls, and
+/// this fails.
 #[test]
 fn a_tool_result_has_one_constructor() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools.rs");
@@ -222,4 +226,10 @@ fn a_tool_result_has_one_constructor() {
         .filter(|line| line.contains("ToolResult {") || line.contains("Self {"))
         .collect();
     assert_eq!(literals, vec!["ToolResult { content }"]);
+    let start = source.find("    pub(crate) fn granted(").expect("granted");
+    let end = start + source[start..].find("\n    }\n").expect("its end");
+    assert!(
+        source[start..end].contains("ToolResult { content }"),
+        "the one literal stands outside granted's body"
+    );
 }
