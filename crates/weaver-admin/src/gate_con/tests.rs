@@ -103,6 +103,7 @@ pub(crate) fn fixture(tag: &str, request_body: &str, adopt_body: &str) -> Fixtur
         account_uid: nix::unistd::geteuid().as_raw(),
         account_gid: nix::unistd::getegid().as_raw(),
         account_groups: vec![nix::unistd::getegid().as_raw()],
+        reader_uid: READER_UID,
         group_name: ACCOUNT.to_string(),
         bound: Duration::from_secs(10),
     };
@@ -112,6 +113,86 @@ pub(crate) fn fixture(tag: &str, request_body: &str, adopt_body: &str) -> Fixtur
         who,
         witness,
     }
+}
+
+/// The uid the fixture's enrollment names as weaver-admin's: any uid the
+/// suite's own files may name in an entry.
+const READER_UID: u32 = 65_534;
+
+const ACCESS: &std::ffi::CStr = c"system.posix_acl_access";
+const DEFAULT: &std::ffi::CStr = c"system.posix_acl_default";
+const UNDEFINED: u32 = u32::MAX;
+const USER_OBJ: u16 = 0x01;
+const USER: u16 = 0x02;
+const GROUP_OBJ: u16 = 0x04;
+const GROUP: u16 = 0x08;
+const MASK: u16 = 0x10;
+const OTHER: u16 = 0x20;
+
+fn c_path(path: &Path) -> std::ffi::CString {
+    std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap()
+}
+
+/// Lays an access or default list on `path` as the suite's own uid.
+fn set_list(path: &Path, name: &std::ffi::CStr, entries: &[(u16, u16, u32)]) {
+    let mut list = 2u32.to_le_bytes().to_vec();
+    for (tag, perm, id) in entries {
+        list.extend_from_slice(&tag.to_le_bytes());
+        list.extend_from_slice(&perm.to_le_bytes());
+        list.extend_from_slice(&id.to_le_bytes());
+    }
+    let path = c_path(path);
+    // SAFETY: NUL-terminated names and a buffer of its stated length.
+    let set = unsafe {
+        nix::libc::setxattr(
+            path.as_ptr(),
+            name.as_ptr(),
+            list.as_ptr().cast(),
+            list.len(),
+            0,
+        )
+    };
+    assert_eq!(set, 0, "{}", std::io::Error::last_os_error());
+}
+
+fn remove_list(path: &Path, name: &std::ffi::CStr) {
+    let path = c_path(path);
+    // SAFETY: NUL-terminated names.
+    assert_eq!(
+        unsafe { nix::libc::removexattr(path.as_ptr(), name.as_ptr()) },
+        0
+    );
+}
+
+/// The access list on `path` as entries, `None` where it carries none.
+fn read_list(path: &Path) -> Option<Vec<(u16, u16, u32)>> {
+    let mut buf = [0u8; 4 + 8 * 32];
+    let path = c_path(path);
+    // SAFETY: NUL-terminated names and a buffer of its stated length.
+    let n = unsafe {
+        nix::libc::getxattr(
+            path.as_ptr(),
+            ACCESS.as_ptr(),
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+        )
+    };
+    if n < 0 {
+        assert_eq!(nix::errno::Errno::last(), nix::errno::Errno::ENODATA);
+        return None;
+    }
+    Some(
+        buf[4..n as usize]
+            .chunks_exact(8)
+            .map(|e| {
+                (
+                    u16::from_le_bytes([e[0], e[1]]),
+                    u16::from_le_bytes([e[2], e[3]]),
+                    u32::from_le_bytes([e[4], e[5], e[6], e[7]]),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// The default box.
@@ -300,9 +381,23 @@ fn the_keys_are_spelled_one_way_and_name_no_temporary_file() {
 #[test]
 fn an_account_that_does_not_resolve_is_refused() {
     assert_eq!(
-        account_enrollment("weaver-no-such-account-x"),
+        account_enrollment("weaver-no-such-account-x", "root"),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
+}
+
+/// **Weaver-admin's account is resolved by name too**, the part's one
+/// reader (Spec section 4): one that does not resolve refuses
+/// `BoundaryUnverified`. Root, which every box resolves with its own group
+/// as its primary, stands as both accounts in the control. Perturbation:
+/// default the reader's uid, and the first answers an enrollment.
+#[test]
+fn a_reader_that_does_not_resolve_is_refused() {
+    assert_eq!(
+        account_enrollment("root", "weaver-no-such-reader-x"),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(account_enrollment("root", "root").unwrap().reader_uid, 0);
 }
 
 // ---- gate-request ----
@@ -504,6 +599,109 @@ fn a_folder_open_to_others_is_refused_as_gate_con_refuses_it() {
     }
     let f = ready("folder-group");
     assert!(request(&f.keys, &f.who).is_ok(), "0750 is taken");
+}
+
+/// **A part folder admits weaver-admin's one `r-x` entry and no other**
+/// (Spec section 4, the operator's ruling of 2026-11-26, 77 (e)): the
+/// entry is taken; another uid's, weaver-admin's at another permission,
+/// weaver-admin's beside another's, or a named group's refuses
+/// `BoundaryUnverified`, and nothing runs. Perturbation: drop the uid's
+/// test, the permission's, or the named group's refusal, and a case runs.
+#[test]
+fn a_folder_admits_weaver_admins_one_entry_and_no_other() {
+    let f = ready("reader-entry");
+    let keys = f.base.join("keys");
+    let reader = f.who.reader_uid;
+    let other = reader - 1;
+    // The kernel keeps a list sorted by tag: named users after the owner,
+    // named groups after the owning group.
+    let with = |users: &[(u16, u32)], groups: &[(u16, u32)]| {
+        let mut list = vec![(USER_OBJ, 7, UNDEFINED)];
+        list.extend(users.iter().map(|&(perm, id)| (USER, perm, id)));
+        list.push((GROUP_OBJ, 5, UNDEFINED));
+        list.extend(groups.iter().map(|&(perm, id)| (GROUP, perm, id)));
+        list.extend([(MASK, 5, UNDEFINED), (OTHER, 0, UNDEFINED)]);
+        list
+    };
+    set_list(&keys, ACCESS, &with(&[(5, reader)], &[]));
+    assert_eq!(std::fs::metadata(&keys).unwrap().mode() & 0o7777, 0o750);
+    assert!(
+        request(&f.keys, &f.who).is_ok(),
+        "weaver-admin's one r-x is taken"
+    );
+    for (what, list) in [
+        ("another uid", with(&[(5, other)], &[])),
+        ("weaver-admin at r--", with(&[(4, reader)], &[])),
+        (
+            "weaver-admin beside another",
+            with(&[(5, other), (5, reader)], &[]),
+        ),
+        ("a named group", with(&[(5, reader)], &[(5, reader)])),
+    ] {
+        set_list(&keys, ACCESS, &list);
+        assert_eq!(
+            request(&f.keys, &f.who),
+            Err(LifecycleRefusal::BoundaryUnverified),
+            "{what}"
+        );
+    }
+    assert_eq!(f.witnessed().lines().count(), 1, "only the control ran");
+}
+
+/// **No default list on a part folder or any folder above it** (Spec
+/// section 4), so nothing laid there inherits an entry: one on the key's
+/// folder, or on the folder above it, refuses `BoundaryUnverified` and
+/// nothing runs. Perturbation: drop either look, and its case runs.
+#[test]
+fn a_default_list_on_the_folder_or_above_is_refused() {
+    let f = ready("default-list");
+    let list = [
+        (USER_OBJ, 7, UNDEFINED),
+        (GROUP_OBJ, 5, UNDEFINED),
+        (OTHER, 0, UNDEFINED),
+    ];
+    for at in [f.base.join("keys"), f.base.to_path_buf()] {
+        set_list(&at, DEFAULT, &list);
+        assert_eq!(
+            request(&f.keys, &f.who),
+            Err(LifecycleRefusal::BoundaryUnverified),
+            "{}",
+            at.display()
+        );
+        remove_list(&at, DEFAULT);
+    }
+    assert!(request(&f.keys, &f.who).is_ok(), "the control");
+    assert_eq!(f.witnessed().lines().count(), 1, "only the control ran");
+}
+
+/// **The adopt lays the config with weaver-admin's one `r--` entry, and
+/// the key and the kept request carry none** (Spec section 4, 77 (c) and
+/// (e)): the config's list is exactly the owner's, weaver-admin's, the
+/// group's, the mask's and others', its mode still 0640. Perturbation: lay
+/// the config with no entry, or the request with one, and an assertion
+/// fails.
+#[test]
+fn the_config_carries_weaver_admins_one_entry_and_the_key_none() {
+    let f = ready("config-entry");
+    request(&f.keys, &f.who).unwrap();
+    assert_eq!(read_list(&f.keys.request()), None, "the kept request");
+    assert_eq!(read_list(&f.keys.key), None, "the key");
+    adopt_default(&f).unwrap();
+    assert_eq!(
+        read_list(&f.keys.config),
+        Some(vec![
+            (USER_OBJ, 6, UNDEFINED),
+            (USER, 4, f.who.reader_uid),
+            (GROUP_OBJ, 4, UNDEFINED),
+            (MASK, 4, UNDEFINED),
+            (OTHER, 0, UNDEFINED),
+        ])
+    );
+    assert_eq!(
+        std::fs::metadata(&f.keys.config).unwrap().mode() & 0o7777,
+        0o640
+    );
+    assert_eq!(read_list(&f.keys.key), None, "the key after the adopt");
 }
 
 /// **The folders are of a group gate-con's account holds**, since open to
