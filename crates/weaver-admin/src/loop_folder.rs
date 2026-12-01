@@ -118,10 +118,10 @@ pub(crate) struct Frame {
 }
 
 /// **The frame's line, read byte for byte**: exactly
-/// `{"length":N,"sha256":"<hex>"}`, `N` a decimal integer from 1 to the bound
+/// `{"length":N,"sha256":"<hex>"}`, `N` a decimal integer from 1 to `bound`
 /// with no leading zero, `<hex>` 64 lowercase hex characters, and nothing
 /// else, so the one form the service writes is the one form admitted.
-fn frame_line(line: &[u8]) -> Option<(u64, String)> {
+fn frame_line(line: &[u8], bound: u64) -> Option<(u64, String)> {
     let rest = line.strip_prefix(br#"{"length":"#)?;
     let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
     let (number, rest) = rest.split_at(digits);
@@ -129,7 +129,7 @@ fn frame_line(line: &[u8]) -> Option<(u64, String)> {
         return None;
     }
     let length: u64 = std::str::from_utf8(number).ok()?.parse().ok()?;
-    if !(1..=WIRE_FILE_BOUND).contains(&length) {
+    if !(1..=bound).contains(&length) {
         return None;
     }
     let rest = rest.strip_prefix(br#","sha256":""#)?;
@@ -148,6 +148,13 @@ fn frame_line(line: &[u8]) -> Option<(u64, String)> {
 /// of bytes and the end of input, reading at most one byte past either; then
 /// the digest; then the text. The first part that fails is the cause.
 pub(crate) fn read_frame(input: impl std::io::Read) -> Result<Frame, LoopInput> {
+    read_frame_within(input, WIRE_FILE_BOUND)
+}
+
+/// [`read_frame`] with the count's bound named: `gate-adopt` reads the same
+/// frame at its own bound of 64 KiB (`weaver-admin-Spec` section 4,
+/// gate-con's enrollment).
+pub(crate) fn read_frame_within(input: impl std::io::Read, bound: u64) -> Result<Frame, LoopInput> {
     // A buffer of one byte, so the line is read a byte at a time and the
     // count's read goes straight to the input: nothing past the one byte the
     // Spec allows is taken from the descriptor.
@@ -160,7 +167,7 @@ pub(crate) fn read_frame(input: impl std::io::Read) -> Result<Frame, LoopInput> 
     let Some(line) = line.strip_suffix(b"\n") else {
         return Err(LoopInput::Frame);
     };
-    let (length, sha256) = frame_line(line).ok_or(LoopInput::Frame)?;
+    let (length, sha256) = frame_line(line, bound).ok_or(LoopInput::Frame)?;
     let mut bytes = Vec::new();
     (&mut reader)
         .take(length + 1)
