@@ -3831,7 +3831,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # Only the credential check and the read-only path looks ran.
         made = [c for c in self.calls()
                 if c[0] in ("psql", "systemctl", "mktemp", "setfacl")
-                or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] != ["-n", "sh"])]
+                or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] not in (["-n", "sh"], ["-n", "true"]))]
         self.assertEqual(made, [], self.calls())
         self.assertFalse((self.config / ".m1.partial").exists())
 
@@ -3865,7 +3865,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertIn(said, result.stderr)
                 made = [c for c in self.calls()
                         if c[0] in ("psql", "systemctl", "mktemp", "setfacl")
-                        or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] != ["-n", "sh"])]
+                        or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] not in (["-n", "sh"], ["-n", "true"]))]
                 self.assertEqual(made, [], self.calls())
 
     def standing_agents(self):
@@ -3945,7 +3945,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                                   "were made in, then rerun", result.stderr)
                     made = [c for c in self.calls()
                             if c[0] in ("psql", "systemctl", "mktemp", "setfacl", "as-root")
-                            or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] != ["-n", "sh"])]
+                            or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] not in (["-n", "sh"], ["-n", "true"]))]
                     self.assertEqual(made, [], self.calls())
                     self.assertFalse((self.config / ".m1.partial").exists())
         (self.stack / "agent-directory").write_text(f"{self.root / 'agents'}\n")
@@ -17135,6 +17135,18 @@ class RoundOneOf79Tests(unittest.TestCase):
         run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
         self.assertEqual(run.stdout.split("\n")[:3], ["0", "1 m1 (running)", "0"], run.stderr)
 
+    def test_every_script_takes_the_credential_without_a_password_first(self):
+        # The clone proof (2026-12-01): each script that takes the credential
+        # tries `sudo -n true` before `sudo -v`, once, and takes it no other
+        # way. Perturbation: put back `sudo -v ||` alone in any of the five,
+        # and this names it.
+        line = "{ sudo -n true 2>/dev/null || sudo -v; } || die"
+        for name in ("install-carry.sh", "create-agent.sh", "bootstrap-stack.sh", "update-stack.sh",
+                     "verify-lifecycle.sh"):
+            code = "\n".join(l for l in (DEPLOY / name).read_text().splitlines() if not l.lstrip().startswith("#"))
+            self.assertEqual(code.count(line), 1, name)
+            self.assertEqual(code.count("sudo -v"), 1, name)
+
     def test_every_install_path_takes_the_credential_first(self):
         # A repair install with nothing changed still runs admin with `sudo -n`,
         # so the credential is taken before the install branch. Perturbation:
@@ -17143,7 +17155,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         take = script.index('{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo')
         self.assertLess(script.index('say "plan only. rerun with --install"; exit 0; }'), take)
         self.assertLess(take, script.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
-        self.assertEqual(script.count("sudo -v"), 1)
+        self.assertEqual(script.count("sudo -v;"), 1)
 
 
 class BootstrapStandingTests(unittest.TestCase):
