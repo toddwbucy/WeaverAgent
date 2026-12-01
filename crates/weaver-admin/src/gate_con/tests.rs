@@ -233,6 +233,50 @@ fn the_keys_name_none_of_each_others_files() {
     assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
 }
 
+/// **Each key is spelled one way, and no key names another's temporary
+/// file** (Spec section 4): a trailing `/`, or a `.` or `..` component,
+/// refuses the key, since the names are compared as spelled; a key or a
+/// binary naming the config's or the request's `.<name>.partial` refuses
+/// the key that file follows from. Perturbation: drop the spelling check,
+/// or the temporary names, and a case reads.
+#[test]
+fn the_keys_are_spelled_one_way_and_name_no_temporary_file() {
+    let f = ready("keys-spelled");
+    let root = f.base.join("root");
+    std::fs::create_dir(&root).unwrap();
+    let key = f.keys.key.to_str().unwrap().to_string();
+    let etc = f.base.join("etc");
+    let keys = f.base.join("keys");
+    for (name, value) in [
+        (KEY_KEY, format!("{key}/")),
+        (KEY_KEY, format!("{}/./gate.key", keys.display())),
+        (BINARY_KEY, format!("{}/../bin/gate-con", etc.display())),
+    ] {
+        f.write_keys(&root);
+        std::fs::write(root.join(name), &value).unwrap();
+        assert_eq!(read_keys(&root), Err(config_invalid(name)), "{value}");
+    }
+    let config_partial = etc.join(".gate-con.toml.partial");
+    let request_partial = keys.join(".gate.key.request.partial");
+    for (name, value, refused) in [
+        (KEY_KEY, &config_partial, CONFIG_KEY),
+        (CONFIG_KEY, &request_partial, CONFIG_KEY),
+        (BINARY_KEY, &config_partial, CONFIG_KEY),
+        (BINARY_KEY, &request_partial, KEY_KEY),
+    ] {
+        f.write_keys(&root);
+        std::fs::write(root.join(name), value.to_str().unwrap()).unwrap();
+        assert_eq!(
+            read_keys(&root),
+            Err(config_invalid(refused)),
+            "{name} {}",
+            value.display()
+        );
+    }
+    f.write_keys(&root);
+    assert!(read_keys(&root).is_ok());
+}
+
 /// **An account that does not resolve refuses `BoundaryUnverified`**, a box
 /// the deploy scripts did not lay. Perturbation: default the identity, and
 /// this answers an enrollment.
@@ -401,6 +445,13 @@ fn the_binary_and_the_folders_are_judged_before_anything_runs() {
         Err(LifecycleRefusal::BoundaryUnverified)
     );
     mode(&f.keys.binary, 0o755);
+    mode(&f.base.join("bin"), 0o775);
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "the binary's folder its group may write"
+    );
+    mode(&f.base.join("bin"), 0o755);
     mode(&f.base.join("keys"), 0o775);
     assert_eq!(
         request(&f.keys, &f.who),
@@ -624,6 +675,12 @@ fn the_config_written_is_judged() {
             "table",
             r#"printf 'server = 1\n[tls]\ncert = "c"\n' > "$out""#,
         ),
+        ("dotted", r#"printf 'gate_socket.x = 1\n' > "$out""#),
+        (
+            "escaped",
+            r#"printf '"gate\\u005fsocket" = "/x"\n' > "$out""#,
+        ),
+        ("unclosed", r#"printf 'server = """\n' > "$out""#),
         ("absent", ":"),
     ] {
         let f = fixture(

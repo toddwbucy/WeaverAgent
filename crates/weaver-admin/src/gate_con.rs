@@ -173,9 +173,20 @@ pub(crate) fn read_keys(root: &Path) -> Result<Keys, LifecycleRefusal> {
             diag!("weaver-admin: the agent's root's {name} does not read: {e}");
             config_invalid(name)
         })?;
-        let path = PathBuf::from(text.trim());
-        if !path.is_absolute() || path.file_name().is_none() || path.parent().is_none() {
-            diag!("weaver-admin: the agent's root's {name} is not an absolute path to a file");
+        let spelled = text.trim();
+        let path = PathBuf::from(spelled);
+        // Compared by spelling below, so a spelling that names one file two
+        // ways is refused: a trailing `/`, or a `.` or `..` component.
+        if !path.is_absolute()
+            || path.file_name().is_none()
+            || path.parent().is_none()
+            || spelled.ends_with('/')
+            || spelled.split('/').any(|part| part == "." || part == "..")
+        {
+            diag!(
+                "weaver-admin: the agent's root's {name} is not an absolute path to a file, \
+                 spelled without a trailing /, . or .."
+            );
             return Err(config_invalid(name));
         }
         values.push(path);
@@ -192,13 +203,41 @@ pub(crate) fn read_keys(root: &Path) -> Result<Keys, LifecycleRefusal> {
         diag!("weaver-admin: {CONFIG_KEY} names the key's own path or its request's");
         return Err(config_invalid(CONFIG_KEY));
     }
-    if keys.binary == keys.config {
-        diag!("weaver-admin: {CONFIG_KEY} names the binary");
-        return Err(config_invalid(CONFIG_KEY));
+    // Every name root removes or writes, each with the key it follows from:
+    // the key, the kept request and its temporary file, the config, its
+    // temporary file and the adopt's run folder beside it. No two coincide,
+    // and the binary is none of them.
+    let config_folder = keys
+        .config
+        .parent()
+        .expect("an absolute file names a folder");
+    let named = [
+        (KEY_KEY, keys.key.clone()),
+        (KEY_KEY, keys.request()),
+        (KEY_KEY, partial_of(&keys.request())),
+        (CONFIG_KEY, keys.config.clone()),
+        (CONFIG_KEY, partial_of(&keys.config)),
+        (CONFIG_KEY, config_folder.join(RUN_FOLDER)),
+    ];
+    for (i, (_, earlier)) in named.iter().enumerate() {
+        for (name, later) in &named[i + 1..] {
+            if earlier == later {
+                diag!(
+                    "weaver-admin: {name} names {}, which another name root touches",
+                    later.display()
+                );
+                return Err(config_invalid(name));
+            }
+        }
     }
-    if keys.binary == keys.key || keys.binary == keys.request() {
-        diag!("weaver-admin: {KEY_KEY} names the binary, or its request does");
-        return Err(config_invalid(KEY_KEY));
+    for (name, path) in &named {
+        if keys.binary == *path {
+            diag!(
+                "weaver-admin: {name} names the binary at {}",
+                path.display()
+            );
+            return Err(config_invalid(name));
+        }
     }
     for (name, path) in [(CONFIG_KEY, &keys.config), (KEY_KEY, &keys.key)] {
         if path.file_name() == Some(std::ffi::OsStr::new(RUN_FOLDER)) {
@@ -233,7 +272,29 @@ fn judge_binary(binary: &Path, owner: u32) -> Result<(), LifecycleRefusal> {
             metadata.mode() & 0o7777
         )));
     }
+    // Its folder too, so a swap between this judgment and the exec needs
+    // the folder's owner.
+    let folder = binary.parent().expect("an absolute file names a folder");
+    let metadata = std::fs::metadata(folder)
+        .map_err(|e| refused(format!("{} does not stand: {e}", folder.display())))?;
+    if !metadata.is_dir() || metadata.uid() != owner || metadata.mode() & 0o022 != 0 {
+        return Err(refused(format!(
+            "{} is not a folder root's alone, owned by uid {} at mode {:o}",
+            folder.display(),
+            metadata.uid(),
+            metadata.mode() & 0o7777
+        )));
+    }
     Ok(())
+}
+
+/// The temporary name `lay_file` writes `file` through: `.<name>.partial`
+/// beside it.
+fn partial_of(file: &Path) -> PathBuf {
+    let mut name = std::ffi::OsString::from(".");
+    name.push(file.file_name().expect("a file names itself"));
+    name.push(".partial");
+    file.with_file_name(name)
 }
 
 /// **A file's folder, opened and judged**, the install's (Spec section 4): a
@@ -404,7 +465,11 @@ pub(crate) fn run_bounded(
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let (mut out_closed, mut err_closed) = (false, false);
     let mut chunk = [0u8; 4096];
-    let mut exited = None;
+    // The leader's end is observed without reaping it (`WNOWAIT`), so its
+    // pid, the group's id, stays held until the group is killed or every
+    // pipe has closed, and the kill never reaches a group the id was reused
+    // for.
+    let mut exited = false;
     loop {
         let mut read_any = false;
         for (pipe, bytes, closed, kept) in [
@@ -459,9 +524,12 @@ pub(crate) fn run_bounded(
                 "the command wrote past {OUTPUT_BOUND} bytes on its standard output"
             )));
         }
-        if exited.is_none() {
-            match child.try_wait() {
-                Ok(status) => exited = status,
+        if !exited {
+            use nix::sys::wait::{Id, WaitPidFlag, WaitStatus};
+            let flags = WaitPidFlag::WEXITED | WaitPidFlag::WNOHANG | WaitPidFlag::WNOWAIT;
+            match nix::sys::wait::waitid(Id::Pid(nix::unistd::Pid::from_raw(group)), flags) {
+                Ok(WaitStatus::StillAlive) => {}
+                Ok(_) => exited = true,
                 Err(e) => {
                     kill(&mut child);
                     return Err(NotRan::Bound(format!(
@@ -470,10 +538,10 @@ pub(crate) fn run_bounded(
                 }
             }
         }
-        if out_closed
-            && err_closed
-            && let Some(status) = exited
-        {
+        if out_closed && err_closed && exited {
+            let status = child
+                .wait()
+                .map_err(|e| NotRan::Bound(format!("the command's end does not read ({e})")))?;
             return Ok(Ran {
                 exit: status.code(),
                 stdout: out,
@@ -506,10 +574,7 @@ fn lay_file(
     mode: u32,
     bytes: &[u8],
 ) -> Result<(), String> {
-    let mut partial = std::ffi::OsString::from(".");
-    partial.push(name.as_os_str());
-    partial.push(".partial");
-    let partial = PathBuf::from(partial);
+    let partial = partial_of(name);
     remove(folder, &partial)
         .map_err(|e| format!("a stale {} cannot be removed ({e})", partial.display()))?;
     let written = (|| -> std::io::Result<()> {
@@ -812,8 +877,22 @@ pub(crate) fn adopt(
             ),
         ));
     };
-    let socket = serde_json::to_string(socket).expect("a string renders");
-    bytes.extend_from_slice(format!("gate_socket = {socket}\n").as_bytes());
+    let quoted = serde_json::to_string(socket).expect("a string renders");
+    bytes.extend_from_slice(format!("gate_socket = {quoted}\n").as_bytes());
+    // The config as it will stand, parsed before it is laid: once laid it is
+    // committed, so a config gate-con cannot read is refused here, never
+    // after (a dotted or escaped key, an unclosed string, a table open at
+    // the end, a `gate_socket` it already named).
+    let parsed = std::str::from_utf8(&bytes)
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok());
+    if parsed.as_ref().and_then(|t| t.get("gate_socket")?.as_str()) != Some(socket) {
+        return Err(refused(
+            GateCause::Config,
+            None,
+            "the config, gate_socket appended, does not parse as TOML naming it at the top level",
+        ));
+    }
     lay_file(
         &config_folder,
         &config_name,
@@ -983,28 +1062,7 @@ fn judge_written(run: &OwnedFd, who: &Enrollment) -> Result<Vec<u8>, LifecycleRe
     if !text.ends_with('\n') {
         return Err(out("the config does not end in a newline"));
     }
-    if text.lines().any(names_gate_socket) {
-        return Err(out("the config already names gate_socket"));
-    }
-    // The socket's line is appended at the end, so it is a top-level key
-    // only where the config opens no table.
-    if text.lines().any(|line| line.trim_start().starts_with('[')) {
-        return Err(out(
-            "the config opens a table, which the appended gate_socket would join",
-        ));
-    }
     Ok(bytes)
-}
-
-/// Whether a TOML line sets `gate_socket`, bare or quoted.
-fn names_gate_socket(line: &str) -> bool {
-    let line = line.trim_start();
-    ["gate_socket", "\"gate_socket\"", "'gate_socket'"]
-        .iter()
-        .any(|key| {
-            line.strip_prefix(key)
-                .is_some_and(|rest| rest.trim_start().starts_with('='))
-        })
 }
 
 #[cfg(test)]
