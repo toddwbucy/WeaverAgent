@@ -1380,6 +1380,12 @@ elif name == 'sudo':
         else: made.touch()
         print(template.replace('XXXXXX', 'fixture'))
     elif op == 'visudo': sys.exit(1 if os.environ.get('VISUDO_FAIL') else 0)
+    elif op == 'setfacl':
+        # weaver-admin's one access entry on gate-con's part (create-agent.sh):
+        # the call is the record; the fixture lays no list.
+        target = pathlib.Path(mapped(rest[-1]))
+        assert target.is_relative_to(root), target
+        sys.exit(1 if os.environ.get('ACL_FAIL') else 0)
     elif op.startswith('WEAVER_ADMIN_CONFIG=') and rest[1:2] == ['install-loop'] and not os.environ.get('FIXTURE_ADMIN'):
         # **create-agent.sh lays the default loop through the installed admin**
         # (the loop act's L2): the fixture's own stand-in, under the tests'
@@ -2678,6 +2684,12 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual((root / "territory").read_text(), str(self.decl) + "\n")
         self.assertEqual((root / "operator").read_text(), "12345\n")
         self.assertEqual((root / "roles.toml").read_text(), 'trace-reader = "weaver-admin"\n')
+        # A stack naming no gate-con-binary lays no part and no gate-con key
+        # (weaver-admin-Spec section 9: all three or none).
+        if "gate-con-binary" not in self.stack_keys:
+            for key in ("gate-con-binary", "gate-con-config", "gate-con-key"):
+                self.assertFalse((root / key).exists(), key)
+            self.assertFalse((self.root / "m1" / "gate-con").exists())
         for retired in ("allow-list", "agent-config-directory", "spu-implementations", "agent-spu",
                         "agent.toml", "log-path", "run-tool", "control-tool", "unit-properties",
                         "declaration-directory"):
@@ -2764,7 +2776,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertFalse(any("psql" in c or "systemctl" in c for c in calls), calls)
         self.assertTrue(any(c[:12] == look_as("weaver-m1", "-x", "")[:12] for c in calls))
         self.assert_rule(["show", "validate", "load", "unload", "stop", "save-point", "restore", "force-unload",
-                          "read-loop", "install-loop"])
+                          "read-loop", "install-loop", "gate-request", "gate-adopt"])
         self.assertIn("validate it before loading, with the validate verb of", result.stdout)
         # **The agent has no seeding sender** (weaver-gate-world-contract
         # section 2): its rule names the box's gate-con account alone, so the
@@ -2787,18 +2799,76 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertFalse(any("turn.py" in " ".join(c) or "gate.sock" in " ".join(c) for c in calls), calls)
         self.assert_no_printed_root_command(result)
 
+    def test_gate_cons_part_is_laid_where_the_stack_names_its_binary(self):
+        # weaver-admin-Spec sections 4 and 9, the operator's rulings of
+        # 2026-11-25 and 2026-11-26 (77 (e)): where the stack record names
+        # gate-con-binary, the agent's root carries the three keys, the config
+        # and the key named in one part of the agent's folder, and the part is
+        # laid root:weaver-gatecon 0750 with weaver-admin's one r-x entry after
+        # the folder. Where it names none, the plan says so and nothing is laid.
+        # Perturbations: drop a key, the part's laying or its entry, and an
+        # assertion fails.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        plan = self.create()
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertIn("gate-con part   none: the stack record names no gate-con-binary", plan.stdout)
+        binary = str(self.root / "installed" / "bin" / "gate-con")
+        (self.stack / "gate-con-binary").write_text(binary + "\n")
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        root = self.config / "m1"
+        part = self.root / "m1" / "gate-con"
+        self.assertIn(f"gate-con part   {part}  root:weaver-gatecon 0750 with weaver-admin's one r-x entry",
+                      result.stdout)
+        self.assertEqual((root / "gate-con-binary").read_text(), binary + "\n")
+        self.assertEqual((root / "gate-con-config").read_text(), f"{part}/gate-con.toml\n")
+        self.assertEqual((root / "gate-con-key").read_text(), f"{part}/gate-con.key\n")
+        calls = self.calls()
+        laid = ["sudo", "install", "-d", "-o", "root", "-g", "weaver-gatecon", "-m", "00750", str(part)]
+        entry = ["sudo", "setfacl", "-m", "u:weaver-admin:r-x", "--", str(part)]
+        self.assertIn(laid, calls)
+        self.assertIn(entry, calls)
+        folder = ["sudo", "install", "-d", "-o", "root", "-g", "root", "-m", "00755", str(self.root / "m1")]
+        self.assertLess(calls.index(folder), calls.index(laid))
+        self.assertLess(calls.index(laid), calls.index(entry))
+        self.assertTrue(part.is_dir())
+        self.assertIn(f"{part} laid, root:weaver-gatecon 0750, weaver-admin's one r-x entry", result.stdout)
+
+    def test_a_default_list_above_gate_cons_part_is_refused(self):
+        # weaver-admin-Spec section 4: the agent's folder and its part are
+        # made new, so a default access list on a folder above them would put
+        # an entry the root program's lines refuse; one is refused before
+        # anything is made, naming the folder. Perturbation: drop the look,
+        # and the plan runs.
+        (self.stack / "gate-con-binary").write_text(str(self.root / "installed" / "bin" / "gate-con") + "\n")
+        import struct
+        entries = struct.pack("<I", 2) + b"".join(
+            struct.pack("<HHI", tag, perm, 0xFFFFFFFF) for tag, perm in ((0x01, 7), (0x04, 5), (0x20, 0)))
+        os.setxattr(self.root, "system.posix_acl_default", entries)
+        try:
+            result = self.create()
+        finally:
+            os.removexattr(self.root, "system.posix_acl_default")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"{self.root.resolve()} carries a default access list, which gate-con's part", result.stderr)
+        self.assertNotIn("== made", result.stdout)
+        control = self.create()
+        self.assertEqual(control.returncode, 0, control.stderr)
+
     def test_the_connector_role_chooses_the_rules_lines(self):
         # weaver-admin-Spec section 2: the observer's rule grants `show` and
-        # `read-loop`, the operator's adds the eight that change the agent or
-        # lay its loop, each a fixed line (the operator contract section 2, ten
-        # in all). Perturbation: ignore --connector-role and the observer gets
-        # all ten.
+        # `read-loop`, the operator's adds the ten that change the agent, lay
+        # its loop or enroll its gate-con, each a fixed line (the operator
+        # contract sections 2 and 8.11, twelve in all). Perturbation: ignore
+        # --connector-role and the observer gets all twelve.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--connector-role", "observer", "--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_rule(["show", "read-loop"])
         self.assertNotIn(" load m1", self.rule.read_text())
         self.assertNotIn(" install-loop m1", self.rule.read_text())
+        self.assertNotIn(" gate-request m1", self.rule.read_text())
+        self.assertNotIn(" gate-adopt m1", self.rule.read_text())
         result = self.create("--connector-role", "root")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("operator or observer", result.stderr)

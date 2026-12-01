@@ -119,7 +119,8 @@
 # does not change (the operator contract section 2). The
 # observer role grants `show` and `read-loop`, and the operator role adds
 # `validate`, `load`, `unload`, `stop`, `save-point`, `restore`,
-# `force-unload` and `install-loop`, the ten lines `VERBS` below names. The rule is checked with
+# `force-unload`, `install-loop`, `gate-request` and `gate-adopt`, the twelve
+# lines `VERBS` below names (the operator contract sections 2 and 8.11). The rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
@@ -285,7 +286,7 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt" ;;
   observer) VERBS="show read-loop" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac
@@ -413,6 +414,17 @@ STAGE="$ADMIN_BASE/.$NAME.partial"
 # with the product's default loop through `weaver-admin install-loop`, once the
 # agent is admitted.
 ETC_FOLDER="$(dirname -- "$ADMIN_BASE")/$NAME"
+# **Gate-con's part of the agent's folder** (weaver-admin-Spec section 4, the
+# operator's rulings of 2026-11-25 and 2026-11-26): one folder holding
+# gate-con's config and key, `root:weaver-gatecon 0750`, which weaver-admin
+# reads through one access entry of its own, `r-x` (77 (e)). The root program's
+# `gate-request` writes the key there and `gate-adopt` lays the config, each
+# named to it by the agent's root's `gate-con-config` and `gate-con-key`. Laid
+# only where the stack record names `gate-con-binary`; without it the agent has
+# no part, and both lines refuse `ConfigInvalid` naming the missing key.
+GATE_PART="$ETC_FOLDER/gate-con"
+GATE_CONFIG="$GATE_PART/gate-con.toml"
+GATE_KEY="$GATE_PART/gate-con.key"
 
 # **held_closed PATH: admin's rule for what a root process may trust**, per
 # weaver-admin-Spec section 9 (`judge_ancestors`). PATH, resolved to its
@@ -459,7 +471,7 @@ trim() {
 # for. A key that is absent, empty or unreadable refuses by name; only the
 # optional keys may be absent.
 REQUIRED_KEYS="worker-binary spu-binary gate-binary coordination-root"
-OPTIONAL_KEYS="headroom-bytes library-path load-bound-seconds shell-binary"
+OPTIONAL_KEYS="headroom-bytes library-path load-bound-seconds shell-binary gate-con-binary"
 stack_key() { # stack_key KEY required|optional
   local file="$STACK/$1" value
   [ -d "$STACK" ] || die "no stack record at $STACK: bootstrap-stack.sh writes it"
@@ -528,6 +540,37 @@ WORKER_BINARY=$(stack_key worker-binary required) || exit 1
 SPU_BINARY=${SPU_OVERRIDE:-$(stack_key spu-binary required)} || exit 1
 refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
 refuse_python_binary "$SPU_BINARY" "this agent's spu-binary"
+GATE_CON_BINARY=$(stack_key gate-con-binary optional) || exit 1
+if [ -n "$GATE_CON_BINARY" ]; then
+  [[ "$GATE_CON_BINARY" == /* ]] || die "the stack record's gate-con-binary is not an absolute path: '$GATE_CON_BINARY'"
+  command -v setfacl >/dev/null || die "setfacl is needed to lay weaver-admin's one access entry on gate-con's part $GATE_PART, and none is on PATH"
+  # **No folder above the part carries a default access list** (weaver-admin-
+  # Spec section 4): the agent's folder is made new under them, the part in
+  # it, and either would inherit an entry the root program's lines refuse.
+  # The look is admin's own, on each folder up to /, without following a link.
+  rc=0
+  look=$(python3 -c '
+import errno, os, sys
+p = os.path.realpath(sys.argv[1])
+while True:
+    try:
+        os.getxattr(p, "system.posix_acl_default", follow_symlinks=False)
+        print(p)
+        sys.exit(1)
+    except OSError as e:
+        if e.errno not in (errno.ENODATA, errno.EOPNOTSUPP, errno.ENOENT):
+            print(p)
+            sys.exit(2)
+    if p == "/":
+        break
+    p = os.path.dirname(p)
+' "$(dirname -- "$ETC_FOLDER")" 2>/dev/null) || rc=$?
+  case $rc in
+    0) ;;
+    1) die "$look carries a default access list, which gate-con's part $GATE_PART would inherit and the root program's gate lines refuse; remove the default entry from it, then rerun" ;;
+    *) die "whether $look carries a default access list cannot be read" ;;
+  esac
+fi
 refuse_python_install "$PREFIX" "$(dirname -- "$WORKER_BINARY")"
 # **The rule names the program sudo runs as root, so it is judged first**: the
 # installed weaver-admin, by its canonical path, held closed by admin's rule.
@@ -1045,6 +1088,12 @@ plan "save points     $SAVE_POINTS     root:$ACCESS_GROUP 0750, the published co
 plan "agent root      $AGENT_ROOT      root 0755, keys 0644, copied from $STACK"
 plan "agent's folder  $ETC_FOLDER      root:root 0755, laid once the agent is admitted"
 plan "agent's loop    $ETC_FOLDER/loop/wires.py  the default loop $DEFAULT_LOOP (sha256 $LOOP_SHA), laid through install-loop after the admission"
+if [ -n "$GATE_CON_BINARY" ]; then
+  plan "gate-con part   $GATE_PART  root:$GATECON_USER 0750 with $ADMIN_USER's one r-x entry, laid after the folder; gate-con-config $GATE_CONFIG and gate-con-key $GATE_KEY, which gate-request and gate-adopt lay"
+  plan "gate-con-binary $GATE_CON_BINARY"
+else
+  plan "gate-con part   none: the stack record names no gate-con-binary, so gate-request and gate-adopt refuse ConfigInvalid naming it"
+fi
 plan "spu-binary      $SPU_BINARY$( [ -n "$SPU_OVERRIDE" ] && printf '  (--spu, in place of the stack record'"'"'s)' )"
 plan "operator key    $OPERATOR_UID ($OPERATOR)"
 plan "roles.toml      trace-reader = $ADMIN_USER"
@@ -1505,6 +1554,13 @@ for key in $REQUIRED_KEYS $OPTIONAL_KEYS; do
 done
 printf '%s\n' "$HOME_DIR" | root tee "$STAGE/territory" >/dev/null
 printf '%s\n' "$OPERATOR_UID" | root tee "$STAGE/operator" >/dev/null
+# **Gate-con's three keys, all or none** (weaver-admin-Spec section 9): the
+# binary copied above with the stack's keys, the config's and the key's paths
+# in the part.
+if [ -n "$GATE_CON_BINARY" ]; then
+  printf '%s\n' "$GATE_CONFIG" | root tee "$STAGE/gate-con-config" >/dev/null
+  printf '%s\n' "$GATE_KEY" | root tee "$STAGE/gate-con-key" >/dev/null
+fi
 # **The boundary file names the trace door's one reader**, the weaver-admin
 # account, in the shape of weaver-types-Spec section 3.1 and
 # nothing else.
@@ -1617,6 +1673,14 @@ laying "the folder $ETC_FOLDER"
 root install -d -o root -g root -m 00755 "$ETC_FOLDER"
 laid
 printf '   %s laid, root:root 0755\n' "$ETC_FOLDER"
+if [ -n "$GATE_CON_BINARY" ]; then
+  laying "gate-con's part $GATE_PART"
+  root install -d -o root -g "$GATECON_USER" -m 00750 "$GATE_PART"
+  root setfacl -m "u:$ADMIN_USER:r-x" -- "$GATE_PART" \
+    || die "weaver-admin's access entry could not be laid on $GATE_PART"
+  laid
+  printf '   %s laid, root:%s 0750, %s'"'"'s one r-x entry\n' "$GATE_PART" "$GATECON_USER" "$ADMIN_USER"
+fi
 # **The agent's loop, the product's default** (the operator's ruling of
 # 2026-11-29): its bytes handed to the root program's `install-loop` in the
 # operator contract's frame (section 8.9), so the modes, the access-entry
