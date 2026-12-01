@@ -24,11 +24,10 @@
 #   loop.<file>           sha256 of the loop runner's runner.py, weaver_board.py,
 #                         the default loop default-wires.py and grant, as laid
 #                         in the runner's folder
-#   gate-con              sha256 of Weaver Web's gate-con at <bin>/gate-con,
-#                         installed beside the members by the box's own install
-#                         and never built here, or `unknown` where none stands
-#                         (create-agent.sh lays an agent's gate-con part only
-#                         where it stands)
+#   gate-con              `<sha256> <path>` of Weaver Web's gate-con where the
+#                         stack record's `gate-con-binary` names it (written
+#                         from `--gate-con`; never built here), or `unknown`
+#                         where it names none or the file does not hash
 #   runtime.<name>        each CUDA runtime file the installed SPU resolves, as
 #                         `<sha256> <path>`, the path the file the loader's name
 #                         leads to: cudart, cublas, cublaslt and curand
@@ -69,7 +68,7 @@ TUPLE_RUNTIME="cudart cublas cublasLt curand"
 # again here: the checkout may move during a long build. LOOP_DIR is the loop
 # runner's folder, whose four files read `unknown` where it is not named.
 install_tuple() {
-  local repo=$1 commit=$2 bin_dir=$3 lib_dir=$4 features=$5 members=$6 libraries=$7 loop_dir=${8:-}
+  local repo=$1 commit=$2 bin_dir=$3 lib_dir=$4 features=$5 members=$6 libraries=$7 loop_dir=${8:-} gate_con=${9:-}
   local host metadata engine ldd_said m f name path n digest
   printf 'commit = %s\n' "$commit"
   printf 'toolchain = %s\n' "$(python3 -c 'import sys, tomllib
@@ -117,7 +116,9 @@ if len(found) == 1:
     [ -z "$loop_dir" ] || n=$(sha256sum 2>/dev/null < "$loop_dir/$f" | cut -d' ' -f1)
     printf 'loop.%s = %s\n' "$f" "${n:-unknown}"
   done
-  n=$(sha256sum 2>/dev/null < "$bin_dir/gate-con" | cut -d' ' -f1)
+  n=""
+  [ -z "$gate_con" ] || n=$(sha256sum 2>/dev/null < "$gate_con" | cut -d' ' -f1)
+  [ -z "$n" ] || n="$n $gate_con"
   printf 'gate-con = %s\n' "${n:-unknown}"
   # What the installed SPU resolves: the first line naming each library in
   # ldd's order, as agent_tuple.py's resolved_as takes it, followed to the
@@ -147,6 +148,22 @@ if len(found) == 1:
   done
   n=$(tuple_cccl)
   printf 'cccl = %s\n' "${n:-unknown}"
+}
+
+# **gate_con_refusal PATH: why PATH cannot be the stack's gate-con-binary**,
+# or nothing where it can (weaver-admin-Spec section 4): an absolute path of
+# one line, a regular file and not a link, root's and written by no group or
+# other, as the root program's gate lines judge the binary at each line.
+# Read without privilege; bootstrap-stack.sh and update-stack.sh refuse
+# `--gate-con` with it before anything is built.
+gate_con_refusal() {
+  local path=$1 said
+  [[ "$path" == /* && "$path" != *[[:cntrl:]]* ]] || { printf -- '--gate-con takes an absolute path of one line: %q' "$path"; return; }
+  [ ! -L "$path" ] || { printf -- '--gate-con names a link, %s: name the file it leads to' "$path"; return; }
+  [ -f "$path" ] || { printf -- '--gate-con names no regular file: %s' "$path"; return; }
+  said=$(stat -c '%u %a' -- "$path" 2>/dev/null) || { printf -- '--gate-con %s cannot be read' "$path"; return; }
+  [ "${said%% *}" = 0 ] && (( (8#${said#* } & 8#022) == 0 )) \
+    || printf -- '--gate-con %s is not root'"'"'s alone (owner and mode %s): the gate lines refuse it' "$path" "$said"
 }
 
 # CCCL's version header, under an include directory.

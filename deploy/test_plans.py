@@ -6342,6 +6342,80 @@ esac
                 if answer:
                     self.assertIn("  admin: weaver-admin: the cause", ran.stderr)
 
+    def test_gate_con_refusal_judges_the_binary_as_the_gate_lines_do(self):
+        """**--gate-con names a file root's alone** (weaver-admin-Spec
+        section 4, deploy/install-tuple.sh's gate_con_refusal): a relative
+        path, a link, a path naming no regular file, and a file the suite's
+        own uid owns are refused, each by its reason; a root-owned file
+        written by no group or other is taken. Both stack scripts refuse
+        with it before anything else. Perturbation: drop any check, and its
+        case is taken."""
+        root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
+                          and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
+        own = self.root / "own-gate-con"
+        own.write_text("x")
+        link = self.root / "gate-con-link"
+        link.symlink_to(root_owned)
+        cases = (("relative/gate-con", "takes an absolute path"), (str(link), "names a link"),
+                 (str(self.root / "absent"), "names no regular file"), (str(own), "is not root's alone"),
+                 (root_owned, None))
+        for path, said in cases:
+            with self.subTest(path=path):
+                ran = subprocess.run(["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'install-tuple.sh'))}; "
+                                      f"gate_con_refusal {shlex.quote(path)}"],
+                                     text=True, capture_output=True, timeout=20)
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                if said is None:
+                    self.assertEqual(ran.stdout, "")
+                else:
+                    self.assertIn(said, ran.stdout)
+        for script in ("bootstrap-stack.sh", "update-stack.sh"):
+            text = (DEPLOY / script).read_text()
+            self.assertIn('refusal=$(gate_con_refusal "$GATE_CON")', text, script)
+            self.assertLess(text.index('refusal=$(gate_con_refusal "$GATE_CON")'), text.index('say "plan"'), script)
+        result = self.bootstrap("--gate-con", "relative/gate-con")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--gate-con takes an absolute path", result.stderr)
+
+    def test_bootstrap_writes_gate_cons_key_and_hands_it_to_the_tuple(self):
+        """**bootstrap-stack.sh writes gate-con-binary from --gate-con** and
+        hands the record's value to the install tuple, after the stack's
+        other keys (weaver-admin-Spec section 4). Perturbation: drop the
+        write or the tuple's argument, and the order fails."""
+        text = (DEPLOY / "bootstrap-stack.sh").read_text()
+        write = '[ -z "$GATE_CON" ] || w gate-con-binary "$GATE_CON"'
+        self.assertIn(write, text)
+        self.assertLess(text.index("w agent-directory"), text.index(write))
+        self.assertLess(text.index(write), text.index('GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")'))
+        self.assertIn('"$LOOP_DIR" "$GATE_CON_RECORDED")', text)
+
+    def test_a_rollback_puts_back_the_gate_con_key_its_run_wrote(self):
+        """**A rolled-back run leaves the stack record's gate-con-binary as
+        it found it**: restore() writes back the value it replaced, removes
+        one it added, and leaves a key it did not write. Perturbation: drop
+        either branch, and its case fails."""
+        text = (DEPLOY / "update-stack.sh").read_text()
+        stack = self.root / "gate-rollback-stack"
+        bin_dir = self.root / "gate-rollback-bin"
+        backup = self.root / "gate-rollback-backup"
+        for d in (stack, bin_dir, backup):
+            d.mkdir()
+        program = ('sudo() { "$@"; }\n' + shell_function(text, "restore")
+                   + 'RESTORED=0; LOADED_AGENT=""; INSTALL_DONE=0; ADDED=(); CHANGED=(); SHELL_KEY_WRITTEN=0\n'
+                   + 'restore\n')
+        env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+        env.update(STACK=str(stack), BIN_DIR=str(bin_dir), BACKUP=str(backup))
+        for written, prior, after in ((1, "/old/gate-con", "/old/gate-con\n"), (1, "", None),
+                                      (0, "", "/new/gate-con\n")):
+            with self.subTest(written=written, prior=prior):
+                (stack / "gate-con-binary").write_text("/new/gate-con\n")
+                ran = subprocess.run(["bash", "-c", f"GATE_KEY_WRITTEN={written}\nGATE_KEY_PRIOR={shlex.quote(prior)}\n"
+                                      + program], env=env, text=True, capture_output=True, timeout=20)
+                key = stack / "gate-con-binary"
+                self.assertEqual(key.read_text() if key.exists() else None, after, ran.stderr)
+        # A run that wrote only the key still restores (the exit trap's guard).
+        self.assertIn('[ "$GATE_KEY_WRITTEN" -eq 1 ]; }; then', text)
+
     def test_a_rollback_removes_the_shell_key_its_run_wrote(self):
         """**A rolled-back run leaves no stack record naming a busybox the
         rollback took away** (#29): restore() removes `shell-binary` where
@@ -7168,7 +7242,7 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("stands; left as it is", result.stdout)
 
-    def library_install(self, **env):
+    def library_install(self, *args, **env):
         """An --install on a box with no agent, the engine moved to build b,
         libggml's SONAME link at another target and libllama's bare link
         absent, so one file is replaced, one link replaced and one added."""
@@ -7180,7 +7254,23 @@ esac
         admin.write_text("#!/bin/sh\nexit 2\n")
         admin.chmod(0o755)
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin), ENGINE_BUILD="b", **env)
-        return self.run_script("update-stack.sh", "--install")
+        return self.run_script("update-stack.sh", "--install", *args)
+
+    def test_an_update_writes_gate_cons_key_and_the_tuple_records_it(self):
+        """**update-stack.sh --gate-con writes gate-con-binary** and the
+        install tuple records the file it names by digest and path (weaver-
+        admin-Spec section 4); a later run without it leaves the key as it
+        stands. Perturbation: drop the write, and the key is absent."""
+        root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
+                          and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
+        result = self.library_install("--gate-con", root_owned)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.stack / "gate-con-binary").read_text(), root_owned + "\n")
+        self.assertIn(f"  gate-con-binary = {root_owned}  (--gate-con)", result.stdout)
+        facts = dict(line.split(" = ", 1) for line in (self.stack / "install-tuple").read_text().splitlines())
+        with open(root_owned, "rb") as handle:
+            digest = hashlib.sha256(handle.read()).hexdigest()
+        self.assertEqual(facts["gate-con"], f"{digest} {root_owned}")
 
     def test_a_name_the_build_no_longer_makes_is_removed_and_put_back_by_a_rollback(self):
         """**The library directory ends holding the build's engine and no
@@ -7701,18 +7791,21 @@ esac
         self.assertEqual(facts["engine"], "llama-cpp-sys-2 unknown")
         self.assertEqual(facts["commit"], "fixture-commit", "the commit is the caller's, never read again")
         self.assertNotIn("NVIDIA-SMI", ran.stdout)
-        # **Gate-con, where it stands beside the members, by its sha256**
-        # (weaver-admin-Spec section 4): Weaver Web's binary, installed by the
-        # box's own install and never built here. Perturbation: read another
-        # name, and the digest reads unknown.
-        bin_dir = self.root / "gate-bin"
-        bin_dir.mkdir()
-        (bin_dir / "gate-con").write_bytes(b"fixture gate-con")
-        script = script.replace(shlex.quote(str(self.root / 'no-bin')), shlex.quote(str(bin_dir)))
-        ran = subprocess.run(["bash", "-c", script], env=env, text=True, capture_output=True, timeout=20)
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
-        self.assertEqual(facts["gate-con"], hashlib.sha256(b"fixture gate-con").hexdigest())
+        # **Gate-con, where the stack record names it, by its sha256 and
+        # path** (weaver-admin-Spec section 4): Weaver Web's binary, never
+        # built here, handed as the ninth argument; a path that does not hash
+        # reads unknown. Perturbation: digest another file, and the value
+        # differs.
+        gate_con = self.root / "gate-bin" / "gate-con"
+        gate_con.parent.mkdir()
+        gate_con.write_bytes(b"fixture gate-con")
+        for path, want in ((gate_con, f"{hashlib.sha256(b'fixture gate-con').hexdigest()} {gate_con}"),
+                           (self.root / "gate-bin" / "absent", "unknown")):
+            ran = subprocess.run(["bash", "-c", f"{script} '' {shlex.quote(str(path))}"], env=env, text=True,
+                                 capture_output=True, timeout=20)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
+            self.assertEqual(facts["gate-con"], want)
 
     def ubuntu_box(self):
         """Lay out an Ubuntu box's CUDA as NVIDIA's repository installs it:
