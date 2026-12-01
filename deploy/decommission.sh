@@ -266,6 +266,16 @@ for u in "${UNITS[@]}"; do
   [ "$st" = active ] && ACTIVE_UNITS+=("$u")
 done
 [ ${#UNITS[@]} -gt 0 ] || plan "no weaver-worker@ units"
+# **Each agent's gate-con instances** (weaver-admin-Spec section 4): Weaver
+# Web's units, which create-agent.sh enabled from Weaver Web's template.
+# Recorded with the units above, so a rerun disables and stops only these, and
+# never refused as still active: the purge is what disables and stops them.
+mapfile -t GATE_UNITS < <(systemctl list-units 'weaver-web-gate-con@*' --all --no-legend --plain 2>/dev/null | awk '{print $1}')
+for u in "${GATE_UNITS[@]}"; do
+  plan "$u  $(systemctl is-active "$u" 2>/dev/null || true); the purge disables and stops it"
+done
+[ ${#GATE_UNITS[@]} -gt 0 ] || plan "no weaver-web-gate-con@ units"
+UNITS+=("${GATE_UNITS[@]}")
 
 say "runs"
 # **Each root's agent asked whether it runs**, through the admin the box
@@ -1637,9 +1647,20 @@ fi
 PURGE_FAILED=0
 
 say "units"
-# The legacy units (a box from before #50) this purge recorded, and no other.
-for u in "${!HELD_UNIT[@]}"; do systemctl stop "$u" 2>/dev/null || true; systemctl reset-failed "$u" 2>/dev/null || true; plan "stopped $u"; done
-if [ ${#HELD_UNIT[@]} -gt 0 ]; then systemctl stop "$SLICE" 2>/dev/null && plan "stopped $SLICE" || true; fi
+# The units this purge recorded, and no other: each agent's gate-con instances
+# disabled and stopped, the `.path` before its service so the config's going
+# starts nothing; the legacy units (a box from before #50) stopped.
+LEGACY_HELD=0
+for u in $(printf '%s\n' "${!HELD_UNIT[@]}" | sort); do
+  case $u in
+    weaver-web-gate-con@*)
+      if systemctl disable --now "$u" 2>/dev/null; then plan "disabled and stopped $u"
+      else plan "$u: not disabled: systemctl refused; disable and stop it, then rerun the purge"; PURGE_FAILED=1
+      fi ;;
+    *) LEGACY_HELD=1; systemctl stop "$u" 2>/dev/null || true; systemctl reset-failed "$u" 2>/dev/null || true; plan "stopped $u" ;;
+  esac
+done
+if [ "$LEGACY_HELD" = 1 ]; then systemctl stop "$SLICE" 2>/dev/null && plan "stopped $SLICE" || true; fi
 
 
 say "the config roots"
@@ -1765,7 +1786,7 @@ fi
 say "what remains"
 for p in "${PURGED_PREFIXES[@]}"; do [ -d "$p" ] && find "$p" -maxdepth 1 -mindepth 1 -printf '   %p\n'; done
 getent passwd | awk -F: '$1 ~ /^weaver-/ {print "   account still present: "$1}'
-systemctl list-units 'weaver-worker@*' --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
+systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
 # **The record goes last**, and only once every removal it names was made: a
 # removal that failed keeps it, so the rerun finds the work left.
 if [ "$PURGE_FAILED" = 1 ]; then

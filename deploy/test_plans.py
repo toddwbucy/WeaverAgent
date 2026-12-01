@@ -1075,7 +1075,11 @@ elif name == 'id':
 elif name == 'systemctl':
     if args[:1] == ['list-units']:
         if os.environ.get('UNITS_FAIL'): sys.exit(1)
-        print(os.environ.get('UNITS', ''), end='')
+        # Only the lines whose unit the patterns name, as systemctl lists them.
+        import fnmatch
+        patterns = [a for a in args[1:] if not a.startswith('-')]
+        print(''.join(line for line in os.environ.get('UNITS', '').splitlines(keepends=True)
+                      if any(fnmatch.fnmatch(line.split()[0], p) for p in patterns)), end='')
         sys.exit(0)
     sys.exit(99)
 elif name == 'git':
@@ -15197,6 +15201,35 @@ class PurgeRecordTests(unittest.TestCase):
         self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
         self.assertIn(f"{base} in {box}/etc/weaver", ran.stderr)
         self.assertTrue(base.is_dir())
+
+    def test_the_purge_disables_and_stops_each_agents_gate_con_instances(self):
+        """**Decommission disables and stops gate-con's instances** (weaver-
+        admin-Spec section 4, the planning seat's note of 2026-12-01): each
+        recorded `weaver-web-gate-con@` unit is disabled with --now, the
+        `.path` before its service, and only the legacy units are stopped
+        bare; a refusal is said and keeps the record. Discovery lists them
+        apart and never refuses them as still active. Perturbations: stop
+        them bare, or pass over the refusal, and a case fails."""
+        box = self.box()
+        gate = ["weaver-web-gate-con@a.service", "weaver-web-gate-con@a.path"]
+        ran = self.run_purge(box, units=gate)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        calls = (box / "model/calls").read_text().splitlines()
+        disabled = [c for c in calls if c.startswith("systemctl disable --now weaver-web-gate-con@a.")]
+        self.assertEqual(disabled, ["systemctl disable --now weaver-web-gate-con@a.path",
+                                    "systemctl disable --now weaver-web-gate-con@a.service"], calls)
+        self.assertNotIn("systemctl stop weaver.slice", calls)
+        self.assertIn("disabled and stopped weaver-web-gate-con@a.path", ran.stdout)
+        refusing = self.box()
+        (refusing / "model/systemctl").write_text(
+            '#!/bin/sh\necho "systemctl $*" >> "$MODEL/calls"\n[ "$1" = disable ] && exit 1\nexit 0\n')
+        ran = self.run_purge(refusing, units=gate)
+        self.assertNotEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("weaver-web-gate-con@a.path: not disabled", ran.stdout)
+        text = self.script
+        discovery = text[text.index('say "units"'):text.index('say "runs"')]
+        self.assertLess(discovery.index("ACTIVE_UNITS+="), discovery.index('UNITS+=("${GATE_UNITS[@]}")'))
+        self.assertIn("list-units 'weaver-web-gate-con@*'", discovery)
 
     def test_a_rerun_stops_only_the_units_it_recorded(self):
         """A legacy unit (a box from before #50) found on a rerun and not
