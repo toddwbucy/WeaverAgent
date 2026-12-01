@@ -289,8 +289,29 @@ impl CaptureWindows {
         }) {
             return Ok(now);
         }
-        crate::serving_load::window::raw_ns().map_err(|_| ChannelFault::Closed)
+        raw_ns().map_err(|_| ChannelFault::Closed)
     }
+}
+
+/// The monotonic clock in nanoseconds, the raw reading every window here is
+/// judged against.
+pub(crate) fn raw_ns() -> std::io::Result<u64> {
+    let mut time = nix::libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: the valid stack timespec is initialized by clock_gettime.
+    if unsafe { nix::libc::clock_gettime(nix::libc::CLOCK_MONOTONIC, &mut time) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let seconds = u64::try_from(time.tv_sec).ok();
+    let nanos = u64::try_from(time.tv_nsec)
+        .ok()
+        .filter(|n| *n < 1_000_000_000);
+    seconds
+        .zip(nanos)
+        .and_then(|(s, n)| s.checked_mul(1_000_000_000)?.checked_add(n))
+        .ok_or_else(|| std::io::Error::other("invalid monotonic clock"))
 }
 
 #[cfg(test)]

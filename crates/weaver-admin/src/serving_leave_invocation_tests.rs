@@ -9,6 +9,82 @@ use std::time::Duration;
 
 const RUN: &str = "forced-leave-fixture";
 
+const SEED_IMAGE: &[u8] = b"synthetic member image, not SQLite or language qualification";
+
+/// A loaded identity from a published seed, for the leave instruments: the
+/// seed path the replacement serving load's fixture took before that load was
+/// removed, kept with its only remaining readers.
+fn seeded_load(fixture: &crate::seed::preparation::tests::Fixture) -> StartIdentity {
+    fs::create_dir_all(&fixture.config.coordination_root).unwrap();
+    fs::set_permissions(
+        &fixture.config.coordination_root,
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let source = fs::read_to_string(fixture.config.territory.join("agent.toml")).unwrap();
+    let draft = weaver_types::parse_serving_draft(&source).unwrap();
+    let scope = crate::save_points::serving::repository::LoadScope {
+        session: &draft.agent().session,
+        trace_path: crate::save_points::serving::trace_path(&draft.agent().trace_sink),
+    };
+    let room = fixture.config.root.with_file_name("image-input");
+    fs::create_dir(&room).unwrap();
+    fs::set_permissions(&room, fs::Permissions::from_mode(0o700)).unwrap();
+    let seed_id = "1".repeat(32);
+    let room_name = format!("seed-{seed_id}.sqlite");
+    fs::write(room.join(&room_name), SEED_IMAGE).unwrap();
+    fs::set_permissions(room.join(&room_name), fs::Permissions::from_mode(0o600)).unwrap();
+    let created = weaver_types::state_flow::SeedCreated {
+        schema_id: "state-content/1".into(),
+        seed_id,
+        room_name,
+        size_bytes: weaver_types::state_flow::DecimalU64(SEED_IMAGE.len() as u64),
+    };
+    let mut repository =
+        crate::save_points::serving::repository::Repository::from_judged_directory(
+            fixture
+                .config
+                .save_points_fd()
+                .unwrap()
+                .try_clone_to_owned()
+                .unwrap(),
+            save_points::Owner {
+                uid: nix::unistd::geteuid().as_raw(),
+                gid: nix::unistd::getegid().as_raw(),
+            },
+            fixture.config.access_gid,
+        )
+        .unwrap();
+    let room = save_points::open_directory(&room).unwrap();
+    let mut publication = crate::save_points::serving::publication::Publication::seed(
+        &mut repository,
+        &scope,
+        draft.clone(),
+        crate::save_points::serving::publication::SeedImage {
+            expected_seed_id: &created.seed_id,
+            created: &created,
+            room: room.as_fd(),
+            member_uid: nix::unistd::geteuid().as_raw(),
+        },
+        &mut |_| Ok(()),
+    )
+    .unwrap();
+    // Artifact fixture has no child. This is not member cleanup evidence.
+    publication.seed_cleanup_complete(&mut |_| Ok(())).unwrap();
+    loop {
+        match publication.advance(&mut |_| Ok(())).unwrap() {
+            crate::save_points::serving::publication::Progress::Renamed
+            | crate::save_points::serving::publication::Progress::Verified => {}
+            crate::save_points::serving::publication::Progress::Complete(identity) => {
+                return identity;
+            }
+            crate::save_points::serving::publication::Progress::Published(_) => {
+                panic!("seed fixture")
+            }
+        }
+    }
+}
+
 #[path = "serving_leave_escalation_tests.rs"]
 mod escalation;
 #[path = "serving_leave_join_tests.rs"]
@@ -194,7 +270,7 @@ fn root_case(case: &str) {
         &format!("save-wait.elapsed-ns = \"{save_ns}\""),
     );
     fs::write(&draft_path, &draft).unwrap();
-    let loaded = crate::serving_load::tests::setup(&f);
+    let loaded = seeded_load(&f);
     // Loaded-save preparation must not parse the fresh draft or the selector.
     fs::write(&draft_path, "this is not a declaration").unwrap();
     fs::write(f.config.root.join("restore-artifact"), "not an artifact ID").unwrap();

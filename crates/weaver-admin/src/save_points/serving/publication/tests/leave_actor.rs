@@ -219,7 +219,7 @@ fn through_beginning<'a>(
             ordinal: 1
         }
     );
-    let now = crate::serving_load::window::raw_ns().unwrap();
+    let now = crate::serving_capture_window::raw_ns().unwrap();
     packet(
         &peer,
         &exchange,
@@ -856,7 +856,7 @@ fn refused_leave_admin_expired_capture_accepts_only_cleanup_and_final_unsaved_ou
         .unwrap();
         pending(&mut owner);
         let directive: weaver_types::OrganEnvelope = serde_json::from_slice(&read(&peer)).unwrap();
-        let now = crate::serving_load::window::raw_ns().unwrap();
+        let now = crate::serving_capture_window::raw_ns().unwrap();
         let deadline = now + 250_000_000;
         let began = deadline - SAVE_NS;
         packet(
@@ -876,7 +876,7 @@ fn refused_leave_admin_expired_capture_accepts_only_cleanup_and_final_unsaved_ou
         );
         pending(&mut owner);
         while let Some(remaining) =
-            deadline.checked_sub(crate::serving_load::window::raw_ns().unwrap())
+            deadline.checked_sub(crate::serving_capture_window::raw_ns().unwrap())
         {
             std::thread::sleep(Duration::from_nanos(remaining + 1));
         }
@@ -1415,7 +1415,7 @@ fn forced_leave_admin_expired_beginning_starts_no_publication() {
     .unwrap();
     pending(&mut owner);
     let request: weaver_types::OrganEnvelope = serde_json::from_slice(&read(&peer)).unwrap();
-    let now = crate::serving_load::window::raw_ns().unwrap();
+    let now = crate::serving_capture_window::raw_ns().unwrap();
     let began = now - SAVE_NS - 1_000_000_000;
     packet(
         &peer,

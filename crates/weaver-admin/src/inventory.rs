@@ -216,23 +216,6 @@ pub(crate) fn take_serving_inventory(
     judge_config(name, source, draft.agent().clone(), boundary, None)
 }
 
-/// Loaded settings come from the repository's verified bound declaration, never
-/// the mutable authoring draft. The caller retains its verified artifact.
-pub(crate) fn take_bound_inventory(
-    name: &AgentName,
-    source: &str,
-    bound: &weaver_types::ServingDeclaration,
-    boundary: &Boundary,
-    operator: u32,
-) -> Result<Inventory, LifecycleRefusal> {
-    judge_classifier_election(
-        bound.agent(),
-        bound.state_management().ste100.is_some(),
-        operator,
-    )?;
-    judge_config(name, source, bound.agent().clone(), boundary, None)
-}
-
 // ADMIN-STE100, Q6 and Q7. Judge before the common inventory walks host paths.
 fn judge_classifier_election(
     config: &AgentConfig,

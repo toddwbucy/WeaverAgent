@@ -44,23 +44,15 @@ mod containment;
 mod inventory;
 mod log;
 mod loop_folder;
-// Complete replacement operations, inactive until FOUNDATION-TRANSITION cutover.
 mod name_rule;
-#[allow(dead_code)]
-mod offline_state;
 mod random;
 mod save_points;
 mod scope;
-// Paired replacement Enter producer, dormant until the coupled cutover.
-#[allow(dead_code)]
-mod serving_enter;
 // Dormant root lifecycle composition; selected only with the qualified worker.
 #[allow(dead_code)]
 mod serving_capture_window;
 #[allow(dead_code)]
 mod serving_leave;
-#[allow(dead_code)]
-mod serving_load;
 #[allow(dead_code)]
 mod serving_observe;
 #[allow(dead_code)]
@@ -1454,21 +1446,6 @@ fn dial_worker(config: &ServiceConfig) -> Result<channel::Coordination, channel:
         &config.coordination_socket(),
         worker_uid,
         &config.run_directory(),
-    )
-}
-
-fn dial_worker_for_enter(
-    config: &ServiceConfig,
-    window: &serving_load::window::LoadWindow,
-) -> Result<channel::Coordination, channel::ChannelFault> {
-    window.check_channel()?;
-    let uid = worker_uid(config)?;
-    window.check_channel()?;
-    channel::dial_for_enter(
-        &config.coordination_socket(),
-        uid,
-        &config.run_directory(),
-        window,
     )
 }
 

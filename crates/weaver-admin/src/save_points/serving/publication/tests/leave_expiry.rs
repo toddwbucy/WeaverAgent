@@ -10,7 +10,7 @@ fn no_packet(peer: &OwnedFd) {
     );
 }
 fn expired_now() -> u64 {
-    crate::serving_load::window::raw_ns().unwrap() + SAVE_NS + 1_000_000_000
+    crate::serving_capture_window::raw_ns().unwrap() + SAVE_NS + 1_000_000_000
 }
 fn abort(owner: &mut Capture<'_>, peer: &OwnedFd) {
     pending(owner);
@@ -353,7 +353,7 @@ fn commit_received_across_capture_expiry_is_retained_as_a_failed_crossing() {
             capture_id: 9.into(),
         }),
     );
-    let now = crate::serving_load::window::raw_ns().unwrap();
+    let now = crate::serving_capture_window::raw_ns().unwrap();
     // Step check, poll allowance, post-poll check, then post-decode expiry.
     with_test_times(&[now, now, now, expired_now()], || {
         assert_eq!(owner.advance(), LeaveProgress::Stopped);
@@ -444,7 +444,7 @@ fn cleanup_acknowledgement_received_across_expiry_retains_its_wire_and_finishes_
     let mut repo = fixture.repository();
     let (mut owner, peer, exchange) = through_beginning(&fixture, &mut repo, "forced");
     refused_packet(&peer, &exchange, SavePointLeg::Answer);
-    let now = crate::serving_load::window::raw_ns().unwrap();
+    let now = crate::serving_capture_window::raw_ns().unwrap();
     with_test_times(&[now, now, now, expired_now()], || {
         pending(&mut owner);
         no_packet(&peer); // Cleanup is already proven; no redundant Aborted.
