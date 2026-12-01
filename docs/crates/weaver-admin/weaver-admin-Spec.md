@@ -1750,8 +1750,10 @@ console asks them through the service after a loop lands
   from the agent's creation, since the inventory refuses a declaration whose
   `allowed-uids` name a uid outside it (section 6), and the access rule names gate-con's
   uid from the creation on. Before an adopt gate-con holds the door and no config, so its
-  unit does not start. **Neither starts a unit**: gate-con's unit is Weaver Web's install's and
-  starts once its config stands (the planning seat's decision of 2026-11-30).
+  unit does not start. **Neither starts a unit**: gate-con's units are Weaver Web's install's,
+  a `.path` unit watching the config with `PathExists=` starting gate-con's service when
+  the config appears (the planning seat's decision of 2026-11-30, its activation named
+  2026-12-01).
 - **Each command runs with an empty environment and no input**, its standard output
   read at most one byte past 16 KiB, its standard error kept to 16 KiB, and its end
   waited at most 30 seconds, after which it is killed and the line refuses `GateRefused`
@@ -1819,12 +1821,19 @@ past the count, and waits for the whole at most 30 seconds from its start. In or
    - renamed over `gate-con-config`, and the folder synced.
 
    So gate-con, reading its config as root's through its own group, finds no config or
-   the whole one. A failure here refuses `GateRefused` `laying`, and the temporary file
-   is removed. `local_address` is not appended: gate-con dials by the machine's routes
+   the whole one. A failure before the rename lands refuses `GateRefused` `laying`, and
+   the temporary file is removed. **Once the rename has landed the adopt is committed**:
+   the config stands, so a refusal would leave the console a state in which every later
+   ask answers `GateEnrolled` and nothing it can ask corrects. A failure of the folder's
+   sync after it is therefore no refusal: it goes on to step 6 and its `admin.log` line
+   names the unsynced folder. `local_address` is not appended: gate-con dials by the machine's routes
    until a later ruling places it (the planning seat's decision of 2026-12-01).
 6. **The kept request is removed**, and the answer is `GateAdopted`, naming `agent` and
    `agent_id` from gate-con's `adopted` line and the `sha256` of the config laid. Its
-   `admin.log` line names that digest (section 8).
+   `admin.log` line names that digest (section 8). A removal that fails is named in the
+   same line and is no refusal either: the request holds no secret, a later
+   `gate-request` finds the config and answers `GateEnrolled` before step 2 would remove
+   it, and the take-down removes it with the key.
 
 A refusal before step 5's rename leaves no config and the key and the kept request
 standing, so the console may ask `gate-adopt` again with a corrected answer, or

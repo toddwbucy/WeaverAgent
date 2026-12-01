@@ -655,9 +655,9 @@ relay's alone** (section 8.5), so a line there is never read by this paragraph.
 and `sha256`, followed by exactly `length` raw bytes. Version 2 uses it both ways, on the
 `install_loop` ask and on the `loop` answer, and version 3 on the `gate_adopt` ask, at
 its own bound (section 8.11). A service refuses an opening above its own version
-`version_unknown`. On a version 1 connection, in any version 2 ask but `install_loop`,
-and in any version 3 ask but `install_loop` and `gate_adopt`, an ask whose body names
-`length` is refused `ask_malformed`.
+`version_unknown`. An ask whose body names `length` is refused `ask_malformed` on a
+version 1 connection, in any ask but `install_loop` on a version 2 connection, and in any
+ask but `install_loop` and `gate_adopt` on a connection of version 3 or later.
 
 **Each connection opens with one line from the connector**, at most 4096 bytes with its
 newline, within 10 seconds of the connect:
@@ -1060,7 +1060,7 @@ the M events.
 | K7 | Trace, after `open`: the relay's wire |
 | K8 | Log, after `open`: lines as appended |
 | K9 | Closed |
-| K10 | Control, an `install_loop` line (version 2 or later) or a `gate_adopt` line (version 3) judged, its bytes arriving |
+| K10 | Control, an `install_loop` line (version 2 or later) or a `gate_adopt` line (version 3 or later) judged, its bytes arriving |
 
 | State | Event | Next, and what is sent |
 | --- | --- | --- |
@@ -1078,10 +1078,10 @@ the M events.
 | K2 | C: `grants` | K3 |
 | K2 | C: `verb` naming one of the eight, with a principal of its shape | K4. The grant is read now |
 | K2 | C: `verb` naming another verb | K2, `refused` `verb_unknown` |
-| K2 | C: `install_loop` on a version 2 connection, with a frame and a principal of their shapes | K10 |
-| K2 | C: `loop` on a version 2 connection, with a principal of its shape | K4. The grant of `read-loop` is read now |
-| K2 | C: `gate_request` on a version 3 connection, with a principal of its shape | K4. The grant of `gate-request` is read now |
-| K2 | C: `gate_adopt` on a version 3 connection, with a frame and a principal of their shapes | K10 |
+| K2 | C: `install_loop` on a connection of version 2 or later, with a frame and a principal of their shapes | K10 |
+| K2 | C: `loop` on a connection of version 2 or later, with a principal of its shape | K4. The grant of `read-loop` is read now |
+| K2 | C: `gate_request` on a connection of version 3 or later, with a principal of its shape | K4. The grant of `gate-request` is read now |
+| K2 | C: `gate_adopt` on a connection of version 3 or later, with a frame and a principal of their shapes | K10 |
 | K2 | C: `run` | K6 |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
 | K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop` or a `gate_adopt` whose frame is of another shape, or a principal of another shape | K9, `refused` `ask_malformed` |
@@ -1142,9 +1142,9 @@ the M events.
 **Machine A is one per agent, whatever version each connection opened at.** A
 connection of an older version sees a newer version's run under its own name, the one
 exception to section 8.2's rule that an older version's exchanges never change: an
-`install-loop` asked on a version 2 connection, or a `gate-request` or `gate-adopt` asked
-on a version 3 connection, is named in an older connection's `standing`, `ended` and
-`busy` by that line's name. One connector stands for an agent, so the two versions meet only
+`install-loop` asked on a connection of version 2 or later, or a `gate-request` or
+`gate-adopt` asked on a connection of version 3 or later, is named in an older
+connection's `standing`, `ended` and `busy` by that line's name. One connector stands for an agent, so the two versions meet only
 where a connector changes version, and hiding a standing run would read as "did not run"
 for a run that stands.
 
@@ -1329,12 +1329,13 @@ of the connector account's, and can:
   the next opening.
 - on a log connection, send scripted lines with their flag, markers, and `log_behind`,
   let the newest log connection replace the older when it opens, and close.
-- speak version 1 alone, refusing a version 2 opening `version_unknown`, or version 2.
-  At version 2 it answers the ten grants, and an `install_loop` with `started` and a
+- speak version 1 alone, refusing a later opening `version_unknown`, or version 2, or
+  version 3. At version 2 it answers the ten grants, and at version 2 or later an
+  `install_loop` with `started` and a
   configured object, recording the bytes it took. It answers a `loop` with a configured
   frame, `none`, a refusal or a `fault`. It refuses either `not_granted` or `busy`, and
   refuses an `install_loop` whose bytes run late `ask_malformed`.
-- speak version 3, answering the twelve grants. It answers a `gate_request` with
+- at version 3, answer the twelve grants. It answers a `gate_request` with
   `started` and a configured `GateRequest` or refusal, and a `gate_adopt` with `started`
   and a configured `GateAdopted` or refusal, recording the bytes it took. It refuses
   either `not_granted` or `busy`, and a `gate_adopt` whose bytes run late
@@ -1371,9 +1372,11 @@ row's gate plane reads not enrolled, and asks neither while it reads enrolled. A
 on the default loop its creation laid then has no gate-con until the operator installs a
 loop from the console. **That reading is open**, and this contract binds the asks alone.
 
-**Admin starts no unit.** Gate-con's unit is laid by Weaver Web's install and starts once
-its config stands (the planning seat's decision of 2026-11-30), so the connectors still
-start under the operator's provisioning and never under admin.
+**Admin starts no unit.** Gate-con's units are laid by Weaver Web's install: a `.path`
+unit watching the config with `PathExists=` starts gate-con's service when the config
+appears (the planning seat's decision of 2026-11-30, its activation named 2026-12-01, and
+section 9). So the connectors still start under the operator's provisioning and never
+under admin.
 
 **`gate_request`**:
 
@@ -1437,7 +1440,7 @@ start under the operator's provisioning and never under admin.
   - `GateRefused`, naming what failed: the frame, the digest, the answer's encoding,
     gate-con's refusal of the answer with its reason (`key_mismatch`, `not_signed`, or a
     clock's reason, as `gate-con adopt` names it), the command's own failure, the config
-    it wrote, or the config's laying;
+    it wrote, or the config's laying before it is committed;
   - `GateEnrolled`, where gate-con's config already stands;
   - `GateNotRequested`, where no request stands to adopt against;
   - `BoundaryUnverified`;
@@ -1446,7 +1449,11 @@ start under the operator's provisioning and never under admin.
   wrote, with the agent's gate socket appended as `gate_socket`, root's, of gate-con's
   group, mode 0640, laid atomically. It changes no group: gate-con's account holds the
   agent's gate group from the agent's creation, as the access rule names its uid from
-  then. `local_address` is not appended: gate-con dials by the machine's routes until a later
+  then. **The adopt is committed once the config's rename has landed**: from then on it
+  answers `GateAdopted`, whatever fails after, since the config stands and every later
+  ask would read the agent as enrolled. A failure after the rename (the folder's sync,
+  the kept request's removal) is named in the `admin.log` line, never a refusal.
+  `local_address` is not appended: gate-con dials by the machine's routes until a later
   ruling places it (the planning seat's decision of 2026-12-01).
 
 **An enrollment changes no running agent and no state of section 4.1's table.** Gate-con
@@ -1526,4 +1533,7 @@ event: the trace is the worker's alone to author.
   sections 2, 3, 4, 8 and 9, and `weaver-admin-PRD` section 7.4 land in the gate-con
   act's first child, whose code children build them. Weaver Web's half is the other
   seat's, against section 8.11: admin-con's two asks, the gate plane's answer carrying
-  no admin-con certificate, and gate-con's unit starting on its config.
+  no admin-con certificate, and gate-con's activation: a `.path` unit with `PathExists=`
+  on the config, laid by Weaver Web's install, which starts gate-con's service when the
+  config appears. A `ConditionPathExists=` alone is read only when a start job runs, so a
+  service started at the install before an adopt skips and nothing starts it after.
