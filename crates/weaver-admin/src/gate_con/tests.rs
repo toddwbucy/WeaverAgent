@@ -604,9 +604,11 @@ fn a_folder_open_to_others_is_refused_as_gate_con_refuses_it() {
 /// **A part folder admits weaver-admin's one `r-x` entry and no other**
 /// (Spec section 4, the operator's ruling of 2026-11-26, 77 (e)): the
 /// entry is taken; another uid's, weaver-admin's at another permission,
-/// weaver-admin's beside another's, or a named group's refuses
+/// weaver-admin's beside another's, weaver-admin's twice, or a named
+/// group's refuses
 /// `BoundaryUnverified`, and nothing runs. Perturbation: drop the uid's
-/// test, the permission's, or the named group's refusal, and a case runs.
+/// test, the permission's, the duplicate's or the named group's refusal,
+/// and a case runs.
 #[test]
 fn a_folder_admits_weaver_admins_one_entry_and_no_other() {
     let f = ready("reader-entry");
@@ -636,6 +638,7 @@ fn a_folder_admits_weaver_admins_one_entry_and_no_other() {
             "weaver-admin beside another",
             with(&[(5, other), (5, reader)], &[]),
         ),
+        ("weaver-admin twice", with(&[(5, reader), (5, reader)], &[])),
         ("a named group", with(&[(5, reader)], &[(5, reader)])),
     ] {
         set_list(&keys, ACCESS, &list);
