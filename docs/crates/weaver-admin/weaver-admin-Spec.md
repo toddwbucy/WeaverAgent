@@ -1749,9 +1749,11 @@ console asks them through the service after a loop lands
   resolve, or an account whose primary group is not its own, refuses
   `BoundaryUnverified`: a box the deploy scripts did not lay.
 - **The folder each path stands in is the install's**, laid by the deploy scripts:
-  a directory, root's, written by no group and no other, with no access entry. Where one
-  does not stand or is out of that shape, either line refuses `BoundaryUnverified`
-  naming it. Neither line makes it.
+  a directory, root's, written by no group and open to no other (its mode `& 0o027` is
+  0), with no access entry: gate-con's own rule for the folders it reads its config and
+  key from, so the root program never lays a config gate-con then refuses to start on.
+  Where one does not stand or is out of that shape, either line refuses
+  `BoundaryUnverified` naming it. Neither line makes it.
 - **Both take the invocation lock** before they read the keys, `gate-adopt` after its
   input is judged, and touch no running agent, which never reads what they lay.
 - **Neither changes the gate group.** Gate-con's account holds the agent's gate group
