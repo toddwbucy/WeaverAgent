@@ -37,13 +37,13 @@ path = "src/bin/weaver-admin-service.rs"
 [dependencies]
 weaver-types = { path = "../weaver-types", features = ["config"] }
 serde_json.workspace = true
-nix = { version = "0.31", features = ["socket", "fs", "process", "uio", "user", "dir", "poll"] }
+nix = { version = "0.31", features = ["socket", "fs", "process", "uio", "user", "dir", "poll", "signal"] }
 # The crate's one digest, sha256, per weaver-admin-Spec section 1: first the
 # declaration's (2026-09-04), and every digest the crate computes since.
 sha2 = "0.10"
 # gate-adopt parses the config it lays, gate_socket appended, before it lays
 # it (weaver-admin-Spec section 4): the parser weaver-types already links.
-toml = { version = "1.1", default-features = false, features = ["std", "parse"] }
+toml = { version = "1.1", default-features = false, features = ["std", "parse", "display"] }
 
 [dev-dependencies]
 weaver-types = { path = "../weaver-types", features = ["config"] }
