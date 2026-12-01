@@ -615,7 +615,11 @@ fi
 
 # ---------------------------------------------------------------- 6. install
 say "install"
-sudo -v || die "--install needs sudo"
+# **The credential is taken without a password where sudo grants one** (the
+# clone proof, 2026-12-01): an account holding NOPASSWD beside a password
+# rule is asked a password by `sudo -v` while every `sudo -n <command>` runs,
+# so `sudo -n true` is tried first.
+{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo"
 sudo install -d -o root -g root -m 0755 "$PREFIX/bin" "$PREFIX/lib"
 for b in $MEMBERS; do
   sudo install -o root -g root -m 0755 "$BUILT/$b" "$PREFIX/bin/$b"

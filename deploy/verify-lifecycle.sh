@@ -1764,7 +1764,11 @@ if [ "$APPLY" -eq 1 ]; then
       || die "sudo is not on PATH, and step 1 lists the weaver-admin account's rule through root's sudo:" \
              "the box's sudo is the one that rule is written for"
   else
-    sudo -v || die "--apply needs sudo"
+    # **The credential is taken without a password where sudo grants one** (the
+    # clone proof, 2026-12-01): an account holding NOPASSWD beside a password
+    # rule is asked a password by `sudo -v` while every `sudo -n <command>` runs,
+    # so `sudo -n true` is tried first.
+    { sudo -n true 2>/dev/null || sudo -v; } || die "--apply needs sudo"
   fi
   # The looks that need root, made before anything acts.
   if [ "$CLEANUP" -eq 0 ]; then

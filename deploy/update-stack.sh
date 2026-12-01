@@ -1312,7 +1312,11 @@ fi
 # grants the operator's account those lines without a password (the
 # connector's rule names its own user), so a repair run that installs nothing
 # needs the credential as much as one that installs everything (Codex on #79).
-sudo -v || die "--install needs sudo: reconcile and verify run admin as root"
+# **The credential is taken without a password where sudo grants one** (the
+# clone proof, 2026-12-01): an account holding NOPASSWD beside a password
+# rule is asked a password by `sudo -v` while every `sudo -n <command>` runs,
+# so `sudo -n true` is tried first.
+{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo: reconcile and verify run admin as root"
 refuse_legacy_units
 
 # ------------------------------------------------------------------ 7. install

@@ -248,7 +248,11 @@ fi
 
 # ---------------------------------------------------------------- 3. install
 say "install"
-sudo -v || die "--install needs sudo"
+# **The credential is taken without a password where sudo grants one** (the
+# clone proof, 2026-12-01): an account holding NOPASSWD beside a password
+# rule is asked a password by `sudo -v` while every `sudo -n <command>` runs,
+# so `sudo -n true` is tried first.
+{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo"
 # Every variable undo reads is set before any trap is, since undo runs
 # under set -u.
 STAGING=""
