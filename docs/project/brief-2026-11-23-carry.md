@@ -41,6 +41,12 @@ Two things were measured or read while planning:
    copy. Whether that storage is the machine's first disk or a disk that the operator
    attaches is the operator's choice. `weaver-admin-PRD` section 7.5 stands as written,
    and the models drive is out of this act.
+4. **The suite ships no sealed image for now.** The image paragraphs leave in this act
+   and return if an image does. Section 7.1's image terms and the documents that cite
+   the old section 7.2 are swept by the act's last child, which changes documents only.
+5. **The operating system sentence of section 7.2 stands as written.**
+6. **The four CUDA runtime files travel in the carry set**, unmodified. `REDEPLOY.md`
+   states facts about their licence and makes no claim about what it allows.
 
 The Planner's rulings on the plan, 2026-11-23:
 
@@ -71,6 +77,7 @@ The Planner's rulings on the plan, 2026-11-23:
 | Third child: the install | `install-carry.sh <set> <manifest sha256> [--install]` checks the set in a staging copy that root holds and refuses on any difference. It installs and checks resolution through the library path alone. It refuses unless each runtime file equals the build's, judges the deploy copy against the box's own programs, and writes the stack record and the install tuple whole. `agent_tuple.py` binds the runtime to the build's digests. `update-stack.sh` refuses a carried box. |
 | Main and the service (2026-11-30) | A merge of `main`, which took the loop seam, the admin socket contract, the loop process and the admin accounts since the base. The set carries the weaver-admin service's unit templates in `units/`, and `install-carry.sh` lays them as `bootstrap-stack.sh` does and refuses a prefix the unit cannot name. |
 | The loop (2026-11-30) | A merge of `main` at the loop act (#680), which adds the product's default loop to the runner's folder. The set carries the loop runner's three files in `loop/` and no grant. `install-carry.sh` computes the grant from the run box's interpreter as the operator before sudo, refusing one older than Python 3.12, places the files in `<prefix>/lib/weaver-loop/` with the grant and the empty pycache folder, and judges the folder after placing. The build half gains the three files' `loop.` digests, and the install tuple `loop.grant`. |
+| Last child: the sweep | Every statement in this repository's documents that the suite ships or builds a sealed image, or that an appliance is made from one, rewritten where the carried stack gives it a true meaning and removed where it does not. "Appliance" is kept, redefined in section 7.1 as a virtual machine the operator presents that installed a carry set. |
 
 ## The carry set
 
@@ -104,3 +111,7 @@ run box with cards; where the model's storage stands; a carried update
 
 The CUDA build on a build box with a toolkit, and the install on a run box with cards.
 The stack stays in draft until both have run for real.
+
+Two questions are open for the operator: whether every carry set that an install tuple
+names stays retrievable by its manifest's sha256, as every published image version once
+stayed published, and what tag, if any, names a carried release.
