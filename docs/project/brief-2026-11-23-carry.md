@@ -75,6 +75,8 @@ The Planner's rulings on the plan, 2026-11-23:
 | First child: no silent pass without pacman | The cccl version is read from the header nvcc reads first, by no package manager, and an unreadable or out-of-window version refuses before the build in both build scripts. `NVCC_CCBIN` refuses before the build where it is not an executable file, and its path and version line join the install tuple as `ccbin`. An unset `CUDA_LIB_DIR` derives from the toolkit beside the `nvcc` on `PATH`, or refuses. `engine_resolved` refuses a version-not-found line. |
 | Second child: the carry set | `bootstrap-stack.sh --carry DIR` writes the members, the shell, the engine libraries and the CUDA runtime files with their links, the deploy copy, a manifest, and the build half of the install tuple with `build-runtime.<name>` and `build-os`. It installs nothing, refuses a dirty tree and works with no card. |
 | Third child: the install | `install-carry.sh <set> <manifest sha256> [--install]` checks the set in a staging copy that root holds and refuses on any difference. It installs and checks resolution through the library path alone. It refuses unless each runtime file equals the build's, judges the deploy copy against the box's own programs, and writes the stack record and the install tuple whole. `agent_tuple.py` binds the runtime to the build's digests. `update-stack.sh` refuses a carried box. |
+| Main and the service (2026-11-30) | A merge of `main`, which took the loop seam, the admin socket contract, the loop process and the admin accounts since the base. The set carries the weaver-admin service's unit templates in `units/`, and `install-carry.sh` lays them as `bootstrap-stack.sh` does and refuses a prefix the unit cannot name. |
+| The loop (2026-11-30) | A merge of `main` at the loop act (#680), which adds the product's default loop to the runner's folder. The set carries the loop runner's three files in `loop/` and no grant. `install-carry.sh` computes the grant from the run box's interpreter as the operator before sudo, refusing one older than Python 3.12, places the files in `<prefix>/lib/weaver-loop/` with the grant and the empty pycache folder, and judges the folder after placing. The build half gains the three files' `loop.` digests, and the install tuple `loop.grant`. |
 | Last child: the sweep | Every statement in this repository's documents that the suite ships or builds a sealed image, or that an appliance is made from one, rewritten where the carried stack gives it a true meaning and removed where it does not. "Appliance" is kept, redefined in section 7.1 as a virtual machine the operator presents that installed a carry set. |
 
 ## The carry set
@@ -88,12 +90,15 @@ The Planner's rulings on the plan, 2026-11-23:
   lib/           the engine libraries and the CUDA runtime files the SPU resolves,
                  each versioned file with its links
   deploy/        every file deploy/deployed-copy.txt names, the list included
+  units/         the weaver-admin service's unit templates, laid rendered, never placed
+  loop/          the loop runner's runner.py, weaver_board.py and default-wires.py,
+                 placed in <prefix>/lib/weaver-loop/ beside the run box's grant
 ```
 
 The manifest has one entry per row, tab-separated and sorted by path:
 `file<TAB><sha256><TAB><0755|0644><TAB><path>` or `link<TAB><target><TAB>-<TAB><path>`.
-Every path is relative, has no `..`, and lies under `bin/`, `lib/` or `deploy/`, or is
-`build-tuple`. A link's target is one name in the same directory. The set holds no
+Every path is relative, has no `..`, and lies under `bin/`, `lib/`, `deploy/`,
+`units/` or `loop/`, or is `build-tuple`. A link's target is one name in the same directory. The set holds no
 entry that the manifest does not name.
 
 ## Out

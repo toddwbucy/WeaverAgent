@@ -274,6 +274,10 @@ pub struct OrganBinaries {
     /// declaration carrying the binding with no binary provisioned refuses
     /// the load rather than standing half an arm.
     pub classify: Option<PathBuf>,
+    /// **The loop's launcher and its grant file**, per `weaver-harness-Spec`
+    /// section 2.5: handed where admin will carry a loop on the enter, and an
+    /// enter that carries one to a worker handed none refuses before the load.
+    pub loop_launch: Option<crate::loop_arm::LoopLaunch>,
 }
 
 /// The construction parameters this worker hands its organs, per
@@ -451,6 +455,18 @@ struct Run {
     /// session opened, per `weaver-harness-Spec` section 6.1. `None` under a
     /// diagnostic binding, whose re-feeds carry their recorded values.
     carried: Option<crate::engine::Carried>,
+    /// **The loop arm**, per `weaver-harness-Spec` section 2.5: the runner,
+    /// its relay and its last word, where the enter carried a loop admin found
+    /// standing, and `None` under a diagnostic binding, which starts no
+    /// runner, a serving enter naming none being refused. Taken by the stop
+    /// after the gate is lowered, so a leave tried again finds none.
+    loop_arm: Option<crate::loop_arm::LoopArm>,
+    /// **A run whose enter was refused after the load serves no dialer.** It
+    /// is retained for admin's rollback alone, its gate standing where the
+    /// refusal came after the raise (a loop that did not start, section
+    /// 2.5), and a frame that reaches it before the rollback's leave is
+    /// refused, never turned by the compiled loop in the elected one's place.
+    enter_refused: bool,
 }
 
 impl Run {
@@ -576,9 +592,9 @@ fn gate_raise(
             LifecycleDirective::Raise {
                 instruction: gate_instruction.clone(),
                 // The socket is this crate's rather than the declaration's,
-                // per `weaver-gate-PRD` section 2, named beside the
-                // coordination socket so the manager's runtime directory
-                // covers both and no pathname outlives its worker.
+                // per `weaver-gate-PRD` section 2: the path in the gate's
+                // door that the composition root handed the listener
+                // (`weaver-harness-Spec` section 3).
                 socket,
                 // The shell's grant, carried uninterpreted from the enter
                 // (#29, `weaver-harness-Spec` section 5): this crate reads
@@ -652,25 +668,17 @@ impl Harness {
     /// directive is the lifecycle interior's, judged against the channel's
     /// state, answered or refused, out-of-order refused and not queued. A
     /// report is clerked, no turn opening and no seat granted. A frame is
-    /// the one arrival owed an answer: `entry` is the loop the binary
-    /// carries across the dev boundary, called with the granted surface and
+    /// the one arrival owed an answer: the run's loop, the process its enter
+    /// named (Spec section 2.5), composes through the granted surface over
     /// the parsed request, and its return is the response the frame's
-    /// exchange is answered with. The composition root supplies no identity:
+    /// exchange is answered with. `composer` names the binary in the record's
+    /// loop composition, beside the wire file and digest each serving enter
+    /// carries. The composition root supplies no identity:
     /// the prefix is the state member's `identity` answer, seated at the
     /// open per Spec section 6.1, and the loop reads only whether one was
     /// seated ([`crate::Ports::seated`]). The tool schemas are the ones the
     /// enter elects (`offered_schemas`, #29).
-    pub fn serve<F>(
-        mut self,
-        composer: weaver_trace::LoopIdentity,
-        entry: F,
-    ) -> Result<Outcome, ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    pub fn serve(mut self, composer: weaver_trace::LoopIdentity) -> Result<Outcome, ChannelFault> {
         // **The composer is the binary's fact and it names it once**, before
         // any enter can author a load.
         self.composer = Some(composer);
@@ -678,20 +686,10 @@ impl Harness {
         // on: the listener leaves the read set while a verb's connection is
         // being served, which is what holds the contract's
         // one-exchange-in-flight rule now that no fleet map does.
-        self.serve_loop(entry, None)
+        self.serve_loop(None)
     }
 
-    fn serve_loop<F>(
-        mut self,
-        mut entry: F,
-        mut pending: Option<OrganChannel>,
-    ) -> Result<Outcome, ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    fn serve_loop(mut self, mut pending: Option<OrganChannel>) -> Result<Outcome, ChannelFault> {
         loop {
             // **No wait over a record that failed** (#116): a wake that
             // authored and announced nothing is still not served past.
@@ -771,7 +769,7 @@ impl Harness {
                     }
                 }
                 Ok(Wake::Gate) => {
-                    if let Err(fault) = self.serve_gate_wake(&mut entry, &mut pending) {
+                    if let Err(fault) = self.serve_gate_wake(&mut pending) {
                         self.unwind_if_entered(weaver_types::FaultCase::OrganDeathObserved, &fault);
                         return Err(fault);
                     }
@@ -898,17 +896,7 @@ impl Harness {
     /// frame grants the seat, a report is clerked, and the gate gone is the
     /// survivor's fault to report, the run standing so admin can still
     /// leave.
-    fn serve_gate_wake<F>(
-        &mut self,
-        entry: &mut F,
-        pending: &mut Option<OrganChannel>,
-    ) -> Result<(), ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    fn serve_gate_wake(&mut self, pending: &mut Option<OrganChannel>) -> Result<(), ChannelFault> {
         let envelope = {
             let ChannelState::Entered(run) = &mut self.state else {
                 return Ok(());
@@ -931,7 +919,7 @@ impl Harness {
         };
         match envelope.payload {
             weaver_types::Payload::Frame(frame) => {
-                self.serve_frame(envelope.exchange, frame, entry, pending)?;
+                self.serve_frame(envelope.exchange, frame, pending)?;
                 // A leave the turn held is carried out now, the turn closed
                 // and its dialer answered.
                 self.carry_out_held_leave().map(|_| ())
@@ -957,24 +945,17 @@ impl Harness {
         }
     }
 
-    /// A frame grants the seat, per section 6.2 and the dev boundary: the
-    /// parse at the threshold, the entry with the granted surface, and the
+    /// A frame grants the seat, per section 6.2: the parse at the threshold,
+    /// the run's loop composing through the granted surface, and the
     /// response frame answered on the exchange. The parse refuses rather
     /// than faults, per the ruling: a line that is not the request answers
     /// `refused` as content and the channel stands.
-    fn serve_one_frame<F>(
+    fn serve_one_frame(
         &mut self,
         exchange: ExchangeId,
         frame: weaver_types::TurnFrame,
-        entry: &mut F,
         pending: &mut Option<OrganChannel>,
-    ) -> Result<(), ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    ) -> Result<(), ChannelFault> {
         let ChannelState::Entered(run) = &mut self.state else {
             return Ok(());
         };
@@ -990,6 +971,12 @@ impl Harness {
             crate::lifecycle_table::Event::DialerRequest,
         ) == crate::lifecycle_table::Response::RefuseNoResidency;
         let response = match parse_request(&frame) {
+            _ if run.enter_refused => render_close(
+                "refused",
+                "reason",
+                "the load was refused and is being rolled back",
+                None,
+            ),
             _ if no_model => render_close("refused", "reason", "no model is resident", None),
             Err(reason) => render_close("refused", "reason", &reason, None),
             // **A `system` line is the operator's alone**, per Spec 6.1's
@@ -1007,8 +994,8 @@ impl Harness {
             ),
             Ok(Request { text, system }) => 'turn: {
                 // The seat, granted at loaded-and-idle: the assembly read,
-                // the grant across the dev boundary, and the take-back at
-                // the entry's return.
+                // the grant to the composer, and the take-back at its
+                // return.
                 let structure = run
                     .recorder
                     .structure()
@@ -1100,6 +1087,35 @@ impl Harness {
                         Ok(Err(_)) => return Err(ChannelFault::Closed),
                     }
                 }
+                // **Which loop answers the turn**, per Spec section 2.5: the
+                // seeding line is loop 0's own and crosses to no loop, the
+                // prompt appended and the model answering per Spec 6.1, and
+                // every other line is the run's loop's, by its relay's pass
+                // through the same seat. The loop is the run's own, from its
+                // enter, so two loads of one binary may run different loops.
+                // A serving enter naming none is refused before the load, so
+                // no serving run holds none, and a diagnostic run raises no
+                // gate to carry a line; a run that held none would be refused
+                // here, before the seat is granted, and never answered by
+                // code of its own.
+                enum Composer<'arm> {
+                    Seed(weaver_traits::Message),
+                    Loop(&'arm mut crate::loop_arm::LoopArm),
+                }
+                let composer = match seeding {
+                    Some(message) => Composer::Seed(message),
+                    None => match run.loop_arm.as_mut() {
+                        Some(arm) => Composer::Loop(arm),
+                        None => {
+                            break 'turn render_close(
+                                "refused",
+                                "reason",
+                                "no loop stands for this run",
+                                None,
+                            );
+                        }
+                    },
+                };
                 let gate_port = run.gate.as_ref().map(|gate| crate::engine::GatePort {
                     channel: &gate.channel,
                     ordinal: &mut run.gate_ordinal,
@@ -1128,12 +1144,9 @@ impl Harness {
                     run.carried,
                 );
                 ports.hold_leave(&mut run.leave, run.drain_bound);
-                // The seeding turn is loop 0's own and crosses the dev
-                // boundary nowhere: the prompt is appended and the model
-                // answers, per Spec 6.1. Every other line is the loop's.
-                let ran = match seeding {
-                    Some(message) => ports.seed(message),
-                    None => entry(&mut ports, &text),
+                let ran = match composer {
+                    Composer::Seed(message) => ports.seed(message),
+                    Composer::Loop(arm) => arm.pass(&mut ports, &text),
                 };
                 // The interrupt's instant anchors the leave this turn held.
                 let interrupted = ports.interrupted_at();
@@ -1267,38 +1280,21 @@ impl Harness {
     /// that recursed would let a client that speaks through every execution
     /// grow the stack with the shelf; the loop re-reads the queue after
     /// each turn instead, the depth constant however long the shelf runs.
-    fn serve_frame<F>(
+    fn serve_frame(
         &mut self,
         exchange: ExchangeId,
         frame: weaver_types::TurnFrame,
-        entry: &mut F,
         pending: &mut Option<OrganChannel>,
-    ) -> Result<(), ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
-        self.serve_one_frame(exchange, frame, entry, pending)?;
-        self.serve_shelf(entry, pending)
+    ) -> Result<(), ChannelFault> {
+        self.serve_one_frame(exchange, frame, pending)?;
+        self.serve_shelf(pending)
     }
 
     /// The shelf's flat loop, after a frame's turn ([`Self::serve_frame`]).
     /// **A leave held by the turn leaves the shelf to its drain** (3.0, S4
     /// x dialer request): a frame queued behind the turn is refused
     /// `Unloading` there, never served as a turn under the leave.
-    fn serve_shelf<F>(
-        &mut self,
-        entry: &mut F,
-        pending: &mut Option<OrganChannel>,
-    ) -> Result<(), ChannelFault>
-    where
-        F: FnMut(
-            &mut crate::engine::Ports<'_>,
-            &str,
-        ) -> Result<crate::engine::TurnOutcome, crate::engine::TurnError>,
-    {
+    fn serve_shelf(&mut self, pending: &mut Option<OrganChannel>) -> Result<(), ChannelFault> {
         loop {
             // **No held frame is served over a latched record** (#116): a
             // turn, and the tools it runs in the world, never start past a
@@ -1318,7 +1314,7 @@ impl Harness {
             };
             match held.payload {
                 weaver_types::Payload::Frame(frame) => {
-                    self.serve_one_frame(held.exchange, frame, entry, pending)?;
+                    self.serve_one_frame(held.exchange, frame, pending)?;
                 }
                 weaver_types::Payload::Fault(report) => {
                     let ChannelState::Entered(run) = &mut self.state else {
@@ -1626,6 +1622,7 @@ impl Harness {
             }
         }
         let (lowered, died) = lower_gate(run, shared);
+        stop_loop(run, shared);
         if died {
             held.as_mut().expect("the leave").progress.leave = Leave::Forced;
         }
@@ -2028,6 +2025,23 @@ impl Harness {
         mut setup: Option<&mut diagnostic_setup::Setup<'_>>,
     ) -> Result<Run, EnterFailure> {
         let state_member = state_end.is_some();
+        // **A loop this worker cannot start, and a serving run with none,
+        // are refused before the load**, per `weaver-harness-Spec` section
+        // 2.5: an enter that names a wire file to a worker handed no
+        // launcher, or under a diagnostic binding, which starts no runner,
+        // and a serving enter naming none, since every serving run composes
+        // with a laid loop and no loop is compiled in to serve in its place.
+        // Refused before the sink is taken, so the stream stays clean.
+        let serving = matches!(payload.binding, weaver_types::EnterBinding::Serving { .. });
+        let unstartable = match &payload.wires {
+            Some(_) => self.organs.loop_launch.is_none() || !serving,
+            None => serving,
+        };
+        if unstartable {
+            return Err(EnterFailure::BeforeLoad(LifecycleRefusal::ConfigInvalid {
+                field: Some(weaver_types::FieldName("loop".into())),
+            }));
+        }
         // The sink descriptor arrives on the directive's own message, the
         // state channel's end beside it where the member stands, per the
         // ruling of 2026-08-26. The sink's absence refuses and the end's
@@ -2164,6 +2178,27 @@ impl Harness {
         // costs one read of what is in hand. Without it a record holding
         // no field and a record whose election stood and produced nothing
         // are one absence on disk.
+        // **The composer names the loop this run composes with**, per
+        // `weaver-trace-Spec` section 3 and `weaver-harness-Spec` section 2.5:
+        // the binary's own for a diagnostic run, which composes no loop,
+        // unchanged by a byte, and for a serving run, whose enter always
+        // carries one, the binary with the wire file's path
+        // and the digest admin read. The load is authored before the loop
+        // starts, so the digest is the election's, and the relay refuses any
+        // `hello` naming another and the load rolls back: a run that serves
+        // past its enter carries the digest its `hello` named.
+        let compiled = self
+            .composer
+            .clone()
+            .expect("serve names the composer before any enter");
+        let composer = match &payload.wires {
+            Some(wires) => weaver_trace::LoopIdentity::file(
+                &compiled.binary,
+                std::path::Path::new(&wires.file),
+                Some(wires.sha256.clone()),
+            ),
+            None => compiled,
+        };
         let elections = weaver_trace::Elections {
             // **Two members are not elections and arrive by a third route**,
             // per Spec section 6.1: the member stands where its end arrived
@@ -2212,10 +2247,7 @@ impl Harness {
                 }
                 .to_string(),
             },
-            composer: self
-                .composer
-                .clone()
-                .expect("serve names the composer before any enter"),
+            composer: composer.clone(),
             residual_readout: payload.spu_instruction.decoder.residual_readout_election,
             field: payload
                 .spu_instruction
@@ -2375,10 +2407,7 @@ impl Harness {
                 state_store: payload.state_store.clone(),
                 state_member,
                 composer: {
-                    let loop_identity = self
-                        .composer
-                        .clone()
-                        .expect("serve names the composer before any enter");
+                    let loop_identity = composer;
                     weaver_types::Composer {
                         binary: loop_identity.binary,
                         file: loop_identity.file.map(std::path::PathBuf::from),
@@ -2408,6 +2437,8 @@ impl Harness {
             wind_down_bound: payload.wind_down_bound,
             leave: None,
             carried: None,
+            loop_arm: None,
+            enter_refused: false,
             diagnostic: diagnostic.then(|| DiagnosticSeat {
                 reader_elected: payload.spu_instruction.decoder.residual_readout_election,
                 artifact: payload
@@ -2423,9 +2454,11 @@ impl Harness {
         };
 
         macro_rules! after_load {
-            ($run:expr, $refusal:expr) => {
-                return Err(EnterFailure::AfterLoad(Box::new($run), $refusal))
-            };
+            ($run:expr, $refusal:expr) => {{
+                let mut refused = $run;
+                refused.enter_refused = true;
+                return Err(EnterFailure::AfterLoad(Box::new(refused), $refusal));
+            }};
         }
 
         if let Some(setup) = setup.as_deref_mut() {
@@ -2844,6 +2877,26 @@ impl Harness {
             shell_granted,
         });
 
+        // **The loop comes last**, per `weaver-harness-Spec` section 2.5: a
+        // loop admin found standing starts once the gate stands, so no
+        // organ's fork window ever holds its far end. A start refused, by
+        // the launcher, by a runner that does not start, or by a `hello` that
+        // is not the one expected, has been killed and reaped, and the load
+        // rolls back through the rollback that lowers the gate and the SPU,
+        // the launcher's or the runner's last line in the worker's standard
+        // error naming why.
+        if let Some(wires) = payload.wires.as_ref() {
+            let launch =
+                self.organs.loop_launch.as_ref().expect(
+                    "an enter carrying a loop to a worker handed no launcher refused above",
+                );
+            // SAFETY: the enter runs on the serving thread, whose lifetime is
+            // the worker's, as every organ's fork does.
+            if let Err(refusal) = unsafe { start_loop(&mut run, launch, wires) } {
+                after_load!(run, refusal);
+            }
+        }
+
         Ok(run)
     }
 
@@ -3017,7 +3070,104 @@ fn leave(
     run.lower_anchor = Some(anchor);
     let shared = shared_deadline(anchor);
     let (lowered, _) = lower_gate(run, shared);
+    stop_loop(run, shared);
     leave_after(run, cause, forced, None, lowered, shared)
+}
+
+/// **Start the loop admin found standing** into `run`, per
+/// `weaver-harness-Spec` section 2.5, or name why it did not start: a fork
+/// that failed refuses `BindFailed`, and a launcher that refused, a runner
+/// that did not start, or a `hello` that was not the one expected refuses
+/// `ConfigInvalid` naming `loop`, the child killed and reaped, as does a grant
+/// path that is not UTF-8, before any fork. Either way the
+/// worker's standard error carries one line naming the reason, the launcher's
+/// and the grant file's paths, and, where one was said, the launcher's or the
+/// runner's last line, so a launcher or a grant that does not stand is named.
+///
+/// # Safety
+///
+/// As [`crate::spawn::fork_organ`]: the caller is the serving thread.
+unsafe fn start_loop(
+    run: &mut Run,
+    launch: &crate::loop_arm::LoopLaunch,
+    wires: &weaver_types::WiresElection,
+) -> Result<(), LifecycleRefusal> {
+    // SAFETY: the caller's contract above.
+    unsafe { start_loop_saying(run, launch, wires, &mut std::io::stderr()) }
+}
+
+/// [`start_loop`], its one line written to `diagnostic`. **A failed write is
+/// no fault of the start's**, as at the leave's queue peak: `eprintln!` panics
+/// where standard error cannot take the line (a full disk under worker.log),
+/// which would end the worker before it answers the enter, so the write's
+/// error is dropped.
+///
+/// # Safety
+///
+/// As [`start_loop`].
+unsafe fn start_loop_saying(
+    run: &mut Run,
+    launch: &crate::loop_arm::LoopLaunch,
+    wires: &weaver_types::WiresElection,
+    diagnostic: &mut impl std::io::Write,
+) -> Result<(), LifecycleRefusal> {
+    let mut say = |line: serde_json::Value| {
+        let _ = writeln!(diagnostic, "{line}");
+    };
+    // SAFETY: the caller's contract above.
+    match unsafe { crate::loop_arm::LoopArm::start(launch, wires) } {
+        Ok(arm) => {
+            run.loop_arm = Some(arm);
+            Ok(())
+        }
+        Err(crate::loop_arm::StartRefused::Fork(why)) => {
+            say(serde_json::json!({
+                "organ": "harness",
+                "loop": "not-started",
+                "reason": why,
+                "launcher": launch.launcher.display().to_string(),
+                "grant": launch.grant.display().to_string(),
+            }));
+            Err(LifecycleRefusal::BindFailed)
+        }
+        Err(crate::loop_arm::StartRefused::Config(reason)) => {
+            say(serde_json::json!({
+                "organ": "harness",
+                "loop": "refused",
+                "reason": reason,
+                "launcher": launch.launcher.display().to_string(),
+                "grant": launch.grant.display().to_string(),
+            }));
+            Err(LifecycleRefusal::ConfigInvalid {
+                field: Some(weaver_types::FieldName("loop".into())),
+            })
+        }
+        Err(crate::loop_arm::StartRefused::Hello { reason, last_word }) => {
+            say(serde_json::json!({
+                "organ": "harness",
+                "loop": "refused",
+                "reason": reason,
+                "last_word": last_word,
+                "launcher": launch.launcher.display().to_string(),
+                "grant": launch.grant.display().to_string(),
+            }));
+            Err(LifecycleRefusal::ConfigInvalid {
+                field: Some(weaver_types::FieldName("loop".into())),
+            })
+        }
+    }
+}
+
+/// **Stop the loop**, per `weaver-harness-Spec` section 2.5: after the gate
+/// is lowered, under every leave, the graceful one after its drain and the
+/// forced, the rollback and the unwind with none, and before the save point.
+/// The arm is taken, so a leave tried again from S9 finds none to stop. The
+/// runner is reaped by the leave's shared deadline and killed there if it has
+/// not gone.
+fn stop_loop(run: &mut Run, shared: Option<std::time::Instant>) {
+    if let Some(arm) = run.loop_arm.take() {
+        arm.stop(shared);
+    }
 }
 
 /// **The shared deadline** (`weaver-harness-Spec` section 6): taken at the

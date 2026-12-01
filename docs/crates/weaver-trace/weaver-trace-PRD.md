@@ -573,8 +573,9 @@ which is the finding of 2026-09-03 on issues #381 and #382. The state member's s
 is the same shape one leg over: admin elects it from where a binary sits on disk, per
 issue #381, and no record said whether it stood, so a record taken with the member
 standing and one taken without are not comparable either. **From this act the `load`
-event names both**, the loop by the binary that ran it, preserving the file and digest
-fields for historical file-loaded loops while the compiled worker emits neither, and the
+event names both**, the loop by the binary that ran it, with the wire file's path and
+digest where a serving run composes with a laid loop (a diagnostic run composes none and
+authors no `load`), and the
 member not by that election but by whether its end arrived on the enter, which is the
 harness's own knowledge whatever admin decided from. **The loop's settings are one more
 such fact**, on the operator's ruling of 2026-10-02 on issue #1: the compiled loop's

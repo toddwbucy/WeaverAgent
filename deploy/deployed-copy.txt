@@ -8,5 +8,10 @@ decommission.sh
 verify-load.sh
 account-drop.sh
 retired-python.sh
+admin-service.sh
 agent_tuple.py
 turn.py
+install-carry.sh
+carry_set.py
+program_check.py
+loop-grant.sh

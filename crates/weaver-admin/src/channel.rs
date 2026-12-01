@@ -752,7 +752,7 @@ pub fn mint_run_reference(agent: &str) -> Option<weaver_types::RunId> {
 /// date library because this crate's dependency set is two crates and a
 /// calendar is arithmetic. The civil-date conversion is the standard one from
 /// days since the epoch.
-fn rfc3339_millis(epoch_millis: i64) -> String {
+pub(crate) fn rfc3339_millis(epoch_millis: i64) -> String {
     let (days, ms_of_day) = (
         epoch_millis.div_euclid(86_400_000),
         epoch_millis.rem_euclid(86_400_000),

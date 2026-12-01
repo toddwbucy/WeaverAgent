@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Create one agent on this box: its accounts, its territory with the state
 # store behind its member's seam, the declaration and the prompt draft in it,
-# its root of admin configuration, and the sudo rule the box's admin-con
-# account runs its verbs through, laying the box's two connector accounts
-# where they are absent.
+# its root of admin configuration, and the sudo rule the weaver-admin account
+# runs its verbs through, laying the box's three accounts where they are
+# absent.
 #
 #   ./deploy/create-agent.sh fred --engine sqlite --artifact /path/to.gguf            plan only
 #   ./deploy/create-agent.sh fred --engine sqlite --artifact /path/to.gguf --apply    act
@@ -12,8 +12,8 @@
 # engine retired on the operator's ruling of 2026-10-02 on #1), --session <name>
 # (default <name>-001), --spu <path> (this agent's SPU, in place of the
 # stack record's `spu-binary`), --connector-role operator|observer (default
-# operator: which command lines the agent's sudo rule grants the box's
-# admin-con account), and
+# operator: which command lines the agent's sudo rule grants the weaver-admin
+# account), and
 # --adapter <path> --adapter-sha256 <hex> --adapter-scale <number>
 # --base-blake3 <hex>, all four or none, which write the binding's `adapter`
 # table (weaver-spu adapter binding amendment ADP-1 and ADP-5), --devices
@@ -67,8 +67,8 @@
 # passage and lists nothing (the operator's ruling of 2026-10-08 on #1). The
 # access group `weaver-<name>-admin` groups the files beneath it, the
 # declaration, the draft, the logs and `save-points/` with the published save
-# points, and reads them and never writes, so the admin-con account reads the
-# declaration and a save point and can rewrite neither. The operator joins
+# points, and reads them and never writes, so the weaver-admin account reads
+# the declaration and a save point and can rewrite neither. The operator joins
 # both groups to read without sudo.
 #
 # **The system prompt is state and not a field** (operator's ruling of
@@ -83,25 +83,32 @@
 # **Two accounts and two groups beyond the agent's own**, per
 # weaver-admin-Spec sections 4, 6 and 9: the state member
 # `weaver-<name>-state`, the trace relay `weaver-<name>-relay` whose one group
-# is the trace group `weaver-<name>-trace`, and the access group
-# `weaver-<name>-admin` the trace door is grouped to.
+# is the trace group `weaver-<name>-trace`, the access group
+# `weaver-<name>-admin` the trace door is grouped to, and the gate group
+# `weaver-<name>-gate` the gate's door is grouped to.
 #
-# **The box's two connector accounts, one per plane** (weaver-admin-Spec
-# section 2 and weaver-gate-world-contract section 1, the operator's rulings
-# of 2026-11-10): `weaver-gatecon`, which runs WeaverWeb's gate-con and is the
-# one uid the access rule names, joins the agent's own group, through which
-# the gate's socket admits it. `weaver-admincon`, which runs admin-con, joins
-# the state and access groups, is the boundary file's `trace-reader`, and is
-# the one user the sudo rule names. Each is laid where it is absent and, where
-# an account of the name stands, judged before it is used: a system account
-# with no login shell, no home, a primary group of its own, and no group that
-# reaches the other account's door. Neither is ever laid per agent, and the
-# names `gatecon` and `admincon` are refused as agents' (weaver-admin-Spec
+# **The box's three accounts** (weaver-admin-Spec section 2,
+# weaver-gate-world-contract section 1 and weaver-admin-operator-contract
+# section 8, the operator's rulings of 2026-11-10 and 2026-11-26):
+# - `weaver-gatecon`, which runs WeaverWeb's gate-con and is the one uid the
+#   access rule names, joins the agent's gate group, through which the gate's
+#   door admits it, and never the agent's own group.
+# - `weaver-admin`, the weaver-admin account, which runs the service
+#   `weaver-admin-service`, joins the state and access groups, is the boundary
+#   file's `trace-reader`, and is the one user the sudo rule names.
+# - `weaver-admincon`, which runs WeaverWeb's admin-con, holds its own group
+#   alone: no rule, no group of an agent's and no reader role. It asks the
+#   service on its socket, whose group is its own.
+# Each is laid where it is absent and, where an account of the name stands,
+# judged before it is used: a system account with no login shell, no home, a
+# primary group of its own, and no group outside what its allow-list admits.
+# None is ever laid per agent, and the names `gatecon` and `admincon`, and
+# every name beginning `admin`, are refused as agents' (weaver-admin-Spec
 # section 4). The rule naming one caller is this script's convention, and
 # nothing refuses a rule naming more (#70).
 #
 # **The sudo rule is strict** (weaver-admin-Spec section 2, the operator
-# contract section 2): `/etc/sudoers.d/weaver-<name>` grants the admin-con
+# contract section 2): `/etc/sudoers.d/weaver-<name>` grants the weaver-admin
 # account exactly this agent's fixed `weaver-admin <verb> <name>` command lines,
 # as root, without a password, with no caller-chosen argument, no SETENV and
 # no env_keep, and turns sudo's `pam_session` off for that user so a session
@@ -110,13 +117,15 @@
 # leaving any session's containment, so a session would no longer break the
 # agent's lifetime. It stays off because none is needed and the granted rule
 # does not change (the operator contract section 2). The
-# observer role grants `show`, and the operator role adds
-# `validate`, `load`, `unload`, `stop`, `save-point`, `restore` and
-# `force-unload`, the eight lines `VERBS` below names. The rule is checked with
+# observer role grants `show` and `read-loop`, and the operator role adds
+# `validate`, `load`, `unload`, `stop`, `save-point`, `restore`,
+# `force-unload` and `install-loop`, the ten lines `VERBS` below names. The rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
-# `/etc/weaver/admin`.
+# `/etc/weaver/admin`, and weaver-admin-service reads that base alone too: an
+# agent made under another base is driven as root with WEAVER_ADMIN_CONFIG
+# set, and the script says so.
 #
 # **The program creates nothing and this is why the script exists.** Admin's
 # inventory refuses a missing home rather than building one, per
@@ -212,8 +221,13 @@ done
 # **The box's connector accounts' names are not agents'** (weaver-admin-Spec
 # section 4): an agent named gatecon would own weaver-gatecon, the caller of
 # every gate on the box, as its own identity. Admin refuses both names too.
+# **Nor is a name beginning admin, or stack** (weaver-admin-Spec section 4):
+# the agent's own folder /etc/weaver/<name>/ stands beside admin's config
+# bases, which decommission.sh discovers as every /etc/weaver/admin*, and the
+# stack's record /etc/weaver/stack.
 case "$NAME" in
   gatecon|admincon) die "'$NAME' is reserved: weaver-$NAME is the box's $NAME account (weaver-admin-Spec section 4), so no agent takes the name" ;;
+  admin*|stack) die "'$NAME' is reserved: /etc/weaver/$NAME would stand among admin's config bases (every /etc/weaver/admin*) or as the stack's record (/etc/weaver/stack) (weaver-admin-Spec section 4), so no agent takes the name" ;;
 esac
 [ -n "$ARTIFACT" ] || die "name the artifact the decoder binds: --artifact <path>"
 SESSION=${SESSION:-$NAME-001}
@@ -271,8 +285,8 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload" ;;
-  observer) VERBS="show" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop" ;;
+  observer) VERBS="show read-loop" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac
 # **The decoder's three values refuse here what a load refuses without the
@@ -375,13 +389,30 @@ STATE_GROUP="$MEMBER_USER"         # the member's primary group: the territory's
 TRACE_GROUP="weaver-$NAME-trace"   # the trace's readers: the operator and the relay, never the member
 RELAY_USER="weaver-$NAME-relay"    # the trace relay's uid, its one group the trace group
 ACCESS_GROUP="weaver-$NAME-admin"  # the territory's files' group and the trace door's: reads, never writes
+GATE_GROUP="weaver-$NAME-gate"     # the gate's door's group: gate-con holds it, never the agent
 GATECON_USER=weaver-gatecon        # the box's gate-con account: the one uid the access rule names
-ADMINCON_USER=weaver-admincon      # the box's admin-con account: the reader, and the sudo rule's one user
+ADMINCON_USER=weaver-admincon      # the box's admin-con account: its own group alone, it asks the service
+ADMIN_USER=weaver-admin            # the weaver-admin account: the service's, the reader, and the sudo rule's one user
 SUDO_RULE="/etc/sudoers.d/weaver-$NAME"
 ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
+# **The base in its one plain spelling, before anything is derived from it**
+# (#667's review): the served base, the warning and the probe compare it as a
+# string, so /etc/weaver/admin/ or /etc/weaver//admin would be taken as a base
+# the service does not serve, and its agent left undriven. The spelling is
+# normalized without following links (-s), so a base reached through a link
+# keeps the name the service and the rule use.
+plain_base=$(realpath -m -s -- "$ADMIN_BASE") || die "the admin base $ADMIN_BASE could not be resolved"
+[ "$plain_base" = "$ADMIN_BASE" ] \
+  || die "the admin base $ADMIN_BASE is not in its plain spelling, $plain_base: name it as $plain_base"
 STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 AGENT_ROOT="$ADMIN_BASE/$NAME"
 STAGE="$ADMIN_BASE/.$NAME.partial"
+# **The agent's own folder beside the admin base** (weaver-admin-Spec section
+# 4): /etc/weaver/<name>/ where the base is /etc/weaver/admin, root:root 0755.
+# Admin's load looks in it for the loop folder loop/, which this script lays
+# with the product's default loop through `weaver-admin install-loop`, once the
+# agent is admitted.
+ETC_FOLDER="$(dirname -- "$ADMIN_BASE")/$NAME"
 
 # **held_closed PATH: admin's rule for what a root process may trust**, per
 # weaver-admin-Spec section 9 (`judge_ancestors`). PATH, resolved to its
@@ -459,6 +490,40 @@ AGENT_DIR=$(stack_key agent-directory required) || exit 1
 # succeeded (Codex on #45).
 PREFIX=$(stack_key prefix required) || exit 1
 source "$(dirname "${BASH_SOURCE[0]}")/retired-python.sh"
+# ADMIN_UNIT_DIR and admin_systemd: where the stack laid the weaver-admin
+# service's units, and whether systemd manages the box.
+source "$(dirname "${BASH_SOURCE[0]}")/admin-service.sh"
+# The helper's settle reaches systemctl as this script reaches root.
+admin_root() {
+  root "$@"
+}
+# **admin_as_root VERB: the installed weaver-admin run as root on this
+# agent**, naming the admin base, which sudo would otherwise strip (sudo's
+# env_reset), as update-stack.sh names it. Standard input passes through.
+admin_as_root() {
+  if [ "$ROOT_OPERATOR" -eq 1 ]; then
+    WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" "$@"
+  else
+    sudo WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" "$@"
+  fi
+}
+# **The weaver-admin service's step applies to this agent** where its base is
+# the one the service serves, the stack laid both units, and systemd manages
+# the box: the plan and the step below run under it, and the note gives the
+# service's remedy under it alone.
+# **A base that is the served base under another name is refused** (#667's
+# review): the spelling check above follows no link, so a link to
+# /etc/weaver/admin would pass it and then be taken as a base the service does
+# not serve, and its agent left undriven. Both are resolved through their
+# links here, and a base that resolves to the served base is named by it.
+served_resolved=$(realpath -m -- "$ADMIN_SERVED_BASE") || die "the served admin base $ADMIN_SERVED_BASE could not be resolved"
+base_resolved=$(realpath -m -- "$ADMIN_BASE") || die "the admin base $ADMIN_BASE could not be resolved"
+[ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] || [ "$base_resolved" != "$served_resolved" ] \
+  || die "the admin base $ADMIN_BASE is the base the weaver-admin service serves, $ADMIN_SERVED_BASE, under another name: name it as $ADMIN_SERVED_BASE"
+service_step_applies() {
+  [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && [ -f "$ADMIN_UNIT_DIR/weaver-admin.socket" ] \
+    && [ -f "$ADMIN_UNIT_DIR/weaver-admin.service" ] && admin_systemd
+}
 WORKER_BINARY=$(stack_key worker-binary required) || exit 1
 SPU_BINARY=${SPU_OVERRIDE:-$(stack_key spu-binary required)} || exit 1
 refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
@@ -468,6 +533,34 @@ refuse_python_install "$PREFIX" "$(dirname -- "$WORKER_BINARY")"
 # installed weaver-admin, by its canonical path, held closed by admin's rule.
 ADMIN_BINARY=$(realpath -e -- "$PREFIX/bin/weaver-admin" 2>/dev/null) || die "no weaver-admin at $PREFIX/bin/weaver-admin"
 bad=$(held_closed "$ADMIN_BINARY") || die "weaver-admin at $ADMIN_BINARY is not held closed by root at $bad, so no sudo rule names it"
+# **The product's default loop, which every agent is laid with** (the
+# operator's ruling of 2026-11-29, weaver-admin-Spec section 4): the stack lays
+# it in the loop runner's folder, and this script hands its bytes to
+# `weaver-admin install-loop` once the agent is admitted. It is judged here,
+# before anything is made: held closed by root, a regular file that is no
+# link, of 1 byte to 256 KiB, UTF-8 with no NUL, as the root program would
+# judge it. Its sha256 is the one the install's answer must name.
+DEFAULT_LOOP="$PREFIX/lib/weaver-loop/default-wires.py"
+command -v python3 >/dev/null || die "python3 is not on PATH, and the default loop is judged with it"
+{ [ -f "$DEFAULT_LOOP" ] && [ ! -L "$DEFAULT_LOOP" ]; } \
+  || die "no default loop at $DEFAULT_LOOP, a regular file that is no link: update-stack.sh lays it"
+bad=$(held_closed "$DEFAULT_LOOP") || die "the default loop at $DEFAULT_LOOP is not held closed by root at $bad"
+LOOP_SHA=$(python3 -c '
+import hashlib, sys
+try:
+    b = open(sys.argv[1], "rb").read()
+except OSError as e:
+    sys.exit("cannot be read: %s" % e.strerror)
+try:
+    b.decode("utf-8")
+except UnicodeDecodeError:
+    sys.exit("is not UTF-8")
+if b"\0" in b:
+    sys.exit("holds a NUL")
+if not 1 <= len(b) <= 262144:
+    sys.exit("holds %d bytes, outside 1 to 262144" % len(b))
+print(hashlib.sha256(b).hexdigest())' "$DEFAULT_LOOP" 2>&1) \
+  || die "the default loop at $DEFAULT_LOOP $LOOP_SHA, so install-loop would refuse it, and nothing was made"
 # **Admin starts the relay from beside the worker for a file sink**
 # (weaver-admin-Spec section 9), so a box without it is refused here rather
 # than at the first load.
@@ -644,10 +737,11 @@ uid_in() {
   [[ "$uid" =~ ^[0-9]+$ ]] || die "an account carries no numeric uid: $1"
   printf '%s' "$uid"
 }
-# **The box's connector accounts as they stand now**, read at the top level so
-# a lookup that refuses ends the run rather than a command substitution alone.
+# **The box's three accounts as they stand now**, read at the top level so a
+# lookup that refuses ends the run rather than a command substitution alone.
 GATECON_LINE=$(account_line "$GATECON_USER") || exit 1
 ADMINCON_LINE=$(account_line "$ADMINCON_USER") || exit 1
+ADMIN_LINE=$(account_line "$ADMIN_USER") || exit 1
 # **The access rule names the box's gate-con account alone**
 # (weaver-gate-world-contract section 1). Where the account stands its uid is
 # known now. Where it does not, it is laid at --apply and the declaration is
@@ -812,12 +906,13 @@ allows() {
 UID_MIN=$(awk '$1 == "UID_MIN" { v = $2 } END { print v }' /etc/login.defs 2>/dev/null || true)
 [[ "$UID_MIN" =~ ^[0-9]+$ ]] || UID_MIN=1000
 # agent_name_ok N: N is a name admin's name check admits (weaver-admin-Spec
-# section 4): ASCII letters, digits, `-` and `_`, no reserved suffix, and not
-# a box account's name.
+# section 4): ASCII letters, digits, `-` and `_`, no reserved suffix (`-gate`
+# among them, the gate's door group), not a box account's name, not beginning
+# admin, and not stack.
 agent_name_ok() {
   [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || return 1
   case "$1" in
-    *-state|*-trace|*-relay|*-admin|*-admincon|gatecon|admincon) return 1 ;;
+    *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|gatecon|admincon|admin*|stack) return 1 ;;
   esac
   return 0
 }
@@ -825,12 +920,15 @@ agent_name_ok() {
 # NAME may hold, space-separated, or nothing. **Each account is judged by an
 # allow-list, inside the weaver- namespace and outside it alike**, so a group
 # such as wheel, sudo, disk or docker refuses as a weaver- group would:
-# - weaver-admincon may hold its own group and agents' state and access
-#   groups, weaver-<n>-state and weaver-<n>-admin, and nothing else;
-# - weaver-gatecon may hold its own group and agents' own groups, weaver-<n>,
-#   and nothing else.
-# <n> is a name agent_name_ok admits, so a trace, relay, state, access or
-# per-agent connector group is never read as an agent's own group.
+# - weaver-admin may hold its own group and agents' state and access groups,
+#   weaver-<n>-state and weaver-<n>-admin, and nothing else;
+# - weaver-admincon may hold its own group and nothing else;
+# - weaver-gatecon may hold its own group and agents' gate groups,
+#   weaver-<n>-gate, and nothing else: an agent's own group, weaver-<n>,
+#   refuses.
+# <n> is a name agent_name_ok admits, which refuses every suffix, so a
+# trace, relay, state, access, gate or per-agent connector group is never
+# read as another.
 door_crossings() {
   local held g n crossed=""
   held=$(id -Gn "$1") || die "cannot read the groups of $1"
@@ -838,9 +936,9 @@ door_crossings() {
     n=""
     case "$1:$g" in
       "$1:$1") continue ;;
-      "$ADMINCON_USER:"weaver-*-state) n=${g#weaver-}; n=${n%-state} ;;
-      "$ADMINCON_USER:"weaver-*-admin) n=${g#weaver-}; n=${n%-admin} ;;
-      "$GATECON_USER:"weaver-*) n=${g#weaver-} ;;
+      "$ADMIN_USER:"weaver-*-state) n=${g#weaver-}; n=${n%-state} ;;
+      "$ADMIN_USER:"weaver-*-admin) n=${g#weaver-}; n=${n%-admin} ;;
+      "$GATECON_USER:"weaver-*-gate) n=${g#weaver-}; n=${n%-gate} ;;
     esac
     [ -n "$n" ] && agent_name_ok "$n" && continue
     crossed="$crossed $g"
@@ -893,7 +991,11 @@ bad=$(held_closed "$ADMIN_BASE") || die "the admin base $ADMIN_BASE is not held 
 # new name in the record's log-directory, so neither may let another principal
 # claim the name first.
 bad=$(creatable_in "$ADMIN_BASE") || die "the admin base $ADMIN_BASE lets another principal make names in it ($bad), so the stage could be claimed first"
-[ "$ADMIN_BASE" = /etc/weaver/admin ] || printf '   WARNING: the admin base is %s, and a delegated invocation reads only /etc/weaver/admin, so the connector'"'"'s sudo rule cannot drive this agent\n' "$ADMIN_BASE"
+# **The agent's own folder is a new name in the base's parent** (weaver-admin-Spec
+# section 4), so the parent is judged as the base is: a principal that could
+# make the name first would have root's `install -d` take its folder.
+bad=$(creatable_in "$(dirname -- "$ADMIN_BASE")") || die "the admin base's parent $(dirname -- "$ADMIN_BASE") lets another principal make names in it ($bad), so the agent's folder $ETC_FOLDER could be claimed first"
+[ "$ADMIN_BASE" = /etc/weaver/admin ] || printf '   WARNING: the admin base is %s, and weaver-admin-service and the sudo rule it runs read only /etc/weaver/admin, so no connector can drive this agent: drive it as root with WEAVER_ADMIN_CONFIG set\n' "$ADMIN_BASE"
 
 # **Whose identity the store admits is settled and derived.** The charter has
 # the member hold a uid of its own and dial the store under it, and as of
@@ -916,10 +1018,13 @@ plan "member account  $MEMBER_USER     (system, nologin, owns the state room, pa
 plan "trace group     $TRACE_GROUP     (system group: the trace's readers, never the member)"
 plan "relay account   $RELAY_USER      (system, nologin, no home, its one group $TRACE_GROUP)"
 plan "access group    $ACCESS_GROUP    (system group: the territory's files' and the trace door's, reads and never writes)"
+plan "gate group      $GATE_GROUP     (system group: the gate's door's, which gate-con holds and the agent does not)"
 plan "gate-con        $GATECON_USER  the box's, $(box_account_plan "$GATECON_LINE")"
-plan "                joins $AGENT_USER, the gate socket's group: the one caller the access rule names"
+plan "                joins $GATE_GROUP, the gate's door's group: the one caller the access rule names, never $AGENT_USER"
 plan "admin-con       $ADMINCON_USER  the box's, $(box_account_plan "$ADMINCON_LINE")"
-plan "                joins $STATE_GROUP and $ACCESS_GROUP: the trace reader and the sudo rule's user"
+plan "                joins no group of $NAME's: it asks weaver-admin-service on its socket"
+plan "weaver-admin    $ADMIN_USER     the box's, $(box_account_plan "$ADMIN_LINE")"
+plan "                joins $STATE_GROUP and $ACCESS_GROUP: the service's account, the trace reader and the sudo rule's user"
 if [ "$ROOT_OPERATOR" -eq 1 ]; then
   plan "operator        root (--root-operator), which reads everything already and joins no group"
 else
@@ -938,17 +1043,24 @@ plan "state room      $STATE_DIR       $MEMBER_USER 0700, which the agent's uid 
 plan "store           sqlite in memory, its save points in the state room"
 plan "save points     $SAVE_POINTS     root:$ACCESS_GROUP 0750, the published copies and their manifest"
 plan "agent root      $AGENT_ROOT      root 0755, keys 0644, copied from $STACK"
+plan "agent's folder  $ETC_FOLDER      root:root 0755, laid once the agent is admitted"
+plan "agent's loop    $ETC_FOLDER/loop/wires.py  the default loop $DEFAULT_LOOP (sha256 $LOOP_SHA), laid through install-loop after the admission"
 plan "spu-binary      $SPU_BINARY$( [ -n "$SPU_OVERRIDE" ] && printf '  (--spu, in place of the stack record'"'"'s)' )"
 plan "operator key    $OPERATOR_UID ($OPERATOR)"
-plan "roles.toml      trace-reader = $ADMINCON_USER"
+plan "roles.toml      trace-reader = $ADMIN_USER"
 plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
 plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION, artifact $ARTIFACT; edited with sudoedit"
 plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, turn-context $TURN_CONTEXT_SHOWN"
 [ "$ADAPTER_GIVEN" -eq 0 ] || plan "adapter         $ADAPTER at scale $ADAPTER_SCALE, declared sha256 $ADAPTER_SHA256 over base blake3 $BASE_BLAKE3; checked by the SPU at admission"
 plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft: the agent has no seeding sender (weaver-gate-world-contract section 2)"
 plan "logs            $HOME_DIR/admin.log and worker.log, made by admin at the first verb"
-plan "sudo rule       $SUDO_RULE      $ADMINCON_USER, $CONNECTOR_ROLE: $VERBS, !pam_session"
+plan "sudo rule       $SUDO_RULE      $ADMIN_USER, $CONNECTOR_ROLE: $VERBS, !pam_session"
 plan "store engine    $ENGINE         which the deployed member must carry"
+if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
+  plan "admin service   left as it is: it serves $ADMIN_SERVED_BASE alone"
+elif service_step_applies; then
+  plan "admin service   systemctl enable weaver-admin.socket weaver-admin.service, try-restart weaver-admin.service, so a service already running takes $ADMIN_USER's groups of $NAME, then start both, and after a settle refuse unless both read active and the service restarted by systemd no time"
+fi
 
 # What must not already be there. Creation is refused rather than merged,
 # because a half-made agent that looks whole is worse than an absent one.
@@ -961,10 +1073,10 @@ for u in "$AGENT_USER" "$MEMBER_USER" "$RELAY_USER"; do
     [ "$account_status" -eq 2 ] || die "cannot read account $u"
   fi
 done
-# The groups this run makes, the trace and access groups and the same-named
-# group `useradd --user-group` makes for the agent and the member, each
-# checked before anything is provisioned (Codex on #79).
-for g in "$TRACE_GROUP" "$ACCESS_GROUP" "$AGENT_USER" "$MEMBER_USER"; do
+# The groups this run makes, the trace, access and gate groups and the
+# same-named group `useradd --user-group` makes for the agent and the member,
+# each checked before anything is provisioned (Codex on #79).
+for g in "$TRACE_GROUP" "$ACCESS_GROUP" "$GATE_GROUP" "$AGENT_USER" "$MEMBER_USER"; do
   if getent group "$g" >/dev/null; then
     die "the group $g already exists"
   else
@@ -975,10 +1087,11 @@ done
 # **A box account that is absent has no group of its name either**: apply
 # lays it with its own group, which useradd refuses to make over a standing
 # one, so the plan refuses here rather than stop part way.
-for box_account in "$GATECON_USER" "$ADMINCON_USER"; do
+for box_account in "$GATECON_USER" "$ADMINCON_USER" "$ADMIN_USER"; do
   case "$box_account" in
     "$GATECON_USER") [ -z "$GATECON_LINE" ] || continue ;;
-    *) [ -z "$ADMINCON_LINE" ] || continue ;;
+    "$ADMINCON_USER") [ -z "$ADMINCON_LINE" ] || continue ;;
+    *) [ -z "$ADMIN_LINE" ] || continue ;;
   esac
   if getent group "$box_account" >/dev/null; then
     die "the group $box_account stands without its account, so the box's account cannot be laid with its own group (look at it, and remove it or lay the account by hand)"
@@ -991,6 +1104,7 @@ done
 # standing account of the right name and the wrong shape is never adopted.
 [ -z "$GATECON_LINE" ] || { judge_box_account "$GATECON_USER"; printf '   %s stands, and its shape is the box'"'"'s gate-con account\n' "$GATECON_USER"; }
 [ -z "$ADMINCON_LINE" ] || { judge_box_account "$ADMINCON_USER"; printf '   %s stands, and its shape is the box'"'"'s admin-con account\n' "$ADMINCON_USER"; }
+[ -z "$ADMIN_LINE" ] || { judge_box_account "$ADMIN_USER"; printf '   %s stands, and its shape is the box'"'"'s weaver-admin account\n' "$ADMIN_USER"; }
 # **The agent's folder refuses where it stands**, the territory and the home
 # with it. A run that stops part way leaves one, root's and empty or holding a
 # home, which is removed by hand once its accounts are gone.
@@ -1003,6 +1117,7 @@ refuse_existing "$AGENT_FOLDER" "agent folder (one a run left part way is remove
 refuse_existing "$AGENT_DIR/$AGENT_USER" "territory of the layout before #578 (take that agent down by deploy/HowToDeployANewAgent.md section 7)"
 refuse_existing "/home/$AGENT_USER" "home of the layout before #578 (take that agent down by deploy/HowToDeployANewAgent.md section 7)"
 refuse_existing "$AGENT_ROOT" "agent root"
+refuse_existing "$ETC_FOLDER" "agent's folder beside the admin base (one an earlier agent of the name left is removed by hand)"
 refuse_existing "$STAGE" "a partial agent root from an earlier run (remove it by hand)"
 refuse_existing "$SUDO_RULE" "sudo rule"
 [ -r "$ARTIFACT" ] || printf '   WARNING: the artifact is not readable from this shell: %s\n' "$ARTIFACT"
@@ -1034,11 +1149,11 @@ for verb in $VERBS; do
   lines="$lines${lines:+, }$ADMIN_BINARY $verb $NAME"
 done
 RULE_TEXT=$(cat <<SUDOERS
-# weaver-$NAME: the box's admin-con account's fixed command lines for this
-# agent, per weaver-admin-Spec section 2. Written by deploy/create-agent.sh,
-# $CONNECTOR_ROLE role.
-Defaults:$ADMINCON_USER !pam_session
-$ADMINCON_USER ALL=(root) NOPASSWD: $lines
+# weaver-$NAME: the weaver-admin account's fixed command lines for this
+# agent, which weaver-admin-service runs, per weaver-admin-Spec section 2.
+# Written by deploy/create-agent.sh, $CONNECTOR_ROLE role.
+Defaults:$ADMIN_USER !pam_session
+$ADMIN_USER ALL=(root) NOPASSWD: $lines
 SUDOERS
 )
 # sudo_rs_note: a sentence naming sudo-rs where it is this box's sudo, or
@@ -1049,7 +1164,7 @@ sudo_rs_note() {
   version=${version%%$'\n'*}
   case $version in
     sudo-rs*)
-      printf " This box's sudo is %s, whose visudo refuses \`Defaults:%s !pam_session\`," "$version" "$ADMINCON_USER"
+      printf " This box's sudo is %s, whose visudo refuses \`Defaults:%s !pam_session\`," "$version" "$ADMIN_USER"
       printf ' a line the rule must carry (weaver-admin-operator-contract section 2):'
       printf " make the original sudo the box's sudo, then rerun."
       ;;
@@ -1117,16 +1232,51 @@ say "accounts"
 # the EXIT trap reads it as the failure it is (bash runs that trap with the
 # last command's status on a fatal signal otherwise), and the note ignores the
 # signals while it writes. The box's connector accounts, laid once per box,
-# are the box's and are not named.
-STANDING=() LAYING='' STOPPED_BY=''
+# are the box's and are not named. **Once the agent is admitted it stands
+# made** (#667's review): a run stopped after the admission, by a refusal or a
+# signal, says so and that the weaver-admin service's state is not verified,
+# with how to enable, restart and check it, and never asks for a take-down.
+STANDING=() LAYING='' STOPPED_BY='' ADMITTED=0 ADMITTING=0 LOOP_LAID=0
 laying() { LAYING=$1; }
+# **The admission is read off the disk where a signal beat its record**
+# (#667's second review): bash runs a signal's trap once the rename returns,
+# before ADMITTED=1, so where the rename was under way the note asks whether
+# the stage is gone and the agent root stands. Both are entries of the admin
+# base, which this run has already found readable and searchable, so the
+# operator's own look answers, and a look that cannot be made reads as not
+# admitted.
+admitted_on_disk() {
+  [ "$ADMITTING" -eq 1 ] && [ -x "$ADMIN_BASE" ] && [ ! -e "$STAGE" ] && [ ! -L "$STAGE" ] \
+    && [ -d "$AGENT_ROOT" ] && [ ! -L "$AGENT_ROOT" ]
+}
 laid() { STANDING+=("${1:-$LAYING}"); LAYING=''; }
 standing_note() {
   local said how=''
   trap '' HUP INT TERM PIPE
   [ ${#STANDING[@]} -gt 0 ] || [ -n "$LAYING" ] || return 0
   [ -z "$STOPPED_BY" ] || how=" on SIG$STOPPED_BY"
+  if [ "$ADMITTED" -eq 0 ] && admitted_on_disk; then
+    ADMITTED=1 LAYING=''
+  fi
   printf '\n' >&2
+  # **An admitted agent whose default loop is not laid is not made**: a
+  # serving load refuses an agent with no loop (weaver-admin-Spec section 4),
+  # so a run stopped between the admission and install-loop's answer asks for
+  # the take-down.
+  if [ "$ADMITTED" -eq 1 ] && [ "$LOOP_LAID" -eq 0 ]; then
+    printf 'ADMITTED WITHOUT ITS LOOP: %s was admitted at %s before this run stopped%s, and its default loop was not laid, so a serving load refuses it (weaver-admin-Spec section 4).\n' "$NAME" "$AGENT_ROOT" "$how" >&2
+    [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
+    printf 'Take %s down by deploy/HowToDeployANewAgent.md section 7 before creating it again.\n' "$NAME" >&2
+    return 0
+  fi
+  if [ "$ADMITTED" -eq 1 ]; then
+    printf 'STANDS MADE: %s was admitted at %s before this run stopped%s, and needs no take-down.\n' "$NAME" "$AGENT_ROOT" "$how" >&2
+    [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
+    if service_step_applies; then
+      printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl enable weaver-admin.socket weaver-admin.service, then systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' >&2
+    fi
+    return 0
+  fi
   if [ ${#STANDING[@]} -gt 0 ]; then
     said=$(printf '%s, ' "${STANDING[@]}")
     printf 'STANDS: this run stopped%s after it laid %s.\n' "$how" "${said%, }" >&2
@@ -1138,12 +1288,12 @@ trap 'rc=$?; [ "$rc" -eq 0 ] || standing_note' EXIT
 for sig in HUP INT TERM PIPE; do
   trap "STOPPED_BY=$sig; exit $((128 + $(kill -l "$sig")))" "$sig"
 done
-# **The box's connector accounts are laid where absent, once per box**, each
-# a system account with no login shell, no home and its own group, then
-# judged as a standing one is. Neither is laid per agent. **They are laid
-# first**, so an account that cannot be laid or judged stops the run before
-# any account of the agent's stands.
-for box_account in "$GATECON_USER" "$ADMINCON_USER"; do
+# **The box's three accounts are laid where absent, once per box**, each a
+# system account with no login shell, no home and its own group, then judged
+# as a standing one is. None is laid per agent. **They are laid first**, so an
+# account that cannot be laid or judged stops the run before any account of
+# the agent's stands.
+for box_account in "$GATECON_USER" "$ADMINCON_USER" "$ADMIN_USER"; do
   line=$(account_line "$box_account") || exit 1
   if [ -z "$line" ]; then
     root useradd --system --shell /usr/sbin/nologin --no-create-home --user-group "$box_account"
@@ -1196,6 +1346,9 @@ laid
 laying "the group $ACCESS_GROUP"
 root groupadd --system "$ACCESS_GROUP"
 laid
+laying "the group $GATE_GROUP"
+root groupadd --system "$GATE_GROUP"
+laid
 # **The relay's one group is the trace group**, primary and alone, which is
 # what admin's start step sets at its spawn (weaver-admin-Spec section 6).
 laying "the account $RELAY_USER"
@@ -1205,17 +1358,18 @@ GATECON_LINE=$(account_line "$GATECON_USER") || exit 1
 [ -n "$GATECON_LINE" ] || die "$GATECON_USER does not stand after it was laid"
 GATECON_UID=$(uid_in "$GATECON_LINE") || exit 1
 [ "$GATECON_UID" -ne 0 ] || die "$GATECON_USER carries uid 0, and no access rule names root"
-ADMINCON_LINE=$(account_line "$ADMINCON_USER") || exit 1
-[ -n "$ADMINCON_LINE" ] || die "$ADMINCON_USER does not stand after it was laid"
-ADMINCON_UID=$(uid_in "$ADMINCON_LINE") || exit 1
-# **The gate-con account joins the agent's own group**, which the gate's
-# socket admits by (weaver-gate-Spec section 3). The group also reads the
-# agent's tool home and lists its runtime directory, a reach that Spec states
-# as the design, and gate-con joins no other group of the agent's. **The admin-con account joins the state group for passage and the
-# access group for reading**, never the agent's own group or the trace group:
-# it reaches the trace through the relay's door alone.
-root usermod -aG "$AGENT_USER" "$GATECON_USER"
-root usermod -aG "$STATE_GROUP,$ACCESS_GROUP" "$ADMINCON_USER"
+ADMIN_LINE=$(account_line "$ADMIN_USER") || exit 1
+[ -n "$ADMIN_LINE" ] || die "$ADMIN_USER does not stand after it was laid"
+ADMIN_UID=$(uid_in "$ADMIN_LINE") || exit 1
+# **The gate-con account joins the gate group**, which the gate's door admits
+# by (weaver-gate-Spec section 3, weaver-admin-Spec section 6), and never the
+# agent's own group, so it reaches neither the agent's home nor its runtime
+# directory. **The weaver-admin account joins the state group for passage and
+# the access group for reading**, never the agent's own group or the trace
+# group: it reaches the trace through the relay's door alone. **The admin-con
+# account joins nothing** (weaver-admin-operator-contract section 8).
+root usermod -aG "$GATE_GROUP" "$GATECON_USER"
+root usermod -aG "$STATE_GROUP,$ACCESS_GROUP" "$ADMIN_USER"
 # **The member holds its own group alone** (the operator's ruling of
 # 2026-10-08 on #1): the territory is 0710 under that group, so the member
 # passes to its own room by it, and the access group, which reads admin.log,
@@ -1265,7 +1419,7 @@ fi
 printf '   %s uid %s, %s uid %s, %s uid %s, %s uid %s, %s uid %s\n' \
   "$AGENT_USER" "$(id -u "$AGENT_USER")" "$MEMBER_USER" "$(id -u "$MEMBER_USER")" \
   "$RELAY_USER" "$(id -u "$RELAY_USER")" "$GATECON_USER" "$GATECON_UID" \
-  "$ADMINCON_USER" "$ADMINCON_UID"
+  "$ADMIN_USER" "$ADMIN_UID"
 # **The declaration is rendered again with the uid the gate-con account
 # holds**, and parse-checked again, before it is written.
 DECLARATION_TEXT=$(render_declaration)
@@ -1291,7 +1445,7 @@ say "territory"
 # The territory is root's, grouped to the state group, 0710 and not setgid
 # (the operator's ruling of 2026-10-08 on #1): the state group passes to what
 # stands in it by name and lists nothing. The member holds that group as its
-# primary group, and the operator and the admin-con account join it for
+# primary group, and the operator and the weaver-admin account join it for
 # passage. The
 # agent's own uid holds it not, so it cannot pass to the trace, which is the
 # denial admin's load asks of the sink's directory. Nothing written here
@@ -1351,10 +1505,10 @@ for key in $REQUIRED_KEYS $OPTIONAL_KEYS; do
 done
 printf '%s\n' "$HOME_DIR" | root tee "$STAGE/territory" >/dev/null
 printf '%s\n' "$OPERATOR_UID" | root tee "$STAGE/operator" >/dev/null
-# **The boundary file names the trace door's one reader**, the box's
-# admin-con account, in the shape of weaver-types-Spec section 3.1 and
+# **The boundary file names the trace door's one reader**, the weaver-admin
+# account, in the shape of weaver-types-Spec section 3.1 and
 # nothing else.
-printf 'trace-reader = "%s"\n' "$ADMINCON_USER" | root tee "$STAGE/roles.toml" >/dev/null
+printf 'trace-reader = "%s"\n' "$ADMIN_USER" | root tee "$STAGE/roles.toml" >/dev/null
 root chmod 0644 "$STAGE"/*
 printf '   staged at %s\n' "$STAGE"
 
@@ -1396,71 +1550,111 @@ else
 fi
 
 # **The access group reads and never writes** (the operator's ruling of
-# 2026-10-07 on #1): the admin-con account, which holds it, reads the
+# 2026-10-07 on #1): the weaver-admin account, which holds it, reads the
 # declaration and cannot rewrite it, the draft or the save points directory,
 # since an account that could rewrite the declaration would choose what admin
 # loads.
-allows "$ADMINCON_USER" -r "$DECLARATION" \
-  || die "the admin-con account $ADMINCON_USER cannot read the declaration $DECLARATION through $STATE_GROUP and $ACCESS_GROUP: the territory's or the file's group or mode is wrong"
+allows "$ADMIN_USER" -r "$DECLARATION" \
+  || die "the weaver-admin account $ADMIN_USER cannot read the declaration $DECLARATION through $STATE_GROUP and $ACCESS_GROUP: the territory's or the file's group or mode is wrong"
 for f in "$DECLARATION" "$PROMPT" "$SAVE_POINTS"; do
-  if allows "$ADMINCON_USER" -w "$f"; then
-    die "THE ACCESS GROUP CAN WRITE $f: the admin-con account could rewrite what admin loads"
+  if allows "$ADMIN_USER" -w "$f"; then
+    die "THE ACCESS GROUP CAN WRITE $f: the weaver-admin account could rewrite what admin loads"
   fi
 done
-printf '   %s reads the declaration and writes nothing of the territory\n' "$ADMINCON_USER"
+printf '   %s reads the declaration and writes nothing of the territory\n' "$ADMIN_USER"
 
-# **The relay and the two box accounts hold exactly their groups of this
-# agent**: the relay the trace group alone; the admin-con account the state
+# **The relay and the three box accounts hold exactly their groups of this
+# agent**: the relay the trace group alone; the weaver-admin account the state
 # group for passage and the access group for reading, never the agent's own
-# group or the trace group; the gate-con account the agent's own group, for
-# the gate's socket. **Neither box account holds a group outside what it may
-# hold**, of this agent, of any other or outside the weaver- namespace
-# (weaver-admin-Spec section 2), by the same allow-list as the judge above.
+# group or the trace group; the gate-con account the gate group, for the
+# gate's door; the admin-con account none. **No box account holds a group
+# outside what it may hold**, of this agent, of any other or outside the
+# weaver- namespace (weaver-admin-Spec section 2), by the same allow-list as
+# the judge above.
 relay_groups=$(id -Gn "$RELAY_USER")
 [ "$relay_groups" = "$TRACE_GROUP" ] || die "the relay account $RELAY_USER holds '$relay_groups', not the trace group alone"
-admincon_groups=" $(id -Gn "$ADMINCON_USER") "
-[[ "$admincon_groups" == *" $ACCESS_GROUP "* ]] || die "the admin-con account $ADMINCON_USER does not hold $ACCESS_GROUP, so the trace door would turn it away"
-[[ "$admincon_groups" == *" $STATE_GROUP "* ]] || die "the admin-con account $ADMINCON_USER does not hold $STATE_GROUP, so it cannot pass the territory"
+admin_groups=" $(id -Gn "$ADMIN_USER") "
+[[ "$admin_groups" == *" $ACCESS_GROUP "* ]] || die "the weaver-admin account $ADMIN_USER does not hold $ACCESS_GROUP, so the trace door would turn it away"
+[[ "$admin_groups" == *" $STATE_GROUP "* ]] || die "the weaver-admin account $ADMIN_USER does not hold $STATE_GROUP, so it cannot pass the territory"
 gatecon_groups=" $(id -Gn "$GATECON_USER") "
-[[ "$gatecon_groups" == *" $AGENT_USER "* ]] || die "the gate-con account $GATECON_USER does not hold $AGENT_USER, so the gate's socket would turn it away"
-for box_account in "$GATECON_USER" "$ADMINCON_USER"; do
+[[ "$gatecon_groups" == *" $GATE_GROUP "* ]] || die "the gate-con account $GATECON_USER does not hold $GATE_GROUP, so the gate's door would turn it away"
+admincon_groups=" $(id -Gn "$ADMINCON_USER") "
+for box_account in "$GATECON_USER" "$ADMINCON_USER" "$ADMIN_USER"; do
   crossed=$(door_crossings "$box_account") || exit 1
   [ -z "$crossed" ] || die "the account $box_account holds $crossed, outside what the box's account may hold (weaver-admin-Spec section 2)"
 done
-printf '   %s holds %s alone, %s holds%s, %s holds%s\n' "$RELAY_USER" "$TRACE_GROUP" \
-  "$ADMINCON_USER" "${admincon_groups% }" "$GATECON_USER" "${gatecon_groups% }"
+printf '   %s holds %s alone, %s holds%s, %s holds%s, %s holds%s\n' "$RELAY_USER" "$TRACE_GROUP" \
+  "$ADMIN_USER" "${admin_groups% }" "$GATECON_USER" "${gatecon_groups% }" "$ADMINCON_USER" "${admincon_groups% }"
 
 say "sudo rule"
 # **Rendered and checked before anything was made (above), and staged and
 # checked by visudo again here, then installed root 0440.** Each grant is one
 # fixed command line with its arguments, so sudo matches it exactly and the
-# admin-con account can pass none of its own.
+# weaver-admin account can pass none of its own.
 laying "the sudo rule $SUDO_RULE, or its stage ${SUDO_RULE%/*}/.weaver-$NAME.*"
 rule_stage=$(stage_rule) || exit 1
 root mv -T -- "$rule_stage" "$SUDO_RULE"
 laid "the sudo rule $SUDO_RULE"
 printf '   %s installed: %s\n' "$SUDO_RULE" "$VERBS"
-sudo -n -l -U "$ADMINCON_USER" | sed -n '/may run the following/,$p' | sed 's/^/   /'
+sudo -n -l -U "$ADMIN_USER" | sed -n '/may run the following/,$p' | sed 's/^/   /'
 
 say "admission"
 # **Moving the root into place is the admission**: before it every admin verb
 # answers no_such_agent for this name, and after it the agent is admitted.
 laying "the agent root $AGENT_ROOT, admitted from its stage"
+ADMITTING=1
 root mv -T -- "$STAGE" "$AGENT_ROOT"
+ADMITTED=1 LAYING=''
 for i in "${!STANDING[@]}"; do
   [ "${STANDING[$i]}" != "the staged agent root $STAGE" ] || STANDING[i]="the agent root $AGENT_ROOT, admitted"
 done
 LAYING=''
 printf '   %s admitted at %s\n' "$NAME" "$AGENT_ROOT"
+# **The agent's own folder** (weaver-admin-Spec section 4), laid once the
+# agent is admitted, so a run refused before the admission leaves none. A
+# five-digit mode, so no setgid bit of /etc/weaver's survives.
+laying "the folder $ETC_FOLDER"
+root install -d -o root -g root -m 00755 "$ETC_FOLDER"
+laid
+printf '   %s laid, root:root 0755\n' "$ETC_FOLDER"
+# **The agent's loop, the product's default** (the operator's ruling of
+# 2026-11-29): its bytes handed to the root program's `install-loop` in the
+# operator contract's frame (section 8.9), so the modes, the access-entry
+# check and the load's own judge are the one code path the service's install
+# runs. The answer must be `loop_installed` naming the sha256 judged above. A
+# refusal leaves an admitted agent no load accepts, so the run stops, and the
+# exit trap's note asks for the take-down. The writer's own stderr is dropped:
+# a refusal before admin reads the frame breaks its pipe, and admin's answer
+# is the authority.
+laying "the agent's loop $ETC_FOLDER/loop/wires.py"
+said=$(python3 -c '
+import hashlib, sys
+b = open(sys.argv[1], "rb").read()
+sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)
+' "$DEFAULT_LOOP" 2>/dev/null | admin_as_root install-loop "$NAME" 2>&1) || true
+answer=$(printf '%s\n' "$said" | tail -n 1)
+if ! python3 -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and d.get("kind") == "loop_installed" and d.get("sha256") == sys.argv[2] else 1)
+' "$answer" "$LOOP_SHA"; then
+  die "$NAME is admitted, but install-loop did not lay the default loop: $answer"
+fi
+LOOP_LAID=1
+laid
+printf '   %s laid through install-loop: the default loop, sha256 %s\n' "$ETC_FOLDER/loop/wires.py" "$LOOP_SHA"
 
 say "made"
 # **The group add applies to a login taken after it.** `usermod -aG` changes
 # the account and not a process already running (#673, measured on the W4a
 # run of 2026-09-25): a gate-con already running under the gate-con account
-# cannot reach this agent's socket, nor an admin-con this agent's trace door,
-# until it starts again, and an operator's shell takes its groups at a new
-# login.
-printf '   %s joined %s, and %s joined %s and %s: a gate-con or admin-con already running\n' "$GATECON_USER" "$AGENT_USER" "$ADMINCON_USER" "$STATE_GROUP" "$ACCESS_GROUP"
+# cannot reach this agent's socket, nor a weaver-admin-service this agent's
+# trace door or log, until it starts again, and an operator's shell takes its
+# groups at a new login.
+printf '   %s joined %s, and %s joined %s and %s: a gate-con or weaver-admin-service already running\n' "$GATECON_USER" "$GATE_GROUP" "$ADMIN_USER" "$STATE_GROUP" "$ACCESS_GROUP"
 printf '   under either account takes the groups only when it starts again\n'
 if [ "$ROOT_OPERATOR" -eq 0 ]; then
   printf '   %s joined groups %s, %s and %s: a session that predates this run needs a new\n' "$OPERATOR" "$TRACE_GROUP" "$STATE_GROUP" "$ACCESS_GROUP"
@@ -1473,15 +1667,15 @@ else
   printf '   the declaration %s is root'"'"'s: edit it with sudoedit, and read it, the draft, the logs and\n' "$DECLARATION"
   printf '   the save points under %s through %s\n' "$HOME_DIR" "$ACCESS_GROUP"
 fi
-# **probe_connector VERB: the admin-con account reaches a line through its
-# rule**, as the stand-in for admin-con: the operator's sudo (root's runuser in
-# root mode) becomes the account, and that user runs `sudo -n`, which only the
-# rule can satisfy. It succeeds
+# **probe_connector VERB: the weaver-admin account reaches a line through its
+# rule**, as the stand-in for weaver-admin-service: the operator's sudo (root's
+# runuser in root mode) becomes the account, and that user runs `sudo -n`,
+# which only the rule can satisfy. It succeeds
 # only on the answer the verb owes, `validated` for validate and a state for
 # show, and prints what came back either way (Codex on #79).
 probe_connector() {
   local said answer
-  said=$(as_account "$ADMINCON_USER" sudo -n "$ADMIN_BINARY" "$1" "$NAME" 2>&1) || true
+  said=$(as_account "$ADMIN_USER" sudo -n "$ADMIN_BINARY" "$1" "$NAME" 2>&1) || true
   answer=$(printf '%s\n' "$said" | tail -n 1)
   printf '%s' "$answer"
   python3 -c '
@@ -1497,10 +1691,40 @@ if [ "$ADMIN_BASE" = /etc/weaver/admin ]; then
   check_verb=show
   [ "$CONNECTOR_ROLE" = operator ] && check_verb=validate
   if answer=$(probe_connector "$check_verb"); then
-    printf '   %s ran %s through its rule: %s\n' "$ADMINCON_USER" "$check_verb" "$answer"
+    printf '   %s ran %s through its rule: %s\n' "$ADMIN_USER" "$check_verb" "$answer"
   else
-    die "$NAME is admitted, but the admin-con account $ADMINCON_USER could not run $check_verb through $SUDO_RULE: $answer. Another sudo policy may override the rule. Listing what it grants the account is in deploy/HowToDeployANewAgent.md section 5."
+    die "$NAME is admitted, but the weaver-admin account $ADMIN_USER could not run $check_verb through $SUDO_RULE: $answer. Another sudo policy may override the rule. Listing what it grants the account is in deploy/HowToDeployANewAgent.md section 5."
   fi
+fi
+# **The weaver-admin service's units start once the accounts they name stand,
+# and a service already running is restarted** (deploy/admin-service.sh). The
+# stack laid and enabled them, and starts them itself only where both accounts
+# stood, which they do from the first agent. The weaver-admin account has just
+# joined this agent's groups, and a process's groups are fixed at its start, so
+# a service started before this run reads none of this agent's log or trace
+# until it restarts. Under KillMode=process the restart ends no run it started
+# (the operator contract section 8.4). A start already standing changes
+# nothing. After the settle both units must read active, and systemd must
+# have restarted the service no time in it (deploy/admin-service.sh).
+# A refused step or a unit not active stops the run with a refusal that says
+# the agent stands made: the agent is whole and needs no take-down, so the
+# exit trap's note is not printed.
+# **Only for the base the service serves**: it reads /etc/weaver/admin alone,
+# so an agent made under another base is none of its, and the service the box
+# runs for its other agents is not restarted for it.
+if [ "$ADMIN_BASE" != "$ADMIN_SERVED_BASE" ]; then
+  printf '   the weaver-admin service serves %s alone, so it is not restarted for an agent under %s\n' "$ADMIN_SERVED_BASE" "$ADMIN_BASE"
+elif service_step_applies; then
+  if ! { root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
+    && root systemctl start weaver-admin.socket weaver-admin.service; }; then
+    trap - EXIT
+    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service"
+  fi
+  if ! admin_settled weaver-admin.socket weaver-admin.service; then
+    trap - EXIT
+    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service"
+  fi
+  printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
 fi
 printf '   validate it before loading, with the validate verb of %q for %s as root,\n' "$ADMIN_BINARY" "$NAME"
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'

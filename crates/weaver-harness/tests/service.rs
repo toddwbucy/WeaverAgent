@@ -111,6 +111,14 @@ impl Peer {
             let harness = Harness::listen(
                 listener,
                 OrganBinaries {
+                    // A launcher that does not exist: every serving enter
+                    // names its loop (`weaver-harness-Spec` section 2.5),
+                    // and no test here reaches the loop's start, which
+                    // comes after the organs these tests lack.
+                    loop_launch: Some(weaver_harness::LoopLaunch {
+                        launcher: "/nonexistent/weaver-loop-launch".into(),
+                        grant: "/nonexistent/lib/weaver-loop/grant".into(),
+                    }),
                     classify: None,
                     spu: "/nonexistent/spu".into(),
                     gate: "/nonexistent/gate".into(),
@@ -118,13 +126,8 @@ impl Peer {
                 weaver_harness::OrganParameters::default(),
             )
             .expect("listen");
-            // The inert entry: these tests drive directives alone, so no
-            // frame ever arrives to call it.
-            harness.serve(composer, |_: &mut weaver_harness::Ports<'_>, _: &str| {
-                Err(weaver_harness::TurnError::Unlicensed {
-                    turn: weaver_types::TurnKey("t-0".into()),
-                })
-            })
+            // These tests drive directives alone, so no frame ever arrives.
+            harness.serve(composer)
         });
         let peer = Peer {
             fd: dial(&path),
@@ -381,6 +384,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
                 wind_down_bound: None,
                 state_election: weaver_types::StateElection::default(),
                 turn_context: weaver_types::TurnContext::Continuous,
+                wires: Some(wires()),
             }),
         },
     );
@@ -503,6 +507,7 @@ fn dropping_the_harness_closes_the_listener() {
         let harness = Harness::listen(
             listener,
             OrganBinaries {
+                loop_launch: None,
                 classify: None,
                 spu: "/nonexistent/spu".into(),
                 gate: "/nonexistent/gate".into(),
@@ -608,6 +613,15 @@ fn the_listener_survives_an_accept() {
     drop(second);
 }
 
+/// The loop a serving enter names, as admin would have read it from the
+/// agent's loop folder.
+fn wires() -> weaver_types::WiresElection {
+    weaver_types::WiresElection {
+        file: "/deployed/loop.py".into(),
+        sha256: "ef".repeat(32),
+    }
+}
+
 /// The enter payload a serving load carries, against organs that do not
 /// exist: the load is authored before the fan-out fails, which is what lets
 /// a test read the record the production path wrote.
@@ -658,13 +672,15 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
                 keys: Vec::new(),
             },
             turn_context: weaver_types::TurnContext::Continuous,
+            wires: Some(wires()),
         }),
     }
 }
 
-/// **The load names the composer serve was handed and the member the enter
-/// carried, through the production path**: `serve` receives the binary's
-/// composer, the peer plays admin and sends the enter with its sink over
+/// **The load names the binary serve was handed, and the loop and the member
+/// the enter carried, through the production path**: `serve` receives the
+/// binary's composer, the enter names the wire file and its digest, the peer
+/// plays admin and sends the enter with its sink over
 /// `SCM_RIGHTS`, with and without a state end beside it, and the load is
 /// authored before the fan-out. The organs do not exist, so the enter is
 /// refused after the load; the run serves on past its organs' deaths
@@ -677,19 +693,16 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
 ///
 /// Perturbation: have `serve` keep a compiled composer instead of the one it
 /// was handed, and this fails on the binary, the first member read back.
-/// Watched under exactly that change. Fill the load's bounds with none, and
-/// the declared case fails on the observation.
+/// Take the composer from `serve` alone, and it fails on the file. Fill the
+/// load's bounds with none, and the declared case fails on the observation.
 #[test]
 fn the_load_names_what_serve_was_handed_and_what_the_enter_carried() {
     if !root_or_skip("the_load_names_what_serve_was_handed_and_what_the_enter_carried") {
         return;
     }
     for standing in [false, true] {
-        let (peer, handle) = Peer::stand_up_with(weaver_harness::LoopIdentity::file(
-            "pyworker",
-            std::path::Path::new("/deployed/loop.py"),
-            Some("ef".repeat(32)),
-        ));
+        let (peer, handle) =
+            Peer::stand_up_with(weaver_harness::LoopIdentity::compiled("pyworker"));
         let sink_path = peer._dir.0.join("trace.ndjson");
         let sink = OwnedFd::from(std::fs::File::create(&sink_path).expect("sink"));
         let ends = standing.then(|| std::os::unix::net::UnixStream::pair().expect("pair"));
@@ -787,7 +800,10 @@ fn the_load_names_what_serve_was_handed_and_what_the_enter_carried() {
             load["payload"]["composer"]["binary"], "pyworker",
             "the composer is the one serve was handed"
         );
-        assert_eq!(load["payload"]["composer"]["file"], "/deployed/loop.py");
+        assert_eq!(
+            load["payload"]["composer"]["file"], "/deployed/loop.py",
+            "the file is the one the enter named"
+        );
         assert_eq!(load["payload"]["composer"]["sha256"], "ef".repeat(32));
         drop(peer);
         drop(ends);

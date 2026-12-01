@@ -312,11 +312,11 @@ of the newest run the holdings carry, which a save point carries across loads. T
 store keeps the history of what the loads seated and decides none of them, per
 `weaver-state-PRD` section 4.
 
-**`[state-management]` is the declaration's table for the compiled loop's settings**,
+**`[state-management]` is the declaration's table for the loop's settings**,
 and its grammar is this crate's, on the operator's ruling of 2026-10-02 on #58's sixth
 question, and its meaning is `weaver-harness-Spec`'s, with the loop. It is an optional
 top-level table: absent, every setting stands at its compiled default. Its members
-arrive with the act that compiles the loop, each a typed key this section then names,
+arrive with the act that gives the loop its settings, each a typed key this section then names,
 and until then the table carries no key, so any member refuses `UnknownField` under the
 unknown-key rule below, as every key no organ registered does.
 
@@ -1037,7 +1037,7 @@ test this crate can pretend to run.
 
 **Admin's lifecycle has no wire of its own**, on the operator's rulings of 2026-10-03 on
 #50: a caller that is not the operator at the shell reaches the verbs through a sudo
-rule the operator installs, which grants the box's admin-con account the agent's fixed
+rule the operator installs, which grants the weaver-admin account the agent's fixed
 `weaver-admin` command lines and reads nothing else from the caller, per
 `weaver-admin-Spec` section 2.
 What crosses is the command line the rule names and the one `lifecycle-answer` or
@@ -1087,10 +1087,10 @@ by `parse_boundary`**, behind the `config` feature beside `parse`, a total parse
 the declaration's, `fn parse_boundary(source: &str) -> Result<BoundaryFile,
 ConfigError>`, kept apart from it because the file is boundary and never constitution,
 per `weaver-admin-Spec` section 9. **The trace reader is a user, and only a user**, on
-the operator's ruling of 2026-10-03 on #50: the box's admin-con account
-`weaver-admincon` on the operator's rulings of 2026-11-10, or, for an agent laid by an
-earlier `create-agent.sh`, the per-agent account it was laid with, per
-`weaver-admin-Spec` section 2. A
+the operator's ruling of 2026-10-03 on #50: the weaver-admin account `weaver-admin`,
+under which `weaver-admin-service` dials the door for the box's admin-con account, on the
+operator's rulings of 2026-11-26, per `weaver-admin-Spec` section 2 and
+`weaver-admin-operator-contract` section 8.5. A
 group would admit every member of it to the agent's whole record, and a
 bare name that could resolve to a user and a group of the same name is what an explicit
 kind once guarded against, so the kind is fixed instead. The relay admits that uid
@@ -1103,7 +1103,7 @@ grouped to, refuses too, a reader the filesystem would turn away before the rela
 credential check runs being a door that cannot open.
 
 ```toml
-trace-reader = "weaver-admincon"
+trace-reader = "weaver-admin"
 ```
 
 **The door's framing is lines on a stream socket.** The reader sends exactly one
@@ -1478,6 +1478,9 @@ pub enum LifecycleAnswer {
     Validated,
     State { state: AgentState, load: Option<Box<LoadFacts>>, constituents: Vec<u32> },
     InTransition,
+    LoopInstalled { sha256: String, bytes: u64 },
+    LoopLaid { sha256: String, bytes: u64, laid: String },
+    NoLoop,
 }
 
 pub struct SavePointReport {
@@ -1555,6 +1558,24 @@ before, and what each prints in each state is `weaver-admin-operator-contract` s
 the manifest. The three verbs mirror the command line as `SavePointVerb`, `Restore` and
 `ForceUnload`, the first named apart from the directive the worker receives.
 
+**The Python loop's act (2026-11-29) adds three answers and one refusal**, for the loop
+in and out (`weaver-admin-Spec` section 4, the loop folder, and
+`weaver-admin-operator-contract` section 8.9). The two command lines add no directive:
+neither reaches the worker, and admin answers each itself.
+- **`LoopInstalled`** answers an install: the sha256 and the byte count laid.
+- **`LoopLaid`** answers a read where a loop is laid. It names the sha256 and the byte
+  count of the bytes read, and `laid`, the file's modification time in UTC, RFC 3339 to
+  the second. It is the one answer followed by more than itself on standard output:
+  exactly `bytes` raw bytes after its line.
+- **`NoLoop`** answers a read where the agent's folder or `loop/` does not stand.
+- **`LoopRefused`** refuses an install's input before a byte is laid. `cause` names
+  which part failed:
+  - `frame`: the line, or the count of the bytes;
+  - `digest`: the bytes' sha256 against the line's;
+  - `encoding`: bytes that are not UTF-8, or that hold a NUL.
+
+  A folder out of shape is `BoundaryUnverified`, as at a load.
+
 **`Enter`'s payload and `State`'s load are boxed**, as of 2026-09-06 per issue #475:
 the two variants carried the whole of their enums' size onto every unit variant, four
 hundred bytes on the directive and two hundred and eighty on the answer, on the two
@@ -1609,6 +1630,13 @@ pub enum LifecycleRefusal {
     ActivityNotAtRest,
     SavePointNotTaken { missed: SavePointLeg },
     Unloading,
+    LoopRefused { cause: LoopInput },
+}
+
+pub enum LoopInput {
+    Frame,
+    Digest,
+    Encoding,
 }
 
 pub enum SavePointLeg {
@@ -1636,6 +1664,12 @@ pub struct EnterPayload {
     pub drain_bound: Option<u64>,
     pub wind_down_bound: Option<u64>,
     pub turn_context: TurnContext,
+    pub wires: Option<WiresElection>,
+}
+
+pub struct WiresElection {
+    pub file: String,
+    pub sha256: String,
 }
 
 pub struct Lineage {
@@ -1742,7 +1776,14 @@ other dialer, per `weaver-gate-world-contract` section 2 and `weaver-harness-Spe
 section 6.1; it is admin's fact, copied from the root and read from no deployment by
 the harness. **`turn_context` rides the enter as of 2026-11-10** (#423), the
 declaration's election resolved by admin, `continuous` where the declaration is silent,
-and required on the wire, per section 2's `turn-context`.
+and required on the wire, per section 2's `turn-context`. **`wires` rides the enter as
+of 2026-11-26**, the loop admin found standing in the agent's own folder
+(`weaver-admin-Spec` section 4): the wire file's path as admin read it, and `sha256`,
+the lowercase hex sha256 of the bytes it read, which the relay compares with the
+runner's `hello` (`weaver-harness-loop-contract`). It is absent under a diagnostic binding
+alone, never null: a serving binding with no loop folder is refused before the enter. An
+unknown member of it refuses. The interpreter and the grant are not in it: the launcher
+reads them from the grant file the stack laid (`weaver-harness-Spec` section 2.5).
 
 **`EnterBinding` is the kind resolved, and a directive disagreeing with its
 kind is unrepresentable rather than refused.** The config holds the kind as
@@ -1917,7 +1958,9 @@ closes rather than a refusal, per `weaver-admin-harness-contract` section 3; `Sh
 two, `InTransition` where another invocation holds the invocation lock, per
 `weaver-admin-Spec` section 3; and `Observe` has two, `InTransition` while a leave is
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
-is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. A before-load
+is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
+`LoopInstalled`, and `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
+is, per `weaver-admin-Spec` section 4. A before-load
 refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
 a `LifecycleRefusal` instead, which is the second half of what one answer per request
 means. `Validated` exists because validation reports an outcome without transitioning

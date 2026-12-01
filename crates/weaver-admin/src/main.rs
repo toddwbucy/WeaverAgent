@@ -43,7 +43,9 @@ mod conclusion;
 mod containment;
 mod inventory;
 mod log;
+mod loop_folder;
 // Complete replacement operations, inactive until FOUNDATION-TRANSITION cutover.
+mod name_rule;
 #[allow(dead_code)]
 mod offline_state;
 mod random;
@@ -176,6 +178,11 @@ impl ServiceConfig {
         start::run_directory(&self.coordination_root, &self.agent)
     }
 
+    /// The gate's socket in its door, section 6, which admin hands the worker.
+    fn gate_socket(&self) -> PathBuf {
+        start::gate_socket(&self.run_directory())
+    }
+
     /// The boundary file's digest where it read, for the operations log.
     fn boundary_digest(&self) -> Option<&str> {
         self.boundary.as_ref().ok().map(|read| read.digest.as_str())
@@ -253,7 +260,56 @@ fn main() {
     // which sudo relays, cannot end a verb part way.
     start::ignore_terminating_signals();
     let outcome = run();
-    finish_command(outcome)
+    finish_said(outcome)
+}
+
+/// **An answer and what follows it on standard output**: nothing, but for
+/// `read-loop`'s `LoopLaid`, which exactly the bytes it read follow (Spec
+/// section 4).
+#[derive(Debug, PartialEq)]
+struct Said {
+    answer: LifecycleAnswer,
+    after: Vec<u8>,
+}
+
+impl From<LifecycleAnswer> for Said {
+    fn from(answer: LifecycleAnswer) -> Said {
+        Said {
+            answer,
+            after: Vec::new(),
+        }
+    }
+}
+
+/// The answer's line, then the bytes that follow it. **The bytes are the
+/// answer**, so where the write fails the program exits non-zero: a reader
+/// never takes a cut answer for a whole one.
+fn finish_said(outcome: Result<Said, LifecycleRefusal>) -> ! {
+    match outcome {
+        Ok(Said { answer, after }) if !after.is_empty() => {
+            match write_said(&mut std::io::stdout().lock(), &answer, &after) {
+                Ok(()) => std::process::exit(0),
+                Err(e) => {
+                    diag!("weaver-admin: the answer was not written ({e})");
+                    std::process::exit(surface::EXIT_REFUSED);
+                }
+            }
+        }
+        Ok(Said { answer, .. }) => finish_command(Ok(answer)),
+        Err(refusal) => finish_command(Err(refusal)),
+    }
+}
+
+/// The answer's line and the bytes after it, written and flushed, the first
+/// error returned.
+fn write_said(
+    out: &mut impl std::io::Write,
+    answer: &LifecycleAnswer,
+    after: &[u8],
+) -> std::io::Result<()> {
+    writeln!(out, "{}", surface::render_answer(answer))?;
+    out.write_all(after)?;
+    out.flush()
 }
 
 fn finish_command(outcome: Result<LifecycleAnswer, LifecycleRefusal>) -> ! {
@@ -307,7 +363,7 @@ fn cause_from(sudo_uid: Option<&std::ffi::OsStr>) -> Result<weaver_types::Cause,
         .ok_or(LifecycleRefusal::Malformed)
 }
 
-fn run() -> Result<LifecycleAnswer, LifecycleRefusal> {
+fn run() -> Result<Said, LifecycleRefusal> {
     run_arguments(std::env::args().skip(1).collect(), false)
 }
 
@@ -315,13 +371,10 @@ fn run() -> Result<LifecycleAnswer, LifecycleRefusal> {
 /// active binary calls run above; this is not an alternate runtime switch.
 #[allow(dead_code)]
 fn run_foundation_arguments(arguments: Vec<String>) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    run_arguments(arguments, true)
+    run_arguments(arguments, true).map(|said| said.answer)
 }
 
-fn run_arguments(
-    arguments: Vec<String>,
-    foundation: bool,
-) -> Result<LifecycleAnswer, LifecycleRefusal> {
+fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, LifecycleRefusal> {
     // **Authorization is the kernel's, and what this crate checks is the
     // name.** The invocation runs as root or performs nothing: no predicate,
     // no allow set, and no deny set, the operator being the party the kernel
@@ -352,9 +405,25 @@ fn run_arguments(
             surface::render_refusal(refusal)
         );
     })?;
-    dispatch(&config, request)
+    use std::os::fd::AsFd as _;
+    let standard_input = std::io::stdin();
+    dispatch_said(
+        &config,
+        request,
+        serving_plan::update,
+        input_of(standard_input.as_fd()),
+    )
 }
 
+/// **The verb's input, read straight from `fd`**, standard input's
+/// descriptor in the binary, never through `std::io::stdin()`'s own buffer:
+/// so the install takes at most one byte past its frame from the
+/// descriptor, and waits for it at most 30 seconds (Spec section 4).
+fn input_of(fd: std::os::fd::BorrowedFd<'_>) -> impl std::io::Read + '_ {
+    loop_folder::Input::new(fd, loop_folder::INPUT_BOUND)
+}
+
+#[cfg(test)]
 fn dispatch(
     config: &ServiceConfig,
     request: surface::Request,
@@ -362,19 +431,65 @@ fn dispatch(
     dispatch_with_plan(config, request, serving_plan::update)
 }
 
+#[cfg(test)]
 fn dispatch_with_plan(
     config: &ServiceConfig,
     request: surface::Request,
     plan: impl FnOnce(&ServiceConfig, &AgentName) -> Result<LifecycleAnswer, LifecycleRefusal>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    dispatch_said(config, request, plan, std::io::empty()).map(|said| said.answer)
+}
+
+/// **One verb, dispatched and recorded**, with `input` the standard input
+/// only `install-loop` reads (Spec section 2).
+fn dispatch_said(
+    config: &ServiceConfig,
+    request: surface::Request,
+    plan: impl FnOnce(&ServiceConfig, &AgentName) -> Result<LifecycleAnswer, LifecycleRefusal>,
+    input: impl std::io::Read,
+) -> Result<Said, LifecycleRefusal> {
     admissible(config, request.agent())?;
     // **The run directory is made before either lock is taken**, every verb's
     // first act after the root's admission, per Spec section 3, under a
-    // coordination root judged closed first.
-    if !matches!(request, surface::Request::PlanUpdate(_)) {
+    // coordination root judged closed first. `read-loop` takes no lock and
+    // makes nothing.
+    if !matches!(
+        request,
+        surface::Request::PlanUpdate(_) | surface::Request::ReadLoop(_)
+    ) {
         prepare_run_directory(config, 0)?;
     }
-    let (verb, outcome) = match request {
+    let mut laid = None;
+    let (verb, outcome): (&'static str, Result<Said, LifecycleRefusal>) = match request {
+        surface::Request::InstallLoop(agent) => (
+            "install-loop",
+            install_loop(config, &agent, input, &mut laid).map(Said::from),
+        ),
+        surface::Request::ReadLoop(agent) => ("read-loop", read_loop(config, &agent)),
+        other => {
+            let (verb, outcome) = dispatch_answer(config, other, plan);
+            (verb, outcome.map(Said::from))
+        }
+    };
+    record_laid(
+        config,
+        verb,
+        &match &outcome {
+            Ok(said) => surface::render_answer(&said.answer),
+            Err(refusal) => surface::render_refusal(refusal),
+        },
+        laid,
+    );
+    outcome
+}
+
+/// The verbs whose answer is their whole output.
+fn dispatch_answer(
+    config: &ServiceConfig,
+    request: surface::Request,
+    plan: impl FnOnce(&ServiceConfig, &AgentName) -> Result<LifecycleAnswer, LifecycleRefusal>,
+) -> (&'static str, Result<LifecycleAnswer, LifecycleRefusal>) {
+    match request {
         surface::Request::Validate(agent) => ("validate", validate(config, &agent)),
         surface::Request::Load(agent) => ("load", load(config, &agent)),
         surface::Request::Unload(_) => ("unload", unload(config)),
@@ -384,16 +499,114 @@ fn dispatch_with_plan(
         surface::Request::Restore(agent) => ("restore", restore(config, &agent)),
         surface::Request::ForceUnload(_) => ("force-unload", force_unload(config)),
         surface::Request::PlanUpdate(agent) => ("plan-update", plan(config, &agent)),
+        surface::Request::InstallLoop(_) | surface::Request::ReadLoop(_) => {
+            unreachable!("dispatch_said answers the loop's two lines")
+        }
+    }
+}
+
+/// **The agent's own folder and group, for the loop's two lines**: the
+/// folder beside the config base, its ancestors judged where it stands, and
+/// the agent's own group, which the loop folder and the wire file are
+/// grouped to (Spec section 4, the loop folder).
+fn loop_place(
+    config: &ServiceConfig,
+    agent: &AgentName,
+) -> Result<(PathBuf, u32), LifecycleRefusal> {
+    let Some(folder) = loop_folder::agent_folder(&config.root, &agent.0) else {
+        diag!(
+            "weaver-admin: the agent's root {} has no folder two levels above it",
+            config.root.display()
+        );
+        return Err(LifecycleRefusal::BoundaryUnverified);
     };
-    record(
-        config,
-        verb,
-        &match &outcome {
-            Ok(answer) => surface::render_answer(answer),
-            Err(refusal) => surface::render_refusal(refusal),
-        },
-    );
-    outcome
+    if std::fs::symlink_metadata(&folder).is_ok() {
+        judge_ancestors(&folder, &[nix::unistd::geteuid().as_raw(), 0])?;
+    }
+    let identity = inventory::identity_for(agent);
+    let group = nix::unistd::Group::from_name(&identity)
+        .ok()
+        .flatten()
+        .ok_or_else(|| {
+            diag!("weaver-admin: the agent's group {identity} does not resolve");
+            LifecycleRefusal::BoundaryUnverified
+        })?;
+    Ok((folder, group.gid.as_raw()))
+}
+
+/// **`install-loop`**, per Spec section 4: the frame on `input` judged
+/// first, then the invocation lock, then the install. From the replace on,
+/// `laid` names what stands, for the outcome's `admin.log` line.
+fn install_loop(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    input: impl std::io::Read,
+    laid: &mut Option<(String, u64)>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let frame =
+        loop_folder::read_frame(input).map_err(|cause| LifecycleRefusal::LoopRefused { cause })?;
+    let _invocation =
+        start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::InstallLoop)?;
+    let (folder, group) = loop_place(config, agent)?;
+    let bytes = frame.bytes.len() as u64;
+    match loop_folder::install(&folder, nix::unistd::geteuid().as_raw(), group, &frame) {
+        Ok(()) => {
+            *laid = Some((frame.sha256.clone(), bytes));
+            Ok(LifecycleAnswer::LoopInstalled {
+                sha256: frame.sha256,
+                bytes,
+            })
+        }
+        Err(refused) => {
+            diag!("weaver-admin: {}", refused.why);
+            if refused.laid {
+                *laid = Some((frame.sha256, bytes));
+            }
+            Err(LifecycleRefusal::BoundaryUnverified)
+        }
+    }
+}
+
+/// **`read-loop`**, per Spec section 4: no lock, the load's own judge, and
+/// the bytes it read after the answer's line.
+fn read_loop(config: &ServiceConfig, agent: &AgentName) -> Result<Said, LifecycleRefusal> {
+    // **The agent's folder is judged first, as the load judges it**, so a
+    // read tells why a load would refuse. Then an agent's folder or `loop/`
+    // that does not stand holds no loop, whatever the agent's group.
+    let Some(folder) = loop_folder::agent_folder(&config.root, &agent.0) else {
+        diag!(
+            "weaver-admin: the agent's root {} has no folder two levels above it",
+            config.root.display()
+        );
+        return Err(LifecycleRefusal::BoundaryUnverified);
+    };
+    if std::fs::symlink_metadata(&folder).is_ok() {
+        judge_ancestors(&folder, &[nix::unistd::geteuid().as_raw(), 0])?;
+    }
+    match loop_folder::loop_stands(&folder, nix::unistd::geteuid().as_raw()) {
+        Ok(true) => {}
+        Ok(false) => return Ok(Said::from(LifecycleAnswer::NoLoop)),
+        Err(why) => {
+            diag!("weaver-admin: {why}");
+            return Err(LifecycleRefusal::BoundaryUnverified);
+        }
+    }
+    let (folder, group) = loop_place(config, agent)?;
+    match loop_folder::judge_reading(&folder, nix::unistd::geteuid().as_raw(), group) {
+        Ok(None) => Ok(Said::from(LifecycleAnswer::NoLoop)),
+        Ok(Some(judged)) => Ok(Said {
+            answer: LifecycleAnswer::LoopLaid {
+                sha256: judged.election.sha256.clone(),
+                bytes: judged.bytes.len() as u64,
+                laid: judged.laid(),
+            },
+            after: judged.bytes,
+        }),
+        Err(why) => {
+            diag!("weaver-admin: {why}");
+            Err(LifecycleRefusal::BoundaryUnverified)
+        }
+    }
 }
 
 /// **The coordination root is held closed before the run directory is made in
@@ -456,26 +669,7 @@ fn admissible(config: &ServiceConfig, agent: &AgentName) -> Result<(), Lifecycle
     Ok(())
 }
 
-/// The name's shape, judged before any path is built from it: non-empty
-/// ASCII letters, digits, `-` and `_`, so `.`, `..` and anything carrying `/`
-/// are refused. **A name ending in a reserved suffix is refused too**, per
-/// Spec section 4, since the agent's derived accounts and groups append
-/// `-state`, `-trace`, `-relay`, `-admin` and `-admincon` to `weaver-<name>`,
-/// and an agent named `x-relay` would collide with agent `x`'s relay.
-/// **The names `gatecon` and `admincon` are refused whole**, on the operator's
-/// ruling of 2026-11-10: `weaver-gatecon` and `weaver-admincon` are the box's
-/// two connector accounts, so an agent of either name would own one of them as
-/// its own identity.
-fn well_formed(agent: &str) -> bool {
-    const RESERVED: &[&str] = &["-state", "-trace", "-relay", "-admin", "-admincon"];
-    const BOX_ACCOUNTS: &[&str] = &["gatecon", "admincon"];
-    !agent.is_empty()
-        && agent
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        && !RESERVED.iter().any(|suffix| agent.ends_with(suffix))
-        && !BOX_ACCOUNTS.contains(&agent)
-}
+use name_rule::well_formed;
 
 /// The one inventory, called by both `validate` and `load`, so the two cannot
 /// drift.
@@ -908,7 +1102,68 @@ fn take_inventory(
     agent: &AgentName,
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
     judge_reader(&config.require_boundary()?.reader, agent)?;
-    room_inventory(config, agent)
+    let mut inventory = room_inventory(config, agent)?;
+    judge_loop(config, agent, &mut inventory)?;
+    Ok(inventory)
+}
+
+/// **The loop admin finds standing, judged by `validate` and `load`**, per
+/// Spec section 4: under a serving binding the agent's own folder beside the
+/// config base is looked in for `loop/`, and where it stands in its shape
+/// the enter carries the wire file's path and digest. **Every serving agent
+/// runs a Python loop**, so where the folder or `loop/` does not stand the
+/// binding refuses `ConfigInvalid` naming `loop`, said on standard error, and
+/// no run starts. A piece out of its shape refuses `BoundaryUnverified`, said
+/// on standard error. A diagnostic binding looks at nothing and carries none.
+fn judge_loop(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    inventory: &mut inventory::Inventory,
+) -> Result<(), LifecycleRefusal> {
+    if !matches!(
+        inventory.binding,
+        weaver_types::EnterBinding::Serving { .. }
+    ) {
+        return Ok(());
+    }
+    let Some(folder) = loop_folder::agent_folder(&config.root, &agent.0) else {
+        diag!(
+            "weaver-admin: the agent's root {} has no folder two levels above it",
+            config.root.display()
+        );
+        return Err(LifecycleRefusal::BoundaryUnverified);
+    };
+    // The folder's own ancestors are judged as the territory's are, where
+    // the folder stands: none held or writable by another principal.
+    if std::fs::symlink_metadata(&folder).is_ok() {
+        judge_ancestors(&folder, &[nix::unistd::geteuid().as_raw(), 0])?;
+    }
+    let group = nix::unistd::Group::from_name(&inventory.identity)
+        .ok()
+        .flatten()
+        .ok_or_else(|| {
+            diag!(
+                "weaver-admin: the agent's group {} does not resolve",
+                inventory.identity
+            );
+            LifecycleRefusal::BoundaryUnverified
+        })?;
+    let judged = loop_folder::judge(&folder, nix::unistd::geteuid().as_raw(), group.gid.as_raw())
+        .map_err(|why| {
+        diag!("weaver-admin: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    })?;
+    let Some(wires) = judged else {
+        diag!(
+            "weaver-admin: config invalid: no loop is laid in {}, and a serving agent runs one",
+            folder.join("loop").display()
+        );
+        return Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        });
+    };
+    inventory.wires = Some(wires);
+    Ok(())
 }
 
 /// **The shell's grant, built at the inventory where the declaration elects
@@ -1430,6 +1685,10 @@ fn run_load(
         account.uid,
         account.gid,
     )?;
+    // **The gate's door is laid before any fork** (Spec section 6), as root,
+    // grouped to the gate group the gate connector holds in place of the
+    // agent's own group.
+    start::prepare_gate_door(&config.run_directory(), &account)?;
     let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
         .map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
     // **The run is minted before the agent's cgroup is made**, per Spec
@@ -1506,6 +1765,16 @@ fn run_load(
         .map(|directory| directory.join("weaver-spu-classify"))
         .filter(|binary| binary.is_file());
     let stack = stack_digests(config, state_end.is_some(), classify.as_deref());
+    // **The loop's launcher and grant file are handed where the enter will
+    // carry a loop** (section 6), so a worker serving the compiled loop is
+    // started with the arguments it was started with before.
+    let loop_launch = match start::loop_launch_for(inventory.wires.is_some(), &config.worker) {
+        Ok(found) => found,
+        Err(why) => {
+            diag!("weaver-admin: {why}");
+            return Err(LifecycleRefusal::BoundaryUnverified);
+        }
+    };
     let socket_path = config.coordination_socket();
     let mut worker = start::spawn_worker(start::WorkerStart {
         binary: &config.worker,
@@ -1513,8 +1782,12 @@ fn run_load(
             &socket_path,
             &config.spu,
             &config.gate,
+            &config.gate_socket(),
             config.headroom_bytes.as_deref(),
             classify.as_deref(),
+            loop_launch
+                .as_ref()
+                .map(|(launcher, grant)| (launcher.as_path(), grant.as_path())),
         ),
         uid: account.uid,
         gid: account.gid,
@@ -1614,6 +1887,9 @@ fn run_load(
                 // declaration is silent, so the harness, which holds no
                 // declaration, never re-derives an absence.
                 turn_context: inventory.config.turn_context.unwrap_or_default(),
+                // **The loop admin found standing** (Spec section 4), judged
+                // by the inventory above under a serving binding alone.
+                wires: inventory.wires.clone(),
             }),
         }),
     };
@@ -2273,6 +2549,9 @@ fn name_pids(pids: &[i32]) -> String {
 struct AgentAccount {
     uid: u32,
     gid: u32,
+    /// The gate group `weaver-<name>-gate`, which the gate's door is grouped
+    /// to (Spec section 6).
+    gate_gid: u32,
     home: PathBuf,
 }
 
@@ -2286,9 +2565,32 @@ impl AgentAccount {
             .ok()
             .flatten()
             .ok_or(LifecycleRefusal::BoundaryUnverified)?;
+        // **An agent made before the gate group existed carries none**, and
+        // refuses here naming it, so it is taken down and made again rather
+        // than served by its old door (the operator's ruling of 2026-10-08).
+        let gate_name = inventory::gate_group_of(identity);
+        // A lookup that fails is told apart from a group that is absent, so
+        // the remedy for an absent one is never given for an unreadable
+        // group database.
+        let gate = match nix::unistd::Group::from_name(&gate_name) {
+            Ok(Some(gate)) => gate,
+            Ok(None) => {
+                diag!(
+                    "weaver-admin: the group {gate_name} is not provisioned, so the gate's door cannot be laid"
+                );
+                return Err(LifecycleRefusal::BoundaryUnverified);
+            }
+            Err(error) => {
+                diag!(
+                    "weaver-admin: the group {gate_name} could not be looked up ({error}), so the gate's door cannot be laid"
+                );
+                return Err(LifecycleRefusal::BoundaryUnverified);
+            }
+        };
         Ok(AgentAccount {
             uid: user.uid.as_raw(),
             gid: group.gid.as_raw(),
+            gate_gid: gate.gid.as_raw(),
             home: user.dir,
         })
     }
@@ -3461,6 +3763,16 @@ fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
 /// digest in force, and the outcome. A log that cannot open costs the line,
 /// never the verb.
 fn record(config: &ServiceConfig, verb: &'static str, outcome: &str) {
+    record_laid(config, verb, outcome, None)
+}
+
+/// [`record`], with an install's laid sha256 and byte count.
+fn record_laid(
+    config: &ServiceConfig,
+    verb: &'static str,
+    outcome: &str,
+    laid: Option<(String, u64)>,
+) {
     // An unjudged territory is written nothing (K5): the line goes to
     // standard error alone.
     if config.territory_unjudged {
@@ -3483,6 +3795,7 @@ fn record(config: &ServiceConfig, verb: &'static str, outcome: &str) {
         boundary: config.boundary_digest().map(str::to_string),
         outcome: outcome.to_string(),
         spu: (verb == "load").then(|| config.spu.display().to_string()),
+        laid,
     });
 }
 

@@ -57,7 +57,7 @@ its settler.
 
 ## 1. The crate
 
-**Two binaries, and still no library surface.** The crate builds `weaver-admin`, and
+**Three binaries, and still no library surface.** The crate builds `weaver-admin`,
 since 2026-10-03 (#50) `weaver-trace-relay`, the trace door's relay of section 6, which
 belongs here because admin holds the trace's custody and its start step is the relay's
 only starter, and no other crate's layout admits it: the harness builds its two worker
@@ -65,11 +65,33 @@ targets and `weaver-trace` is a library. The relay links nothing of admin's root
 being a separate `src/bin/weaver-trace-relay.rs` that shares only the floor's types, and
 it runs under the relay account and never as root. No library surface is published:
 nothing links admin, per the charter's section 7, and a `lib.rs` would be an API for a
-consumer the topology forbids. The instrument reads Cargo's target inventory, which
-includes both explicit declarations and targets found by convention.
-`two_binaries_and_no_library_surface` of `crates/weaver-admin/tests/manifest.rs` requires exactly the binaries
-`weaver-admin` and `weaver-trace-relay`, permits integration test targets, and refuses
-every other target, including a library, build script, example or bench.
+consumer the topology forbids. **The third is the service, `weaver-admin-service`**, on
+the operator's rulings of 2026-11-26, built to `weaver-admin-operator-contract` section
+8: a standing process under the weaver-admin account that answers the admin connector on
+one socket and runs the root program `weaver-admin` only through sudo. It belongs here
+because it is the root program's one invoker beside the operator, and it links nothing
+of the root program's: it compiles two of its files, `src/name_rule.rs`, so the two judge
+an agent's name alike, and `src/random.rs`. The instrument reads Cargo's target
+inventory, which includes both explicit declarations and targets found by convention.
+`three_binaries_and_no_library_surface` of `crates/weaver-admin/tests/manifest.rs`
+requires exactly the binaries `weaver-admin`, `weaver-trace-relay` and
+`weaver-admin-service`, permits integration test targets, and refuses every other
+target, including a library, build script, example or bench.
+
+**What the service takes from its install, beyond the contract.** It takes its socket
+from systemd at descriptor 3 (`LISTEN_FDS=1`, `LISTEN_PID` its own), judged a listening
+Unix stream socket and kept close-on-exec, and starts on nothing else. It refuses to run
+as root, where every grant read would answer granted. It resolves the connector account
+`weaver-admincon` by name at its start, runs `/usr/bin/sudo`, and names the root program
+by the resolved path of the `weaver-admin` beside its own binary, the path
+`create-agent.sh` writes into each rule. It reads only two keys of an agent's root,
+`coordination-root` for the relay's door and `territory` for `admin.log`, from a root and
+files that are root's and that no other principal can write, under the base
+`/etc/weaver/admin`. It runs sudo with an emptied environment but `PATH`, and no-new-privs
+unset, since sudo gains root by its set-user-id bit. Its own log is one JSON line per event
+on its standard error, which the unit hands the journal. After the root program exits,
+it waits at most one second for a process the root program left holding its output
+pipes, so such a process never holds the run's final line.
 A comment or alternate TOML spacing cannot change the inventory. The reverse
 relation, that nothing links admin, remains review's.
 
@@ -97,7 +119,9 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
     src/start.rs      the start step, the run lock and the trace relay, section 6
     src/channel.rs    the coordination channel's dial, section 7
     src/log.rs        the operations log, section 8
+    src/name_rule.rs  the agent name rule, section 4, compiled by the service too
     src/bin/weaver-trace-relay.rs   the trace relay, section 6, its own binary
+    src/bin/weaver-admin-service.rs the service, section 2, its own binary
 
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly
 feature used.
@@ -202,12 +226,14 @@ system already draws around an executed program.
 
 **The verb and its agent arrive as arguments.** One verb per invocation, `load`,
 `unload`, `validate`, `stop`, `show`, and, since A3.2 on the operator's rulings of 2026-10-06 on #1 (the A3.0 items), `save-point`,
-`restore` and `force-unload`, with the agent name as the one further argument, which
+`restore` and `force-unload`, and, since the Python loop's act on the operator's words of
+2026-11-29, `install-loop` and `read-loop`, which carry the agent's loop wire file in and
+out (section 4, the loop folder), with the agent name as the one further argument, which
 every verb takes. **The verbs are the application layer's primitives,
 and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
 each verb keeps one promise and does inside the agent only what that promise needs, and
 a choice between outcomes that its caller should make is left to the caller, admin-con,
-which reads `show` and issues the next verb. **Three verbs joined with A3.2**, on the operator's rulings of 2026-10-06 on #1 (the A3.0 items): `save-point`, asking the running
+which reads `show` and asks the next verb through the service. **Three verbs joined with A3.2**, on the operator's rulings of 2026-10-06 on #1 (the A3.0 items): `save-point`, asking the running
 worker for a save point on demand over section 7's channel and publishing it at once,
 per section 6; `restore`, naming the save point the next load restores, which is the one
 the declaration's `[restore]` names, judged loadable now and, where no line names it,
@@ -251,15 +277,17 @@ refuses, watched to fail when the check is removed.
 rule, and the rule is strict**, on the operator's rulings of 2026-10-03 on #50, which
 revise the ruling of 2026-10-02 that WeaverWeb carries no sudo. The operator is assumed
 to hold sudo and starts the agent as root so that its permissions can be established:
-its user, its runtime directory, its sink. Where WeaverWeb's admin-con issues the
-lifecycle for the operator, it does so through a rule the operator installs as the box's
-own boundary, which names the box's admin-con account, names the exact `weaver-admin
-<verb> <agent>` command lines for this agent, and allows no caller-chosen argument.
+its user, its runtime directory, its sink. Where WeaverWeb's admin-con asks the
+lifecycle for the operator, the service runs it through a rule the operator installs as
+the box's own boundary, which names the weaver-admin account, names the exact
+`weaver-admin <verb> <agent>` command lines for this agent, and allows no caller-chosen
+argument.
 **The role split of #50 is which command lines a role's rule grants**: an observer's
-grants `show`, and an operator's adds `validate`, `load`, `unload`, `stop`,
-`save-point`, `restore` and `force-unload`. **Nothing
+grants `show` and `read-loop`, and an operator's adds `validate`, `load`, `unload`, `stop`,
+`save-point`, `restore`, `force-unload` and `install-loop`. **Nothing
 is read from the caller**: no argument the caller chose, which the rule forbids, and
-nothing on standard input, which this crate never reads. **The cause is the uid sudo
+nothing on standard input but `install-loop`'s, which is the loop's text in the frame
+section 4 states, judged before a byte is laid, and never an argument or a path. **The cause is the uid sudo
 reports and nothing else**: where the invocation runs as root under sudo, this crate
 reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a malformed value
 refusing `Malformed` and never falling back, and at a root shell where sudo set no
@@ -269,62 +297,90 @@ WeaverWeb's record and never the agent's. **The rule carries no `SETENV` and no
 `env_keep`**, so sudo's environment reset leaves the invocation only what sudo itself
 sets, and the worker's environment is the start step's own, per section 6, never a
 caller's. **The command never crosses a wire**: WeaverWeb sends admin-con an abstract
-verb, and admin-con maps it locally to one of the fixed command lines, so the wire
-between WeaverWeb and admin-con is WeaverWeb's, and this crate's interface is the
-granted command lines and the one answer object each prints. **The ceiling is the rule's
-lines**: the `grants` verb #50 once drafted does not return, admin holding no view of
-what a sudo rule grants, so admin-con reads its ceiling from the rule itself on the box,
-with `sudo -n -l` on each exact command line. This supersedes toddwbucy/WeaverTools#6
+verb, admin-con asks the service for it on the service's socket, and the service runs
+the one fixed command line it names, so the wire between WeaverWeb and admin-con is
+WeaverWeb's, and the interface of the root program is the granted command lines and the
+one answer object each prints. **The ceiling is the rule's lines**: the `grants` verb
+#50 once drafted does not return to the root program, admin holding no view of what a
+sudo rule grants, so the service reads the ceiling from the rule itself on the box, with
+`sudo -n -l` on each exact command line, and answers it to admin-con as the grants
+(`weaver-admin-operator-contract` section 8.3). This supersedes toddwbucy/WeaverTools#6
 point 5, on WeaverWeb's own proposal on toddwbucy/WeaverWeb#14. **What a compromised
-admin-con can do is start and stop every agent on its box and read each one's record**,
+admin-con or weaver-admin account can do is start and stop every agent on its box,
+read each one's record, and lay and read each one's loop**, which the agent's next load
+runs under the loop runner's walls,
 the reach stated below, and the threat that matters, a model,
-binary, configuration or state swapped and then loaded, is
+binary, configuration, loop or state swapped and then loaded, is
 #71's to answer, independently of this mechanism, the declaration pin being required
 wherever the lifecycle is delegated. **Every verb is a command line, `show` included,
-and the running-agent verbs A3.2 granted**, so a connector never speaks on
-the coordination channel: that channel sits in a directory only root enters and checks
-its peer at accept, per section 7, so only a root-run `weaver-admin` dials it, and the
-connector's one direct contact with the agent is the trace door. **The only lines
-granted without a password are the agent's fixed command lines**: the connector runs
-`sudo -n`, so it can run those and nothing else, any wider sudo the operator holds still
-asks for a password, and no cached credential is within the connector's reach.
+and the running-agent verbs A3.2 granted**, so neither the service nor a connector
+speaks on the coordination channel: that channel sits in a directory only root enters
+and checks its peer at accept, per section 7, so only a root-run `weaver-admin` dials
+it. The service's one direct contact with the agent is the trace door, and the
+connector's is the service's socket. **The only lines granted without a password are
+the agent's fixed command lines**: the service runs `sudo -n`, so it can run those and
+nothing else, any wider sudo the operator holds still asks for a password, and no cached
+credential is within the service's reach.
 
-**The rule names the box's admin-con account, never the operator's account**, on the
+**The rule names the weaver-admin account, never the operator's account**, on the
 operator's ruling of 2026-10-03 on #50, the toddwbucy/WeaverTools#6 addendum standing,
-and on the operator's rulings of 2026-11-10, which make it one system account per box,
-`weaver-admincon`. The rule grants that account exactly the agent's fixed command lines,
-as root, without a password, used with `sudo -n`. The operator's human account is never
-used by the machine, and the operator's own sudo keeps asking for a password. The
-reasoning is three rules at once. **Human and machine accounts stay separate**, so
-nothing the machine does runs as the person. **Least privilege**: the connector holds
-the fixed lines and nothing else, and since root owns the declaration, the prompt draft
-and the published save points and the access group only reads them, a compromised
-connector can write none of them. **Two audit records each answer their own question**:
-WeaverWeb's audit names the operator as the person who asked, and the box's record
-carries the service uid sudo reports as the account that ran it. The same account is
-the boundary file's `trace-reader`, per section 9, so the connector's one other contact
-with the agent is that same account. The box's gate-con account, `weaver-gatecon`, is
-the one caller every gate rule names, per `weaver-gate-world-contract` section 1, and
-holds no line here, and `weaver-admincon` is in no gate rule, so neither account reaches
-the other's door. An agent whose rule names its own per-agent account
-`weaver-<agent>-admincon` of #50 keeps it and is not refused for it.
+on the operator's rulings of 2026-11-10, which make it one system account per box, and
+on his rulings of 2026-11-26, which move it from the box's admin-con account,
+`weaver-admincon`, to the weaver-admin account, `weaver-admin`, under which the service
+runs. The rule grants that account exactly the agent's fixed command lines, as root,
+without a password, used with `sudo -n`. The operator's human account is never used by
+the machine, and the operator's own sudo keeps asking for a password. The reasoning is
+three rules at once. **Human and machine accounts stay separate**, so nothing the
+machine does runs as the person. **Least privilege**: the weaver-admin account holds the
+fixed lines and nothing else, and since root owns the declaration, the prompt draft and
+the published save points and the access group only reads them, a compromised service
+can write none of them. What it can lay is an agent's loop, only through `install-loop`,
+which judges the text and the folder and records the digest (section 4). The admin-con account holds no line, no group of an agent's and
+no reader role. **Two audit records each answer their own question**: WeaverWeb's audit
+names the operator as the person who asked, and the box's record carries the service uid
+sudo reports as the account that ran it. The same account is the boundary file's
+`trace-reader`, per section 9, so the service's one other contact with the agent is that
+same account. The box's gate-con account, `weaver-gatecon`, is the one caller every gate
+rule names, per `weaver-gate-world-contract` section 1, holds each agent's gate group
+`weaver-<agent>-gate` and never an agent's own group (the gate's door, section 6), and
+holds no line here, and neither `weaver-admin` nor `weaver-admincon` is in any gate
+rule, so no account reaches another's door. An agent whose rule names its own per-agent
+account `weaver-<agent>-admincon` of #50, or the admin-con account, is not refused for
+that rule, and as laid before the gate's door it has no gate group, so its load refuses
+naming the group (section 6).
 
-**The account reaches every agent whose rule names it, and the reach is the design**, on
-the operator's ruling of 2026-11-10. It is the trace reader of each such agent, it
-passes each one's territory by its state group, and through its access group it reads
-its declaration, prompt draft, `admin.log`, `worker.log` and published save points,
-which are the agent's held state as bytes. It holds the fixed lines of each such agent.
-A per-agent account was proposed and overruled, for the operator's reason: WeaverWeb is
-the operator's console, at the level of abstraction of a hypervisor's management
-console, a Proxmox console being the operator's comparison, and it never faces the
-public. Full administrative reach over every agent on the box is the console's job, and
-per-agent accounts bound nothing, since the console holds every key. **Attribution
-survives the shared uid**, because each boundary record is the agent's own. `admin.log`
-stands in the agent's own territory and names the agent and the uid sudo reported on
-every line, per section 8. The gate and the trace relay each belong to one agent, so
-every connection that either door admits is a connection to that agent. What WeaverWeb's
-own logs carry per connection is WeaverWeb's to state, and this repository claims
-nothing for a log it does not write.
+**The weaver-admin account reaches every agent whose rule names it, and the reach is the
+design**, on the operator's ruling of 2026-11-10, which made it of the admin-con
+account, and his rulings of 2026-11-26, which moved it. It is the trace reader of each
+such agent, it passes each one's territory by its state group, and through its access
+group it reads its declaration, prompt draft, `admin.log`, `worker.log` and published
+save points, which are the agent's held state as bytes. It holds the fixed lines of each
+such agent. A per-agent account was proposed and overruled, for the operator's reason:
+WeaverWeb is the operator's console, at the level of abstraction of a hypervisor's
+management console, a Proxmox console being the operator's comparison, and it never
+faces the public. Full administrative reach over every agent on the box is the console's
+job, and per-agent accounts bound nothing, since the console holds every key.
+**Attribution survives the shared uid**, because each boundary record is the agent's
+own. `admin.log` stands in the agent's own territory and names the agent and the uid
+sudo reported on every line, per section 8. The gate and the trace relay each belong to
+one agent, so every connection that either door admits is a connection to that agent.
+What WeaverWeb's own logs carry per connection is WeaverWeb's to state, and this
+repository claims nothing for a log it does not write.
+
+**The rule moves to the weaver-admin account, behind the service's socket**, on the
+operator's rulings of 2026-11-26. The weaver-admin account is a system account,
+`weaver-admin`. The service, `weaver-admin-service`, is a third binary of this crate,
+which systemd keeps standing from boot under that account. The root program is this
+crate's `weaver-admin`, which this Spec calls admin and which keeps the name until act
+two splits it. In act one the sudo rule names the weaver-admin account, one fixed line
+per verb as it stands, and the connector holds no rule and asks the service on one
+local socket, whose contract is `weaver-admin-operator-contract` section 8: the grants,
+a verb whose grant the service reads itself in that request, the trace, and
+`admin.log`'s lines. **The service runs without no-new-privs**, because every verb it
+runs is the root program through sudo, which gains root by its set-user-id bit, and
+under no-new-privs that exec gains nothing and every verb fails. It is the root
+program's invoker, so the execution context the operator contract's section 2 asks of
+an invoker is the service's to keep.
 
 ```graph
 node: admin-runs-as-root-or-performs-nothing
@@ -458,7 +514,7 @@ section 3 states where that obligation lands now.
 
 **A diagnostic binding has no gate** (the operator's ruling of 2026-10-09 on #1; `weaver-agent-PRD` section 6.1): its Gate column reads absent in every state, every gate step (the raise, `ToolInterrupt`, the quiesce, the drain's refusals through the gate, the lower) is skipped, and each state's other columns hold as written, but for three states its harness column does not follow: **it runs no wind-down, so it goes from S4 straight to S6, skipping S5** (`weaver-harness-Spec` section 6, item 3); **it takes no save point, so S6 is the lower alone and S9 is unreachable**; and S3 has no tool call out through a gate. It keeps no state, so its `Left` carries `no_state` true and concludes by the no-state row (`Closed`), graceful or forced.
 
-**Transitions: the operator's verbs.** Each cell is the next state, what is recorded and what is answered. "Refuse X" leaves the state unchanged. The lock rule precedes the state (`weaver-agent-PRD` section 6.1, commands one at a time): a verb that needs the invocation lock while another invocation holds it refuses `InvocationInFlight`, whatever the state, `show` alone reading beside a holder and `force-unload` alone joining one, and only a holder that is an `unload` (the forced unload, joining, below). The cells of S1 and S4 to S11 are for that holder living; a verb that finds the invocation lock free there, its holder killed, is outside the envelope and gets the conservative answer below (outside the envelope).
+**Transitions: the operator's verbs.** Each cell is the next state, what is recorded and what is answered. "Refuse X" leaves the state unchanged. The lock rule precedes the state (`weaver-agent-PRD` section 6.1, commands one at a time): a verb that needs the invocation lock while another invocation holds it refuses `InvocationInFlight`, whatever the state, `show` alone reading beside a holder (and `read-loop`, which takes no lock and is no row of this table) and `force-unload` alone joining one, and only a holder that is an `unload` (the forced unload, joining, below). The cells of S1 and S4 to S11 are for that holder living; a verb that finds the invocation lock free there, its holder killed, is outside the envelope and gets the conservative answer below (outside the envelope).
 
 | State | `load` | `unload` (graceful) | `force-unload` | `save-point` | `restore` | `show` |
 |---|---|---|---|---|---|---|
@@ -475,6 +531,8 @@ section 3 states where that obligation lands now.
 | S11 | (a) and (b) refuse `InvocationInFlight`, the joined `unload` or the escalator holding the lock | refuse `InvocationInFlight` | refuse `InvocationInFlight` where the holder's verb is `force-unload`; where it is an `unload` escalating (a bounded `unload` in phase (a)), it joins as in S4 to S7, the force reading the holder's verb and never its phase (the forced unload, joining), its join unanswered, and escalates (I3). Two escalators beside each other are safe: ending a process that is already ended changes nothing, and every marker write is under the invocation lock by section 4's marker-write rule, so the second to write finds the marker closed for this run and leaves it alone | refuse `InvocationInFlight` | refuse `InvocationInFlight` | the ladder of section 3: (0), `InTransition` |
 
 The live restore, a reload of state without a process restart, is A5's, with the decode seam's `Reopen`; A5 adds its row. Until then `restore` names the save point the next load restores, in every state where it takes the invocation lock.
+
+**`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state.
 
 **A worker that accepts and does not answer** (section 10, wedged) is S2, S3 or S9 to the verbs, which cannot tell which: `load` refuses `Unanswered`; `unload` and `force-unload` direct their leave and escalate past its bound (I3); `save-point` directs its directive and refuses `Unanswered` past its bound; `restore` names the save point; `show` answers `Unanswered` (the ladder's (ii)).
 
@@ -1526,9 +1584,11 @@ section 7 landing at the one site that constructs. It is the one site because
 the same validated name is what section 6's start step interpolates,
 so a name reaching a path or a process has one origin and review reads that origin
 rather than every use. **A name ending in a reserved suffix refuses**: `-state`,
-`-trace`, `-relay`, `-admin` and `-admincon`, the last being the per-agent connector
-account of the operator's ruling of 2026-10-03 on #50, which an agent whose gate rule
-names the operator still carries. The accounts and groups the box provisions for an
+`-trace`, `-relay`, `-admin`, `-admincon` and `-gate`. `-admincon` is the per-agent
+connector account of the operator's ruling of 2026-10-03 on #50, which an agent whose
+gate rule names the operator still carries. `-gate` is the gate's door group,
+`weaver-<name>-gate`, which the gate connector holds in place of the agent's own
+group. The accounts and groups the box provisions for an
 agent append those suffixes to its name, `weaver-<name>-state`, `weaver-<name>-relay`
 and the rest, so an agent named `x-relay` would own `weaver-x-relay`, which is agent
 `x`'s relay account, and the collision would hand one agent another's identity. The
@@ -1540,11 +1600,121 @@ by its own namespace, per section 3.
 operator's ruling of 2026-11-10. The box's two connector accounts are `weaver-gatecon`
 and `weaver-admincon`, one per box, per section 2 and `weaver-gate-world-contract`
 section 1, so an agent of either name would own one of them as its own identity, the
-caller of every agent's gate whose rule names it, or the reader and lifecycle holder of
-every agent whose rule names it. `deploy/create-agent.sh` lays each account where it is
+caller of every agent's gate whose rule names it, or the one peer the service admits on
+its socket (`weaver-admin-operator-contract` section 8.1). `deploy/create-agent.sh` lays each account where it is
 absent, and where an account of the name stands it judges the account's shape and not
 only its name, a system account with no login shell, no home and no group that reaches
-the other account's door, so a standing account is never adopted unjudged.
+another account's door, so a standing account is never adopted unjudged. The third box
+account, `weaver-admin`, the reader and the rule's user of every agent, is laid and
+judged the same way, and its name is refused below, since it begins `admin`.
+
+**A name beginning `admin`, and the name `stack`, refuse as well.** Each agent has a
+folder of its own beside the config base, the base's parent joined with the name
+(`/etc/weaver/<name>/` where the base is `/etc/weaver/admin`), `root:root 0755`, laid
+by `deploy/create-agent.sh`, in which the inventory looks for the loop folder (below).
+The config bases are every `/etc/weaver/admin*`, as `deploy/decommission.sh` discovers
+them, and the stack's record is `/etc/weaver/stack`, so an agent named `adminx` would
+lay a folder decommission reads as a config base. The operator's list of 2026-11-26
+names `admin`, `admincon`, `gatecon` and any name ending in `-state`, and each is
+refused by the rules above. The other suffixes stay refused while an account or a group
+of that name stands:
+
+- `-trace`: the trace group, `weaver-<name>-trace`.
+- `-relay`: the relay's account, `weaver-<name>-relay`.
+- `-admin`: the access group, `weaver-<name>-admin`.
+- `-admincon`: the per-agent connector account of an agent laid before 2026-11-10,
+  which `deploy/decommission.sh` still finds and removes.
+- `-gate`: the gate's door group, `weaver-<name>-gate`, the one group the gate
+  connector holds for the agent.
+
+**The account `weaver-admin` is the box's third account**, beside the two connectors'.
+The administrative service runs as it, on the operator's ruling of 2026-11-26. No agent
+can take the name `admin`, since it begins `admin`, and `deploy/decommission.sh` lists
+the account with the connectors' as the box's, never as an agent's, and removes it after
+every agent's accounts.
+
+**The loop folder.** `validate` and `load` look in the agent's own folder for `loop/`,
+under a serving binding alone. **Every serving agent runs a Python loop**, on the
+operator's ruling of 2026-11-29: `deploy/create-agent.sh` lays the product's default loop
+through `install-loop` when it lays the agent. So where the agent's folder or `loop/`
+does not stand, a serving binding refuses `ConfigInvalid` naming `loop`, and no run
+starts. Where it stands, every piece is judged on its descriptor, each opened without
+following a link, and a piece out of its shape refuses `BoundaryUnverified`, naming the
+piece and the check on standard error:
+
+| Piece | Shape |
+| --- | --- |
+| The agent's folder | a directory, root's, written by no group and no other, no access entry, and its ancestors judged as the territory's are |
+| `loop/` | a directory, `root:weaver-<name> 0750`, no access entry |
+| `loop/wires.py` | a regular file, `root:weaver-<name> 0640`, one link, no access entry, of 1 byte to 256 KiB |
+
+The wire file is opened through the judged `loop/` descriptor and read once through its
+own, at most one byte past the bound, and the enter carries its path and the sha256 of
+the bytes read (`weaver-types-Spec` section 4). A `loop/` without a wire file refuses,
+never read as no loop. Nothing is cached between verbs, so a laid change takes effect at
+the next load alone. The grant file and the interpreter are not admin's: the launcher
+judges them (`weaver-harness-Spec` section 2.5). A diagnostic binding looks at nothing
+and carries no loop.
+
+**`install-loop` lays the wire file**, on the operator's words of 2026-11-29: "the loop
+goes in through the weaver-admin service". It takes the invocation lock, so it never
+lays beside a load reading the folder. It touches no running agent, which goes on with
+the file its load read.
+
+**Its standard input is the operator contract's frame** (section 8.9): one line of at
+most 4096 bytes with its newline, exactly `{"length":N,"sha256":"<hex>"}` and no other
+member, `N` an integer from 1 to 262144 and `<hex>` 64 lowercase hex characters. Then
+exactly `N` bytes, and the end of input. It reads its input straight from the
+descriptor, at most one byte past the line's bound and one past the count, and waits
+for the whole of it at most 30 seconds from its start. Then, in order:
+
+1. **The input is judged.** Each of the following refuses `LoopRefused` naming its
+   cause, and nothing is written:
+   - `frame`: a line out of its shape, bytes short of `length` or past it, or an input
+     not ended within the 30 seconds;
+   - `digest`: a digest that differs;
+   - `encoding`: bytes that are not UTF-8, or that hold a NUL.
+2. **The agent's folder is judged** as the table above judges it. `install-loop` never
+   makes it: `deploy/create-agent.sh` lays it, and where it does not stand the install
+   refuses `BoundaryUnverified` naming it. `loop/` is made `root:weaver-<name> 0750`
+   where it does not stand, with no access entry, and judged where it does.
+3. **The file is written and replaced atomically.**
+   - The temporary file `loop/.wires.py.partial` is made with `O_EXCL` and set to
+     `root:weaver-<name> 0640` through its descriptor. A stale one, which a killed
+     install left, is removed first, under the lock.
+   - It is written and synced, and its modification time is set to the wall clock
+     through its descriptor. It is then renamed over `wires.py`, and the folder is
+     synced. So the file's modification time is the moment the install laid it.
+   - So a load or a read finds the old file or the new one, whole.
+4. **The folder is judged again by the load's own judge**, the same code, and the bytes
+   it read are compared with the digest. So an install a load would refuse is never
+   answered installed. A refusal here answers the judge's refusal, the file laid.
+5. **The outcome is recorded and answered.** From the rename on, every outcome's
+   `admin.log` line names the sha256 and the byte count laid, a refusal at step 4
+   included, so the log names what stands in place of the old file (section 8). The
+   answer is `LoopInstalled`, naming `sha256` and `bytes`.
+
+A refusal before the rename leaves the agent's folder as it stood: a `loop/` the install
+made is removed through the agent's folder's descriptor, so a folder left closed or empty
+never refuses a later install, load or read.
+
+**`read-loop` reads it back**, on the operator's words of 2026-11-29: "it needs to be in
+and out". It takes no lock, not even the brief shared hold `show` takes, so it never
+waits on a holder, and it writes nothing in the agent's folder. It judges the loop
+folder with the load's own judge, which opens only `wires.py` in it and reads at most
+one byte past 256 KiB. It answers on standard output:
+
+- **No loop:** where the agent's folder or `loop/` does not stand, `NoLoop`, alone, at
+  exit 0. The agent's folder is judged first, as the load judges it, so one out of its
+  shape refuses even where no `loop/` stands.
+- **A laid loop:** where the file stands and judges, at exit 0, `LoopLaid` on one line,
+  then exactly the bytes read, then nothing. `LoopLaid` names `sha256` and `bytes` of
+  those bytes, and `laid`, the file's modification time read from the judged descriptor,
+  in UTC (RFC 3339, to the second). The bytes are the answer, so where the write of the
+  line or the bytes fails, the program exits non-zero.
+- **A refusal:** where the judge refuses, that refusal at exit 1, so a reader is told
+  why a load would refuse. That covers a piece out of shape, a `loop/` with no wire file,
+  an empty file, a file of more than one link, and a file past the bound.
 
 ```graph
 node: admin-identity-from-validated-name
@@ -1696,35 +1866,51 @@ Landlock ruleset, which grants execute on `shell-binary` alone.
 **The runtime directory is made by the start step, with its owner and mode stated**:
 `<coordination-root>/weaver-<agent>/`, `/run/weaver-<agent>/` by default, owned by the
 agent's account and the agent's own group, `weaver-<agent>`, mode `0750`, so the agent
-binds its coordination socket and its gate socket there, the operator reaches it through
-membership in the agent's group, and no one else reaches it. Systemd made it at `0755`
-absent an instruction, which is why the mode was always stated rather than inherited, a
-boundary whose permissions come from an ambient default being a boundary nobody elected,
-per `weaver-gate-Spec` section 3. **The directory outlives the worker now**, where the
-unit's cleanup removed it at every stop, so the start step finds one standing and
-repairs it rather than trusting it: it is opened without following a link, judged for
-its owner, group and mode, and set right, and a socket name left in it by a dead worker
-is removed, which is safe only because this happens holding the invocation lock and
-the run lock this load took, per section 3's order, so no constituent of an earlier run
-stands and no other invocation can start one.
+binds its coordination socket there and admin reaches it as root. `create-agent.sh` joins
+no account to the agent's own group, the operator's joins being the trace, state and
+access groups, so no one else reaches it. The gate's socket stands in the gate's door
+below, never here. Systemd made it at `0755` absent an instruction, which is why the mode
+was always stated rather than inherited, a boundary whose permissions come from an ambient
+default being a boundary nobody elected, per `weaver-gate-Spec` section 3. **The directory
+outlives the worker now**, where the unit's cleanup removed it at every stop, so the start
+step finds one standing and repairs it rather than trusting it: it is opened without
+following a link, judged for its owner, group and mode, and set right, and a coordination
+socket left in it by a dead worker is removed, which is safe only because this happens
+holding the invocation lock and the run lock this load took, per section 3's order, so no
+constituent of an earlier run stands and no other invocation can start one.
+
+**The gate's door is laid by the start step, beside the trace door**:
+`<coordination-root>/weaver.run/<agent>/gate/`, in the root-owned run directory of
+section 3, owned by the agent's account and the gate group `weaver-<agent>-gate`, mode
+`2750`. It is made where absent, opened without following a link, and set to that owner,
+group and mode where it stands, the owner and group before the mode, and a `gate.sock`
+a dead gate left in it is removed, under both locks as above. The gate binds `gate.sock`
+there under its own umask, per `weaver-gate-Spec` section 3: the setgid bit gives the
+socket the door's group and not the binder's, so it comes out `0770` grouped to the
+gate group. **The gate connector holds the gate group and never the agent's own
+group**, so it reaches neither the agent's home nor its runtime directory, and the
+agent's own uid, which owns the door, is denied at `accept` by the gate's construction.
+The operator does not dial the gate and holds no gate group. **Admin hands the worker
+the socket's path** as `--gate-socket` in the argument vector below, and neither the
+worker nor the harness derives it from the coordination socket. The gate group is
+resolved by name at the load, with the agent's account: a box carrying the agent user
+and not the gate group refuses the load `BoundaryUnverified`, naming the group, since an
+agent made under an earlier layout is taken down and made again (the operator's ruling
+of 2026-10-08).
 
 **The group is named rather than inherited, and the mode rests on that.** The worker is
 dropped to the agent's uid and to `weaver-<agent>` as its group by name, never to
 whatever primary group the agent user was provisioned with, so where that is shared,
 `users` or `nogroup`, `0750` would grant traversal to every member of it and the
-sentence above would be false. Naming it also fixes the group the access rule is
-checked against at section 4's inventory, so the two locks narrow one set rather than
-two. **It carries a provisioning requirement**: an agent user created without a group of
-its own cannot be started, and validate catches that at the reachability check below. A
-box carrying the agent user and not its group is refused there by name, the missing
-group being a fact about a provisioned agent. **A box carrying neither is not refused**,
-on the ground that unresolvable is not unreachable: a declaration may not be refused on
-a fact never established, and a bare checkout carries no agent group at all.
+sentence above would be false. **It carries a provisioning requirement**: an agent user
+created without a group of its own cannot be started, and the load refuses it
+`BoundaryUnverified`. The access rule is checked against the gate group, not this one,
+below.
 
 **The access rule is checked against the mode that will carry it**, and the
-check is this section's. The gate binds its socket `0770` owned by the agent's
-group, per `weaver-gate-Spec` section 3, so a peer reaches `accept` only
-through that group. A rule admitting a uid outside it names a peer the
+check is this section's. The gate binds its socket in the gate's door, `2750` and
+grouped to the gate group `weaver-<agent>-gate`, per `weaver-gate-Spec` section 3,
+so a peer reaches `accept` only through that group. A rule admitting a uid outside it names a peer the
 filesystem turns away at
 `connect(2)`, before the credential check runs: the dialer sees a permission
 refusal, the driver reports the socket never stood, and the gate records
@@ -1734,36 +1920,37 @@ designed behaviour unless the two are made to agree.
 
 **Two locks on one door may narrow the same set and may not contradict.** So
 the inventory refuses a declaration whose `allowed-uids` name a uid outside
-the agent's group, before the start step runs.
+the gate group, before the start step runs.
 
 **It refuses as `BoundaryUnverified` and not as `ConfigInvalid`.** The declaration is
 well formed and the fault is the box's: the operator wrote a uid that ought to reach the
-socket and the provisioning has not put it in the agent's group. `ConfigInvalid` names
+socket and the provisioning has not put it in the gate group. `ConfigInvalid` names
 the declaration's TOML, the format `weaver-types-Spec` section 2 elects, and a deployer
 reading it that way deletes the uid - which makes validate pass and breaks the connector
 for good, the credential check then denying it at `accept` with nothing saying why. This
 is the same fault an unprovisioned home or sink is, and it answers as they do, naming
 the group on the way out. 
 
-**A user without its group is named too.** Starting the worker under its
-group is a hard requirement, so a box that provisioned the agent user and not its group
-is checked and refused by name rather than failing the start opaquely. A box carrying
+**An agent user without its gate group is named too.** Every load lays the gate's
+door grouped to it, so a box that provisioned the agent user and not the gate group is
+checked and refused by name, the remedy being to take the agent down and make it again
+with `create-agent.sh`, rather than failing the load at the door. A box carrying
 neither has provisioned no agent and is not refused on a fact about an agent it does not
 have, which is what lets a bare checkout and CI run this at all.
 
 **`allowed-gids` is not judged and uid 0 is skipped.** A gid names no
 particular peer, and whether one holding it reaches the socket turns on that
-peer's own memberships rather than on the gid - a rule admitting an operator's
-primary gid works where that operator is a supplementary member of the agent's
-group, and an arm refusing every gid but the agent's own refused it. Root is
-skipped for a different reason: `CAP_DAC_OVERRIDE` reaches a `0770` socket
-whatever group it holds. Both halves rest on the credential check, which is
+peer's own memberships rather than on the gid - a rule admitting a peer's
+primary gid works where that peer is a supplementary member of the gate group,
+and an arm refusing every gid but the group's own refused it. Root is skipped
+for a different reason: `CAP_DAC_OVERRIDE` reaches the door whatever group it
+holds. Both halves rest on the credential check, which is
 where they were always decided.
 
 **The check runs last of the inventory's walks**, so it preempts none of them:
 an unverified boundary is the older and narrower fact, and a check running
 ahead of it made three inventory tests depend on whether the box carried the
-agent's group. **Unresolvable is not unreachable**:
+agent's gate group. **Unresolvable is not unreachable**:
 where the group cannot be read this asserts nothing and the load fails later
 and loudly, rather than refusing on a fact it never established.
 
@@ -1837,7 +2024,7 @@ the operator's ruling of 2026-11-07 on #166, which replaced the binding to the
 invoker's containment (the ruling of 2026-10-03 on #72). The new session leaves the
 terminal, and the start step moves itself into the agent's own scope before it makes
 the agent's cgroup (section 6.1), so every process it starts lives there. The invoker's
-end, admin-con's restart included, ends neither the agent nor a start step already
+end, the service's restart included, ends neither the agent nor a start step already
 moved, and root stopping the scope stops the agent, an unclean stop. This crate asks
 PID1 for one transient scope per operation that stands the start step's containment,
 the load and, at the foundation cutover, the seed and install-governing (section 6.1),
@@ -1905,7 +2092,8 @@ only value the start step interpolates is the validated agent name of section 4,
 authority stays bounded by the agent's root exactly as charter section 7 requires. Its
 values are the coordination socket path of section 7, which this crate already derives
 from that same validated name, the two organ binary paths section 9 holds among the
-operator's installed values, the SPU's being the agent's own, and the named headroom and
+operator's installed values, the SPU's being the agent's own, the gate's socket in the
+gate's door as `--gate-socket`, derived from the same name, and the named headroom and
 classify arguments where their installed values stand. The declaration's `loop-file` and
 its worker argument retire on the operator's ruling of 2026-10-20 (#180). The parser
 refuses that declaration key by name before the start step. A builder who let any of
@@ -1930,6 +2118,19 @@ admin provisions what it holds and the organ judges what it can stand, per
 the custody rule of issue #456. Admin passing a flag for a file that is
 there, and staying silent about a file that is not, is the whole of its
 part.
+
+**The loop's launcher and its grant file ride the vector where the enter will carry a
+loop**, as `--loop-launcher` and `--loop-grant`, together or not at all
+(`weaver-harness-Spec` section 2.5). Both are derived, as the classify binary is: the
+launcher is `weaver-loop-launch` beside the worker binary the operator placed, and the
+grant file is `lib/weaver-loop/grant` under that binary's prefix, where the stack lays
+it. Admin reads neither. The launcher judges the grant file, and the worker forks the
+launcher. Where the enter carries no loop, under a diagnostic binding alone, the vector
+carries neither flag. A worker
+binary with no prefix above it refuses a load that carries a loop,
+`BoundaryUnverified`. Enforced by
+`admin_hands_the_loops_paths_only_where_the_enter_carries_a_loop` and
+`the_loops_launcher_and_grant_stand_where_the_stack_lays_them` in `src/tests.rs`.
 
 **The state member is started here too, as it always was, a direct child of this
 crate.** The custodian runs under its own account over a territory this crate prepares,
@@ -2493,7 +2694,7 @@ rulings of 2026-11-07 and 2026-11-09 on #166).
   reading, never the call's answer. It then makes the agent's cgroup as the scope's
   child, `/weaver.slice/weaver-<agent>.scope/weaver-<agent>/`, named for the agent's
   account, by the floor below, which does not change.
-- **One path:** every load takes the step, from an operator's shell or from admin-con's
+- **One path:** every load takes the step, from an operator's shell or from the service's
   unit alike, so the deterministic path is the same for every load of the agent. A load
   the operator wraps in a scope of another name moves out of it, and that scope empties
   and ends. One wrapped in a scope of the agent's own name stands populated at the read
@@ -2539,7 +2740,7 @@ rulings of 2026-11-07 and 2026-11-09 on #166).
   standing is the next operation's to read, as a load reads one (the scope already
   standing).
 - **The record:** because every later verb runs outside the agent's scope (from an
-  operator's shell or from admin-con's unit), the start step records the agent's
+  operator's shell or from the service's unit), the start step records the agent's
   cgroup's path in `cgroup` in the run directory, root's and `0600`, beside `run.lock`,
   before its first constituent fork (a helper that carries the scope's request forks
   before it, D2). **It is written atomically** (Codex on #161): to a temporary in the
@@ -2947,7 +3148,7 @@ scope.
 | D2 | **No process of the agent runs outside `weaver-<agent>/`**, so C4 does not change. The start step forks nothing of the agent before the agent's cgroup exists. A helper that carries the request, where the election of section 11 elects one, is admin's own and root's, forked before the move and so left in the invoker's containment, and the start step reaps it before it reads for the move. The request carries the scope bound as its own call timeout, so one deadline covers the request, the reap and the confirm, and the wall clock holds the helper to it, its start inside the same wait, a helper still running the helper's grace past it killed and reaped (the scope bound, #522). | the order within a load (section 3), and the scope bound |
 | D3 | **On every path, the agent's cgroup and every cgroup above it to the mount's root are root's**, and the floor checks it. | PID1's scope, and #166's guard |
 | D4 | **The scope's end is its emptiness.** No verb removes a scope, and no refused or killed start step leaves one standing past its own exit. | PID1's collection (`CollectMode=inactive-or-failed`) |
-| D5 | **One path.** A load from an operator's shell and one from admin-con's unit take the same step to the same deterministic path, and a scope of another name the operator wraps a load in changes nothing. | the scope step |
+| D5 | **One path.** A load from an operator's shell and one from the service's unit take the same step to the same deterministic path, and a scope of another name the operator wraps a load in changes nothing. | the scope step |
 | D6 | **The agent ends only by `unload`, `force-unload`, root stopping its scope, or its own processes ending.** The invoker's end ends neither the agent nor a start step already moved. Sudo relays `SIGTERM` to its child when the invoker's unit stops, and the start step ignores it from its first instruction (section 2). | the scope, outside every invoker's containment, and section 2's ignored signals |
 | D7 | **At most one scope per agent.** The name is the agent's, PID1 refuses a second unit of that name, and the agent's locks order the start steps. | PID1, and section 3's locks |
 
@@ -3467,10 +3668,14 @@ to: admin-log-ndjson-own-schema
 agent's own**, on the same ruling. A verb that changes the agent, a load, an unload or a
 stop that closes a turn, goes on the trace with its cause, the uid sudo reports, through
 the harness, per section 2. Boundary activity that changes nothing in the agent goes
-here: a refused verb, a read-only verb, `show`, a `stop` answered at rest, and the trace
+here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
+`install-loop`, a `stop` answered at rest, and the trace
 relay's connects, replacements, refusals and disconnects, never a line per streamed
 record. Each such line carries the wall time, the command line, the caller's uid, what
-was asked, the boundary file's digest in force, and the outcome. **The digest is absent
+was asked, the boundary file's digest in force, and the outcome. **An `install-loop`'s
+line also names the sha256 and the byte count it laid.** It changes nothing in a running
+agent, and the loop reaches the trace at the next load, as the `load` event's composer
+(`weaver-trace-Spec` section 3). **The boundary file's digest is absent
 where no boundary file was read**, a missing or malformed `roles.toml` among them, and
 the line says so rather than inventing a value. **A refusal before the agent's root is
 admitted has no `admin.log` to reach**: a malformed name or `NoSuchAgent` names no agent
@@ -3811,7 +4016,7 @@ lines then carry no digest, per section 8. Its shape is `BoundaryFile` of
 `weaver-types-Spec` section 3.1, the one `trace-reader` and nothing else: **the
 lifecycle half #63 drafted, groups mapped to verbs, does not return**, who may issue
 which verb being the sudo rule's of section 2, which this crate does not read. The
-reader is a user, the box's admin-con account of section 2, and a reader that is the
+reader is a user, the weaver-admin account of section 2, and a reader that is the
 agent's account or its state member's, or that does not hold the agent's access group
 `weaver-<agent>-admin`, refuses at the same judgment, so the agent never reaches its own
 record through the boundary and the declared reader can always reach the door. **It is
@@ -3824,8 +4029,9 @@ another agent. It is declared all the same: its digest is written on every line 
 harness for the `load` event's member marked boundary. **It is one file per agent**
 because the root is one agent's and this crate reads nothing shared, and a shared file
 would be a roster of every agent's readers, the fleet view #45 removed from admin. The
-reader it names is `weaver-admincon`, or, for an agent laid by an earlier
-`create-agent.sh`, the per-agent account it was laid with.
+reader it names is `weaver-admin`. An agent laid by an earlier `create-agent.sh` names
+the admin-con account or its own per-agent account, and as laid before the gate's door
+it is made again (section 6).
 
 **The gate's access rule is constitution, and no kept agent depends on it**, on the
 operator's ruling of 2026-11-10. The rule sits in the declaration, so a changed rule is
@@ -3981,8 +4187,8 @@ charter claims.
 floor-link under gate H2, and no direct `weaver-traits` line exists, which
 is the charter's declared non-link as a checkable absence. No async runtime,
 no bus crate, and no logging crate in the resolved tree, by the build-time
-`cargo tree` assertion the floor Specs share. Two binaries and no library surface,
-read from Cargo's target inventory by `two_binaries_and_no_library_surface`. The watch requires the two named binaries and permits integration
+`cargo tree` assertion the floor Specs share. Three binaries and no library surface,
+read from Cargo's target inventory by `three_binaries_and_no_library_surface`. The watch requires the three named binaries and permits integration
 test targets alone beside them, as section 1 states. Explicit
 and convention-discovered targets pass through the same check.
 
@@ -4291,6 +4497,29 @@ perturbation-verified:
 - **A reserved suffix refuses**, watched by an agent named `x-relay`: refused at the
   name check. The perturbation drops the suffix check, and the agent's accounts collide
   with agent `x`'s.
+- **A name beside the config bases refuses**, watched by `adminx` and `stack`, refused
+  at the name check and by `deploy/create-agent.sh` before any call. The perturbation
+  drops either check, and `adminx` would lay a folder decommission reads as a config
+  base.
+- **The loop folder is judged before it is carried**, watched by `src/loop_folder/tests.rs`:
+  no folder is no loop, a row per piece out of its shape, another owner or group, the wire
+  file grouped to another of the test uid's groups (skipped, naming why, where it holds
+  one), an access-control entry on each of the three pieces (skipped, naming why, where
+  setfacl cannot set one), the bound pinned at 256 KiB, the election naming the file with the digest of
+  `abc` the standard gives, and a change read at the next judgment alone. Neither
+  `loop/`'s owner nor the wire file's has a row of its own: each needs a second uid, and
+  the row for another owner ends at the agent's folder, so neither check is reached
+  there. Both are unmeasured on the build machine and are root's steps on an agent
+  appliance (`tools/identity-run/PROCEDURE.md` section 2).
+  `only_a_serving_binding_looks_for_the_loop` in `src/tests.rs` watches the binding's
+  guard, and `an_agents_folder_under_an_ancestor_others_can_write_refuses` the folder's
+  ancestors, beside a control that refuses `ConfigInvalid` naming `loop`. The
+  perturbation drops any one check, and its row is admitted.
+- **A serving binding with no loop laid refuses `ConfigInvalid` naming `loop`**, watched
+  by `a_serving_binding_with_no_loop_laid_refuses_naming_loop` in `src/tests.rs`: the
+  agent's folder absent and the folder with no `loop/` each refuse and carry none, beside
+  a control whose laid wire file is carried with its digest. The perturbation carries the
+  judgment's absence, and both rows are admitted.
 - **The lock stands where the agent cannot replace it**, watched by the agent's uid
   trying to unlink and recreate `run.lock`: refused by the root-owned run directory.
   The perturbation places it in the runtime directory, and a second worker starts.
@@ -4454,8 +4683,9 @@ Each names what settles it, and none is this Spec's to settle alone.
   `AgentSummary` left with `list` on the operator's ruling of 2026-10-02. -
   **The two values the argument vector does not carry.** Section 6's vector carries the
   socket path, the two placed organ binaries, the SPU's the agent's own, the
-  headroom where the root names it, and the derived classify binary where one
-  stands, and the worker's remaining two
+  gate's socket in its door, the headroom where the root names it, the derived classify binary where one
+  stands, and the derived launcher and grant file where the enter carries a loop, and
+  the worker's remaining two
   inputs are named here rather than routed, because routing either now would carry a
   value nothing reads. The assembled prompt's identity is one: the agent's declaration
   holds an identity the SPU makes resident as the session's prefix, the assembled prompt

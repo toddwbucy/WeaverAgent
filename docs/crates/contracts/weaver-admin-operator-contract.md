@@ -31,7 +31,7 @@ the Spec's. What shape a message takes on the wire is this document's.
 **The filename carries the `-contract` suffix like every contract, on the human's
 correction of 2026-08-01.** A contract is named as one whatever its parties, per
 Document Format section 2, and the external category is carried by the party prose
-below and by the party-edge category the Format is owed per section 8, never by a
+below and by the party-edge category the Format is owed per section 9, never by a
 withheld suffix. An earlier form of this document withheld it as an
 exclusion-by-naming mark and was corrected the same day.
 
@@ -46,20 +46,24 @@ to: weaver-admin
 
 The second party is the operator, one person in the operator role, per
 `weaver-admin-PRD` section 7: at a root shell a human holding sudo, and through a sudo
-rule the operator installs, the box's admin-con acting for that person under its own
-system account, never the operator's account. Human and machine accounts stay separate,
-on the operator's ruling of 2026-10-03 on #50: the connector holds only fixed lines, so
-it can write none of the operator's files, and WeaverWeb's audit names the person while
-the box's record names the service uid sudo reports. **One admin-con account serves
-every agent on the box**, `weaver-admincon`, on the operator's rulings of 2026-11-10,
-which supersede #50's per-agent account. It holds the fixed lines of each agent whose
-sudo rule names it and is that agent's trace reader, and it is in no gate rule, the
-box's gate-con account being the one caller `weaver-gate-world-contract` section 1
-names, so neither account reaches the other's door. Least privilege holds of what the
-account can do and not of how many agents it reaches: it holds the agents' fixed lines
-and their read-only doors and nothing else, for the reason `weaver-admin-Spec` section 2
-states. An agent whose reader is its own per-agent account and whose gate rule names the
-operator keeps both and is not refused for them. The graph carries no node for a
+rule the operator installs, the service `weaver-admin-service` acting for that person
+under the weaver-admin account, a system account and never the operator's, at the ask
+of the box's admin-con (section 8). Human and machine accounts stay separate, on the
+operator's ruling of 2026-10-03 on #50: the service holds only fixed lines, so it can
+write none of the operator's files, and WeaverWeb's audit names the person while the
+box's record names the service uid sudo reports. **One weaver-admin account serves
+every agent on the box**, `weaver-admin`, on the operator's rulings of 2026-11-26, which
+move the rule and the reader off the box's admin-con account, `weaver-admincon`, of the
+rulings of 2026-11-10. It holds the fixed lines of each agent whose sudo rule names it
+and is that agent's trace reader. The admin-con account holds no rule, no group of an
+agent's and no reader role, and reaches the agent through the service's socket alone.
+Neither is in any gate rule, the box's gate-con account being the one caller
+`weaver-gate-world-contract` section 1 names, so no account reaches another's door.
+Least privilege holds of what the weaver-admin account can do and not of how many
+agents it reaches: it holds the agents' fixed lines and their read-only doors and
+nothing else, for the reason `weaver-admin-Spec` section 2 states. An agent laid before
+the gate's door, whatever its rule names, has no gate group and is made again
+(`weaver-admin-Spec` section 6). The graph carries no node for a
 principal outside the program, so the party is named in prose and the missing category
 is registered rather than improvised.
 
@@ -68,18 +72,22 @@ is registered rather than improvised.
 **This contract binds three crossings: the command lines, the sink, and the trace
 door.** **The command lines** are `weaver-admin <verb> <agent>` run as root, at a root
 shell or through a sudo rule the operator installs as the box's own boundary, which
-names the box's admin-con account and the exact command lines for this agent and allows
+names the weaver-admin account and the exact command lines for this agent and allows
 no caller-chosen argument, per `weaver-admin-Spec` section 2. An executed program is no
 seam by the Working Process test, and what this contract fixes is which lines exist and
 what each prints. **The wire between WeaverWeb and its connector is WeaverWeb's**:
-WeaverWeb sends admin-con an abstract verb, admin-con maps it locally to one of the
-fixed command lines, and no command crosses a network. **The sink** is a real crossing:
+WeaverWeb sends admin-con an abstract verb, admin-con asks the service for it on the
+service's socket (section 8), the service runs the one fixed command line it names, and
+no command crosses a network. **The sink** is a real crossing:
 admin passes the sink handle across the boundary and the program writes through it,
 something of the operator's stands behind it, and neither side sees the other's
 interior. **The trace door** is the relay's door, standing only for a file sink,
 reachable by the agent's own access group alone and admitting exactly one declared
 reader, whose identity the box verifies and the caller never asserts. Where it stands
-and how it is reached are `weaver-admin-Spec` section 6's. None is network ingress, and
+and how it is reached are `weaver-admin-Spec` section 6's. **Section 8 states a fourth, the
+service's socket**, on the operator's rulings of 2026-11-26: the command lines and the
+trace door stand behind it, the service being the caller of the one and the reader of
+the other. None is network ingress, and
 none breaches anything Gate holds, on the grounds `weaver-admin-PRD` section 3 states.
 
 ## 2. What crosses in
@@ -96,13 +104,15 @@ recorded, only where it cannot be taken, per section 4 and `weaver-admin-Spec` s
 3, the forced unload.
 **Which lines a caller may run is the rule the operator installs**: an observer's rule
 grants `show`, and an operator's adds `validate`, `load`, `unload`, `stop`, `save-point`,
-`restore` and `force-unload`, the role split of #50 mapped onto command lines. Nothing
-else crosses in: no argument the caller chooses, no standard input, which the program
-never reads, and no claim of who asked. **The cause the record carries is the uid sudo reports**, and which
+`restore` and `force-unload`, the role split of #50 mapped onto command lines. Since the
+Python loop's act, on the operator's words of 2026-11-29, an observer's rule also grants
+`read-loop`, and an operator's `install-loop` (section 8.9). Nothing else crosses in: no
+argument the caller chooses, no standard input but `install-loop`'s, which carries the
+loop's text in section 8.9's frame, and no claim of who asked. **The cause the record carries is the uid sudo reports**, and which
 person asked is WeaverWeb's record and never the agent's. **The rule opens no login
 session for these lines**, on the operator's confirmation of 2026-10-03 on
-toddwbucy/WeaverWeb#15: sudo's `pam_session` is off for the connector's user
-(`Defaults:<admin-con user> !pam_session`). Since the operator's ruling of 2026-11-07 on
+toddwbucy/WeaverWeb#15: sudo's `pam_session` is off for the rule's user
+(`Defaults:weaver-admin !pam_session`). Since the operator's ruling of 2026-11-07 on
 #166 the placement is admin's own step, which leaves any session's containment, so a
 session would no longer break the agent's lifetime. It stays off because none is
 needed and the granted rule does not change. A requirement on the boundary is declared
@@ -114,7 +124,7 @@ child containment that root makes**, or the load refuses `BoundaryUnverified`. R
 means owned by root, the scope and every containment above it, so no account but root
 can move the agent's processes out of the agent's containment (#166's guard, the
 operator's ruling of 2026-10-15). Admin makes the scope the same way whoever invoked
-the load, so a load from admin-con's unit stands as an operator's does. Where the scope
+the load, so a load from the service's unit stands as an operator's does. Where the scope
 stands, its slice, and the request that makes it are `weaver-admin-Spec` section 6.1's.
 No prompt, turn, task, or run crosses,
 per apex section 6.
@@ -133,10 +143,11 @@ provide (the operator's ruling of 2026-11-09 on #166).
 
 **At the trace door, one request line**: a byte offset on a record boundary and the
 digest of the record before it, the shape `TraceRequest` of `weaver-types-Spec` section
-3.1, from the one `trace-reader` the agent's boundary file declares, the box's admin-con
-account. Every other caller is refused: one outside the agent's access group by the
-box before the relay sees it, and one inside the group but not the reader by the relay,
-which logs it. The newest connection from the reader replaces the old.
+3.1, from the one `trace-reader` the agent's boundary file declares, the weaver-admin
+account, under which the service dials it for the connector (section 8.5). Every other
+caller is refused: one outside the agent's access group by the box before the relay sees
+it, and one inside the group but not the reader by the relay, which logs it. The newest
+connection from the reader replaces the old.
 
 The record is one-way by construction, so what an operator decides after reading it
 re-enters by a command line rather than by answering on this boundary.
@@ -172,7 +183,7 @@ alike: it writes the stream and holds no opinion about what stands behind the
 handle. Whatever its kind, the sink stands in the agent's territory, and only a file
 sink is served through the trace door. The mechanism is the Spec's. **The declaration itself lives in the agent's
 territory**, root's, on the operator's ruling of 2026-10-07 on #1: the operator writes
-it, the connector reads it and never writes it, and admin reads it only as part of the
+it, the weaver-admin account reads it and never writes it, and admin reads it only as part of the
 territory it has judged. Its path, how the operator edits it and how each party reaches
 it are `weaver-admin-Spec` section 9's.
 
@@ -187,7 +198,9 @@ through a handle and reaches nothing behind it.
 
 **For a command line, one answer object on standard output**: one `lifecycle-answer`
 or one `lifecycle-refusal` in the floor's rendering, the exit status agreeing with it,
-per `weaver-admin-Spec` section 2. That pair, the granted lines and the object each
+per `weaver-admin-Spec` section 2. `read-loop` alone writes more: its object on one line
+and, where the object names a laid loop, exactly the file's bytes after it
+(`weaver-admin-Spec` section 4). That pair, the granted lines and the output each
 prints, is this repository's interface to a connector, and nothing else is. **Its bounds
 are named.** The object is at most 64 KiB. Exit 0 is an answer and 1 a refusal, and any
 other status, or a status with no object, is a fault the caller answers by reading the
@@ -218,7 +231,7 @@ gives up reads the outcome from the next `show`.
 makes for the load (section 2, its making `weaver-admin-Spec` section 6.1's). It is
 enforced by that scope, and the program depends on no supervisor for it. The agent
 lives until `unload`, `force-unload`, root stopping its scope, or its own processes
-ending. The invoker's end, admin-con's restart included, ends neither the agent nor a
+ending. The invoker's end, the service's restart included, ends neither the agent nor a
 start step already in its scope, so the binding under which stopping an agent's
 admin-con stopped that agent (toddwbucy/WeaverWeb#15) is reversed. A unit per agent
 stays later fleet work. A dropped invocation still runs to completion, per the bound
@@ -227,8 +240,8 @@ consequences are the invoker's to build against: a stop of the scope is an uncle
 whose next load resets to the latest save point, the invoker's execution context
 reaches the agent (section 2), and the invoker's cgroup limits do not. Admin sets no
 resource limit on the scope, so the host's defaults apply, and a limit across the
-agents' scopes is later fleet work. admin-con's unit shape is held on
-toddwbucy/WeaverWeb#46.
+agents' scopes is later fleet work. The service's units are act one's code stack's
+(section 8.4 states what they must meet).
 
 **At the trace door, the record as a read-only stream**: the relay writes a header line
 naming the file's identity (device, inode, and birth time where the filesystem reports
@@ -314,7 +327,12 @@ and in S8b, where no invocation holds it, both take the free lock: `stop`, no wo
 listening, refuses `Unanswered` once the dial's bound passes, and `validate` answers as
 it does in any state, starting nothing. The
 lock is taken before the state is read, so a line that meets a held lock refuses
-`InvocationInFlight` whatever the state behind it. `show` alone reads beside a holder, and
+`InvocationInFlight` whatever the state behind it. `install-loop` takes the invocation
+lock as `validate` does, so it refuses `InvocationInFlight` wherever the table shows an
+invocation holding it, and lays the loop in every other state. A running agent goes on
+with the loop its load read, and the next load runs the one laid. `read-loop` takes no
+lock and answers alike in every state. Beside an install it reads the file from before
+the install's rename or from after it, whole. `show` alone reads beside a holder, and
 what it prints is one ladder (`weaver-admin-Spec` section 3): `InTransition` at once
 where another command holds the agent; otherwise the agent's own word where it answers
 (`Idle` or `Active`, or `InTransition` while an unload is in progress); `Unanswered`
@@ -472,8 +490,9 @@ section 4.1. A `stop`
 or a `show` whose answer does not arrive within its bound refuses
 `Unanswered`, and so does a `load` meeting a run whose worker is silent, each leaving
 the run as it stands for `unload`. **Recovery from a killed invocation is the
-caller's**: admin-con reads `show`'s facts and issues `unload`, which ends whatever
-holds the agent's run, then `load`, per `weaver-admin-Spec` section 3. A line a caller's
+caller's**: admin-con asks `show` through the service, reads its facts and asks
+`unload`, which ends whatever holds the agent's run, then `load`, per
+`weaver-admin-Spec` section 3. A line a caller's
 rule does not grant never reaches the program, sudo refusing it, so it has no refusal
 here. **At the trace door, refusals before a byte is sent**: a caller outside the
 agent's access group, refused by the box before the relay sees it and so logged by no
@@ -502,10 +521,12 @@ record but read it.
 
 **On the operator's tooling.** Nothing behind the sink reaches back. The stream is
 one-way, and tooling that wants to act on what it reads comes back by running a granted
-command line. **On a connector.** It maps WeaverWeb's verbs to the fixed lines locally,
-asserts no identity the kernel did not supply, and reads the record through the trace
-door rather than through any grant into the territory, fanning it out, if at all, on
-WeaverWeb's side and never the box's.
+command line. **On a connector.** It maps WeaverWeb's verbs to the service's asks
+locally, and its identity at the socket is the uid the kernel supplies and nothing it
+asserts. The `principal` a verb ask names (section 8.4) is a claim for the record, which
+authorizes nothing. It reads the record through the
+service's trace connection rather than through any grant into the territory, fanning it
+out, if at all, on WeaverWeb's side and never the box's.
 The monitoring is the outside's job and the verb is admin's, per the basic loop's
 section 2.
 
@@ -561,7 +582,743 @@ binds a party to. An edge would assert a coupling the contract spends a paragrap
 denying. Whether G4 wants a form for a published-format draw is a question for that
 gate rather than a defect in this clause.
 
-## 8. What this document changes elsewhere
+## 8. The service's socket
+
+**On the operator's rulings of 2026-11-26**, the sudo rule moves from the admin
+connector to the weaver-admin account, under which a standing service runs, and the
+connector asks that service four things on one local socket: which verbs are granted,
+run this verb, the trace from this position, and the admin log's lines (his answer 77
+(f), the second shape, with two conditions this section carries). The four exchanges
+are those the WeaverWeb seat filed as WeaverAgent issue 645, and this section takes or
+answers each of them. **Act one's code stack builds it**: the binary and its install
+beside the other members in the stack's fifth child, and in its sixth the socket and
+service units that stand it, `weaver-admin.socket` and `weaver-admin.service`, with the
+owner, mode and account section 8.1 names and the kill mode section 8.4 requires. Both
+stack scripts lay them, and enable and start them where the weaver-admin account and the
+connector's account stand, since the socket names both and fails at boot without them;
+the first agent's creation makes those accounts, then enables and starts them. The service's
+unit is `Type=exec`. After a settle, each script reads every unit it started or
+restarted, both where it started both, active, and the service among them restarted by
+systemd no time in the settle, so a service that exits at once is a refused step, never a
+start. Sections 0 to 3 name the service, under the weaver-admin account, as the
+rule's caller and the trace's reader. **Version 2 adds two control asks, the loop
+in and out** (section 8.9), on the operator's words of 2026-11-29, and the grants name
+the two root lines that serve them.
+
+**Three things carry the name, and this section says which one at each site.** The
+**weaver-admin account** is the system account `weaver-admin`. The **service** is
+`weaver-admin-service`, a binary of the admin crate that systemd keeps standing from
+boot under the weaver-admin account. The **root program** is `weaver-admin`, run as root
+at a root shell or through the sudo rule, one fixed line per verb, which sections 1 to
+6 call admin. The service is the root program's invoker: it runs the fixed lines through
+sudo, so section 2's obligations on the invoker's execution context are the service's.
+**The service runs without no-new-privs**, because sudo gains root by its set-user-id
+bit and under no-new-privs every verb would fail. `weaver-admin-Spec` section 2 gives
+the reason.
+
+### 8.1 Admission
+
+- **The socket** is one path, `/run/weaver-admin.sock`, made by systemd before the
+  service starts. It is owned by the weaver-admin account, grouped to the admin
+  connector's own group, `weaver-admincon`, which holds no member but the connector's
+  account, and is mode `0660`. A process outside the group cannot connect.
+- **The peer is judged at accept**, by its uid from `SO_PEERCRED`. The one uid admitted
+  is the connector account's, `weaver-admincon`. Every other uid is refused, root's
+  included, since the operator at a root shell runs the root program directly. A refused
+  peer reads no byte, its connection is closed, and the service's own log names the uid.
+- **Connections are bounded per agent and in all.** For each agent, at most one log
+  connection stands: the newest replaces the older when it opens, and the service closes
+  the older. The relay reads for one trace connection of the agent at a time, and the
+  relay's rule ends the older (section 8.5): it replaces its reader once it admits a
+  newer request, and the service then closes the older splice. A newer trace
+  connection's opening closes nothing, and it stands beside the older until the relay
+  admits or refuses its request, within the relay's 5 seconds. At most 8 control
+  connections stand for each agent. The service holds at most 1024 connections in all,
+  those still awaiting their opening line included. A control connection past 8 for its
+  agent, or any connection past 1024, is answered `refused` `full` and closed.
+
+### 8.2 The opening line, and the framing
+
+**Every message is one JSON object on one line, ending in a newline,** externally
+tagged: its one member names the message, and that member's object is the message's
+body. This framing holds for the opening line and its answer, and for every line on a
+control or log connection. **On a trace connection, after `open`, the framing is the
+relay's alone** (section 8.5), so a line there is never read by this paragraph.
+**One form carries raw bytes**, section 8.9's frame: a line whose body names `length`
+and `sha256`, followed by exactly `length` raw bytes. Version 2 uses it both ways, on the
+`install_loop` ask and on the `loop` answer. A version 1 service refuses a version 2
+opening `version_unknown`. On a version 1 connection, and in any version 2 ask but
+`install_loop`, an ask whose body names `length` is refused `ask_malformed`.
+
+**Each connection opens with one line from the connector**, at most 4096 bytes with its
+newline, within 10 seconds of the connect:
+
+```json
+{"weaver_admin":{"version":1,"purpose":"control","agent":"a1"}}
+```
+
+- `version` is the contract version the connector speaks, a positive integer. Version 1
+  is this section without section 8.9, and version 2 adds section 8.9's two asks.
+- `purpose` is one of a closed list, `control`, `trace` and `log`, which only an
+  amendment of this contract extends.
+- `agent` is the agent's name, judged by the root program's own name rule
+  (`weaver-admin-Spec` section 4): non-empty ASCII letters, digits, `-` and `_`, with
+  the reserved suffixes and names refused. The name `admin` joins the names refused in
+  act one's code stack, on the operator's ruling of 2026-11-26, since an agent of that
+  name would own `weaver-admin`, the service's account.
+
+**The service answers it with one line**, before any purpose's exchange begins, at
+most 4096 bytes with its newline and within 10 seconds of the opening line's arrival.
+That time holds the log's judging of section 8.6 and the relay's dial of section 8.5.
+Each is cut off 8 seconds after the opening line, and one not done by then is refused
+`log_unread` or `relay_unreachable`, so the refusal itself arrives within the 10
+seconds. A trace's `open` follows its dial's connect within 1 second (section 8.5), so a
+dial that connects by the 8 seconds is answered, `open` or `relay_unreachable`, within 9
+seconds of the opening line. Either
+`{"open":{"version":1,"instance":"<16 hex>"}}`, and the purpose's exchange follows, or
+one `refused` line and the close. `instance` is drawn by the service at each start of
+its own and names that start (section 8.4):
+
+```json
+{"refused":{"word":"purpose_unknown","detail":"...","purposes":["control","trace","log"]}}
+```
+
+Every refusal of the service's, on every purpose, is one of the words below. A
+refusal of the opening line closes the connection. On a control connection a refusal
+leaves it standing, except `ask_malformed` and `ask_outstanding`, which close it. On a
+log connection `log_behind` and `ask_malformed` close it.
+
+| Word | Where | Cause |
+| --- | --- | --- |
+| `opening_malformed` | opening | the line is past 4096 bytes, ends without a newline, does not parse, lacks a member, or names a version that is not a positive integer |
+| `opening_late` | opening | no complete line within 10 seconds of the connect |
+| `version_unknown` | opening | the version is above the service's own. The answer names `versions`, every version it speaks |
+| `purpose_unknown` | opening | the purpose is not on the list of the version named. The answer names `purposes` |
+| `name_refused` | opening | the name fails the root program's rule |
+| `log_unread` | opening | the purpose is `log`, and the agent's `admin.log` cannot be opened or judged, or the bytes just before its length cannot be read (section 8.6) |
+| `relay_unreachable` | opening | the purpose is `trace`, and no relay of the agent stands to dial, or the service's dial of it fails (section 8.5) |
+| `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
+| `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
+| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (section 8.9), a principal of another shape, or any byte sent on a log connection |
+| `ask_outstanding` | control | a line sent while an ask is outstanding |
+| `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
+| `verb_unknown` | control | the verb is not one of the eight. The connection stands |
+| `not_granted` | control | the grant read of the verb, or of an ask's root line, answers not granted (sections 8.4 and 8.9) |
+| `grant_unread` | control | that grant cannot be read within 10 seconds |
+| `busy` | control | another run of the agent stands, a `show` or a `read-loop` excepted. The answer names it as `run` |
+| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s input could not be fed (its feed did not start), so nothing ran |
+| `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
+
+**A service answers every version at or below its own as that version was written**,
+so a newer connector reads `version_unknown` or `purpose_unknown` as "not here yet",
+and the exchanges of an older version never change, but for the one exception section
+8.8 names. The `refused` line, its `word` and
+its `detail` are one shape on every connection: a refusal of the service's own is
+always this line, and never an exit code or a part of the root program's object.
+
+### 8.3 The grants
+
+On a control connection, the ask `{"grants":{}}`, which names nothing beyond the agent
+the opening named.
+
+- **The service reads the grant of each root line of the version opened** (section 8.4
+  states the read) and answers `{"grants":{"verbs":[...]}}`, naming the granted lines in
+  the list's order. At version 1 the list is the eight verbs: `show`, `validate`, `load`,
+  `unload`, `stop`, `save-point`, `restore`, `force-unload`. At version 2 it is ten: the
+  eight, then `install-loop` and `read-loop`, the lines section 8.9's two asks run.
+- **A read that does not answer is not a guess.** Where any of the reads does not
+  answer (an exit other than 0 or 1, a read that does not start), or they are not all
+  read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
+  shorter list.
+- **A verb left out is one whose read exited 1**: not granted, or a rule sudo could not
+  read (section 8.4). An empty list therefore says that no verb's read answered granted,
+  and the cause, a rule that grants nothing or one sudo could not read, is in sudo's
+  standard error, which the service's own log keeps for each such read.
+- **The answer is the connector's ceiling for Weaver Web and never the service's
+  authorization.** Nothing in it is read again at a verb.
+
+### 8.4 A verb
+
+On a control connection, one ask names the verb and the principal:
+
+```json
+{"verb":{"verb":"load","principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
+```
+
+- `verb` is one of the eight. Any other name is refused `verb_unknown`, and the
+  connection stands.
+- `principal` is `{"kind":"server"}` or `{"kind":"person","person_id":"pe-<16 lowercase
+  hex>"}`, and any other shape is refused `ask_malformed`. **It is a claim for the
+  record and never an authorization input**: it reaches no decision of the service's,
+  and never the root program's arguments.
+
+**The grant is read in the request.** On every verb ask, after the ask has arrived, the
+service reads whether the machine grants that verb on that agent, and runs nothing
+until that read answers granted. Nothing sent earlier counts, on this connection or
+another, a grants answer included, so a grant removed after a grants answer is refused
+at the verb. **In act one the read is `sudo -n -l` run by the weaver-admin account on
+the exact fixed line** (the root program's path as the rule names it, the verb, the
+agent), the read the connector makes today:
+
+| The read | The answer |
+| --- | --- |
+| exit 0 | granted |
+| exit 1 | `refused` `not_granted`, nothing run. Exit 1 means not granted, or a rule sudo could not read |
+| any other exit, a read that does not start, or none within 10 seconds of the ask | `refused` `grant_unread`, nothing run |
+
+A rule that asks a password is not a grant, since sudo runs with `-n`. **sudo exits 1
+both where the rule does not grant the line and where it could not read a rule**, and
+the service makes no decision from sudo's standard error, so the two read alike.
+**The service's own log keeps sudo's standard error** for every read that did not
+answer granted, here and in section 8.3, so the operator finds the cause where Weaver
+Web shows a verb not granted. Both refusals are the service's own, and the root program
+never runs to produce them.
+
+**Then one run at a time per agent.** A granted verb starts unless a run of the same
+agent stands, in which case it is refused `busy`, the answer naming that run's id as
+`run`. Two overlaps are admitted, the two the root program admits (section 4.1). **A
+`show` starts beside any run**, since the root program's `show` alone reads beside a
+holder, and it holds the agent for no other ask. **A `force-unload` asked while an
+`unload` of the same agent stands is started beside it.** The grant is read before this
+rule, so a verb not granted is `not_granted` whatever stands. The refusal:
+
+```json
+{"refused":{"word":"busy","detail":"...","run":"0123456789abcdef"}}
+```
+
+`run` is the id the service drew for the run that holds the agent, as a `run` answer
+lists it, whether or not sudo has started on its line yet and whether or not its
+`started` line reached any connector. Where an `unload` and a `force-unload` stand, it
+is the `unload`'s.
+
+**A run stands from its grant, is named once started, then answered.** The service
+draws the run's id when machine A takes the run (section 8.8), once the grant's read has
+answered granted and before sudo starts on the root program's line. From that moment
+the run stands: a `run` answer lists it, and a `busy` names it. Once sudo is running on
+that line, the service sends `{"started":{"run":"<16 hex>"}}` with that id. Where sudo
+cannot be started, the run is refused `not_started`, and nothing ran. **What the service sees of the
+start is sudo's**: it starts sudo on the fixed line, and `started`, here and in section
+8.8, means sudo is running on it. The service cannot see past sudo, whose exit 1 reads
+alike for a refusal of its own and a root program's. A grant removed between the read
+and the run makes sudo start and run nothing, and that run ends as a `fault`, kept as
+`ended` as any run that ends without its object, and the next `show` reads that nothing
+changed. `not_started` is the answer where sudo itself does not start, or where the
+service cannot read its output and so starts nothing. The run then leaves `standing`,
+and nothing is kept as `ended` in its place. When it ends, one final line:
+
+```json
+{"ran":{"run":"...","verb":"load","exit_code":0,"answer":{...},"stderr":"...","stderr_cut":false}}
+```
+
+- **`ran`** where it exited 0 or 1 with one JSON object on standard output, at most 64
+  KiB, in UTF-8. `answer` is that object, carried untouched: a `lifecycle-answer` at 0
+  or a `lifecycle-refusal` at 1, so a refusal of the root program's travels inside the
+  object at exit 1, never as a `refused` line. `stderr` is its standard error, at most
+  the first 16 KiB with any byte that is not UTF-8 replaced, `stderr_cut` true where it
+  was longer. Neither is parsed by the service.
+- **`{"fault":{"run":"...","verb":"...","detail":"..."}}`** where it ended any other
+  way: another exit, a signal, no object, more than one value, past 64 KiB, or not
+  UTF-8. Whether it acted is read with the next `show`.
+
+**A run goes on when its connection closes.** A close before the grant's read answers
+starts nothing. Once the read answers granted, machine A takes the run, and the service
+goes on to start sudo on the root program's line whether or not the connection still
+stands. A `run` ask on a new connection names the run from that moment. From the moment
+sudo is started on that line, the run goes on to its end and is kept, whether or not
+`started` reached the connector. **The service's own end ends no run it started**, as an
+invocation finishes when its caller disappears (section 3). That
+is a requirement on the service's install, which act one's code stack meets with
+`KillMode=process` in the service's unit: a stop or restart of the service ends the
+service's own process and signals no root program it started, whose sudo and root program stand in the service's containment until a load
+moves into the agent's scope (section 2). An install that does not meet it leaves a verb
+killed mid-command, outside the envelope (section 4.1). A new control connection asks
+`{"run":{}}` and is answered:
+
+```json
+{"run":{"instance":"<16 hex>","standing":[{"run":"...","verb":"unload","started_ms":1795651200000}],"ended":{"ran":{...}}}}
+```
+
+`standing` lists the agent's runs standing, a `show` or a `read-loop` excepted, each with
+its `run`, its `verb` and `started_ms`. **`started_ms` is when sudo started on its
+line**, the moment `started` names, in milliseconds since the Unix epoch by the
+machine's clock, and `null` for a run machine A holds on which sudo has not started yet.
+`ended` is the final line, `ran` or `fault`, of the last run that ended, a `show` or a
+`read-loop` excepted, or `null` where none has ended since the service started. **A
+`show` or a `read-loop` is never listed in `standing` and never kept as `ended`**, so one
+that ends later never hides the outcome of the verb a connector asked before a drop. A
+`show` whose connection closed is not named,
+and the next `show` reads the state.
+
+A service that restarted knows no run of before: the root program's own invocation lock
+then refuses a second verb inside its object, and the outcome is in `admin.log` and the
+next `show`. **`instance` names the service's own start**, as its `open` lines do, and
+bounds what a connector reads from a `run` answer after a drop:
+
+- **Another `instance`:** the service no longer knows that ask. Its run may never have
+  started, a restart while the grant was read, or may have started and been forgotten.
+  The connector reads it as unknown, and `admin.log` and the next `show` settle it.
+- **The same `instance`, the run's id held, the run neither standing nor `ended`:** it
+  did not run, where the connector asked no other verb of the agent meanwhile. Only the
+  last run that ended is kept, so a later verb's end replaces it, and a connector that
+  asks one verb at a time keeps that reading true. Otherwise it reads as unknown, and
+  `show` settles it.
+- **The same `instance`, no run id held**, after a drop before `started`: the connector
+  reads its run as standing where a standing run names its verb, and as ended where
+  `ended` names its verb and a `run` that is not the id of the last run it learned had
+  ended. Otherwise it did not run. An `ended` naming that last id is the outcome of an
+  earlier ask, never told as new. This rests on every final line naming `run` and
+  `verb`, and on a connector that asks one verb at a time and keeps the id of the last
+  run it learned had ended.
+
+**The cause is the service's account.** The root program reads sudo's `SUDO_UID`, so
+the cause `admin.log` and the trace record is the weaver-admin account's uid (section
+2). **The principal is recorded in the service's own log**, one line per run naming the
+run's id, the agent, the verb, the principal and the outcome, and in Weaver Web's own
+audit. It is never in `admin.log` or the trace.
+
+**One ask at a time on a connection.** The connector sends its next ask once the
+previous one's final line has arrived. A line sent while an ask is outstanding is
+refused `ask_outstanding` and the connection is closed, a run machine A already admitted
+going on. An unknown ask is refused `ask_unknown` and the connection stands. A line past
+4096 bytes, or one that does not parse, is refused `ask_malformed` and closes it. A
+connection with no ask outstanding may stand idle without limit.
+
+### 8.5 The trace
+
+On a trace connection, after `open`, the bytes each way are the relay's wire of
+`weaver-types-Spec` section 3.1, unchanged: the connector's one `TraceRequest`, then the
+relay's header, the trace's own lines byte for byte, its heartbeats while idle, and
+`truncated` before the end. **The service is the relay's one declared reader in act
+one**: the boundary file's `trace-reader` names the weaver-admin account, and the relay
+judges the service's uid as it judges any reader's.
+
+- **The service dials the agent's relay before it answers the opening line**, and sends
+  `open` only once that dial has connected, **within 1 second of the connect**. A
+  service that cannot send it in that second closes the dialed connection and refuses
+  the opening `relay_unreachable`. **After `open` the service holds no byte**: it
+  forwards each way as the bytes arrive, until either side closes, and closes the
+  other.
+- **Where no relay stands to dial** (a pipe or socket sink, or a relay that has died), or
+  the dial fails, the opening is refused `relay_unreachable` in place of `open`. The
+  connector reads it as a closed door, as it reads a failed dial of the relay today.
+- **After `open`, a clean close before any header byte has three causes**: the relay's
+  refusal of the position the request named, a relay that died after the service's
+  dial connected, or a request that reached the relay after its window, from a
+  connector that read `open` late or was slow to send. The three close alike.
+- **The connector may confirm.** Before it acts on such a close, it may open the trace
+  once more with the same position. The relay judges each request on its own. A second
+  close before any header byte at that position is read as the relay's refusal of it.
+  The reading is stronger than the first, since a cause other than the refusal would
+  have to fall at both openings, but it is not proof. Where it is wrong it costs one
+  mark or one alert, as the first reading does, and the next request in time is judged
+  on its own. `relay_unreachable` at that opening is the closed door. This is permitted,
+  not required. A connector that does not confirm reads the close as the relay's refusal
+  of the position, as it does today. Where the cause was one of the other two, the wrong
+  reading costs the same, and no more: a relay that died refuses the next opening
+  `relay_unreachable`, and the next request in time is judged on its own. That is a
+  known limit.
+- The newest connection replaces the old at the relay, as section 2 states, so the
+  service closes the older splice when the relay ends it, and not at the newer
+  connection's opening. The relay replaces its reader
+  only once a newer request is admitted, so the service's dial alone ends no splice that
+  stands, and a connector that closes during the dial ends only the dialed connection.
+- The request's bound is the relay's: 4096 bytes with its newline, within 5 seconds of
+  the relay's accept. The relay accepts no earlier than the service's dial connects, and
+  `open` leaves within 1 second of that connect, so at least 4 seconds of the relay's
+  window remain once `open` is sent. **The connector sends its whole request within 1
+  second of reading `open`.** Nothing bounds the time from the service's send of `open`
+  to the connector's read of it, so a connector that reads `open` late, or sends
+  slowly, can reach the relay after its window. The relay then closes before any
+  header byte, the third cause above.
+
+### 8.6 The log
+
+On a log connection, the service sends each line appended to the agent's `admin.log`
+from the length it reads just before it answers `open`, with no history before it.
+Every line appended after `open` is sent. A line appended in the moment between that
+read and the send of `open` may be sent too, since the service cannot separate the two
+without the root program, which writes the log and coordinates nothing with the
+service:
+
+```json
+{"log":{"line":{...},"through_service":true}}
+```
+
+- **`line`** is the appended line's object. A line that is not one JSON object is sent
+  as `{"log":{"text":"...","through_service":false}}`, any byte that is not UTF-8
+  replaced. A line past 8 KiB is sent as `{"log":{"oversized":<its length>}}` and not
+  carried.
+- **`through_service` is judged from the line alone**: true where an invocation's line
+  names the weaver-admin account's uid as its caller, or the relay's line names it as
+  its peer, and false otherwise. In act one the service runs the root program only on a
+  control connection's ask and is the relay's one declared reader, so that uid names
+  exactly the acts that came through this socket. An operator's own act carries the uid sudo
+  reported, the operator's, or 0 where no sudo set one, and never the weaver-admin
+  account's, so it is false. An act that gives the service a run of its own amends this rule.
+- **A truncation or a replacement of the file** is sent as
+  `{"log":{"discontinuity":"truncated"}}` or `"replaced"`, and the service then reads
+  the file from its start. A replacement is a new file at the path. A truncation is
+  seen where the file is shorter than the service has read, or where the last bytes it
+  read before its reading point are no longer the file's, so a file cut and grown past
+  that point between two looks is seen too. A file rewritten with those same last bytes
+  in place is not seen, and the log is append-only, so nothing the stack does writes
+  one.
+- **A line appended reaches the connection within 1 second where the connector takes,
+  within that second, what is queued ahead of the line.** A connector that takes bytes
+  more slowly than they queue holds a new line behind that queue past the second, and
+  each small write it takes restarts the stall measure below, so the bound is not
+  enforced against a slow reader, only against one that takes nothing. A connector that pauses holds back what queues behind it, and the service
+  waits for it without a bound while less than 1 MiB stands unsent. Where 1 MiB stands unsent
+  to a connector that does not read, the service closes the connection, sending
+  `refused` `log_behind` first where the connection takes it. That line is best effort,
+  and a connector that does not read may never receive it. A connector that does not
+  read is one that takes no byte for 1 second while 1 MiB stands unsent, the 1 second
+  being this section's promise that a line appended reaches the connection within it.
+- **Any close of a log connection is a discontinuity for the connector**, with or
+  without `log_behind` before it, which it marks as it marks a replacement today.
+  Resending toward Weaver Web stays the connector's.
+- **The newest log connection of the agent replaces the older when it opens**, and the
+  service closes the older. The log has no relay, so this rule is the service's own.
+- **The log is judged before `open`**: it is opened and judged by every check
+  `weaver-admin-Spec` section 8 makes of a log, a non-blocking open of a regular file
+  among them. Which groups let the weaver-admin account pass the territory and read the
+  log is act one's code stack's. One that does not open or judge is refused `log_unread`
+  in place of `open`, and so is one whose bytes just before the length the service reads
+  cannot be read, since they say whether that length ends inside a line.
+- **While a log cannot be opened, every opening is refused `log_unread`**, so the lines
+  appended meanwhile are never sent. A log connection carries lines from the length the
+  service reads just before its own `open`, never a history from before that read, and
+  the connector marks a discontinuity when an opening is answered `open` again.
+
+### 8.7 Limits
+
+| What | Number | At the limit |
+| --- | --- | --- |
+| Control connections standing for one agent | 8 | `refused` `full`, closed |
+| Log connections standing for one agent | 1 | the newest replaces the older when it opens, which is closed |
+| Trace connections the relay reads for, for one agent | 1 | the relay replaces its reader once it admits a newer request, and the service closes the older splice. A newer opening alone closes nothing |
+| Connections standing at the service | 1024 | `refused` `full`, closed |
+| The opening line | 4096 bytes with its newline | `refused` `opening_malformed`, closed |
+| The opening's arrival | 10 seconds from the connect | `refused` `opening_late`, closed |
+| The service's answer to the opening | 4096 bytes with its newline, within 10 seconds of the opening line, the log's judging and the relay's dial included | a judging or dial not done 8 seconds after the opening line is `refused` `log_unread` or `relay_unreachable`. A connector bounding its read here reads past it as a fault |
+| A trace's `open` | 1 second from the service's dial's connect | the dialed connection closed, `refused` `relay_unreachable` |
+| A connector's line on a control connection | 4096 bytes with its newline | `refused` `ask_malformed`, closed |
+| Asks outstanding on a connection | 1 | `refused` `ask_outstanding`, closed |
+| The grants of the version opened read | 10 seconds from the ask | `refused` `grants_unread` |
+| One verb's grant read | 10 seconds from the ask | `refused` `grant_unread` |
+| Runs standing of one agent | 1, with any `show` or `read-loop` beside it, or an `unload` and a `force-unload` beside it | `refused` `busy`, naming the run |
+| The root program's object | 64 KiB | `fault` |
+| The root program's standard error kept | 16 KiB | cut, `stderr_cut` true |
+| A line the service sends on a control connection | 256 KiB: a 64 KiB object, 16 KiB of standard error at most 96 KiB escaped, and the members | a connector bounding its read here reads past it as a fault |
+| A run's length | none at the service. The root program's own bounds hold: 900 seconds on a load's start by default (section 3) | the connector's own bound, then `run` |
+| Runs remembered per agent | those standing, and the last ended, until the service restarts | `ended` is `null`, under a new `instance` |
+| The trace request | 4096 bytes within 5 seconds of the relay's accept, the relay's (`weaver-types-Spec` section 3.1), at least 4 seconds of them after `open`. The connector sends it within 1 second of reading `open`, and the service holds no byte of it, forwarding each way as the bytes arrive | the relay's close before the header, one of section 8.5's three causes |
+| A log line carried | 8 KiB | the `oversized` marker |
+| A log line's delay | 1 second from its append, where the connector takes what is queued ahead of the line within that second | none: the service's promise, which a connector that reads more slowly than lines queue does not receive |
+| A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |
+| A frame's bytes (section 8.9) | 1 to 262144, with their sha256 | an `install_loop` framing outside it is `refused` `ask_malformed`, closed |
+| An `install_loop`'s bytes | 10 seconds from its line | `refused` `ask_malformed`, closed, nothing started |
+| The root program's standard input on an `install-loop` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `LoopRefused` `frame`, answered `ran`, nothing laid. The service stops feeding at the same bound, and the run's final line waits for its feed to end |
+| A `read-loop`'s header on its standard output | 4096 bytes with its newline, then exactly the count it names | `fault`, nothing forwarded |
+| A `loop` answer | its line, at most 4096 bytes with its newline, then at most 262144 bytes | a connector bounding its read here reads past it as a fault |
+| A send on a control connection (`open`, a refusal, `grants`, `started`, `ran`, `fault`, `run`, a `loop` frame), and a refusal that closes a connection of any purpose | written whole within 10 seconds of its first byte | the connection closed, a run machine A admitted going on. A connector that stops reading holds no place past it |
+
+The connector's own bounds (its 960 seconds on a verb, its 1,080 seconds of grace at a
+stop, its 16 asks queued, its record bound of 2 MiB on the trace) are the connector's and
+bind nothing here.
+
+### 8.8 The state table
+
+Two machines: machine K, one per connection, and machine A, one per agent at the
+service. The connector causes the C events, the service the V events, and the machine
+the M events.
+
+| State | What holds |
+| --- | --- |
+| K0 | Accepted. The peer's uid is read |
+| K1 | Admitted, waiting for the opening line |
+| K2 | Control, no ask outstanding |
+| K3 | Control, a grants ask outstanding |
+| K4 | Control, a verb ask outstanding (a `verb`, or section 8.9's `install_loop` or `loop`), its grant being read, or its run admitted and sudo starting on its line |
+| K5 | Control, a verb ask outstanding, its run started |
+| K6 | Control, a run ask outstanding |
+| K7 | Trace, after `open`: the relay's wire |
+| K8 | Log, after `open`: lines as appended |
+| K9 | Closed |
+| K10 | Control, version 2, an `install_loop` line judged, its bytes arriving |
+
+| State | Event | Next, and what is sent |
+| --- | --- | --- |
+| K0 | V: the peer's uid is the connector's | K1 |
+| K0 | V: any other uid | K9, nothing sent, the service's log names the uid |
+| K0 | V: a bound of section 8.1 is met | K9, `refused` `full` |
+| K1 | C: a control or log opening line that judges | K2 or K8 by its purpose, `open` sent |
+| K1 | C: a trace opening line that judges, and the service's dial of the agent's relay connects | K7, `open` sent within 1 second of the connect |
+| K1 | C: a trace opening line that judges, where no relay stands, the service's dial of it fails, or `open` cannot be sent within 1 second of the connect | K9, `refused` `relay_unreachable`, a dialed connection closed |
+| K1 | C: close, while the service dials the relay | K9. The dialed connection is closed, before it sends the relay any byte |
+| K1 | C: an unknown version or purpose, a refused name, or an unread log | K9, `refused` with its word |
+| K1 | C: a line past 4096 bytes, one that does not parse, or a version that is not a positive integer | K9, `refused` `opening_malformed` |
+| K1 | V: a newer trace or log connection of the agent opens | no change. Neither rule of section 8.1 reaches a connection whose opening line is not yet judged |
+| K1 | V: 10 seconds pass with no line | K9, `refused` `opening_late` |
+| K2 | C: `grants` | K3 |
+| K2 | C: `verb` naming one of the eight, with a principal of its shape | K4. The grant is read now |
+| K2 | C: `verb` naming another verb | K2, `refused` `verb_unknown` |
+| K2 | C: `install_loop` on a version 2 connection, with a frame and a principal of their shapes | K10 |
+| K2 | C: `loop` on a version 2 connection, with a principal of its shape | K4. The grant of `read-loop` is read now |
+| K2 | C: `run` | K6 |
+| K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop` whose frame is of another shape, or a principal of another shape | K9, `refused` `ask_malformed` |
+| K2 | C: close | K9 |
+| K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
+| K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
+| K3 | C: close | K9 |
+| K4 | V: granted, machine A admits the run, and sudo starts on its line | K5, `started` with the run's id |
+| K4 | V: not granted | K2, `refused` `not_granted` |
+| K4 | V: the grant cannot be read within 10 seconds | K2, `refused` `grant_unread` |
+| K4 | V: granted, and machine A refuses the run | K2, `refused` `busy` naming the run that holds the agent |
+| K4 | V: granted, machine A admits the run, and sudo does not start on its line | K2, `refused` `not_started`. A run machine A holds leaves it, with nothing kept as the last ended |
+| K4 | C: close, before the read answers | K9. Nothing starts |
+| K4 | C: close, after the read answers granted | K9. The start goes on as if the connection stood. A run machine A admitted, a `show` or a `read-loop` excepted, stands there from the grant and is kept once it ends |
+| K5 | V: the root program ends with exit 0 or 1 and one object, a `read-loop` at exit 0 excepted | K2, `ran` |
+| K5 | V: a `read-loop` ends with exit 0, its header and the bytes it names agreeing | K2, the `loop` frame, or `loop` `none` |
+| K5 | V: it ends any other way, a `read-loop`'s header and bytes disagreeing included | K2, `fault` |
+| K5 | C: close | K9. The run goes on, kept in machine A unless it is a `show` or a `read-loop` |
+| K6 | V: machine A read | K2, `run` |
+| K6 | C: close | K9 |
+| K10 | C: the last of the frame's bytes | K4. The grant of `install-loop` is read now |
+| K10 | V: 10 seconds pass from the line before the last byte | K9, `refused` `ask_malformed`, nothing started |
+| K10 | C: close | K9. Nothing starts |
+| K2 to K6 | C: a line while an ask is outstanding | K9, `refused` `ask_outstanding`. A run machine A admitted goes on. In K10 every byte up to the frame's `length` is the frame's, and none is a line |
+| K1 to K6, K10 | V: a send not written whole within 10 seconds (section 8.7) | K9, closed. A run machine A admitted goes on |
+| K7 | the relay: a close before any header byte | K9, the connector's side closed. Its cause is the relay's refusal of the position, a relay that died, or a request that reached the relay after its window, which close alike. The connector reads it as the refusal, or may first open once more at the same position (section 8.5) |
+| K7 | C closes, or the relay closes after a header byte | K9, the other side closed |
+| K7 | the relay: it admits a newer trace request of the agent and ends this connection | K9, the connector's side closed. A newer trace connection's opening alone closes nothing |
+| K8 | V: a line appended | K8, `log` with `line` or `text`, or the `oversized` marker past 8 KiB |
+| K8 | V: the file truncated or replaced | K8, the `discontinuity` marker, the file read from its start |
+| K8 | C: any byte | K9, `refused` `ask_malformed` |
+| K8 | V: a newer log connection of the agent is opened | K9, closed |
+| K8 | V: 1 MiB stands unsent | K9, `refused` `log_behind` where the connection takes it |
+| K8 | C: close | K9 |
+| any | M: the sudo rule is edited | no change. The next verb ask reads the rule as it stands then |
+
+| State | What holds |
+| --- | --- |
+| A0 | No run of the agent stands. The last run that ended, a `show` or a `read-loop` excepted, is kept, or none since the service started |
+| A1 | One run stands, from its grant |
+| A2 | An `unload` and a `force-unload` beside it stand |
+
+| State | Event | Next |
+| --- | --- | --- |
+| any | a `show` or a `loop` ask, granted | no change. It starts beside whatever stands, and is not a run this machine holds |
+| any | a `show` or a `read-loop` ends | no change. Its final line goes to its own connection alone, never kept as the last ended |
+| A0 | a verb ask other than `show` or `loop`, an `install_loop` included, granted | A1, holding that run, its id drawn now, before sudo starts on its line |
+| A1 | a `force-unload` ask, granted, while the run A1 holds is an `unload` | A2, holding both |
+| A1 | any other verb ask but `show` or `loop`, granted | A1, that ask refused `busy` |
+| A1 | the run A1 holds ends | A0, its final line kept as the last ended |
+| A1 | sudo cannot be started on the line of the run A1 holds | A0, nothing kept in its place. The last ended stays as it was |
+| A2 | another verb ask but `show` or `loop`, granted | A2, that ask refused `busy` |
+| A2 | the `unload` or the `force-unload` ends | A1, holding the one still standing, the ended one's final line kept as the last ended |
+| A2 | sudo cannot be started on the line of the `unload` or the `force-unload` | A1, holding the other. The last ended stays as it was |
+| any | the asking connection closes | no change |
+| any | the service restarts | A0 with no run kept, under a new `instance`. A root program it started runs on, under the root program's own lock, where the install meets section 8.4's requirement |
+
+**Machine A is one per agent, whatever version each connection opened at.** A version 1
+connection sees a version 2 run under its own name, the one exception to section 8.2's
+rule that an older version's exchanges never change: an `install-loop` asked on a
+version 2 connection is named in a version 1 connection's `standing`, `ended` and `busy`
+as `install-loop`. One connector stands for an agent, so the two versions meet only
+where a connector changes version, and hiding a standing run would read as "did not run"
+for a run that stands.
+
+**The invariants.**
+
+- **S1.** sudo starts on a root program's line only from K4, after a read of that verb's
+  grant on that agent, made in that request after its ask arrived, answering granted. No
+  path from K2 reaches K5 without it.
+- **S2.** Nothing enters S1's read from a grants answer, an earlier ask, or another
+  connection.
+- **S3.** The principal enters no decision: not S1's read, not machine A, and not the
+  root program's arguments.
+- **S4.** A run's end does not depend on its connection. A close before the grant's
+  read answers starts nothing. A run stands from its grant, when machine A takes it, and
+  a `run` answer lists it from then. From the moment sudo is started on its line, the
+  run goes on to its end, whether or not `started` reached the connector, and is kept
+  unless it is a `show` or a `read-loop`. A run on which sudo cannot be started leaves
+  `standing` with nothing kept as `ended`.
+- **S5.** At most one run of an agent stands, except a `show` or a `read-loop`, each of
+  which starts beside any run, and the `force-unload` beside an `unload` of A2.
+- **S6.** Every ask gets exactly one final line, or the connection closes. A verb's
+  `started` comes before its final line.
+- **S7.** After `open` on a trace connection, the bytes each way are the relay's,
+  unchanged, and the service holds none of them. `open` is sent only once the relay's
+  dial has connected, and within 1 second of the connect. A close there before any
+  header byte is the relay's refusal of the position, a relay that died after the dial
+  connected, or a request that reached the relay after its window. The three close
+  alike. The connector reads the close as the refusal, or may first open once more at
+  the same position, where a second such close is read as the refusal and
+  `relay_unreachable` is the closed door. A reading that is wrong costs one mark or one
+  alert, after a confirmation as before one, and the next request is judged on its own.
+- **S8.** A refusal of the service's own is a `refused` line, never inside the root
+  program's object and never an exit code. A refusal of the root program's is inside its
+  object, at exit 1, carried untouched.
+- **S9.** A frame's bytes cross untouched. An `install_loop`'s bytes reach the root
+  program only after its grant's read answers granted, and as they arrived. A `loop`
+  frame is sent only once its bytes agree with the root program's header, and never in
+  part.
+
+### 8.9 The loop, in and out (version 2)
+
+**Version 2 adds two control asks**, on the operator's answer of 2026-11-26 (77 (f))
+and his words of 2026-11-29, "On the loop one, it needs to be in and out":
+`install_loop` puts an agent's loop wire file in, and `loop` reads it back. Nothing of
+version 1 changes. On a version 1 connection `loop` is `ask_unknown`, and so is an
+`install_loop` whose body does not name `length`. One that names it is `ask_malformed`
+(section 8.2). Both asks
+go through fixed root lines under sudo, `weaver-admin install-loop <agent>` and
+`weaver-admin read-loop <agent>` (`weaver-admin-Spec` sections 2 and 4), since the
+loop folder is root's, grouped to the agent's own group, and the weaver-admin account
+holds neither.
+
+**The frame.** Section 8.2's form, used both ways: one line, an object naming `length`
+and `sha256`, then exactly `length` raw bytes.
+- `length` is an integer from 1 to 262144, the 256 KiB the root program's judge of the
+  loop folder holds for the wire file.
+- `sha256` is 64 lowercase hex characters, the digest of the bytes that follow.
+- The bytes are the file's text, carried untouched and never escaped.
+- A line that frames nothing (a `length` out of range or not an integer, a `sha256` of
+  another shape) is refused `ask_malformed` and closes the connection, since what
+  follows it can no longer be told from a line.
+
+**`install_loop`**, then the bytes:
+
+```json
+{"install_loop":{"length":5120,"sha256":"<64 hex>","principal":{"kind":"server"}}}
+```
+
+- **The bytes arrive within 10 seconds of the ask line**, or the connection is refused
+  `ask_malformed` and closed, and nothing starts.
+- **The ask has arrived once its last byte has.** From then on it is a verb ask of
+  section 8.4 by the verb `install-loop`, in everything:
+  - its grant read in the request on the fixed line, with `not_granted` and
+    `grant_unread`;
+  - machine A's one run at a time, so it is `busy` beside any run but a `show` or a
+    `read-loop`;
+  - `started`, then `ran` or `fault`;
+  - the run going on past a close, listed in `standing` and kept as `ended`;
+  - the principal kept in the service's own log.
+
+  Where it is refused, its bytes are dropped.
+- **The service writes the frame to the root program's standard input**: one line,
+  exactly `{"length":N,"sha256":"<hex>"}` with the ask's two values and no other member,
+  the principal left out, then the bytes, then the end of input (`weaver-admin-Spec`
+  section 4). The service
+  judges neither the digest nor the text. The root program judges both, and a refusal of
+  either travels inside its object.
+- **`ran` carries the root program's object.** At exit 0 it is `LoopInstalled`, naming
+  `sha256` and `bytes`. At exit 1 it is a refusal: any refusal a root line answers before
+  it reaches the loop (a name, an agent, a boundary file), and the install's own
+  (`weaver-admin-Spec` section 4):
+  - `LoopRefused`, naming what in the input failed;
+  - `BoundaryUnverified`, for a loop folder out of shape;
+  - `InvocationInFlight`, where another command holds the agent.
+- **An install changes no running agent.** A load reads the wire file once, and the next
+  load runs what the install laid. A reload is `unload`, then `load`.
+
+**`loop`**:
+
+```json
+{"loop":{"principal":{"kind":"server"}}}
+```
+
+- **It is a verb ask by the verb `read-loop`, as `show` is.** Its grant is read in the
+  request. It starts beside any run, and is never listed in `standing` or kept as
+  `ended`. `started` is sent once sudo is running on its fixed line, as section 8.4
+  has it.
+- **Its final line, where a loop is laid.** The root program exits 0, having written its
+  header and exactly the bytes the header names. The service then sends the frame:
+
+  ```json
+  {"loop":{"length":5120,"sha256":"<64 hex>","laid":"2026-11-29T23:30:00Z"}}
+  ```
+
+  then the bytes.
+  - `laid` is the wire file's modification time, which the install sets to the moment it
+    lays the file, in UTC to the second.
+  - The service sends the header only once the bytes agree with the root program's count
+    and digest. So a connector reads a frame whose bytes are what was read, or no frame.
+- **Where none is laid:** the root program exits 0 with `NoLoop`, and the answer is
+  `{"loop":{"none":{}}}`.
+- **A refusal:** the root program exits 1 with its refusal, and the answer is `ran`, as
+  every refusal travels. That is a loop folder out of shape, or the judge's refusal a
+  load would meet, so a connector can say why a load would refuse.
+- **A fault:** the answer is `fault` for any other end, or for a header that disagrees
+  with what follows it. That covers a short count, bytes past the count, a digest that
+  differs, and a header past 4096 bytes or of another shape.
+- **A read takes no lock, not even `show`'s shared hold, and changes nothing.** It writes no file and no trace event,
+  and its `admin.log` line is a read's, as `show`'s is (`weaver-admin-Spec` section 8).
+  It names what is laid, which the next load runs. What the running load runs is the
+  `load` event's composer, `file` and `sha256` (`weaver-trace-Spec` section 3), which a
+  connector compares with the read's `sha256`.
+
+**The record of an install.** The root program's install appends one `admin.log` line,
+as every verb's outcome does. From the rename on, that line names the sha256 and the
+byte count laid, a refusal of the judge after it included (`weaver-admin-Spec` section
+4). The digest reaches
+the trace at the next load, as the `load` event's composer, which names the loop the run
+composes with. That is how this contract meets the operator's ruling of 2026-11-26, that
+the root program "puts the file's digest in the trace": the trace stays the worker's
+alone to author. This reading is the planning seat's of 2026-11-29, and stands until the
+operator rules a kind of its own.
+
+**Not opened by version 2:** a reload verb, a removal of a loop, a list of the loop
+folder, a read of anything in it but the wire file, and any history of loops.
+
+### 8.10 What the socket does not carry, and the fake
+
+**Not carried:** the pairing, the gate, an edit of an agent's configuration, and what
+section 8.9 leaves unopened. A new verb or a new message arrives only by an amendment of
+this contract.
+
+**A fake service can be written from this section alone**, for the connector's tests
+(issue 645, section 7). It listens at a temporary path, admits its test's uid in place
+of the connector account's, and can:
+
+- refuse an opening with a given word of section 8.2 (`log_unread`, `full`,
+  `version_unknown`, `relay_unreachable` among them), and delay its answer to an
+  opening.
+- answer the grants with a configured list, refuse them `grants_unread`, or send nothing
+  past 10 seconds.
+- answer a verb with `started` and a configured exit code and object, `show` from a
+  state it holds (`InTransition` for a set count), refuse it with any word of section
+  8.4, end it as a `fault`, or delay its final line.
+- refuse a verb `busy` naming a run, and refuse `not_granted` a verb that a grants answer
+  before it listed.
+- drop a control connection between the grant's read and `started`, or while a verb
+  runs, and answer a later `run` with that run standing, with `started_ms` `null` before
+  its start, or ended, or, where its scripted start failed, neither.
+- forget its runs as a restart does, drawing a new `instance`, while a run it scripted
+  goes on.
+- append lines to a trace file before and after it takes its state, and record each
+  verb it ran with its principal.
+- on a trace connection, refuse the opening `relay_unreachable` as where no relay
+  stands, and after `open` do what a relay does: verify the position by its digest,
+  refuse by closing before the header, name `length`, send heartbeats while idle, send
+  `truncated` then end, and end the older connection only once it admits a newer
+  request, as the relay does. It can also close before the header as a relay that died
+  after the dial does, and then refuse the next opening `relay_unreachable`, or close
+  before the header as a relay whose window passed, and then admit the same position at
+  the next opening.
+- on a log connection, send scripted lines with their flag, markers, and `log_behind`,
+  let the newest log connection replace the older when it opens, and close.
+- speak version 1 alone, refusing a version 2 opening `version_unknown`, or version 2.
+  At version 2 it answers the ten grants, and an `install_loop` with `started` and a
+  configured object, recording the bytes it took. It answers a `loop` with a configured
+  frame, `none`, a refusal or a `fault`. It refuses either `not_granted` or `busy`, and
+  refuses an `install_loop` whose bytes run late `ask_malformed`.
+
+It reaches no agent and no privileged program.
+
+## 9. What this document changes elsewhere
 
 - `WeaverTools-Document-Format.md`: a party-edge category for an external principal,
   this document and `weaver-gate-world-contract` being the two instances. Owed to the
@@ -608,3 +1365,16 @@ gate rather than a defect in this clause.
   per-agent connector account with `weaver-admincon` and `weaver-gatecon`, one of each
   per box, landing in one act. WeaverWeb's half is filed on toddwbucy/WeaverWeb, one
   issue per interface question, once this act merges.
+- The service's socket, on the operator's rulings of 2026-11-26 and his answer 77 (f).
+  Section 8 here, and the pointer in `weaver-admin-Spec` section 2, land first, in a
+  stack of documents alone, with the four exchanges of WeaverAgent issue 645. Act one's
+  code stack builds the service and its socket, and moves sections 0 to 3 here,
+  `weaver-admin-Spec` sections 1 (the third binary, with the manifest test that pins
+  the binaries), 2, 4 (the name `admin` refused), 8 and 9, and
+  `weaver-types-Spec` section 3.1's `trace-reader` to it. WeaverWeb's half, the connector asking the socket in place of
+  sudo and the relay, is the other seat's, against section 8.
+- The loop in and out, version 2, on the operator's words of 2026-11-29. Section 8.9
+  here, with sections 2, 3, 4.1, 8.2, 8.3, 8.7, 8.8 and 8.10, `weaver-admin-Spec`
+  sections 2, 3, 4 and 8, `weaver-types-Spec` sections 2 and 4, `weaver-trace-Spec` section 3 and
+  `weaver-harness-Spec` sections 1, 2.5 and 6 land in the Python loop's act, whose code children build them.
+  WeaverWeb's half, admin-con's two asks, is the other seat's, against section 8.9.

@@ -1,0 +1,618 @@
+//! **The loop admin finds standing**, per `weaver-admin-Spec` section 4: the
+//! agent's own folder beside the config base holds, where the operator laid
+//! one, the loop folder `loop/` with its wire file `wires.py`. Admin judges
+//! both on their descriptors, reads the wire file once and carries its path
+//! and the sha256 of the bytes it read on the enter. Where no loop folder
+//! stands, the judgment answers none: `read-loop` answers `no_loop`, and a
+//! serving load refuses `ConfigInvalid` naming `loop` (`judge_loop`).
+//!
+//! **`install-loop` lays the wire file and `read-loop` reads it back**, per the
+//! same section: the install reads the operator contract's frame (section
+//! 8.9) from its standard input, judges it, replaces the file atomically and
+//! judges the folder again with this module's own judge, and the read is that
+//! judge, returning the bytes it read and the file's modification time.
+
+use std::io::{BufRead as _, Read as _, Write as _};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::fs::{MetadataExt, PermissionsExt as _};
+use std::path::{Path, PathBuf};
+
+use nix::errno::Errno;
+use nix::fcntl::OFlag;
+use sha2::{Digest as _, Sha256};
+use weaver_types::{LoopInput, WiresElection};
+
+/// The loop folder's name in the agent's own folder.
+pub(crate) const LOOP_FOLDER: &str = "loop";
+/// The wire file's name in the loop folder.
+pub(crate) const WIRE_FILE: &str = "wires.py";
+/// The most bytes a wire file may hold.
+pub(crate) const WIRE_FILE_BOUND: u64 = 256 * 1024;
+/// The loop folder's mode: root's, listed and passed by the agent's group.
+pub(crate) const LOOP_FOLDER_MODE: u32 = 0o750;
+/// The wire file's mode: root's, read by the agent's group.
+pub(crate) const WIRE_FILE_MODE: u32 = 0o640;
+/// The install's temporary file in the loop folder, renamed over the wire file.
+pub(crate) const PARTIAL: &str = ".wires.py.partial";
+/// The most bytes the frame's line may hold, its newline included.
+pub(crate) const FRAME_LINE_BOUND: u64 = 4096;
+/// The longest an install waits for its whole frame and the end of its
+/// input, from its start (Spec section 4): past it, `frame`.
+pub(crate) const INPUT_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// **The install's standard input, read straight from its descriptor**: no
+/// buffer of its own, so nothing past what the frame's read asks is taken
+/// from the descriptor, and no read waits past the deadline, which answers
+/// `TimedOut`. The descriptor is borrowed, never closed.
+pub(crate) struct Input<'a> {
+    fd: BorrowedFd<'a>,
+    deadline: std::time::Instant,
+}
+
+impl<'a> Input<'a> {
+    pub(crate) fn new(fd: BorrowedFd<'a>, bound: std::time::Duration) -> Input<'a> {
+        Input {
+            fd,
+            deadline: std::time::Instant::now() + bound,
+        }
+    }
+}
+
+impl std::io::Read for Input<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+        loop {
+            let left = self
+                .deadline
+                .saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            let millis = u16::try_from(left.as_millis().max(1)).unwrap_or(u16::MAX);
+            let mut ready = [PollFd::new(self.fd, PollFlags::POLLIN)];
+            match poll(&mut ready, PollTimeout::from(millis)) {
+                Ok(0) => continue,
+                Ok(_) => {}
+                Err(Errno::EINTR) => continue,
+                Err(e) => return Err(e.into()),
+            }
+            match nix::unistd::read(self.fd, buffer) {
+                Ok(n) => return Ok(n),
+                Err(Errno::EINTR | Errno::EAGAIN) => continue,
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+}
+
+/// **A wire file judged and read**: the election the enter carries, the bytes
+/// read through the judged descriptor, and the file's modification time in
+/// seconds since the epoch, read from the same descriptor.
+#[derive(Debug)]
+pub(crate) struct Judged {
+    pub election: WiresElection,
+    pub bytes: Vec<u8>,
+    pub modified: i64,
+}
+
+impl Judged {
+    /// `laid`, the modification time in UTC, RFC 3339 to the second.
+    pub(crate) fn laid(&self) -> String {
+        rfc3339_seconds(self.modified)
+    }
+}
+
+/// An instant in UTC, RFC 3339 to the second, by the crate's one calendar.
+pub(crate) fn rfc3339_seconds(seconds: i64) -> String {
+    let millis = crate::channel::rfc3339_millis(seconds.saturating_mul(1000));
+    // A whole second renders `.000Z`, which this form leaves out.
+    format!("{}Z", millis.trim_end_matches("Z").trim_end_matches(".000"))
+}
+
+/// **The frame an install reads**: the bytes and the sha256 its line named,
+/// judged.
+#[derive(Debug)]
+pub(crate) struct Frame {
+    pub sha256: String,
+    pub bytes: Vec<u8>,
+}
+
+/// **The frame's line, read byte for byte**: exactly
+/// `{"length":N,"sha256":"<hex>"}`, `N` a decimal integer from 1 to the bound
+/// with no leading zero, `<hex>` 64 lowercase hex characters, and nothing
+/// else, so the one form the service writes is the one form admitted.
+fn frame_line(line: &[u8]) -> Option<(u64, String)> {
+    let rest = line.strip_prefix(br#"{"length":"#)?;
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    let (number, rest) = rest.split_at(digits);
+    if number.is_empty() || (number[0] == b'0') || number.len() > 7 {
+        return None;
+    }
+    let length: u64 = std::str::from_utf8(number).ok()?.parse().ok()?;
+    if !(1..=WIRE_FILE_BOUND).contains(&length) {
+        return None;
+    }
+    let rest = rest.strip_prefix(br#","sha256":""#)?;
+    let hex = rest.get(..64)?;
+    if !hex.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return None;
+    }
+    if &rest[64..] != br#""}"# {
+        return None;
+    }
+    Some((length, String::from_utf8(hex.to_vec()).ok()?))
+}
+
+/// **The install's input judged**, per `weaver-admin-Spec` section 4, step
+/// 1: the line within its bound and of its one form, then exactly its count
+/// of bytes and the end of input, reading at most one byte past either; then
+/// the digest; then the text. The first part that fails is the cause.
+pub(crate) fn read_frame(input: impl std::io::Read) -> Result<Frame, LoopInput> {
+    // A buffer of one byte, so the line is read a byte at a time and the
+    // count's read goes straight to the input: nothing past the one byte the
+    // Spec allows is taken from the descriptor.
+    let mut reader = std::io::BufReader::with_capacity(1, input);
+    let mut line = Vec::new();
+    (&mut reader)
+        .take(FRAME_LINE_BOUND)
+        .read_until(b'\n', &mut line)
+        .map_err(|_| LoopInput::Frame)?;
+    let Some(line) = line.strip_suffix(b"\n") else {
+        return Err(LoopInput::Frame);
+    };
+    let (length, sha256) = frame_line(line).ok_or(LoopInput::Frame)?;
+    let mut bytes = Vec::new();
+    (&mut reader)
+        .take(length + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| LoopInput::Frame)?;
+    if bytes.len() as u64 != length {
+        return Err(LoopInput::Frame);
+    }
+    if hex_digest(&bytes) != sha256 {
+        return Err(LoopInput::Digest);
+    }
+    if std::str::from_utf8(&bytes).is_err() || bytes.contains(&0) {
+        return Err(LoopInput::Encoding);
+    }
+    Ok(Frame { sha256, bytes })
+}
+
+/// **Why an install did not answer installed**, and whether the old file was
+/// already replaced, so the outcome's record names what stands.
+#[derive(Debug)]
+pub(crate) struct NotInstalled {
+    pub why: String,
+    pub laid: bool,
+}
+
+/// **The install**, per `weaver-admin-Spec` section 4, steps 2 to 4, under
+/// the invocation lock its caller holds: the agent's folder judged and never
+/// made, `loop/` made where it does not stand and judged, the temporary file
+/// written, set, synced and renamed over the wire file, the folder synced,
+/// then this module's judge again, whose read must carry the frame's digest.
+pub(crate) fn install(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    frame: &Frame,
+) -> Result<(), NotInstalled> {
+    install_with(folder, owner, group, frame, |_| {}, || {})
+}
+
+/// [`install`], with `made` run on a `loop/` this install made once it is
+/// shaped, and `between` run after the rename and before the second judge,
+/// which tests use to disturb what was made or laid.
+fn install_with(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    frame: &Frame,
+    made: impl FnOnce(&Path),
+    between: impl FnOnce(),
+) -> Result<(), NotInstalled> {
+    let before = |why: String| NotInstalled { why, laid: false };
+    let Some(agent) = open_agent_folder(folder, owner).map_err(before)? else {
+        return Err(before(format!(
+            "the agent's folder {} does not stand, and an install never makes it",
+            folder.display()
+        )));
+    };
+    let loop_path = folder.join(LOOP_FOLDER);
+    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
+    let (held, made_here) = match open_loop_folder(&agent, &loop_path) {
+        Ok(Some(fd)) => (fd, false),
+        Ok(None) => {
+            nix::sys::stat::mkdirat(
+                agent.as_fd(),
+                LOOP_FOLDER,
+                nix::sys::stat::Mode::from_bits_truncate(0o700),
+            )
+            .map_err(|e| before(said(&format!("cannot be made ({e})"))))?;
+            match shape_made_folder(&agent, owner, group) {
+                Ok(fd) => {
+                    made(&loop_path);
+                    (fd, true)
+                }
+                Err(why) => {
+                    remove_made_folder(&agent);
+                    return Err(before(said(&why)));
+                }
+            }
+        }
+        Err(why) => return Err(before(why)),
+    };
+    // **A refusal before the rename leaves the agent's folder as it stood**
+    // (Spec section 4): a `loop/` this install made is removed, so a folder
+    // left `root:root 0700` or empty never refuses a later install, load or
+    // read.
+    let outcome = lay(held, folder, &loop_path, owner, group, frame, between);
+    if made_here && matches!(&outcome, Err(refused) if !refused.laid) {
+        remove_made_folder(&agent);
+    }
+    outcome
+}
+
+/// `loop/` made closed by the install, given its owner, group and mode
+/// through its own descriptor, so it never stands open to another
+/// principal.
+fn shape_made_folder(agent: &OwnedFd, owner: u32, group: u32) -> Result<OwnedFd, String> {
+    let made = nix::fcntl::openat(
+        agent.as_fd(),
+        LOOP_FOLDER,
+        DIRECTORY,
+        nix::sys::stat::Mode::empty(),
+    )
+    .map_err(|e| format!("does not open once made ({e})"))?;
+    std::os::unix::fs::fchown(&made, Some(owner), Some(group))
+        .map_err(|e| format!("cannot be given its owner ({e})"))?;
+    std::fs::File::from(
+        made.try_clone()
+            .map_err(|e| format!("does not open ({e})"))?,
+    )
+    .set_permissions(std::fs::Permissions::from_mode(LOOP_FOLDER_MODE))
+    .map_err(|e| format!("cannot be given its mode ({e})"))?;
+    Ok(made)
+}
+
+/// The `loop/` an install made, removed through the agent's descriptor. A
+/// failure is said on standard error and leaves it, which the next judge
+/// refuses by name.
+fn remove_made_folder(agent: &OwnedFd) {
+    if let Err(e) = nix::unistd::unlinkat(
+        agent.as_fd(),
+        LOOP_FOLDER,
+        nix::unistd::UnlinkatFlags::RemoveDir,
+    ) {
+        eprintln!("weaver-admin: the loop folder this install made was not removed ({e})");
+    }
+}
+
+/// The install from the loop folder's judge on: the folder judged, the
+/// temporary file laid and renamed, the folder synced, `between`, and the
+/// judge again.
+fn lay(
+    held: OwnedFd,
+    folder: &Path,
+    loop_path: &Path,
+    owner: u32,
+    group: u32,
+    frame: &Frame,
+    between: impl FnOnce(),
+) -> Result<(), NotInstalled> {
+    let before = |why: String| NotInstalled { why, laid: false };
+    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
+    judge_loop_folder(&held, loop_path, owner, group).map_err(before)?;
+
+    // A temporary file a killed install left is removed first, under the lock.
+    match nix::unistd::unlinkat(
+        held.as_fd(),
+        PARTIAL,
+        nix::unistd::UnlinkatFlags::NoRemoveDir,
+    ) {
+        Ok(()) | Err(Errno::ENOENT) => {}
+        Err(e) => {
+            return Err(before(said(&format!(
+                "holds a stale {PARTIAL} that cannot be removed ({e})"
+            ))));
+        }
+    }
+    let written = (|| -> std::io::Result<()> {
+        let fd = nix::fcntl::openat(
+            held.as_fd(),
+            PARTIAL,
+            OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+            nix::sys::stat::Mode::from_bits_truncate(0o600),
+        )?;
+        let mut file = std::fs::File::from(fd);
+        std::os::unix::fs::fchown(&file, Some(owner), Some(group))?;
+        file.set_permissions(std::fs::Permissions::from_mode(WIRE_FILE_MODE))?;
+        file.write_all(&frame.bytes)?;
+        file.set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::now()))?;
+        file.sync_all()
+    })();
+    if let Err(e) = written {
+        let _ = nix::unistd::unlinkat(
+            held.as_fd(),
+            PARTIAL,
+            nix::unistd::UnlinkatFlags::NoRemoveDir,
+        );
+        return Err(before(said(&format!(
+            "cannot hold the new wire file ({e})"
+        ))));
+    }
+    if let Err(e) = nix::fcntl::renameat(held.as_fd(), PARTIAL, held.as_fd(), WIRE_FILE) {
+        let _ = nix::unistd::unlinkat(
+            held.as_fd(),
+            PARTIAL,
+            nix::unistd::UnlinkatFlags::NoRemoveDir,
+        );
+        return Err(before(said(&format!(
+            "cannot take the new wire file ({e})"
+        ))));
+    }
+    let after = |why: String| NotInstalled { why, laid: true };
+    std::fs::File::from(held)
+        .sync_all()
+        .map_err(|e| after(said(&format!("does not sync ({e})"))))?;
+    between();
+    match judge_reading(folder, owner, group) {
+        Ok(Some(judged)) if judged.election.sha256 == frame.sha256 => Ok(()),
+        Ok(Some(_)) => Err(after(
+            "the wire file read back does not carry the install's digest".to_string(),
+        )),
+        Ok(None) => Err(after(
+            "the loop folder does not stand after the install".to_string(),
+        )),
+        Err(why) => Err(after(why)),
+    }
+}
+
+/// The lowercase hex sha256 of `bytes`.
+pub(crate) fn hex_digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// **The agent's own folder**: the config base's parent joined with the
+/// agent's name, `/etc/weaver/<agent>/` where the root is
+/// `/etc/weaver/admin/<agent>`. `None` where the root has no grandparent.
+pub(crate) fn agent_folder(root: &Path, agent: &str) -> Option<PathBuf> {
+    root.parent()?.parent().map(|above| above.join(agent))
+}
+
+/// **The judgment**: `Ok(None)` where the agent's folder or the loop folder
+/// does not stand, the election where both stand in their shape and the
+/// wire file reads, and the reason otherwise. `owner` is the uid every
+/// piece must belong to (root under a real invocation), `group` the agent's
+/// own group, which the loop folder and the wire file are grouped to.
+pub(crate) fn judge(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+) -> Result<Option<WiresElection>, String> {
+    judge_reading(folder, owner, group).map(|judged| judged.map(|judged| judged.election))
+}
+
+/// **The judgment with what it read**, which `read-loop` answers: the same
+/// checks as [`judge`], returning the bytes and the modification time too.
+pub(crate) fn judge_reading(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+) -> Result<Option<Judged>, String> {
+    judge_reading_with(folder, owner, group, || {})
+}
+
+/// [`judge_reading`], with `opened` run between the wire file's open and its
+/// look, which tests use to rename another file over it there.
+///
+/// **A read that loses the race with an install's rename is read again,
+/// once.** `read-loop` takes no lock (Spec section 4), so an install may
+/// rename its new wire file over the one this read has open, which then
+/// stands at link count 0: the read judged nothing that stands. The second
+/// read opens what the rename laid, or, where the file was removed rather
+/// than replaced, answers what a read of the folder now finds. A second loss
+/// is refused, as the first was before. A rename that lands after the look
+/// leaves the read answering the file that stood at its look, as any read
+/// made a moment before an install does.
+fn judge_reading_with(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    mut opened: impl FnMut(),
+) -> Result<Option<Judged>, String> {
+    match judge_reading_once(folder, owner, group, &mut opened)? {
+        Reading::Judged(judged) => Ok(judged),
+        Reading::Replaced(_) => match judge_reading_once(folder, owner, group, &mut opened)? {
+            Reading::Judged(judged) => Ok(judged),
+            Reading::Replaced(why) => Err(why),
+        },
+    }
+}
+
+/// One read's outcome: judged, or a wire file replaced while it was open.
+enum Reading {
+    Judged(Option<Judged>),
+    Replaced(String),
+}
+
+fn judge_reading_once(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    opened: &mut impl FnMut(),
+) -> Result<Reading, String> {
+    let Some(agent) = open_agent_folder(folder, owner)? else {
+        return Ok(Reading::Judged(None));
+    };
+    let loop_path = folder.join(LOOP_FOLDER);
+    let Some(held) = open_loop_folder(&agent, &loop_path)? else {
+        return Ok(Reading::Judged(None));
+    };
+    judge_loop_folder(&held, &loop_path, owner, group)?;
+
+    let wire_path = loop_path.join(WIRE_FILE);
+    let said = |what: &str| format!("the wire file {} {what}", wire_path.display());
+    let file = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+    let wires =
+        match nix::fcntl::openat(held.as_fd(), WIRE_FILE, file, nix::sys::stat::Mode::empty()) {
+            Ok(fd) => fd,
+            Err(Errno::ENOENT) => return Err(said("does not stand in the loop folder")),
+            Err(Errno::ELOOP) => return Err(said("is a link")),
+            Err(e) => return Err(said(&format!("does not open ({e})"))),
+        };
+    opened();
+    let metadata = stat(&wires).map_err(|e| said(&format!("does not stat ({e})")))?;
+    if !metadata.is_file() {
+        return Err(said("is not a regular file"));
+    }
+    if metadata.uid() != owner {
+        return Err(said("is not root's"));
+    }
+    if metadata.gid() != group {
+        return Err(said("is not grouped to the agent's group"));
+    }
+    if metadata.mode() & 0o7777 != WIRE_FILE_MODE {
+        return Err(said("is not mode 0640"));
+    }
+    if metadata.nlink() == 0 {
+        return Ok(Reading::Replaced(said("was replaced while it was read")));
+    }
+    if metadata.nlink() != 1 {
+        return Err(said("has a link count other than 1"));
+    }
+    if metadata.len() > WIRE_FILE_BOUND {
+        return Err(said("holds more than 256 KiB"));
+    }
+    no_access_entries(&wires).map_err(|why| said(&why))?;
+    // **Read once, through the judged descriptor**, at most one byte past
+    // the bound, so a file grown after the look is refused rather than
+    // digested in part.
+    let mut bytes = Vec::new();
+    std::fs::File::from(wires)
+        .take(WIRE_FILE_BOUND + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| said(&format!("does not read ({e})")))?;
+    if bytes.len() as u64 > WIRE_FILE_BOUND {
+        return Err(said("holds more than 256 KiB"));
+    }
+    // **An empty file is no loop the frame can carry** (operator contract
+    // section 8.9, 1 to 262144 bytes): refused, never answered laid.
+    if bytes.is_empty() {
+        return Err(said("is empty"));
+    }
+    let file = wire_path
+        .to_str()
+        .ok_or_else(|| said("is not named in UTF-8"))?
+        .to_owned();
+    let sha256 = hex_digest(&bytes);
+    Ok(Reading::Judged(Some(Judged {
+        election: WiresElection { file, sha256 },
+        bytes,
+        modified: metadata.mtime(),
+    })))
+}
+
+/// How every folder of the loop's is opened: never through a link.
+const DIRECTORY: OFlag = OFlag::O_RDONLY
+    .union(OFlag::O_DIRECTORY)
+    .union(OFlag::O_NOFOLLOW)
+    .union(OFlag::O_CLOEXEC);
+
+/// **The agent's folder, opened and judged**, the one judge the load, the
+/// install and the read share (Spec section 4's table): `None` where it does
+/// not stand, its descriptor where it is a directory, `owner`'s, written by no
+/// group and no other, with no access entry, and the reason otherwise.
+pub(crate) fn open_agent_folder(folder: &Path, owner: u32) -> Result<Option<OwnedFd>, String> {
+    let said = |what: &str| format!("the agent's folder {} {what}", folder.display());
+    let agent = match nix::fcntl::open(folder, DIRECTORY, nix::sys::stat::Mode::empty()) {
+        Ok(fd) => fd,
+        Err(Errno::ENOENT) => return Ok(None),
+        Err(Errno::ELOOP) => return Err(said("is a link")),
+        Err(Errno::ENOTDIR) => return Err(said("is not a directory")),
+        Err(e) => return Err(said(&format!("does not open ({e})"))),
+    };
+    let metadata = stat(&agent).map_err(|e| said(&format!("does not stat ({e})")))?;
+    if metadata.uid() != owner {
+        return Err(said("is not root's"));
+    }
+    if metadata.mode() & 0o022 != 0 {
+        return Err(said("is writable by its group or by others"));
+    }
+    no_access_entries(&agent).map_err(|why| said(&why))?;
+    Ok(Some(agent))
+}
+
+/// **`loop/` opened through the judged agent's folder**, never through a
+/// link: `None` where it does not stand.
+pub(crate) fn open_loop_folder(
+    agent: &OwnedFd,
+    loop_path: &Path,
+) -> Result<Option<OwnedFd>, String> {
+    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
+    match nix::fcntl::openat(
+        agent.as_fd(),
+        LOOP_FOLDER,
+        DIRECTORY,
+        nix::sys::stat::Mode::empty(),
+    ) {
+        Ok(fd) => Ok(Some(fd)),
+        Err(Errno::ENOENT) => Ok(None),
+        Err(Errno::ELOOP) => Err(said("is a link")),
+        Err(Errno::ENOTDIR) => Err(said("is not a directory")),
+        Err(e) => Err(said(&format!("does not open ({e})"))),
+    }
+}
+
+/// **`loop/` judged on its descriptor**: `owner`'s, grouped to the agent's
+/// group, mode 0750, no access entry.
+fn judge_loop_folder(
+    held: &OwnedFd,
+    loop_path: &Path,
+    owner: u32,
+    group: u32,
+) -> Result<(), String> {
+    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
+    let metadata = stat(held).map_err(|e| said(&format!("does not stat ({e})")))?;
+    if metadata.uid() != owner {
+        return Err(said("is not root's"));
+    }
+    if metadata.gid() != group {
+        return Err(said("is not grouped to the agent's group"));
+    }
+    if metadata.mode() & 0o7777 != LOOP_FOLDER_MODE {
+        return Err(said("is not mode 0750"));
+    }
+    no_access_entries(held).map_err(|why| said(&why))
+}
+
+/// **Whether a loop stands to read**, the agent's folder judged first as the
+/// load judges it (Spec section 4): `false` where the agent's folder or
+/// `loop/` does not stand, and the agent's folder's refusal where it is out
+/// of its shape.
+pub(crate) fn loop_stands(folder: &Path, owner: u32) -> Result<bool, String> {
+    let Some(agent) = open_agent_folder(folder, owner)? else {
+        return Ok(false);
+    };
+    Ok(open_loop_folder(&agent, &folder.join(LOOP_FOLDER))?.is_some())
+}
+
+fn stat(fd: &OwnedFd) -> std::io::Result<std::fs::Metadata> {
+    std::fs::File::from(fd.try_clone()?).metadata()
+}
+
+fn no_access_entries(fd: &OwnedFd) -> Result<(), String> {
+    match crate::carries_access_entries_fd(fd.as_fd()) {
+        Ok(false) => Ok(()),
+        Ok(true) => Err("carries an access-control entry beyond its mode".into()),
+        Err(e) => Err(format!(
+            "has access-control entries that cannot be read ({e})"
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests;

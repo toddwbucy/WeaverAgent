@@ -108,9 +108,12 @@ mod failure;
 mod flow;
 mod lifecycle;
 mod lifecycle_table;
+mod loop_arm;
+mod loop_relay;
 mod open_evidence;
 mod record;
 mod replay;
+mod seat;
 mod spawn;
 mod state;
 mod tools;
@@ -120,9 +123,8 @@ mod tools_cgroup;
 #[cfg(test)]
 extern crate self as weaver_harness;
 
-// The worker's loop, compiled once into this crate's tests: the flow suite
-// drives its foundation owner and the seated suite (`lifecycle/seated_tests.rs`)
-// its deployed `drive`, each through the seat loop zero grants.
+// The foundation owner, compiled into this crate's tests alone: the flow suite
+// drives it, and it is removed with `flow`.
 #[cfg(test)]
 #[path = "bin/worker/dev_loop/mod.rs"]
 mod dev_loop;
@@ -182,7 +184,10 @@ pub use flow::context::worker_startup::{
     FoundationServing,
 };
 pub use lifecycle::{Harness, OrganBinaries, OrganParameters};
+pub use loop_arm::{LoopArm, LoopLaunch, StartRefused};
+pub use loop_relay::{HelloRefused, LOOP_VERSION, LoopRelay};
 pub use record::{Record, RecordFailure};
+pub use seat::Seat;
 pub use spawn::fork_organ;
 pub use state::{Recalled, RunShape, SessionShape, StateSeam};
 pub use tools::ToolResult;

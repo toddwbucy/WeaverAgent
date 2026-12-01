@@ -48,6 +48,20 @@ pub const DECODE_MESSAGE_BOUND: usize = 8 * 1024 * 1024;
 /// Defined here once, the floor, so the gate and the harness read one value.
 pub const LOWER_BOUND_MS: u64 = 10_000;
 
+/// **The loop's pass bound**, per `weaver-harness-loop-contract` section 5 on
+/// the Planner's ruling of 2026-11-25: the loop relay's waits on the loop's
+/// socket in one pass, reads and sends together and the slices of a segment
+/// series included, are summed, and the pass breaks when the sum passes this.
+/// The harness's time inside a port call is not counted. The loop's `hello`
+/// has a bound of its own of the same length. Defined here once, the floor,
+/// beside the lower bound.
+pub const LOOP_PASS_BOUND_MS: u64 = 10_000;
+
+/// **The asks one pass may make**, per `weaver-harness-loop-contract` section
+/// 3: the relay counts the asks of the open pass, and the next past this is a
+/// break, so a loop that asks without end cannot hold its pass open.
+pub const LOOP_PASS_ASKS: u64 = 64;
+
 /// **The leave bound**, per `weaver-admin-Spec` section 3 (I3): admin waits
 /// this long on a harness's `Left` from the moment a force can act, and the
 /// harness's legs from the lower on sum inside it, the trace's drain, the
@@ -481,6 +495,23 @@ pub enum LifecycleAnswer {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         constituents: Vec<u32>,
     },
+    /// **`install-loop`'s answer**, per `weaver-types-Spec` section 4.2: the
+    /// sha256 and the byte count of the wire file laid.
+    LoopInstalled {
+        sha256: String,
+        bytes: u64,
+    },
+    /// **`read-loop`'s answer where a loop is laid**: the sha256 and the byte
+    /// count of the bytes read, and `laid`, the file's modification time in
+    /// UTC, RFC 3339 to the second. The one answer followed on standard
+    /// output by more than itself: exactly `bytes` raw bytes after its line.
+    LoopLaid {
+        sha256: String,
+        bytes: u64,
+        laid: String,
+    },
+    /// `read-loop`'s answer where the agent's folder or `loop/` does not stand.
+    NoLoop,
 }
 
 /// **What a standing run was built from**, per `weaver-types-Spec` section
@@ -618,6 +649,23 @@ pub enum LifecycleRefusal {
     /// gate with its connection standing (`weaver-admin-Spec` section 3, S4 x
     /// dialer request).
     Unloading,
+    /// **An install's input refused before a byte is laid**, per
+    /// `weaver-types-Spec` section 4.2: `cause` names which part failed.
+    LoopRefused {
+        cause: LoopInput,
+    },
+}
+
+/// **What in an install's input failed**, per `weaver-admin-Spec` section 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoopInput {
+    /// The frame's line, or the count of the bytes after it.
+    Frame,
+    /// The bytes' sha256 against the line's.
+    Digest,
+    /// Bytes that are not UTF-8, or that hold a NUL.
+    Encoding,
 }
 
 type StateManagementRefusalFields = (
@@ -803,6 +851,27 @@ pub struct EnterPayload {
     /// same reason. The harness lends it to loop 1's seat and names it on the
     /// load event.
     pub turn_context: crate::config::TurnContext,
+    /// **The loop admin found standing**, per `weaver-admin-harness-contract`
+    /// sections 3 and 5 and `weaver-admin-Spec` section 4: the wire file's
+    /// path as admin read it and the sha256 of the bytes it read, which the
+    /// relay compares with the runner's `hello`. Absent under a diagnostic
+    /// binding alone: a serving binding with no loop folder is refused before
+    /// the enter (`weaver-types-Spec` section 4), and the worker refuses a
+    /// serving enter without it. The interpreter and the grant stay out of it: the
+    /// launcher reads them from the grant file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<WiresElection>,
+}
+
+/// The loop admin found standing, per `weaver-types-Spec` section 4: the wire
+/// file's path and admin's digest of the bytes it read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct WiresElection {
+    /// The wire file's path as admin read it, `/etc/weaver/<agent>/loop/wires.py`.
+    pub file: String,
+    /// The sha256 hex of the bytes admin read, lowercase.
+    pub sha256: String,
 }
 
 /// A save point's lineage as admin resolved it from the stamp, per

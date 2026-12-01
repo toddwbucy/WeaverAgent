@@ -39,6 +39,9 @@ pub enum HolderVerb {
     Restore,
     Stop,
     Validate,
+    /// `install-loop`, which lays the agent's wire file under the lock
+    /// (`weaver-admin-Spec` section 4).
+    InstallLoop,
     /// Replacement seed driver. The command surface stays inactive until cutover.
     Seed,
     /// Replacement offline binding. Its command is inactive until cutover.
@@ -59,6 +62,7 @@ impl HolderVerb {
             HolderVerb::Restore => "restore",
             HolderVerb::Stop => "stop",
             HolderVerb::Validate => "validate",
+            HolderVerb::InstallLoop => "install-loop",
             HolderVerb::Seed => "seed",
             HolderVerb::BindState => "bind-state",
             HolderVerb::PlanUpdate => "plan-update",
@@ -78,6 +82,7 @@ impl HolderVerb {
             "restore" => HolderVerb::Restore,
             "stop" => HolderVerb::Stop,
             "validate" => HolderVerb::Validate,
+            "install-loop" => HolderVerb::InstallLoop,
             "seed" => HolderVerb::Seed,
             "bind-state" => HolderVerb::BindState,
             "plan-update" => HolderVerb::PlanUpdate,
@@ -210,6 +215,7 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::Restore
             | HolderVerb::Stop
             | HolderVerb::Validate
+            | HolderVerb::InstallLoop
             | HolderVerb::Seed
             | HolderVerb::BindState
             | HolderVerb::PlanUpdate,

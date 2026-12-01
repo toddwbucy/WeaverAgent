@@ -1,0 +1,27 @@
+# The weaver-admin service, per weaver-admin-operator-contract section 8: admin's
+# third binary, kept standing under the weaver-admin account, handed its socket at
+# descriptor 3. It runs without no-new-privs, since sudo gains root by its
+# set-user-id bit. KillMode=process: a stop or restart ends the service's own
+# process and signals no root program it started (section 8.4). Type=exec: a
+# start answers only once the binary is executed, so a binary that cannot run
+# fails the start. One that runs and exits at once is caught by the laying
+# scripts' check after a settle, its state and its restarts by systemd
+# (deploy/admin-service.sh). Laid by bootstrap-stack.sh, update-stack.sh and
+# install-carry.sh (deploy/admin-service.sh), which put the install's bin folder
+# in place of @BIN_DIR@.
+[Unit]
+Description=weaver-admin service
+Requires=weaver-admin.socket
+After=weaver-admin.socket
+
+[Service]
+Type=exec
+User=weaver-admin
+Group=weaver-admin
+ExecStart=@BIN_DIR@/weaver-admin-service
+KillMode=process
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

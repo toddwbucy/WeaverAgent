@@ -1,13 +1,14 @@
 //! conforms: harness-dev-boundary-in-the-filesystem
 //!
 //! The worker composition root, framework whole, per `weaver-harness-Spec`
-//! sections 1 and 6: it composes loop 0 and mounts the one dev directory.
-//! The `dev_` prefix marks what is yours, and nothing in this file is.
+//! sections 1 and 6: it composes loop 0, and every serving run's loop is the
+//! Python process its enter names (section 2.5), composing through the same
+//! seat over `weaver-harness-loop-contract`. No loop is compiled into this
+//! binary.
 //!
 //! This bin target compiles as its own crate linking the library, which is
 //! what keeps the blade real: the crate-private constructor stays out of
-//! reach from here and from `dev_loop`, so the loop composes the granted
-//! surface or does not compile.
+//! reach from here.
 //!
 //! Arguments are a provisioning fact, per the charter: the coordination
 //! socket path to bind, the SPU binary, the gate binary, then the
@@ -15,11 +16,9 @@
 //! an identity: the system prompt is state, seated at the open from the state
 //! member's answer, per `weaver-harness-Spec` section 6.1.
 
-mod dev_loop;
-
 use std::process::ExitCode;
 
-use weaver_harness::{Harness, OrganBinaries, OrganParameters, bind_coordination};
+use weaver_harness::{Harness, LoopLaunch, OrganBinaries, OrganParameters, bind_coordination};
 
 fn main() -> ExitCode {
     // **The first act, before any thread or fork**, per `weaver-harness-Spec`
@@ -33,7 +32,8 @@ fn main() -> ExitCode {
     let (Some(socket), Some(spu), Some(gate)) = (args.next(), args.next(), args.next()) else {
         eprintln!(
             "worker <coordination-socket> <spu-binary> <gate-binary> \
-             [--headroom-bytes N] [--classify-binary PATH]"
+             --gate-socket PATH [--headroom-bytes N] [--classify-binary PATH] \
+             [--loop-launcher PATH --loop-grant PATH]"
         );
         return ExitCode::FAILURE;
     };
@@ -43,8 +43,21 @@ fn main() -> ExitCode {
     // deployment did before this vector existed.
     let mut parameters = OrganParameters::default();
     let mut classify: Option<std::path::PathBuf> = None;
+    let mut gate_socket: Option<std::path::PathBuf> = None;
+    let mut loop_launcher: Option<std::path::PathBuf> = None;
+    let mut loop_grant: Option<std::path::PathBuf> = None;
     while let Some(argument) = args.next() {
         match argument.as_str() {
+            // **The gate's socket in its door**, per `weaver-harness-Spec`
+            // section 3: admin lays the door and names the path, and the
+            // worker never derives it from the coordination socket.
+            "--gate-socket" => match args.next() {
+                Some(value) => gate_socket = Some(value.into()),
+                None => {
+                    eprintln!("worker: --gate-socket takes a value");
+                    return ExitCode::FAILURE;
+                }
+            },
             "--headroom-bytes" => match args.next() {
                 Some(value) => parameters.headroom_bytes = Some(value),
                 None => {
@@ -59,6 +72,17 @@ fn main() -> ExitCode {
                 Some(value) => classify = Some(value.into()),
                 None => {
                     eprintln!("worker: --classify-binary takes a value");
+                    return ExitCode::FAILURE;
+                }
+            },
+            // **The loop's launcher and its grant file**, per
+            // `weaver-harness-Spec` section 2.5: handed together by admin
+            // where the enter will carry a loop it found standing.
+            flag @ ("--loop-launcher" | "--loop-grant") => match args.next() {
+                Some(value) if flag == "--loop-launcher" => loop_launcher = Some(value.into()),
+                Some(value) => loop_grant = Some(value.into()),
+                None => {
+                    eprintln!("worker: {flag} takes a value");
                     return ExitCode::FAILURE;
                 }
             },
@@ -80,8 +104,20 @@ fn main() -> ExitCode {
         }
     }
 
+    let loop_launch = match (loop_launcher, loop_grant) {
+        (Some(launcher), Some(grant)) => Some(LoopLaunch { launcher, grant }),
+        (None, None) => None,
+        _ => {
+            eprintln!("worker: --loop-launcher and --loop-grant are handed together or not at all");
+            return ExitCode::FAILURE;
+        }
+    };
+    let Some(gate_socket) = gate_socket else {
+        eprintln!("worker: --gate-socket is required: admin names the gate's socket in its door");
+        return ExitCode::FAILURE;
+    };
     let listener = match bind_coordination(std::path::Path::new(&socket)) {
-        Ok(listener) => listener,
+        Ok(listener) => listener.with_gate_socket(gate_socket),
         Err(fault) => {
             eprintln!("worker: the coordination socket did not bind: {fault:?}");
             return ExitCode::FAILURE;
@@ -90,6 +126,7 @@ fn main() -> ExitCode {
     let harness = match Harness::listen(
         listener,
         OrganBinaries {
+            loop_launch,
             classify,
             spu: spu.into(),
             gate: gate.into(),
@@ -103,15 +140,11 @@ fn main() -> ExitCode {
         }
     };
 
-    // Loop 0 serves, and the one name that crosses the dev boundary is the
-    // entry below: the seat and the parsed request go across, the response
-    // content comes back, and nothing else does in either direction.
-    // The loop is compiled into this binary, so the record names the binary
-    // and no file, per `weaver-trace-Spec` section 3.
-    match harness.serve(
-        weaver_harness::LoopIdentity::compiled("worker"),
-        dev_loop::drive,
-    ) {
+    // Loop 0 serves. The binary is the composer's one fact this root names:
+    // a serving run's load carries it beside the wire file and digest its
+    // enter names, per `weaver-trace-Spec` section 3. A diagnostic run
+    // authors no load.
+    match harness.serve(weaver_harness::LoopIdentity::compiled("worker")) {
         Ok(_) => ExitCode::SUCCESS,
         Err(fault) => {
             eprintln!("worker: service ended below the exchange layer: {fault:?}");
