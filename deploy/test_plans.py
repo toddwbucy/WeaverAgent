@@ -2938,6 +2938,34 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertIn("m1 stands made, but systemctl refused to enable weaver-web-gate-con@m1.path", result.stderr)
         self.assertNotIn("before creating it again", result.stderr)
 
+    def test_a_refused_service_step_names_the_gate_con_instance_in_its_recovery(self):
+        # #705's review: a refusal of the weaver-admin service's step stops
+        # the run before the gate-con step, so where that step applies, the
+        # recovery each refusal prints ends by enabling the agent's `.path`
+        # unit; where the template does not stand it names none.
+        # Perturbation: drop the recovery's unit from either refusal, and its
+        # case fails.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        recovery = ", then systemctl enable --now weaver-web-gate-con@m1.path"
+        for template in (True, False):
+            for env in (dict(READ_FAIL="start"), dict(UNIT_STATE="weaver-admin.service=failed")):
+                with self.subTest(template=template, **env):
+                    self.reset_made()
+                    self.install_units(self.root / "installed" / "bin")
+                    (Path(self.env["WEAVER_UNIT_DIR"]) / "weaver-web-gate-con@.path").unlink(missing_ok=True)
+                    self.install_gate_con(template=template)
+                    self.env.update(env)
+                    result = self.create("--apply")
+                    for name in env:
+                        self.env.pop(name)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("REFUSED: m1 stands made, but", result.stderr)
+                    refusal = next(line for line in result.stderr.splitlines() if "REFUSED:" in line)
+                    if template:
+                        self.assertTrue(refusal.endswith(recovery), refusal)
+                    else:
+                        self.assertNotIn("weaver-web-gate-con", refusal)
+
     def test_a_default_list_above_gate_cons_part_is_refused(self):
         # weaver-admin-Spec section 4: the agent's folder and its part are
         # made new, so a default access list on a folder above them would put
@@ -6408,6 +6436,10 @@ esac
         own.write_text("x")
         link = self.root / "gate-con-link"
         link.symlink_to(root_owned)
+        # A spelling through a linked folder resolves elsewhere, and the
+        # stack record names the file itself (#705's review).
+        via = self.root / "gate-con-via"
+        via.symlink_to(os.path.dirname(root_owned))
         # The spelling admin compares names by: a trailing /, a . or a ..
         # component is refused.
         cases = (("relative/gate-con", "takes an absolute path"), (str(link), "names a link"),
@@ -6416,10 +6448,16 @@ esac
                  (os.path.dirname(root_owned) + "/./" + os.path.basename(root_owned), "is not spelled one way"),
                  (os.path.dirname(root_owned) + "/../" + os.path.basename(os.path.dirname(root_owned)) + "/"
                   + os.path.basename(root_owned), "is not spelled one way"),
+                 (os.path.join(str(via), os.path.basename(root_owned)), "resolves to"),
                  (root_owned, None))
         for path, said in cases:
             with self.subTest(path=path):
-                ran = subprocess.run(["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
+                # The owner case is answered as another uid's by a stat
+                # stand-in for that path alone, as the walk's cases are, so
+                # the case holds when the suite runs as root (#705's review).
+                owner = ('stat() { if [ "${@: -1}" = ' + shlex.quote(str(own)) + ' ]; then echo 1000 644; '
+                         'else command stat "$@"; fi; }; ') if path == str(own) else ""
+                ran = subprocess.run(["bash", "-c", owner + f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
                                       f"gate_con_refusal {shlex.quote(path)}"],
                                      text=True, capture_output=True, timeout=20)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
@@ -6453,6 +6491,17 @@ esac
         result = self.bootstrap("--gate-con", "relative/gate-con")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--gate-con takes an absolute path", result.stderr)
+        # **An empty --gate-con is refused, never read as no option**
+        # (#705's review): each script tracks that the option was given.
+        # Perturbation: guard the refusal on the value again, and the empty
+        # one passes.
+        result = self.bootstrap("--gate-con", "")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--gate-con takes an absolute path of one line: ''", result.stderr)
+        for script in ("bootstrap-stack.sh", "update-stack.sh"):
+            text = (DEPLOY / script).read_text()
+            self.assertIn('if [ "$GATE_CON_GIVEN" = 1 ]; then\n  refusal=$(gate_con_refusal "$GATE_CON")', text, script)
+            self.assertIn("GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;", text, script)
 
     def test_bootstrap_writes_gate_cons_key_and_hands_it_to_the_tuple(self):
         """**bootstrap-stack.sh writes gate-con-binary from --gate-con** and
@@ -7332,6 +7381,17 @@ esac
         admin.chmod(0o755)
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin), ENGINE_BUILD="b", **env)
         return self.run_script("update-stack.sh", "--install", *args)
+
+    def test_an_update_refuses_an_empty_gate_con(self):
+        """**update-stack.sh refuses an empty --gate-con** (#705's review)
+        before it asks anything, and leaves the stack record's key as it
+        stands. Perturbation: guard the refusal on the value, and the run
+        goes on."""
+        result = self.library_install("--gate-con", "")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("--gate-con takes an absolute path of one line: ''", result.stderr)
+        self.assertFalse((self.stack / "gate-con-binary").exists())
+        self.assertFalse([c for c in self.calls() if c[:1] == ["sudo"]], self.calls())
 
     def test_an_update_writes_gate_cons_key_and_the_tuple_records_it(self):
         """**update-stack.sh --gate-con writes gate-con-binary** and the
@@ -13400,6 +13460,67 @@ class DecommissionTests(unittest.TestCase):
                         archive.index("-not -name SHA256SUMS"))
         self.assertIn("mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver \"${AGENT_ROOTS[@]}\")", self.script)
         self.assertIn("a connector's private key: left out of the archive, removed by the purge", self.script)
+
+    def test_the_keys_are_found_again_after_the_door_shuts_and_no_key_is_kept(self):
+        """**The connector keys are found again once the door is shut**
+        (#705's review): a gate-request that ends after discovery writes its
+        key before the delegated door shuts, so the list is rebuilt after the
+        run check and before /etc/weaver's tarball, and a key found then is
+        named in the plan. **And the tarball's read-back refuses any member
+        under etc/weaver named *.key**, listed or not. Perturbations: rebuild
+        nothing, or drop the read-back's check, and a case fails."""
+        archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
+        rebuild = archive.index('mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")')
+        self.assertLess(archive.index("The sudo rules are restored; unload each, then rerun"), rebuild)
+        self.assertLess(rebuild, archive.index("archive_path etc-weaver /etc/weaver"))
+        self.assertLess(archive.index('etc_archive_keyless "$ARCHIVED_AS"'), archive.index('to_file "$DEST/LEFT-OUT"'))
+        env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+        read_key = next(l for l in self.script.splitlines() if l.startswith("read_key() {"))
+        with tempfile.TemporaryDirectory() as scratch:
+            etc = Path(scratch) / "etc" / "weaver"
+            (etc / "a" / "gate").mkdir(parents=True)
+            (etc / "a" / "gate" / "gate-con.toml").write_text("server = 1\n")
+            # A key that appears after discovery is found by the rebuild.
+            start = archive.index('  FOUND_AT_DISCOVERY=')
+            end = archive.index("\n  done\n", start) + len("\n  done\n")
+            snippet = archive[start:end].replace("/etc/weaver", str(etc))
+            program = ('plan() { printf "PLAN %s\\n" "$*"; }\nAGENT_ROOTS=()\n' + read_key + "\n"
+                       + shell_function(self.script, "connector_keys")
+                       + 'mapfile -t CONNECTOR_KEYS < <(connector_keys "$1")\n'
+                       + 'printf "FOUND %s\\n" "${#CONNECTOR_KEYS[@]}"\n'
+                       + 'touch "$1/a/gate/gate-con.key"\n' + snippet
+                       + 'printf "KEY %s\\n" "${CONNECTOR_KEYS[@]}"\n')
+            ran = subprocess.run(["bash", "-c", program, "x", str(etc)], env=env, text=True,
+                                 capture_output=True, timeout=20)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            key = str(etc / "a" / "gate" / "gate-con.key")
+            self.assertIn("FOUND 0", ran.stdout)
+            self.assertIn(f"KEY {key}", ran.stdout)
+            self.assertIn(f"PLAN {key}  (a connector's private key written after discovery", ran.stdout)
+            # The read-back refuses any *.key member, and takes a keyless tarball.
+            start = self.script.index("etc_archive_keyless() {")
+            body = self.script[start:self.script.index("\n}\n", start) + 3]
+            check = ('as_op() { "$@"; }\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n' + body
+                     + 'etc_archive_keyless "$1"\n')
+            for name, holds in (("keyed.tar", True), ("keyless.tar", False)):
+                with self.subTest(archive=name):
+                    if not holds:
+                        Path(key).unlink()
+                    (etc / "b").mkdir(exist_ok=True)
+                    if holds:
+                        (etc / "b" / "other.key").write_text("private")
+                    else:
+                        (etc / "b" / "other.key").unlink(missing_ok=True)
+                    out = Path(scratch) / name
+                    subprocess.run(["tar", "-cf", str(out), "-C", scratch, "etc/weaver"], check=True, timeout=60)
+                    ran = subprocess.run(["bash", "-c", check, "x", str(out)], env=env, text=True,
+                                         capture_output=True, timeout=20)
+                    if holds:
+                        self.assertNotEqual(ran.returncode, 0)
+                        self.assertIn("etc/weaver/b/other.key", ran.stderr)
+                        self.assertIn("etc/weaver/a/gate/gate-con.key", ran.stderr)
+                    else:
+                        self.assertEqual(ran.returncode, 0, ran.stderr)
 
     def test_each_roots_own_territory_outside_the_bases_is_archived(self):
         # A root names its territory; one outside every base is archived by

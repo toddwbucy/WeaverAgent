@@ -1127,6 +1127,15 @@ tarz() { # tarz OUT PATH... : preserve owners, modes, acls and xattrs
   tar --numeric-owner --acls --xattrs --no-wildcards "${leave[@]}" -I 'zstd -T0 -3' -cf - "$@" 2> >(grep -v 'Removing leading' >&2) | to_file "$out"
 }
 sha_all() { find "$1" -maxdepth 1 -type f -exec sha256sum {} \; 2>/dev/null || true; }
+# **The archive of /etc/weaver holds no key** (etc_archive_keyless ARCHIVE):
+# read back, it carries no member under etc/weaver named *.key, listed or
+# not, so a key no discovery found is refused here rather than kept.
+etc_archive_keyless() {
+  local members held
+  members=$(as_op tar -tf "$1") || die "$1 does not read back"
+  held=$(grep -E '^etc/weaver/(.*/)?[^/]*[.]key$' <<< "$members" || true)
+  [ -z "$held" ] || die "$1 holds a connector's private key, which the archive leaves out: ${held//$'\n'/ }"
+}
 
 if [ "$MODE" = archive ]; then
   [ ${#ACTIVE_UNITS[@]} -eq 0 ] || die "units still active: ${ACTIVE_UNITS[*]}. Unload them (weaver-admin unload <agent>) or stop them, then rerun"
@@ -1160,6 +1169,14 @@ if [ "$MODE" = archive ]; then
     done
     die "agents run or cannot be read: ${RUNNING[*]}. The sudo rules are restored; unload each, then rerun"
   fi
+  # **The keys found again once the door is shut** and no agent runs: a
+  # gate-request that finished after discovery wrote its key by now, and no
+  # later one can.
+  FOUND_AT_DISCOVERY=" ${CONNECTOR_KEYS[*]} "
+  mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")
+  for k in "${CONNECTOR_KEYS[@]}"; do
+    [[ "$FOUND_AT_DISCOVERY" == *" $k "* ]] || plan "$k  (a connector's private key written after discovery: left out of the archive, removed by the purge)"
+  done
   as_op sh -c 'umask 077 && mkdir -p "$1"' _ "$DEST" || die "the operator cannot create $DEST"
   op_has -w "$DEST" || die "$DEST is not writable by $OPERATOR"
   # A run that died part way leaves files here the operator may not own;
@@ -1246,7 +1263,8 @@ if [ "$MODE" = archive ]; then
     TAR_LEAVE_OUT=("${CONNECTOR_KEYS[@]}")
     archive_path etc-weaver /etc/weaver
     TAR_LEAVE_OUT=()
-    if [ ${#CONNECTOR_KEYS[@]} -gt 0 ] && [ -n "${ARCHIVED_AS:-}" ]; then
+    if [ -n "${ARCHIVED_AS:-}" ]; then
+      etc_archive_keyless "$ARCHIVED_AS"
       members=$(as_op tar -tf "$ARCHIVED_AS") || die "$ARCHIVED_AS does not read back"
       for k in "${CONNECTOR_KEYS[@]}"; do
         ! grep -qxF -- "${k#/}" <<< "$members" || die "$ARCHIVED_AS holds the connector key $k, which the archive leaves out"

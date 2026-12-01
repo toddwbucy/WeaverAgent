@@ -352,8 +352,9 @@ deploy/bootstrap-stack.sh --install    # then install under sudo
 Where Weaver Web's install has laid gate-con, add `--gate-con <path>` to both runs: the
 stack record then names it as `gate-con-binary`, the install tuple records it, and every
 agent `create-agent.sh` makes gets gate-con's part (`weaver-admin-Spec` section 4). The
-path is a regular file, not a link, root's and written by no group or other, as is every
-folder above it. A gate-con laid later is named with `update-stack.sh --install
+path is a regular file, not a link and spelled as it resolves (no link in any folder of
+it), root's and written by no group or other, as is every folder above it; an empty
+`--gate-con` is refused, and leaving the option out names none. A gate-con laid later is named with `update-stack.sh --install
 --gate-con <path>`, which changes the stack record alone: only agents `create-agent.sh`
 makes afterwards get gate-con's part, and a standing agent gets it by being taken down
 and made again.

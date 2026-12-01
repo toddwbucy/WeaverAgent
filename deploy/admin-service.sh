@@ -253,6 +253,9 @@ gate_con_refusal() {
   [ "${said%% *}" = 0 ] && (( (8#${said#* } & 8#022) == 0 )) \
     || { printf -- '--gate-con %s is not root'"'"'s alone (owner and mode %s): the gate lines refuse it' "$path" "$said"; return; }
   real=$(realpath -e -- "$path" 2>/dev/null) || { printf -- '--gate-con %s does not resolve' "$path"; return; }
+  # The stack record names the file itself, so what the gate lines resolve
+  # and run is the path written: no link in any folder of its spelling.
+  [ "$real" = "$path" ] || { printf -- '--gate-con %s resolves to %s: name the file itself' "$path" "$real"; return; }
   dir=$real
   while [ "$dir" != / ]; do
     dir=$(dirname -- "$dir")

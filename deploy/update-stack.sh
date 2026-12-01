@@ -55,6 +55,8 @@ INSTALL=0
 # Spec section 4), restored to what it named if the run rolls back. Without
 # it the record's key is left as it stands.
 GATE_CON=""
+# Given, even empty: an empty value is refused, never read as no option.
+GATE_CON_GIVEN=0
 UNLOAD_TIMEOUT=300
 SUDO_REFRESH=60
 while [ $# -gt 0 ]; do
@@ -62,7 +64,7 @@ while [ $# -gt 0 ]; do
     --install) INSTALL=1; shift ;;
     --gate-con)
       [ $# -ge 2 ] || { printf 'update-stack.sh: --gate-con takes the path of an installed gate-con\n' >&2; exit 2; }
-      GATE_CON=$2; shift 2 ;;
+      GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;
     --unload-timeout)
       [[ ${2:-} =~ ^[1-9][0-9]*$ ]] \
         || { printf 'update-stack.sh: --unload-timeout takes whole seconds above zero\n' >&2; exit 2; }
@@ -84,7 +86,7 @@ source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
 source "$REPO/deploy/admin-service.sh"
-if [ -n "$GATE_CON" ]; then
+if [ "$GATE_CON_GIVEN" = 1 ]; then
   refusal=$(gate_con_refusal "$GATE_CON")
   [ -z "$refusal" ] || die "$refusal"
 fi
