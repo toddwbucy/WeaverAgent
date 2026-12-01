@@ -13416,9 +13416,10 @@ class DecommissionTests(unittest.TestCase):
         the sums. **The root's key is read as weaver-admin reads it**
         (#705's review, third round): white space Rust trims, a no-break
         space among it, around the path, and a doubled /, still name the
-        key. Perturbations: drop the root's key or the find, the trim or the
-        /-run, drop the exclusion, or the LEFT-OUT record, and a case
-        fails."""
+        key, and one whose path holds a newline is never listed.
+        Perturbations: drop the root's key or the find, the trim, the /-run
+        or the newline's refusal, drop the exclusion, or the LEFT-OUT
+        record, and a case fails."""
         with tempfile.TemporaryDirectory() as scratch:
             etc = Path(scratch) / "etc-weaver"
             gate = etc / "a" / "gate"
@@ -13436,12 +13437,16 @@ class DecommissionTests(unittest.TestCase):
             doubled = etc / "e" / "gate" / "private"
             doubled.parent.mkdir(parents=True)
             doubled.write_text("private")
+            broken = etc / "f" / "gate" / "new\nline"
+            broken.parent.mkdir(parents=True)
+            broken.write_text("private")
             (etc / "b" / "link.key").symlink_to(other)
             outside = Path(scratch) / "outside.key"
             outside.write_text("private")
             roots = []
             for name, text in (("a", f"{named}\n"), ("b", f"{outside}\n"), ("c", f"{etc / 'c' / 'absent.key'}\n"),
-                               ("d", f" \u00a0{spaced}\t\n"), ("e", str(doubled).replace("/gate/", "//gate/"))):
+                               ("d", f" \u00a0{spaced}\t\n"), ("e", str(doubled).replace("/gate/", "//gate/")),
+                               ("f", f"{broken}\n")):
                 root = Path(scratch) / "admin" / name
                 root.mkdir(parents=True)
                 (root / "gate-con-key").write_text(text, encoding="utf-8")
@@ -13496,10 +13501,10 @@ class DecommissionTests(unittest.TestCase):
         compared by their stored names** and the root's key read as
         weaver-admin reads it (third round): a name holding a backslash or a
         newline, a key named with white space around it, and a tarball
-        compressed as the archive writes it are each refused.
-        Perturbations: rebuild nothing, drop the read-back's check, the named
-        path's, the removal, the trim, or compare tar's listing, and a case
-        fails."""
+        compressed as the archive writes it are each refused, and a folder
+        named *.key is not. Perturbations: rebuild nothing, drop the read-back's check, the named
+        path's, the removal, the trim, the folder's exemption, or compare
+        tar's listing, and a case fails."""
         archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
         rebuild = archive.index('mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")')
         self.assertLess(archive.index("The sudo rules are restored; unload each, then rerun"), rebuild)
@@ -13553,6 +13558,7 @@ class DecommissionTests(unittest.TestCase):
                             left.unlink()
                     shutil.rmtree(etc / "b", ignore_errors=True)
                     (etc / "b").mkdir()
+                    (etc / "b" / "folder.key").mkdir()
                     for member in holds:
                         (etc / member).write_text("private")
                     out = Path(scratch) / name
