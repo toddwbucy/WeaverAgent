@@ -159,7 +159,6 @@ pub fn keep_close_on_exec(fd: RawFd) -> std::io::Result<bool> {
 #[derive(Debug)]
 pub struct OrganChannel {
     end: OwnedFd,
-    canonical_diagnostic: bool,
 }
 
 /// The decode end takes its own type rather than `OrganChannel`, because
@@ -184,7 +183,6 @@ pub struct ChildEnd {
 #[derive(Debug)]
 pub struct CoordinationListener {
     fd: OwnedFd,
-    canonical_diagnostic: bool,
     /// The path this listener bound, retained so a composition that hands no
     /// gate socket gets one named beside it, and so the listener can unlink
     /// its own name.
@@ -385,7 +383,6 @@ pub fn bind_coordination(
         .map_err(|e| ChannelFault::SocketPathUnusable { errno: e as i32 })?;
     Ok(CoordinationListener {
         fd,
-        canonical_diagnostic: false,
         path: socket_path.to_path_buf(),
         gate: None,
     })
@@ -431,10 +428,7 @@ impl CoordinationListener {
             drop(connection);
             return Err(ChannelFault::WrongPeer { uid: peer.uid() });
         }
-        Ok(OrganChannel {
-            end: connection,
-            canonical_diagnostic: self.canonical_diagnostic,
-        })
+        Ok(OrganChannel { end: connection })
     }
 
     /// **An accept that does not wait**, for the leave's sweeps of the
@@ -467,10 +461,7 @@ impl OrganChannel {
     pub fn try_clone(&self) -> Result<OrganChannel, ChannelFault> {
         self.end
             .try_clone()
-            .map(|end| OrganChannel {
-                end,
-                canonical_diagnostic: self.canonical_diagnostic,
-            })
+            .map(|end| OrganChannel { end })
             .map_err(|_| ChannelFault::Closed)
     }
 
@@ -492,13 +483,7 @@ impl OrganChannel {
             SockFlag::SOCK_CLOEXEC,
         )
         .map_err(|_| ChannelFault::Closed)?;
-        Ok((
-            OrganChannel {
-                end: near,
-                canonical_diagnostic: false,
-            },
-            ChildEnd { end: far },
-        ))
+        Ok((OrganChannel { end: near }, ChildEnd { end: far }))
     }
 
     /// Writes one envelope as one message. The bound the receiver holds is
@@ -508,13 +493,9 @@ impl OrganChannel {
         send_octets(self.end.as_fd(), &self.encode(envelope)?)
     }
 
-    /// Retained management sends use the same selected wire codec.
+    /// Retained management sends use the same encoding.
     pub(crate) fn encode(&self, envelope: &OrganEnvelope) -> Result<Vec<u8>, ChannelFault> {
-        let body = if self.canonical_diagnostic {
-            diagnostic::encode_answer(envelope)?
-        } else {
-            serde_json::to_vec(envelope).map_err(|_| ChannelFault::Undecodable)?
-        };
+        let body = serde_json::to_vec(envelope).map_err(|_| ChannelFault::Undecodable)?;
         if body.len() > MAX_ENVELOPE_BYTES {
             return Err(ChannelFault::Truncated {
                 bound: MAX_ENVELOPE_BYTES,
@@ -766,12 +747,6 @@ impl DecodeChannel {
 }
 
 impl DecodeChannel {
-    /// Transfer the sole socket owner into the common pump's bounded cursor.
-    /// The legacy blocking reader cannot be used after this move.
-    pub(crate) fn into_fd(self) -> OwnedFd {
-        self.end
-    }
-
     /// Send one token directive as bare JSON, per the decode contract: the
     /// seam carries the token trio and no envelope, one write one message,
     /// and a frame past the envelope crosses as the segment series the
@@ -870,16 +845,6 @@ pub struct ClassifyChannel {
 }
 
 impl ClassifyChannel {
-    /// Transfer a live label socket to its bounded pump owner. A retired owner
-    /// returns intact, so moving custody cannot reset its retirement.
-    pub(crate) fn into_pump_fd(self) -> Result<OwnedFd, Self> {
-        if self.retired.get() {
-            Err(self)
-        } else {
-            Ok(self.end)
-        }
-    }
-
     /// Creates the classify pair, `SOCK_SEQPACKET` per `weaver-spu-Spec`
     /// section 11, beside the SPU's two the way those are made before the
     /// fork that carries them.
@@ -1022,10 +987,7 @@ impl ChildEnd {
     /// What an organ does with the end it was handed: adopt it as its channel.
     /// The organ crates reach this after finding their end at descriptor 3.
     pub fn into_channel(self) -> OrganChannel {
-        OrganChannel {
-            end: self.end,
-            canonical_diagnostic: false,
-        }
+        OrganChannel { end: self.end }
     }
 }
 

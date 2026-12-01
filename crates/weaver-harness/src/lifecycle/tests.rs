@@ -9498,128 +9498,77 @@ fn a_dial_heard_in_a_leave_is_not_answered_over_a_latched_record() {
     assert!(!arrives(&far), "nothing is answered");
 }
 
+/// **An entered run's management read waits on the record latch**
+/// (`receive_entered`): over a latched record it reads nothing and answers
+/// nothing, the request left queued; otherwise it reads the envelope whole.
+/// Perturbation: read before the latch, and the latched case consumes the
+/// request.
 #[test]
-fn diagnostic_refusals_check_the_current_record_before_decoding() {
+fn an_entered_runs_management_read_reads_nothing_over_a_latched_record() {
     use nix::sys::socket::{MsgFlags, recv, send};
     use std::os::fd::{AsFd, AsRawFd};
-    for canonical in [false, true] {
-        for latched in [false, true] {
-            let (mut run, _spare, _path) = entered_run(None);
-            let (sink, _reader) = std::os::unix::net::UnixStream::pair().unwrap();
-            run.recorder = crate::record::Record::from(
-                weaver_diagnostic::Recorder::receive(
-                    sink.into(),
-                    weaver_diagnostic::RunRef("r-1".into()),
-                    weaver_diagnostic::SessionRef("s-1".into()),
-                )
-                .unwrap(),
-            );
-            if latched {
-                // A serving load has no Diagnostic counterpart. Its refused
-                // authoring latches the record without breaking the sink.
-                assert!(
-                    run.author
-                        .author(
-                            &mut run.recorder,
-                            Kind::Load,
-                            Subsystem::Harness,
-                            None,
-                            None,
-                        )
-                        .is_err()
-                );
-                assert!(run.recorder.failed());
-            }
-            let (harness, _dir) = harness_entered(run);
-            let (near, far) = OrganChannel::pair().unwrap();
-            let near = OrganChannel::diagnostic_from_owned(near.into_fd());
-            let far = far.into_channel();
-            let ordinary = OrganEnvelope {
-                exchange: test_exchange(),
-                position: Position::Open,
-                payload: weaver_types::Payload::Answer(LifecycleAnswer::AtRest),
-            };
-            let bytes = if canonical {
-                include_bytes!("../../../weaver-types/tests/fixtures/state-enter.json").to_vec()
-            } else {
-                serde_json::to_vec(&ordinary).unwrap()
-            };
-            let expected: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-            assert_eq!(
-                send(far.as_fd().as_raw_fd(), &bytes, MsgFlags::MSG_NOSIGNAL).unwrap(),
-                bytes.len()
-            );
-            let received = receive_entered(&near, harness.record_holds().is_err());
-            if latched {
-                assert!(matches!(received, Err(ChannelFault::Closed)));
-                assert_eq!(
-                    recv(
-                        far.as_fd().as_raw_fd(),
-                        &mut [0; 1024],
-                        MsgFlags::MSG_DONTWAIT
-                    ),
-                    Err(nix::errno::Errno::EAGAIN)
-                );
-                // Refusal is blocked before even consuming the request.
-                let mut retained = vec![0; bytes.len() + 1];
-                let n = recv(
-                    near.as_fd().as_raw_fd(),
-                    &mut retained,
-                    MsgFlags::MSG_DONTWAIT,
-                )
-                .unwrap();
-                assert_eq!(&retained[..n], bytes);
-            } else {
-                assert!(matches!(received, Ok(None)));
-                let answer = far.recv().unwrap();
-                assert_eq!(
-                    serde_json::to_value(&answer.exchange).unwrap(),
-                    expected["exchange"]
-                );
-                assert_eq!(answer.position, Position::Close);
-                assert_eq!(
-                    answer.payload,
-                    weaver_types::Payload::Refusal(if canonical {
-                        LifecycleRefusal::OutOfOrder
-                    } else {
-                        LifecycleRefusal::Malformed
-                    })
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn diagnostic_reenter_during_leave_checks_record_latch_before_refusing() {
-    use crate::lifecycle_table::Leave;
-    use std::os::fd::{AsFd, AsRawFd};
     for latched in [false, true] {
-        let (mut leave, _admin) = pending_leave(Leave::Graceful, Leave::Graceful, false);
-        let (near, far) = OrganChannel::pair().unwrap();
-        let near = OrganChannel::diagnostic_from_owned(near.into_fd());
-        let far = far.into_channel();
-        let bytes = include_bytes!("../../../weaver-types/tests/fixtures/state-enter.json");
-        assert_eq!(
-            nix::sys::socket::send(
-                far.as_fd().as_raw_fd(),
-                bytes,
-                nix::sys::socket::MsgFlags::MSG_NOSIGNAL
+        let (mut run, _spare, _path) = entered_run(None);
+        let (sink, _reader) = std::os::unix::net::UnixStream::pair().unwrap();
+        run.recorder = crate::record::Record::from(
+            weaver_diagnostic::Recorder::receive(
+                sink.into(),
+                weaver_diagnostic::RunRef("r-1".into()),
+                weaver_diagnostic::SessionRef("s-1".into()),
             )
             .unwrap(),
+        );
+        if latched {
+            // A serving load has no Diagnostic counterpart. Its refused
+            // authoring latches the record without breaking the sink.
+            assert!(
+                run.author
+                    .author(
+                        &mut run.recorder,
+                        Kind::Load,
+                        Subsystem::Harness,
+                        None,
+                        None,
+                    )
+                    .is_err()
+            );
+            assert!(run.recorder.failed());
+        }
+        let (harness, _dir) = harness_entered(run);
+        let (near, far) = OrganChannel::pair().unwrap();
+        let far = far.into_channel();
+        let ordinary = OrganEnvelope {
+            exchange: test_exchange(),
+            position: Position::Open,
+            payload: weaver_types::Payload::Directive(LifecycleDirective::Observe),
+        };
+        let bytes = serde_json::to_vec(&ordinary).unwrap();
+        assert_eq!(
+            send(far.as_fd().as_raw_fd(), &bytes, MsgFlags::MSG_NOSIGNAL).unwrap(),
             bytes.len()
         );
-        hear_dial(near, &mut leave, false, latched);
+        let received = receive_entered(&near, harness.record_holds().is_err());
         if latched {
-            assert!(
-                !arrives(&far),
-                "no canonical Enter refusal over a failed record"
-            );
-        } else {
+            assert!(matches!(received, Err(ChannelFault::Closed)));
             assert_eq!(
-                far.recv().unwrap().payload,
-                weaver_types::Payload::Refusal(LifecycleRefusal::OutOfOrder)
+                recv(
+                    far.as_fd().as_raw_fd(),
+                    &mut [0; 1024],
+                    MsgFlags::MSG_DONTWAIT
+                ),
+                Err(nix::errno::Errno::EAGAIN)
             );
+            // The request is left queued, never consumed.
+            let mut retained = vec![0; bytes.len() + 1];
+            let n = recv(
+                near.as_fd().as_raw_fd(),
+                &mut retained,
+                MsgFlags::MSG_DONTWAIT,
+            )
+            .unwrap();
+            assert_eq!(&retained[..n], bytes);
+        } else {
+            assert_eq!(received.unwrap(), ordinary);
         }
     }
 }
@@ -10472,8 +10421,8 @@ fn containment_an_undelivered_unwind_sweep_is_its_own_fault() {
     );
 }
 
-/// The retiring boot adapter must consume the complete paired Opened shape.
-/// It owns no placement budget. The foundation boot owner supplies that check.
+/// The boot adapter must consume the complete paired Opened shape. It owns no
+/// placement budget.
 #[test]
 fn opening_requires_the_complete_paired_answer_and_not_a_measurement() {
     let opened = r#"{"kind":"opened","body":{"session":"paired-open","prefix_tokens":1,"capacity":4096,"generation_limit":128,"terminal_tokens":1,"request":{"rendered":"x","template":"t"},"measurement":{"model":"m","weights_hash":"h","adapter":null,"engine":null,"device":null,"prefix_token_ids":[7],"blocks":[{"label":"identity-prefix","start":0,"end":1}]}}}"#;

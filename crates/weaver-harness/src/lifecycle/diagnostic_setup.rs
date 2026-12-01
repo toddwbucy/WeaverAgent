@@ -156,27 +156,23 @@ impl<'a> Setup<'a> {
         self.peers[peer].first_request_deadline = None;
         self.peers[peer].first_request_pending = false;
         let channel = self.peers[peer].channel.as_ref().unwrap();
-        let incoming = if channel.is_diagnostic_wire() {
-            channel.recv_diagnostic()
-        } else {
-            channel
-                .recv_with_descriptor()
-                .map(|(request, sink, state)| {
-                    if request.exchange.opener != Opener::Admin
-                        || request.position != Position::Open
-                        || !matches!(request.payload, weaver_types::Payload::Directive(_))
-                        || sink.is_some()
-                        || state.is_some()
-                    {
-                        DiagnosticRequest::Refused {
-                            exchange: request.exchange,
-                            reason: LifecycleRefusal::Malformed,
-                        }
-                    } else {
-                        DiagnosticRequest::Ordinary(request)
+        let incoming = channel
+            .recv_with_descriptor()
+            .map(|(request, sink, state)| {
+                if request.exchange.opener != Opener::Admin
+                    || request.position != Position::Open
+                    || !matches!(request.payload, weaver_types::Payload::Directive(_))
+                    || sink.is_some()
+                    || state.is_some()
+                {
+                    DiagnosticRequest::Refused {
+                        exchange: request.exchange,
+                        reason: LifecycleRefusal::Malformed,
                     }
-                })
-        };
+                } else {
+                    DiagnosticRequest::Ordinary(request)
+                }
+            });
         let incoming = match incoming {
             Ok(value) => value,
             Err(_) => {

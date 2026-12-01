@@ -1,13 +1,10 @@
-//! D1: one pinned preview crosses both owners. The store serves these exact
-//! bytes and accepts their WorkRef. The harness pages the same bytes at several
-//! capacities and constructs the same WorkRef (context_plan_closure_tests.rs).
-//! A change to the preview encoding fails here first and must re-pin both.
+//! D1: one pinned preview. The store serves these exact bytes and accepts their
+//! WorkRef. A change to the preview encoding fails here first and must re-pin
+//! the fixtures beside this crate's tests.
 use super::*;
 
-const PREVIEW: &[u8] =
-    include_bytes!("../../../../../../../../weaver-harness/src/flow/fixtures/work-preview.json");
-const WORK: &str =
-    include_str!("../../../../../../../../weaver-harness/src/flow/fixtures/work-preview-ref.json");
+const PREVIEW: &[u8] = include_bytes!("../../../../../../../tests/fixtures/work-preview.json");
+const WORK: &str = include_str!("../../../../../../../tests/fixtures/work-preview-ref.json");
 
 fn pinned() -> WorkRef {
     serde_json::from_str(WORK).unwrap()

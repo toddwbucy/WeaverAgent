@@ -19,12 +19,6 @@
 //! that could not author a tool-result turn would leave the conversation with
 //! a hole where the answer goes.
 //!
-//! The replacement pair port grants a result only after its exact statement,
-//! opening and terminal commits. Its one `granted` call site owns the received
-//! outcome through that final receipt. It also constructs a harness-authored
-//! non-dispatch notice, through one `not_dispatched` call site. Both stay behind
-//! the coupled cutover while the legacy path remains live.
-//!
 //! **Three negatives, each a compile property**, the `PeerIdentity` pattern
 //! one seam over: the gate exchange supplies it and no code asserts it.
 //!
@@ -119,7 +113,7 @@ use weaver_types::ToolOutcome;
 /// they do not, a model that answers every result with one more call.
 pub(crate) const MAX_TOOL_ROUNDS: usize = 32;
 
-/// A tool result granted by the gate exchange or committed pair coordinator.
+/// A tool result granted by the gate exchange.
 ///
 /// Obtainable from the completion paths in the module note. The
 /// interior is deliberately not public: nobody inspects a tool result's
@@ -131,29 +125,8 @@ pub struct ToolResult {
 }
 
 impl ToolResult {
-    /// The replacement pair coordinator calls this once, only after its real
-    /// terminal receipt. It carries a harness notice, never a gate outcome.
-    /// No constructor is exported to the model, wire, or replay reader.
-    pub(crate) fn not_dispatched(cause: weaver_types::state_flow::NonDispatchCause) -> Self {
-        use weaver_types::state_flow::NonDispatchCause as Cause;
-        let reason = match cause {
-            Cause::PassPurpose => "this pass does not permit execution",
-            Cause::RepairExhausted => "the statement repair limit was reached",
-            Cause::PlanBreak => "the request does not fit the locked plan",
-            Cause::RoundLimit => "the tool round limit was reached",
-            Cause::Stop => "the operator stopped the turn",
-            Cause::Unload => "the agent is unloading",
-            Cause::NoGate => "no gate is available",
-        };
-        Self {
-            content: format!("The harness did not dispatch this call: {reason}."),
-        }
-    }
-
-    /// Crate-private: four legacy sites in `Engine::execute_call` and one
-    /// replacement site in the pair owner's `install_terminal`. The manifest
-    /// recursively pins those sites across the crate. The replacement requires
-    /// the exact terminal commit before construction.
+    /// Crate-private, and the type's one constructor: called at four sites,
+    /// all in `Engine::execute_call`, which the manifest pins.
     ///
     /// Every outcome becomes renderable content, in words the model reasons
     /// over, whichever of the exchange's four contents arrived: a result is
