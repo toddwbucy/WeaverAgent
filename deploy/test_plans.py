@@ -2684,9 +2684,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual((root / "territory").read_text(), str(self.decl) + "\n")
         self.assertEqual((root / "operator").read_text(), "12345\n")
         self.assertEqual((root / "roles.toml").read_text(), 'trace-reader = "weaver-admin"\n')
-        # A stack naming no gate-con-binary lays no part and no gate-con key
+        # A stack with no gate-con installed lays no part and no gate-con key
         # (weaver-admin-Spec section 9: all three or none).
-        if "gate-con-binary" not in self.stack_keys:
+        if not (self.root / "installed" / "bin" / "gate-con").exists():
             for key in ("gate-con-binary", "gate-con-config", "gate-con-key"):
                 self.assertFalse((root / key).exists(), key)
             self.assertFalse((self.root / "m1" / "gate-con").exists())
@@ -2799,21 +2799,22 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertFalse(any("turn.py" in " ".join(c) or "gate.sock" in " ".join(c) for c in calls), calls)
         self.assert_no_printed_root_command(result)
 
-    def test_gate_cons_part_is_laid_where_the_stack_names_its_binary(self):
+    def test_gate_cons_part_is_laid_where_gate_con_is_installed(self):
         # weaver-admin-Spec sections 4 and 9, the operator's rulings of
-        # 2026-11-25 and 2026-11-26 (77 (e)): where the stack record names
-        # gate-con-binary, the agent's root carries the three keys, the config
+        # 2026-11-25 and 2026-11-26 (77 (e)): where gate-con is installed at
+        # <prefix>/bin/gate-con, the agent's root carries the three keys, the config
         # and the key named in one part of the agent's folder, and the part is
         # laid root:weaver-gatecon 0750 with weaver-admin's one r-x entry after
-        # the folder. Where it names none, the plan says so and nothing is laid.
+        # the folder. Where none is installed, the plan says so and nothing is
+        # laid.
         # Perturbations: drop a key, the part's laying or its entry, and an
         # assertion fails.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         plan = self.create()
         self.assertEqual(plan.returncode, 0, plan.stderr)
-        self.assertIn("gate-con part   none: the stack record names no gate-con-binary", plan.stdout)
+        self.assertIn("gate-con part   none: no gate-con is installed at", plan.stdout)
         binary = str(self.root / "installed" / "bin" / "gate-con")
-        (self.stack / "gate-con-binary").write_text(binary + "\n")
+        Path(binary).write_text("#!/bin/sh\n")
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         root = self.config / "m1"
@@ -2840,7 +2841,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # an entry the root program's lines refuse; one is refused before
         # anything is made, naming the folder. Perturbation: drop the look,
         # and the plan runs.
-        (self.stack / "gate-con-binary").write_text(str(self.root / "installed" / "bin" / "gate-con") + "\n")
+        (self.root / "installed" / "bin").mkdir(parents=True, exist_ok=True)
+        (self.root / "installed" / "bin" / "gate-con").write_text("#!/bin/sh\n")
         import struct
         entries = struct.pack("<I", 2) + b"".join(
             struct.pack("<HHI", tag, perm, 0xFFFFFFFF) for tag, perm in ((0x01, 7), (0x04, 5), (0x20, 0)))
