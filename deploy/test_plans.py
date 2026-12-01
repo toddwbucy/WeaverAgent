@@ -13458,7 +13458,10 @@ class DecommissionTests(unittest.TestCase):
             self.assertIn("gate-con.toml", members)
         archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
         self.assertLess(archive.index('TAR_LEAVE_OUT=("${CONNECTOR_KEYS[@]}")'), archive.index("archive_path etc-weaver /etc/weaver"))
-        self.assertIn('holds the connector key $k, which the archive leaves out', archive)
+        # The read-back above refuses every listed key first, so this
+        # check is pinned by its text: it removes the tarball as that one does.
+        self.assertIn('|| refuse_keyed "$ARCHIVED_AS" "$ARCHIVED_AS holds the connector key $k, which the archive leaves out"',
+                      archive)
         self.assertLess(archive.index('to_file "$DEST/LEFT-OUT"'),
                         archive.index("-not -name SHA256SUMS"))
         self.assertIn("mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver \"${AGENT_ROOTS[@]}\")", self.script)
