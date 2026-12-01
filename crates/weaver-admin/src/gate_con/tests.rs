@@ -687,15 +687,22 @@ fn the_gate_socket_is_written_as_a_toml_string() {
 /// **The run folder is 0700 whatever the umask** (Spec section 4, the
 /// adopt's step 3): under a umask of 0100 the folder's creation alone
 /// leaves it 0600, which neither this process (unless root) nor the
-/// account can traverse; its mode is set through its descriptor. Run in a
-/// child of its own, since a umask is process-wide. Perturbation: drop the
-/// `fchmod`, and the adopt is refused.
+/// account can traverse; its mode is set through its descriptor. The stub
+/// records the folder's mode as the account met it, so the case holds as
+/// root too, whom a 0600 folder does not stop (#705's review, second
+/// round). Run in a child of its own, since a umask is process-wide.
+/// Perturbation: drop the `fchmod`, and the adopt is refused, or as root
+/// the mode reads 600.
 #[test]
 fn the_run_folder_is_0700_whatever_the_umask() {
     if crate::test_isolation::isolated!(the_run_folder_is_0700_whatever_the_umask) {
         return;
     }
-    let f = ready("run-folder-umask");
+    let f = fixture(
+        "run-folder-umask",
+        REQUEST_OK,
+        &format!("stat -c %a \"${{answer%/*}}\" > '@W@.mode'\n{ADOPT_OK}"),
+    );
     f.requested();
     nix::sys::stat::umask(Mode::from_bits_truncate(0o100));
     let adopted = adopt_default(&f);
@@ -704,6 +711,11 @@ fn the_run_folder_is_0700_whatever_the_umask() {
         std::fs::read_to_string(format!("{}.answer", f.witness.display())).unwrap(),
         format!("{ANSWER}\n"),
         "the account read the run folder"
+    );
+    assert_eq!(
+        std::fs::read_to_string(format!("{}.mode", f.witness.display())).unwrap(),
+        "700\n",
+        "the run folder's mode as the account met it"
     );
 }
 

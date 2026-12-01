@@ -1127,14 +1127,30 @@ tarz() { # tarz OUT PATH... : preserve owners, modes, acls and xattrs
   tar --numeric-owner --acls --xattrs --no-wildcards "${leave[@]}" -I 'zstd -T0 -3' -cf - "$@" 2> >(grep -v 'Removing leading' >&2) | to_file "$out"
 }
 sha_all() { find "$1" -maxdepth 1 -type f -exec sha256sum {} \; 2>/dev/null || true; }
-# **The archive of /etc/weaver holds no key** (etc_archive_keyless ARCHIVE):
-# read back, it carries no member under etc/weaver named *.key, listed or
-# not, so a key no discovery found is refused here rather than kept.
+# **A tarball holding a key is removed, then refused** (refuse_keyed ARCHIVE
+# WHY..., #705's review): the refused tarball is not left in the destination
+# with the key in it, and a removal that fails says so.
+refuse_keyed() {
+  local archive=$1; shift
+  as_op rm -f -- "$archive" || die "$*. $archive could not be removed and still holds the key: remove it by hand"
+  die "$*. $archive is removed"
+}
+# **The archive of /etc/weaver holds no key** (etc_archive_keyless ARCHIVE
+# ROOT...): read back, it carries no member under etc/weaver named *.key,
+# and none at the path any agent root's `gate-con-key` names under
+# /etc/weaver, whatever its name (#705's review), listed or not, so a key
+# no discovery found is refused here rather than kept.
 etc_archive_keyless() {
-  local members held
-  members=$(as_op tar -tf "$1") || die "$1 does not read back"
+  local archive=$1 members held r k; shift
+  members=$(as_op tar -tf "$archive") || die "$archive does not read back"
   held=$(grep -E '^etc/weaver/(.*/)?[^/]*[.]key$' <<< "$members" || true)
-  [ -z "$held" ] || die "$1 holds a connector's private key, which the archive leaves out: ${held//$'\n'/ }"
+  for r in "$@"; do
+    k=$(read_key "$r" gate-con-key); k=${k%$'\n'}
+    case $k in /etc/weaver/?*) ;; *) continue ;; esac
+    if grep -qxF -- "${k#/}" <<< "$members"; then held+=$'\n'"${k#/}"; fi
+  done
+  held=$(sed '/^$/d' <<< "$held" | sort -u)
+  [ -z "$held" ] || refuse_keyed "$archive" "$archive holds a connector's private key, which the archive leaves out: ${held//$'\n'/ }"
 }
 
 if [ "$MODE" = archive ]; then
@@ -1172,8 +1188,8 @@ if [ "$MODE" = archive ]; then
   # **The keys found again once the door is shut** and no agent runs: a
   # gate-request that finished after discovery wrote its key by now. One
   # still inside gate-con's command when the door shut can write its key
-  # after this scan; the read-back below refuses that tarball, failing
-  # closed, and a rerun takes the key.
+  # after this scan; the read-back below refuses that tarball and removes
+  # it, failing closed, and a rerun takes the key.
   FOUND_AT_DISCOVERY=" ${CONNECTOR_KEYS[*]} "
   mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")
   for k in "${CONNECTOR_KEYS[@]}"; do
@@ -1266,10 +1282,10 @@ if [ "$MODE" = archive ]; then
     archive_path etc-weaver /etc/weaver
     TAR_LEAVE_OUT=()
     if [ -n "${ARCHIVED_AS:-}" ]; then
-      etc_archive_keyless "$ARCHIVED_AS"
+      etc_archive_keyless "$ARCHIVED_AS" "${AGENT_ROOTS[@]}"
       members=$(as_op tar -tf "$ARCHIVED_AS") || die "$ARCHIVED_AS does not read back"
       for k in "${CONNECTOR_KEYS[@]}"; do
-        ! grep -qxF -- "${k#/}" <<< "$members" || die "$ARCHIVED_AS holds the connector key $k, which the archive leaves out"
+        ! grep -qxF -- "${k#/}" <<< "$members" || refuse_keyed "$ARCHIVED_AS" "$ARCHIVED_AS holds the connector key $k, which the archive leaves out"
         plan "left out of $ARCHIVED_AS: $k, a connector's private key"
       done
     fi

@@ -13470,8 +13470,11 @@ class DecommissionTests(unittest.TestCase):
         key before the delegated door shuts, so the list is rebuilt after the
         run check and before /etc/weaver's tarball, and a key found then is
         named in the plan. **And the tarball's read-back refuses any member
-        under etc/weaver named *.key**, listed or not. Perturbations: rebuild
-        nothing, or drop the read-back's check, and a case fails."""
+        under etc/weaver named *.key**, listed or not, **and any at the path
+        a root's `gate-con-key` names, whatever its name**, and removes the
+        tarball it refuses (#705's review, second round). Perturbations:
+        rebuild nothing, drop the read-back's check, the named path's, or the
+        removal, and a case fails."""
         archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
         rebuild = archive.index('mapfile -t CONNECTOR_KEYS < <(connector_keys /etc/weaver "${AGENT_ROOTS[@]}")')
         self.assertLess(archive.index("The sudo rules are restored; unload each, then rerun"), rebuild)
@@ -13500,30 +13503,37 @@ class DecommissionTests(unittest.TestCase):
             self.assertIn("FOUND 0", ran.stdout)
             self.assertIn(f"KEY {key}", ran.stdout)
             self.assertIn(f"PLAN {key}  (a connector's private key written after discovery", ran.stdout)
-            # The read-back refuses any *.key member, and takes a keyless tarball.
-            start = self.script.index("etc_archive_keyless() {")
-            body = self.script[start:self.script.index("\n}\n", start) + 3]
-            check = ('as_op() { "$@"; }\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n' + body
-                     + 'etc_archive_keyless "$1"\n')
-            for name, holds in (("keyed.tar", True), ("keyless.tar", False)):
+            # The read-back refuses any *.key member and any member at a
+            # root's named key path, removes the tarball it refuses, and
+            # takes a keyless tarball as it is.
+            root = Path(scratch) / "admin" / "a"
+            root.mkdir(parents=True)
+            (root / "gate-con-key").write_text("/etc/weaver/a/gate/named-only\n")
+            check = ('as_op() { "$@"; }\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n' + read_key + "\n"
+                     + shell_function(self.script, "refuse_keyed")
+                     + shell_function(self.script, "etc_archive_keyless") + 'etc_archive_keyless "$1" "$2"\n')
+            for name, holds in (("keyed.tar", ("b/other.key", "a/gate/gate-con.key")), ("named.tar", ("a/gate/named-only",)),
+                                ("keyless.tar", ())):
                 with self.subTest(archive=name):
-                    if not holds:
-                        Path(key).unlink()
+                    Path(key).unlink(missing_ok=True)
                     (etc / "b").mkdir(exist_ok=True)
-                    if holds:
-                        (etc / "b" / "other.key").write_text("private")
-                    else:
-                        (etc / "b" / "other.key").unlink(missing_ok=True)
+                    (etc / "b" / "other.key").unlink(missing_ok=True)
+                    (etc / "a" / "gate" / "named-only").unlink(missing_ok=True)
+                    for member in holds:
+                        (etc / member).write_text("private")
                     out = Path(scratch) / name
                     subprocess.run(["tar", "-cf", str(out), "-C", scratch, "etc/weaver"], check=True, timeout=60)
-                    ran = subprocess.run(["bash", "-c", check, "x", str(out)], env=env, text=True,
+                    ran = subprocess.run(["bash", "-c", check, "x", str(out), str(root)], env=env, text=True,
                                          capture_output=True, timeout=20)
                     if holds:
                         self.assertNotEqual(ran.returncode, 0)
-                        self.assertIn("etc/weaver/b/other.key", ran.stderr)
-                        self.assertIn("etc/weaver/a/gate/gate-con.key", ran.stderr)
+                        for member in holds:
+                            self.assertIn("etc/weaver/" + member, ran.stderr)
+                        self.assertIn(f"{out} is removed", ran.stderr)
+                        self.assertFalse(out.exists(), "the refused tarball is removed")
                     else:
                         self.assertEqual(ran.returncode, 0, ran.stderr)
+                        self.assertTrue(out.exists())
 
     def test_each_roots_own_territory_outside_the_bases_is_archived(self):
         # A root names its territory; one outside every base is archived by
