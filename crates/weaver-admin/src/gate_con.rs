@@ -226,14 +226,20 @@ pub(crate) fn read_keys(root: &Path) -> Result<Keys, LifecycleRefusal> {
             }
         }
     }
-    for (name, path) in &named {
-        if keys.binary == *path {
+    // The run folder is removed whole, so nothing root keeps stands in it.
+    let run = config_folder.join(RUN_FOLDER);
+    for (name, path) in named.iter().take(5) {
+        if path.starts_with(&run) {
             diag!(
-                "weaver-admin: {name} names the binary at {}",
+                "weaver-admin: {name} names {}, inside the adopt's run folder",
                 path.display()
             );
             return Err(config_invalid(name));
         }
+    }
+    if keys.binary.starts_with(&run) || named.iter().any(|(_, path)| keys.binary == *path) {
+        diag!("weaver-admin: {BINARY_KEY} names a file root removes or writes");
+        return Err(config_invalid(BINARY_KEY));
     }
     for (name, path) in [(CONFIG_KEY, &keys.config), (KEY_KEY, &keys.key)] {
         if path.file_name() == Some(std::ffi::OsStr::new(RUN_FOLDER)) {
@@ -268,19 +274,14 @@ fn judge_binary(binary: &Path, owner: u32) -> Result<(), LifecycleRefusal> {
             metadata.mode() & 0o7777
         )));
     }
-    // Its folder too, so a swap between this judgment and the exec needs
-    // the folder's owner.
-    let folder = binary.parent().expect("an absolute file names a folder");
-    let metadata = std::fs::metadata(folder)
-        .map_err(|e| refused(format!("{} does not stand: {e}", folder.display())))?;
-    if !metadata.is_dir() || metadata.uid() != owner || metadata.mode() & 0o022 != 0 {
-        return Err(refused(format!(
-            "{} is not a folder root's alone, owned by uid {} at mode {:o}",
-            folder.display(),
-            metadata.uid(),
-            metadata.mode() & 0o7777
-        )));
-    }
+    // Every folder above it too, as the shell binary's are, so a swap
+    // between this judgment and the exec needs root.
+    crate::judge_ancestors(binary, &[owner, 0]).map_err(|_| {
+        refused(format!(
+            "a folder above {} is not root's or is writable by a group or others",
+            binary.display()
+        ))
+    })?;
     Ok(())
 }
 
@@ -294,12 +295,14 @@ fn partial_of(file: &Path) -> PathBuf {
 }
 
 /// **A file's folder, opened and judged**, the install's (Spec section 4): a
-/// directory, `owner`'s, written by no group and open to no other (`mode &
-/// 0o027` is 0, gate-con's own rule for the folders it reads), with no
-/// access entry. Answers the folder's descriptor and the file's name in it. A
-/// folder that does not stand or is out of that shape refuses
-/// `BoundaryUnverified`, and none is made.
-fn open_folder(file: &Path, owner: u32) -> Result<(OwnedFd, PathBuf), LifecycleRefusal> {
+/// directory, root's, of a group gate-con's account holds, written by no
+/// group and open to no other (`mode & 0o027` is 0, gate-con's own rule for
+/// the folders it reads), with no access entry, and every folder above it
+/// root's and written by no group or other. Answers the folder's descriptor
+/// and the file's name in it. A folder that does not stand or is out of that
+/// shape refuses `BoundaryUnverified`, and none is made.
+fn open_folder(file: &Path, who: &Enrollment) -> Result<(OwnedFd, PathBuf), LifecycleRefusal> {
+    let owner = who.owner;
     let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
         diag!("weaver-admin: {} names no file in a folder", file.display());
         return Err(LifecycleRefusal::BoundaryUnverified);
@@ -321,6 +324,13 @@ fn open_folder(file: &Path, owner: u32) -> Result<(OwnedFd, PathBuf), LifecycleR
     if metadata.uid() != owner {
         return Err(refused("is not root's".into()));
     }
+    // Open to no other, so gate-con's account passes it by its group alone.
+    if !who.account_groups.contains(&metadata.gid()) {
+        return Err(refused(format!(
+            "has group {}, which gate-con's account does not hold",
+            metadata.gid()
+        )));
+    }
     if metadata.mode() & 0o027 != 0 {
         return Err(refused(
             "is writable by its group, or open to others".into(),
@@ -331,6 +341,9 @@ fn open_folder(file: &Path, owner: u32) -> Result<(OwnedFd, PathBuf), LifecycleR
         Ok(true) => return Err(refused("carries an access-control entry".into())),
         Err(e) => return Err(refused(format!("has entries that cannot be read ({e})"))),
     }
+    crate::judge_ancestors(folder, &[owner, 0]).map_err(|_| {
+        refused("has a folder above it not root's, or writable by a group or others".into())
+    })?;
     Ok((fd, PathBuf::from(name)))
 }
 
@@ -603,8 +616,8 @@ fn lay_file(
 /// process, and its line kept beside the key.
 pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, LifecycleRefusal> {
     judge_binary(&keys.binary, who.owner)?;
-    let (config_folder, config_name) = open_folder(&keys.config, who.owner)?;
-    let (key_folder, key_name) = open_folder(&keys.key, who.owner)?;
+    let (config_folder, config_name) = open_folder(&keys.config, who)?;
+    let (key_folder, key_name) = open_folder(&keys.key, who)?;
     let request_name = PathBuf::from(
         keys.request()
             .file_name()
@@ -760,8 +773,8 @@ pub(crate) fn adopt(
     after_commit: AfterCommit,
 ) -> Result<Adopted, LifecycleRefusal> {
     judge_binary(&keys.binary, who.owner)?;
-    let (config_folder, config_name) = open_folder(&keys.config, who.owner)?;
-    let (key_folder, key_name) = open_folder(&keys.key, who.owner)?;
+    let (config_folder, config_name) = open_folder(&keys.config, who)?;
+    let (key_folder, key_name) = open_folder(&keys.key, who)?;
     let request_name = PathBuf::from(
         keys.request()
             .file_name()

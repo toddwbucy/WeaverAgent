@@ -219,10 +219,27 @@ fn the_keys_name_none_of_each_others_files() {
     f.write_keys(&root);
     let binary = f.keys.binary.to_str().unwrap();
     std::fs::write(root.join(CONFIG_KEY), binary).unwrap();
-    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    assert_eq!(read_keys(&root), Err(config_invalid(BINARY_KEY)));
     f.write_keys(&root);
     std::fs::write(root.join(KEY_KEY), binary).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(BINARY_KEY)));
+    // Inside the run folder, which an adopt removes whole: the key, or the
+    // binary.
+    let inside = f.base.join("etc").join(RUN_FOLDER);
+    f.write_keys(&root);
+    std::fs::write(
+        root.join(KEY_KEY),
+        inside.join("gate.key").to_str().unwrap(),
+    )
+    .unwrap();
     assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
+    f.write_keys(&root);
+    std::fs::write(
+        root.join(BINARY_KEY),
+        inside.join("gate-con").to_str().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(BINARY_KEY)));
     f.write_keys(&root);
     let run = f.base.join("etc").join(RUN_FOLDER);
     std::fs::write(root.join(CONFIG_KEY), run.to_str().unwrap()).unwrap();
@@ -261,8 +278,8 @@ fn the_keys_are_spelled_one_way_and_name_no_temporary_file() {
     for (name, value, refused) in [
         (KEY_KEY, &config_partial, CONFIG_KEY),
         (CONFIG_KEY, &request_partial, CONFIG_KEY),
-        (BINARY_KEY, &config_partial, CONFIG_KEY),
-        (BINARY_KEY, &request_partial, KEY_KEY),
+        (BINARY_KEY, &config_partial, BINARY_KEY),
+        (BINARY_KEY, &request_partial, BINARY_KEY),
     ] {
         f.write_keys(&root);
         std::fs::write(root.join(name), value.to_str().unwrap()).unwrap();
@@ -487,6 +504,51 @@ fn a_folder_open_to_others_is_refused_as_gate_con_refuses_it() {
     }
     let f = ready("folder-group");
     assert!(request(&f.keys, &f.who).is_ok(), "0750 is taken");
+}
+
+/// **The folders are of a group gate-con's account holds**, since open to
+/// no other it passes them by that group alone (Spec section 4): a folder
+/// whose group the account does not hold refuses `BoundaryUnverified` and
+/// nothing runs. Perturbation: drop the group's judgment, and the request
+/// runs.
+#[test]
+fn a_folder_of_a_group_the_account_does_not_hold_is_refused() {
+    let mut f = ready("folder-not-held");
+    f.who.account_groups = vec![f.who.account_gid.wrapping_add(1)];
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(f.witnessed(), "");
+}
+
+/// **Every folder above the binary and the folders is held closed** (Spec
+/// section 4, section 9's walk): one its group may write refuses
+/// `BoundaryUnverified`, and nothing runs. Perturbation: drop either walk,
+/// and its case runs.
+#[test]
+fn a_folder_above_them_open_to_writing_is_refused() {
+    let f = ready("above-open");
+    for (up, rel) in [("upb", "bin"), ("upk", "keys")] {
+        std::fs::create_dir(f.base.join(up)).unwrap();
+        std::fs::rename(f.base.join(rel), f.base.join(up).join(rel)).unwrap();
+    }
+    let keys = Keys {
+        binary: f.base.join("upb/bin/gate-con"),
+        config: f.keys.config.clone(),
+        key: f.base.join("upk/keys/gate.key"),
+    };
+    assert!(request(&keys, &f.who).is_ok(), "the control: held closed");
+    for up in ["upb", "upk"] {
+        mode(&f.base.join(up), 0o775);
+        assert_eq!(
+            request(&keys, &f.who),
+            Err(LifecycleRefusal::BoundaryUnverified),
+            "{up} its group may write"
+        );
+        mode(&f.base.join(up), 0o755);
+    }
+    assert_eq!(f.witnessed().lines().count(), 1, "only the control ran");
 }
 
 // ---- the answer ----
