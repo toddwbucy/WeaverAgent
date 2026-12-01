@@ -1,7 +1,7 @@
 # The weaver-admin service's socket, per weaver-admin-operator-contract section 8.1:
 # made by systemd before the service starts, owned by the weaver-admin account,
-# grouped to the admin connector's own group, mode 0660. Laid by bootstrap-stack.sh
-# and update-stack.sh (deploy/admin-service.sh).
+# grouped to the admin connector's own group, mode 0660. Laid by bootstrap-stack.sh,
+# update-stack.sh and install-carry.sh (deploy/admin-service.sh).
 [Unit]
 Description=weaver-admin service socket
 
