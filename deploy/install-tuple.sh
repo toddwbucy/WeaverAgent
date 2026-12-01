@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by bootstrap-stack.sh and update-stack.sh, never by an agent;
-# create-agent.sh sources it for gate_con_refusal alone.
+# Sourced by bootstrap-stack.sh and update-stack.sh, never by an agent.
 #
 # **The install tuple: the box-side half of the deployment tuple**, stated
 # after an install so every live run's report can cite one record of what
@@ -149,35 +148,6 @@ if len(found) == 1:
   done
   n=$(tuple_cccl)
   printf 'cccl = %s\n' "${n:-unknown}"
-}
-
-# **gate_con_refusal PATH: why PATH cannot be the stack's gate-con-binary**,
-# or nothing where it can (weaver-admin-Spec section 4), as the root
-# program's gate lines judge the binary at each line: an absolute path of one
-# line spelled one way (no trailing `/`, no empty, `.` or `..` component), a
-# regular file and not a link, root's and written by no group or other, and
-# every folder above it, resolved, root's and written by no group or other
-# unless sticky. Read without privilege; bootstrap-stack.sh and
-# update-stack.sh refuse `--gate-con` with it before anything is built, and
-# create-agent.sh refuses the stack record's value with it at the plan.
-gate_con_refusal() {
-  local path=$1 said real dir
-  [[ "$path" == /* && "$path" != *[[:cntrl:]]* ]] || { printf -- '--gate-con takes an absolute path of one line: %q' "$path"; return; }
-  [[ "$path" != */ && "$path" != *//* && "$path" != */./* && "$path" != */../* && "$path" != */. && "$path" != */.. ]] \
-    || { printf -- '--gate-con %s is not spelled one way: no trailing /, and no empty, . or .. component' "$path"; return; }
-  [ ! -L "$path" ] || { printf -- '--gate-con names a link, %s: name the file it leads to' "$path"; return; }
-  [ -f "$path" ] || { printf -- '--gate-con names no regular file: %s' "$path"; return; }
-  said=$(stat -c '%u %a' -- "$path" 2>/dev/null) || { printf -- '--gate-con %s cannot be read' "$path"; return; }
-  [ "${said%% *}" = 0 ] && (( (8#${said#* } & 8#022) == 0 )) \
-    || { printf -- '--gate-con %s is not root'"'"'s alone (owner and mode %s): the gate lines refuse it' "$path" "$said"; return; }
-  real=$(realpath -e -- "$path" 2>/dev/null) || { printf -- '--gate-con %s does not resolve' "$path"; return; }
-  dir=$real
-  while [ "$dir" != / ]; do
-    dir=$(dirname -- "$dir")
-    said=$(stat -c '%u %a' -- "$dir" 2>/dev/null) || { printf -- '--gate-con: %s above it cannot be read' "$dir"; return; }
-    [ "${said%% *}" = 0 ] && (( (8#${said#* } & 8#022) == 0 || (8#${said#* } & 8#1000) != 0 )) \
-      || { printf -- '--gate-con: %s above %s is not root'"'"'s alone (owner and mode %s): the gate lines refuse it' "$dir" "$path" "$said"; return; }
-  done
 }
 
 # CCCL's version header, under an include directory.

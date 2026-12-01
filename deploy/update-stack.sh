@@ -83,11 +83,11 @@ source "$REPO/deploy/retired-python.sh"
 source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
+source "$REPO/deploy/admin-service.sh"
 if [ -n "$GATE_CON" ]; then
   refusal=$(gate_con_refusal "$GATE_CON")
   [ -z "$refusal" ] || die "$refusal"
 fi
-source "$REPO/deploy/admin-service.sh"
 # **Every drop to an agent's account is the operator's sudo** (#590): this
 # script has no root mode, and nothing of the operator's environment reaches
 # the account (account-drop.sh). Its one drop, member_said, follows the

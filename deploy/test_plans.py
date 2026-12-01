@@ -2876,7 +2876,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def test_a_gate_con_binary_out_of_the_gate_lines_shape_is_refused(self):
         # The stack record's gate-con-binary is judged again at the plan
-        # (deploy/install-tuple.sh's gate_con_refusal), since the file may
+        # (deploy/admin-service.sh's gate_con_refusal), since the file may
         # have changed since --gate-con: one the suite's own uid owns is
         # refused before anything is made. Perturbation: drop the judgment,
         # and the plan runs.
@@ -6394,7 +6394,7 @@ esac
 
     def test_gate_con_refusal_judges_the_binary_as_the_gate_lines_do(self):
         """**--gate-con names a file root's alone** (weaver-admin-Spec
-        section 4, deploy/install-tuple.sh's gate_con_refusal): a relative
+        section 4, deploy/admin-service.sh's gate_con_refusal): a relative
         path, a link, a path naming no regular file, and a file the suite's
         own uid owns are refused, each by its reason; a root-owned file
         written by no group or other is taken. Both stack scripts refuse
@@ -6417,7 +6417,7 @@ esac
                  (root_owned, None))
         for path, said in cases:
             with self.subTest(path=path):
-                ran = subprocess.run(["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'install-tuple.sh'))}; "
+                ran = subprocess.run(["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
                                       f"gate_con_refusal {shlex.quote(path)}"],
                                      text=True, capture_output=True, timeout=20)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
@@ -6434,7 +6434,7 @@ esac
             with self.subTest(above=answer):
                 stand_in = ('stat() { if [ "${@: -1}" = ' + shlex.quote(parent) + ' ]; then echo '
                             + shlex.quote(answer) + '; else command stat "$@"; fi; }; ')
-                ran = subprocess.run(["bash", "-c", stand_in + f"source {shlex.quote(str(DEPLOY / 'install-tuple.sh'))}; "
+                ran = subprocess.run(["bash", "-c", stand_in + f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
                                       f"gate_con_refusal {shlex.quote(root_owned)}"],
                                      text=True, capture_output=True, timeout=20)
                 if said is None:
@@ -18227,7 +18227,10 @@ class AgentTupleInstallTests(unittest.TestCase):
                              capture_output=True, timeout=20)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         install = self.tuple.read_install_tuple(self.write([ran.stdout.rstrip("\n")]))
-        self.assertEqual(set(install["facts"]), set(self.tuple.INSTALL_SCALARS))
+        # gate-con, the one fact past the required scalars (weaver-admin-Spec
+        # section 4), read `unknown` where the stack names none.
+        self.assertEqual(set(install["facts"]), set(self.tuple.INSTALL_SCALARS) | {"gate-con"})
+        self.assertEqual(install["facts"]["gate-con"], "unknown")
         self.assertEqual(install["members"], {"worker": "unknown", "weaver-spu": "unknown",
                                               "busybox.applets": "unknown"})
         self.assertEqual(install["libraries"], {"libllama.so.0.0.8783": "unknown"})

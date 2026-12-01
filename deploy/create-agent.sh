@@ -550,11 +550,9 @@ refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
 refuse_python_binary "$SPU_BINARY" "this agent's spu-binary"
 GATE_CON_BINARY=$(stack_key gate-con-binary optional) || exit 1
 if [ -n "$GATE_CON_BINARY" ]; then
-  # **Judged as the stack scripts judged it at --gate-con** (install-tuple.sh's
+  # **Judged as the stack scripts judged it at --gate-con** (admin-service.sh's
   # gate_con_refusal, the gate lines' own shape), since the file may have
   # changed since: a part laid for a binary the lines refuse is never used.
-  # shellcheck source=deploy/install-tuple.sh
-  source "$(dirname "${BASH_SOURCE[0]}")/install-tuple.sh"
   refusal=$(gate_con_refusal "$GATE_CON_BINARY")
   [ -z "$refusal" ] || die "the stack record's gate-con-binary: ${refusal#--gate-con }"
   # **setfacl by the path found here**, since sudo's secure_path may not
