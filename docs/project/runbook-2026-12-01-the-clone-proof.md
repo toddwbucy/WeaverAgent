@@ -6,12 +6,12 @@ built elsewhere lays the agent's loop, the run box computes the loop runner's gr
 the load's trace event names the wire file and its sha256, and a turn is answered
 through the Python loop.
 
-**Steps 6 to 10 ran on a fresh appliance clone on 2026-12-01 and passed** (the
-planning seat's run), and lines 26, 35 and 36 are corrected from it. **Every other line
-is not tried**, the mount of step 2 and the take-off of step 4 among them. Each command
-is followed by what it should print, read from the scripts at the carry set's commit, not
-from a run. A line that prints something else stops the proof there, and the output is
-the finding.
+**The proof was run on a fresh appliance clone on 2026-12-01** (the planning seat's
+run). Lines 26, 35 and 36, and the credential `install-carry.sh` and `create-agent.sh`
+take, are corrected from it. Every other line is read from the scripts at the carry
+set's commit, not from a run, and **the mount of step 2, the take-off of step 4 and the
+editor-free form of line 36 are not tried**. A line that prints something else stops the
+proof there, and the output is the finding.
 
 ## The set
 
