@@ -1087,8 +1087,10 @@ elif name == 'systemctl':
         units = pathlib.Path(os.environ.get('WEAVER_UNIT_DIR', '/nonexistent'))
         names = [a for a in args[1:] if not a.startswith('-')]
         listed = [n for n in names if (units / n).is_file()]
+        # Nothing listed exits 0 here, as a systemd may answer it, so the
+        # script reads the listing and never the status alone.
         print(''.join(f"{n} enabled -\n" for n in listed), end='')
-        sys.exit(0 if listed else 1)
+        sys.exit(0)
     sys.exit(99)
 elif name == 'git':
     if args[0] == 'rev-parse': print('abcdef0')
@@ -6425,6 +6427,9 @@ esac
                     self.assertEqual(ran.stdout, "")
                 else:
                     self.assertIn(said, ran.stdout)
+                    # The file's own refusal, not the walk's above it, which
+                    # names the file too.
+                    self.assertNotIn(" above ", ran.stdout)
         # **Every folder above it, resolved, root's and closed** (admin's
         # judge_ancestors): a folder above reading 0775, or another owner's,
         # is refused; a sticky 1777 is taken. Perturbation: drop the walk, and
