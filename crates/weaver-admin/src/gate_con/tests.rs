@@ -90,8 +90,9 @@ pub(crate) fn fixture(tag: &str, request_body: &str, adopt_body: &str) -> Fixtur
     .replace("@LINE@", REQUEST_LINE)
     .replace("@W@", &witness.display().to_string());
     let binary = base.join("bin").join("gate-con");
-    std::fs::write(&binary, script).unwrap();
-    mode(&binary, 0o755);
+    // Written by a child process (#497), so no parallel test's fork holds
+    // its write description and refuses its exec `ETXTBSY`.
+    crate::test_isolation::write_executable(&binary, script, 0o755);
     let keys = Keys {
         binary,
         config: base.join("etc").join("gate-con.toml"),
@@ -205,6 +206,33 @@ fn the_keys_name_absolute_distinct_files() {
     assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
 }
 
+/// **No key names another's file or the adopt's run folder** (Spec section
+/// 4): root removes the key and its request and replaces the config, so a
+/// binary named by either, or a config or key named `.gate-adopt`, would
+/// have root remove or replace it. Perturbation: drop either check, and a
+/// case reads.
+#[test]
+fn the_keys_name_none_of_each_others_files() {
+    let f = ready("keys-overlap");
+    let root = f.base.join("root");
+    std::fs::create_dir(&root).unwrap();
+    f.write_keys(&root);
+    let binary = f.keys.binary.to_str().unwrap();
+    std::fs::write(root.join(CONFIG_KEY), binary).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    f.write_keys(&root);
+    std::fs::write(root.join(KEY_KEY), binary).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
+    f.write_keys(&root);
+    let run = f.base.join("etc").join(RUN_FOLDER);
+    std::fs::write(root.join(CONFIG_KEY), run.to_str().unwrap()).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    f.write_keys(&root);
+    let run = f.base.join("keys").join(RUN_FOLDER);
+    std::fs::write(root.join(KEY_KEY), run.to_str().unwrap()).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
+}
+
 /// **An account that does not resolve refuses `BoundaryUnverified`**, a box
 /// the deploy scripts did not lay. Perturbation: default the identity, and
 /// this answers an enrollment.
@@ -294,6 +322,25 @@ exit 2"#,
     );
     assert!(!f.keys.key.exists());
     assert!(!f.keys.request().exists());
+}
+
+/// **A key or request that cannot be removed refuses `GateRefused`
+/// `request`, and nothing runs** (Spec section 4, step 2): here a folder
+/// holds the key's name. Perturbation: give the removal another cause,
+/// and the cause reads otherwise.
+#[test]
+fn a_key_that_cannot_be_removed_refuses_before_the_command() {
+    let f = ready("request-unremovable");
+    std::fs::create_dir(&f.keys.key).unwrap();
+    std::fs::write(f.keys.key.join("x"), b"x").unwrap();
+    let answered = request(&f.keys, &f.who);
+    assert_eq!(
+        cause_of(&answered),
+        Some(GateCause::Request),
+        "{answered:?}"
+    );
+    assert_eq!(f.witnessed(), "");
+    assert!(f.keys.key.join("x").exists());
 }
 
 /// **A command that does not end within its bound is killed and refused
@@ -551,6 +598,10 @@ fn the_config_written_is_judged() {
         ("quoted", r#"printf '"gate_socket"="/x"\n' > "$out""#),
         ("empty", r#": > "$out""#),
         ("newline", r#"printf 'server = 1' > "$out""#),
+        (
+            "table",
+            r#"printf 'server = 1\n[tls]\ncert = "c"\n' > "$out""#,
+        ),
         ("absent", ":"),
     ] {
         let f = fixture(
@@ -686,4 +737,51 @@ fn a_stale_run_folder_is_removed() {
     std::fs::write(stale.join("config"), b"old").unwrap();
     assert!(adopt_default(&f).is_ok());
     assert!(!stale.exists());
+}
+
+/// **A stale run folder that cannot be removed refuses `GateRefused`
+/// `adopt` naming it, and nothing runs**: here a file holds the folder's
+/// name. Perturbation: drop the removal's result, and the refusal names
+/// the folder's making instead.
+#[test]
+fn a_stale_run_folder_that_cannot_be_removed_is_named() {
+    let f = ready("adopt-stale-file");
+    f.requested();
+    let stale = f.base.join("etc").join(RUN_FOLDER);
+    std::fs::write(&stale, b"old").unwrap();
+    let answered = adopt_default(&f).map(|a| a.answer);
+    let Err(LifecycleRefusal::GateRefused {
+        cause: GateCause::Adopt,
+        reason: Some(reason),
+        ..
+    }) = &answered
+    else {
+        panic!("{answered:?}");
+    };
+    assert!(reason.contains("stale run folder"), "{reason}");
+    assert_eq!(f.witnessed(), "");
+    assert_eq!(std::fs::read(&stale).unwrap(), b"old");
+    assert!(f.keys.request().exists());
+}
+
+/// **A gate socket whose path is not UTF-8 refuses `GateRefused`
+/// `laying`, and no config is laid**: its line would name another file.
+/// Perturbation: render the path lossily, and a config is laid.
+#[test]
+fn a_gate_socket_that_is_not_utf8_lays_nothing() {
+    use std::os::unix::ffi::OsStrExt;
+    let f = ready("adopt-socket-bytes");
+    f.requested();
+    let socket = Path::new(std::ffi::OsStr::from_bytes(b"/run/g\xff.sock"));
+    let answered = adopt(
+        &f.keys,
+        &f.who,
+        ANSWER.as_bytes(),
+        socket,
+        AfterCommit::REAL,
+    )
+    .map(|a| a.answer);
+    assert_eq!(cause_of(&answered), Some(GateCause::Laying), "{answered:?}");
+    assert!(!f.keys.config.exists());
+    assert!(f.keys.request().exists());
 }

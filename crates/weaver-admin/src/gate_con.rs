@@ -151,7 +151,9 @@ fn config_invalid(name: &str) -> LifecycleRefusal {
 /// **The three keys read from the agent's root**, per Spec section 4: each
 /// absolute and naming a file. A root holding none refuses `ConfigInvalid`
 /// naming `gate-con-binary`, and one holding some names the first missing.
-/// The config's and the key's paths, and the kept request's, differ.
+/// The binary's, the config's, the key's and the kept request's paths all
+/// differ, and neither the config nor the key is named as the adopt's run
+/// folder, since each of those names is removed or replaced by root.
 pub(crate) fn read_keys(root: &Path) -> Result<Keys, LifecycleRefusal> {
     let mut values = Vec::with_capacity(3);
     for name in [BINARY_KEY, CONFIG_KEY, KEY_KEY] {
@@ -189,6 +191,20 @@ pub(crate) fn read_keys(root: &Path) -> Result<Keys, LifecycleRefusal> {
     if keys.config == keys.key || keys.config == keys.request() {
         diag!("weaver-admin: {CONFIG_KEY} names the key's own path or its request's");
         return Err(config_invalid(CONFIG_KEY));
+    }
+    if keys.binary == keys.config {
+        diag!("weaver-admin: {CONFIG_KEY} names the binary");
+        return Err(config_invalid(CONFIG_KEY));
+    }
+    if keys.binary == keys.key || keys.binary == keys.request() {
+        diag!("weaver-admin: {KEY_KEY} names the binary, or its request does");
+        return Err(config_invalid(KEY_KEY));
+    }
+    for (name, path) in [(CONFIG_KEY, &keys.config), (KEY_KEY, &keys.key)] {
+        if path.file_name() == Some(std::ffi::OsStr::new(RUN_FOLDER)) {
+            diag!("weaver-admin: {name} is named as the adopt's run folder, {RUN_FOLDER}");
+            return Err(config_invalid(name));
+        }
     }
     Ok(keys)
 }
@@ -405,7 +421,14 @@ pub(crate) fn run_bounded(
             if *closed {
                 continue;
             }
-            match pipe.read(&mut chunk) {
+            // Standard output is read at most one byte past its bound, the
+            // byte that shows the bound passed.
+            let want = if kept {
+                chunk.len()
+            } else {
+                chunk.len().min(OUTPUT_BOUND + 1 - bytes.len())
+            };
+            match pipe.read(&mut chunk[..want]) {
                 Ok(0) => *closed = true,
                 Ok(n) => {
                     read_any = true;
@@ -470,8 +493,8 @@ pub(crate) fn run_bounded(
 /// **A file written new into `folder` at `name`**, through a temporary file
 /// made with `O_EXCL` beside it, a stale one removed first: owned by
 /// `owner` and `group` at `mode` through its descriptor, written, synced and
-/// renamed over `name`. Answers whether the rename landed, and the error.
-/// The folder's sync after the rename is the caller's.
+/// renamed over `name`. Answers `Ok` once the rename has landed, and
+/// otherwise the error, the temporary file removed. The folder's sync after the rename is the caller's.
 fn lay_file(
     folder: &OwnedFd,
     name: &Path,
@@ -704,7 +727,19 @@ pub(crate) fn adopt(
         .parent()
         .expect("the config names a folder")
         .join(RUN_FOLDER);
-    let _ = std::fs::remove_dir_all(&run_path);
+    match std::fs::remove_dir_all(&run_path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(refused(
+                GateCause::Adopt,
+                None,
+                format!(
+                    "the stale run folder {} cannot be removed ({e})",
+                    run_path.display()
+                ),
+            ));
+        }
+        _ => {}
+    }
     let _removed = RunFolder(run_path.clone());
     let run = make_run_folder(&config_folder, &run_path, who, &request_line, answer)?;
     let mut command = std::process::Command::new(&keys.binary);
@@ -764,7 +799,17 @@ pub(crate) fn adopt(
 
     // 5. The config laid, `gate_socket` appended.
     let mut bytes = written;
-    let socket = serde_json::to_string(&gate_socket.to_string_lossy()).expect("a string renders");
+    let Some(socket) = gate_socket.to_str() else {
+        return Err(refused(
+            GateCause::Laying,
+            None,
+            format!(
+                "the gate socket's path {} is not UTF-8",
+                gate_socket.display()
+            ),
+        ));
+    };
+    let socket = serde_json::to_string(socket).expect("a string renders");
     bytes.extend_from_slice(format!("gate_socket = {socket}\n").as_bytes());
     lay_file(
         &config_folder,
@@ -937,6 +982,13 @@ fn judge_written(run: &OwnedFd, who: &Enrollment) -> Result<Vec<u8>, LifecycleRe
     }
     if text.lines().any(names_gate_socket) {
         return Err(out("the config already names gate_socket"));
+    }
+    // The socket's line is appended at the end, so it is a top-level key
+    // only where the config opens no table.
+    if text.lines().any(|line| line.trim_start().starts_with('[')) {
+        return Err(out(
+            "the config opens a table, which the appended gate_socket would join",
+        ));
     }
     Ok(bytes)
 }
