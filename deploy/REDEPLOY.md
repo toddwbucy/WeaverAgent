@@ -354,7 +354,8 @@ Where Weaver Web's install has laid gate-con, add `--gate-con <path>` to both ru
 stack record then names it as `gate-con-binary`, the install tuple records it, and every
 agent `create-agent.sh` makes gets gate-con's part (`weaver-admin-Spec` section 4). The
 path is a regular file, not a link and spelled as it resolves (no link in any folder of
-it), root's and written by no group or other, as is every folder above it; an empty
+it), in printable ASCII and ending in no space, root's and written by no group or
+other, as is every folder above it; an empty
 `--gate-con` is refused, and leaving the option out names none. A stack record that
 names gate-con through a linked folder is refused by `create-agent.sh` as well: name the
 resolved path once with `update-stack.sh --install --gate-con <path>`. A gate-con laid later is named with `update-stack.sh --install

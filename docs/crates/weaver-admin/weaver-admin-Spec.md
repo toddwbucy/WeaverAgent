@@ -1779,7 +1779,9 @@ console asks them through the service after a loop lands
   resolved file and every folder above it are what is judged, and the resolved path is
   what both commands run, so a link in a folder of the key's spelling cannot be turned
   between the judgment and the exec; the stack scripts refuse a `--gate-con` that
-  resolves elsewhere, so the record names the file itself. A
+  resolves elsewhere, so the record names the file itself, and one outside printable
+  ASCII or ending in a space, which the install tuple's reader or a trimming reader
+  would read as another. A
   root holding none of the three refuses either line `ConfigInvalid` naming
   `gate-con-binary`, and one holding some refuses naming the first missing. Each names
   an absolute path to a file, spelled one way: no trailing `/` and no `.` or `..`
