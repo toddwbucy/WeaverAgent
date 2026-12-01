@@ -1774,7 +1774,11 @@ console asks them through the service after a loop lands
   config there, root-owned, read per part. The binary they name is the stack record's
   `gate-con-binary`, Weaver Web's gate-con installed by the box's own install and never
   built here, which the stack scripts write from `--gate-con` and record by digest and
-  path in the install tuple as of that install. They write the three keys and lay the
+  path in the install tuple as of that install: bootstrap-stack.sh and update-stack.sh
+  on a box that builds, and install-carry.sh on a box that installs a carry set, by the
+  same option and check. A carry set never carries gate-con, so its build half names
+  none, and since update-stack.sh refuses a carried box, a carried box names gate-con
+  at its install. They write the three keys and lay the
   part only where the stack record names it. **The binary is resolved once**: the
   resolved file and every folder above it are what is judged, and the resolved path is
   what both commands run, so a link in a folder of the key's spelling cannot be turned

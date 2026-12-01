@@ -242,10 +242,11 @@ enable_admin_service() {
 # empty, `.` or `..` component), a
 # regular file and not a link, root's and written by no group or other, and
 # every folder above it, resolved, root's and written by no group or other
-# unless sticky. Read without privilege, here since all three scripts source this file:
-# bootstrap-stack.sh and update-stack.sh refuse `--gate-con` with it before
-# anything is built, and create-agent.sh refuses the stack record's value
-# with it at the plan.
+# unless sticky. Read without privilege, here since every script that names
+# gate-con sources this file: bootstrap-stack.sh and update-stack.sh refuse
+# `--gate-con` with it before anything is built, install-carry.sh before
+# anything is checked or placed, and create-agent.sh refuses the stack
+# record's value with it at the plan.
 gate_con_refusal() {
   local path=$1 said real dir
   [[ "$path" == /* && "$path" != *[[:cntrl:]]* ]] || { printf -- '--gate-con takes an absolute path of one line: %q' "$path"; return; }

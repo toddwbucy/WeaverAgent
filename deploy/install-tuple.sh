@@ -34,7 +34,10 @@
 #   gate-con              `<sha256> <path>` of Weaver Web's gate-con where the
 #                         stack record's `gate-con-binary` names it (written
 #                         from `--gate-con`; never built here), or `unknown`
-#                         where it names none or the file does not hash
+#                         where it names none or the file does not hash. A
+#                         carried box's tuple (deploy/install-carry.sh) has
+#                         the line only where its install named gate-con, and
+#                         a carry set's build half never has it
 #   runtime.<name>        each CUDA runtime file the installed SPU resolves, as
 #                         `<sha256> <path>`, the path the file the loader's name
 #                         leads to: cudart, cublas, cublaslt and curand

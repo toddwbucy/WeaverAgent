@@ -5,6 +5,8 @@
 #
 #   <set>/deploy/install-carry.sh <set> <manifest sha256>            plan: checks; installs nothing, no sudo
 #   <set>/deploy/install-carry.sh <set> <manifest sha256> --install  then install under sudo
+#   --gate-con <path>    Weaver Web's installed gate-con, written to the stack
+#                        record as gate-con-binary, as bootstrap-stack.sh does
 #
 # **The manifest's sha256 is the set's identity** (weaver-admin-PRD section
 # 7.2), and the operator names it as the build box printed it: a set whose
@@ -42,6 +44,17 @@
 # the build half as carried, each runtime file as it resolves here, and
 # `carry = <manifest sha256>`, by which update-stack.sh knows a carried box
 # and refuses it. Nothing it writes reads this box's name or address.
+#
+# **--gate-con PATH: Weaver Web's gate-con, placed on this box apart from the
+# set and never carried** (weaver-admin-Spec section 4), with bootstrap-stack.sh's
+# meaning and its one check, `gate_con_refusal` (deploy/admin-service.sh),
+# before anything else. The stack record gains `gate-con-binary`, which
+# create-agent.sh copies into each new agent's root, and the install tuple a
+# `gate-con` line after `loop.grant`, as install_tuple writes it: the file's
+# sha256 and path, or `unknown` where it does not hash. Without the option
+# the record is as it was, with neither. Since update-stack.sh refuses a
+# carried box, a gate-con laid after the install is named by taking the box
+# down and installing again with the option.
 #
 # **The weaver-admin service's units** (deploy/admin-service.sh) are laid
 # once the record stands, as bootstrap-stack.sh lays them: each rendered from
@@ -96,16 +109,28 @@ source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/loop-grant.sh"
 
 [ "$(id -u)" -ne 0 ] || die "run as the operator, not under sudo; the install step asks for sudo itself"
 
-[ $# -ge 2 ] && [ $# -le 3 ] || die "usage: install-carry.sh <set> <manifest sha256> [--install]"
+USAGE="usage: install-carry.sh <set> <manifest sha256> [--install] [--gate-con <path>]"
+[ $# -ge 2 ] || die "$USAGE"
 INSTALL=0
-case "${3:-}" in
-  "") ;;
-  --install) INSTALL=1 ;;
-  *) die "unknown argument $3" ;;
-esac
+GATE_CON=""
+# Given, even empty: an empty value is refused, never read as no option.
+GATE_CON_GIVEN=0
 SHA=$2
+SET_ARG=$1
+shift 2
+while [ $# -gt 0 ]; do
+  case $1 in
+    --install) INSTALL=1; shift ;;
+    --gate-con) [ $# -ge 2 ] || die "--gate-con takes the path of an installed gate-con"; GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;
+    *) die "unknown argument $1. $USAGE" ;;
+  esac
+done
+if [ "$GATE_CON_GIVEN" = 1 ]; then
+  refusal=$(gate_con_refusal "$GATE_CON")
+  [ -z "$refusal" ] || die "$refusal"
+fi
 [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || die "the manifest sha256 '$SHA' is not 64 lowercase hex digits"
-SET=$(realpath -e -- "$1" 2>/dev/null) && [ -d "$SET" ] || die "the carry set $1 is not a directory"
+SET=$(realpath -e -- "$SET_ARG" 2>/dev/null) && [ -d "$SET" ] || die "the carry set $SET_ARG is not a directory"
 [ "$HERE" = "$SET/deploy" ] \
   || die "this script runs from $HERE, not from the deploy copy of the set it installs ($SET/deploy): run that set's own install-carry.sh"
 command -v python3 >/dev/null || die "no python3 on PATH, which the set's check needs"
@@ -242,6 +267,11 @@ plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
 plan "no loader entry and no ldconfig: library-path = $PREFIX/lib"
 plan "judge the deploy copy against the programs in $PROGRAM_DIRS"
 plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
+if [ -n "$GATE_CON" ]; then
+  plan "write $STACK/gate-con-binary = $GATE_CON  (--gate-con), and the install tuple's gate-con line"
+else
+  plan "no gate-con-binary written: no --gate-con, so agents made now get no gate-con part"
+fi
 plan "install -d $ADMIN_BASE and $AGENT_DIR (root:root 0755)"
 for unit in $ADMIN_UNITS; do
   # Read first, so a read that fails is a refusal naming the unit rather than
@@ -381,6 +411,20 @@ LDD_SAID=$(env -u LD_LIBRARY_PATH -u LD_PRELOAD -u LD_AUDIT -u GLIBC_TUNABLES \
 [ "$rc" -eq 0 ] || { printf '%s\n' "$LDD_SAID" >&2; die "ldd could not read the placed weaver-spu (it exited $rc); what was placed is removed"; }
 TUPLE=$(sudo python3 -I "$CHECKER" tuple "$STAGING" "$PREFIX" "$LDD_SAID" "$SHA") \
   || die "the placed stack is not the set as carried (carry_set.py said why above); what was placed is removed"
+# **gate-con's line, where --gate-con names it**, as install_tuple writes it
+# (deploy/install-tuple.sh): the file's sha256 as the operator reads it and
+# its path, or `unknown` where it does not hash, after `loop.grant`. The
+# path is printable ASCII, since gate_con_refusal took it, and reaches awk
+# through its environment, never `-v`, which would read a backslash in it as
+# an escape. Without the option the tuple is root's as it came.
+if [ -n "$GATE_CON" ]; then
+  n=$(sha256sum 2>/dev/null < "$GATE_CON" | cut -d' ' -f1) || n=""
+  [ -z "$n" ] || n="$n $GATE_CON"
+  TUPLE=$(printf '%s\n' "$TUPLE" | GATE_CON_LINE="gate-con = ${n:-unknown}" awk '
+    {print} /^loop\.grant = / {print ENVIRON["GATE_CON_LINE"]; put++}
+    END {exit put == 1 ? 0 : 1}') \
+    || die "the install tuple holds no one loop.grant line to put gate-con's after; what was placed is removed"
+fi
 plan "weaver-spu resolves its engine and runtime from $PREFIX/lib, each runtime file the build's"
 # **The deploy copy calls only programs this box carries** (#610): the names
 # in the program directories, listed by the shell alone.
@@ -409,6 +453,7 @@ w coordination-root /run
 w library-path "$PREFIX/lib"
 w prefix "$PREFIX"
 w agent-directory "$AGENT_DIR"
+[ -z "$GATE_CON" ] || w gate-con-binary "$GATE_CON"
 
 say "tuple"
 printf '%s\n' "$TUPLE" | sed 's/^/   /'

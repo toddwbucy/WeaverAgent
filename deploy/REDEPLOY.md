@@ -361,7 +361,8 @@ names gate-con through a linked folder is refused by `create-agent.sh` as well: 
 resolved path once with `update-stack.sh --install --gate-con <path>`. A gate-con laid later is named with `update-stack.sh --install
 --gate-con <path>`, which changes the stack record alone: only agents `create-agent.sh`
 makes afterwards get gate-con's part, and a standing agent gets it by being taken down
-and made again.
+and made again. A carried box names gate-con at `install-carry.sh` instead (section 3a),
+since `update-stack.sh` refuses a carried box.
 
 What it does, so the log can say which step a failure was at:
 
@@ -546,6 +547,14 @@ On the run box, as the operator, with sudo for the install step, from the set it
 <set>/deploy/install-carry.sh <set> <manifest sha256> --install  # then install under sudo
 ```
 
+Where Weaver Web's install has laid gate-con on the run box, add `--gate-con <path>` to
+both runs, with the meaning and the one check section 3 gives it: the stack record then
+names it as `gate-con-binary`, the install tuple records it after `loop.grant`, and
+every agent `create-agent.sh` makes gets gate-con's part. gate-con is never in a carry
+set, and the build half names none. Without the option the record is as before, with
+neither. Since `update-stack.sh` refuses a carried box, a gate-con laid after the
+install is named by taking the box down and installing again with the option.
+
 It needs no compiler and no CUDA toolkit, only python3 and ldd, and the interpreter the
 loop runner runs under (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`). Before sudo,
 in the plan and the install alike, it computes the loop runner's grant from that
@@ -580,8 +589,10 @@ trusts the digest given to it. The install then:
 4. judges the deploy copy against the programs in `WEAVER_PROGRAM_DIRS` (by default
    `/usr/local/sbin`, `/usr/local/bin`, `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin`);
 5. writes the stack record as section 3 step 6 does, and the install tuple: the build
-   half as carried, `loop.grant` of the placed grant, a `runtime.` line for each runtime
-   file as it resolves here, and `carry = <manifest sha256>`. It fills the record in a directory beside it and renames
+   half as carried, `loop.grant` of the placed grant, gate-con's line where
+   `--gate-con` names it, a `runtime.` line for each runtime file as it resolves here,
+   and `carry = <manifest sha256>`, and `gate-con-binary` with the record's keys where
+   the option names it. It fills the record in a directory beside it and renames
    that directory into place last, so the record stands whole or not at all;
 6. once the record stands, lays the weaver-admin service's units as section 3 does,
    each rendered from root's checked copy of `units/` with `<prefix>/bin`, in
