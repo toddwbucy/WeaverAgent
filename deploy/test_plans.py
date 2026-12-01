@@ -8059,12 +8059,13 @@ esac
         `gate-con` line after `loop.grant`, which the tuple's reader takes.
         The carried build half names none. **Without the option the record
         is the same, byte for byte**, less the key and the line.
-        Perturbations: drop the check, the key, the line, or write the line
-        without the option, and a case fails."""
+        **The line is the path as given**, a backslash and a `\\t` in it
+        included, never read as escapes. Perturbations: drop the check, the
+        key, the line, write the line without the option, or hand awk the
+        line by `-v`, and a case fails."""
         carried, sha = self.carried()
         self.assertNotIn("gate-con", (carried / "build-tuple").read_text())
-        root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
-                          and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
+        root_owned = self.a_gate_con_the_guard_takes()
         for value, said in (("", "--gate-con takes an absolute path of one line: ''"),
                             ("relative/gate-con", "--gate-con takes an absolute path")):
             with self.subTest(gate_con=value):
@@ -8107,6 +8108,31 @@ esac
         install = _agent_tuple().read_install_tuple(self.run_stack / "install-tuple")
         self.assertEqual(install["facts"]["gate-con"], line.decode().split(" = ", 1)[1].rstrip("\n"))
         take_down()
+        # The line's step alone, as the script runs it, for a path holding a
+        # backslash and `\t`, which the guard's printable ASCII admits.
+        text = (carried / "deploy" / "install-carry.sh").read_text()
+        start = text.index('if [ -n "$GATE_CON" ]; then\n  n=$(sha256sum')
+        step = text[start:text.index("\nfi\n", start) + 4]
+        odd = self.root / "web\\eb" / "g\\tc"
+        odd.parent.mkdir()
+        odd.write_bytes(b"fixture gate-con")
+        program = ('set -euo pipefail\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n'
+                   'TUPLE=$(printf "a = 1\\nloop.grant = 2\\nb = 3")\n' + step + 'printf "%s\\n" "$TUPLE"\n')
+        ran = subprocess.run(["bash", "-c", program], env={**self.env, "GATE_CON": str(odd)},
+                             text=True, capture_output=True, timeout=20)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout, f"a = 1\nloop.grant = 2\ngate-con = {hashlib.sha256(b'fixture gate-con').hexdigest()} "
+                                     f"{odd}\nb = 3\n")
+
+    def a_gate_con_the_guard_takes(self):
+        """A root-owned file gate_con_refusal takes, as the guard itself
+        judges it, or the test is skipped saying none stands."""
+        for path in ("/usr/bin/env", "/bin/sh", "/usr/bin/true"):
+            ran = subprocess.run(["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
+                                  f"gate_con_refusal {shlex.quote(path)}"], text=True, capture_output=True, timeout=20)
+            if ran.returncode == 0 and ran.stdout == "":
+                return path
+        self.skipTest("no root-owned file here that gate_con_refusal takes")
 
     def test_install_carry_lays_the_admin_units_from_roots_copy_once_the_record_stands(self):
         """**A carried box gets the weaver-admin service's units**
@@ -8333,8 +8359,7 @@ esac
         record in place and its keys stay behind; leave the made directories
         and the prefix stays."""
         carried, sha = self.carried()
-        root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
-                          and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
+        root_owned = self.a_gate_con_the_guard_takes()
         result = self.install_carry(carried, sha, "--install", "--gate-con", root_owned, TEE_FAIL="install-tuple")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("worker-binary = ", result.stdout)
@@ -13489,6 +13514,8 @@ class CarrySetTests(unittest.TestCase):
             ("build-tuple names no loop.runner.py",
              build.replace(f"loop.runner.py = {digest(self.set / 'loop' / 'runner.py')}\n", "")),
             ("build-tuple carries a key the install writes", build + "loop.grant = " + "0" * 64 + "\n"),
+            ("build-tuple carries a key the install writes, runtime., loop.grant, gate-con or carry",
+             build + "gate-con = unknown\n"),
             ("build-tuple names build-runtime cudart, not each of cudart, cublas, cublaslt, curand once",
              "".join(line + "\n" for line in build.splitlines()
                      if not line.startswith("build-runtime.") or line.startswith("build-runtime.cudart "))),

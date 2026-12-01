@@ -414,13 +414,14 @@ TUPLE=$(sudo python3 -I "$CHECKER" tuple "$STAGING" "$PREFIX" "$LDD_SAID" "$SHA"
 # **gate-con's line, where --gate-con names it**, as install_tuple writes it
 # (deploy/install-tuple.sh): the file's sha256 as the operator reads it and
 # its path, or `unknown` where it does not hash, after `loop.grant`. The
-# path is printable ASCII, since gate_con_refusal took it. Without the
-# option the tuple is root's as it came.
+# path is printable ASCII, since gate_con_refusal took it, and reaches awk
+# through its environment, never `-v`, which would read a backslash in it as
+# an escape. Without the option the tuple is root's as it came.
 if [ -n "$GATE_CON" ]; then
   n=$(sha256sum 2>/dev/null < "$GATE_CON" | cut -d' ' -f1) || n=""
   [ -z "$n" ] || n="$n $GATE_CON"
-  TUPLE=$(printf '%s\n' "$TUPLE" | awk -v line="gate-con = ${n:-unknown}" '
-    {print} /^loop\.grant = / {print line; put++}
+  TUPLE=$(printf '%s\n' "$TUPLE" | GATE_CON_LINE="gate-con = ${n:-unknown}" awk '
+    {print} /^loop\.grant = / {print ENVIRON["GATE_CON_LINE"]; put++}
     END {exit put == 1 ? 0 : 1}') \
     || die "the install tuple holds no one loop.grant line to put gate-con's after; what was placed is removed"
 fi

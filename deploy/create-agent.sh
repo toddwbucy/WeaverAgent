@@ -421,8 +421,9 @@ ETC_FOLDER="$(dirname -- "$ADMIN_BASE")/$NAME"
 # `gate-request` writes the key there and `gate-adopt` lays the config, each
 # named to it by the agent's root's `gate-con-config` and `gate-con-key`, the
 # names Weaver Web's unit reads. **Laid only where the stack record names
-# `gate-con-binary`**, which bootstrap-stack.sh and update-stack.sh write from
-# `--gate-con`: without it the agent has no part, and both lines refuse
+# `gate-con-binary`**, which bootstrap-stack.sh, update-stack.sh and, on a
+# carried box, install-carry.sh write from `--gate-con`: without it the agent
+# has no part, and both lines refuse
 # `ConfigInvalid` naming `gate-con-binary`.
 GATE_PART="$ETC_FOLDER/gate"
 # **Gate-con's start, Weaver Web's units** (the brief's decision 2): the

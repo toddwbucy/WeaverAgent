@@ -335,8 +335,9 @@ def install_tuple(root, prefix, report, sha):
     text, lines = tuple_lines(raw)
     if not text.endswith("\n"):
         raise Refused(f"{TUPLE} does not end with a newline")
-    if any(k.startswith("runtime.") or k in ("carry", f"loop.{LOOP_GRANT}") for k, _ in lines):
-        raise Refused(f"{TUPLE} carries a key the install writes, runtime., loop.{LOOP_GRANT} or carry")
+    # gate-con is the run box's, named at its install and never carried.
+    if any(k.startswith("runtime.") or k in ("carry", "gate-con", f"loop.{LOOP_GRANT}") for k, _ in lines):
+        raise Refused(f"{TUPLE} carries a key the install writes, runtime., loop.{LOOP_GRANT}, gate-con or carry")
     facts = dict(lines)
     if facts.get("commit") != commit:
         raise Refused(f"{TUPLE}'s commit is not the manifest's {commit}")
