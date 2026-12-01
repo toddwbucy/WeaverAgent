@@ -1,0 +1,787 @@
+//! Gate-con's enrollment, per `weaver-admin-Spec` section 4. **No test
+//! reaches a privileged program**: gate-con is a stub script of the test's
+//! own, written per test with only shell builtins, since it runs with an
+//! empty environment, and the account the adopt runs as is the suite's own.
+
+use super::*;
+
+/// The request line the default stub prints.
+pub(crate) const REQUEST_LINE: &str = r#"{"event":"request","request":"-----BEGIN CERTIFICATE REQUEST-----\nMIIB\n-----END CERTIFICATE REQUEST-----\n"}"#;
+/// The PEM that line carries.
+pub(crate) const PEM: &str =
+    "-----BEGIN CERTIFICATE REQUEST-----\nMIIB\n-----END CERTIFICATE REQUEST-----\n";
+/// The config the default stub's adopt writes.
+pub(crate) const WRITTEN: &str = "server = \"console:7443\"\nagent = \"alpha\"\n";
+/// The answer the tests send.
+pub(crate) const ANSWER: &str = r#"{"gate":{"certificate":"c","authority":"a"}}"#;
+
+/// The default stub's request: refuse a key that stands, as `gate-con
+/// request` makes its key new, then make it and print the line.
+pub(crate) const REQUEST_OK: &str = r#"[ -e "$key" ] && { printf 'gate-con request: the key stands\n' >&2; exit 2; }
+: > "$key"
+printf '%s\n' '@LINE@'
+exit 0"#;
+
+/// The default stub's adopt: keep what it was handed, write the config and
+/// print `adopted`.
+pub(crate) const ADOPT_OK: &str = r#"IFS= read -r a < "$answer"; printf '%s\n' "$a" > '@W@.answer'
+IFS= read -r r < "$request"; printf '%s\n' "$r" > '@W@.request'
+printf 'server = "console:7443"\nagent = "alpha"\n' > "$out"
+printf '%s\n' '{"event":"adopted","agent":"alpha","agent_id":"a-1","plane":"gate"}'
+exit 0"#;
+
+/// **One test's box**: a scratch folder holding the stub at `bin/gate-con`,
+/// the config's folder `etc/` and the key's folder `keys/`, each the
+/// test's own at 0755, the three keys naming them, the suite's own identity,
+/// and the witness file every run of the stub appends its arguments and its
+/// `HOME` to, which an empty environment leaves unset (bash sets a `PATH` of
+/// its own where none is given).
+pub(crate) struct Fixture {
+    pub base: crate::scratch::Scratch,
+    pub keys: Keys,
+    pub who: Enrollment,
+    pub witness: PathBuf,
+}
+
+impl Fixture {
+    /// What the stub recorded, empty where it never ran.
+    pub(crate) fn witnessed(&self) -> String {
+        std::fs::read_to_string(&self.witness).unwrap_or_default()
+    }
+
+    /// A key and a kept request laid by hand.
+    pub(crate) fn requested(&self) {
+        std::fs::write(&self.keys.key, b"key").unwrap();
+        std::fs::write(self.keys.request(), format!("{REQUEST_LINE}\n")).unwrap();
+    }
+
+    /// The three keys written into `root`.
+    pub(crate) fn write_keys(&self, root: &Path) {
+        std::fs::write(root.join(BINARY_KEY), self.keys.binary.to_str().unwrap()).unwrap();
+        std::fs::write(root.join(CONFIG_KEY), self.keys.config.to_str().unwrap()).unwrap();
+        std::fs::write(root.join(KEY_KEY), self.keys.key.to_str().unwrap()).unwrap();
+    }
+}
+
+fn mode(path: &Path, mode: u32) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// A box whose stub answers `request` and `adopt` with the two bodies,
+/// `$key`, `$request`, `$answer` and `$out` bound to their arguments.
+pub(crate) fn fixture(tag: &str, request_body: &str, adopt_body: &str) -> Fixture {
+    let base = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-gate-{tag}-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    let _ = std::fs::remove_dir_all(&*base);
+    for folder in ["", "bin", "etc", "keys"] {
+        std::fs::create_dir_all(base.join(folder)).unwrap();
+        mode(&base.join(folder), 0o755);
+    }
+    let witness = base.join("witness");
+    let script = format!(
+        "#!/bin/sh\nprintf '%s HOME=%s\\n' \"$*\" \"${{HOME-unset}}\" >> '{w}'\ncase \"$1\" in\nrequest)\nkey=\"$3\"\n{request}\n;;\nadopt)\nrequest=\"$3\"; answer=\"$5\"; key=\"$7\"; out=\"$9\"\n{adopt}\n;;\nesac\nexit 9\n",
+        w = witness.display(),
+        request = request_body,
+        adopt = adopt_body,
+    )
+    .replace("@LINE@", REQUEST_LINE)
+    .replace("@W@", &witness.display().to_string());
+    let binary = base.join("bin").join("gate-con");
+    // Written by a child process (#497), so no parallel test's fork holds
+    // its write description and refuses its exec `ETXTBSY`.
+    crate::test_isolation::write_executable(&binary, script, 0o755);
+    let keys = Keys {
+        binary,
+        config: base.join("etc").join("gate-con.toml"),
+        key: base.join("keys").join("gate.key"),
+    };
+    let who = Enrollment {
+        owner: nix::unistd::geteuid().as_raw(),
+        account_uid: nix::unistd::geteuid().as_raw(),
+        account_gid: nix::unistd::getegid().as_raw(),
+        account_groups: vec![nix::unistd::getegid().as_raw()],
+        group_name: ACCOUNT.to_string(),
+        bound: Duration::from_secs(10),
+    };
+    Fixture {
+        base,
+        keys,
+        who,
+        witness,
+    }
+}
+
+/// The default box.
+pub(crate) fn ready(tag: &str) -> Fixture {
+    fixture(tag, REQUEST_OK, ADOPT_OK)
+}
+
+/// A frame of `bytes` as the service writes it.
+pub(crate) fn frame(bytes: &[u8]) -> Vec<u8> {
+    let mut framed = format!(
+        "{{\"length\":{},\"sha256\":\"{}\"}}\n",
+        bytes.len(),
+        crate::loop_folder::hex_digest(bytes)
+    )
+    .into_bytes();
+    framed.extend_from_slice(bytes);
+    framed
+}
+
+fn gate_refused(cause: GateCause, exit: Option<i32>, reason: Option<&str>) -> LifecycleRefusal {
+    LifecycleRefusal::GateRefused {
+        cause,
+        exit,
+        reason: reason.map(str::to_string),
+    }
+}
+
+fn cause_of<T>(answered: &Result<T, LifecycleRefusal>) -> Option<GateCause> {
+    match answered {
+        Err(LifecycleRefusal::GateRefused { cause, .. }) => Some(*cause),
+        _ => None,
+    }
+}
+
+pub(crate) const SOCKET: &str = "/run/weaver/weaver.run/alpha/gate/gate.sock";
+
+fn adopt_default(f: &Fixture) -> Result<Adopted, LifecycleRefusal> {
+    adopt(
+        &f.keys,
+        &f.who,
+        ANSWER.as_bytes(),
+        Path::new(SOCKET),
+        AfterCommit::REAL,
+    )
+}
+
+// ---- the keys ----
+
+/// **A root holding none of the three keys names `gate-con-binary`, and one
+/// holding some names the first missing** (Spec section 4). Perturbation:
+/// read the keys in another order, or default a missing one, and this
+/// answers otherwise.
+#[test]
+fn the_keys_refuse_naming_the_first_missing() {
+    let f = ready("keys-missing");
+    let root = f.base.join("root");
+    std::fs::create_dir(&root).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(BINARY_KEY)));
+    std::fs::write(root.join(KEY_KEY), "/k").unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(BINARY_KEY)));
+    std::fs::write(root.join(BINARY_KEY), "/b").unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    std::fs::write(root.join(CONFIG_KEY), "/c").unwrap();
+    assert_eq!(
+        read_keys(&root),
+        Ok(Keys {
+            binary: "/b".into(),
+            config: "/c".into(),
+            key: "/k".into(),
+        })
+    );
+}
+
+/// **Every key names an absolute path to a file, and the config differs
+/// from the key and its request** (Spec section 9). Perturbation: drop the
+/// absolute check, or the distinctness check, and a case reads.
+#[test]
+fn the_keys_name_absolute_distinct_files() {
+    let f = ready("keys-shape");
+    let root = f.base.join("root");
+    std::fs::create_dir(&root).unwrap();
+    f.write_keys(&root);
+    assert!(read_keys(&root).is_ok());
+    std::fs::write(root.join(CONFIG_KEY), "etc/gate-con.toml").unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    std::fs::write(root.join(CONFIG_KEY), f.keys.key.to_str().unwrap()).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    std::fs::write(root.join(CONFIG_KEY), f.keys.request().to_str().unwrap()).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    std::fs::write(root.join(CONFIG_KEY), f.keys.config.to_str().unwrap()).unwrap();
+    std::fs::write(root.join(KEY_KEY), "/").unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
+}
+
+/// **No key names another's file or the adopt's run folder** (Spec section
+/// 4): root removes the key and its request and replaces the config, so a
+/// binary named by either, or a config or key named `.gate-adopt`, would
+/// have root remove or replace it. Perturbation: drop either check, and a
+/// case reads.
+#[test]
+fn the_keys_name_none_of_each_others_files() {
+    let f = ready("keys-overlap");
+    let root = f.base.join("root");
+    std::fs::create_dir(&root).unwrap();
+    f.write_keys(&root);
+    let binary = f.keys.binary.to_str().unwrap();
+    std::fs::write(root.join(CONFIG_KEY), binary).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    f.write_keys(&root);
+    std::fs::write(root.join(KEY_KEY), binary).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
+    f.write_keys(&root);
+    let run = f.base.join("etc").join(RUN_FOLDER);
+    std::fs::write(root.join(CONFIG_KEY), run.to_str().unwrap()).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    f.write_keys(&root);
+    let run = f.base.join("keys").join(RUN_FOLDER);
+    std::fs::write(root.join(KEY_KEY), run.to_str().unwrap()).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
+}
+
+/// **An account that does not resolve refuses `BoundaryUnverified`**, a box
+/// the deploy scripts did not lay. Perturbation: default the identity, and
+/// this answers an enrollment.
+#[test]
+fn an_account_that_does_not_resolve_is_refused() {
+    assert_eq!(
+        account_enrollment("weaver-no-such-account-x"),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+}
+
+// ---- gate-request ----
+
+/// **`gate-request` removes a request no adopt took, runs the command with
+/// an empty environment, and keeps its line beside the key** (Spec section
+/// 4, steps 2 to 5): `root:<gate-con's group> 0640`, the line as printed,
+/// and the answer names the PEM. Perturbation: skip step 2, and the stub
+/// refuses the standing key; keep the PEM rather than the line, or another
+/// mode, and an assertion fails.
+#[test]
+fn a_request_replaces_a_stale_one_and_keeps_its_line() {
+    let f = ready("request");
+    f.requested();
+    let answered = request(&f.keys, &f.who);
+    assert_eq!(
+        answered,
+        Ok(LifecycleAnswer::GateRequest {
+            request: PEM.to_string()
+        })
+    );
+    let kept = f.keys.request();
+    assert_eq!(
+        std::fs::read_to_string(&kept).unwrap(),
+        format!("{REQUEST_LINE}\n")
+    );
+    let metadata = std::fs::metadata(&kept).unwrap();
+    assert_eq!(metadata.mode() & 0o7777, 0o640);
+    assert_eq!(metadata.gid(), f.who.account_gid);
+    assert!(f.keys.key.exists(), "the stub's key stands");
+    let witnessed = f.witnessed();
+    assert!(
+        witnessed.contains(&format!(
+            "request --key-file {} --group {ACCOUNT} HOME=unset",
+            f.keys.key.display()
+        )),
+        "{witnessed}"
+    );
+}
+
+/// **An enrolled agent is refused, and nothing is touched** (Spec section
+/// 4, step 1): the command never runs and a key that stands stays.
+/// Perturbation: check the config after step 2, and the key is gone.
+#[test]
+fn a_request_refuses_an_enrolled_agent() {
+    let f = ready("request-enrolled");
+    f.requested();
+    std::fs::write(&f.keys.config, "server = 1\n").unwrap();
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Err(LifecycleRefusal::GateEnrolled)
+    );
+    assert_eq!(f.witnessed(), "");
+    assert_eq!(std::fs::read(&f.keys.key).unwrap(), b"key");
+}
+
+/// **A command that ends otherwise refuses `GateRefused` `request` with its
+/// exit and its reason, and a key it left is removed** (Spec section 4,
+/// step 3). Perturbation: leave the key, or drop the stderr reason, and an
+/// assertion fails.
+#[test]
+fn a_failed_request_names_its_exit_and_reason_and_leaves_no_key() {
+    let f = fixture(
+        "request-fails",
+        r#": > "$key"
+printf 'gate-con request: the group does not resolve\n' >&2
+printf '{"event":"usage"}\n'
+exit 2"#,
+        ADOPT_OK,
+    );
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Err(gate_refused(
+            GateCause::Request,
+            Some(2),
+            Some("gate-con request: the group does not resolve")
+        ))
+    );
+    assert!(!f.keys.key.exists());
+    assert!(!f.keys.request().exists());
+}
+
+/// **A key or request that cannot be removed refuses `GateRefused`
+/// `request`, and nothing runs** (Spec section 4, step 2): here a folder
+/// holds the key's name. Perturbation: give the removal another cause,
+/// and the cause reads otherwise.
+#[test]
+fn a_key_that_cannot_be_removed_refuses_before_the_command() {
+    let f = ready("request-unremovable");
+    std::fs::create_dir(&f.keys.key).unwrap();
+    std::fs::write(f.keys.key.join("x"), b"x").unwrap();
+    let answered = request(&f.keys, &f.who);
+    assert_eq!(
+        cause_of(&answered),
+        Some(GateCause::Request),
+        "{answered:?}"
+    );
+    assert_eq!(f.witnessed(), "");
+    assert!(f.keys.key.join("x").exists());
+}
+
+/// **A command that does not end within its bound is killed and refused
+/// `GateRefused` `command`, its key removed** (Spec section 4).
+/// Perturbation: wait without a deadline, and this test hangs.
+#[test]
+fn a_request_past_its_bound_is_killed() {
+    let mut f = fixture(
+        "request-bound",
+        r#": > "$key"
+while :; do :; done"#,
+        ADOPT_OK,
+    );
+    f.who.bound = Duration::from_millis(300);
+    let started = std::time::Instant::now();
+    let answered = request(&f.keys, &f.who);
+    assert_eq!(
+        cause_of(&answered),
+        Some(GateCause::Command),
+        "{answered:?}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(!f.keys.key.exists());
+}
+
+/// **A command writing past 16 KiB on its standard output is killed and
+/// refused `command`** (Spec section 4). Perturbation: drop the cap, and
+/// this reads a request.
+#[test]
+fn a_request_writing_past_its_bound_is_refused() {
+    let f = fixture(
+        "request-output",
+        r#": > "$key"
+i=0; while [ $i -lt 2000 ]; do printf '0123456789'; i=$((i+1)); done
+printf '\n%s\n' '@LINE@'
+exit 0"#,
+        ADOPT_OK,
+    );
+    let answered = request(&f.keys, &f.who);
+    assert_eq!(
+        cause_of(&answered),
+        Some(GateCause::Command),
+        "{answered:?}"
+    );
+}
+
+/// **The binary is judged as the organ binaries are, and the folders as the
+/// install's** (Spec section 4): a binary or a folder its group may write,
+/// or a folder that does not stand, refuses `BoundaryUnverified`, nothing
+/// runs and no folder is made. Perturbation: drop either judgment, and the
+/// stub runs.
+#[test]
+fn the_binary_and_the_folders_are_judged_before_anything_runs() {
+    let f = ready("request-judged");
+    mode(&f.keys.binary, 0o775);
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    mode(&f.keys.binary, 0o755);
+    mode(&f.base.join("keys"), 0o775);
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    mode(&f.base.join("keys"), 0o755);
+    std::fs::remove_dir(f.base.join("etc")).unwrap();
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(!f.base.join("etc").exists(), "no folder is made");
+    assert_eq!(f.witnessed(), "");
+}
+
+// ---- the answer ----
+
+/// **The answer is judged as a frame at 64 KiB, then as one JSON object**,
+/// and its members are not (Spec section 4, the adopt's step 1).
+/// Perturbation: read at the loop's bound, or drop the object check, and a
+/// case reads.
+#[test]
+fn the_answer_is_one_json_object_within_its_bound() {
+    assert_eq!(
+        read_answer(&frame(ANSWER.as_bytes())[..]),
+        Ok(ANSWER.as_bytes().to_vec())
+    );
+    assert_eq!(
+        read_answer(&frame(br#"{"anything":[1,2]}"#)[..]),
+        Ok(br#"{"anything":[1,2]}"#.to_vec()),
+        "the members are not judged"
+    );
+    let big = format!("{{\"a\":\"{}\"}}", "x".repeat(65_536));
+    assert_eq!(
+        cause_of(&read_answer(&frame(big.as_bytes())[..])),
+        Some(GateCause::Frame)
+    );
+    let mut wrong = frame(ANSWER.as_bytes());
+    *wrong.last_mut().unwrap() = b']';
+    assert_eq!(cause_of(&read_answer(&wrong[..])), Some(GateCause::Digest));
+    for bytes in [
+        &b"[1,2]"[..],
+        b"{\"a\":1} {}",
+        b"{\"a\":\"\0\"}",
+        b"not json",
+    ] {
+        assert_eq!(
+            cause_of(&read_answer(&frame(bytes)[..])),
+            Some(GateCause::Encoding),
+            "{bytes:?}"
+        );
+    }
+    assert_eq!(cause_of(&read_answer(&b"{}"[..])), Some(GateCause::Frame));
+}
+
+// ---- gate-adopt ----
+
+/// **An adopt runs `gate-con adopt` over the answer and the kept request,
+/// then lays its config with `gate_socket` appended**, `root:<gate-con's
+/// group> 0640`, removes the kept request and its private folder, and
+/// answers `GateAdopted` with the config's sha256 (Spec section 4, steps 3
+/// to 6). Perturbation: drop the append, the request's removal, the run
+/// folder's removal, or set another mode, and an assertion fails.
+#[test]
+fn an_adopt_lays_the_config_with_the_gate_socket_appended() {
+    let f = ready("adopt");
+    f.requested();
+    let adopted = adopt_default(&f).unwrap();
+    let laid = std::fs::read(&f.keys.config).unwrap();
+    let expected = format!("{WRITTEN}gate_socket = \"{SOCKET}\"\n");
+    assert_eq!(String::from_utf8(laid.clone()).unwrap(), expected);
+    let sha256 = crate::loop_folder::hex_digest(&laid);
+    assert_eq!(
+        adopted.answer,
+        LifecycleAnswer::GateAdopted {
+            agent: "alpha".into(),
+            agent_id: "a-1".into(),
+            sha256: sha256.clone(),
+        }
+    );
+    assert_eq!(adopted.laid, (sha256, laid.len() as u64));
+    assert!(adopted.after.is_empty(), "{:?}", adopted.after);
+    let metadata = std::fs::metadata(&f.keys.config).unwrap();
+    assert_eq!(metadata.mode() & 0o7777, 0o640);
+    assert_eq!(metadata.gid(), f.who.account_gid);
+    assert!(!f.keys.request().exists(), "the kept request is removed");
+    assert!(f.keys.key.exists(), "the key stays");
+    assert!(!f.base.join("etc").join(RUN_FOLDER).exists());
+    assert_eq!(
+        std::fs::read_to_string(format!("{}.answer", f.witness.display())).unwrap(),
+        format!("{ANSWER}\n"),
+        "the answer crossed untouched"
+    );
+    assert_eq!(
+        std::fs::read_to_string(format!("{}.request", f.witness.display())).unwrap(),
+        format!("{REQUEST_LINE}\n")
+    );
+    assert!(f.witnessed().contains("HOME=unset"), "{}", f.witnessed());
+}
+
+/// **An adopt refuses an enrolled agent, and one with no request standing**
+/// (Spec section 4, the adopt's step 2), the command never run.
+/// Perturbation: drop either check, and the stub runs.
+#[test]
+fn an_adopt_reads_the_enrollments_state_first() {
+    let f = ready("adopt-state");
+    assert_eq!(
+        adopt_default(&f).map(|a| a.answer),
+        Err(LifecycleRefusal::GateNotRequested)
+    );
+    std::fs::write(&f.keys.key, b"key").unwrap();
+    assert_eq!(
+        adopt_default(&f).map(|a| a.answer),
+        Err(LifecycleRefusal::GateNotRequested),
+        "a key with no request"
+    );
+    std::fs::remove_file(&f.keys.key).unwrap();
+    std::fs::write(f.keys.request(), REQUEST_LINE).unwrap();
+    assert_eq!(
+        adopt_default(&f).map(|a| a.answer),
+        Err(LifecycleRefusal::GateNotRequested),
+        "a request with no key"
+    );
+    f.requested();
+    std::fs::write(&f.keys.config, "server = 1\n").unwrap();
+    assert_eq!(
+        adopt_default(&f).map(|a| a.answer),
+        Err(LifecycleRefusal::GateEnrolled)
+    );
+    assert_eq!(f.witnessed(), "");
+}
+
+/// **Gate-con's refusal of the answer is `GateRefused` `answer` naming its
+/// reason, and leaves the key and the request for a retry** (Spec section
+/// 4, step 3, and the refusal paragraph). Perturbation: remove the request
+/// on a refusal, or drop the reason, and an assertion fails.
+#[test]
+fn a_refused_answer_names_gate_cons_reason_and_lays_nothing() {
+    let f = fixture(
+        "adopt-refused",
+        REQUEST_OK,
+        r#"printf '%s\n' '{"event":"refused","reason":"key_mismatch"}'
+exit 4"#,
+    );
+    f.requested();
+    assert_eq!(
+        adopt_default(&f).map(|a| a.answer),
+        Err(gate_refused(
+            GateCause::Answer,
+            Some(4),
+            Some("key_mismatch")
+        ))
+    );
+    assert!(!f.keys.config.exists());
+    assert!(f.keys.key.exists() && f.keys.request().exists());
+    assert!(!f.base.join("etc").join(RUN_FOLDER).exists());
+}
+
+/// **Any other end is `GateRefused` `adopt`, with its exit and its reason**
+/// (Spec section 4, step 3). Perturbation: read exit 1 as a refusal of the
+/// answer, and this answers `answer`.
+#[test]
+fn an_adopt_ending_otherwise_is_refused_adopt() {
+    let f = fixture(
+        "adopt-fault",
+        REQUEST_OK,
+        r#"printf 'gate-con adopt: the request does not read\n' >&2
+printf '{"event":"fault"}\n'
+exit 1"#,
+    );
+    f.requested();
+    assert_eq!(
+        adopt_default(&f).map(|a| a.answer),
+        Err(gate_refused(
+            GateCause::Adopt,
+            Some(1),
+            Some("gate-con adopt: the request does not read")
+        ))
+    );
+    assert!(!f.keys.config.exists());
+}
+
+/// **The config gate-con wrote is judged before anything is laid** (Spec
+/// section 4, step 4): one naming `gate_socket`, bare or quoted, an empty
+/// one, one with no final newline, and none at all each refuse
+/// `GateRefused` `config`. Perturbation: drop a check, and that case lays
+/// a config.
+#[test]
+fn the_config_written_is_judged() {
+    for (tag, write) in [
+        (
+            "socket",
+            r#"printf 'server = 1\n  gate_socket = "/x"\n' > "$out""#,
+        ),
+        ("quoted", r#"printf '"gate_socket"="/x"\n' > "$out""#),
+        ("empty", r#": > "$out""#),
+        ("newline", r#"printf 'server = 1' > "$out""#),
+        (
+            "table",
+            r#"printf 'server = 1\n[tls]\ncert = "c"\n' > "$out""#,
+        ),
+        ("absent", ":"),
+    ] {
+        let f = fixture(
+            &format!("adopt-config-{tag}"),
+            REQUEST_OK,
+            &format!(
+                "{write}\nprintf '%s\\n' '{{\"event\":\"adopted\",\"agent\":\"alpha\",\"agent_id\":\"a-1\"}}'\nexit 0"
+            ),
+        );
+        f.requested();
+        let answered = adopt_default(&f).map(|a| a.answer);
+        assert_eq!(
+            cause_of(&answered),
+            Some(GateCause::Config),
+            "{tag}: {answered:?}"
+        );
+        assert!(!f.keys.config.exists(), "{tag}");
+        assert!(f.keys.request().exists(), "{tag}");
+    }
+}
+
+/// **A laying that fails before its rename refuses `GateRefused` `laying`,
+/// lays no config and leaves the request** (Spec section 4, step 5): here a
+/// directory squats the temporary file's name. Perturbation: answer
+/// adopted past a failed laying, and this reads a config.
+#[test]
+fn a_laying_that_fails_before_its_rename_is_refused() {
+    let f = ready("adopt-laying");
+    f.requested();
+    let squat = f.base.join("etc").join(".gate-con.toml.partial");
+    std::fs::create_dir(&squat).unwrap();
+    std::fs::write(squat.join("x"), b"x").unwrap();
+    let answered = adopt_default(&f).map(|a| a.answer);
+    assert_eq!(cause_of(&answered), Some(GateCause::Laying), "{answered:?}");
+    assert!(!f.keys.config.exists());
+    assert!(f.keys.request().exists());
+}
+
+/// **From the rename on the adopt is committed** (Spec section 4, steps 5
+/// and 6): a folder sync that fails and a request that does not remove
+/// refuse nothing, the answer is `GateAdopted`, and each failure is named
+/// for the `admin.log` line. Perturbation: refuse on either failure, and
+/// this answers a refusal over a config that stands.
+#[test]
+fn an_adopt_is_committed_at_its_rename() {
+    let f = ready("adopt-commit");
+    f.requested();
+    let failing = AfterCommit {
+        sync_folder: |_| Err(std::io::Error::from_raw_os_error(nix::libc::EIO)),
+        remove_request: |_, _| Err(Errno::EACCES),
+    };
+    let adopted = adopt(
+        &f.keys,
+        &f.who,
+        ANSWER.as_bytes(),
+        Path::new(SOCKET),
+        failing,
+    )
+    .unwrap();
+    assert!(matches!(
+        adopted.answer,
+        LifecycleAnswer::GateAdopted { .. }
+    ));
+    assert!(f.keys.config.exists());
+    assert_eq!(adopted.after.len(), 2, "{:?}", adopted.after);
+    assert!(
+        adopted.after[0].contains("did not sync"),
+        "{:?}",
+        adopted.after
+    );
+    assert!(
+        adopted.after[1].contains("did not remove"),
+        "{:?}",
+        adopted.after
+    );
+}
+
+/// **The adopt's command runs as gate-con's account, never as this
+/// process**: under no new privileges, and a process that is neither root
+/// nor already the account does not run it at all. Perturbation: drop the
+/// account's pre-exec, and the stub runs as the suite.
+#[test]
+fn the_adopts_command_does_not_run_as_another_account() {
+    if nix::unistd::geteuid().is_root() {
+        return;
+    }
+    let mut f = ready("adopt-account");
+    f.who.account_uid = nix::unistd::geteuid().as_raw() + 1;
+    let mut command = std::process::Command::new(&f.keys.binary);
+    command.arg("adopt");
+    as_account(&mut command, &f.who);
+    assert!(matches!(
+        run_bounded(command, Duration::from_secs(5)),
+        Err(NotRan::Started(_))
+    ));
+    assert_eq!(f.witnessed(), "");
+    // Under the account's own uid it runs, with no new privileges.
+    f.who.account_uid = nix::unistd::geteuid().as_raw();
+    let mut command = std::process::Command::new(&f.keys.binary);
+    command.arg("probe");
+    as_account(&mut command, &f.who);
+    let ran = run_bounded(command, Duration::from_secs(5)).unwrap();
+    assert_eq!(ran.exit, Some(9));
+    assert!(f.witnessed().starts_with("probe HOME=unset"));
+}
+
+/// **An adopt whose run folder cannot be handed to the account refuses
+/// `adopt` and runs nothing**, and leaves no folder behind. Perturbation:
+/// ignore the hand-over's failure, and the stub runs.
+#[test]
+fn an_adopt_that_cannot_hand_its_folder_over_runs_nothing() {
+    if nix::unistd::geteuid().is_root() {
+        return;
+    }
+    let mut f = ready("adopt-handover");
+    f.requested();
+    f.who.account_uid = nix::unistd::geteuid().as_raw() + 1;
+    let answered = adopt_default(&f).map(|a| a.answer);
+    assert_eq!(cause_of(&answered), Some(GateCause::Adopt), "{answered:?}");
+    assert_eq!(f.witnessed(), "");
+    assert!(!f.base.join("etc").join(RUN_FOLDER).exists());
+}
+
+/// **A stale private folder is removed before the run**, so a killed adopt
+/// does not hold the next. Perturbation: make the folder without removing
+/// a stale one, and the adopt refuses.
+#[test]
+fn a_stale_run_folder_is_removed() {
+    let f = ready("adopt-stale");
+    f.requested();
+    let stale = f.base.join("etc").join(RUN_FOLDER);
+    std::fs::create_dir(&stale).unwrap();
+    std::fs::write(stale.join("config"), b"old").unwrap();
+    assert!(adopt_default(&f).is_ok());
+    assert!(!stale.exists());
+}
+
+/// **A stale run folder that cannot be removed refuses `GateRefused`
+/// `adopt` naming it, and nothing runs**: here a file holds the folder's
+/// name. Perturbation: drop the removal's result, and the refusal names
+/// the folder's making instead.
+#[test]
+fn a_stale_run_folder_that_cannot_be_removed_is_named() {
+    let f = ready("adopt-stale-file");
+    f.requested();
+    let stale = f.base.join("etc").join(RUN_FOLDER);
+    std::fs::write(&stale, b"old").unwrap();
+    let answered = adopt_default(&f).map(|a| a.answer);
+    let Err(LifecycleRefusal::GateRefused {
+        cause: GateCause::Adopt,
+        reason: Some(reason),
+        ..
+    }) = &answered
+    else {
+        panic!("{answered:?}");
+    };
+    assert!(reason.contains("stale run folder"), "{reason}");
+    assert_eq!(f.witnessed(), "");
+    assert_eq!(std::fs::read(&stale).unwrap(), b"old");
+    assert!(f.keys.request().exists());
+}
+
+/// **A gate socket whose path is not UTF-8 refuses `GateRefused`
+/// `laying`, and no config is laid**: its line would name another file.
+/// Perturbation: render the path lossily, and a config is laid.
+#[test]
+fn a_gate_socket_that_is_not_utf8_lays_nothing() {
+    use std::os::unix::ffi::OsStrExt;
+    let f = ready("adopt-socket-bytes");
+    f.requested();
+    let socket = Path::new(std::ffi::OsStr::from_bytes(b"/run/g\xff.sock"));
+    let answered = adopt(
+        &f.keys,
+        &f.who,
+        ANSWER.as_bytes(),
+        socket,
+        AfterCommit::REAL,
+    )
+    .map(|a| a.answer);
+    assert_eq!(cause_of(&answered), Some(GateCause::Laying), "{answered:?}");
+    assert!(!f.keys.config.exists());
+    assert!(f.keys.request().exists());
+}

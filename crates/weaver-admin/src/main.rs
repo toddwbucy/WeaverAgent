@@ -41,6 +41,7 @@ mod agent_cgroup;
 mod channel;
 mod conclusion;
 mod containment;
+mod gate_con;
 mod inventory;
 mod log;
 mod loop_folder;
@@ -433,7 +434,7 @@ fn dispatch_with_plan(
 }
 
 /// **One verb, dispatched and recorded**, with `input` the standard input
-/// only `install-loop` reads (Spec section 2).
+/// only `install-loop` and `gate-adopt` read (Spec section 2).
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
@@ -452,10 +453,16 @@ fn dispatch_said(
         prepare_run_directory(config, 0)?;
     }
     let mut laid = None;
+    let mut after = Vec::new();
     let (verb, outcome): (&'static str, Result<Said, LifecycleRefusal>) = match request {
         surface::Request::InstallLoop(agent) => (
             "install-loop",
             install_loop(config, &agent, input, &mut laid).map(Said::from),
+        ),
+        surface::Request::GateKey(_) => ("gate-request", gate_request(config).map(Said::from)),
+        surface::Request::GateAdopt(_) => (
+            "gate-adopt",
+            gate_adopt(config, input, &mut laid, &mut after).map(Said::from),
         ),
         surface::Request::ReadLoop(agent) => ("read-loop", read_loop(config, &agent)),
         other => {
@@ -471,6 +478,7 @@ fn dispatch_said(
             Err(refusal) => surface::render_refusal(refusal),
         },
         laid,
+        after,
     );
     outcome
 }
@@ -491,8 +499,11 @@ fn dispatch_answer(
         surface::Request::Restore(agent) => ("restore", restore(config, &agent)),
         surface::Request::ForceUnload(_) => ("force-unload", force_unload(config)),
         surface::Request::PlanUpdate(agent) => ("plan-update", plan(config, &agent)),
-        surface::Request::InstallLoop(_) | surface::Request::ReadLoop(_) => {
-            unreachable!("dispatch_said answers the loop's two lines")
+        surface::Request::InstallLoop(_)
+        | surface::Request::ReadLoop(_)
+        | surface::Request::GateKey(_)
+        | surface::Request::GateAdopt(_) => {
+            unreachable!("dispatch_said answers the loop's and gate-con's lines")
         }
     }
 }
@@ -557,6 +568,61 @@ fn install_loop(
             Err(LifecycleRefusal::BoundaryUnverified)
         }
     }
+}
+
+/// **`gate-request`**, per Spec section 4, gate-con's enrollment: the
+/// invocation lock, then the root's three keys and the box's gate-con
+/// account, then the request.
+fn gate_request(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    gate_request_with(config, gate_con::box_enrollment)
+}
+
+fn gate_request_with(
+    config: &ServiceConfig,
+    who: impl FnOnce() -> Result<gate_con::Enrollment, LifecycleRefusal>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let _invocation =
+        start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::GateRequest)?;
+    let keys = gate_con::read_keys(&config.root)?;
+    gate_con::request(&keys, &who()?)
+}
+
+/// **`gate-adopt`**, per Spec section 4: the answer on `input` judged first,
+/// then the invocation lock, the keys and the account, then the adopt. From
+/// its commit on, `laid` names the config laid and `after` what failed after
+/// it, for the outcome's `admin.log` line.
+fn gate_adopt(
+    config: &ServiceConfig,
+    input: impl std::io::Read,
+    laid: &mut Option<(String, u64)>,
+    after: &mut Vec<String>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    gate_adopt_with(
+        config,
+        input,
+        gate_con::box_enrollment,
+        gate_con::AfterCommit::REAL,
+        laid,
+        after,
+    )
+}
+
+fn gate_adopt_with(
+    config: &ServiceConfig,
+    input: impl std::io::Read,
+    who: impl FnOnce() -> Result<gate_con::Enrollment, LifecycleRefusal>,
+    after_commit: gate_con::AfterCommit,
+    laid: &mut Option<(String, u64)>,
+    after: &mut Vec<String>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let answer = gate_con::read_answer(input)?;
+    let _invocation =
+        start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::GateAdopt)?;
+    let keys = gate_con::read_keys(&config.root)?;
+    let adopted = gate_con::adopt(&keys, &who()?, &answer, &config.gate_socket(), after_commit)?;
+    *laid = Some(adopted.laid);
+    *after = adopted.after;
+    Ok(adopted.answer)
 }
 
 /// **`read-loop`**, per Spec section 4: no lock, the load's own judge, and
@@ -3740,7 +3806,7 @@ fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
 /// digest in force, and the outcome. A log that cannot open costs the line,
 /// never the verb.
 fn record(config: &ServiceConfig, verb: &'static str, outcome: &str) {
-    record_laid(config, verb, outcome, None)
+    record_laid(config, verb, outcome, None, Vec::new())
 }
 
 /// [`record`], with an install's laid sha256 and byte count.
@@ -3749,6 +3815,7 @@ fn record_laid(
     verb: &'static str,
     outcome: &str,
     laid: Option<(String, u64)>,
+    after: Vec<String>,
 ) {
     // An unjudged territory is written nothing (K5): the line goes to
     // standard error alone.
@@ -3773,6 +3840,7 @@ fn record_laid(
         outcome: outcome.to_string(),
         spu: (verb == "load").then(|| config.spu.display().to_string()),
         laid,
+        after,
     });
 }
 

@@ -42,6 +42,10 @@ pub enum HolderVerb {
     /// `install-loop`, which lays the agent's wire file under the lock
     /// (`weaver-admin-Spec` section 4).
     InstallLoop,
+    /// `gate-request` and `gate-adopt`, which make gate-con's key and lay its
+    /// config under the lock (`weaver-admin-Spec` section 4).
+    GateRequest,
+    GateAdopt,
     /// Replacement seed driver. The command surface stays inactive until cutover.
     Seed,
     /// Replacement offline binding. Its command is inactive until cutover.
@@ -63,6 +67,8 @@ impl HolderVerb {
             HolderVerb::Stop => "stop",
             HolderVerb::Validate => "validate",
             HolderVerb::InstallLoop => "install-loop",
+            HolderVerb::GateRequest => "gate-request",
+            HolderVerb::GateAdopt => "gate-adopt",
             HolderVerb::Seed => "seed",
             HolderVerb::BindState => "bind-state",
             HolderVerb::PlanUpdate => "plan-update",
@@ -83,6 +89,8 @@ impl HolderVerb {
             "stop" => HolderVerb::Stop,
             "validate" => HolderVerb::Validate,
             "install-loop" => HolderVerb::InstallLoop,
+            "gate-request" => HolderVerb::GateRequest,
+            "gate-adopt" => HolderVerb::GateAdopt,
             "seed" => HolderVerb::Seed,
             "bind-state" => HolderVerb::BindState,
             "plan-update" => HolderVerb::PlanUpdate,
@@ -216,6 +224,8 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::Stop
             | HolderVerb::Validate
             | HolderVerb::InstallLoop
+            | HolderVerb::GateRequest
+            | HolderVerb::GateAdopt
             | HolderVerb::Seed
             | HolderVerb::BindState
             | HolderVerb::PlanUpdate,

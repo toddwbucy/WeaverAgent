@@ -10,6 +10,7 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
         outcome: outcome.into(),
         spu: spu.map(str::to_string),
         laid: None,
+        after: Vec::new(),
     }
 }
 
@@ -63,6 +64,31 @@ fn an_install_line_names_what_was_laid() {
         serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
     assert_eq!(line["sha256"], "ab".repeat(32));
     assert_eq!(line["bytes"], 5120);
+    assert!(line.get("after").is_none(), "{line:?}");
+}
+
+/// **A `gate-adopt`'s line names what failed after its commit**, per Spec
+/// section 4, steps 5 and 6: the config's digest, and each failure that
+/// refused nothing. Perturbation: leave `after` out of the rendering and
+/// this fails.
+#[test]
+fn an_adopt_line_names_what_failed_after_its_commit() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-after-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut adopted = act("gate-adopt", "{\"kind\":\"gate_adopted\"}", None);
+    adopted.laid = Some(("cd".repeat(32), 412));
+    adopted.after = vec!["the folder /x did not sync (EIO)".into()];
+    log.record(&adopted).unwrap();
+    let line: serde_json::Value =
+        serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+    assert_eq!(line["sha256"], "cd".repeat(32));
+    assert_eq!(line["after"][0], "the folder /x did not sync (EIO)");
 }
 
 /// **A link planted at the log's name is refused, never followed**, per

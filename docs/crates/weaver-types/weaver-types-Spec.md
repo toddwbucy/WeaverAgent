@@ -1481,6 +1481,8 @@ pub enum LifecycleAnswer {
     LoopInstalled { sha256: String, bytes: u64 },
     LoopLaid { sha256: String, bytes: u64, laid: String },
     NoLoop,
+    GateRequest { request: String },
+    GateAdopted { agent: String, agent_id: String, sha256: String },
 }
 
 pub struct SavePointReport {
@@ -1576,6 +1578,33 @@ neither reaches the worker, and admin answers each itself.
 
   A folder out of shape is `BoundaryUnverified`, as at a load.
 
+**The gate-con act (2026-12-01) adds two answers, three refusals and their cause**, for
+gate-con's enrollment (`weaver-admin-Spec` section 4, gate-con's enrollment, and
+`weaver-admin-operator-contract` section 8.11). The two command lines add no directive.
+- **`GateRequest`** answers `gate-request`: `request`, the PKCS #10 certificate request
+  in PEM, as `gate-con request` printed it.
+- **`GateAdopted`** answers `gate-adopt`: the `agent` and `agent_id` gate-con's `adopted`
+  line named, and the `sha256` of the config laid.
+- **`GateEnrolled`** refuses either line where gate-con's config already stands.
+- **`GateNotRequested`** refuses an adopt where the key or the kept request does not
+  stand.
+- **`GateRefused`** refuses a step of either line. `cause` names it:
+  - `command`: gate-con's command did not end within its bound or wrote past it;
+  - `request`: `gate-con request` ended otherwise than with its `request` line, or a
+    key it would replace did not remove, or its line was not kept;
+  - `frame`, `digest` and `encoding`: the adopt's input, as `LoopRefused` names them,
+    `encoding` also naming bytes that are not one JSON object;
+  - `answer`: `gate-con adopt` refused the answer;
+  - `adopt`: `gate-con adopt` ended otherwise, or could not be run as gate-con's
+    account;
+  - `config`: the config it wrote is out of its shape;
+  - `laying`: the config could not be laid before its rename.
+
+  `exit` is gate-con's exit status where its command ended with one. `reason` is
+  gate-con's own words: its `refused` line's reason for `answer`, and otherwise the
+  last line of its standard error, at most 1024 bytes. Both are absent where they do
+  not apply.
+
 **`Enter`'s payload and `State`'s load are boxed**, as of 2026-09-06 per issue #475:
 the two variants carried the whole of their enums' size onto every unit variant, four
 hundred bytes on the directive and two hundred and eighty on the answer, on the two
@@ -1631,12 +1660,27 @@ pub enum LifecycleRefusal {
     SavePointNotTaken { missed: SavePointLeg },
     Unloading,
     LoopRefused { cause: LoopInput },
+    GateEnrolled,
+    GateNotRequested,
+    GateRefused { cause: GateCause, exit: Option<i32>, reason: Option<String> },
 }
 
 pub enum LoopInput {
     Frame,
     Digest,
     Encoding,
+}
+
+pub enum GateCause {
+    Command,
+    Request,
+    Frame,
+    Digest,
+    Encoding,
+    Answer,
+    Adopt,
+    Config,
+    Laying,
 }
 
 pub enum SavePointLeg {
@@ -1959,8 +2003,9 @@ two, `InTransition` where another invocation holds the invocation lock, per
 `weaver-admin-Spec` section 3; and `Observe` has two, `InTransition` while a leave is
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
-`LoopInstalled`, and `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
-is, per `weaver-admin-Spec` section 4. A before-load
+`LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
+is, `gate-request` `GateRequest` and `gate-adopt` `GateAdopted`, per `weaver-admin-Spec`
+section 4. A before-load
 refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
 a `LifecycleRefusal` instead, which is the second half of what one answer per request
 means. `Validated` exists because validation reports an outcome without transitioning

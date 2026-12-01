@@ -6313,3 +6313,112 @@ fn a_failed_write_of_the_answer_is_an_error() {
     assert!(write_said(&mut Cut(line), &answer, b"abc").is_err());
     assert!(write_said(&mut Cut(line + 3), &answer, b"abc").is_ok());
 }
+
+// ---- gate-con's enrollment (Spec section 4) ----
+
+/// **`gate-request` takes the invocation lock before it reads anything**
+/// (Spec section 4): beside another command holding it, it refuses
+/// `InvocationInFlight` though the root holds no key. Perturbation: read
+/// the keys first, and this refuses `ConfigInvalid`.
+#[test]
+fn a_gate_request_refuses_beside_another_command() {
+    let (config, _base) = scratch_config("gate-request-lock");
+    let holder = holding_as(&config, "load");
+    let answered = gate_request_with(&config, || unreachable!("no account is resolved"));
+    end(holder);
+    assert_eq!(answered, Err(LifecycleRefusal::InvocationInFlight));
+}
+
+/// **A root holding no gate-con key refuses either line `ConfigInvalid`
+/// naming `gate-con-binary`** (Spec section 4). Perturbation: default the
+/// keys, and this reaches the account.
+#[test]
+fn a_gate_line_without_its_keys_names_the_binary_key() {
+    let (config, _base) = scratch_config("gate-request-keys");
+    assert_eq!(
+        gate_request_with(&config, || unreachable!("no account is resolved")),
+        Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("gate-con-binary".into()))
+        })
+    );
+}
+
+/// **`gate-adopt` judges its answer before its lock, then takes the lock**
+/// (Spec section 4): beside a holder, an input out of its form refuses
+/// `GateRefused` naming `frame`, and a whole one `InvocationInFlight`.
+/// Perturbation: take the lock first, and the first answers
+/// `InvocationInFlight`.
+#[test]
+fn a_gate_adopts_answer_is_judged_before_its_lock() {
+    let (config, _base) = scratch_config("gate-adopt-lock");
+    let holder = holding_as(&config, "load");
+    let (mut laid, mut after) = (None, Vec::new());
+    let early = gate_adopt_with(
+        &config,
+        &b"{}"[..],
+        || unreachable!("no account is resolved"),
+        gate_con::AfterCommit::REAL,
+        &mut laid,
+        &mut after,
+    );
+    let whole = gate_adopt_with(
+        &config,
+        &gate_con::tests::frame(gate_con::tests::ANSWER.as_bytes())[..],
+        || unreachable!("no account is resolved"),
+        gate_con::AfterCommit::REAL,
+        &mut laid,
+        &mut after,
+    );
+    end(holder);
+    assert_eq!(
+        early,
+        Err(LifecycleRefusal::GateRefused {
+            cause: weaver_types::GateCause::Frame,
+            exit: None,
+            reason: None,
+        })
+    );
+    assert_eq!(whole, Err(LifecycleRefusal::InvocationInFlight));
+    assert_eq!(laid, None);
+}
+
+/// **An adopt through the root's keys lays the agent's own gate socket, and
+/// hands the outcome's `admin.log` line what it laid and what failed after
+/// its commit** (Spec sections 4 and 8). Perturbation: drop either
+/// hand-back, or append another socket, and an assertion fails.
+#[test]
+fn a_gate_adopt_names_the_agents_socket_and_what_it_laid() {
+    let (config, _base) = scratch_config("gate-adopt-laid");
+    let box_ = gate_con::tests::ready("adopt-through-root");
+    box_.write_keys(&config.root);
+    box_.requested();
+    let (mut laid, mut after) = (None, Vec::new());
+    let failing = gate_con::AfterCommit {
+        sync_folder: |_| Err(std::io::Error::from_raw_os_error(nix::libc::EIO)),
+        remove_request: gate_con::AfterCommit::REAL.remove_request,
+    };
+    let answered = gate_adopt_with(
+        &config,
+        &gate_con::tests::frame(gate_con::tests::ANSWER.as_bytes())[..],
+        || Ok(box_.who.clone()),
+        failing,
+        &mut laid,
+        &mut after,
+    );
+    let config_bytes = std::fs::read(&box_.keys.config).unwrap();
+    assert!(
+        String::from_utf8_lossy(&config_bytes).ends_with(&format!(
+            "gate_socket = \"{}\"\n",
+            config.gate_socket().display()
+        )),
+        "{}",
+        String::from_utf8_lossy(&config_bytes)
+    );
+    let sha256 = crate::loop_folder::hex_digest(&config_bytes);
+    assert!(
+        matches!(&answered, Ok(LifecycleAnswer::GateAdopted { sha256: s, .. }) if *s == sha256),
+        "{answered:?}"
+    );
+    assert_eq!(laid, Some((sha256, config_bytes.len() as u64)));
+    assert_eq!(after.len(), 1, "{after:?}");
+}

@@ -1739,13 +1739,21 @@ console asks them through the service after a loop lands
   organ binaries are, root-owned and written by root alone. The other two are the paths
   of gate-con's config, which Weaver Web's unit for the agent reads, and of its key. A
   root holding none of the three refuses either line `ConfigInvalid` naming
-  `gate-con-binary`, and one holding some refuses naming the first missing.
+  `gate-con-binary`, and one holding some refuses naming the first missing. Each names
+  an absolute path to a file. The binary's, the config's, the key's and the kept
+  request's paths all differ, and neither the config nor the key is named `.gate-adopt`,
+  the run folder of `gate-adopt` step 3, since root removes or replaces each of those
+  names. Otherwise the line refuses `ConfigInvalid` naming the key at fault.
+- **Gate-con's account is resolved by name**, `weaver-gatecon`, with the group of its
+  name as its primary and the groups it holds. An account or a group that does not
+  resolve, or an account whose primary group is not its own, refuses
+  `BoundaryUnverified`: a box the deploy scripts did not lay.
 - **The folder each path stands in is the install's**, laid by the deploy scripts:
   a directory, root's, written by no group and no other, with no access entry. Where one
   does not stand or is out of that shape, either line refuses `BoundaryUnverified`
   naming it. Neither line makes it.
-- **Both take the invocation lock** and touch no running agent, which never reads what
-  they lay.
+- **Both take the invocation lock** before they read the keys, `gate-adopt` after its
+  input is judged, and touch no running agent, which never reads what they lay.
 - **Neither changes the gate group.** Gate-con's account holds the agent's gate group
   from the agent's creation, since the inventory refuses a declaration whose
   `allowed-uids` name a uid outside it (section 6), and the access rule names gate-con's
@@ -1775,8 +1783,9 @@ standard input. In order:
    and a key it left is removed.
 4. **The request is kept beside the key**, at `<gate-con-key>.request`, the line as
    printed: `root:weaver-gatecon 0640`, written to a temporary file made with `O_EXCL`,
-   synced and renamed over its name. It holds no secret, and `gate-adopt` hands it to
-   gate-con's check.
+   synced and renamed over its name, and the key's folder synced. It holds no secret, and
+   `gate-adopt` hands it to gate-con's check. A line that cannot be kept refuses
+   `GateRefused` `request`, and the key is removed with it.
 5. **The answer is `GateRequest`**, naming `request`, the PEM the line carried. Its
    `admin.log` line names the outcome alone.
 
@@ -1802,18 +1811,25 @@ past the count, and waits for the whole at most 30 seconds from its start. In or
    `GateNotRequested`, so the console asks `gate-request` first.
 3. **The command runs as gate-con's account**, never as root, since it reads what the
    network sent:
-   - Root makes a private folder for the run, owned by `weaver-gatecon`, mode 0700, and
-     writes into it the kept request and the answer's bytes, each root's, mode 0644.
+   - Root makes a private folder for the run, `.gate-adopt` in `gate-con-config`'s
+     folder, a stale one removed first, mode 0700. A stale one that cannot be removed
+     refuses `GateRefused` `adopt` naming it, and nothing runs. It writes into it the kept request
+     and the answer's bytes, each new, root's, mode 0644, and only then hands the folder
+     to `weaver-gatecon`. A folder that cannot be made, written or handed over refuses
+     `GateRefused` `adopt`, and nothing runs.
    - It runs `gate-con adopt --request <request> --answer <answer> --key-file
      <gate-con-key> --out <folder>/config` as `weaver-gatecon`, its groups that
-     account's own, under no-new-privileges.
+     account's own, under no-new-privileges. A process that is neither root nor already
+     the account does not run it, and refuses `GateRefused` `adopt`.
    - `adopted` at exit 0 goes on. `refused` at exit 4 refuses `GateRefused` `answer`,
      naming gate-con's reason (`key_mismatch`, `not_signed`, or a clock's reason). Any
      other end refuses `GateRefused` `adopt`, naming its exit and its reason.
    - The folder is removed at the line's end, whatever the outcome.
 4. **The config written is judged**: a regular file of one link, owned by
-   `weaver-gatecon`, of 1 byte to 64 KiB, UTF-8, ending in a newline, and naming no
-   `gate_socket`. One out of that shape refuses `GateRefused` `config`.
+   `weaver-gatecon`, of 1 byte to 64 KiB, UTF-8, ending in a newline, naming no
+   `gate_socket`, and opening no table (no line beginning `[` once its leading blanks are
+   skipped), since the line step 5 appends is a top-level key only where no table is
+   open. One out of that shape refuses `GateRefused` `config`.
 5. **The config is laid.** Its bytes, then the line `gate_socket = "<the gate's
    socket>"`, the path section 6 lays as `gate.sock` in the agent's gate door, go to a
    temporary file made with `O_EXCL` in `gate-con-config`'s folder:
@@ -1822,12 +1838,20 @@ past the count, and waits for the whole at most 30 seconds from its start. In or
 
    So gate-con, reading its config as root's through its own group, finds no config or
    the whole one. A failure before the rename lands refuses `GateRefused` `laying`, and
-   the temporary file is removed. **Once the rename has landed the adopt is committed**:
+   the temporary file is removed. A gate socket's path that is not UTF-8 refuses
+   `GateRefused` `laying` before the temporary file is made, since its line would name
+   another file. **Once the rename has landed the adopt is committed**:
    the config stands, so a refusal would leave the console a state in which every later
    ask answers `GateEnrolled` and nothing it can ask corrects. A failure of the folder's
-   sync after it is therefore no refusal: it goes on to step 6 and its `admin.log` line
-   names the unsynced folder. `local_address` is not appended: gate-con dials by the machine's routes
-   until a later ruling places it (the planning seat's decision of 2026-12-01).
+   sync after it is therefore no refusal: it goes on to step 6, the answer is still
+   `GateAdopted`, and its `admin.log` line names the unsynced folder. **The config is
+   durable only once the folder's sync succeeds.** After a failed sync a power loss can
+   undo the rename, so the box can come back with no config and, step 6 having run, no
+   kept request, while the console holds `GateAdopted`. The recovery is a fresh
+   enrollment: a `gate-request` on a box with no config passes step 1, removes the key
+   step 2 finds, and makes a new key and request. `local_address` is not appended:
+   gate-con dials by the machine's routes until a later ruling places it (the planning
+   seat's decision of 2026-12-01).
 6. **The kept request is removed**, and the answer is `GateAdopted`, naming `agent` and
    `agent_id` from gate-con's `adopted` line and the `sha256` of the config laid. Its
    `admin.log` line names that digest (section 8). A removal that fails is named in the
