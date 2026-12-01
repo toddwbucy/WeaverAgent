@@ -13,7 +13,9 @@ whole toolchain. Two boxes that should run one build each compile their own.
 
 A measurement installs one build on two boxes and compares their traces, so the build
 has to travel as one set of bytes. Nothing the install writes may depend on which box
-built the set.
+built the set, beyond the provenance the set carries: the install tuple keeps the build
+half as it came, the build box's compiler path and version among it, as a record of how
+the set was built. The run box needs none of the build box's toolchain.
 
 Two things were measured or read while planning:
 
@@ -100,7 +102,9 @@ The manifest has one entry per row, tab-separated and sorted by path:
 `file<TAB><sha256><TAB><0755|0644><TAB><path>` or `link<TAB><target><TAB>-<TAB><path>`.
 Every path is relative, has no `..`, and lies under `bin/`, `lib/`, `deploy/`,
 `units/` or `loop/`, or is `build-tuple`. A link's target is one name in the same directory. The set holds no
-entry that the manifest does not name.
+entry that the manifest does not name. The manifest names the payload's files and links:
+not itself, which is written after its rows, and not the directories, whose presence the
+check reads apart.
 
 ## Out
 

@@ -48,7 +48,9 @@ grant is computed from.
 
 Every command runs as the operator's account with sudo on the clone, never under
 `sudo` itself, unless the line shows `sudo`. `install-carry.sh` and
-`create-agent.sh` refuse root and call `sudo` themselves.
+`create-agent.sh` refuse root and call `sudo` themselves. The lines use `sudo -n`, which
+never asks a password: where the operator's sudo asks one, run `sudo -v` first, and
+again whenever a `sudo -n` line says a password is required.
 
 ## Step 0. Read the clone, change nothing
 
@@ -180,7 +182,12 @@ on a clone with no stack.
     - `== admin service`, the two units laid, and enabled and started where the
       `weaver-admin` and `weaver-admincon` accounts stand
     - `== installed carry set a7cf1a5d9f0f at f4b8ff42b388779d8580b371429f244a4e61829b`
-    A refusal removes what it placed and names why.
+    A refusal before `== admin service` removes what it placed and names why; one
+    whose removal fails prints `NOT REMOVED:` and the paths still standing. A refusal
+    inside `== admin service` comes after the stack record stands, so the stack stays
+    installed: it says so, names the units it laid, and gives the way on, which is to
+    stop and disable the units and take the box down (step 4's lines, or the new set's
+    `deploy/decommission.sh`), since a rerun refuses a box whose stack stands.
 23. `sudo -n grep -E '^(loop\.|carry )' /etc/weaver/stack/install-tuple`
     Should print the three build-half lines `loop.runner.py = ...`,
     `loop.weaver_board.py = ...` and `loop.default-wires.py = ...`, then
