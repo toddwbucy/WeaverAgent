@@ -8049,6 +8049,65 @@ esac
         self.assertEqual(self.ldso_conf.read_text(), loader)
         self.assertEqual([p.name for p in self.run_prefix.iterdir() if p.name.startswith(".carry-")], [])
 
+    def test_install_carry_names_gate_con_as_bootstrap_does(self):
+        """**A carried box gets gate-con where --gate-con names it** (weaver-
+        admin-Spec section 4): install-carry.sh judges the path by
+        bootstrap-stack.sh's one check, gate_con_refusal, before anything
+        else, refusing an empty or relative one with no sudo and nothing
+        placed; the plan names the key; the install writes `gate-con-binary`
+        into the record with the other keys and the run box's tuple a
+        `gate-con` line after `loop.grant`, which the tuple's reader takes.
+        The carried build half names none. **Without the option the record
+        is the same, byte for byte**, less the key and the line.
+        Perturbations: drop the check, the key, the line, or write the line
+        without the option, and a case fails."""
+        carried, sha = self.carried()
+        self.assertNotIn("gate-con", (carried / "build-tuple").read_text())
+        root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
+                          and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
+        for value, said in (("", "--gate-con takes an absolute path of one line: ''"),
+                            ("relative/gate-con", "--gate-con takes an absolute path")):
+            with self.subTest(gate_con=value):
+                self.log.unlink(missing_ok=True)
+                result = self.install_carry(carried, sha, "--install", "--gate-con", value)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(said, result.stderr)
+                self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+                self.assertFalse(self.run_prefix.exists())
+        result = self.install_carry(carried, sha, "--gate-con", root_owned)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"write {self.run_stack}/gate-con-binary = {root_owned}  (--gate-con)", result.stdout)
+        result = self.install_carry(carried, sha)
+        self.assertIn("no gate-con-binary written: no --gate-con", result.stdout)
+
+        def record():
+            return {p.name: p.read_bytes() for p in self.run_stack.iterdir()}
+
+        def take_down():
+            for made in ("run-prefix", "run-stack", "run-admin", "run-agents"):
+                shutil.rmtree(self.root / made, ignore_errors=True)
+
+        result = self.install_carry(carried, sha, "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        without = record()
+        self.assertNotIn("gate-con-binary", without)
+        self.assertNotIn(b"gate-con", without["install-tuple"])
+        take_down()
+        result = self.install_carry(carried, sha, "--install", "--gate-con", root_owned)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        named = record()
+        self.assertEqual(named.pop("gate-con-binary"), f"{root_owned}\n".encode())
+        with open(root_owned, "rb") as handle:
+            line = f"gate-con = {hashlib.sha256(handle.read()).hexdigest()} {root_owned}\n".encode()
+        grant = [l for l in named["install-tuple"].splitlines(keepends=True) if l.startswith(b"loop.grant = ")]
+        self.assertEqual(len(grant), 1)
+        self.assertEqual(named["install-tuple"], without["install-tuple"].replace(grant[0], grant[0] + line))
+        named["install-tuple"] = without["install-tuple"]
+        self.assertEqual(named, without, "the record is the same but for the key and the line")
+        install = _agent_tuple().read_install_tuple(self.run_stack / "install-tuple")
+        self.assertEqual(install["facts"]["gate-con"], line.decode().split(" = ", 1)[1].rstrip("\n"))
+        take_down()
+
     def test_install_carry_lays_the_admin_units_from_roots_copy_once_the_record_stands(self):
         """**A carried box gets the weaver-admin service's units**
         (deploy/install-carry.sh, deploy/admin-service.sh): the plan names
@@ -8270,12 +8329,16 @@ esac
         the record fails (here the install tuple's, after the keys), the
         record being filled, the placed stack, root's copy and each
         directory the run made are removed, so a rerun is a first install
-        again. Perturbations: write the record in place and its keys stay
-        behind; leave the made directories and the prefix stays."""
+        again, `gate-con-binary` with the rest. Perturbations: write the
+        record in place and its keys stay behind; leave the made directories
+        and the prefix stays."""
         carried, sha = self.carried()
-        result = self.install_carry(carried, sha, "--install", TEE_FAIL="install-tuple")
+        root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
+                          and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
+        result = self.install_carry(carried, sha, "--install", "--gate-con", root_owned, TEE_FAIL="install-tuple")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("worker-binary = ", result.stdout)
+        self.assertIn(f"gate-con-binary = {root_owned}", result.stdout)
         self.assertFalse(self.run_stack.exists())
         self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".stack-")], [])
         self.assertFalse(self.run_prefix.exists())
