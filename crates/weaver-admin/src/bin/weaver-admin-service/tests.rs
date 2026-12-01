@@ -231,6 +231,17 @@ impl Fixture {
         );
         client
     }
+    /// A control connection opened at version 3, its `open` read.
+    fn opened_v3(&self) -> Client {
+        let mut client = self.client();
+        client.send(&opening_v3("control"));
+        assert_eq!(
+            client.line(),
+            format!(r#"{{"open":{{"version":3,"instance":"{INSTANCE}"}}}}"#),
+            "a version 3 opening is answered open at version 3"
+        );
+        client
+    }
     /// A connection opened for `purpose`, its `open` read.
     fn opened(&self, purpose: &str) -> Client {
         let mut client = self.client();
@@ -250,6 +261,10 @@ fn open_line() -> String {
 
 fn opening_v2(purpose: &str) -> String {
     format!(r#"{{"weaver_admin":{{"version":2,"purpose":"{purpose}","agent":"a1"}}}}"#)
+}
+
+fn opening_v3(purpose: &str) -> String {
+    format!(r#"{{"weaver_admin":{{"version":3,"purpose":"{purpose}","agent":"a1"}}}}"#)
 }
 
 fn verb_ask(verb: &str) -> String {
@@ -390,7 +405,7 @@ fn the_opening_refusals_carry_their_words() {
         ),
         (long, "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":3,"purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":4,"purpose":"control","agent":"a1"}}"#.into(),
             "version_unknown",
         ),
         (
@@ -409,7 +424,7 @@ fn the_opening_refusals_carry_their_words() {
         assert!(client.closed(), "an opening refusal closes: {line:.80}");
         match expected {
             "version_unknown" => {
-                assert_eq!(value["refused"]["versions"], serde_json::json!([1, 2]))
+                assert_eq!(value["refused"]["versions"], serde_json::json!([1, 2, 3]))
             }
             "purpose_unknown" => {
                 assert_eq!(
@@ -1411,7 +1426,7 @@ fn the_transcript_is_the_services_own() {
     for (case, line) in [
         (
             "opening refused: version",
-            r#"{"weaver_admin":{"version":3,"purpose":"control","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":4,"purpose":"control","agent":"a1"}}"#.to_string(),
         ),
         (
             "opening refused: purpose",
@@ -1500,6 +1515,29 @@ fn the_transcript_is_the_services_own() {
         r#"{"loop":{"length":1,"principal":{"kind":"server"}}}"#,
     );
     r.answer("length outside install_loop", &mut v);
+    // Version 3's exchanges that are lines alone, after version 2's.
+    fx.put("granted", "show\ngate-request\n");
+    fx.put(
+        "run-gate-request",
+        "printf '{\"kind\":\"gate_request\",\"request\":\"PEM\"}\\n'; exit 0\n",
+    );
+    let mut g = fx.client();
+    r.ask("control at version 3", &mut g, &opening_v3("control"));
+    r.answer("control at version 3", &mut g);
+    r.ask("grants at version 3", &mut g, r#"{"grants":{}}"#);
+    r.answer("grants at version 3", &mut g);
+    r.ask("gate request", &mut g, GATE_REQUEST_ASK);
+    r.answer("gate request", &mut g);
+    r.answer("gate request", &mut g);
+    r.ask("gate adopt not granted", &mut g, &adopt_ask(ANSWER_BYTES));
+    let _ = g.stream.write_all(ANSWER_BYTES);
+    r.answer("gate adopt not granted", &mut g);
+    r.ask(
+        "length outside install_loop and gate_adopt",
+        &mut g,
+        r#"{"gate_request":{"length":1,"principal":{"kind":"server"}}}"#,
+    );
+    r.answer("length outside install_loop and gate_adopt", &mut g);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
@@ -1848,14 +1886,16 @@ fn send_install(client: &mut Client, bytes: &[u8]) {
 }
 
 /// **Each version opens as it was written**, section 8.2: a version 1
-/// opening is answered `open` at version 1 and a version 2 opening at
-/// version 2, on a control and a log connection. Perturbation: answer every
-/// opening at the service's own version, and the version 1 open reads 2.
+/// opening is answered `open` at version 1, a version 2 opening at version
+/// 2 and a version 3 opening at version 3, on a control and a log
+/// connection. Perturbation: answer every opening at the service's own
+/// version, and the version 1 open reads 3.
 #[test]
 fn each_version_opens_as_written() {
     let fx = fixture("versions");
     let _ = fx.opened("control");
     let _ = fx.opened_v2();
+    let _ = fx.opened_v3();
     let mut log = fx.client();
     log.send(&opening_v2("log"));
     assert_eq!(
@@ -2481,4 +2521,250 @@ fn a_feed_that_does_not_finish_with_the_run_is_logged() {
             && l.contains("the input was not taken within its bound")),
         "{log}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Version 3: gate-con's enrollment (section 8.11)
+// ---------------------------------------------------------------------------
+
+const GATE_REQUEST_ASK: &str = r#"{"gate_request":{"principal":{"kind":"server"}}}"#;
+
+/// The console's answer the tests carry: one JSON object, its first line an
+/// ask's shape, so a frame byte read as a line would show.
+const ANSWER_BYTES: &[u8] = b"{\"grants\":{},\"certificate\":\"C\"}\n";
+
+fn adopt_ask(bytes: &[u8]) -> String {
+    format!(
+        r#"{{"gate_adopt":{{"length":{},"sha256":"{}","principal":{{"kind":"server"}}}}}}"#,
+        bytes.len(),
+        sha(bytes)
+    )
+}
+
+/// The ask's line, then its bytes.
+fn send_adopt(client: &mut Client, bytes: &[u8]) {
+    client
+        .stream
+        .write_all(format!("{}\n", adopt_ask(bytes)).as_bytes())
+        .unwrap();
+    client.stream.write_all(bytes).unwrap();
+}
+
+/// **A version 3 grants answer names gate-con's two lines after the ten**,
+/// section 8.3, each read in turn, and a version 2 answer reads the ten
+/// alone. Perturbations: read the two at version 2, and its reads are
+/// twelve; leave them out at version 3, and its answer is short.
+#[test]
+fn the_grants_of_version_3_name_gate_cons_two_lines_after_the_ten() {
+    let fx = fixture("grants-v3");
+    fx.put("granted", "gate-adopt\nshow\ngate-request\nread-loop\n");
+    let mut three = fx.opened_v3();
+    three.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        three.line(),
+        r#"{"grants":{"verbs":["show","read-loop","gate-request","gate-adopt"]}}"#
+    );
+    let reads: Vec<String> = VERBS
+        .iter()
+        .chain(LOOP_LINES.iter())
+        .chain(GATE_LINES.iter())
+        .map(|v| fx.read_line(v))
+        .collect();
+    assert_eq!(fx.argv(), reads, "twelve reads, in the list's order");
+    let mut two = fx.opened_v2();
+    two.send(r#"{"grants":{}}"#);
+    assert_eq!(two.line(), r#"{"grants":{"verbs":["show","read-loop"]}}"#);
+    assert_eq!(fx.argv().len(), 22, "version 2 reads the ten alone");
+}
+
+/// **The gate asks are version 3's alone**, sections 8.2 and 8.11: at
+/// version 2 a `gate_request`, and a `gate_adopt` not naming `length`, is
+/// `ask_unknown` and the connection stands, and a `gate_adopt` naming
+/// `length` is `ask_malformed` and closes it. At version 3 a `verb` naming
+/// either root line is `verb_unknown`, and an ask naming `length` other
+/// than `install_loop` and `gate_adopt` closes it. Nothing is read or run.
+/// Perturbations: judge the gate asks at version 2, and its `gate_request`
+/// runs; let `length` pass on a version 3 `gate_request`, and it is answered.
+#[test]
+fn the_gate_asks_are_version_3_s_alone() {
+    let fx = fixture("asks-v3");
+    fx.put("granted", "gate-request\ngate-adopt\n");
+    let mut c = fx.opened_v2();
+    c.send(GATE_REQUEST_ASK);
+    assert_eq!(word(&c.value()), "ask_unknown");
+    c.send(r#"{"gate_adopt":{"principal":{"kind":"server"}}}"#);
+    assert_eq!(word(&c.value()), "ask_unknown", "without length, unknown");
+    c.send(&adopt_ask(ANSWER_BYTES));
+    assert_eq!(word(&c.value()), "ask_malformed");
+    assert!(c.closed());
+    let mut c = fx.opened_v3();
+    c.send(&verb_ask("gate-request"));
+    assert_eq!(word(&c.value()), "verb_unknown");
+    c.send(&verb_ask("gate-adopt"));
+    assert_eq!(word(&c.value()), "verb_unknown");
+    c.send(r#"{"gate_request":{"length":1,"principal":{"kind":"server"}}}"#);
+    let refused = c.value();
+    assert_eq!(word(&refused), "ask_malformed");
+    assert_eq!(
+        refused["refused"]["detail"],
+        "an ask naming length is an install_loop or a gate_adopt alone"
+    );
+    assert!(c.closed());
+    assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
+}
+
+/// **A `gate_adopt` that frames nothing closes the connection**, section
+/// 8.11: a length out of 1 to 65536, a sha256 of another shape, or a
+/// principal of another shape, is `ask_malformed`, and nothing is read or
+/// run, while a frame of 1 or of 65536 bytes is taken. Perturbation: admit
+/// `install_loop`'s bound, and the 65537 row is refused for its late bytes
+/// instead of its line.
+#[test]
+fn a_gate_adopt_that_frames_nothing_closes_the_connection() {
+    let fx = fixture("adopt-shape");
+    let good = sha(ANSWER_BYTES);
+    let ask = |length: &str, sha256: &str, principal: &str| {
+        format!(
+            r#"{{"gate_adopt":{{"length":{length},"sha256":{sha256},"principal":{principal}}}}}"#
+        )
+    };
+    let quoted = format!("\"{good}\"");
+    let server = r#"{"kind":"server"}"#;
+    for line in [
+        ask("0", &quoted, server),
+        ask("65537", &quoted, server),
+        ask("\"5\"", &quoted, server),
+        ask("5", &format!("\"{}\"", &good[..63]), server),
+        ask("5", &quoted, r#"{"kind":"robot"}"#),
+    ] {
+        let mut c = fx.opened_v3();
+        c.send(&line);
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{line}");
+        let detail = refused["refused"]["detail"].as_str().unwrap_or("");
+        assert!(!detail.contains("arrive"), "{line}: {detail}");
+        assert!(c.closed(), "{line}");
+    }
+    assert!(fx.argv().is_empty());
+    for length in [1, GATE_FRAME_BOUND] {
+        let bytes = vec![b'#'; length];
+        let mut c = fx.opened_v3();
+        send_adopt(&mut c, &bytes);
+        let refused = c.value();
+        assert_eq!(word(&refused), "not_granted", "a frame of {length}");
+        assert_eq!(
+            refused["refused"]["detail"],
+            "the grant read of the root line gate-adopt answers not granted"
+        );
+        c.send(RUN_ASK);
+        assert!(c.value().get("run").is_some(), "the connection stands");
+    }
+}
+
+/// **A `gate_request` runs its root line as a verb ask**, section 8.11:
+/// its grant read on the `gate-request` line, then `started` and `ran`
+/// carrying the root program's object, the run kept as `ended`, and its
+/// principal in the service's own log. Beside a standing run it is `busy`.
+/// Perturbations: run it on another line, and the argv differs; take it
+/// beside a run, and it starts.
+#[test]
+fn a_gate_request_runs_its_root_line_as_a_verb() {
+    let fx = fixture("gate-request");
+    fx.put("granted", "gate-request\nunload\n");
+    fx.put(
+        "run-gate-request",
+        "printf '{\"kind\":\"gate_request\",\"request\":\"PEM\"}\\n'; exit 0\n",
+    );
+    let mut c = fx.opened_v3();
+    c.send(GATE_REQUEST_ASK);
+    assert_eq!(c.value()["started"]["run"], "0000000000000001");
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "gate-request");
+    assert_eq!(ran["ran"]["exit_code"], 0);
+    assert_eq!(ran["ran"]["answer"]["kind"], "gate_request");
+    assert_eq!(ran["ran"]["answer"]["request"], "PEM");
+    assert_eq!(
+        fx.argv(),
+        vec![fx.read_line("gate-request"), fx.run_line("gate-request")]
+    );
+    c.send(RUN_ASK);
+    assert_eq!(c.value()["run"]["ended"]["ran"]["verb"], "gate-request");
+    let log = fx.log.text();
+    assert!(
+        log.lines().any(|l| l.contains("\"event\":\"run\"")
+            && l.contains("\"verb\":\"gate-request\"")
+            && l.contains("\"principal\":{\"kind\":\"server\"}")),
+        "{log}"
+    );
+    fx.put("run-unload", WAIT_FOR_RELEASE);
+    let mut u = fx.opened("control");
+    u.send(&verb_ask("unload"));
+    let unload = u.value()["started"]["run"].as_str().unwrap().to_string();
+    c.send(GATE_REQUEST_ASK);
+    let busy = c.value();
+    assert_eq!(word(&busy), "busy");
+    assert_eq!(busy["refused"]["run"], unload.as_str());
+    fx.put("release", "");
+    assert!(u.value().get("ran").is_some());
+}
+
+/// **A `gate_adopt`'s bytes reach the root program as they arrived**,
+/// section 8.11: once its grant's read on the `gate-adopt` line answers
+/// granted, the root program's standard input is exactly
+/// `{"length":N,"sha256":"<hex>"}`, a newline, the bytes, then its end, the
+/// principal left out, and its object comes back as `ran`. Perturbation:
+/// hand it on the `install-loop` line, and the argv differs.
+#[test]
+fn a_gate_adopt_hands_the_root_program_its_frame() {
+    let fx = fixture("gate-adopt");
+    fx.put("granted", "gate-adopt\n");
+    fx.put(
+        "run-gate-adopt",
+        "cat >\"$d/stdin\"\nprintf '{\"kind\":\"gate_adopted\",\"agent\":\"a\",\"agent_id\":\"i\",\"sha256\":\"s\"}\\n'\nexit 0\n",
+    );
+    let mut c = fx.opened_v3();
+    send_adopt(&mut c, ANSWER_BYTES);
+    assert_eq!(c.value()["started"]["run"], "0000000000000001");
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "gate-adopt");
+    assert_eq!(ran["ran"]["answer"]["kind"], "gate_adopted");
+    assert_eq!(ran["ran"]["answer"]["agent_id"], "i");
+    let mut want = format!(
+        "{{\"length\":{},\"sha256\":\"{}\"}}\n",
+        ANSWER_BYTES.len(),
+        sha(ANSWER_BYTES)
+    )
+    .into_bytes();
+    want.extend_from_slice(ANSWER_BYTES);
+    assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
+    assert_eq!(
+        fx.argv(),
+        vec![fx.read_line("gate-adopt"), fx.run_line("gate-adopt")]
+    );
+}
+
+/// **A `gate_adopt` whose bytes do not all arrive within the wait starts
+/// nothing**, section 8.11 (K10): `ask_malformed` and the close, with no
+/// grant read. Perturbation: read the grant before the bytes, and a read is
+/// made.
+#[test]
+fn a_gate_adopt_whose_bytes_run_late_starts_nothing() {
+    let fx = fixture("adopt-late");
+    fx.put("granted", "gate-adopt\n");
+    let mut c = fx.opened_v3();
+    c.stream
+        .write_all(format!("{}\n", adopt_ask(ANSWER_BYTES)).as_bytes())
+        .unwrap();
+    c.stream.write_all(&ANSWER_BYTES[..5]).unwrap();
+    let refused = c.value();
+    assert_eq!(word(&refused), "ask_malformed");
+    assert!(
+        refused["refused"]["detail"]
+            .as_str()
+            .unwrap_or("")
+            .contains("arrive"),
+        "{refused}"
+    );
+    assert!(c.closed());
+    assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
 }

@@ -1,5 +1,5 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":3,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 2\",\"versions\":[1,2]}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":4,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 3\",\"versions\":[1,2,3]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -51,3 +51,14 @@
 {"case":"verb names a root line","from":"service","line":"{\"refused\":{\"word\":\"verb_unknown\",\"detail\":\"the verb is not one of the eight\"}}"}
 {"case":"length outside install_loop","from":"connector","line":"{\"loop\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"length outside install_loop","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop alone\"}}"}
+{"case":"control at version 3","from":"connector","line":"{\"weaver_admin\":{\"version\":3,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 3","from":"service","line":"{\"open\":{\"version\":3,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"grants at version 3","from":"connector","line":"{\"grants\":{}}"}
+{"case":"grants at version 3","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"gate-request\"]}}"}
+{"case":"gate request","from":"connector","line":"{\"gate_request\":{\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"gate request","from":"service","line":"{\"started\":{\"run\":\"0000000000000004\"}}"}
+{"case":"gate request","from":"service","line":"{\"ran\":{\"run\":\"0000000000000004\",\"verb\":\"gate-request\",\"exit_code\":0,\"answer\":{\"kind\":\"gate_request\",\"request\":\"PEM\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"gate adopt not granted","from":"connector","line":"{\"gate_adopt\":{\"length\":32,\"sha256\":\"f5d1ea906728b798183696176e2afc366da70b48e7bf5418e02c5fbd90a02ad5\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"gate adopt not granted","from":"service","line":"{\"refused\":{\"word\":\"not_granted\",\"detail\":\"the grant read of the root line gate-adopt answers not granted\"}}"}
+{"case":"length outside install_loop and gate_adopt","from":"connector","line":"{\"gate_request\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"length outside install_loop and gate_adopt","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop or a gate_adopt alone\"}}"}
