@@ -126,7 +126,7 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly
 feature used.
 
-**The dependency set is one internal crate and three external ones, and each is
+**The dependency set is one internal crate and four external ones, and each is
 argued.** `weaver-types` is the charter's one floor link, taken **with its `config`
 feature on**, because admin is the crate that parses the operator's file, per that
 Spec's section 1, and the parser's whole audience is this module's inventory.
@@ -152,7 +152,11 @@ the declaration file's digest and is the crate's one digest since, sha256 throug
 The enter supplies the digests of the declaration, the organ binaries and the boundary
 file, per `weaver-admin-harness-contract` section 5, so the run and the record name what
 they were built from without a second reader of any of them. Every other digest this
-crate computes, the save points' among them, uses the same dependency.
+crate computes, the save points' among them, uses the same dependency. `toml` joins on
+2026-12-01 for `gate-adopt`'s parse of the config it lays (section 4, the adopt's step
+4): the parser `weaver-types` already links for the declaration, taken directly with its
+`parse` feature alone, so the adopt reads a config as gate-con's reader does, both on
+TOML 1.1, before it commits it.
 
 ```graph
 node: admin-one-floor-link-types-config
@@ -1736,22 +1740,33 @@ console asks them through the service after a loop lands
   decision of 2026-11-30).
 - **They read three keys of the agent's root** (section 9): `gate-con-binary`,
   `gate-con-config` and `gate-con-key`. The first is the command's binary, judged as the
-  organ binaries are, root-owned and written by root alone. The other two are the paths
+  organ binaries are, root-owned and written by root alone, every folder above it
+  root-owned and written by no group and no other (section 9's walk, as the shell
+  binary's), so a swap between the judgment and the exec needs root. The other two are the paths
   of gate-con's config, which Weaver Web's unit for the agent reads, and of its key. A
   root holding none of the three refuses either line `ConfigInvalid` naming
   `gate-con-binary`, and one holding some refuses naming the first missing. Each names
-  an absolute path to a file. The binary's, the config's, the key's and the kept
-  request's paths all differ, and neither the config nor the key is named `.gate-adopt`,
-  the run folder of `gate-adopt` step 3, since root removes or replaces each of those
-  names. Otherwise the line refuses `ConfigInvalid` naming the key at fault.
+  an absolute path to a file, spelled one way: no trailing `/` and no `.` or `..`
+  component, since the names below are compared as spelled. Root removes or writes the
+  key, the kept request and its temporary file `.<request>.partial`, the config, its
+  temporary file `.<config>.partial` and the run folder `.gate-adopt` beside it
+  (`gate-adopt` step 3). No two of those coincide, none but the run folder itself stands
+  inside the run folder, which an adopt removes whole, and neither the config nor the key
+  is itself named `.gate-adopt`. Otherwise the line refuses `ConfigInvalid` naming one of
+  the keys whose names meet. A binary that is one of those names, or stands inside the
+  run folder, refuses naming `gate-con-binary`.
 - **Gate-con's account is resolved by name**, `weaver-gatecon`, with the group of its
   name as its primary and the groups it holds. An account or a group that does not
   resolve, or an account whose primary group is not its own, refuses
   `BoundaryUnverified`: a box the deploy scripts did not lay.
 - **The folder each path stands in is the install's**, laid by the deploy scripts:
-  a directory, root's, written by no group and no other, with no access entry. Where one
-  does not stand or is out of that shape, either line refuses `BoundaryUnverified`
-  naming it. Neither line makes it.
+  a directory, root's, of a group gate-con's account holds, written by no group and open
+  to no other (its mode `& 0o027` is 0), with no access entry, and every folder above it
+  root's and written by no group or other (section 9's walk): gate-con's own rule for
+  the folders it reads its config and key from, so the root program never lays a config
+  gate-con then refuses to start on, and gate-con's account reaches both by its group.
+  Where one does not stand or is out of that shape, either line refuses
+  `BoundaryUnverified` naming it. Neither line makes it.
 - **Both take the invocation lock** before they read the keys, `gate-adopt` after its
   input is judged, and touch no running agent, which never reads what they lay.
 - **Neither changes the gate group.** Gate-con's account holds the agent's gate group
@@ -1826,10 +1841,13 @@ past the count, and waits for the whole at most 30 seconds from its start. In or
      other end refuses `GateRefused` `adopt`, naming its exit and its reason.
    - The folder is removed at the line's end, whatever the outcome.
 4. **The config written is judged**: a regular file of one link, owned by
-   `weaver-gatecon`, of 1 byte to 64 KiB, UTF-8, ending in a newline, naming no
-   `gate_socket`, and opening no table (no line beginning `[` once its leading blanks are
-   skipped), since the line step 5 appends is a top-level key only where no table is
-   open. One out of that shape refuses `GateRefused` `config`.
+   `weaver-gatecon`, of 1 byte to 64 KiB and UTF-8. With the line step 5 appends, it
+   parses as TOML to a document whose top-level `gate_socket` is that line's string,
+   checked before step 5 lays it, so a config gate-con cannot read is refused before the
+   commit: a `gate_socket` it already names, under any spelling, a table left open at its
+   end, a string left unclosed, or a last line with no newline that the appended line
+   joins into something that does not parse or hides it. One out of that shape refuses
+   `GateRefused` `config`.
 5. **The config is laid.** Its bytes, then the line `gate_socket = "<the gate's
    socket>"`, the path section 6 lays as `gate.sock` in the agent's gate door, go to a
    temporary file made with `O_EXCL` in `gate-con-config`'s folder:

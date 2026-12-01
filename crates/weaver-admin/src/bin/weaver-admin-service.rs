@@ -6,7 +6,10 @@
 //! grants, a verb, the trace from a position, and the agent's `admin.log`
 //! lines. Version 2 adds two, the loop in and out on a control connection
 //! (section 8.9): `install_loop` and `loop`, each run as a fixed root line,
-//! and its grants name ten lines where version 1's name eight. It runs the
+//! and its grants name ten lines where version 1's name eight. Version 3
+//! adds gate-con's enrollment (section 8.11): `gate_request` and
+//! `gate_adopt`, each run as a fixed root line, the adopt framed as an
+//! `install_loop` is at its own bound, and its grants name twelve. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -40,7 +43,7 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
-const VERSION: u64 = 2;
+const VERSION: u64 = 3;
 
 /// Every version spoken, `[1,...,VERSION]`, a `version_unknown`'s `versions`.
 fn versions() -> String {
@@ -53,6 +56,15 @@ const PURPOSES: [&str; 3] = ["control", "trace", "log"];
 /// grants answer of a version 2 connection: the lines `install_loop` and
 /// `loop` run. Neither is a verb of the `verb` ask.
 const LOOP_LINES: [&str; 2] = ["install-loop", "read-loop"];
+
+/// **Version 3's two root lines** (section 8.11), named after the loop's two
+/// in a grants answer of a version 3 connection: the lines `gate_request` and
+/// `gate_adopt` run. Neither is a verb of the `verb` ask.
+const GATE_LINES: [&str; 2] = ["gate-request", "gate-adopt"];
+
+/// A `gate_adopt`'s bytes, section 8.11: 1 to 65536, the bound `gate-con
+/// adopt` reads its answer within.
+const GATE_FRAME_BOUND: usize = 65_536;
 
 /// A frame's bytes, section 8.9: 1 to 262144, the root program's bound on
 /// the wire file.
@@ -107,12 +119,14 @@ struct Timing {
     open_after_connect: Duration,
     /// A grant's read, or every read of a grants ask, from the ask: 10 seconds.
     grant: Duration,
-    /// An `install_loop`'s bytes, from its line: 10 seconds (section 8.9).
+    /// An `install_loop`'s or a `gate_adopt`'s bytes, from its line: 10
+    /// seconds (sections 8.9 and 8.11).
     frame: Duration,
     /// A send on a control connection, written whole from its first byte:
     /// 10 seconds (section 8.7).
     send: Duration,
-    /// An `install-loop`'s input, fed whole from the root program's start:
+    /// An `install-loop`'s or a `gate-adopt`'s input, fed whole from the
+    /// root program's start:
     /// 30 seconds, the root program's own bound on reading it (section 8.7).
     feed: Duration,
     /// How often a log connection looks at its file, inside section 8.6's 1 second.
@@ -857,14 +871,18 @@ enum Ask {
         principal: String,
     },
     Run,
-    /// Version 2's `install_loop`: the frame's line judged, its bytes to come.
-    InstallLoop {
+    /// Version 2's `install_loop` or version 3's `gate_adopt`: the frame's
+    /// line judged, its bytes to come, for the root line `line`.
+    Framed {
+        line: &'static str,
         length: usize,
         sha256: String,
         principal: String,
     },
-    /// Version 2's `loop`.
-    Loop {
+    /// Version 2's `loop` or version 3's `gate_request`: the root line
+    /// `line`, a verb ask in everything else.
+    RootLine {
+        line: &'static str,
         principal: String,
     },
 }
@@ -905,8 +923,9 @@ fn hex64(text: &str) -> bool {
 }
 
 /// **An ask judged at the version its connection opened at**, section 8.2:
-/// an ask whose body names `length` is malformed but a version 2
-/// `install_loop`, and an ask of a later version is unknown.
+/// an ask whose body names `length` is malformed but an `install_loop` at
+/// version 2 or later and a `gate_adopt` at version 3 or later, and an ask
+/// of a later version is unknown.
 fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let malformed = |detail: &str| Judged::Close(Refusal::new("ask_malformed", detail));
     let value: Value =
@@ -919,45 +938,38 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         _ => return Err(malformed("the line is not one member naming an ask")),
     };
     let loop_asks = version >= 2;
-    if body.contains_key("length") && !(loop_asks && tag == "install_loop") {
-        return Err(malformed(if loop_asks {
-            "an ask naming length is an install_loop alone"
-        } else {
-            "an ask naming length is not of version 1"
+    let gate_asks = version >= 3;
+    let framed = (loop_asks && tag == "install_loop") || (gate_asks && tag == "gate_adopt");
+    if body.contains_key("length") && !framed {
+        return Err(malformed(match version {
+            1 => "an ask naming length is not of version 1",
+            2 => "an ask naming length is an install_loop alone",
+            _ => "an ask naming length is an install_loop or a gate_adopt alone",
         }));
     }
     match tag {
         "grants" => Ok(Ask::Grants),
         "run" => Ok(Ask::Run),
-        // **A line that frames nothing closes the connection** (section
-        // 8.9), since what follows it can no longer be told from a line.
-        "install_loop" if loop_asks => {
-            let length = body
-                .get("length")
-                .and_then(Value::as_u64)
-                .filter(|n| (1..=FRAME_BOUND as u64).contains(n))
-                .ok_or_else(|| {
-                    malformed("the frame's length is not an integer from 1 to 262144")
-                })?;
-            let sha256 = body
-                .get("sha256")
-                .and_then(Value::as_str)
-                .filter(|s| hex64(s))
-                .ok_or_else(|| {
-                    malformed("the frame's sha256 is not 64 lowercase hex characters")
-                })?;
-            let principal = judge_principal(body.get("principal"))
-                .ok_or_else(|| malformed("the principal is not of its shape"))?;
-            Ok(Ask::InstallLoop {
-                length: length as usize,
-                sha256: sha256.to_string(),
-                principal,
-            })
-        }
+        // **A line that frames nothing closes the connection** (sections
+        // 8.9 and 8.11, `judge_frame`), since what follows it can no longer
+        // be told from a line.
+        "install_loop" if loop_asks => judge_frame(body, "install-loop", FRAME_BOUND),
+        "gate_adopt" if gate_asks => judge_frame(body, "gate-adopt", GATE_FRAME_BOUND),
         "loop" if loop_asks => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
-            Ok(Ask::Loop { principal })
+            Ok(Ask::RootLine {
+                line: "read-loop",
+                principal,
+            })
+        }
+        "gate_request" if gate_asks => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            Ok(Ask::RootLine {
+                line: "gate-request",
+                principal,
+            })
         }
         "verb" => {
             let principal = judge_principal(body.get("principal"))
@@ -978,6 +990,39 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
             format!("the ask is not one of version {version}'s"),
         ))),
     }
+}
+
+/// **A frame's line judged** (sections 8.9 and 8.11), for the root line
+/// `line` at its own `bound`: **a line that frames nothing closes the
+/// connection**, since what follows it can no longer be told from a line.
+fn judge_frame(
+    body: &serde_json::Map<String, Value>,
+    line: &'static str,
+    bound: usize,
+) -> Result<Ask, Judged> {
+    let malformed = |detail: String| Judged::Close(Refusal::new("ask_malformed", detail));
+    let length = body
+        .get("length")
+        .and_then(Value::as_u64)
+        .filter(|n| (1..=bound as u64).contains(n))
+        .ok_or_else(|| {
+            malformed(format!(
+                "the frame's length is not an integer from 1 to {bound}"
+            ))
+        })?;
+    let sha256 = body
+        .get("sha256")
+        .and_then(Value::as_str)
+        .filter(|s| hex64(s))
+        .ok_or_else(|| malformed("the frame's sha256 is not 64 lowercase hex characters".into()))?;
+    let principal = judge_principal(body.get("principal"))
+        .ok_or_else(|| malformed("the principal is not of its shape".into()))?;
+    Ok(Ask::Framed {
+        line,
+        length: length as usize,
+        sha256: sha256.to_string(),
+        principal,
+    })
 }
 
 /// The control connection's place in its agent's bound of 8.
@@ -1084,22 +1129,24 @@ fn control(
                 asked,
                 None,
             ),
-            Ask::Loop { principal } => asked_run(
+            Ask::RootLine { line, principal } => asked_run(
                 service,
                 &mut stream,
                 &pending,
                 agent,
-                "read-loop",
+                line,
                 principal,
                 asked,
                 None,
             ),
-            // **The ask arrives with its last byte** (section 8.9, K10): every
+            // **The ask arrives with its last byte** (sections 8.9 and 8.11,
+            // K10), an `install_loop`'s or a `gate_adopt`'s: every
             // byte up to the frame's length is the frame's and none is a
             // line, and the grant's 10 seconds run from the last byte. The
             // root program is handed exactly the frame's two values and the
             // bytes, the principal left out.
-            Ask::InstallLoop {
+            Ask::Framed {
+                line,
                 length,
                 sha256,
                 principal,
@@ -1135,7 +1182,7 @@ fn control(
                         &mut stream,
                         &pending,
                         agent,
-                        "install-loop",
+                        line,
                         principal,
                         Instant::now(),
                         Some(input),
@@ -1159,8 +1206,9 @@ enum Flow {
     Outstanding,
 }
 
-/// **A run asked on a control connection** (sections 8.4 and 8.9): a verb,
-/// or the root line of an `install_loop` or a `loop`, its grant read and its
+/// **A run asked on a control connection** (sections 8.4, 8.9 and 8.11): a
+/// verb, or the root line of an `install_loop`, a `loop`, a `gate_request`
+/// or a `gate_adopt`, its grant read and its
 /// run carried in a thread of its own while the connection is watched.
 /// `input`, where given, is the root program's whole standard input.
 #[allow(clippy::too_many_arguments)]
@@ -1653,13 +1701,15 @@ impl Service {
     }
 
     /// **The grants ask**, section 8.3: the reads of the version opened, the
-    /// eight and at version 2 the loop's two lines after them, all by 10
-    /// seconds from the ask, or `grants_unread`, never a shorter list.
+    /// eight, at version 2 the loop's two lines after them, and at version 3
+    /// gate-con's two after those, all by 10 seconds from the ask, or
+    /// `grants_unread`, never a shorter list.
     fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
         let deadline = asked + self.timing.grant;
         let mut granted = Vec::new();
         let loop_lines: &[&str] = if version >= 2 { &LOOP_LINES } else { &[] };
-        for verb in VERBS.iter().chain(loop_lines) {
+        let gate_lines: &[&str] = if version >= 3 { &GATE_LINES } else { &[] };
+        for verb in VERBS.iter().chain(loop_lines).chain(gate_lines) {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
                 Grant::NotGranted => {}
@@ -1699,8 +1749,8 @@ impl Service {
 
     /// **Machine A takes a run**, section 8.8: a `show` or a `read-loop`
     /// beside anything and held by nothing, a `force-unload` beside a lone
-    /// `unload`, any other verb, an `install-loop` among them, only where none
-    /// stands. The id is drawn here, before the root program starts.
+    /// `unload`, any other verb, an `install-loop`, a `gate-request` and a
+    /// `gate-adopt` among them, only where none stands. The id is drawn here, before the root program starts.
     fn take_run(&self, agent: &str, verb: &'static str) -> Result<String, Refusal> {
         self.with_agent(agent, |a| {
             if !beside(verb) {
@@ -1730,9 +1780,10 @@ impl Service {
 
     /// **A verb ask**, section 8.4: the grant read in the request, then
     /// machine A, then the root program through sudo, carried to its end
-    /// whether or not the connection stands. Section 8.9's two asks run here
-    /// by their root lines: `install-loop` with `input` as the root program's
-    /// standard input, and `read-loop`, whose answer is a frame.
+    /// whether or not the connection stands. Sections 8.9's and 8.11's asks
+    /// run here by their root lines: `install-loop` and `gate-adopt` with
+    /// `input` as the root program's standard input, `read-loop`, whose
+    /// answer is a frame, and `gate-request`.
     #[allow(clippy::too_many_arguments)]
     fn verb(
         &self,
@@ -1750,7 +1801,7 @@ impl Service {
         match self.read_grant(agent, verb, asked + self.timing.grant) {
             Grant::Granted => {}
             Grant::NotGranted => {
-                let detail = if LOOP_LINES.contains(&verb) {
+                let detail = if LOOP_LINES.contains(&verb) || GATE_LINES.contains(&verb) {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {
                     "the verb's grant read answers not granted".into()

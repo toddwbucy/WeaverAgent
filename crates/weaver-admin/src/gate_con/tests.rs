@@ -76,9 +76,9 @@ pub(crate) fn fixture(tag: &str, request_body: &str, adopt_body: &str) -> Fixtur
         std::thread::current().id()
     )));
     let _ = std::fs::remove_dir_all(&*base);
-    for folder in ["", "bin", "etc", "keys"] {
+    for (folder, at) in [("", 0o755), ("bin", 0o755), ("etc", 0o750), ("keys", 0o750)] {
         std::fs::create_dir_all(base.join(folder)).unwrap();
-        mode(&base.join(folder), 0o755);
+        mode(&base.join(folder), at);
     }
     let witness = base.join("witness");
     let script = format!(
@@ -219,10 +219,27 @@ fn the_keys_name_none_of_each_others_files() {
     f.write_keys(&root);
     let binary = f.keys.binary.to_str().unwrap();
     std::fs::write(root.join(CONFIG_KEY), binary).unwrap();
-    assert_eq!(read_keys(&root), Err(config_invalid(CONFIG_KEY)));
+    assert_eq!(read_keys(&root), Err(config_invalid(BINARY_KEY)));
     f.write_keys(&root);
     std::fs::write(root.join(KEY_KEY), binary).unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(BINARY_KEY)));
+    // Inside the run folder, which an adopt removes whole: the key, or the
+    // binary.
+    let inside = f.base.join("etc").join(RUN_FOLDER);
+    f.write_keys(&root);
+    std::fs::write(
+        root.join(KEY_KEY),
+        inside.join("gate.key").to_str().unwrap(),
+    )
+    .unwrap();
     assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
+    f.write_keys(&root);
+    std::fs::write(
+        root.join(BINARY_KEY),
+        inside.join("gate-con").to_str().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(read_keys(&root), Err(config_invalid(BINARY_KEY)));
     f.write_keys(&root);
     let run = f.base.join("etc").join(RUN_FOLDER);
     std::fs::write(root.join(CONFIG_KEY), run.to_str().unwrap()).unwrap();
@@ -231,6 +248,50 @@ fn the_keys_name_none_of_each_others_files() {
     let run = f.base.join("keys").join(RUN_FOLDER);
     std::fs::write(root.join(KEY_KEY), run.to_str().unwrap()).unwrap();
     assert_eq!(read_keys(&root), Err(config_invalid(KEY_KEY)));
+}
+
+/// **Each key is spelled one way, and no key names another's temporary
+/// file** (Spec section 4): a trailing `/`, or a `.` or `..` component,
+/// refuses the key, since the names are compared as spelled; a key or a
+/// binary naming the config's or the request's `.<name>.partial` refuses
+/// the key that file follows from. Perturbation: drop the spelling check,
+/// or the temporary names, and a case reads.
+#[test]
+fn the_keys_are_spelled_one_way_and_name_no_temporary_file() {
+    let f = ready("keys-spelled");
+    let root = f.base.join("root");
+    std::fs::create_dir(&root).unwrap();
+    let key = f.keys.key.to_str().unwrap().to_string();
+    let etc = f.base.join("etc");
+    let keys = f.base.join("keys");
+    for (name, value) in [
+        (KEY_KEY, format!("{key}/")),
+        (KEY_KEY, format!("{}/./gate.key", keys.display())),
+        (BINARY_KEY, format!("{}/../bin/gate-con", etc.display())),
+    ] {
+        f.write_keys(&root);
+        std::fs::write(root.join(name), &value).unwrap();
+        assert_eq!(read_keys(&root), Err(config_invalid(name)), "{value}");
+    }
+    let config_partial = etc.join(".gate-con.toml.partial");
+    let request_partial = keys.join(".gate.key.request.partial");
+    for (name, value, refused) in [
+        (KEY_KEY, &config_partial, CONFIG_KEY),
+        (CONFIG_KEY, &request_partial, CONFIG_KEY),
+        (BINARY_KEY, &config_partial, BINARY_KEY),
+        (BINARY_KEY, &request_partial, BINARY_KEY),
+    ] {
+        f.write_keys(&root);
+        std::fs::write(root.join(name), value.to_str().unwrap()).unwrap();
+        assert_eq!(
+            read_keys(&root),
+            Err(config_invalid(refused)),
+            "{name} {}",
+            value.display()
+        );
+    }
+    f.write_keys(&root);
+    assert!(read_keys(&root).is_ok());
 }
 
 /// **An account that does not resolve refuses `BoundaryUnverified`**, a box
@@ -401,12 +462,19 @@ fn the_binary_and_the_folders_are_judged_before_anything_runs() {
         Err(LifecycleRefusal::BoundaryUnverified)
     );
     mode(&f.keys.binary, 0o755);
+    mode(&f.base.join("bin"), 0o775);
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "the binary's folder its group may write"
+    );
+    mode(&f.base.join("bin"), 0o755);
     mode(&f.base.join("keys"), 0o775);
     assert_eq!(
         request(&f.keys, &f.who),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
-    mode(&f.base.join("keys"), 0o755);
+    mode(&f.base.join("keys"), 0o750);
     std::fs::remove_dir(f.base.join("etc")).unwrap();
     assert_eq!(
         request(&f.keys, &f.who),
@@ -414,6 +482,73 @@ fn the_binary_and_the_folders_are_judged_before_anything_runs() {
     );
     assert!(!f.base.join("etc").exists(), "no folder is made");
     assert_eq!(f.witnessed(), "");
+}
+
+/// **The config's and the key's folders are judged by gate-con's own
+/// rule**, open to no other (Spec section 4), so the root program never lays
+/// a config gate-con then refuses to start on: a folder others may read or
+/// pass through refuses `BoundaryUnverified`, and nothing runs, while one
+/// its group may read and pass through is taken. Perturbation: judge
+/// `0o022` alone, and the 0755 folder is taken.
+#[test]
+fn a_folder_open_to_others_is_refused_as_gate_con_refuses_it() {
+    for (folder, at) in [("keys", 0o755), ("keys", 0o751), ("etc", 0o754)] {
+        let f = ready(&format!("folder-{folder}-{at:o}"));
+        mode(&f.base.join(folder), at);
+        assert_eq!(
+            request(&f.keys, &f.who),
+            Err(LifecycleRefusal::BoundaryUnverified),
+            "{folder} {at:o}"
+        );
+        assert_eq!(f.witnessed(), "", "{folder} {at:o}");
+    }
+    let f = ready("folder-group");
+    assert!(request(&f.keys, &f.who).is_ok(), "0750 is taken");
+}
+
+/// **The folders are of a group gate-con's account holds**, since open to
+/// no other it passes them by that group alone (Spec section 4): a folder
+/// whose group the account does not hold refuses `BoundaryUnverified` and
+/// nothing runs. Perturbation: drop the group's judgment, and the request
+/// runs.
+#[test]
+fn a_folder_of_a_group_the_account_does_not_hold_is_refused() {
+    let mut f = ready("folder-not-held");
+    f.who.account_groups = vec![f.who.account_gid.wrapping_add(1)];
+    assert_eq!(
+        request(&f.keys, &f.who),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(f.witnessed(), "");
+}
+
+/// **Every folder above the binary and the folders is held closed** (Spec
+/// section 4, section 9's walk): one its group may write refuses
+/// `BoundaryUnverified`, and nothing runs. Perturbation: drop either walk,
+/// and its case runs.
+#[test]
+fn a_folder_above_them_open_to_writing_is_refused() {
+    let f = ready("above-open");
+    for (up, rel) in [("upb", "bin"), ("upk", "keys")] {
+        std::fs::create_dir(f.base.join(up)).unwrap();
+        std::fs::rename(f.base.join(rel), f.base.join(up).join(rel)).unwrap();
+    }
+    let keys = Keys {
+        binary: f.base.join("upb/bin/gate-con"),
+        config: f.keys.config.clone(),
+        key: f.base.join("upk/keys/gate.key"),
+    };
+    assert!(request(&keys, &f.who).is_ok(), "the control: held closed");
+    for up in ["upb", "upk"] {
+        mode(&f.base.join(up), 0o775);
+        assert_eq!(
+            request(&keys, &f.who),
+            Err(LifecycleRefusal::BoundaryUnverified),
+            "{up} its group may write"
+        );
+        mode(&f.base.join(up), 0o755);
+    }
+    assert_eq!(f.witnessed().lines().count(), 1, "only the control ran");
 }
 
 // ---- the answer ----
@@ -602,6 +737,12 @@ fn the_config_written_is_judged() {
             "table",
             r#"printf 'server = 1\n[tls]\ncert = "c"\n' > "$out""#,
         ),
+        ("dotted", r#"printf 'gate_socket.x = 1\n' > "$out""#),
+        (
+            "escaped",
+            r#"printf '"gate\\u005fsocket" = "/x"\n' > "$out""#,
+        ),
+        ("unclosed", r#"printf 'server = """\n' > "$out""#),
         ("absent", ":"),
     ] {
         let f = fixture(
