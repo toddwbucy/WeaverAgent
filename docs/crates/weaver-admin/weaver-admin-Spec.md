@@ -1736,14 +1736,19 @@ console asks them through the service after a loop lands
   decision of 2026-11-30).
 - **They read three keys of the agent's root** (section 9): `gate-con-binary`,
   `gate-con-config` and `gate-con-key`. The first is the command's binary, judged as the
-  organ binaries are, root-owned and written by root alone. The other two are the paths
+  organ binaries are, root-owned and written by root alone, in a folder root-owned and
+  written by no group and no other, so a swap between the judgment and the exec needs
+  root. The other two are the paths
   of gate-con's config, which Weaver Web's unit for the agent reads, and of its key. A
   root holding none of the three refuses either line `ConfigInvalid` naming
   `gate-con-binary`, and one holding some refuses naming the first missing. Each names
-  an absolute path to a file. The binary's, the config's, the key's and the kept
-  request's paths all differ, and neither the config nor the key is named `.gate-adopt`,
-  the run folder of `gate-adopt` step 3, since root removes or replaces each of those
-  names. Otherwise the line refuses `ConfigInvalid` naming the key at fault.
+  an absolute path to a file, spelled one way: no trailing `/` and no `.` or `..`
+  component, since the names below are compared as spelled. Root removes or writes the
+  key, the kept request and its temporary file `.<request>.partial`, the config, its
+  temporary file `.<config>.partial` and the run folder `.gate-adopt` beside it
+  (`gate-adopt` step 3). No two of those coincide, the binary is none of them, and neither
+  the config nor the key is itself named `.gate-adopt`. Otherwise the line refuses
+  `ConfigInvalid` naming the key at fault.
 - **Gate-con's account is resolved by name**, `weaver-gatecon`, with the group of its
   name as its primary and the groups it holds. An account or a group that does not
   resolve, or an account whose primary group is not its own, refuses
@@ -1828,10 +1833,12 @@ past the count, and waits for the whole at most 30 seconds from its start. In or
      other end refuses `GateRefused` `adopt`, naming its exit and its reason.
    - The folder is removed at the line's end, whatever the outcome.
 4. **The config written is judged**: a regular file of one link, owned by
-   `weaver-gatecon`, of 1 byte to 64 KiB, UTF-8, ending in a newline, naming no
-   `gate_socket`, and opening no table (no line beginning `[` once its leading blanks are
-   skipped), since the line step 5 appends is a top-level key only where no table is
-   open. One out of that shape refuses `GateRefused` `config`.
+   `weaver-gatecon`, of 1 byte to 64 KiB, UTF-8 and ending in a newline. With the line
+   step 5 appends, it parses as TOML to a document whose top-level `gate_socket` is that
+   line's string, checked before step 5 lays it, so a config gate-con cannot read is
+   refused before the commit: a `gate_socket` it already names, under any spelling, a
+   table left open at its end, or a string left unclosed. One out of that shape refuses
+   `GateRefused` `config`.
 5. **The config is laid.** Its bytes, then the line `gate_socket = "<the gate's
    socket>"`, the path section 6 lays as `gate.sock` in the agent's gate door, go to a
    temporary file made with `O_EXCL` in `gate-con-config`'s folder:
