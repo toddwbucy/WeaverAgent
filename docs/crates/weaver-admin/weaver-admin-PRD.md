@@ -1234,6 +1234,14 @@ with a clone is the console's documents'. **The connectors' keys and
 certificates live on the root disk**, on the operator's ruling of 2026-11-15, so a new
 image is a new enrollment.
 
+**Gate-con's key is made at the loop's install, never at the pairing**, on the operator's
+rulings of 2026-11-25: the pairing enrolls admin-con alone, and the console enrolls
+gate-con after a loop lands, through admin's two root lines `gate-request` and
+`gate-adopt` (`weaver-admin-operator-contract` section 8.11, `weaver-admin-Spec` section
+4). Admin runs Weaver Web's own box commands to make the key and to adopt the console's
+answer, makes no key of its own, and starts no unit: gate-con's unit is Weaver Web's
+install's.
+
 **The one-time secret of the pairing line is the only secret that travels on a command
 line.** It is the exception because no other way to begin exists. It is single-use,
 short-lived, and bound to one pending enrollment that the operator opened.

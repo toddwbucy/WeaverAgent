@@ -41,7 +41,7 @@ seat's stands until the operator overrules it.
 | 1 | Admin's root program runs Weaver Web's `gate-con request` and `gate-con adopt`, the binary judged root-owned as the SPU is. No key is made in Rust | the planning seat's, 2026-11-30 |
 | 2 | Gate-con's unit starts by a path condition on its config, in Weaver Web's install. Admin starts no unit | the planning seat's, 2026-11-30, carried to Weaver Web |
 | 3 | The enrollment is two asks of their own, outside `install_loop`, at a new contract version 3, asked by the console after a loop lands while the row's gate plane reads not enrolled. The console enrolls at its first loop install, so an agent on its creation default has no gate until the operator installs a loop from the console. That reading is open, and the Spec says so | the planning seat's, 2026-11-30 |
-| 4 | The gate-group membership moves from creation to the adopt | the planning seat's, 2026-11-30 |
+| 4 | The gate-group membership stays at creation. The planning seat's decision of 2026-11-30 moved it to the adopt, but admin's inventory refuses a declaration whose `allowed-uids` name a uid outside the gate group (`weaver-admin-Spec` section 6, `inventory.rs`), and the access rule names gate-con's uid from the creation on. So moving it would refuse every validate and load before an enrollment, the creation default's first load included | the Executor's finding of 2026-12-01, for the planning seat's ruling |
 | 5 | A second loop install with gate-con enrolled asks neither. Rotation stays Weaver Web's open item | the planning seat's, 2026-11-30 |
 | 6 | Admin's config root gains three keys: `gate-con-binary`, judged root-owned as `spu-binary` is; `gate-con-config`, the path Weaver Web's unit reads; and `gate-con-key`. `create-agent.sh` writes them from the stack record. The contract names no path | the planning seat's, 2026-12-01 |
 | 7 | Admin appends `gate_socket` alone to adopt's config. `local_address` is open: gate-con dials by the machine's routes until a later ruling places it | the planning seat's, 2026-12-01 |
@@ -62,13 +62,11 @@ worktree. Every gate runs in full on each code child's head.
    - `weaver-admin-PRD` section 7.4.
 3. **G2. The root program's `gate-request` and `gate-adopt`**, against a stub gate-con:
    the binary's judgment, the key and request kept, adopt run as the connector's
-   account, `gate_socket` appended, the config laid atomically, the gate-group
-   membership, and every refusal.
+   account, `gate_socket` appended, the config laid atomically, and every refusal.
 4. **G3. The service's version 3:** both asks, the frame reused for `gate_adopt` at its
    own bound, both grants, and the state table's rows.
 5. **G4. The deploy scripts:**
-   - `create-agent.sh` writes the three keys, grants the two lines, and leaves the
-     gate-group membership to the adopt;
+   - `create-agent.sh` writes the three keys and grants the two lines;
    - the take-down and `decommission.sh` remove what the enrollment laid;
    - the install tuple records the binary.
 6. **G5. A live run on an appliance**: the console signs a real request, the answer

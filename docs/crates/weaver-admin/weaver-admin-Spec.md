@@ -228,7 +228,9 @@ system already draws around an executed program.
 `unload`, `validate`, `stop`, `show`, and, since A3.2 on the operator's rulings of 2026-10-06 on #1 (the A3.0 items), `save-point`,
 `restore` and `force-unload`, and, since the Python loop's act on the operator's words of
 2026-11-29, `install-loop` and `read-loop`, which carry the agent's loop wire file in and
-out (section 4, the loop folder), with the agent name as the one further argument, which
+out (section 4, the loop folder), and, since the gate-con act on the operator's rulings of
+2026-11-25, `gate-request` and `gate-adopt`, which enroll the box's gate-con for the agent
+(section 4, gate-con's enrollment), with the agent name as the one further argument, which
 every verb takes. **The verbs are the application layer's primitives,
 and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
 each verb keeps one promise and does inside the agent only what that promise needs, and
@@ -284,10 +286,12 @@ the box's own boundary, which names the weaver-admin account, names the exact
 argument.
 **The role split of #50 is which command lines a role's rule grants**: an observer's
 grants `show` and `read-loop`, and an operator's adds `validate`, `load`, `unload`, `stop`,
-`save-point`, `restore`, `force-unload` and `install-loop`. **Nothing
+`save-point`, `restore`, `force-unload`, `install-loop`, `gate-request` and
+`gate-adopt`. **Nothing
 is read from the caller**: no argument the caller chose, which the rule forbids, and
-nothing on standard input but `install-loop`'s, which is the loop's text in the frame
-section 4 states, judged before a byte is laid, and never an argument or a path. **The cause is the uid sudo
+nothing on standard input but `install-loop`'s and `gate-adopt`'s, which are the loop's
+text and the console's answer in the frames section 4 states, each judged before a byte
+is laid or handed on, and never an argument or a path. **The cause is the uid sudo
 reports and nothing else**: where the invocation runs as root under sudo, this crate
 reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a malformed value
 refusing `Malformed` and never falling back, and at a root shell where sudo set no
@@ -307,8 +311,12 @@ sudo rule grants, so the service reads the ceiling from the rule itself on the b
 (`weaver-admin-operator-contract` section 8.3). This supersedes toddwbucy/WeaverTools#6
 point 5, on WeaverWeb's own proposal on toddwbucy/WeaverWeb#14. **What a compromised
 admin-con or weaver-admin account can do is start and stop every agent on its box,
-read each one's record, and lay and read each one's loop**, which the agent's next load
-runs under the loop runner's walls,
+read each one's record, lay and read each one's loop, which the agent's next load
+runs under the loop runner's walls, and enroll each one's gate-con under an answer of
+its choosing**, which `gate-con adopt` accepts only where the answer's certificate is
+over the key the agent's root program made, and after which gate-con trusts the
+authority that answer names and relays the turns of the console it names to that agent's
+gate,
 the reach stated below, and the threat that matters, a model,
 binary, configuration, loop or state swapped and then loaded, is
 #71's to answer, independently of this mechanism, the declaration pin being required
@@ -335,7 +343,9 @@ machine does runs as the person. **Least privilege**: the weaver-admin account h
 fixed lines and nothing else, and since root owns the declaration, the prompt draft and
 the published save points and the access group only reads them, a compromised service
 can write none of them. What it can lay is an agent's loop, only through `install-loop`,
-which judges the text and the folder and records the digest (section 4). The admin-con account holds no line, no group of an agent's and
+which judges the text and the folder and records the digest, and gate-con's config, only
+through `gate-adopt`, which runs gate-con's own check of the answer and records the
+config's digest (section 4). The admin-con account holds no line, no group of an agent's and
 no reader role. **Two audit records each answer their own question**: WeaverWeb's audit
 names the operator as the person who asked, and the box's record carries the service uid
 sudo reports as the account that ran it. The same account is the boundary file's
@@ -532,7 +542,7 @@ section 3 states where that obligation lands now.
 
 The live restore, a reload of state without a process restart, is A5's, with the decode seam's `Reopen`; A5 adds its row. Until then `restore` names the save point the next load restores, in every state where it takes the invocation lock.
 
-**`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state.
+**`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state. **`gate-request` and `gate-adopt` change no state of this table either**: each takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it makes gate-con's key or lays gate-con's config (section 4), neither of which the agent reads.
 
 **A worker that accepts and does not answer** (section 10, wedged) is S2, S3 or S9 to the verbs, which cannot tell which: `load` refuses `Unanswered`; `unload` and `force-unload` direct their leave and escalate past its bound (I3); `save-point` directs its directive and refuses `Unanswered` past its bound; `restore` names the save point; `show` answers `Unanswered` (the ladder's (ii)).
 
@@ -1715,6 +1725,110 @@ one byte past 256 KiB. It answers on standard output:
 - **A refusal:** where the judge refuses, that refusal at exit 1, so a reader is told
   why a load would refuse. That covers a piece out of shape, a `loop/` with no wire file,
   an empty file, a file of more than one link, and a file past the bound.
+
+**Gate-con's enrollment.** On the operator's rulings of 2026-11-25, "Pairing is admincon
+only" and gate-con "is not started, enrolled or tested at pairing. It is created at loop
+install, with its config.", two root lines enroll the box's gate-con for the agent. The
+console asks them through the service after a loop lands
+(`weaver-admin-operator-contract` section 8.11).
+- **They run Weaver Web's box commands**, `gate-con request` and `gate-con adopt` (Weaver
+  Web's Spec section 8.2), and this crate makes no key of its own (the planning seat's
+  decision of 2026-11-30).
+- **They read three keys of the agent's root** (section 9): `gate-con-binary`,
+  `gate-con-config` and `gate-con-key`. The first is the command's binary, judged as the
+  organ binaries are, root-owned and written by root alone. The other two are the paths
+  of gate-con's config, which Weaver Web's unit for the agent reads, and of its key. A
+  root holding none of the three refuses either line `ConfigInvalid` naming
+  `gate-con-binary`, and one holding some refuses naming the first missing.
+- **The folder each path stands in is the install's**, laid by the deploy scripts:
+  a directory, root's, written by no group and no other, with no access entry. Where one
+  does not stand or is out of that shape, either line refuses `BoundaryUnverified`
+  naming it. Neither line makes it.
+- **Both take the invocation lock** and touch no running agent, which never reads what
+  they lay.
+- **Neither changes the gate group.** Gate-con's account holds the agent's gate group
+  from the agent's creation, since the inventory refuses a declaration whose
+  `allowed-uids` name a uid outside it (section 6), and the access rule names gate-con's
+  uid from the creation on. Before an adopt gate-con holds the door and no config, so its
+  unit does not start. **Neither starts a unit**: gate-con's unit is Weaver Web's install's and
+  starts once its config stands (the planning seat's decision of 2026-11-30).
+- **Each command runs with an empty environment and no input**, its standard output
+  read at most one byte past 16 KiB, its standard error kept to 16 KiB, and its end
+  waited at most 30 seconds, after which it is killed and the line refuses `GateRefused`
+  `command`. Gate-con's own words reach the refusal escaped, as section 2's object
+  carries every text it did not write.
+
+**`gate-request` makes gate-con's key and its certificate request.** It reads nothing on
+standard input. In order:
+
+1. **An enrolled agent is refused.** Where `gate-con-config` stands, it refuses
+   `GateEnrolled`, and nothing is touched. A second enrollment is not opened.
+2. **A request no adopt took is removed.** Where the key, or the kept request beside it
+   at `<gate-con-key>.request`, stands with no config, each is removed, so the new
+   request replaces it.
+3. **The command runs as root**: `gate-con request --key-file <gate-con-key> --group
+   weaver-gatecon`. Weaver Web's command makes the key into a new file of gate-con's
+   group at mode 0640, before the first key byte is written, and prints one `request`
+   line. Any other end refuses `GateRefused` `request`, naming its exit and its reason,
+   and a key it left is removed.
+4. **The request is kept beside the key**, at `<gate-con-key>.request`, the line as
+   printed: `root:weaver-gatecon 0640`, written to a temporary file made with `O_EXCL`,
+   synced and renamed over its name. It holds no secret, and `gate-adopt` hands it to
+   gate-con's check.
+5. **The answer is `GateRequest`**, naming `request`, the PEM the line carried. Its
+   `admin.log` line names the outcome alone.
+
+**`gate-adopt` adopts the console's answer into gate-con's config.** Its standard input
+is the operator contract's frame (section 8.11): one line of at most 4096 bytes with its
+newline, exactly `{"length":N,"sha256":"<hex>"}` and no other member, `N` an integer from
+1 to 65536 and `<hex>` 64 lowercase hex characters. Then exactly `N` bytes, and the end
+of input. It reads as `install-loop` reads, at most one byte past the line's bound and one
+past the count, and waits for the whole at most 30 seconds from its start. In order:
+
+1. **The input is judged.** Each of the following refuses `GateRefused` naming its
+   cause, and nothing is written:
+   - `frame`: a line out of its shape, bytes short of `length` or past it, or an input
+     not ended within the 30 seconds;
+   - `digest`: a digest that differs;
+   - `encoding`: bytes that are not UTF-8, that hold a NUL, or that are not one JSON
+     object.
+
+   Its members are not judged here. Gate-con's check reads them (the planning seat's
+   decision of 2026-12-01).
+2. **The enrollment's state is read.** Where `gate-con-config` stands, it refuses
+   `GateEnrolled`. Where the key or the kept request does not stand, it refuses
+   `GateNotRequested`, so the console asks `gate-request` first.
+3. **The command runs as gate-con's account**, never as root, since it reads what the
+   network sent:
+   - Root makes a private folder for the run, owned by `weaver-gatecon`, mode 0700, and
+     writes into it the kept request and the answer's bytes, each root's, mode 0644.
+   - It runs `gate-con adopt --request <request> --answer <answer> --key-file
+     <gate-con-key> --out <folder>/config` as `weaver-gatecon`, its groups that
+     account's own, under no-new-privileges.
+   - `adopted` at exit 0 goes on. `refused` at exit 4 refuses `GateRefused` `answer`,
+     naming gate-con's reason (`key_mismatch`, `not_signed`, or a clock's reason). Any
+     other end refuses `GateRefused` `adopt`, naming its exit and its reason.
+   - The folder is removed at the line's end, whatever the outcome.
+4. **The config written is judged**: a regular file of one link, owned by
+   `weaver-gatecon`, of 1 byte to 64 KiB, UTF-8, ending in a newline, and naming no
+   `gate_socket`. One out of that shape refuses `GateRefused` `config`.
+5. **The config is laid.** Its bytes, then the line `gate_socket = "<the gate's
+   socket>"`, the path section 6 lays as `gate.sock` in the agent's gate door, go to a
+   temporary file made with `O_EXCL` in `gate-con-config`'s folder:
+   - set to `root:weaver-gatecon 0640` through its descriptor, written and synced;
+   - renamed over `gate-con-config`, and the folder synced.
+
+   So gate-con, reading its config as root's through its own group, finds no config or
+   the whole one. A failure here refuses `GateRefused` `laying`, and the temporary file
+   is removed. `local_address` is not appended: gate-con dials by the machine's routes
+   until a later ruling places it (the planning seat's decision of 2026-12-01).
+6. **The kept request is removed**, and the answer is `GateAdopted`, naming `agent` and
+   `agent_id` from gate-con's `adopted` line and the `sha256` of the config laid. Its
+   `admin.log` line names that digest (section 8).
+
+A refusal before step 5's rename leaves no config and the key and the kept request
+standing, so the console may ask `gate-adopt` again with a corrected answer, or
+`gate-request` for a new key.
 
 ```graph
 node: admin-identity-from-validated-name
@@ -3667,11 +3781,12 @@ agent's own**, on the same ruling. A verb that changes the agent, a load, an unl
 stop that closes a turn, goes on the trace with its cause, the uid sudo reports, through
 the harness, per section 2. Boundary activity that changes nothing in the agent goes
 here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
-`install-loop`, a `stop` answered at rest, and the trace
+`install-loop`, a `gate-request` and a `gate-adopt`, a `stop` answered at rest, and the trace
 relay's connects, replacements, refusals and disconnects, never a line per streamed
 record. Each such line carries the wall time, the command line, the caller's uid, what
 was asked, the boundary file's digest in force, and the outcome. **An `install-loop`'s
-line also names the sha256 and the byte count it laid.** It changes nothing in a running
+line also names the sha256 and the byte count it laid**, and a `gate-adopt`'s the sha256
+of the config it laid. An install changes nothing in a running
 agent, and the loop reaches the trace at the next load, as the `load` event's composer
 (`weaver-trace-Spec` section 3). **The boundary file's digest is absent
 where no boundary file was read**, a missing or malformed `roles.toml` among them, and
@@ -3775,7 +3890,9 @@ value that fails to read fails the invocation as `ConfigInvalid` with no field.
 on 2026-10-03 (#50), the boundary file of section 9 below. Required where the
 declaration elects the shell (#29): `shell-binary`, the stack's statically linked
 busybox, its applet list beside it (section 4). Optional: `headroom-bytes`,
-`library-path`, per section 6, and `load-bound-seconds`, per section 2, the
+`library-path`, per section 6, `load-bound-seconds`, per section 2, and
+`gate-con-binary`, `gate-con-config` and `gate-con-key`, all three or none, per section 4
+(gate-con's enrollment), read by `gate-request` and `gate-adopt` alone, the
 `state-store-socket` key having retired with the service engine. **A root holding a key
 of an older layout refuses by its name**, for every verb, the force included, on the
 operator's ruling of 2026-10-08 on #1 that an agent of an older layout is recreated and
@@ -3786,7 +3903,7 @@ whatever stands at the name, a file, a directory or a link, judged before the ro
 other entries so the generic refusal never hides it (#107), and the diagnostic says to recreate the agent with `deploy/create-agent.sh` after its
 take-down by `deploy/HowToDeployANewAgent.md` section 7. **Every path a key names is
 absolute**, `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root`,
-`territory` and `library-path` alike, and a relative
+`territory`, `library-path` and the three `gate-con-` keys alike, and a relative
 value fails the read naming the key, so no read resolves against the directory a caller
 ran sudo from and two invocations of one root always name the same files. **The whole
 agent lives in its territory, and the declaration with it**, on the operator's ruling
