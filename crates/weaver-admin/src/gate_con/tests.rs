@@ -543,6 +543,51 @@ exit 0"#,
     );
 }
 
+/// **The group's leader is held unreaped until its pipes close** (Spec
+/// section 4, the bound's kill by the group's id): the stub's leader ends at
+/// once while a member of its group holds the output open across several of
+/// the reader's turns, then reads the leader's state and prints the line.
+/// The leader reads a zombie, the line is read, and the command answers.
+/// Perturbations: drop WNOWAIT, and the leader is reaped, `child.wait`
+/// fails and the request is refused; reap with `try_wait` instead, and the
+/// member reads the leader gone.
+#[test]
+fn the_groups_leader_is_held_until_its_pipes_close() {
+    let f = fixture(
+        "request-leader",
+        r#": > "$key"
+leader=$$
+(
+  n=0
+  while [ $n -lt 2000 ]; do
+    s=gone; read -r _ _ s _ 2>/dev/null < "/proc/$leader/stat" || s=gone
+    [ "$s" = Z ] || [ "$s" = gone ] && break
+    n=$((n+1))
+  done
+  j=0; while [ $j -lt 40000 ]; do j=$((j+1)); done
+  s=gone; read -r _ _ s _ 2>/dev/null < "/proc/$leader/stat" || s=gone
+  printf '%s
+' "$s" > '@W@.leader'
+  printf '%s
+' '@LINE@'
+) &
+exit 0"#,
+        ADOPT_OK,
+    );
+    let answered = request(&f.keys, &f.who);
+    assert_eq!(
+        answered,
+        Ok(LifecycleAnswer::GateRequest {
+            request: PEM.to_string()
+        })
+    );
+    assert_eq!(
+        std::fs::read_to_string(format!("{}.leader", f.witness.display())).unwrap(),
+        "Z\n",
+        "the leader stayed unreaped while its group held the output"
+    );
+}
+
 /// **The binary is judged as the organ binaries are, and the folders as the
 /// install's** (Spec section 4): a binary or a folder its group may write,
 /// or a folder that does not stand, refuses `BoundaryUnverified`, nothing
@@ -962,6 +1007,68 @@ fn the_config_written_is_judged() {
         );
         assert!(!f.keys.config.exists(), "{tag}");
         assert!(f.keys.request().exists(), "{tag}");
+    }
+}
+
+/// **The kept request is read within the bound of a command's output**
+/// (Spec section 4, the adopt's step 2): one of exactly 16 KiB is handed to
+/// the command, and one a byte past it refuses `GateNotRequested`, the
+/// command never run. Perturbation: drop the bound's check, and the longer
+/// one is adopted.
+#[test]
+fn a_kept_request_past_its_bound_is_refused() {
+    for (tag, length, refused) in [
+        ("at", OUTPUT_BOUND, false),
+        ("past", OUTPUT_BOUND + 1, true),
+    ] {
+        let f = ready(&format!("adopt-kept-{tag}"));
+        f.requested();
+        let mut kept = format!("{REQUEST_LINE}\n").into_bytes();
+        kept.resize(length, b'x');
+        std::fs::write(f.keys.request(), &kept).unwrap();
+        let answered = adopt_default(&f).map(|a| a.answer);
+        if refused {
+            assert_eq!(answered, Err(LifecycleRefusal::GateNotRequested), "{tag}");
+            assert!(!f.witnessed().contains("adopt"), "{tag}: the command ran");
+            assert!(!f.keys.config.exists(), "{tag}");
+        } else {
+            assert!(answered.is_ok(), "{tag}: {answered:?}");
+        }
+    }
+}
+
+/// **The config gate-con writes is read within its bound** (Spec section 4,
+/// the adopt's step 4): one of exactly 64 KiB is laid, and one a byte past
+/// it refuses `config` and lays nothing. Perturbation: drop the bound's
+/// check, and the longer one is laid.
+#[test]
+fn a_config_past_its_bound_is_refused() {
+    let head = "server = 1\n#";
+    for (tag, length, refused) in [
+        ("at", CONFIG_BOUND as usize, false),
+        ("past", CONFIG_BOUND as usize + 1, true),
+    ] {
+        let width = length - head.len() - 1;
+        let f = fixture(
+            &format!("adopt-config-bound-{tag}"),
+            REQUEST_OK,
+            &format!(
+                "printf 'server = 1\\n#%0{width}d\\n' 0 > \"$out\"\nprintf '%s\\n' '{{\"event\":\"adopted\",\"agent\":\"alpha\",\"agent_id\":\"a-1\"}}'\nexit 0"
+            ),
+        );
+        f.requested();
+        let answered = adopt_default(&f).map(|a| a.answer);
+        if refused {
+            assert_eq!(
+                cause_of(&answered),
+                Some(GateCause::Config),
+                "{tag}: {answered:?}"
+            );
+            assert!(!f.keys.config.exists(), "{tag}");
+        } else {
+            assert!(answered.is_ok(), "{tag}: {answered:?}");
+            assert!(f.keys.config.exists(), "{tag}");
+        }
     }
 }
 
