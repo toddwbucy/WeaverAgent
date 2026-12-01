@@ -5385,6 +5385,20 @@ fn the_member_spawn_is_watched_inside_a_user_namespace() {
     );
 }
 
+/// **A part's look that read no list is judged for its one reader** (Spec
+/// section 4, 77 (e)): no list passes; a filesystem keeping none is refused,
+/// since the config laid there must carry weaver-admin's entry and the line
+/// would otherwise fail after `gate-con adopt` ran; too many entries and any
+/// other failure are refused. Perturbation: pass the filesystem keeping none,
+/// as the custody look does, and the second assertion fails.
+#[test]
+fn a_part_on_a_filesystem_keeping_no_list_is_refused() {
+    assert_eq!(reader_list_unread(nix::errno::Errno::ENODATA), Ok(()));
+    assert!(reader_list_unread(nix::errno::Errno::EOPNOTSUPP).is_err());
+    assert!(reader_list_unread(nix::errno::Errno::ERANGE).is_err());
+    assert!(reader_list_unread(nix::errno::Errno::EIO).is_err());
+}
+
 /// **The access-control look fails closed** (#98; the custody audit's G16):
 /// an entry is one, no attribute or no support is none, and any other error
 /// is the look failing, never read as no entry. Perturbation: answer every

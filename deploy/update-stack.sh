@@ -20,6 +20,9 @@
 #   --unload-timeout <s>                how long the install waits on each
 #                                       agent's graceful unload (default 300)
 #                                       before force-unload joins it
+#   --gate-con <path>                   Weaver Web's installed gate-con, written
+#                                       to the stack record as gate-con-binary;
+#                                       without it the key is left as it stands
 #
 # Plan mode writes git refs and build artifacts. On main it also fast-forwards
 # HEAD and rewrites the working tree. It invokes no sudo.
@@ -48,11 +51,18 @@ set -euo pipefail
 
 ORIGINAL_ARGS=("$@")
 INSTALL=0
+# **--gate-con PATH** writes the stack record's `gate-con-binary` (weaver-admin-
+# Spec section 4), restored to what it named if the run rolls back. Without
+# it the record's key is left as it stands.
+GATE_CON=""
 UNLOAD_TIMEOUT=300
 SUDO_REFRESH=60
 while [ $# -gt 0 ]; do
   case $1 in
     --install) INSTALL=1; shift ;;
+    --gate-con)
+      [ $# -ge 2 ] || { printf 'update-stack.sh: --gate-con takes the path of an installed gate-con\n' >&2; exit 2; }
+      GATE_CON=$2; shift 2 ;;
     --unload-timeout)
       [[ ${2:-} =~ ^[1-9][0-9]*$ ]] \
         || { printf 'update-stack.sh: --unload-timeout takes whole seconds above zero\n' >&2; exit 2; }
@@ -74,6 +84,10 @@ source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
 source "$REPO/deploy/admin-service.sh"
+if [ -n "$GATE_CON" ]; then
+  refusal=$(gate_con_refusal "$GATE_CON")
+  [ -z "$refusal" ] || die "$refusal"
+fi
 # **Every drop to an agent's account is the operator's sudo** (#590): this
 # script has no root mode, and nothing of the operator's environment reaches
 # the account (account-drop.sh). Its one drop, member_said, follows the
@@ -1103,6 +1117,11 @@ printf '  ok\n'
 
 # --------------------------------------------------------------------- 5. plan
 say "plan"
+if [ -n "$GATE_CON" ]; then
+  printf '  gate-con-binary = %s  (--gate-con)\n' "$GATE_CON"
+elif [ -f "$STACK/gate-con-binary" ]; then
+  printf '  gate-con-binary left as the stack record names it: %s\n' "$(cat -- "$STACK/gate-con-binary")"
+fi
 CHANGED=()
 for b in $MEMBERS $SHELL_FILES; do
   [ -f "$BUILT/$b" ] \
@@ -1313,6 +1332,8 @@ LOOP_DIR_NEW=0
 LOADED_AGENT=""
 COMPLETED=0
 SHELL_KEY_WRITTEN=0
+GATE_KEY_WRITTEN=0
+GATE_KEY_PRIOR=""
 RESTORED=0
 INSTALL_DONE=0
 BACKUP=""
@@ -1526,6 +1547,18 @@ restore() {
     sudo rm -f "$STACK/shell-binary" \
       || { printf '  FAILED to remove %s\n' "$STACK/shell-binary" >&2; failed=1; }
   fi
+  # The gate-con key this run wrote goes back to what it named, or goes.
+  if [ "$GATE_KEY_WRITTEN" -eq 1 ]; then
+    if [ -n "$GATE_KEY_PRIOR" ]; then
+      printf '  putting back the stack record'"'"'s gate-con-binary, %s\n' "$GATE_KEY_PRIOR" >&2
+      { printf '%s\n' "$GATE_KEY_PRIOR" | sudo tee "$STACK/gate-con-binary" >/dev/null; } \
+        || { printf '  FAILED to put back %s\n' "$STACK/gate-con-binary" >&2; failed=1; }
+    else
+      printf '  removing the stack record'"'"'s gate-con-binary, which this run wrote\n' >&2
+      sudo rm -f "$STACK/gate-con-binary" \
+        || { printf '  FAILED to remove %s\n' "$STACK/gate-con-binary" >&2; failed=1; }
+    fi
+  fi
   if [ "$failed" -ne 0 ]; then
     printf '  RESTORE INCOMPLETE - inspect %s, %s and %s by hand\n' "$BIN_DIR" "$LIB_DIR" "$BACKUP" >&2
     printf '  and check with weaver-admin that no agent is still loaded\n' >&2
@@ -1571,7 +1604,7 @@ on_exit() {
   # a repair-only run installs nothing and may still write it, and restore's
   # binary branch stays guarded by INSTALL_DONE, so such a restore removes
   # the key and touches no binary.
-  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ]; }; then
+  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ "$GATE_KEY_WRITTEN" -eq 1 ]; }; then
     printf '\n  the run did not complete (exit %d)\n' "$rc" >&2
     restore
   fi
@@ -1824,6 +1857,17 @@ if [ ! -e "$STACK/shell-binary" ]; then
   sudo chmod 0644 "$STACK/shell-binary"
   printf '  the stack record gains shell-binary = %s\n' "$BIN_DIR/busybox"
 fi
+# **--gate-con writes the stack record's gate-con-binary**, judged before
+# the build; a run that rolls back puts back what it named.
+if [ -n "$GATE_CON" ]; then
+  [ ! -f "$STACK/gate-con-binary" ] || GATE_KEY_PRIOR=$(cat -- "$STACK/gate-con-binary")
+  if [ "$GATE_KEY_PRIOR" != "$GATE_CON" ]; then
+    GATE_KEY_WRITTEN=1
+    printf '%s\n' "$GATE_CON" | sudo tee "$STACK/gate-con-binary" >/dev/null
+    sudo chmod 0644 "$STACK/gate-con-binary"
+    printf '  the stack record'"'"'s gate-con-binary = %s\n' "$GATE_CON"
+  fi
+fi
 
 say "reconcile declarations"
 [ -n "$AGENTS" ] || printf '  no agents to reconcile\n'
@@ -2001,7 +2045,9 @@ restore_rules || die "the install stands verified, but a connector rule named ab
 # digest; no driver and no card. It replaces the previous run's record whole,
 # an earlier form's included.
 say "tuple"
-TUPLE=$(install_tuple "$REPO" "$COMMIT" "$BIN_DIR" "$LIB_DIR" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR")
+GATE_CON_RECORDED=""
+[ ! -f "$STACK/gate-con-binary" ] || GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")
+TUPLE=$(install_tuple "$REPO" "$COMMIT" "$BIN_DIR" "$LIB_DIR" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR" "$GATE_CON_RECORDED")
 printf '%s\n' "$TUPLE" | sed 's/^/  /'
 printf '%s\n' "$TUPLE" | sudo tee "$STACK/install-tuple" >/dev/null
 sudo chmod 0644 "$STACK/install-tuple"

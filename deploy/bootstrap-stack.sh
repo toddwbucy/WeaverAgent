@@ -4,6 +4,8 @@
 #
 #   deploy/bootstrap-stack.sh              plan: preflight, test, build; installs nothing, no sudo
 #   deploy/bootstrap-stack.sh --install    then install under sudo
+#   --gate-con <path>                      Weaver Web's installed gate-con, written to
+#                                          the stack record as gate-con-binary
 #
 # **This is the first install; `update-stack.sh` is every later one.** That
 # script diffs the built members and engine libraries against the installed
@@ -64,11 +66,22 @@ source "$REPO/deploy/admin-service.sh"
 [ "$(id -u)" -ne 0 ] || die "run as the operator, not under sudo; the install step asks for sudo itself"
 
 INSTALL=0
-case "${1:-}" in
-  "") ;;
-  --install) INSTALL=1 ;;
-  *) die "unknown argument $1" ;;
-esac
+# **--gate-con PATH: Weaver Web's gate-con, installed by the box's own
+# install**, written to the stack record as `gate-con-binary`, which
+# create-agent.sh copies into each new agent's root (weaver-admin-Spec
+# section 4), and recorded by its digest in the install tuple.
+GATE_CON=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --install) INSTALL=1; shift ;;
+    --gate-con) [ $# -ge 2 ] || die "--gate-con takes the path of an installed gate-con"; GATE_CON=$2; shift 2 ;;
+    *) die "unknown argument $1" ;;
+  esac
+done
+if [ -n "$GATE_CON" ]; then
+  refusal=$(gate_con_refusal "$GATE_CON")
+  [ -z "$refusal" ] || die "$refusal"
+fi
 
 PREFIX=${WEAVER_PREFIX:-/opt/weaver}
 ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
@@ -414,6 +427,11 @@ LOOP_GRANT=$(loop_grant "$LOOP_PYTHON" "$LOOP_PYCACHE") || die "the loop runner'
 plan "install -d $LOOP_DIR (root:root 0755): $LOOP_FILES and grant (root:root 0644), the grant computed from $(sed -n 's/^interpreter [0-9a-f]* //p' <<<"$LOOP_GRANT")"
 plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
 plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
+if [ -n "$GATE_CON" ]; then
+  plan "write $STACK/gate-con-binary = $GATE_CON  (--gate-con)"
+else
+  plan "no gate-con-binary written: no --gate-con, so agents made now get no gate-con part"
+fi
 plan "install -d $ADMIN_BASE (root:root 0755): empty; create-agent.sh adds one root per agent"
 plan "install -d $AGENT_DIR (root:root 0755): each agent's folder <name>/, root:root 0755, holding its territory weaver-<name>/ (root:weaver-<name>-state 0710, not setgid, its trace root:weaver-<name>-trace 0640) and its home home/"
 for unit in $ADMIN_UNITS; do
@@ -479,6 +497,7 @@ w coordination-root /run
 w library-path "$PREFIX/lib"
 w prefix "$PREFIX"
 w agent-directory "$AGENT_DIR"
+[ -z "$GATE_CON" ] || w gate-con-binary "$GATE_CON"
 sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"
 plan "admin base $ADMIN_BASE (empty)"
 # The territories' base is root's, so no other principal can make a name in it
@@ -505,7 +524,9 @@ fi
 # **The install tuple** (deploy/install-tuple.sh), read from what this run
 # installed, the same record update-stack.sh writes after each install.
 say "tuple"
-TUPLE=$(install_tuple "$REPO" "$COMMIT" "$PREFIX/bin" "$PREFIX/lib" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR")
+GATE_CON_RECORDED=""
+[ ! -f "$STACK/gate-con-binary" ] || GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")
+TUPLE=$(install_tuple "$REPO" "$COMMIT" "$PREFIX/bin" "$PREFIX/lib" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR" "$GATE_CON_RECORDED")
 printf '%s\n' "$TUPLE" | sed 's/^/   /'
 printf '%s\n' "$TUPLE" | sudo tee "$STACK/install-tuple" >/dev/null
 sudo chmod 0644 "$STACK/install-tuple"

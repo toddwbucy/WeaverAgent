@@ -188,6 +188,7 @@ OPTIONS = {
     ("tar", "-I"): ("code", "decommission.sh:1068"),
     ("tar", "-cf"): ("argument", "decommission.sh:1068"),
     ("tar", "-tf"): ("argument", "decommission.sh:1220"),
+    ("tar", "--no-wildcards"): ("flag", "decommission.sh:1125"),
     ("install", "-d"): ("flag", "create-agent.sh:1162"),
     ("install", "-o"): ("argument", "create-agent.sh:1162"),
     ("install", "-g"): ("argument", "create-agent.sh:1162"),
@@ -215,6 +216,8 @@ DYNAMIC = {
     ("decommission.sh", '"$ADMIN_BIN"'): "weaver-admin, the stack's own binary, which the image does not carry",
     ("verify-load.sh", '"$ADMIN"'): "weaver-admin, the stack's own binary, which the image does not carry",
     ("decommission.sh", '"$NVCC"'): "nvcc as `command -v nvcc` found it, run only when found (GUARDED)",
+    ("create-agent.sh", '"$SETFACL"'): "setfacl as `command -v setfacl` found it at the plan, an absolute "
+                                       "path, run through sudo by that path",
     ("account-drop.sh", "$fd"): "eval's `exec $fd>&-` closes a descriptor the case above it admits as a number, "
                                 "and runs nothing",
 }

@@ -29,12 +29,18 @@ use weaver_types::{GateCause, LifecycleAnswer, LifecycleRefusal};
 
 /// The agent's root's key naming gate-con's binary (Spec section 9).
 pub(crate) const BINARY_KEY: &str = "gate-con-binary";
-/// The key naming gate-con's config, the path Weaver Web's unit reads.
+/// The key naming gate-con's config, the path gate-con's unit reads.
 pub(crate) const CONFIG_KEY: &str = "gate-con-config";
 /// The key naming gate-con's private key.
 pub(crate) const KEY_KEY: &str = "gate-con-key";
 /// The box's gate-con account and its own group (`create-agent.sh`).
 pub(crate) const ACCOUNT: &str = "weaver-gatecon";
+/// The box's weaver-admin account, each part's one reader by its own
+/// access entry (the operator's ruling of 2026-11-26, 77 (e)).
+pub(crate) const READER: &str = "weaver-admin";
+/// The reader's entry: on gate-con's part folder, and on the config.
+const READER_ON_FOLDER: u16 = 0o5;
+const READER_ON_CONFIG: u16 = 0o4;
 /// The most bytes the console's answer may hold: `gate-con adopt`'s own
 /// bound (`weaver-admin-operator-contract` section 8.11).
 pub(crate) const ANSWER_BOUND: u64 = 64 * 1024;
@@ -87,13 +93,15 @@ impl Keys {
 /// **The identity the enrollment acts with**: `owner`, the uid the files
 /// are owned by (root in production, the suite's own under test), and the
 /// gate-con account's uid, its own group, and the groups it holds, its own
-/// first.
+/// first, and weaver-admin's uid, the part's one reader.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Enrollment {
     pub owner: u32,
     pub account_uid: u32,
     pub account_gid: u32,
     pub account_groups: Vec<u32>,
+    /// Weaver-admin's uid, the one named entry the part admits.
+    pub reader_uid: u32,
     /// The group name `gate-con request` is handed.
     pub group_name: String,
     /// How long a command runs before it is killed.
@@ -104,10 +112,10 @@ pub(crate) struct Enrollment {
 /// and the groups it holds. An account or group that does not resolve
 /// refuses `BoundaryUnverified`, a box the deploy scripts did not lay.
 pub(crate) fn box_enrollment() -> Result<Enrollment, LifecycleRefusal> {
-    account_enrollment(ACCOUNT)
+    account_enrollment(ACCOUNT, READER)
 }
 
-pub(crate) fn account_enrollment(name: &str) -> Result<Enrollment, LifecycleRefusal> {
+pub(crate) fn account_enrollment(name: &str, reader: &str) -> Result<Enrollment, LifecycleRefusal> {
     let unresolved = |what: &str| {
         diag!("weaver-admin: the account {name} {what}");
         LifecycleRefusal::BoundaryUnverified
@@ -132,11 +140,21 @@ pub(crate) fn account_enrollment(name: &str) -> Result<Enrollment, LifecycleRefu
             .map(|g| g.as_raw())
             .filter(|g| *g != user.gid.as_raw()),
     );
+    let reader_uid = nix::unistd::User::from_name(reader)
+        .ok()
+        .flatten()
+        .ok_or_else(|| {
+            diag!("weaver-admin: the account {reader} does not resolve");
+            LifecycleRefusal::BoundaryUnverified
+        })?
+        .uid
+        .as_raw();
     Ok(Enrollment {
         owner: nix::unistd::geteuid().as_raw(),
         account_uid: user.uid.as_raw(),
         account_gid: group.gid.as_raw(),
         account_groups: groups,
+        reader_uid,
         group_name: name.to_string(),
         bound: COMMAND_BOUND,
     })
@@ -297,8 +315,9 @@ fn partial_of(file: &Path) -> PathBuf {
 /// **A file's folder, opened and judged**, the install's (Spec section 4): a
 /// directory, root's, of a group gate-con's account holds, written by no
 /// group and open to no other (`mode & 0o027` is 0, gate-con's own rule for
-/// the folders it reads), with no access entry, and every folder above it
-/// root's and written by no group or other. Answers the folder's descriptor
+/// the folders it reads), carrying no access entry but weaver-admin's one
+/// `r-x` (77 (e)), and every folder above it root's, written by no group or
+/// other, and carrying no default access list. Answers the folder's descriptor
 /// and the file's name in it. A folder that does not stand or is out of that
 /// shape refuses `BoundaryUnverified`, and none is made.
 fn open_folder(file: &Path, who: &Enrollment) -> Result<(OwnedFd, PathBuf), LifecycleRefusal> {
@@ -336,14 +355,12 @@ fn open_folder(file: &Path, who: &Enrollment) -> Result<(OwnedFd, PathBuf), Life
             "is writable by its group, or open to others".into(),
         ));
     }
-    match crate::carries_access_entries_fd(fd.as_fd()) {
-        Ok(false) => {}
-        Ok(true) => return Err(refused("carries an access-control entry".into())),
-        Err(e) => return Err(refused(format!("has entries that cannot be read ({e})"))),
-    }
+    crate::admits_one_reader_fd(fd.as_fd(), who.reader_uid, READER_ON_FOLDER).map_err(refused)?;
     crate::judge_ancestors(folder, &[owner, 0]).map_err(|_| {
         refused("has a folder above it not root's, or writable by a group or others".into())
     })?;
+    crate::no_default_list_above(folder)
+        .map_err(|why| refused(format!("lies below where {why}")))?;
     Ok((fd, PathBuf::from(name)))
 }
 
@@ -572,7 +589,8 @@ pub(crate) fn run_bounded(
 
 /// **A file written new into `folder` at `name`**, through a temporary file
 /// made with `O_EXCL` beside it, a stale one removed first: owned by
-/// `owner` and `group` at `mode` through its descriptor, written, synced and
+/// `owner` and `group` at `mode` through its descriptor, given `reader`'s one
+/// access entry where one is named, written, synced and
 /// renamed over `name`. Answers `Ok` once the rename has landed, and
 /// otherwise the error, the temporary file removed. The folder's sync after the rename is the caller's.
 fn lay_file(
@@ -581,6 +599,7 @@ fn lay_file(
     owner: u32,
     group: u32,
     mode: u32,
+    reader: Option<(u32, u16)>,
     bytes: &[u8],
 ) -> Result<(), String> {
     let partial = partial_of(name);
@@ -596,6 +615,9 @@ fn lay_file(
         let mut file = std::fs::File::from(fd);
         std::os::unix::fs::fchown(&file, Some(owner), Some(group))?;
         file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        if let Some((uid, perm)) = reader {
+            crate::lay_one_reader_fd(file.as_fd(), mode, uid, perm)?;
+        }
         file.write_all(bytes)?;
         file.sync_all()
     })();
@@ -687,6 +709,7 @@ pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, 
         who.owner,
         who.account_gid,
         FILE_MODE,
+        None,
         line.as_bytes(),
     )
     .and_then(|()| {
@@ -908,6 +931,7 @@ pub(crate) fn adopt(
         who.owner,
         who.account_gid,
         FILE_MODE,
+        Some((who.reader_uid, READER_ON_CONFIG)),
         &bytes,
     )
     .map_err(|why| refused(GateCause::Laying, None, why))?;
