@@ -76,9 +76,9 @@ pub(crate) fn fixture(tag: &str, request_body: &str, adopt_body: &str) -> Fixtur
         std::thread::current().id()
     )));
     let _ = std::fs::remove_dir_all(&*base);
-    for folder in ["", "bin", "etc", "keys"] {
+    for (folder, at) in [("", 0o755), ("bin", 0o755), ("etc", 0o750), ("keys", 0o750)] {
         std::fs::create_dir_all(base.join(folder)).unwrap();
-        mode(&base.join(folder), 0o755);
+        mode(&base.join(folder), at);
     }
     let witness = base.join("witness");
     let script = format!(
@@ -406,7 +406,7 @@ fn the_binary_and_the_folders_are_judged_before_anything_runs() {
         request(&f.keys, &f.who),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
-    mode(&f.base.join("keys"), 0o755);
+    mode(&f.base.join("keys"), 0o750);
     std::fs::remove_dir(f.base.join("etc")).unwrap();
     assert_eq!(
         request(&f.keys, &f.who),
@@ -414,6 +414,28 @@ fn the_binary_and_the_folders_are_judged_before_anything_runs() {
     );
     assert!(!f.base.join("etc").exists(), "no folder is made");
     assert_eq!(f.witnessed(), "");
+}
+
+/// **The config's and the key's folders are judged by gate-con's own
+/// rule**, open to no other (Spec section 4), so the root program never lays
+/// a config gate-con then refuses to start on: a folder others may read or
+/// pass through refuses `BoundaryUnverified`, and nothing runs, while one
+/// its group may read and pass through is taken. Perturbation: judge
+/// `0o022` alone, and the 0755 folder is taken.
+#[test]
+fn a_folder_open_to_others_is_refused_as_gate_con_refuses_it() {
+    for (folder, at) in [("keys", 0o755), ("keys", 0o751), ("etc", 0o754)] {
+        let f = ready(&format!("folder-{folder}-{at:o}"));
+        mode(&f.base.join(folder), at);
+        assert_eq!(
+            request(&f.keys, &f.who),
+            Err(LifecycleRefusal::BoundaryUnverified),
+            "{folder} {at:o}"
+        );
+        assert_eq!(f.witnessed(), "", "{folder} {at:o}");
+    }
+    let f = ready("folder-group");
+    assert!(request(&f.keys, &f.who).is_ok(), "0750 is taken");
 }
 
 // ---- the answer ----

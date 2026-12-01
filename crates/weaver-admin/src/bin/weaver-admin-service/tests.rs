@@ -1902,6 +1902,12 @@ fn each_version_opens_as_written() {
         log.line(),
         format!(r#"{{"open":{{"version":2,"instance":"{INSTANCE}"}}}}"#)
     );
+    let mut log = fx.client();
+    log.send(&opening_v3("log"));
+    assert_eq!(
+        log.line(),
+        format!(r#"{{"open":{{"version":3,"instance":"{INSTANCE}"}}}}"#)
+    );
 }
 
 /// **A version 2 grants answer names the loop's two lines after the
@@ -2767,4 +2773,63 @@ fn a_gate_adopt_whose_bytes_run_late_starts_nothing() {
     );
     assert!(c.closed());
     assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
+}
+
+/// **Version 3 keeps version 2's asks**, section 8.2: an `install_loop`
+/// and a `loop` on a version 3 connection reach their own root lines.
+/// Perturbation: judge the loop asks at version 2 alone, and both are
+/// refused before a read.
+#[test]
+fn version_3_keeps_the_loop_asks_of_version_2() {
+    let fx = fixture("loop-on-v3");
+    let mut c = fx.opened_v3();
+    send_install(&mut c, WIRES);
+    assert_eq!(
+        c.value()["refused"]["detail"],
+        "the grant read of the root line install-loop answers not granted"
+    );
+    c.send(LOOP_ASK);
+    assert_eq!(
+        c.value()["refused"]["detail"],
+        "the grant read of the root line read-loop answers not granted"
+    );
+    assert_eq!(
+        fx.argv(),
+        vec![fx.read_line("install-loop"), fx.read_line("read-loop")]
+    );
+}
+
+/// **An older connection sees a gate line's run by its name**, section
+/// 8.8: while a `gate-request` asked at version 3 stands, a version 1
+/// connection's `run` lists it as `gate-request`, its `unload` is `busy`
+/// naming that run, and once it ends `ended` names it. Perturbation: list
+/// a run to a connection only where its version speaks the run's line, and
+/// the version 1 `standing` is empty.
+#[test]
+fn an_older_connection_sees_a_gate_run_by_its_name() {
+    let fx = fixture("gate-seen-old");
+    fx.put("granted", "gate-request\nunload\n");
+    fx.put("run-gate-request", WAIT_FOR_RELEASE);
+    let mut g = fx.opened_v3();
+    g.send(GATE_REQUEST_ASK);
+    let run = g.value()["started"]["run"].as_str().unwrap().to_string();
+    let mut one = fx.opened("control");
+    one.send(RUN_ASK);
+    let standing = one.value();
+    assert_eq!(standing["run"]["standing"][0]["verb"], "gate-request");
+    assert_eq!(standing["run"]["standing"][0]["run"], run.as_str());
+    one.send(&verb_ask("unload"));
+    let busy = one.value();
+    assert_eq!(word(&busy), "busy");
+    assert_eq!(busy["refused"]["run"], run.as_str());
+    fx.put("release", "");
+    let last = g.value();
+    assert_eq!(last["ran"]["verb"], "gate-request", "{last}");
+    one.send(RUN_ASK);
+    let ended = one.value();
+    assert_eq!(
+        ended["run"]["ended"]["ran"]["verb"], "gate-request",
+        "{ended}"
+    );
+    assert_eq!(ended["run"]["ended"]["ran"]["run"], run.as_str());
 }

@@ -237,8 +237,9 @@ fn judge_binary(binary: &Path, owner: u32) -> Result<(), LifecycleRefusal> {
 }
 
 /// **A file's folder, opened and judged**, the install's (Spec section 4): a
-/// directory, `owner`'s, written by no group and no other, with no access
-/// entry. Answers the folder's descriptor and the file's name in it. A
+/// directory, `owner`'s, written by no group and open to no other (`mode &
+/// 0o027` is 0, gate-con's own rule for the folders it reads), with no
+/// access entry. Answers the folder's descriptor and the file's name in it. A
 /// folder that does not stand or is out of that shape refuses
 /// `BoundaryUnverified`, and none is made.
 fn open_folder(file: &Path, owner: u32) -> Result<(OwnedFd, PathBuf), LifecycleRefusal> {
@@ -263,8 +264,10 @@ fn open_folder(file: &Path, owner: u32) -> Result<(OwnedFd, PathBuf), LifecycleR
     if metadata.uid() != owner {
         return Err(refused("is not root's".into()));
     }
-    if metadata.mode() & 0o022 != 0 {
-        return Err(refused("is writable by its group or by others".into()));
+    if metadata.mode() & 0o027 != 0 {
+        return Err(refused(
+            "is writable by its group, or open to others".into(),
+        ));
     }
     match crate::carries_access_entries_fd(fd.as_fd()) {
         Ok(false) => {}

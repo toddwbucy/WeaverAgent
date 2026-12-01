@@ -950,8 +950,9 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     match tag {
         "grants" => Ok(Ask::Grants),
         "run" => Ok(Ask::Run),
-        // **A line that frames nothing closes the connection** (section
-        // 8.9), since what follows it can no longer be told from a line.
+        // **A line that frames nothing closes the connection** (sections
+        // 8.9 and 8.11, `judge_frame`), since what follows it can no longer
+        // be told from a line.
         "install_loop" if loop_asks => judge_frame(body, "install-loop", FRAME_BOUND),
         "gate_adopt" if gate_asks => judge_frame(body, "gate-adopt", GATE_FRAME_BOUND),
         "loop" if loop_asks => {
@@ -1205,8 +1206,9 @@ enum Flow {
     Outstanding,
 }
 
-/// **A run asked on a control connection** (sections 8.4 and 8.9): a verb,
-/// or the root line of an `install_loop` or a `loop`, its grant read and its
+/// **A run asked on a control connection** (sections 8.4, 8.9 and 8.11): a
+/// verb, or the root line of an `install_loop`, a `loop`, a `gate_request`
+/// or a `gate_adopt`, its grant read and its
 /// run carried in a thread of its own while the connection is watched.
 /// `input`, where given, is the root program's whole standard input.
 #[allow(clippy::too_many_arguments)]
@@ -1747,8 +1749,8 @@ impl Service {
 
     /// **Machine A takes a run**, section 8.8: a `show` or a `read-loop`
     /// beside anything and held by nothing, a `force-unload` beside a lone
-    /// `unload`, any other verb, an `install-loop` among them, only where none
-    /// stands. The id is drawn here, before the root program starts.
+    /// `unload`, any other verb, an `install-loop`, a `gate-request` and a
+    /// `gate-adopt` among them, only where none stands. The id is drawn here, before the root program starts.
     fn take_run(&self, agent: &str, verb: &'static str) -> Result<String, Refusal> {
         self.with_agent(agent, |a| {
             if !beside(verb) {
