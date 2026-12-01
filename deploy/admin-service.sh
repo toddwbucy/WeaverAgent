@@ -237,8 +237,9 @@ enable_admin_service() {
 
 # **gate_con_refusal PATH: why PATH cannot be the stack's gate-con-binary**,
 # or nothing where it can (weaver-admin-Spec section 4), as the root
-# program's gate lines judge the binary at each line: an absolute path of one
-# line spelled one way (no trailing `/`, no empty, `.` or `..` component), a
+# program's gate lines judge the binary at each line: an absolute path in
+# printable ASCII, ending in no space, spelled one way (no trailing `/`, no
+# empty, `.` or `..` component), a
 # regular file and not a link, root's and written by no group or other, and
 # every folder above it, resolved, root's and written by no group or other
 # unless sticky. Read without privilege, here since all three scripts source this file:
@@ -248,6 +249,12 @@ enable_admin_service() {
 gate_con_refusal() {
   local path=$1 said real dir
   [[ "$path" == /* && "$path" != *[[:cntrl:]]* ]] || { printf -- '--gate-con takes an absolute path of one line: %q' "$path"; return; }
+  # **One spelling from the writer to every reader** (#705's review): the
+  # install tuple's reader takes ASCII alone, and create-agent.sh and
+  # weaver-admin trim white space from the value they read, so a path
+  # outside printable ASCII, or ending in a space, is refused here.
+  [[ "$(printf '%s' "$path" | LC_ALL=C tr -cd '\40-\176')" == "$path" && "$path" != *" " ]] \
+    || { printf -- '--gate-con takes a path in printable ASCII that ends in no space: %q' "$path"; return; }
   [[ "$path" != */ && "$path" != *//* && "$path" != */./* && "$path" != */../* && "$path" != */. && "$path" != */.. ]] \
     || { printf -- '--gate-con %s is not spelled one way: no trailing /, and no empty, . or .. component' "$path"; return; }
   [ ! -L "$path" ] || { printf -- '--gate-con names a link, %s: name the file it leads to' "$path"; return; }

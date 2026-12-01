@@ -6507,9 +6507,11 @@ esac
         section 4, deploy/admin-service.sh's gate_con_refusal): a relative
         path, a link, a path naming no regular file, and a file the suite's
         own uid owns are refused, each by its reason; a root-owned file
-        written by no group or other is taken. Both stack scripts refuse
-        with it before anything else. Perturbation: drop any check, and its
-        case is taken."""
+        written by no group or other is taken, and so is a path outside
+        printable ASCII or ending in a space, which the tuple's reader or the
+        trimming readers would read as another (#705's review). Both stack
+        scripts refuse with it before anything else. Perturbation: drop any
+        check, and its case is taken."""
         root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
                           and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
         own = self.root / "own-gate-con"
@@ -6529,6 +6531,8 @@ esac
                  (os.path.dirname(root_owned) + "/../" + os.path.basename(os.path.dirname(root_owned)) + "/"
                   + os.path.basename(root_owned), "is not spelled one way"),
                  (os.path.join(str(via), os.path.basename(root_owned)), "resolves to"),
+                 (root_owned + " ", "in printable ASCII that ends in no space"),
+                 (os.path.dirname(root_owned) + "/gate-con-\u00e9", "in printable ASCII that ends in no space"),
                  (root_owned, None))
         for path, said in cases:
             with self.subTest(path=path):
@@ -9014,13 +9018,17 @@ esac
         # **Gate-con, where the stack record names it, by its sha256 and
         # path** (weaver-admin-Spec section 4): Weaver Web's binary, never
         # built here, handed as the ninth argument; a path that does not hash
-        # reads unknown. Perturbation: digest another file, and the value
-        # differs.
+        # reads unknown, and so does one outside printable ASCII, which the
+        # tuple's reader refuses (#705's review). Perturbations: digest
+        # another file, and the value differs; drop the ASCII check, and the
+        # accented path is recorded.
         gate_con = self.root / "gate-bin" / "gate-con"
         gate_con.parent.mkdir()
         gate_con.write_bytes(b"fixture gate-con")
+        accented_gate_con = self.root / "gate-bin" / "gate-con-\u00e9"
+        accented_gate_con.write_bytes(b"fixture gate-con")
         for path, want in ((gate_con, f"{hashlib.sha256(b'fixture gate-con').hexdigest()} {gate_con}"),
-                           (self.root / "gate-bin" / "absent", "unknown")):
+                           (self.root / "gate-bin" / "absent", "unknown"), (accented_gate_con, "unknown")):
             ran = subprocess.run(["bash", "-c", f"{script} '' {shlex.quote(str(path))}"], env=env, text=True,
                                  capture_output=True, timeout=20)
             self.assertEqual(ran.returncode, 0, ran.stderr)
@@ -18337,10 +18345,13 @@ class EngineLibrariesTests(unittest.TestCase):
         absolute path), and ldd prints `<name> => <path> (<load address>)`.
         The CUDA directory here also holds the words `not found`, which name
         a library not found only after the arrow at a line's end; a library
-        not found reads `unknown` in the tuple, never a path. Perturbations:
-        take the path as one whitespace field in `engine_resolved` and the
-        correct install is judged unresolved; take it as `$3` in the tuple
-        and cudart reads a truncated path and cublas reads one."""
+        not found reads `unknown` in the tuple, never a path, and so does a
+        path outside printable ASCII, which the tuple's reader refuses
+        (#705's review). Perturbations: take the path as one whitespace field
+        in `engine_resolved` and the correct install is judged unresolved;
+        take it as `$3` in the tuple and cudart reads a truncated path and
+        cublas reads one; drop the ASCII check and curand records its
+        accented path."""
         lib = self.dir / "weaver lib"
         cuda = self.dir / "cuda not found here"
         for d in (lib, cuda):
@@ -18367,7 +18378,11 @@ class EngineLibrariesTests(unittest.TestCase):
         for tool in ("nvidia-smi", "pacman", "nvcc", "git"):
             (self.bin / tool).write_text("#!/bin/sh\nexit 1\n")
             (self.bin / tool).chmod(0o755)
-        tuple_report = report + "\tlibcublas.so.13 => not found\n"
+        accented = self.dir / "cuda-\u00e9"
+        accented.mkdir()
+        (accented / "libcurand.so.13").write_text("x")
+        tuple_report = (report + "\tlibcublas.so.13 => not found\n"
+                        + f"\tlibcurand.so.13 => {accented}/libcurand.so.13 (0x00007f0400000000)\n")
         ran = self.run_bash(f"source {shlex.quote(str(DEPLOY / 'install-tuple.sh'))}\n"
                             f"install_tuple {shlex.quote(str(self.dir))} fixture-commit "
                             f"{shlex.quote(str(self.dir / 'bin dir'))} {shlex.quote(str(lib))} fixture-features '' ''",
