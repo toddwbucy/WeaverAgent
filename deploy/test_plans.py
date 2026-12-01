@@ -1189,6 +1189,9 @@ elif name == 'cargo':
 elif name == 'sudo':
     if not os.environ.get('ALLOW_APPLY_CHECKS'): sys.exit(99)
     if args == ['-v']: sys.exit(1 if os.environ.get('SUDO_FAIL') else 0)
+    # **The credential without a password** (the clone proof): SUDO_NOPASS
+    # stands for an account sudo runs without asking.
+    if args == ['-n', 'true']: sys.exit(0 if os.environ.get('SUDO_NOPASS') else 1)
     command = args[:]
     if command[0] == '-n': command.pop(0)
     identity = ''
@@ -1933,12 +1936,25 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertIn("already", result.stderr)
         self.assert_unprivileged()
 
+    def test_apply_takes_the_credential_without_a_password_where_sudo_grants_one(self):
+        # The clone proof (2026-12-01): an account holding NOPASSWD beside a
+        # password rule is asked a password by `sudo -v` while `sudo -n`
+        # commands run, so `sudo -n true` is tried first and `sudo -v` only
+        # where it fails. Perturbation: take the credential with `sudo -v`
+        # alone, and the run stops at "--apply needs sudo".
+        self.env.update(ALLOW_APPLY_CHECKS="1", SUDO_FAIL="1", SUDO_NOPASS="1")
+        result = self.create("--apply")
+        self.assertNotIn("--apply needs sudo", result.stderr)
+        sudo = [c for c in self.calls() if c[0] == "sudo"]
+        self.assertEqual(sudo[0], ["sudo", "-n", "true"], sudo)
+        self.assertNotIn(["sudo", "-v"], sudo)
+
     def test_apply_requires_sudo_before_any_other_privileged_call(self):
         self.env.update(ALLOW_APPLY_CHECKS="1", SUDO_FAIL="1")
         result = self.create("--apply")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--apply needs sudo", result.stderr)
-        self.assertEqual([c for c in self.calls() if c[0] == "sudo"], [["sudo", "-v"]])
+        self.assertEqual([c for c in self.calls() if c[0] == "sudo"], [["sudo", "-n", "true"], ["sudo", "-v"]])
 
     def assert_no_provisioning(self):
         self.assertFalse(any("useradd" in c or any("CREATE ROLE" in a or "CREATE DATABASE" in a for a in c)
@@ -3815,7 +3831,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # Only the credential check and the read-only path looks ran.
         made = [c for c in self.calls()
                 if c[0] in ("psql", "systemctl", "mktemp", "setfacl")
-                or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] != ["-n", "sh"])]
+                or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] not in (["-n", "sh"], ["-n", "true"]))]
         self.assertEqual(made, [], self.calls())
         self.assertFalse((self.config / ".m1.partial").exists())
 
@@ -3849,7 +3865,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertIn(said, result.stderr)
                 made = [c for c in self.calls()
                         if c[0] in ("psql", "systemctl", "mktemp", "setfacl")
-                        or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] != ["-n", "sh"])]
+                        or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] not in (["-n", "sh"], ["-n", "true"]))]
                 self.assertEqual(made, [], self.calls())
 
     def standing_agents(self):
@@ -3929,7 +3945,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                                   "were made in, then rerun", result.stderr)
                     made = [c for c in self.calls()
                             if c[0] in ("psql", "systemctl", "mktemp", "setfacl", "as-root")
-                            or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] != ["-n", "sh"])]
+                            or (c[0] == "sudo" and c[1:2] != ["-v"] and c[1:3] not in (["-n", "sh"], ["-n", "true"]))]
                     self.assertEqual(made, [], self.calls())
                     self.assertFalse((self.config / ".m1.partial").exists())
         (self.stack / "agent-directory").write_text(f"{self.root / 'agents'}\n")
@@ -5881,7 +5897,7 @@ esac
         calls = [i for i in range(len(text)) if text.startswith("\nrefuse_legacy_units\n", i)]
         self.assertEqual(len(calls), 2)
         self.assertLess(calls[0], text.index('cargo test --release --locked'))
-        self.assertLess(text.index('sudo -v || die "--install needs sudo'), calls[1])
+        self.assertLess(text.index('{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo'), calls[1])
         self.assertLess(calls[1], text.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
 
     def test_stack_plans_on_a_box_whose_systemd_is_not_running(self):
@@ -7618,6 +7634,23 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return self.sets / "set-1", result.stdout.splitlines()[-1]
 
+    def test_install_carry_takes_the_credential_without_a_password_where_sudo_grants_one(self):
+        """**install-carry.sh tries `sudo -n true` before `sudo -v`** (the
+        clone proof, 2026-12-01): on an account sudo runs without a password
+        the install goes on where `sudo -v` would ask one, and where neither
+        answers it refuses before placing anything. Perturbation: take the
+        credential with `sudo -v` alone, and the first case refuses."""
+        carried, sha = self.carried()
+        result = self.install_carry(carried, sha, "--install", SUDO_FAIL="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--install needs sudo", result.stderr)
+        self.assertFalse(self.run_prefix.exists())
+        self.log.unlink(missing_ok=True)
+        result = self.install_carry(carried, sha, "--install", SUDO_FAIL="1", SUDO_NOPASS="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(["sudo", "-n", "true"], self.calls())
+        self.assertNotIn(["sudo", "-v"], self.calls())
+
     def test_install_carry_places_the_set_and_writes_the_record_and_the_whole_tuple(self):
         """**A carry set installs on a box with no compiler** (weaver-admin-PRD
         section 7.2, deploy/install-carry.sh): the plan checks the set and
@@ -9233,7 +9266,7 @@ esac
         result = self.lifecycle(*apply)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--apply needs sudo", result.stderr)
-        self.assertEqual([c for c in self.calls() if c[0] == "sudo"], [["sudo", "-v"]])
+        self.assertEqual([c for c in self.calls() if c[0] == "sudo"], [["sudo", "-n", "true"], ["sudo", "-v"]])
 
     def test_lifecycle_root_mode_plans_what_root_measures(self):
         # **#576, B2**: with --root-operator, run as root, the plan passes the
@@ -9614,7 +9647,8 @@ class LifecycleRootModeHelperTests(unittest.TestCase):
         # -n` at any root step, or the probe, and this names it.
         code = [l for l in self.script.splitlines() if not l.lstrip().startswith("#")]
         found = sorted(m.group(0) for l in code for m in re.finditer(r"\bsudo -[nv]\b[^)|;&]*", l))
-        self.assertEqual(found, ['sudo -n "$@"', 'sudo -n -l -U "$ADMIN_ACCOUNT" 2>', 'sudo -v '], found)
+        self.assertEqual(found, ['sudo -n "$@"', 'sudo -n -l -U "$ADMIN_ACCOUNT" 2>', 'sudo -n true 2>/dev/null ', 'sudo -v'],
+                         found)
 
 
 class LifecycleStep5bRootModeTests(unittest.TestCase):
@@ -17101,15 +17135,27 @@ class RoundOneOf79Tests(unittest.TestCase):
         run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
         self.assertEqual(run.stdout.split("\n")[:3], ["0", "1 m1 (running)", "0"], run.stderr)
 
+    def test_every_script_takes_the_credential_without_a_password_first(self):
+        # The clone proof (2026-12-01): each script that takes the credential
+        # tries `sudo -n true` before `sudo -v`, once, and takes it no other
+        # way. Perturbation: put back `sudo -v ||` alone in any of the five,
+        # and this names it.
+        line = "{ sudo -n true 2>/dev/null || sudo -v; } || die"
+        for name in ("install-carry.sh", "create-agent.sh", "bootstrap-stack.sh", "update-stack.sh",
+                     "verify-lifecycle.sh"):
+            code = "\n".join(l for l in (DEPLOY / name).read_text().splitlines() if not l.lstrip().startswith("#"))
+            self.assertEqual(code.count(line), 1, name)
+            self.assertEqual(code.count("sudo -v"), 1, name)
+
     def test_every_install_path_takes_the_credential_first(self):
         # A repair install with nothing changed still runs admin with `sudo -n`,
         # so the credential is taken before the install branch. Perturbation:
         # move `sudo -v` back inside the changed branch, and this fails.
         script = (DEPLOY / "update-stack.sh").read_text()
-        take = script.index('sudo -v || die "--install needs sudo')
+        take = script.index('{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo')
         self.assertLess(script.index('say "plan only. rerun with --install"; exit 0; }'), take)
         self.assertLess(take, script.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
-        self.assertEqual(script.count("sudo -v"), 1)
+        self.assertEqual(script.count("sudo -v;"), 1)
 
 
 class BootstrapStandingTests(unittest.TestCase):
