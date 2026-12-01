@@ -1380,7 +1380,7 @@ elif name == 'sudo':
         else: made.touch()
         print(template.replace('XXXXXX', 'fixture'))
     elif op == 'visudo': sys.exit(1 if os.environ.get('VISUDO_FAIL') else 0)
-    elif op == 'setfacl':
+    elif os.path.basename(op) == 'setfacl':
         # weaver-admin's one access entry on gate-con's part (create-agent.sh):
         # the call is the record; the fixture lays no list.
         target = pathlib.Path(mapped(rest[-1]))
@@ -2805,7 +2805,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         """The stack record naming gate-con's binary, as bootstrap-stack.sh
         writes it from --gate-con, and Weaver Web's `.path` template laid in
         the units folder where TEMPLATE. Answers the binary's path."""
-        binary = str(self.root / "installed" / "bin" / "gate-con")
+        # A root-owned file written by no group or other, as the gate lines
+        # and gate_con_refusal take it; the fixture never runs it.
+        binary = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
+                      and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
         (self.stack / "gate-con-binary").write_text(binary + "\n")
         units = Path(self.env["WEAVER_UNIT_DIR"])
         units.mkdir(parents=True, exist_ok=True)
@@ -2843,7 +2846,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual((root / "gate-con-key").read_text(), f"{part}/gate-con.key\n")
         calls = self.calls()
         laid = ["sudo", "install", "-d", "-o", "root", "-g", "weaver-gatecon", "-m", "00750", str(part)]
-        entry = ["sudo", "setfacl", "-m", "u:weaver-admin:r-x", "--", str(part)]
+        setfacl = shutil.which("setfacl", path=self.env["PATH"])
+        entry = ["sudo", setfacl, "-m", "u:weaver-admin:r-x", "--", str(part)]
         enabled = ["sudo", "systemctl", "enable", "--now", "weaver-web-gate-con@m1.path"]
         self.assertIn(laid, calls)
         self.assertIn(entry, calls)
@@ -2857,6 +2861,23 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertIn(f"{part} laid, root:weaver-gatecon 0750, weaver-admin's one r-x entry", result.stdout)
         self.assertIn(f"enabled and started weaver-web-gate-con@m1.path, which waits for {part}/gate-con.toml",
                       result.stdout)
+
+    def test_a_gate_con_binary_out_of_the_gate_lines_shape_is_refused(self):
+        # The stack record's gate-con-binary is judged again at the plan
+        # (deploy/install-tuple.sh's gate_con_refusal), since the file may
+        # have changed since --gate-con: one the suite's own uid owns is
+        # refused before anything is made. Perturbation: drop the judgment,
+        # and the plan runs.
+        self.install_gate_con()
+        own = self.root / "own-gate-con"
+        own.write_text("x")
+        (self.stack / "gate-con-binary").write_text(str(own) + "\n")
+        # Under the fixture every file reads as root's (the stat double);
+        # this one is named a stranger's.
+        self.env["STRANGERS"] = str(own)
+        result = self.create()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"the stack record's gate-con-binary: {own} is not root's alone", result.stderr)
 
     def test_gate_cons_instance_waits_for_weaver_webs_template(self):
         # The planning seat's note of 2026-12-01: where Weaver Web's `.path`

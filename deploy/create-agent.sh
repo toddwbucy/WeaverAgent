@@ -550,8 +550,17 @@ refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
 refuse_python_binary "$SPU_BINARY" "this agent's spu-binary"
 GATE_CON_BINARY=$(stack_key gate-con-binary optional) || exit 1
 if [ -n "$GATE_CON_BINARY" ]; then
-  [[ "$GATE_CON_BINARY" == /* ]] || die "the stack record's gate-con-binary is not an absolute path: '$GATE_CON_BINARY'"
-  command -v setfacl >/dev/null || die "setfacl is needed to lay weaver-admin's one access entry on gate-con's part $GATE_PART, and none is on PATH"
+  # **Judged as the stack scripts judged it at --gate-con** (install-tuple.sh's
+  # gate_con_refusal, the gate lines' own shape), since the file may have
+  # changed since: a part laid for a binary the lines refuse is never used.
+  # shellcheck source=deploy/install-tuple.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/install-tuple.sh"
+  refusal=$(gate_con_refusal "$GATE_CON_BINARY")
+  [ -z "$refusal" ] || die "the stack record's gate-con-binary: ${refusal#--gate-con }"
+  # **setfacl by the path found here**, since sudo's secure_path may not
+  # list the operator's PATH: the call below runs this file, not a lookup.
+  SETFACL=$(command -v setfacl) || die "setfacl is needed to lay weaver-admin's one access entry on gate-con's part $GATE_PART, and none is on PATH"
+  [[ "$SETFACL" == /* ]] || die "setfacl resolves to '$SETFACL', not an absolute path"
   # **No folder above the part carries a default access list** (weaver-admin-
   # Spec section 4): the agent's folder is made new under them, the part in
   # it, and either would inherit an entry the root program's lines refuse.
@@ -1692,7 +1701,7 @@ printf '   %s laid, root:root 0755\n' "$ETC_FOLDER"
 if [ -n "$GATE_CON_BINARY" ]; then
   laying "gate-con's part $GATE_PART"
   root install -d -o root -g "$GATECON_USER" -m 00750 "$GATE_PART"
-  root setfacl -m "u:$ADMIN_USER:r-x" -- "$GATE_PART" \
+  root "$SETFACL" -m "u:$ADMIN_USER:r-x" -- "$GATE_PART" \
     || die "weaver-admin's access entry could not be laid on $GATE_PART"
   laid
   printf '   %s laid, root:%s 0750, %s'"'"'s one r-x entry\n' "$GATE_PART" "$GATECON_USER" "$ADMIN_USER"

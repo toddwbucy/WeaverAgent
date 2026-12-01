@@ -4404,8 +4404,10 @@ const ACL_ENTRIES_READ: usize = 32;
 /// holds no named entry but one, for `reader` at exactly `perm`, beside the
 /// owner's, the owning group's, the mask's and others' (which the mode
 /// already shows), and the node carries no default list. A node with no
-/// list, or a filesystem keeping none, passes. A list that does not read or
-/// parse is refused, never passed.
+/// list passes. **A filesystem keeping none is refused**: the part's config
+/// is laid with the reader's entry, which such a filesystem cannot hold, so
+/// the line refuses before any command runs rather than after. A list that
+/// does not read or parse is refused, never passed.
 fn admits_one_reader_fd(
     node: std::os::fd::BorrowedFd<'_>,
     reader: u32,
@@ -4455,15 +4457,7 @@ fn admits_one_reader_fd(
             return Err("carries weaver-admin's entry more than once".into());
         }
     } else {
-        match nix::errno::Errno::last() {
-            nix::errno::Errno::ENODATA | nix::errno::Errno::EOPNOTSUPP => {}
-            nix::errno::Errno::ERANGE => {
-                return Err(format!(
-                    "carries more than {ACL_ENTRIES_READ} access entries"
-                ));
-            }
-            e => return Err(format!("has an access list that cannot be read ({e})")),
-        }
+        reader_list_unread(nix::errno::Errno::last())?;
     }
     if carries_default_list_fd(node)
         .map_err(|e| format!("has a default list that cannot be read ({e})"))?
@@ -4471,6 +4465,22 @@ fn admits_one_reader_fd(
         return Err("carries a default access list".into());
     }
     Ok(())
+}
+
+/// **An access-list look that read nothing, judged** for a part's one
+/// reader: no list is none; a filesystem keeping none is refused, since the
+/// config laid there must carry the reader's entry; too many entries, or any
+/// other failure, is refused, never passed.
+fn reader_list_unread(errno: nix::errno::Errno) -> Result<(), String> {
+    match errno {
+        nix::errno::Errno::ENODATA => Ok(()),
+        nix::errno::Errno::EOPNOTSUPP => Err(
+            "stands on a filesystem that keeps no access list, so weaver-admin's entry cannot be laid"
+                .into(),
+        ),
+        nix::errno::Errno::ERANGE => Err(format!("carries more than {ACL_ENTRIES_READ} access entries")),
+        e => Err(format!("has an access list that cannot be read ({e})")),
+    }
 }
 
 /// Whether a node carries a default access list, on its descriptor.
