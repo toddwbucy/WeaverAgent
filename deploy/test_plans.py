@@ -8047,9 +8047,8 @@ esac
         together on one prefix. The one that takes the lock holds it inside
         the install (CARRY_HOLD) while the other meets it, refuses at once
         naming the lock, and places nothing. Released, the first installs, and
-        its record names files that stand. Perturbations: no lock, a waiting
-        flock, or the lock's file replaced rather than touched, and neither
-        run refuses while the other holds."""
+        its record names files that stand. Perturbations: no lock, or a
+        waiting flock, and neither run refuses while the other holds."""
         carried, sha = self.carried()
         release = self.root / "release"
         runs = [self.start_install_carry(carried, sha, CARRY_HOLD=str(release)) for _ in range(2)]
@@ -8105,8 +8104,9 @@ esac
         """**A second run meeting the lock refuses at once** (#708): with the
         test holding the flock, an install refuses naming the lock, before
         its undo is armed and before anything is made: no prefix, no record,
-        no removal. Perturbation: a waiting flock, and the run waits out its
-        time."""
+        no removal. Perturbations: no lock, and the run installs; the lock's
+        file replaced rather than touched, and the run locks a new file the
+        test does not hold and installs."""
         carried, sha = self.carried()
         self.install_carry_env()
         self.run_lock.touch()
@@ -8582,7 +8582,7 @@ esac
         is open. Perturbation: drop deploy from any of decommission's three
         loops."""
         carry = (DEPLOY / "install-carry.sh").read_text()
-        refused, = re.findall(r"^for part in ([a-z ]+); do$", carry, re.M)
+        refused, = re.findall(r"^\s*for part in ([a-z ]+); do$", carry, re.M)
         loops = re.findall(r"for sub in ([a-z -]+); do \[ -d \"\$p/\$sub\" \]",
                            (DEPLOY / "decommission.sh").read_text())
         self.assertEqual(len(loops), 3, loops)
