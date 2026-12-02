@@ -8188,6 +8188,32 @@ esac
                 self.assertIn(said, result.stderr)
                 self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
 
+    def test_root_takes_the_lock_at_the_folder_judged_not_through_a_link(self):
+        """**The lock's path root acts on is the one judged** (CodeRabbit on
+        #711): a lock named through a link in a folder another principal can
+        write, the link resolving to a closed folder, is judged at that
+        folder, and root's touch, chown and chmod and the run's own lock all
+        name the resolved path, never the link, which its owner could turn
+        after the judgment. Perturbation: keep the lock as written, and root's
+        steps name the link."""
+        carried, sha = self.carried()
+        self.install_carry_env()
+        open_folder = self.root / "open-link"
+        open_folder.mkdir()
+        open_folder.chmod(0o777)
+        (open_folder / "lock-folder").symlink_to(self.run_lock.parent)
+        judged = os.path.realpath(self.run_lock)
+        self.log.unlink(missing_ok=True)
+        result = self.install_carry(carried, sha, "--install",
+                                    WEAVER_INSTALL_LOCK=str(open_folder / "lock-folder" / "weaver-install.lock"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"took the install lock {judged}", result.stdout)
+        steps = [c for c in self.calls() if c[0] == "sudo" and len(c) > 1 and c[1] in ("touch", "chown", "chmod")
+                 and c[-1].endswith("/weaver-install.lock")]
+        self.assertEqual([c[1] for c in steps], ["touch", "chown", "chmod"], self.calls())
+        for step in steps:
+            self.assertEqual(step[-1], judged, step)
+
     def test_install_carry_places_the_set_and_writes_the_record_and_the_whole_tuple(self):
         """**A carry set installs on a box with no compiler** (weaver-admin-PRD
         section 7.2, deploy/install-carry.sh): the plan checks the set and

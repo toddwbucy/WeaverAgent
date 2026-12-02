@@ -560,7 +560,8 @@ before step 1, the install takes the install lock and makes the checks above aga
 under it, so only checks made while it holds the lock admit it. The lock is a kernel
 `flock` on `WEAVER_INSTALL_LOCK` (default `/run/weaver-install.lock`), one per box, since
 a box holds one stack record. Its folder must stand, held closed by root and writable by
-no other principal, or the plan refuses. Root makes the lock's name where it is absent,
+no other principal, or the plan refuses. The folder is judged as it resolves, and every
+step after takes the lock at that resolved folder, never through a link above it. Root makes the lock's name where it is absent,
 with `touch`, which never replaces a file that stands, and hands it to the running
 account, `0600`, in place. The run's own shell then opens it and takes a flock on it
 that does not wait, through the box's python3 (`fcntl.flock`, the same kernel lock

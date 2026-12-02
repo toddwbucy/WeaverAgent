@@ -275,14 +275,22 @@ check_destinations() {
 # **check_lock_place: the install lock's folder stands, a directory held
 # closed by root and writable by no other principal, so only root can make
 # the lock's name (#708)**; and where the lock's name stands, it is a plain
-# file, not a link.
+# file, not a link. **LOCK becomes the judged path** (CodeRabbit on #711):
+# the folder is judged as it resolves, so LOCK is rewritten to that resolved
+# folder and the lock's name, and every root step and the open act on the
+# path judged, never on a link above it that another principal could turn
+# after the judgment.
 check_lock_place() {
-  local folder bad
+  local folder bad resolved
   folder=$(dirname -- "$LOCK")
   standing "$folder" && [ -d "$folder" ] \
     || die "the install lock's folder $folder does not stand as a directory, so no install can take the lock $LOCK: name one that stands (WEAVER_INSTALL_LOCK)"
   bad=$(creatable_in "$folder") \
     || die "the install lock's folder $folder is not held closed by root at $bad, so another principal could claim the lock's name $LOCK"
+  resolved=$(realpath -e -- "$folder") \
+    || die "the install lock's folder $folder does not resolve, so no install can take the lock $LOCK"
+  [ "$resolved" = / ] && resolved=""
+  LOCK=$resolved/$(basename -- "$LOCK")
   if standing "$LOCK"; then
     [ -f "$LOCK" ] && [ ! -L "$LOCK" ] || die "$LOCK stands and is not a plain file, so it cannot be the install lock"
   fi
