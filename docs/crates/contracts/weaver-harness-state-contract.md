@@ -309,23 +309,24 @@ carries the comparison, and custody states the surface and never judges it, per 
 like `shape`.
 
 **The `identity` ask returns the session's seated prefix as custody holds it**, added
-2026-09-04, and **it governs every load under both bindings** on the operator's ruling
+2026-09-04, and **it governs every serving and diagnostic load** on the operator's ruling
 of 2026-10-06 (#1) that the system prompt is state, which supersedes the narrowing of
 2026-10-02 to the diagnostic load: the harness asks once at every enter, after this seam
 stands, after `restored` at a serving enter, and before the decode session opens, and
-seats what custody answers, the prompt the seeding turn entered and a save point
+seats what custody answers (a `Seeding` run asks it never, since it seats nothing and
+enters the new prompt alone, on the operator's answer of 2026-12-02), the prompt admin's `seed` verb entered and a save point
 carried, per `weaver-harness-Spec` section 6.1. The ask carries no members. The answer carries one member, `messages`, the turnless
 `message.system` events of the declared session's most recent run that holds any, in
-landing order, because the seeding turn writes the prefix and a load writes no prefix,
-on the operator's ruling of 2026-10-06 (later, #1), so the newest run holding any is the
-last residency that seeded and its prefix is the one in force, a later residency's
-seeding replacing it and two seedings in one residency served both, each served as the
+landing order, because the seed's run writes the prefix and a load writes no prefix,
+on the operator's rulings of 2026-10-06 (later, #1) and 2026-12-02, so the newest run
+holding any is the last seed's run and its prefix is the one in force, a later seed
+replacing it, each served as the
 distillate's own shape, envelope and pairs, the pairs being the prefix's
 payload whole because that kind crosses the tee whole under every election. An empty
 list is an answer and not a miss: under a serving load it is an agent not yet seeded,
 and under a diagnostic load a preloaded record holding no prefix for the session; the
 open seats the empty identity. **This is one of the two asks the dead-peer clause of
-section 5 does not convert**, under either binding, `restored` at a serving enter being
+section 5 does not convert**, under the serving and diagnostic bindings, `restored` at a serving enter being
 the other: a missed answer refuses the enter, because a replay whose bounding cannot be
 read is not a replay with no bounding. **Where the preload door stands the ask parks on
 the seal**, per the clause on the parked replay ask above, so it never answers from a
@@ -430,9 +431,9 @@ section 7 and does not exist until it merges there.
   (`weaver-state`'s `ANSWER_BOUND`, `weaver-harness`'s `ANSWER_BOUND_BYTES`),
   each under a watch naming this clause, since neither crate sees the
   other's. **The harness spends the bound where an answer would grow past it
-  at the harness's own hand**: the `identity` answer carries every seeding of
-  the newest run, so a seeding whose addition would carry that answer past
-  the bound refuses as a turn before anything is authored, per
+  at the harness's own hand**: the `identity` answer carries the newest seed
+  run's prompt, so a prompt that would carry that answer past the bound
+  refuses at the seed before anything is authored, per
   `weaver-harness-Spec` section 6.1, the accounting being the canonical rendering of
   every member the envelope carries, the session and run names as the JSON strings
   the custodian writes with their escapes, so the sum is never under the custodian's

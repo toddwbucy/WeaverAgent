@@ -235,7 +235,8 @@ section 2's "none across sessions" of 2026-08-01. The trace already persists acr
 load and unload cycles, and the holdings persist beside it by save point: an unload
 retires a run and its member process and takes a save point, which stands in the
 operator's custody beside every earlier one, and the next load, of the same session or
-of a later one, restores the latest or the one its declaration's `restore` names.
+of a later one, restores the latest, which admin's `restore` verb sets by name (the
+operator's ruling of 2026-12-02).
 **Custody is what makes the crossing lawful**: a save point sits where the agent's uid
 cannot reach, it is written without a path the agent holds, and it is rebuildable from
 a record the agent cannot reach either. Which sessions an answer reaches is the
@@ -283,24 +284,22 @@ produced it without this crate minting any identity of its own.
 ruling of 2026-10-06 (#1) that the system prompt is state, which supersedes the ruling
 of 2026-10-02 that the prompt file was authoritative. The system prompt is the first
 bounding of the possibility space the decoder samples from, which is to say it is
-context, and context is this crate's material: the prompt enters through the gate as the
-agent's first turn, the harness authors it as a turnless `message.system` event ahead of
-that turn and the tee lands it here, every later load asks this crate for it and seats
+context, and context is this crate's material: the prompt enters through admin's `seed`
+verb, on the operator's ruling of 2026-12-02 (`weaver-admin-Spec`), the harness authors
+it as the turnless `message.system` event of a run under the `Seeding` binding, which
+raises no gate and generates nothing, and the tee lands it here, every later load asks
+this crate for it and seats
 the answer, authoring nothing, the run's `load` event naming its save point and the
 ask's `recall` naming the answer, on the operator's ruling of 2026-10-06 (later, #1)
 that a session's trace and the state it loaded from are not tied together once the agent
 is unloaded, and a save point carries it across loads. **The rebuild at a load is the
 prefix alone, this crate's identity answer, and nothing else is replayed**, on the
 operator's clarification of the same day, the rest of the context being the operator's
-turn by turn with recall on demand, the first save point after the seeding turn being
+turn by turn with recall on demand, the save point the seed's run leaves cleanly being
 the agent's starting state. It holds the prompt whole, since a turnless `message.system`
-crosses the tee under every election, and the model's first answer as the declaration's
-election admits it, since the seeding turn generates and its answer crosses as any
-`message.assistant` does: the answer's text where the election names
-`message.assistant`'s `content`, its envelope without the text where the election admits
-the kind and names no `content` path for it, as the default election does, and nothing
-where `all-kinds` is false and the election does not name the kind, per
-`weaver-trace-Spec` section 11. What this crate holds under `message.system` is the
+crosses the tee under every election, per `weaver-trace-Spec` section 11, and no model
+answer, since the seed's run generates nothing. What this crate holds under
+`message.system` is the
 history of the identities entered and seated, and the newest run's is the one in force.
 It decides none of them. **The identity's kind cannot be elected out**: the seated
 prefix crosses the tee whole under every election, per `weaver-trace-PRD` section 11,
@@ -313,7 +312,8 @@ per apex section 9.
 
 **A session branches from a record offline, through a save point**, on the operator's
 ruling of 2026-10-02 on #58, which retires the record restore of 2026-09-04 (issue
-#432). The declaration's `restore` names a save point and nothing else. Branching from a
+#432). A restore names a save point and nothing else, by admin's `restore` verb, the
+declaration's `restore` retired on the operator's ruling of 2026-12-02. Branching from a
 record, a prefix another session produced, is an operator-side step outside the agent:
 the builder rebuilds the holdings to a cut through the preload door, whole or through a
 named turn, and writes them as a save point, which a load then restores like any other.
@@ -441,7 +441,7 @@ verb, and one that survived an unclean stop is published at the next load. The m
 does not hold the access group, so it can read no published copy and writes none; the
 one it restores reaches it as the descriptor below, never by a path. **A load
 restores through a descriptor**: admin, as root, opens the chosen save point in
-`save-points/`, the latest by admin's manifest or the one `restore` names, one
+`save-points/`, the latest by admin's manifest, one
 named at a restore included, and hands the member the open descriptor at spawn, exactly as it opens the
 trace sink and hands it down, and for the same reasons. The member sees
 its own room and a descriptor and never a path into `save-points/`, and the agent never

@@ -693,7 +693,10 @@ three groups: `weaver-<name>-trace` for the trace, `weaver-<name>-state` to pass
 territory and `weaver-<name>-admin` to read the declaration, the draft, the logs and the
 save points. The gate's caller is the box's gate-con account alone, so the agent has no
 seeding sender (`HowToDeployANewAgent.md` section 4). They need a fresh login before
-they apply (`newgrp` selects one group in one shell).
+they apply (`newgrp` selects one group in one shell). On the operator's ruling of
+2026-12-02 the prompt is entered by admin's `seed` verb, through admin-con or from a root
+shell, once its code act lands (`HowToDeployANewAgent.md` section 4), and the draft
+`system-prompt.md` loses its purpose then.
 
 An agent electing no store (`[state-store] engine = "none"`) is made by hand, since
 there is no member or store to provision or probe: `HowToDeployANewAgent.md` section 3.

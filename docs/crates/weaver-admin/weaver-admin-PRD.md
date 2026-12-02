@@ -320,11 +320,13 @@ any artifact it touches.
 
 ## 3. What this crate does not own
 
-**The turn, in any part.** No prompt, turn, task, or run enters through this crate,
+**The turn, in any part.** No work prompt, turn, task, or run enters through this crate,
 per apex section 6. The line is worth stating in its live form rather than its
 abstract one, because the operator-facing surface of section 8 is where it will be
 tested: reporting the agent's state and driving a verb are in bounds,
-and carrying a prompt to a loaded agent is out however convenient a menu makes it.
+and carrying a work prompt to a loaded agent is out however convenient a menu makes it.
+The system prompt is not such a prompt: it enters state through the `seed` verb while
+the agent is unloaded, on the operator's ruling of 2026-12-02, per `weaver-admin-Spec`.
 
 **Activity control's mechanics.** The abort of a turn belongs to the harness and
 returns the agent to loaded and idle. What this crate holds is the conveyance: the
@@ -447,11 +449,13 @@ list of agents exists to consult. 2. **Read and validate the agent's configurati
 file.** A file that is absent, that is missing a required field, or that leaves the
 model binding's artifact unnamed fails the load before any process exists. Whether the
 artifact it names resolves is the SPU's to answer at admission, per section 4.3. **The
-file and the system prompt it names are the operator's**, on the operator's ruling of
-2026-10-02: both are read as data from the operator's own directory for the agent, which
+file is the operator's**, on the operator's ruling of
+2026-10-02: it is read as data from the operator's own directory for the agent, which
 the root names and which must be closed to every principal but the operator, the uid the
-root's `operator` key names, the agent's uids above all, and the prompt reaches the
-agent only as the identity prefix its text is seated as. What names a program admin
+root's `operator` key names, the agent's uids above all. The load reads no system
+prompt: the prompt is state, entered through the `seed` verb on the operator's ruling of
+2026-12-02, and reaches the agent only as the identity prefix every load seats from what
+the state member holds. What names a program admin
 starts stays in the root. 3. **Verify the boundary the operator wrote.** The OS identity
 resolves, the home directory exists with the expected ownership and modes, and the trace
 directory is root-owned and not searchable by the agent uid. Any failure refuses.

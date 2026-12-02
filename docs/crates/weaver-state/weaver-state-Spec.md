@@ -82,7 +82,7 @@ on the operator's `save-point`, under a manifest it keeps there, per `weaver-adm
 section 6.
 **The save point a load restores arrives as a descriptor and never as a path**, per
 `weaver-admin-Spec` section 6: admin opens the chosen save point in the territory's
-`save-points/` for reading, the latest by default or the one `restore` names, and the member
+`save-points/` for reading, the manifest's latest, which admin's `restore` verb sets by name, and the member
 inherits it at its spawn the way it inherits the first door's end. Where no save point
 stands, the manifest naming none, the descriptor is absent, which is an agent's first
 load, and the member stands empty, per section 3; a manifest whose latest file is gone
@@ -454,7 +454,7 @@ the restore's outcome from the opener on, and answers the enter's `restored` ask
 contract's section 2 with the restored lineage or with a refusal naming the schema
 mismatch, so the harness refuses the enter before it authors `load` and no `load` event
 claims a lineage the holdings did not come from. The operator names another save point
-through the declaration's `restore` or rebuilds one. **Where the descriptor is absent the member
+through admin's `restore` verb or rebuilds one. **Where the descriptor is absent the member
 stands empty**, which is an agent's first load. **A rebuild from the trace is the
 offline save-point builder's**, per `weaver-state-PRD` section 3 and the operator's
 ruling of 2026-10-02 on #58: the builder lands the record through the preload door of

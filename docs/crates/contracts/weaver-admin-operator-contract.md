@@ -96,8 +96,8 @@ none breaches anything Gate holds, on the grounds `weaver-admin-PRD` section 3 s
 `validate`, `load`, `unload` and `stop`, each with the agent's name, on the operator's
 rulings of 2026-10-03 on #50, and, as of A3.2 on the operator's rulings of 2026-10-06 on
 #1, `save-point`, which takes a save point of the running agent and publishes it at
-once, `restore`, which names the save point the next load restores, the one the
-declaration's `[restore]` names and never one the caller chooses, and `force-unload`,
+once, `restore`, which names the save point the next load restores, the one the caller
+names on its standard input since version 4 (section 8.12), and `force-unload`,
 the unload that stops the work and keeps the state: it waits for no turn and runs no
 wind-down, takes the leave save point all the same, and comes down without it, the loss
 recorded, only where it cannot be taken, per section 4 and `weaver-admin-Spec` section
@@ -108,10 +108,14 @@ grants `show`, and an operator's adds `validate`, `load`, `unload`, `stop`, `sav
 Python loop's act, on the operator's words of 2026-11-29, an observer's rule also grants
 `read-loop`, and an operator's `install-loop` (section 8.9). Since the gate-con act, on
 the operator's rulings of 2026-11-25, an operator's rule also grants `gate-request` and
-`gate-adopt` (section 8.11), and an observer's neither. Nothing else crosses in: no
-argument the caller chooses, no standard input but `install-loop`'s, which carries the
-loop's text in section 8.9's frame, and `gate-adopt`'s, which carries the console's
-answer in section 8.11's, and no claim of who asked. **The cause the record carries is the uid sudo reports**, and which
+`gate-adopt` (section 8.11), and an observer's neither. Since the administrative
+path's act, on the operator's ruling of 2026-12-02, an operator's rule also grants
+`seed`, and both roles' rules grant `read-prompt` and `list-save-points` (section 8.12).
+Nothing else crosses in: no argument the caller chooses, no standard input but
+`install-loop`'s, which carries the loop's text in section 8.9's frame, `gate-adopt`'s,
+which carries the console's answer in section 8.11's, `seed`'s, which carries the
+prompt's text in section 8.12's, and `restore`'s, which carries the save point's name,
+and no claim of who asked. **The cause the record carries is the uid sudo reports**, and which
 person asked is WeaverWeb's record and never the agent's. **The rule opens no login
 session for these lines**, on the operator's confirmation of 2026-10-03 on
 toddwbucy/WeaverWeb#15: sudo's `pam_session` is off for the rule's user
@@ -129,8 +133,8 @@ can move the agent's processes out of the agent's containment (#166's guard, the
 operator's ruling of 2026-10-15). Admin makes the scope the same way whoever invoked
 the load, so a load from the service's unit stands as an operator's does. Where the scope
 stands, its slice, and the request that makes it are `weaver-admin-Spec` section 6.1's.
-No prompt, turn, task, or run crosses,
-per apex section 6.
+No work prompt, turn, task, or run crosses,
+per apex section 6. The system prompt is state, and it crosses only as `seed`'s input.
 
 **The invoker's execution context reaches admin and the agent it starts**, whatever
 cgroup they run in: a move changes no privilege, capability, namespace, mount, filter
@@ -295,19 +299,19 @@ subsection is the table read from the caller's side: what each granted line prin
 each state. Where it and the table disagree, the table holds. A caller never names a
 state; it reads `show` and acts on what it prints.
 
-| State | `load` | `unload` | `force-unload` | `save-point` | `restore` | `show` |
-|---|---|---|---|---|---|---|
-| S0, down, clean | the load's answer, or its refusal | `Unloaded`, nothing to do | `Unloaded`, nothing to do | `OutOfOrder` | `RestoreNamed` | `Unloaded` |
-| S0d, down, a run ended without closing | as S0, the load recording the reset, or `AgentRunning` naming them where processes of the ended run are still standing (`weaver-admin-Spec` section 6.1) | ends any process of the ended run still standing, then publishes the save points the run left as recovered, then `Unloaded`, or `SavePointNotTaken` naming `published` where that fails. The marker is left as it stands, and the next load records the cause it carries (`NoCleanUnload` where the run was left open, `ForcedUnload` where a force closed it) | ends them and publishes the same way, then `Unloaded`, or refuses as `unload` does. The marker is left as it stands, a force on an agent already down having ended no run, and the next load records the cause it carries | `OutOfOrder` | `RestoreNamed` | `Unloaded`, or `InTransition` naming the processes of the ended run still standing |
-| S1, loading | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight`, a load being no unload to join | `InvocationInFlight` | `InvocationInFlight` | `InTransition` |
-| S2, serving at rest | `AgentRunning` | the graceful unload, below | the forced unload, below | `SavePointTaken` | `RestoreNamed` | `Idle` |
-| S3, serving, a turn in flight | `AgentRunning` | the graceful unload, after the turn | the forced unload, the turn cancelled | `ActivityNotAtRest` | `RestoreNamed` | `Active` |
-| S4 to S7, a graceful unload in progress | `InvocationInFlight` | `InvocationInFlight` | joins, below | `InvocationInFlight` | `InvocationInFlight` | `InTransition` |
-| S8a, an unload concluding | `InvocationInFlight` | `InvocationInFlight` | waits for the unload to finish, then answers as `show` would: `Unloaded` once nothing of the agent stands | `InvocationInFlight` | `InvocationInFlight` | `InTransition` |
-| S8b, the worker gone with no answer (it died), a process still holding the run | `AgentRunning` until the run ends, then as S0d | ends what still holds the run, then publishes what the run left as recovered. The next load records `NoCleanUnload` | the same as `unload`, the marker left as it stands | `OutOfOrder` | `RestoreNamed` | `InTransition` with the run's processes named while a process holds the run, and after that while any process of the agent stands, naming those. `Unloaded` only once none does |
-| S9, an unload stopped at its save point | `AgentRunning` | retried: the save point, then down | the forced unload | `SavePointTaken` | `RestoreNamed` | `Idle`, the gate lowered |
-| S10, a force in progress | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` | `InTransition` |
-| S11, a silent worker being ended | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` where a force is ending it; beside an `unload` ending it, joins, below, and ends it beside the unload, the second ending changing nothing | `InvocationInFlight` | `InvocationInFlight` | `InTransition` |
+| State | `load` | `unload` | `force-unload` | `save-point` | `restore` | `show`  `seed` |
+|---|---|---|---|---|---|---|---|
+| S0, down, clean | the load's answer, or its refusal | `Unloaded`, nothing to do | `Unloaded`, nothing to do | `OutOfOrder` | `RestoreNamed` | `Unloaded` | the seed's answer, or its refusal |
+| S0d, down, a run ended without closing | as S0, the load recording the reset, or `AgentRunning` naming them where processes of the ended run are still standing (`weaver-admin-Spec` section 6.1) | ends any process of the ended run still standing, then publishes the save points the run left as recovered, then `Unloaded`, or `SavePointNotTaken` naming `published` where that fails. The marker is left as it stands, and the next load records the cause it carries (`NoCleanUnload` where the run was left open, `ForcedUnload` where a force closed it) | ends them and publishes the same way, then `Unloaded`, or refuses as `unload` does. The marker is left as it stands, a force on an agent already down having ended no run, and the next load records the cause it carries | `OutOfOrder` | `RestoreNamed` | `Unloaded`, or `InTransition` naming the processes of the ended run still standing | as S0, the seed first ending and publishing what the ended run left as `unload` does, or `AgentRunning` naming the processes of the ended run still standing |
+| S1, loading | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight`, a load being no unload to join | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
+| S2, serving at rest | `AgentRunning` | the graceful unload, below | the forced unload, below | `SavePointTaken` | `RestoreNamed` | `Idle` | `AgentRunning` |
+| S3, serving, a turn in flight | `AgentRunning` | the graceful unload, after the turn | the forced unload, the turn cancelled | `ActivityNotAtRest` | `RestoreNamed` | `Active` | `AgentRunning` |
+| S4 to S7, a graceful unload in progress | `InvocationInFlight` | `InvocationInFlight` | joins, below | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
+| S8a, an unload concluding | `InvocationInFlight` | `InvocationInFlight` | waits for the unload to finish, then answers as `show` would: `Unloaded` once nothing of the agent stands | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
+| S8b, the worker gone with no answer (it died), a process still holding the run | `AgentRunning` until the run ends, then as S0d | ends what still holds the run, then publishes what the run left as recovered. The next load records `NoCleanUnload` | the same as `unload`, the marker left as it stands | `OutOfOrder` | `RestoreNamed` | `InTransition` with the run's processes named while a process holds the run, and after that while any process of the agent stands, naming those. `Unloaded` only once none does | `AgentRunning` until the run ends, then as S0d |
+| S9, an unload stopped at its save point | `AgentRunning` | retried: the save point, then down | the forced unload | `SavePointTaken` | `RestoreNamed` | `Idle`, the gate lowered | `AgentRunning` |
+| S10, a force in progress | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
+| S11, a silent worker being ended | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` where a force is ending it; beside an `unload` ending it, joins, below, and ends it beside the unload, the second ending changing nothing | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
 
 **The table is for one command at a time** (`weaver-agent-PRD` section 6.1, the
 operating envelope): a caller issues one command and waits for its answer, the one
@@ -323,7 +327,9 @@ left in the room, and its reset may be conservative but is never clean where the
 was not kept.
 
 `restore` names the save point the next load restores in every state that answers it,
-the live restore being A5's. `stop` and `validate` take the invocation lock as every
+the live restore being A5's. **`seed` is answered only while the agent is down** (S0 and
+S0d), since it stands a run of its own under the `Seeding` binding and holds the run
+lock for it (section 8.12, `weaver-admin-Spec` section 6). `stop` and `validate` take the invocation lock as every
 line but `show` does, so each refuses `InvocationInFlight` wherever the table shows an
 invocation holding it (S1, S4 to S7, S8a, S10, S11); a `stop` in S9 answers `AtRest`,
 and in S8b, where no invocation holds it, both take the free lock: `stop`, no worker
@@ -610,7 +616,9 @@ rule's caller and the trace's reader. **Version 2 adds two control asks, the loo
 in and out** (section 8.9), on the operator's words of 2026-11-29, and the grants name
 the two root lines that serve them. **Version 3 adds two control asks, gate-con's
 enrollment** (section 8.11), on the operator's rulings of 2026-11-25, and the grants name
-two more root lines.
+two more root lines. **Version 4 adds four control asks, the prompt and a previous
+state** (section 8.12), on the operator's ruling of 2026-12-02, and the grants name three
+more root lines.
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -653,11 +661,13 @@ control or log connection. **On a trace connection, after `open`, the framing is
 relay's alone** (section 8.5), so a line there is never read by this paragraph.
 **One form carries raw bytes**, section 8.9's frame: a line whose body names `length`
 and `sha256`, followed by exactly `length` raw bytes. Version 2 uses it both ways, on the
-`install_loop` ask and on the `loop` answer, and version 3 on the `gate_adopt` ask, at
-its own bound (section 8.11). A service refuses an opening above its own version
+`install_loop` ask and on the `loop` answer, version 3 on the `gate_adopt` ask, at
+its own bound (section 8.11), and version 4 on the `install_prompt` ask and the `prompt`
+answer (section 8.12). A service refuses an opening above its own version
 `version_unknown`. An ask whose body names `length` is refused `ask_malformed` on a
-version 1 connection, in any ask but `install_loop` on a version 2 connection, and in any
-ask but `install_loop` and `gate_adopt` on a connection of version 3 or later.
+version 1 connection, in any ask but `install_loop` on a version 2 connection, in any
+ask but `install_loop` and `gate_adopt` on a version 3 connection, and in any ask but
+those two and `install_prompt` on a connection of version 4 or later.
 
 **Each connection opens with one line from the connector**, at most 4096 bytes with its
 newline, within 10 seconds of the connect:
@@ -667,8 +677,9 @@ newline, within 10 seconds of the connect:
 ```
 
 - `version` is the contract version the connector speaks, a positive integer. Version 1
-  is this section without sections 8.9 and 8.11, version 2 adds section 8.9's two asks,
-  and version 3 adds section 8.11's two asks to version 2's.
+  is this section without sections 8.9, 8.11 and 8.12, version 2 adds section 8.9's two
+  asks, version 3 adds section 8.11's two asks to version 2's, and version 4 adds section
+  8.12's four to version 3's.
 - `purpose` is one of a closed list, `control`, `trace` and `log`, which only an
   amendment of this contract extends.
 - `agent` is the agent's name, judged by the root program's own name rule
@@ -709,14 +720,14 @@ log connection `log_behind` and `ask_malformed` close it.
 | `relay_unreachable` | opening | the purpose is `trace`, and no relay of the agent stands to dial, or the service's dial of it fails (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop` or a `gate_adopt` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9 and 8.11), a principal of another shape, or any byte sent on a log connection |
+| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt` or an `install_prompt` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11 and 8.12), a `restore_named` whose save point is of another shape, a principal of another shape, or any byte sent on a log connection |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
 | `not_granted` | control | the grant read of the verb, or of an ask's root line, answers not granted (sections 8.4 and 8.9) |
 | `grant_unread` | control | that grant cannot be read within 10 seconds |
-| `busy` | control | another run of the agent stands, a `show` or a `read-loop` excepted. The answer names it as `run` |
-| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s or a `gate_adopt`'s input could not be fed (its feed did not start), so nothing ran |
+| `busy` | control | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run` |
+| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s, a `gate_adopt`'s, an `install_prompt`'s or a `restore_named`'s input could not be fed (its feed did not start), so nothing ran |
 | `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
 
 **A service answers every version at or below its own as that version was written**,
@@ -737,7 +748,9 @@ the opening named.
   `unload`, `stop`, `save-point`, `restore`, `force-unload`. At version 2 it is ten: the
   eight, then `install-loop` and `read-loop`, the lines section 8.9's two asks run. At
   version 3 it is twelve: the ten, then `gate-request` and `gate-adopt`, the lines
-  section 8.11's two asks run.
+  section 8.11's two asks run. At version 4 it is fifteen: the twelve, then `seed`,
+  `read-prompt` and `list-save-points`, the lines section 8.12's asks run beside
+  `restore`.
 - **A read that does not answer is not a guess.** Where any of the reads does not
   answer (an exit other than 0 or 1, a read that does not start), or they are not all
   read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
@@ -1054,13 +1067,13 @@ the M events.
 | K1 | Admitted, waiting for the opening line |
 | K2 | Control, no ask outstanding |
 | K3 | Control, a grants ask outstanding |
-| K4 | Control, a verb ask outstanding (a `verb`, section 8.9's `install_loop` or `loop`, or section 8.11's `gate_request` or `gate_adopt`), its grant being read, or its run admitted and sudo starting on its line |
+| K4 | Control, a verb ask outstanding (a `verb`, section 8.9's `install_loop` or `loop`, section 8.11's `gate_request` or `gate_adopt`, or section 8.12's `install_prompt`, `prompt`, `save_points` or `restore_named`), its grant being read, or its run admitted and sudo starting on its line |
 | K5 | Control, a verb ask outstanding, its run started |
 | K6 | Control, a run ask outstanding |
 | K7 | Trace, after `open`: the relay's wire |
 | K8 | Log, after `open`: lines as appended |
 | K9 | Closed |
-| K10 | Control, an `install_loop` line (version 2 or later) or a `gate_adopt` line (version 3 or later) judged, its bytes arriving |
+| K10 | Control, an `install_loop` line (version 2 or later), a `gate_adopt` line (version 3 or later) or an `install_prompt` line (version 4 or later) judged, its bytes arriving |
 
 | State | Event | Next, and what is sent |
 | --- | --- | --- |
@@ -1082,9 +1095,11 @@ the M events.
 | K2 | C: `loop` on a connection of version 2 or later, with a principal of its shape | K4. The grant of `read-loop` is read now |
 | K2 | C: `gate_request` on a connection of version 3 or later, with a principal of its shape | K4. The grant of `gate-request` is read now |
 | K2 | C: `gate_adopt` on a connection of version 3 or later, with a frame and a principal of their shapes | K10 |
+| K2 | C: `install_prompt` on a connection of version 4 or later, with a frame and a principal of their shapes | K10 |
+| K2 | C: `prompt`, `save_points` or `restore_named` on a connection of version 4 or later, with a principal and a save point of their shapes | K4. The grant of `read-prompt`, `list-save-points` or `restore` is read now |
 | K2 | C: `run` | K6 |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
-| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop` or a `gate_adopt` whose frame is of another shape, or a principal of another shape | K9, `refused` `ask_malformed` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt` or an `install_prompt` whose frame is of another shape, a `restore_named` whose save point is of another shape, or a principal of another shape | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
@@ -1096,13 +1111,14 @@ the M events.
 | K4 | V: granted, machine A admits the run, and sudo does not start on its line | K2, `refused` `not_started`. A run machine A holds leaves it, with nothing kept as the last ended |
 | K4 | C: close, before the read answers | K9. Nothing starts |
 | K4 | C: close, after the read answers granted | K9. The start goes on as if the connection stood. A run machine A admitted, a `show` or a `read-loop` excepted, stands there from the grant and is kept once it ends |
-| K5 | V: the root program ends with exit 0 or 1 and one object, a `read-loop` at exit 0 excepted | K2, `ran` |
+| K5 | V: the root program ends with exit 0 or 1 and one object, a `read-loop` or a `read-prompt` at exit 0 excepted | K2, `ran` |
 | K5 | V: a `read-loop` ends with exit 0, its header and the bytes it names agreeing | K2, the `loop` frame, or `loop` `none` |
+| K5 | V: a `read-prompt` ends with exit 0, its header and the bytes it names agreeing | K2, the `prompt` frame, or `prompt` `none` |
 | K5 | V: it ends any other way, a `read-loop`'s header and bytes disagreeing included | K2, `fault` |
 | K5 | C: close | K9. The run goes on, kept in machine A unless it is a `show` or a `read-loop` |
 | K6 | V: machine A read | K2, `run` |
 | K6 | C: close | K9 |
-| K10 | C: the last of the frame's bytes | K4. The grant of `install-loop`, or of `gate-adopt` for a `gate_adopt`, is read now |
+| K10 | C: the last of the frame's bytes | K4. The grant of `install-loop`, of `gate-adopt` for a `gate_adopt`, or of `seed` for an `install_prompt`, is read now |
 | K10 | V: 10 seconds pass from the line before the last byte | K9, `refused` `ask_malformed`, nothing started |
 | K10 | C: close | K9. Nothing starts |
 | K2 to K6 | C: a line while an ask is outstanding | K9, `refused` `ask_outstanding`. A run machine A admitted goes on. In K10 every byte up to the frame's `length` is the frame's, and none is a line |
@@ -1126,14 +1142,14 @@ the M events.
 
 | State | Event | Next |
 | --- | --- | --- |
-| any | a `show` or a `loop` ask, granted | no change. It starts beside whatever stands, and is not a run this machine holds |
-| any | a `show` or a `read-loop` ends | no change. Its final line goes to its own connection alone, never kept as the last ended |
-| A0 | a verb ask other than `show` or `loop`, an `install_loop`, a `gate_request` or a `gate_adopt` included, granted | A1, holding that run, its id drawn now, before sudo starts on its line |
+| any | a `show`, a `loop`, a `prompt` or a `save_points` ask, granted | no change. It starts beside whatever stands, and is not a run this machine holds |
+| any | a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` ends | no change. Its final line goes to its own connection alone, never kept as the last ended |
+| A0 | a verb ask other than `show`, `loop`, `prompt` or `save_points`, an `install_loop`, a `gate_request`, a `gate_adopt`, an `install_prompt` or a `restore_named` included, granted | A1, holding that run, its id drawn now, before sudo starts on its line |
 | A1 | a `force-unload` ask, granted, while the run A1 holds is an `unload` | A2, holding both |
-| A1 | any other verb ask but `show` or `loop`, granted | A1, that ask refused `busy` |
+| A1 | any other verb ask but `show`, `loop`, `prompt` or `save_points`, granted | A1, that ask refused `busy` |
 | A1 | the run A1 holds ends | A0, its final line kept as the last ended |
 | A1 | sudo cannot be started on the line of the run A1 holds | A0, nothing kept in its place. The last ended stays as it was |
-| A2 | another verb ask but `show` or `loop`, granted | A2, that ask refused `busy` |
+| A2 | another verb ask but `show`, `loop`, `prompt` or `save_points`, granted | A2, that ask refused `busy` |
 | A2 | the `unload` or the `force-unload` ends | A1, holding the one still standing, the ended one's final line kept as the last ended |
 | A2 | sudo cannot be started on the line of the `unload` or the `force-unload` | A1, holding the other. The last ended stays as it was |
 | any | the asking connection closes | no change |
@@ -1143,10 +1159,17 @@ the M events.
 connection of an older version sees a newer version's run under its own name, the one
 exception to section 8.2's rule that an older version's exchanges never change: an
 `install-loop` asked on a connection of version 2 or later, or a `gate-request` or
-`gate-adopt` asked on a connection of version 3 or later, is named in an older
-connection's `standing`, `ended` and `busy` by that line's name. One connector stands for an agent, so the two versions meet only
+`gate-adopt` asked on a connection of version 3 or later, or a `seed` asked on a
+connection of version 4 or later, is named in an older connection's `standing`, `ended`
+and `busy` by that line's name. One connector stands for an agent, so the two versions meet only
 where a connector changes version, and hiding a standing run would read as "did not run"
 for a run that stands.
+
+**A second exception, `restore`.** The declaration's `[restore]` retires on the
+operator's answer of 2026-12-02, so the root program's `restore` takes the save point's
+name on its standard input. A version 1 `verb` ask of `restore` feeds none, and the root
+program answers it with its refusal `RestoreUnnamed` at exit 1, carried in `ran`. A
+connector names a save point with version 4's `restore_named`.
 
 **The invariants.**
 
@@ -1179,9 +1202,10 @@ for a run that stands.
 - **S8.** A refusal of the service's own is a `refused` line, never inside the root
   program's object and never an exit code. A refusal of the root program's is inside its
   object, at exit 1, carried untouched.
-- **S9.** A frame's bytes cross untouched. An `install_loop`'s or a `gate_adopt`'s bytes
+- **S9.** A frame's bytes cross untouched. An `install_loop`'s, a `gate_adopt`'s or an
+  `install_prompt`'s bytes
   reach the root program only after its grant's read answers granted, and as they
-  arrived. A `loop`
+  arrived. A `loop` or a `prompt`
   frame is sent only once its bytes agree with the root program's header, and never in
   part.
 
@@ -1295,7 +1319,7 @@ folder, a read of anything in it but the wire file, and any history of loops.
 ### 8.10 What the socket does not carry, and the fake
 
 **Not carried:** the pairing, gate-con's own link and the turns it relays, an edit of an
-agent's configuration, and what sections 8.9 and 8.11 leave unopened. A new verb or a new message arrives only by an amendment of
+agent's configuration, and what sections 8.9, 8.11 and 8.12 leave unopened. A new verb or a new message arrives only by an amendment of
 this contract.
 
 **A fake service can be written from this section alone**, for the connector's tests
@@ -1340,6 +1364,12 @@ of the connector account's, and can:
   and a configured `GateAdopted` or refusal, recording the bytes it took. It refuses
   either `not_granted` or `busy`, and a `gate_adopt` whose bytes run late
   `ask_malformed`.
+- at version 4, answer the fifteen grants. It answers an `install_prompt` with
+  `started` and a configured `PromptSeeded` or refusal, recording the bytes it took, a
+  `prompt` with a configured frame, `none`, a refusal or a `fault`, a `save_points` with
+  a configured `SavePoints`, and a `restore_named` with a configured `RestoreNamed` or
+  refusal, recording the name. It refuses an `install_prompt` or a `restore_named`
+  `not_granted` or `busy`, and an `install_prompt` whose bytes run late `ask_malformed`.
 
 It reaches no agent and no privileged program.
 
@@ -1468,6 +1498,141 @@ event: the trace is the worker's alone to author.
 - a second enrollment of an enrolled agent;
 - `local_address`.
 
+### 8.12 The prompt, and a previous state (version 4)
+
+**Version 4 adds four control asks**, on the operator's ruling of 2026-12-02 that every
+administrative task goes through admin-con ("The only thing that... goes in and out of
+GateCon is anything that's coming from the outside world"), with his answers of the same
+day to the survey's choices:
+- `install_prompt` puts the agent's system prompt into its state;
+- `prompt` reads back the prompt the next load seats;
+- `save_points` lists the save points a load can restore;
+- `restore_named` names the save point the next load restores.
+
+Nothing of versions 1 to 3 changes but the one exception section 8.8 names for
+`restore`. On an older connection all four are `ask_unknown`, and an `install_prompt`
+whose body names `length` is `ask_malformed` (section 8.2). Each goes through a fixed
+root line under sudo, with no caller-chosen argument: `weaver-admin seed <agent>`,
+`weaver-admin read-prompt <agent>`, `weaver-admin list-save-points <agent>` and
+`weaver-admin restore <agent>` (`weaver-admin-Spec` sections 2 and 4), since the
+territory and its `save-points/` are root's.
+
+**`install_prompt`**, then the bytes:
+
+```json
+{"install_prompt":{"length":1834,"sha256":"<64 hex>","principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
+```
+
+- **The frame** is section 8.9's, with `length` an integer from 1 to 262144 and the
+  bytes the prompt's UTF-8 text, carried untouched. A frame of another shape is refused
+  `ask_malformed` and closes the connection.
+- **The bytes arrive within 10 seconds of the ask line**, or the connection is refused
+  `ask_malformed` and closed, and nothing starts.
+- **From its last byte it is a verb ask of section 8.4 by the verb `seed`**, in
+  everything, as `install_loop` is by `install-loop`: its grant read on the fixed line,
+  machine A's one run at a time (`busy`), `started`, then `ran` or `fault`, the run
+  going on past a close, and the principal kept in the service's own log. Where it is
+  refused, its bytes are dropped.
+- **The service writes the frame to the root program's standard input**: one line,
+  exactly `{"length":N,"sha256":"<hex>"}`, then the bytes, then the end of input. It
+  judges neither the digest nor the text. The root program judges the count, the digest,
+  UTF-8 with no NUL, and the bound, before it stands anything.
+- **The root program stands one run under the `Seeding` binding** (`weaver-admin-Spec`
+  section 6, `weaver-harness-Spec` section 6.1). The run raises no gate, runs no loop and
+  makes no generation, so it needs no device and no model resident. It seats nothing
+  and enters the new prompt alone, on the operator's answer of 2026-12-02 ("a new
+  prompt replaces the old"). The clean leave's save point holds it, and every later load
+  seats it.
+- **It is answered only while the agent is unloaded** (section 4.1's `seed` column).
+  Where the agent's run lock is held it refuses `AgentRunning`, and beside another
+  command `InvocationInFlight`.
+- **`ran` carries the root program's object.** At exit 0 it is `PromptSeeded`, naming
+  `sha256`, `bytes` and the save point published. At exit 1 it is a refusal: a name, an
+  agent, a boundary file, `PromptRefused` naming what in the input failed,
+  `AgentRunning`, `InvocationInFlight`, or the run's own refusal as a load's would read.
+
+**`prompt`**:
+
+```json
+{"prompt":{"principal":{"kind":"server"}}}
+```
+
+- **It is a verb ask by the verb `read-prompt`, as `loop` is by `read-loop`**: its
+  grant read in the request, started beside any run, never listed in `standing` or kept
+  as `ended`, taking no lock and changing nothing.
+- **It names what the next load seats**: the prompt held by the save point the next
+  load restores, the manifest's latest (`weaver-admin-Spec` section 4). The root
+  program writes a header and the prompt's bytes, and the service sends the frame:
+
+  ```json
+  {"prompt":{"length":1834,"sha256":"<64 hex>","save_point":"<published name>"}}
+  ```
+
+  then the bytes, once they agree with the header, as for `loop`.
+- **The bytes are the copy `seed` keeps**, `prompts/<sha256>` in the territory, root's
+  and read by the access group (`weaver-admin-Spec` section 4), found by the `prompt`
+  member of the save point's manifest line.
+- **Where that save point holds no prompt**, or no save point stands, the answer is
+  `{"prompt":{"none":{}}}`. Where it holds one whose copy is not kept (a prompt entered
+  before version 4), the answer names it without bytes,
+  `{"prompt":{"unkept":{"sha256":"<64 hex>","save_point":"<published name>"}}}`. A refusal is `ran`, and any other end `fault`, as for `loop`.
+- **The value is the one `seated` names.** The sha256 is over the same bytes as the
+  frame `install_prompt` carried, the `seed` verb's `admin.log` line, and the identity
+  recall's `seated` at every later load (`weaver-trace-Spec` section 3, #619), so a
+  connector compares one value across all four.
+
+**`save_points`**:
+
+```json
+{"save_points":{"principal":{"kind":"server"}}}
+```
+
+- **It is a verb ask by the verb `list-save-points`**, as `show` is: started beside any
+  run, never kept, taking no lock and changing nothing.
+- **`ran` carries `SavePoints`**, the manifest's lines in ordinal order, newest last,
+  each with `name`, `sha256`, `ordinal`, `taken` (UTC to the second), `how`
+  (`published` or `named`), `prompt` (the sha256 of the prompt it holds, or `null`), and
+  `loadable`: `true` where its file stands under its name and digests to its line, as
+  the load and `restore` judge it, else the reason it does not. The last line is the one
+  the next load restores. At most 1 MiB, the newest lines kept and `cut` set where older
+  ones are left out.
+
+**`restore_named`**:
+
+```json
+{"restore_named":{"save_point":"<published name or sha256>","principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
+```
+
+- **It is a verb ask by the verb `restore`**, in everything: grant, machine A, `busy`,
+  `started`, `ran` or `fault`.
+- `save_point` is a published name or a 64-hex digest, at most 255 bytes. The service
+  writes one line, exactly `{"save_point":"<value>"}`, to the root program's standard
+  input, then the end of input.
+- **The root program judges it as `restore` judges a save point today**
+  (`weaver-admin-Spec` section 4): listed in the manifest, its file standing and
+  digesting to its line, and makes it the latest under the next ordinal, marked as named
+  at a restore. `ran` carries `RestoreNamed` or the refusal. It is answered in every
+  state that answered `restore` (section 4.1), and names the save point for the next
+  load. The live restore stays A5's.
+- **The declaration's `[restore]` retires** on the operator's answer of 2026-12-02 to
+  the survey's sixth choice. A declaration that carries it refuses `ConfigInvalid`
+  naming `restore` by name, as the earlier identity keys do (`weaver-types-Spec`
+  section 2).
+
+**The grants.** Version 4's list is fifteen: the twelve of version 3, then `seed`,
+`read-prompt` and `list-save-points`. `restore` stands among the twelve. An operator's
+rule grants all three new lines. An observer's grants `read-prompt` and
+`list-save-points`, and never `seed`.
+
+**The record.** `seed` appends one `admin.log` line naming the prompt's sha256 and byte
+count, a refusal of the judge after it included, and its `Seeding` run writes the prompt
+on the trace as that run's turnless `message.system`. `restore` keeps its line. The two
+reads write a read's line, as `show` does, and no trace event.
+
+**Not opened by version 4:** a removal of a save point, a save point's bytes, a prompt
+of any save point but the next load's, an edit of the declaration, a diagnostic load,
+and a restore into a running agent.
+
 ## 9. What this document changes elsewhere
 
 - `WeaverTools-Document-Format.md`: a party-edge category for an external principal,
@@ -1537,3 +1702,11 @@ event: the trace is the worker's alone to author.
   on the config, laid by Weaver Web's install, which starts gate-con's service when the
   config appears. A `ConditionPathExists=` alone is read only when a start job runs, so a
   service started at the install before an adopt skips and nothing starts it after.
+- The prompt and a previous state, version 4, on the operator's ruling of 2026-12-02 and
+  his answers to the survey's choices. Section 8.12 here, with sections 2, 4.1, 8, 8.2,
+  8.3, 8.8 and 8.10, `weaver-admin-Spec` sections 2, 3, 4, 6 and 8,
+  `weaver-admin-harness-contract` section 4 (the `Seeding` binding, the save point's
+  `prompt`), `weaver-types-Spec` sections 2 and 4, and the B rows of the old prompt rule
+  across `docs/crates/` land in the administrative path's act, docs only. The code acts
+  that build them follow it. Weaver Web's half, admin-con's four asks, is the other
+  seat's, against section 8.12.

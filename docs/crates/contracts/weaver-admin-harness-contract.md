@@ -214,8 +214,10 @@ the table holds.
 `SavePoint`, opened by admin, carries the cause; the harness, at rest, asks the member
 for a save point through `weaver-harness-state-contract` section 2's four legs, authors
 the `save_point` event, and answers `SavePointTaken` naming the digest, the finished
-name, the position the save point covers and the trace position of the event, its own
-run and sequence (`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
+name, the position the save point covers, the trace position of the event, its own
+run and sequence, and `prompt`, the sha256 of the prompt the run seated at its load or
+entered as a `Seeding` run, `null` where it held none (`weaver-admin-Spec` section 4,
+the manifest line's `prompt`) (`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
 run whose unload stopped at its save point taking one at rest as any other does). It
 refuses `ActivityNotAtRest` where a turn runs (S3 x save-point), `SavePointNotTaken`
 naming which leg missed, or `OutOfOrder` where the run takes no save point, a diagnostic
@@ -233,14 +235,24 @@ per `weaver-admin-operator-contract` section 3. **A report is accepted only for 
 marker's run** (#140, S17): the position and order it carries are taken for that run's
 save point alone.
 
+**The `Seeding` binding**, on the operator's ruling of 2026-12-02. A third kind beside
+serving and diagnostic, which only admin's `seed` verb stands (`weaver-admin-Spec`
+sections 4 and 6). Its enter carries the prompt's text, the bytes `seed` judged, and no
+gate instruction, no SPU instruction, no loop and no lineage: the run restores no save
+point and seats nothing, so the new prompt replaces the old. The harness authors `load`,
+enters the text as one turnless `message.system` through the identity door, and answers
+`Ready`. Admin then directs the clean leave at once. The harness answers `Left` with the
+save point taken, as a serving leave with no turn and no wind-down does, and its
+`prompt` is the text's sha256. A refusal at any step is the load's or the leave's, and
+admin publishes nothing new (`weaver-harness-Spec` section 6.1).
+
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle, the
 state channel's end where the member stands, the SPU instruction, the gate instruction
 where the kind declares a Gate, the state election the tee applies, the store election
 the member stands on, resolved to the embedded engine where the declaration is silent,
-per `weaver-state-PRD` section 4, the lineage of the save point the load restores,
-whether the declaration's `restore` names it or the inventory selected the latest
-published by default, marked where it was named at a restore, and none where no save
+per `weaver-state-PRD` section 4, the lineage of the save point the load restores, the
+manifest's latest, marked where it was named at a restore, and none where no save
 point stands, the graceful leave's drain bound and wind-down bound as the declaration's
 `[lifecycle]` sets them, each absent where it is silent and absence meaning unbounded,
 the harness's only source for timing S4 and S5 (`weaver-admin-Spec` section 3, the
@@ -551,8 +563,7 @@ its state came from without opening anything, the digests of the organ binaries 
 started and of the agent's SPU and the gate it hands the worker, keyed by name, the
 declaration's digest as this crate read the file at the inventory, so the run and the
 record can both name what they were built from, the operator's uid as the root's
-`operator` key names it, as of 2026-10-06, so the harness admits the seeding line of
-`weaver-gate-world-contract` section 2 from the operator alone, the boundary file's
+`operator` key names it, as of 2026-10-06, the boundary file's
 digest, so the record declares who could read the run without that file
 joining the tuple, the cause of every load, unload, save point and stop, the uid sudo reports, whether
 a leave is forced (by `force-unload` or by a load's rollback), whether it is a load's
