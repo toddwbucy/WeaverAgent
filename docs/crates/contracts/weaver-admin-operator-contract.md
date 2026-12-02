@@ -304,12 +304,12 @@ state; it reads `show` and acts on what it prints.
 | S0, down, clean | the load's answer, or its refusal | `Unloaded`, nothing to do | `Unloaded`, nothing to do | `OutOfOrder` | `RestoreNamed` | `Unloaded` | the seed's answer, or its refusal |
 | S0d, down, a run ended without closing | as S0, the load recording the reset, or `AgentRunning` naming them where processes of the ended run are still standing (`weaver-admin-Spec` section 6.1) | ends any process of the ended run still standing, then publishes the save points the run left as recovered, then `Unloaded`, or `SavePointNotTaken` naming `published` where that fails. The marker is left as it stands, and the next load records the cause it carries (`NoCleanUnload` where the run was left open, `ForcedUnload` where a force closed it) | ends them and publishes the same way, then `Unloaded`, or refuses as `unload` does. The marker is left as it stands, a force on an agent already down having ended no run, and the next load records the cause it carries | `OutOfOrder` | `RestoreNamed` | `Unloaded`, or `InTransition` naming the processes of the ended run still standing | as S0, the seed first ending and publishing what the ended run left as `unload` does, or `AgentRunning` naming the processes of the ended run still standing |
 | S1, loading | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight`, a load being no unload to join | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
-| S2, serving at rest | `AgentRunning` | the graceful unload, below | the forced unload, below | `SavePointTaken` | `RestoreNamed` | `Idle` | `AgentRunning` |
-| S3, serving, a turn in flight | `AgentRunning` | the graceful unload, after the turn | the forced unload, the turn cancelled | `ActivityNotAtRest` | `RestoreNamed` | `Active` | `AgentRunning` |
+| S2, serving at rest | `AgentRunning` | the graceful unload, below | the forced unload, below | `SavePointTaken` | `AgentRunning` | `Idle` | `AgentRunning` |
+| S3, serving, a turn in flight | `AgentRunning` | the graceful unload, after the turn | the forced unload, the turn cancelled | `ActivityNotAtRest` | `AgentRunning` | `Active` | `AgentRunning` |
 | S4 to S7, a graceful unload in progress | `InvocationInFlight` | `InvocationInFlight` | joins, below | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
 | S8a, an unload concluding | `InvocationInFlight` | `InvocationInFlight` | waits for the unload to finish, then answers as `show` would: `Unloaded` once nothing of the agent stands | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
-| S8b, the worker gone with no answer (it died), a process still holding the run | `AgentRunning` until the run ends, then as S0d | ends what still holds the run, then publishes what the run left as recovered. The next load records `NoCleanUnload` | the same as `unload`, the marker left as it stands | `OutOfOrder` | `RestoreNamed` | `InTransition` with the run's processes named while a process holds the run, and after that while any process of the agent stands, naming those. `Unloaded` only once none does | `AgentRunning` until the run ends, then as S0d |
-| S9, an unload stopped at its save point | `AgentRunning` | retried: the save point, then down | the forced unload | `SavePointTaken` | `RestoreNamed` | `Idle`, the gate lowered | `AgentRunning` |
+| S8b, the worker gone with no answer (it died), a process still holding the run | `AgentRunning` until the run ends, then as S0d | ends what still holds the run, then publishes what the run left as recovered. The next load records `NoCleanUnload` | the same as `unload`, the marker left as it stands | `OutOfOrder` | `AgentRunning` until the run ends, then `RestoreNamed` | `InTransition` with the run's processes named while a process holds the run, and after that while any process of the agent stands, naming those. `Unloaded` only once none does | `AgentRunning` until the run ends, then as S0d |
+| S9, an unload stopped at its save point | `AgentRunning` | retried: the save point, then down | the forced unload | `SavePointTaken` | `AgentRunning` | `Idle`, the gate lowered | `AgentRunning` |
 | S10, a force in progress | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
 | S11, a silent worker being ended | `InvocationInFlight` | `InvocationInFlight` | `InvocationInFlight` where a force is ending it; beside an `unload` ending it, joins, below, and ends it beside the unload, the second ending changing nothing | `InvocationInFlight` | `InvocationInFlight` | `InTransition` | `InvocationInFlight` |
 
@@ -326,8 +326,9 @@ where the agent had already died (S8b), the crash and not the force having ended
 left in the room, and its reset may be conservative but is never clean where the state
 was not kept.
 
-`restore` names the save point the next load restores in every state that answers it,
-the live restore being A5's. **`seed` is answered only while the agent is down** (S0 and
+`restore` names the save point the next load restores while the agent is down, and
+answers `AgentRunning` while a run holds the agent (S2, S3, S9, and S8b until the run
+ends), since the run's own leave would publish over the name; the live restore is A5's. **`seed` is answered only while the agent is down** (S0 and
 S0d), since it stands a run of its own under the `Seeding` binding and holds the run
 lock for it (section 8.12, `weaver-admin-Spec` section 6). `stop` and `validate` take the invocation lock as every
 line but `show` does, so each refuses `InvocationInFlight` wherever the table shows an
@@ -1120,7 +1121,7 @@ the M events.
 | K4 | C: close, after the read answers granted | K9. The start goes on as if the connection stood. A run machine A admitted, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted, stands there from the grant and is kept once it ends |
 | K5 | V: the root program ends with exit 0 or 1 and one object, a `read-loop` or a `read-prompt` at exit 0 excepted | K2, `ran` |
 | K5 | V: a `read-loop` ends with exit 0, its header and the bytes it names agreeing | K2, the `loop` frame, or `loop` `none` |
-| K5 | V: a `read-prompt` ends with exit 0, its header and the bytes it names agreeing | K2, the `prompt` frame, or `prompt` `none` or `unkept` |
+| K5 | V: a `read-prompt` ends with exit 0, its header and the bytes it names agreeing | K2, the `prompt` frame, or `prompt` `none`, `unkept` or `unknown` |
 | K5 | V: it ends any other way, a `read-loop`'s or a `read-prompt`'s header and bytes disagreeing included | K2, `fault` |
 | K5 | C: close | K9. The run goes on, kept in machine A unless it is a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` |
 | K6 | V: machine A read | K2, `run` |
@@ -1374,7 +1375,7 @@ of the connector account's, and can:
   `ask_malformed`.
 - at version 4, answer the fifteen grants. It answers an `install_prompt` with
   `started` and a configured `PromptSeeded` or refusal, recording the bytes it took, a
-  `prompt` with a configured frame, `none`, a refusal or a `fault`, a `save_points` with
+  `prompt` with a configured frame, `none`, `unkept`, `unknown`, a refusal or a `fault`, a `save_points` with
   a configured `SavePoints`, and a `restore_named` with a configured `RestoreNamed` or
   refusal, recording the name. It refuses an `install_prompt` or a `restore_named`
   `not_granted` or `busy`, and an `install_prompt` whose bytes run late `ask_malformed`.
@@ -1558,6 +1559,9 @@ territory and its `save-points/` are root's.
   `sha256`, `bytes` and the save point published. At exit 1 it is a refusal: a name, an
   agent, a boundary file, `PromptRefused` naming what in the input failed,
   `AgentRunning`, `InvocationInFlight`, or the run's own refusal as a load's would read.
+  Where the run took its save point and did not publish it, the refusal says the prompt
+  may still become the latest at the next load or seed, which recovers that save point
+  as any run's (`weaver-admin-Spec` section 4).
 
 **`prompt`**:
 
@@ -1583,7 +1587,10 @@ territory and its `save-points/` are root's.
 - **Where that save point holds no prompt**, or no save point stands, the answer is
   `{"prompt":{"none":{}}}`. Where it holds one whose copy is not kept (a prompt entered
   before version 4), the answer names it without bytes,
-  `{"prompt":{"unkept":{"sha256":"<64 hex>","save_point":"<published name>"}}}`. A refusal is `ran`, and any other end `fault`, as for `loop`.
+  `{"prompt":{"unkept":{"sha256":"<64 hex>","save_point":"<published name>"}}}`. Where
+  the save point's manifest line was written before the `prompt` member existed, its
+  prompt is unknown to admin though its state may hold one the next load seats, and the
+  answer is `{"prompt":{"unknown":{"save_point":"<published name>"}}}`. A refusal is `ran`, and any other end `fault`, as for `loop`.
 - **The value is the one `seated` names.** The sha256 is over the same bytes as the
   frame `install_prompt` carried, the `seed` verb's `admin.log` line, and the identity
   recall's `seated` at every later load (`weaver-trace-Spec` section 3, #619), so a
@@ -1599,7 +1606,8 @@ territory and its `save-points/` are root's.
   run, never kept, taking no lock and changing nothing.
 - **`ran` carries `SavePoints`**, the manifest's lines in ordinal order, newest last,
   each with `name`, `sha256`, `ordinal`, `taken` (UTC to the second), `how`
-  (`published` or `named`), `prompt` (the sha256 of the prompt it holds, or `null`), and
+  (`published` or `named`), `prompt` (the sha256 of the prompt it holds, or `null`
+  where it holds none or its line predates the member, which `prompt` tells apart), and
   `loadable`: `true` where its file stands under its name and digests to its line, as
   the load and `restore` judge it, else the reason it does not. The last line is the one
   the next load restores. The object stays within the root program's 64 KiB (section 3,
@@ -1620,9 +1628,10 @@ territory and its `save-points/` are root's.
 - **The root program judges it as `restore` judges a save point today**
   (`weaver-admin-Spec` section 4): listed in the manifest, its file standing and
   digesting to its line, and makes it the latest under the next ordinal, marked as named
-  at a restore. `ran` carries `RestoreNamed` or the refusal. It is answered in every
-  state that answered `restore` (section 4.1), and names the save point for the next
-  load. The live restore stays A5's.
+  at a restore. `ran` carries `RestoreNamed` or the refusal. It answers as `restore`
+  does in each state (section 4.1): it names the save point for the next load while the
+  agent is down, and refuses `AgentRunning` while a run holds it. The live restore stays
+  A5's.
 - **The declaration's `[restore]` retires** on the operator's answer of 2026-12-02 to
   the survey's sixth choice. A declaration that carries it refuses `UnknownField`
   naming `restore`, as the earlier identity keys do (`weaver-types-Spec`

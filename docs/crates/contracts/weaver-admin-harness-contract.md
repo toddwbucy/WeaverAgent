@@ -244,7 +244,9 @@ enters the text as one turnless `message.system` through the identity door, and 
 `Ready`. Admin then directs the clean leave at once. The harness answers `Left` with the
 save point taken, as a serving leave with no turn and no wind-down does, and its
 `prompt` is the text's sha256. A refusal at any step is the load's or the leave's, and
-admin publishes nothing of the seeding run's (`weaver-harness-Spec` section 6.1). The
+admin publishes nothing of the seeding run's at the `seed` (`weaver-harness-Spec`
+section 6.1), though a save point the run took before it ended stays in the member's
+room and the next recovery publishes it as any run's (`weaver-admin-Spec` section 4). The
 save points a `seed` from S0d first recovers from an ended run are that recovery's,
 published before the `Seeding` run stands, as a `load` from S0d publishes them, and
 stand whatever the run then answers (`weaver-admin-Spec` section 6).

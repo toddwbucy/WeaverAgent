@@ -1479,6 +1479,7 @@ pub enum LifecycleAnswer {
     PromptHeld { sha256: String, bytes: u64, save_point: String },
     NoPrompt,
     PromptUnkept { sha256: String, save_point: String },
+    PromptUnknown { save_point: String },
     SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
 }
 
@@ -1636,11 +1637,14 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   followed on standard output by exactly `bytes` raw bytes after its line, as
   `LoopLaid` is.
 - **`NoPrompt`** answers `read-prompt` where no manifest stands or its latest line holds
-  no prompt, and **`PromptUnkept`** where the line names a prompt whose copy is not kept.
+  no prompt, **`PromptUnkept`** where the line names a prompt whose copy is not kept,
+  and **`PromptUnknown`** where the line was written before its `prompt` member existed,
+  so its state may hold a prompt admin holds no digest of.
 - **`SavePoints`** answers `list-save-points`: the manifest's lines in ordinal order,
   newest last, and `cut`, the count of the oldest lines left out to keep the object
   within the 64 KiB a verb's answer carries, absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
-  sha256 of the prompt the save point holds, or null.
+  sha256 of the prompt the save point holds, or null where it holds none or its line
+  predates the member.
 - **`PromptRefused`** refuses `seed`'s input before any lock. `cause` is `frame`,
   `digest` and `encoding` as `LoopRefused` names them, or `identity`, a prompt whose
   identity answer would pass the state seam's answer bound.
@@ -2070,7 +2074,7 @@ pending, during pending Diagnostic setup, or while a refused partial Diagnostic 
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
 `LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
 is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `seed` `PromptSeeded`,
-`read-prompt` `PromptHeld`, `NoPrompt` or `PromptUnkept`, and `list-save-points`
+`read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, and `list-save-points`
 `SavePoints`, per `weaver-admin-Spec`
 section 4. A before-load
 refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
