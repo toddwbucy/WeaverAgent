@@ -244,7 +244,10 @@ enters the text as one turnless `message.system` through the identity door, and 
 `Ready`. Admin then directs the clean leave at once. The harness answers `Left` with the
 save point taken, as a serving leave with no turn and no wind-down does, and its
 `prompt` is the text's sha256. A refusal at any step is the load's or the leave's, and
-admin publishes nothing new (`weaver-harness-Spec` section 6.1).
+admin publishes nothing of the seeding run's (`weaver-harness-Spec` section 6.1). The
+save points a `seed` from S0d first recovers from an ended run are that recovery's,
+published before the `Seeding` run stands, as a `load` from S0d publishes them, and
+stand whatever the run then answers (`weaver-admin-Spec` section 6).
 
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle, the
@@ -605,7 +608,8 @@ children, per section 2, **which is an obligation on the receiving call and cann
 met by the sender.** It guarantees that it authors the run's bracket
 events, that it writes only through the handle it was handed, that it resolves no
 path, and that a ready answer is given only after a standing working structure, an
-admitted model, and every further component the kind declares started, the
+admitted model where the kind declares one (a `Seeding` binding declares no SPU and
+admits none, section 3), and every further component the kind declares started, the
 gate where one is declared. It guarantees that a refusal names where the
 fan-out stopped, so that admin rolls back on the answer alone. It guarantees that a
 fault the worker survives is authored to the stream as a `fault` event, per the

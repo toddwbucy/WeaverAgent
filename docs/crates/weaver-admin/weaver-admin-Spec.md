@@ -1835,7 +1835,8 @@ digest to its name refuses `BoundaryUnverified` naming it.
 nothing. It answers `SavePoints` at exit 0: every manifest line in ordinal order,
 newest last, each with `name`, `sha256`, `ordinal`, `taken`, `how` (`published` or
 `named`), `prompt`, and `loadable`, `true` where the line's file stands and judges as
-the load judges the latest, or the reason it does not. Past 1 MiB rendered, the oldest
+the load judges the latest, or the reason it does not. Where the object would pass the
+64 KiB a verb's answer carries (`weaver-admin-operator-contract` section 3), the oldest
 lines are left out and `cut` names how many. A manifest that does not read refuses
 `BoundaryUnverified` as the load would.
 

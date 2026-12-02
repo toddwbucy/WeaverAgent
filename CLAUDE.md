@@ -262,8 +262,10 @@ while the agent is unloaded and stands one `Seeding` run with no gate and no gen
 reached by admin-con's `install_prompt` or from a root shell, and the gate refuses every
 `system` line. Until that code lands, `deploy/turn.py <agent> --system` is still the
 seeding turn, sending the prompt draft as the `system` role from the operator's uid.
-A previous state loads by name the same way: `list-save-points` and `restore` with the
-name on standard input, the declaration's `[restore]` retired. The installed stack lives under
+A previous state will load by name the same way: `list-save-points` and `restore` with
+the name on standard input, the declaration's `[restore]` retired. Until that code
+lands, `[restore]` in the declaration and the `restore` verb are still the way,
+`HowToDeployANewAgent.md` section 5. The installed stack lives under
 `/etc/weaver/admin/<agent>/` (each agent's config root), `/etc/weaver/stack/` (the
 scripts' record of the install, which admin never reads) and `<prefix>/bin`. **The
 whole agent lives in its territory** (the operator's ruling of 2026-10-07, #1),

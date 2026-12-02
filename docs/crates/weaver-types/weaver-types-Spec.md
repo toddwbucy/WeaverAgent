@@ -1638,8 +1638,8 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
 - **`NoPrompt`** answers `read-prompt` where no manifest stands or its latest line holds
   no prompt, and **`PromptUnkept`** where the line names a prompt whose copy is not kept.
 - **`SavePoints`** answers `list-save-points`: the manifest's lines in ordinal order,
-  newest last, and `cut`, the count of the oldest lines left out past 1 MiB rendered,
-  absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
+  newest last, and `cut`, the count of the oldest lines left out to keep the object
+  within the 64 KiB a verb's answer carries, absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
   sha256 of the prompt the save point holds, or null.
 - **`PromptRefused`** refuses `seed`'s input before any lock. `cause` is `frame`,
   `digest` and `encoding` as `LoopRefused` names them, or `identity`, a prompt whose

@@ -1102,7 +1102,8 @@ the M events.
 | K2 | C: `gate_request` on a connection of version 3 or later, with a principal of its shape | K4. The grant of `gate-request` is read now |
 | K2 | C: `gate_adopt` on a connection of version 3 or later, with a frame and a principal of their shapes | K10 |
 | K2 | C: `install_prompt` on a connection of version 4 or later, with a frame and a principal of their shapes | K10 |
-| K2 | C: `prompt`, `save_points` or `restore_named` on a connection of version 4 or later, with a principal and a save point of their shapes | K4. The grant of `read-prompt`, `list-save-points` or `restore` is read now |
+| K2 | C: `prompt` or `save_points` on a connection of version 4 or later, with a principal of its shape | K4. The grant of `read-prompt` or `list-save-points` is read now |
+| K2 | C: `restore_named` on a connection of version 4 or later, with a principal and a save point of their shapes | K4. The grant of `restore` is read now |
 | K2 | C: `run` | K6 |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
 | K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt` or an `install_prompt` whose frame is of another shape, a `restore_named` whose save point is of another shape, or a principal of another shape | K9, `refused` `ask_malformed` |
@@ -1601,7 +1602,8 @@ territory and its `save-points/` are root's.
   (`published` or `named`), `prompt` (the sha256 of the prompt it holds, or `null`), and
   `loadable`: `true` where its file stands under its name and digests to its line, as
   the load and `restore` judge it, else the reason it does not. The last line is the one
-  the next load restores. At most 1 MiB, the newest lines kept and `cut` set where older
+  the next load restores. The object stays within the root program's 64 KiB (section 3,
+  and section 8.4's `fault` past it), the newest lines kept and `cut` set where older
   ones are left out.
 
 **`restore_named`**:
