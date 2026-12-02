@@ -62,7 +62,7 @@ nothing else.
 | Sudo rule: the agent's fixed command lines, granted to the box's weaver-admin account | `/etc/sudoers.d/weaver-<name>` (root 0440) | create-agent |
 | The agent's own folder, where create-agent lays the loop folder `loop/` with the product's default loop as its `wires.py`, through `weaver-admin install-loop` (`weaver-admin-Spec` section 4) | `/etc/weaver/<name>/` (root:root 0755) | create-agent, once the agent is admitted |
 | Members: `worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service` | `<prefix>/bin/` | bootstrap, update-stack |
-| The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and install-carry from a carry set's `units/` (section 3a), and each enables and starts them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service |
+| The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and install-carry from a carry set's `units/` (section 3a), and each enables and starts them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service. decommission's purge disables, stops and removes them with the box's accounts (section 2) |
 | The loop runner: `runner.py`, `weaver_board.py`, the product's default loop `default-wires.py` (which `create-agent.sh` lays as each agent's loop) and `grant`, the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack, and install-carry from a carry set's `loop/`, the grant computed on the run box (section 3a) |
 | The agent's shell (#29): the static `busybox` and its applet list `busybox.applets` | `<prefix>/bin/` (root 0755 and 0644), named by the record's `shell-binary` | bootstrap, update-stack |
 | Engine libraries `libggml*`, `libllama*` | `<prefix>/lib/`, reached by `/etc/ld.so.conf.d/weaver.conf` and named by the record's `library-path`, which admin sets as the worker's `LD_LIBRARY_PATH` | bootstrap, update-stack |
@@ -173,7 +173,8 @@ the archive and the purge (#99 area 2 review, H4). The archive holds:
   backup-* directories, never models), `agent-<folder path>` for each agent's folder,
   `territory-<path>` for each root's own territory outside them, `var-lib-weaver`,
   `legacy-logs` (every legacy log a box from before #50 names, in one archive),
-  `home-weaver-users`, `tmp-weaver`. A name built from a path carries the whole path,
+  `home-weaver-users`, `tmp-weaver`, and `systemd-weaver-admin`, the weaver-admin
+  service's two units, where the purge removes a box account they name (section 2). A name built from a path carries the whole path,
   its slashes made dashes (`agent-var-lib-weaver-agent-m1`), and a name an archive
   already holds takes the first free `-2`, `-3`, so no archive is ever written over
   another.
@@ -228,10 +229,11 @@ sudo deploy/decommission.sh --purge <dir>        # the directory --archive wrote
 ```
 
 Removes the sudo rules first, so no connector can start a run, then asks every agent
-again and refuses if any runs. Stops any unit of a box from before #50, then removes
-what the list names in the order below, removes a prefix left empty, and prints what
-remains. After it, `getent passwd | grep weaver-` and `ls /opt/weaver` should show
-nothing but `models`.
+again and refuses if any runs. Disables and stops each agent's gate-con instances and,
+where the list names them, the weaver-admin service's units, stops any unit of a box
+from before #50, then removes what the list names in the order below, removes a prefix
+left empty, and prints what remains. After it, `getent passwd | grep weaver-` and
+`ls /opt/weaver` should show nothing but `models`.
 
 **The order** (#140):
 
@@ -252,12 +254,33 @@ nothing but `models`.
    to read or clear the mark, or a limit, by hand before the rerun.
 3. Every other path on the list: the territories, the logs, the homes, the `/tmp`
    entries, the run directories, `/var/lib/weaver` where it spans no base, the `ld.so`
-   confs and each prefix's `bin`, `lib`, `deploy`, `python-spu` and backups. (The sudo
-   rules went before step 1.) The accounts still resolve, so every owner and group still
-   reads by name.
+   confs, each prefix's `bin`, `lib`, `deploy`, `python-spu` and backups, and the
+   weaver-admin service's two unit files where the list names them. (The sudo rules went
+   before step 1.) The accounts still resolve, so every owner and group still reads by
+   name.
 4. The `weaver-*` users, then their groups, `userdel` taking no home: a home the purge
    judged went as a path in step 3, and one outside `/home` is left. A group `userdel`
-   already removed with its user, as it removes a private group, is done.
+   already removed with its user, as it removes a private group, is done. Where the list
+   named the weaver-admin service's units, `systemctl daemon-reload` runs first, so
+   systemd forgets the units before the accounts they name go.
+
+**The weaver-admin service's units go with the box's accounts** (#687). The socket and
+the service name the `weaver-admin` and `weaver-admincon` accounts, so the archive keeps
+and lists `weaver-admin.socket` and `weaver-admin.service` only where it lists one of
+those accounts for removal. The purge then disables and stops both together with
+`systemctl disable --now`, before step 1, so the service runs nothing more and its
+account can go. It removes the two files in step 3 and has systemd read its units again
+before step 4. A disable that systemctl refuses stops the purge there, with root's
+record kept, since `weaver-admin` cannot go while its service runs. A listed unit whose
+file is already gone, removed by hand or by an earlier run, is stopped there too wherever
+systemd still reads it as running, and a stop refused stops the purge the same way, as
+does a state systemctl cannot read at all (the manager out of reach). A
+daemon-reload that fails stops the purge before step 4, root's record kept and every
+account standing, and the rerun, which disables only a unit whose file still stands,
+reloads again before any account goes. Where the list names no box account (none stood at the archive),
+the units stay: never enabled without the accounts, they are laid again by the next
+install. A single agent taken down by hand leaves them with the box's accounts
+(`HowToDeployANewAgent.md` section 7).
 
 **The door** (#140). The sudo rules go first, and only rules this purge judged: a first
 run removes a rule its PURGE-LIST names, every rule judged before any goes, and refuses
@@ -555,6 +578,59 @@ set, and the build half names none. Without the option the record is as before, 
 neither. Since `update-stack.sh` refuses a carried box, a gate-con laid after the
 install is named by taking the box down and installing again with the option.
 
+**One install at a time on a box** (#708). With `--install`, once sudo answers and
+before step 1, the install takes the install lock and makes the checks above again
+under it, so only checks made while it holds the lock admit it. The lock is a kernel
+`flock` on `WEAVER_INSTALL_LOCK` (default `/run/weaver-install.lock`), one per box, since
+a box holds one stack record. Its folder must stand, held closed by root and writable by
+no other principal, or the plan refuses. The folder is judged as it resolves, and every
+step after takes the lock at that resolved folder, never through a link above it. Root makes the lock's name where it is absent,
+with `touch`, which never replaces a file that stands, and hands it to the running
+account, `0600`, in place. The run's own shell then opens it and takes a flock on it
+that does not wait, through the box's python3 (`fcntl.flock`, the same kernel lock
+util-linux `flock` takes), and holds it to the run's end: through the placing, the
+record's rename, the units and the undo. A second install that meets the lock held refuses at once, naming it, and places
+and removes nothing. So does one whose open is refused because another install's account
+set the owner since. The kernel releases the lock when the run ends, a SIGKILL included,
+so a lock file left standing is only a file, and nothing removes it. The plan takes no
+lock, and neither `bootstrap-stack.sh` nor `decommission.sh` takes it.
+
+| Run state | Holds the lock | Event | Next state | On the box |
+|---|---|---|---|---|
+| plan | no | no `--install` | end | nothing |
+| plan | no | `--install` | credential | nothing |
+| credential | no | sudo refuses | refused | nothing |
+| credential | no | sudo answers | locking | the lock's file made where absent, handed to this account, `0600` |
+| locking | no | the open is refused (another account set the owner since) | refused | nothing more, no undo armed |
+| locking | no | the flock is held by another run | refused | nothing more, no undo armed |
+| locking | no | the flock is taken | checking | the lock held |
+| checking | yes | a destination stands or is not closed | refused | nothing placed; the lock released at exit |
+| checking | yes | the checks pass | placing | the undo armed |
+| placing | yes | a refusal or a signal | undoing | |
+| placing | yes | the record renamed into place | published | the record stands; the undo disarmed |
+| placing | yes | the rename refused (a record stands) | undoing | |
+| undoing | yes | the undo finishes, signals ignored | refused | what was placed removed; the lock released at exit |
+| published | yes | the units laid, enabled and started | installed | the lock released at exit |
+| published | yes | the units' step refused | refused | the stack stays installed; the lock released at exit |
+| any holding state | yes | SIGKILL | gone | the kernel releases the lock; what was placed stays |
+
+- L1. At most one install per box is past locking at any time.
+- L2. No install places a file, renames the record, lays a unit or runs its undo without
+  holding the lock.
+- L3. The checks that admit an install are made while it holds the lock. The plan's
+  admit nothing.
+- L4. An install refused at the lock changes nothing on the box but the lock file's
+  existence and owner.
+- L5. The lock is held only by a run that still exists, or by a child of it that still
+  runs outside sudo. Nothing root runs holds it, since sudo closes the descriptor.
+- L6. The lock file's presence means nothing: only a held flock counts, and nothing
+  removes the file.
+- L7. Only root makes the lock's name, and only the account that last set its owner, one
+  that sudo grants root to, can open it.
+
+A SIGKILL while placing leaves what was placed, as before: nothing can run an undo after
+it, and the next install refuses on the standing `bin`, `lib` or `deploy`, naming them.
+
 It needs no compiler and no CUDA toolkit, only python3 and ldd, and the interpreter the
 loop runner runs under (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`). Before sudo,
 in the plan and the install alike, it computes the loop runner's grant from that
@@ -603,9 +679,8 @@ trusts the digest given to it. The install then:
 On any refusal or signal after step 1 and before the record stands, it removes what it
 placed, root's copy, the record it was filling, and each directory it made. A refusal
 at step 6 leaves the stack installed and the units as far as the step laid them, and
-says so: the operator stops and disables the units (`systemctl disable --now
-weaver-admin.socket weaver-admin.service`), since `decommission.sh` removes no unit, and
-then takes the box down and installs afresh as below.
+says so: the operator takes the box down, whose purge disables, stops and removes the
+units with the box's accounts (section 2), and installs afresh as below.
 
 **The grant is the run box's.** It is computed once, at the install, from the
 interpreter that stood then. An interpreter replaced since (a distribution upgrade that

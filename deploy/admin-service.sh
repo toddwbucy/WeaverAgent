@@ -2,7 +2,9 @@
 # **The weaver-admin service's units**, laid by bootstrap-stack.sh,
 # update-stack.sh and install-carry.sh, one definition for all three (act one,
 # child 6; the operator
-# contract section 8). Sourced, never run. The units' text is each unit's
+# contract section 8). decommission.sh reads the same folder and names to
+# take them down with the box's accounts (#687). Sourced, never run. The
+# units' text is each unit's
 # `<unit>.in`, read from the folder the caller names (the repository's
 # deploy/units, or the units/ of a carry set root has checked), with the
 # install's bin folder put in.

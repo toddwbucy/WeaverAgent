@@ -49,7 +49,9 @@
 # `weaver-<agent>-state` is named with what was found, and refuses the archive
 # and the purge.
 # The sudo rules `/etc/sudoers.d/weaver-*` and the run directories under each
-# coordination root go with the agent.
+# coordination root go with the agent. The weaver-admin service's two units go
+# with the box's accounts they name, archived, disabled, stopped and removed,
+# and stay where the purge removes neither (#687).
 #
 # **Three modes, because the archive is verified before anything is removed.**
 # `--archive` writes tarballs, dumps, a box-facts file, LEFT-OUT and a
@@ -83,6 +85,10 @@ set -euo pipefail
 say()  { printf '\n== %s\n' "$*"; }
 plan() { printf '   %s\n' "$*"; }
 die()  { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
+# The weaver-admin service's units, as the stack scripts lay them: their
+# folder (ADMIN_UNIT_DIR) and their names (ADMIN_UNITS), one definition for
+# every script, and whether systemd manages this box (admin_systemd).
+source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/admin-service.sh"
 
 MODE=plan
 DEST=""
@@ -382,6 +388,39 @@ for u in "${GATE_UNITS[@]}"; do
 done
 [ ${#GATE_UNITS[@]} -gt 0 ] || plan "no weaver-web-gate-con@ units"
 UNITS+=("${GATE_UNITS[@]}")
+# **The weaver-admin service's units go with the box's accounts** (#687, the
+# operator contract section 8): the socket and the service the stack scripts
+# lay in ADMIN_UNIT_DIR, each found where it stands. They name the weaver-admin
+# and weaver-admincon accounts, so where the purge removes either, the archive
+# keeps them and lists them, and the purge disables and stops both before any
+# root goes, removes their files with the other paths, and has systemd read its
+# units again before the accounts go. Where it removes neither (no box account
+# stood at the archive), the units stay as they are: never enabled without the
+# accounts, they are laid again by the next install. Never refused as still
+# active: the purge is what stops them.
+# **units_go_with USER...: 0 where the users the purge removes hold an
+# account the units name**, weaver-admin or weaver-admincon, and 1 otherwise.
+units_go_with() {
+  local u
+  for u; do
+    case $u in weaver-admin | weaver-admincon) return 0 ;; esac
+  done
+  return 1
+}
+ADMIN_UNIT_PATHS=()
+for u in $ADMIN_UNITS; do
+  if [ -e "$ADMIN_UNIT_DIR/$u" ]; then ADMIN_UNIT_PATHS+=("$ADMIN_UNIT_DIR/$u"); fi
+done
+ADMIN_UNITS_TAKEN=()
+if units_go_with "${WEAVER_USERS[@]}"; then ADMIN_UNITS_TAKEN=("${ADMIN_UNIT_PATHS[@]}"); fi
+for p in "${ADMIN_UNIT_PATHS[@]}"; do
+  if [ ${#ADMIN_UNITS_TAKEN[@]} -gt 0 ]; then
+    plan "$p  $(systemctl is-active "${p##*/}" 2>/dev/null || true); the purge disables and stops it, and removes it with the box's accounts"
+  else
+    plan "$p  $(systemctl is-active "${p##*/}" 2>/dev/null || true); stays: the purge removes no account it names"
+  fi
+done
+[ ${#ADMIN_UNIT_PATHS[@]} -gt 0 ] || plan "no weaver-admin service units in $ADMIN_UNIT_DIR"
 
 say "runs"
 # **Each root's agent asked whether it runs**, through the admin the box
@@ -1319,7 +1358,8 @@ if [ "$MODE" = archive ]; then
     echo "## groups";   for g in "${WEAVER_GROUPS[@]}"; do getent group "$g" || true; done
     echo "## operator groups"; id "$OPERATOR"
     echo
-    echo "## units"; systemctl list-units 'weaver-worker@*' --all --no-legend 2>/dev/null || true
+    # shellcheck disable=SC2086
+    echo "## units"; systemctl list-units 'weaver-worker@*' $ADMIN_UNITS --all --no-legend 2>/dev/null || true
     systemctl show "$SLICE" -p ActiveState,CPUUsageNSec,MemoryPeak 2>/dev/null || true
     echo
     echo "## installed binaries"; for p in "${!PREFIXES[@]}"; do sha_all "$p/bin"; done
@@ -1390,6 +1430,7 @@ if [ "$MODE" = archive ]; then
     | to_file "$DEST/LEFT-OUT"
   [ ${#SUDO_RULES[@]} -gt 0 ] && archive_path sudoers-weaver "${SUDO_RULES[@]}"
   [ ${#LDSO_CONFS[@]} -gt 0 ] && archive_path ld-so-conf "${LDSO_CONFS[@]}"
+  [ ${#ADMIN_UNITS_TAKEN[@]} -gt 0 ] && archive_path systemd-weaver-admin "${ADMIN_UNITS_TAKEN[@]}"
   for p in "${!PREFIXES[@]}"; do
     parts=()
     for sub in bin lib deploy python-spu; do [ -d "$p/$sub" ] && parts+=("$p/$sub"); done
@@ -1444,7 +1485,7 @@ fi
 purge_candidates() {
   local p sub d c a u g
   [ -d /etc/weaver ] && candidate /etc/weaver
-  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}"; do candidate "$p"; done
+  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}"; do candidate "$p"; done
   for p in "${!PREFIXES[@]}"; do
     for sub in bin lib deploy python-spu; do [ -d "$p/$sub" ] && candidate "$p/$sub"; done
     for sub in "$p"/backup-* "$p"/lib.backup-*; do [ -d "$sub" ] && candidate "$sub"; done
@@ -1855,6 +1896,53 @@ for u in $(printf '%s\n' "${!HELD_UNIT[@]}" | sort); do
   esac
 done
 if [ "$LEGACY_HELD" = 1 ]; then systemctl stop "$SLICE" 2>/dev/null && plan "stopped $SLICE" || true; fi
+# **The weaver-admin service's units, where the list names them** (#687):
+# disabled and stopped together, the socket with its service, before any
+# root goes, so the service runs nothing more and its account can go. Their
+# files go with the paths below, and systemd reads its units again at the
+# accounts. A rerun disables only a unit whose file still stands. A refusal
+# stops the purge here, the record kept, since the weaver-admin account
+# cannot go while its service runs.
+ADMIN_LISTED=()
+ADMIN_STANDING=()
+ADMIN_GONE=()
+for u in $ADMIN_UNITS; do
+  if grep -qxF -- "path $ADMIN_UNIT_DIR/$u" "$PURGE_ACTED"; then
+    ADMIN_LISTED+=("$u")
+    if [ -e "$ADMIN_UNIT_DIR/$u" ]; then ADMIN_STANDING+=("$u")
+    else ADMIN_GONE+=("$u"); plan "$ADMIN_UNIT_DIR/$u: already gone"
+    fi
+  fi
+done
+if [ ${#ADMIN_STANDING[@]} -gt 0 ]; then
+  if ! admin_systemd; then
+    plan "systemd does not manage this box, so ${ADMIN_STANDING[*]} were never enabled or started: none is disabled"
+  elif systemctl disable --now "${ADMIN_STANDING[@]}"; then
+    plan "disabled and stopped ${ADMIN_STANDING[*]}"
+  else
+    die "systemctl did not disable and stop ${ADMIN_STANDING[*]} (above), so nothing more is removed: the weaver-admin account cannot go while its service runs. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Disable and stop them, then rerun the purge"
+  fi
+fi
+# **A listed unit whose file is gone may still run**: a file removed by hand,
+# or one this purge removed after a stop it did not see through, leaves the
+# unit loaded, and a daemon-reload does not stop it. So each such unit that
+# systemd reads as other than inactive or failed is stopped here, the socket
+# before the service, and a stop refused stops the purge as a refused
+# disable does. **No state read is not a unit stopped** (CodeRabbit on
+# #710): systemctl prints no state where it cannot reach the manager, and
+# that stops the purge too, root's record kept, since the unit may still run.
+if [ ${#ADMIN_GONE[@]} -gt 0 ] && admin_systemd; then
+  for u in "${ADMIN_GONE[@]}"; do
+    unit_state=$(systemctl is-active "$u" || true)
+    case $unit_state in
+      inactive | failed) ;;
+      '') die "systemctl read no state for $u, whose file is gone (above), so nothing more is removed: it may still run, and the weaver-admin account cannot go while its service runs. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Read systemctl status $u, stop it if it runs, then rerun the purge" ;;
+      *)
+        systemctl stop "$u" || die "systemctl did not stop $u, $unit_state though its file is gone (above), so nothing more is removed: the weaver-admin account cannot go while its service runs. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Stop it, then rerun the purge"
+        plan "stopped $u, $unit_state though its file was gone" ;;
+    esac
+  done
+fi
 
 
 say "the config roots"
@@ -1916,6 +2004,15 @@ while IFS= read -r line; do
 done < "$PURGE_ACTED"
 
 say "accounts"
+# **systemd reads its units again** once the weaver-admin service's files
+# are gone (#687), before the accounts they name go. A reload refused stops
+# the purge here, the record kept and every account standing, and the rerun
+# reads them again before any account goes.
+if [ ${#ADMIN_LISTED[@]} -gt 0 ] && admin_systemd; then
+  if systemctl daemon-reload; then plan "systemd read its units again, ${ADMIN_LISTED[*]} among them no longer"
+  else die "systemctl daemon-reload was refused (above), so no account is removed: systemd must forget ${ADMIN_LISTED[*]} before the accounts they name go. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Run systemctl daemon-reload, then rerun the purge"
+  fi
+fi
 # Each line split as it was judged, whole: `read` with its default field
 # separators would strip a name's surrounding blanks and act on another path.
 while IFS= read -r line; do
@@ -1980,7 +2077,8 @@ fi
 say "what remains"
 for p in "${PURGED_PREFIXES[@]}"; do [ -d "$p" ] && find "$p" -maxdepth 1 -mindepth 1 -printf '   %p\n'; done
 getent passwd | awk -F: '$1 ~ /^weaver-/ {print "   account still present: "$1}'
-systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
+# shellcheck disable=SC2086
+systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' $ADMIN_UNITS --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
 # **The record goes last**, and only once every removal it names was made: a
 # removal that failed keeps it, so the rerun finds the work left.
 if [ "$PURGE_FAILED" = 1 ]; then
