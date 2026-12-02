@@ -1816,9 +1816,9 @@ the root's `operator` key names, per `weaver-admin-Spec` section 9, so the harne
 admit the seeding line from the operator's peer identity alone and refuse it from every
 other dialer, per `weaver-gate-world-contract` section 2 and `weaver-harness-Spec`
 section 6.1; it is admin's fact, copied from the root and read from no deployment by
-the harness. **`turn_context` rides the enter until the code act that retires it**
-(section 2's `turn-context`), resolved by admin, `continuous` where the declaration is
-silent, and required on the wire; the harness only records it. **`wires` rides the enter as
+the harness. **`turn_context` rides the enter as of 2026-11-10** (#423), the
+declaration's election resolved by admin, `continuous` where the declaration is silent,
+and required on the wire, per section 2's `turn-context`. **`wires` rides the enter as
 of 2026-11-26**, the loop admin found standing in the agent's own folder
 (`weaver-admin-Spec` section 4): the wire file's path as admin read it, and `sha256`,
 the lowercase hex sha256 of the bytes it read, which the relay compares with the
