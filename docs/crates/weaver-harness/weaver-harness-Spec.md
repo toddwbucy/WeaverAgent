@@ -2195,8 +2195,9 @@ it being the flush port above. **Under `independent` every turn is preceded by a
 to the identity prefix.** The shipped loop flushes with `keep` zero, which the seam
 bounds at the prefix, directly before each turn it drives, and composes nothing else: no
 re-entry, the conversation being what the election retires, and no continuity line,
-which would carry one turn's context into the next. So the `flush` event is the
-first event after each `turn.started`, the loop asking it at the start of its pass
+which would carry one turn's context into the next. So the turn's `flush` event comes
+before any `model.request` of that turn: after `turn.started` the shipped loop asks
+`seated` and `turn_context`, each authoring only its `loop.ask`, then `flush`
 (`weaver-harness-loop-contract` section 2.2), its `resident_after` the identity prefix's length,
 and the first, standing on the prefix already, cuts nothing, its `resident_before` equal
 to its `resident_after` by the seam's bounded cut. The pressure flush cannot arise,

@@ -688,7 +688,10 @@ interrupted completing `by: unload`, so the kinds of ending never share a spelli
 **A turn the loop refused, or whose pass broke, closes `Stopped { reason: loop }`**, on
 the operator's answer of 2026-12-02: the end of a turn is the loop's to declare, so a
 loop's refusal is a stop of its own, keeping service, and a break is that stop preceded
-by a `fault` of the case `loop_broken`, ending service.
+by a `fault` of the case `loop_broken`, ending service. **A pass that had already halted
+keeps its halt's close** when it then breaks, a directive's stop or a fault's, with the
+`loop_broken` fault directly before it, so a broken pass has one required close
+(`weaver-types-Spec` section 4).
 
 **`loop.ask` is the twenty-seventh**, on the operator's ruling of 2026-12-02: "Each ask
 writes an event with its name and what it returned." It is authored inside the pass's

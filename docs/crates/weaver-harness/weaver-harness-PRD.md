@@ -702,7 +702,9 @@ grammar, its bound expire or its channel end, and the loop, being the party that
 broke, cannot report it. That is the fault `loop_broken`, carrying the break's reason
 line, authored directly before the turn's close, which is how a reader tells a broken
 pass from a refused one: both close `Stopped { reason: loop }`, a refusal keeping
-service and a break ending it.
+service and a break ending it. **A pass a directive or a fault had already halted keeps
+its halt's close** when it then breaks: the `loop_broken` fault stands before that close
+instead, as `weaver-types-Spec` section 4 and `weaver-harness-Spec` section 6.1 state.
 
 With these seven named the corpus-wide case set closes across all three
 organs, and the payload's shape is the trace act's to elect against it.

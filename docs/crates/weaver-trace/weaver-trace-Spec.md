@@ -954,7 +954,7 @@ per the charter's section 3.1. `turn_context` is `continuous` or `independent`, 
 from the enter's resolved election per `weaver-types-Spec` section 2, and says whether
 each turn was answered from the session's accumulation or from the identity prefix and
 its own request alone, which `weaver-harness-Spec` section 6 makes visible as a `flush`
-the first event after each `turn.started`. It is posture and rides the `Elections` payload on
+in each turn before any `model.request`, after only the shipped loop's `loop.ask` reads. It is posture and rides the `Elections` payload on
 the drift reason above, written even where it is the default, so a record older than
 this act lacks the member, which reads as the election being unrecoverable and never as
 `continuous`. The harness authors what the enter carried and reads it from no
