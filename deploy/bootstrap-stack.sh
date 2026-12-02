@@ -709,8 +709,9 @@ for unit in $ADMIN_UNITS; do
   plan "laid $ADMIN_UNIT_DIR/$unit"
 done
 if admin_systemd; then
-  # A service left running (a purge stops none) is restarted onto what this
-  # run laid. One that does not run is left as it is.
+  # A service left running (a purge that kept the box's accounts stops none)
+  # is restarted onto what this run laid. One that does not run is left as it
+  # is.
   # shellcheck disable=SC2086
   enable_admin_service $ADMIN_UNITS || die "systemctl refused a step for the weaver-admin service's units, or one is not active, named above"
 else

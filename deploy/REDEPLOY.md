@@ -62,7 +62,7 @@ nothing else.
 | Sudo rule: the agent's fixed command lines, granted to the box's weaver-admin account | `/etc/sudoers.d/weaver-<name>` (root 0440) | create-agent |
 | The agent's own folder, where create-agent lays the loop folder `loop/` with the product's default loop as its `wires.py`, through `weaver-admin install-loop` (`weaver-admin-Spec` section 4) | `/etc/weaver/<name>/` (root:root 0755) | create-agent, once the agent is admitted |
 | Members: `worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service` | `<prefix>/bin/` | bootstrap, update-stack |
-| The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and install-carry from a carry set's `units/` (section 3a), and each enables and starts them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service |
+| The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and install-carry from a carry set's `units/` (section 3a), and each enables and starts them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service. decommission's purge disables, stops and removes them with the box's accounts (section 2) |
 | The loop runner: `runner.py`, `weaver_board.py`, the product's default loop `default-wires.py` (which `create-agent.sh` lays as each agent's loop) and `grant`, the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack, and install-carry from a carry set's `loop/`, the grant computed on the run box (section 3a) |
 | The agent's shell (#29): the static `busybox` and its applet list `busybox.applets` | `<prefix>/bin/` (root 0755 and 0644), named by the record's `shell-binary` | bootstrap, update-stack |
 | Engine libraries `libggml*`, `libllama*` | `<prefix>/lib/`, reached by `/etc/ld.so.conf.d/weaver.conf` and named by the record's `library-path`, which admin sets as the worker's `LD_LIBRARY_PATH` | bootstrap, update-stack |
@@ -173,7 +173,8 @@ the archive and the purge (#99 area 2 review, H4). The archive holds:
   backup-* directories, never models), `agent-<folder path>` for each agent's folder,
   `territory-<path>` for each root's own territory outside them, `var-lib-weaver`,
   `legacy-logs` (every legacy log a box from before #50 names, in one archive),
-  `home-weaver-users`, `tmp-weaver`. A name built from a path carries the whole path,
+  `home-weaver-users`, `tmp-weaver`, and `systemd-weaver-admin`, the weaver-admin
+  service's two units, where the purge removes a box account they name (section 2). A name built from a path carries the whole path,
   its slashes made dashes (`agent-var-lib-weaver-agent-m1`), and a name an archive
   already holds takes the first free `-2`, `-3`, so no archive is ever written over
   another.
@@ -228,10 +229,11 @@ sudo deploy/decommission.sh --purge <dir>        # the directory --archive wrote
 ```
 
 Removes the sudo rules first, so no connector can start a run, then asks every agent
-again and refuses if any runs. Stops any unit of a box from before #50, then removes
-what the list names in the order below, removes a prefix left empty, and prints what
-remains. After it, `getent passwd | grep weaver-` and `ls /opt/weaver` should show
-nothing but `models`.
+again and refuses if any runs. Disables and stops each agent's gate-con instances and,
+where the list names them, the weaver-admin service's units, stops any unit of a box
+from before #50, then removes what the list names in the order below, removes a prefix
+left empty, and prints what remains. After it, `getent passwd | grep weaver-` and
+`ls /opt/weaver` should show nothing but `models`.
 
 **The order** (#140):
 
@@ -252,12 +254,29 @@ nothing but `models`.
    to read or clear the mark, or a limit, by hand before the rerun.
 3. Every other path on the list: the territories, the logs, the homes, the `/tmp`
    entries, the run directories, `/var/lib/weaver` where it spans no base, the `ld.so`
-   confs and each prefix's `bin`, `lib`, `deploy`, `python-spu` and backups. (The sudo
-   rules went before step 1.) The accounts still resolve, so every owner and group still
-   reads by name.
+   confs, each prefix's `bin`, `lib`, `deploy`, `python-spu` and backups, and the
+   weaver-admin service's two unit files where the list names them. (The sudo rules went
+   before step 1.) The accounts still resolve, so every owner and group still reads by
+   name.
 4. The `weaver-*` users, then their groups, `userdel` taking no home: a home the purge
    judged went as a path in step 3, and one outside `/home` is left. A group `userdel`
-   already removed with its user, as it removes a private group, is done.
+   already removed with its user, as it removes a private group, is done. Where the list
+   named the weaver-admin service's units, `systemctl daemon-reload` runs first, so
+   systemd forgets the units before the accounts they name go.
+
+**The weaver-admin service's units go with the box's accounts** (#687). The socket and
+the service name the `weaver-admin` and `weaver-admincon` accounts, so the archive keeps
+and lists `weaver-admin.socket` and `weaver-admin.service` only where it lists one of
+those accounts for removal. The purge then disables and stops both together with
+`systemctl disable --now`, before step 1, so the service runs nothing more and its
+account can go. It removes the two files in step 3 and has systemd read its units again
+before step 4. A disable that systemctl refuses stops the purge there, with root's
+record kept, since `weaver-admin` cannot go while its service runs. A daemon-reload that
+fails marks the purge failed, and the rerun, which disables only a unit whose file still
+stands, reloads again. Where the list names no box account (none stood at the archive),
+the units stay: never enabled without the accounts, they are laid again by the next
+install. A single agent taken down by hand leaves them with the box's accounts
+(`HowToDeployANewAgent.md` section 7).
 
 **The door** (#140). The sudo rules go first, and only rules this purge judged: a first
 run removes a rule its PURGE-LIST names, every rule judged before any goes, and refuses
@@ -603,9 +622,8 @@ trusts the digest given to it. The install then:
 On any refusal or signal after step 1 and before the record stands, it removes what it
 placed, root's copy, the record it was filling, and each directory it made. A refusal
 at step 6 leaves the stack installed and the units as far as the step laid them, and
-says so: the operator stops and disables the units (`systemctl disable --now
-weaver-admin.socket weaver-admin.service`), since `decommission.sh` removes no unit, and
-then takes the box down and installs afresh as below.
+says so: the operator takes the box down, whose purge disables, stops and removes the
+units with the box's accounts (section 2), and installs afresh as below.
 
 **The grant is the run box's.** It is computed once, at the install, from the
 interpreter that stood then. An interpreter replaced since (a distribution upgrade that
