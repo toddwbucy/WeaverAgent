@@ -158,8 +158,9 @@ a client can tell a clean close from a stopped one without reading anything else
 An answered close whose generation was cut short carries one more member,
 `finish`, and carries it only then: `"length"` where the generation was cut at the
 turn's token limit, and `"capacity"` where it was cut because the agent's context
-filled, its last generation stopped by the model's capacity with no stop directive
-and no unload behind the stop (the operator's ruling of 2026-12-02). Absence means
+filled, its last generation stopped at the model's capacity and the turn closing
+clean, with no stop directive or forced unload cutting it (the operator's ruling of
+2026-12-02). Absence means
 the model reached its own end, so a client renders a cut answer as cut and pays
 nothing on the whole ones.
 

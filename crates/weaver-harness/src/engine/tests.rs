@@ -2113,14 +2113,14 @@ fn a_graceful_leave_mid_turn_is_held_and_the_turn_finishes() {
     assert!(close.contains(r#""close":"clean""#), "{close}");
 }
 
-/// **A held leave marks no capacity cut** (the operator's ruling of
-/// 2026-12-02, `weaver-gate-world-contract` section 3): the turn a graceful
-/// leave is held over finishes on a `Stopped` generation at a full context
-/// and closes `Clean`, its own, and still the outcome carries no capacity
-/// cut, since an unload stands behind the close. Perturbation: derive the
-/// marker from the clean close alone and this fails.
+/// **A held graceful leave still marks a capacity cut** (the operator's
+/// ruling of 2026-12-02, `weaver-gate-world-contract` section 3): a graceful
+/// leave cancels no generation, so the turn it is held over finishes on the
+/// SPU's capacity stop, closes `Clean`, its own, and its answer reaches the
+/// dialer marked cut. Perturbation: refuse the marker wherever a leave is
+/// held and this fails.
 #[test]
-fn a_held_leave_marks_no_capacity_cut() {
+fn a_held_graceful_leave_still_marks_a_capacity_cut() {
     let (outcome, _, close, held) = dial_mid_stream_ending(
         weaver_types::LifecycleDirective::Leave {
             cause: weaver_types::Cause { uid: 7 },
@@ -2129,14 +2129,14 @@ fn a_held_leave_marks_no_capacity_cut() {
         },
         true,
         Finish::Stopped,
-        4095,
+        4096,
     );
     assert!(held.is_some(), "the leave is held");
     assert!(close.contains(r#""close":"clean""#), "{close}");
     assert!(!outcome.aborted);
     assert!(
-        !outcome.cut_at_capacity,
-        "an unload stands behind the close, so the context is not named"
+        outcome.cut_at_capacity,
+        "the graceful leave cancelled nothing, so the context cut the answer"
     );
 }
 
@@ -4086,7 +4086,7 @@ fn stop_dialed_mid_stream(latched: bool) {
             finish: Finish::Stopped,
             // At capacity, so the close shows the stop, not the context,
             // as what cut the answer.
-            resident: 4095,
+            resident: 4096,
             capacity: 4096,
             request,
             measurement,
@@ -4332,11 +4332,11 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
             },
             weaver_types::Cause { uid: 0 },
         ));
-        let (aborted, unforced) = ports
+        let (aborted, clean) = ports
             .close_turn(&turn, &generation, &mut stop)
             .expect("the close lands");
         assert!(aborted, "the stop aborted the turn");
-        assert!(!unforced, "an aborted turn is not unforced");
+        assert!(!clean, "an aborted turn does not close clean");
     }
     use std::os::fd::AsFd;
     let mut fds = [nix::poll::PollFd::new(

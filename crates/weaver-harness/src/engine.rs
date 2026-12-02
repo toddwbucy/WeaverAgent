@@ -362,15 +362,20 @@ pub struct TurnOutcome {
     pub truncated: bool,
     /// **The answer was cut because the context filled** (the operator's
     /// ruling of 2026-12-02, Loop Page v0.3 amendment 2, ruling 6): the
-    /// turn's last generation finished `Stopped`, the bracket closed clean
-    /// with no stop directive behind it and no unload held or winding down,
-    /// and the
-    /// generation's `resident + 1 >= capacity`, the SPU's own capacity stop
-    /// (`weaver-spu` `decoder/session.rs`, `CapacityReached`), which the
-    /// decode wire carries as `Stopped` beside a cancel. Derived here from
-    /// what the record already holds, so `model.output`'s `finish`,
-    /// `resident` and `capacity` recompute it. The answered close surfaces
-    /// it per the world contract.
+    /// turn's last generation finished `Stopped` with `resident >= capacity`
+    /// and the bracket closed clean. The SPU stops at capacity
+    /// (`weaver-spu` `decoder/session.rs`, `CapacityReached`) one slot short
+    /// and then lands its terminator, which `resident` counts, so a capacity
+    /// stop reports `resident == capacity`. The decode wire carries it as
+    /// `Stopped`, the value a cancel gives, and only the stop directive, a
+    /// forced unload, a bound or a join cancels a generation, each closing
+    /// the bracket stopped: a clean close over a `Stopped` finish is the
+    /// capacity stop, a graceful leave held over the turn included. Derived
+    /// from what the record holds, `model.output`'s `finish`, `resident` and
+    /// `capacity` and the `turn.closed` that reads clean. **Its limit:** a
+    /// capacity stop that crossed a stop directive's cancel on the wire
+    /// closes stopped by the directive, and no reading of the wire tells the
+    /// two apart. The answered close surfaces it per the world contract.
     pub cut_at_capacity: bool,
     /// The parse's report on every call the turn's generations attempted and
     /// could not recover, in the order they were drawn, per
@@ -1372,11 +1377,11 @@ impl<'a> Ports<'a> {
             delta = next_delta;
         };
 
-        let (aborted, unforced) = self.close_turn(turn, &generation, stop)?;
+        let (aborted, clean) = self.close_turn(turn, &generation, stop)?;
         *self.fullness = Some((generation.resident, generation.capacity));
-        let cut_at_capacity = unforced
+        let cut_at_capacity = clean
             && matches!(generation.finish, weaver_types::Finish::Stopped)
-            && generation.resident.saturating_add(1) >= generation.capacity;
+            && generation.resident >= generation.capacity;
         Ok(TurnOutcome {
             turn: turn.clone(),
             emission: generation.emission,
@@ -2503,8 +2508,7 @@ impl<'a> Ports<'a> {
     /// record. Split from the rounds so one bracket closes however many
     /// generations ran inside it: the turn is the conversation's unit and the
     /// executions are its interior. Returns whether the stop directive aborted
-    /// the turn, and whether the close was unforced: clean, with no unload held
-    /// or winding down behind it.
+    /// the turn, and whether the close was clean.
     fn close_turn(
         &mut self,
         turn: &TurnKey,
@@ -2530,9 +2534,6 @@ impl<'a> Ports<'a> {
         } else {
             self.held_position()
         };
-        // Whether an unload stands behind this close at all, a held leave
-        // or the wind-down, read before the match takes `held`.
-        let unloading = held.is_some() || self.winding_down;
         let close = match held {
             // **The wind-down closes to S6** (3.0, S5 x turn closes): its
             // calls never sent and recorded interrupted, the turn itself
@@ -2585,9 +2586,7 @@ impl<'a> Ports<'a> {
             },
             None => TurnClose::Clean,
         };
-        // **Unforced**: the bracket closed clean with no unload behind it,
-        // so nothing but the model and its context ended the generation.
-        let unforced = matches!(close, TurnClose::Clean) && !unloading;
+        let clean = matches!(close, TurnClose::Clean);
         self.author
             .author(
                 self.recorder,
@@ -2623,7 +2622,7 @@ impl<'a> Ports<'a> {
             });
         }
 
-        Ok((aborted, unforced))
+        Ok((aborted, clean))
     }
 
     /// One wake from the streaming wait, per Spec 6.1: the decode channel

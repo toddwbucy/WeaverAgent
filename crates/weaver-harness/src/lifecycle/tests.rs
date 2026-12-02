@@ -10601,10 +10601,11 @@ fn an_overflow_refusal_says_the_context_is_full() {
 /// ruling of 2026-12-02, `weaver-gate-world-contract` section 3): four
 /// turns through the gate, the decode peer answering each with one
 /// generation. The answered close carries `"finish":"capacity"` only on
-/// the turn whose generation finished `Stopped` with `resident + 1 >=
-/// capacity` and no stop directive. A `Stopped` short of capacity and a
-/// `Completed` at capacity carry none, and a cut at the token limit
-/// carries `"length"`, the two never on one close.
+/// the turn whose generation finished `Stopped` with `resident >=
+/// capacity`, the SPU's capacity stop with its terminator counted. A
+/// `Stopped` one short of capacity and a `Completed` at capacity carry
+/// none, and a cut at the token limit carries `"length"`, the two never on
+/// one close.
 ///
 /// Perturbation: drop the capacity comparison and turn 2 carries the
 /// marker; drop the `Stopped` test and turn 4 does; render no capacity
@@ -10638,10 +10639,10 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
 
     // (finish, resident) per turn, against a capacity of 4096.
     let generations = [
-        (weaver_types::Finish::Stopped, 4095u64),
-        (weaver_types::Finish::Stopped, 100),
-        (weaver_types::Finish::Length, 4095),
-        (weaver_types::Finish::Completed, 4095),
+        (weaver_types::Finish::Stopped, 4096u64),
+        (weaver_types::Finish::Stopped, 4095),
+        (weaver_types::Finish::Length, 4096),
+        (weaver_types::Finish::Completed, 4096),
     ];
     let decode_peer = std::thread::spawn(move || {
         let mut buf = vec![0u8; 65536];

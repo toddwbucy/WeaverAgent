@@ -675,8 +675,9 @@ close may surface as `finish: "length"` per the world contract. A generation
 the SPU stopped at the context's capacity closes clean the same way, `model.output`
 reading `finish` `stopped` with its `resident` and `capacity` beside it, and the
 answered close surfaces `finish: "capacity"` (the operator's ruling of
-2026-12-02), derived from those three with no stop directive or unload behind
-the close. The stopped close stays reserved for the aborts, the stop directive's, a
+2026-12-02), derived from those three, `resident` reaching `capacity` with the
+terminator counted, and the turn's clean `turn.closed`. The stopped close stays
+reserved for the aborts, the stop directive's, a
 fault's, as of 2026-08-22 a refusal's, and as of the lifecycle act of
 2026-10-09 an unload's, `reason: unload`, only where the unload ended the
 turn, one that finished during an unload closing clean, and a tool call the unload
