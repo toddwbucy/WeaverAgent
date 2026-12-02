@@ -2918,9 +2918,12 @@ the prompt's text and neither a gate instruction nor an SPU instruction
 (`weaver-types-Spec` section 4). This crate
 then, in order: forks no gate, no SPU and no loop, and opens no decode session; asks
 the member nothing before `load`, neither `restored`, since no save point is restored,
-nor `identity`, since the run seats nothing; authors `load`; authors the prompt, one
-`system` message of the text verbatim, turnless through the identity door, so the
-record and the tee carry it; and answers `Ready`. Admin directs the clean leave at once,
+nor `identity`, since the run seats nothing; attaches the state tee, as a serving
+enter attaches it, before it authors anything, so the prompt reaches state and not the
+record alone; authors `load`; authors the prompt, one `system` message of the text
+verbatim, turnless through the identity door, so the record and the tee carry it, the
+tee carrying it whole under every election by the turnless `message.system` floor
+(`weaver-trace-Spec` section 11); and answers `Ready`. Admin directs the clean leave at once,
 and the leave is a serving leave with no turn, no drain and no wind-down: the save point
 is taken and the `Left` names it, its `prompt` the text's sha256
 (`weaver-admin-harness-contract` section 3). **The prefix the next load seats is the

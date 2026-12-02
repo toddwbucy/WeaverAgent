@@ -1190,7 +1190,11 @@ canonically, where the event's line stays within the recorder's line bound, else
 `value_sha256` and `value_bytes`, the digest and byte length of that rendering, so a
 large recall or a long generation is named and not copied (the generation's text stands
 whole on its `message.assistant`). Exactly one form is present. `end` and `refuse`
-author none. The event requires a turn: the recorder refuses one without.
+author none. The event requires a turn: the recorder refuses one without. **It
+crosses the state tee by the election, as any kind does, and has no floor**
+(section 11): a deployment that elects no `loop.ask` paths tees its envelope alone, so
+no ask's value reaches state through this kind. A state write, whose value must reach
+state, takes a record of its own with its own floor in the act that adds it.
 
 **`flush` and `recall` carry a turn inside a pass.** A loop's flush or recall, asked in
 a pass, is authored with the pass's turn, since under version 2 of the loop seam every
