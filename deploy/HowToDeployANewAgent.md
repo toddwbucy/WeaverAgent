@@ -335,6 +335,10 @@ like a change of base.
 
 ## 3. An agent without a store
 
+Every agent has a store on the operator's ruling of 2026-12-02, and the store engine
+`none` retires: once the prompt code act removes it from the grammar this section goes.
+Until then the steps below make such an agent.
+
 `create-agent.sh` refuses `--engine none`, since a storeless agent has no member, no
 state room and no store to verify. The pieces are made by hand: the script's `accounts`
 and `territory` steps minus the member account and the state room, the relay account

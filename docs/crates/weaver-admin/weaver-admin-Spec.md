@@ -1359,10 +1359,12 @@ binary beside the worker's, and a box that lacks it refuses with
 declined: the leg's standing is the declaration's fact and not the directory's,
 per `weaver-state-PRD` section 4 and issue #381, and a missing binary is never
 read as an absent member. Absent, the election resolves to the embedded engine
-under that same requirement. `none` declines the member and requires nothing,
-and refuses a declaration that elects a state election beside it,
-`ConfigInvalid` naming `state-election`, per `weaver-types-Spec` section 2: an
-election with no member to receive it is malformed, not surplus. An engine
+under that same requirement. **Every agent has a member** (the operator's ruling of
+2026-12-02): `none` retires, and once the prompt code act removes it from the grammar a
+declaration electing it refuses `ConfigInvalid` naming `state-store.engine`, per
+`weaver-types-Spec` section 2. Until then `none` declines the member and requires
+nothing, and refuses a state election beside it, `ConfigInvalid` naming
+`state-election`. An engine
 this build does not provide refuses at the declaration's parse, `ConfigInvalid`
 naming `state-store.engine`, per `weaver-types-Spec` section 2, and the walk's
 two questions to the service engine's gates retired with that engine on the
@@ -1396,9 +1398,10 @@ to: admin-member-account-required-at-inventory
 
 **A restore is judged here too, and it names a save point**, on the operator's ruling of
 2026-10-02 on #58, which retires the record restore of 2026-09-04 (issue #432), and on
-the operator's rulings of 2026-10-06 on #1 (the A3.0 items) (items 1, 3 and 5), which shape the selection. **It is judged only where a
-state member stands**: under the `none` store engine the inventory selects no save point
-and resolves no lineage. **The manifest of
+the operator's rulings of 2026-10-06 on #1 (the A3.0 items) (items 1, 3 and 5), which shape the selection. **It is judged wherever a
+state member stands**, which is every serving agent once `none` retires (the operator's
+ruling of 2026-12-02); until then the `none` store engine selects no save point and
+resolves no lineage. **The manifest of
 section 6 is the record of what is loadable**: the inventory reads it, root-owned in
 the territory's `save-points/` of section 9, one line per published or named save point, and
 selects the latest, the line of highest ordinal, whose file must stand under
@@ -1412,9 +1415,9 @@ a save point so named is judged as before. **No state is restored older than the
 unasked**: the publication defers on any entry it declines and a load refuses on any
 deferral (section 6), and the selection refuses where the latest does not stand, so
 older holdings return only by the operator's name. **A member stands by the
-declaration's election, never by the box's account** (the #94 survey's S2): an agent
-electing `none` restores, publishes and waits on no member, though the box carries the
-member's account. **A file no line names is not
+declaration's election, never by the box's account** (the #94 survey's S2): until
+`none` retires, an agent electing it restores, publishes and waits on no member, though
+the box carries the member's account. **A file no line names is not
 loadable**, whatever stands in the directory, and the way such a file becomes loadable
 is the `restore` verb, which judges it as below and appends the line that names it, marked as
 named at a restore, so the manifest records what this crate published and what the

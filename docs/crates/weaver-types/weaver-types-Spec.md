@@ -575,9 +575,13 @@ filling that ruled default at inventory, so the worker never re-derives an absen
 the block is present, both its members are required, the required-field discipline
 resuming inside it. `state_store` may be absent because `weaver-state-PRD` section 4
 rules what absence means, the embedded engine with the state member standing. Present, its
-`engine` names which port the deployment elects, as of 2026-09-04: `none` declares that
-no member stands, which is a deployment's real posture and the one the
-instrument-validation matrices ran under, and `sqlite` the embedded engine. **An engine
+`engine` names which port the deployment elects, as of 2026-09-04: `sqlite` the embedded
+engine. **Every agent has a state member, and `none` retires** (the operator's ruling of
+2026-12-02): an agent's system prompt is state, state is never a flat file, so every
+agent stands a member, however little of its schema the loop uses. The prompt code act
+removes `none` from the grammar, so a declaration electing it refuses `BadValue` naming
+`state-store.engine`, as `[restore]` refuses by name (section 2), and until that act
+lands `none` still parses and declares that no member stands. **An engine
 this build does not provide refuses at the parse**, `BadValue` naming
 `state-store.engine`, which admin answers `ConfigInvalid`, so a declaration electing one
 fails naming the field rather than as an unnamed unknown value. No engine is refused by
@@ -586,17 +590,11 @@ the operator's ruling of 2026-10-05 (#86) another deployment may provide another
 behind the same contract, and the service engine, postgres, is simply not provided here
 since the ruling of 2026-10-02 on #1. Its `database` and `role` left the grammar on the
 operator's ruling of 2026-10-08 on #1, so a declaration carrying either refuses at the
-parse as an unknown field, named by its key. **`none` beside a present `state_election`
-is refused by the same rule**: the election says what the tee sends to the member, and a
-declaration that elects what to send to a member it declined is malformed rather than
-surplus, refused `ConfigInvalid` naming the election, the way a granted permission
-naming a field is. `none` with the election absent is whole, the ruled default still
-written on the load event as the record's posture, per `weaver-trace-PRD` section 3.1,
-beside a `state_member` of false. The three are the binding's members: they change only
+parse as an unknown field, named by its key. The three are the binding's members: they change only
 across the load boundary, they ride the enter directive resolved, and the load event
-records them, per `weaver-trace-PRD` section 3.1. The enum is closed at two because
-this build provides one engine, the embedded one, beside the absence of a member, and a
-further engine is a state act before it is a variant. `binding_kind` may be absent because
+records them, per `weaver-trace-PRD` section 3.1. The enum closes at one, the embedded
+engine, once `none` leaves it, and a further engine is a state act before it is a
+variant. `binding_kind` may be absent because
 `weaver-types-PRD` section 2.1 rules what absence means, a serving binding, on the same
 footing as `state_store` above. The enum is closed at two cases because
 `weaver-agent-PRD` section 6 names exactly two kinds, and a third kind is an apex act
@@ -1528,8 +1526,7 @@ finished name the member gave it, the position it covers (`run`, `sequence`, `tu
 the trace position of the `save_point` event, its own run and sequence (`event_run`,
 `position`), so admin's manifest records the event's position without reading the
 record; `Left` carries none where a forced leave's save point could not be taken, the
-binding is diagnostic, the serving run has no member seam, its declaration electing
-no store, or the leave is a load's rollback, which takes none (`weaver-admin-Spec`
+binding is diagnostic, or the leave is a load's rollback, which takes none (`weaver-admin-Spec`
 section 3, S1 x Leave), a forced leave otherwise taking its save point as any leave does
 (the forced unload).
 

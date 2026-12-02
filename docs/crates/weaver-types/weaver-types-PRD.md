@@ -77,7 +77,10 @@ later load seats what the member answers. Admin-con reaches the verb through
 the box runs the same root line, per `weaver-admin-Spec`. A load's enter carries no
 prompt in bytes or by digest. The declaration's grammar carries no identity key, both
 earlier forms refusing by name, per `weaver-types-Spec` section 2, and every `system`
-line through the gate is refused, from every dialer.
+line through the gate is refused, from every dialer. **Every agent has a state member to
+hold it** (the operator's ruling of 2026-12-02): the prompt is state and state is never
+a flat file, so the store engine `none` retires, per `weaver-types-Spec` section 2, and
+no agent is left without a way to take a prompt.
 
 **Validation divides by binding time, per the operator's ruling of 2026-08-02.** The
 compiler verifies the frozen half at build, an immutable binary needing no load-time

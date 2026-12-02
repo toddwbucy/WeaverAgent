@@ -2804,11 +2804,10 @@ with no prefix, its turns led by the loop's compiled prompt
 (`Loops/basic-inference-loop.md` section 6), until a seeding turn enters one, per the
 seeding clause below. An agent whose access rule admits no seeding sender receives none,
 per `weaver-gate-world-contract` section 2 on the operator's ruling of 2026-11-10. **A
-serving load with no member elected asks nothing and seats nothing**: a store of `none`
-is the operator's election that nothing holds state across loads, the prompt included,
-so such an agent, where its access rule admits a seeding sender, is seeded in every
-residency, as its first turn, and the seeding turn is admitted there as anywhere, since
-it is the one way the prompt enters. The declaration carries no identity and the enter
+serving load with no member elected asks nothing and seats nothing**, which stands only
+until the store engine `none` retires (the operator's ruling of 2026-12-02,
+`weaver-types-Spec` section 2): every agent then has a member, and its prompt enters
+through admin's `seed`. The declaration carries no identity and the enter
 no prompt, per `weaver-types-Spec` sections 2 and 4, so this crate holds no file, no
 path and no handle into the territory's declaration or draft. **The load writes none of
 the text it seats to the record**, on the operator's ruling of 2026-10-06 (later, #1)
