@@ -39,7 +39,7 @@ file laid in the agent's loop folder (no loop is compiled into the worker since 
 operator's ruling of 2026-11-29), and no declaration elects it. This loop is not elected: it is what
 a diagnostic binding runs, the binding's kind selecting it at the load, and it manages
 no state, re-executing a finished record rather than composing a new one. The Python
-loop route and `loop-file` retire on the ruling of 2026-10-20 (#180).
+worker and `loop-file` retired on the ruling of 2026-10-20 (#180).
 
 **What it refuses is the substrate's three refusals**, per the charter:
 nothing enters from outside, the working structure is preloaded and read

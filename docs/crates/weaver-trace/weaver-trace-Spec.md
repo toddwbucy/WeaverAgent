@@ -954,7 +954,7 @@ per the charter's section 3.1. `turn_context` is `continuous` or `independent`, 
 from the enter's resolved election per `weaver-types-Spec` section 2, and says whether
 each turn was answered from the session's accumulation or from the identity prefix and
 its own request alone, which `weaver-harness-Spec` section 6 makes visible as a `flush`
-directly before each `turn.started`. It is posture and rides the `Elections` payload on
+the first event after each `turn.started`. It is posture and rides the `Elections` payload on
 the drift reason above, written even where it is the default, so a record older than
 this act lacks the member, which reads as the election being unrecoverable and never as
 `continuous`. The harness authors what the enter carried and reads it from no
@@ -1008,8 +1008,8 @@ as admin read them at the inventory, copied from the enter and never a path, whi
 admin alone holds, riding the `Elections` payload on the drift reason above. **It names
 no prompt**, on the operator's ruling of 2026-10-06 (#1): the system prompt is state,
 not a file the load was given, so the record of which prompt was in force is the
-turnless `message.system` event the harness authors at the seeding turn from the gate's
-line, per `weaver-harness-Spec` section 6.1, the `recall` of the identity ask at each
+turnless `message.system` event the harness authors in the `Seeding` run from the
+enter's text, per `weaver-harness-Spec` section 6.1, the `recall` of the identity ask at each
 load, which names the seated prompt by digest under the recall clause below (#617), and
 the save point the load's `lineage` names, which carries the prefix. The digest rides
 the recall and not this event because the harness authors the load before it asks the
@@ -1055,7 +1055,7 @@ ruling of 2026-11-18 (#617) that what a load writes names the prompt it seated. 
 `ask` and `returned`, the `recall` of the `identity` verb carries `seated`: one sha256
 hex per message the open seats, in seating order, each taken over the UTF-8 bytes of
 that message's text blocks joined in order, which is the text the model family renders
-for the message. A prompt the seeding turn entered is one message of one text block, so
+for the message. A prompt the `Seeding` run entered is one message of one text block, so
 its entry is the sha256 of the prompt's text, which a party holding the text, the
 console among them, computes without the record. **`seated` names no content**: a digest
 is not the text, so the account still never carries what custody answered. The harness
@@ -1081,10 +1081,10 @@ records nothing**, as it records no load and no prefix there: that record opens 
 `replay.opened`, per `weaver-diagnostic-Spec` section 4, and the ask that feeds the
 model is the replay port's, recorded inside the bracket. It is authored on the
 announce-after-record rule the flush follows, so a loop or an open never builds from an
-answer the record does not hold. **A recall belongs to no turn**, for the flush's
-reason: the enter's asks precede the first turn. **A loop's recall carries its pass's
-turn** since the operator's ruling of 2026-12-02, as a loop's flush does (the clause on
-`flush` and `recall` above).
+answer the record does not hold. **An enter's recall belongs to no turn**:
+the enter's asks precede the first turn. **A loop's recall carries its pass's turn**
+since the operator's ruling of 2026-12-02, as a loop's flush does (the clause on
+`flush` and `recall` below).
 **Only an answered ask is a recall.** A seam that refused or died answered nothing, and
 that fact is the `refusal` event's or the fault's under the rule that what a seam
 refused is in the record, so the kind never carries an empty account standing for a
@@ -1168,7 +1168,8 @@ ended the turn says something else instead. **`StopReason` gains `Loop`**, on th
 operator's answer of 2026-12-02 to the survey's first choice: the loop refused its pass
 (`weaver-harness-loop-contract` section 4), or the pass broke, in which case a `fault`
 of the case `loop_broken`, carrying the break's reason line, stands directly before
-the close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`). A refusal keeps service and a break ends it,
+the close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`), which is
+`Stopped { reason: loop }`, or the halt's close where the pass had halted. A refusal keeps service and a break ends it,
 and the fault before the close is what tells them apart.
 
 **A clean close names its reply**, on the operator's answer of 2026-12-02 to the
@@ -1238,7 +1239,7 @@ was opened with. **One kind serves every role, and the message carries the role 
 content**: the payload is the message the harness rendered, spliced as the identity's
 is, so the kind says where the message came from and the payload says what it was.
 **The kind forbids a turn**, a restored message being seated ahead of every turn of
-the run, for the flush's reason. **The operator weighed three readings and elected
+the run, before any turn opens. **The operator weighed three readings and elected
 this one.** Moving the turned kinds to turn-optional would loosen the turn bracket for
 every message a loop authors. Carrying each message's source turn would make a
 branch's record depend on its parent's, against section 6.1's rule that a branch's
@@ -1275,7 +1276,7 @@ readers dividing one recorded pair agree to the bit where two recorded quotients
 not, so the record holds what was counted and a reader computes the quotient. **Absent
 is absent**: a task that supplies no denominator records no ratio, never a zero or a one
 standing for it. **The kind forbids a turn**, the verdict being the run's close and
-asked between turns, for the flush's reason. **One run carries one verdict**: the port
+asked between turns, outside any bracket. **One run carries one verdict**: the port
 refuses a second, a verdict inside a standing turn, an empty predicate, one term without
 the other, and a zero denominator, and it authors nothing for any of them, those being
 the loop's malformed calls rather than a seam's refusal. It is authored before the port
@@ -1308,8 +1309,8 @@ in its own room, so the operator can find the file the digest names, never its p
 `cause` is the uid admin's directive carried, the leave's cause at a leave and the
 `save-point` verb's on demand, as `unload` carries its own, so a save point is
 attributed to the account that asked for it, absent only where no directive asked. **The
-kind forbids a turn**, the save point being taken at the leave or between turns, for
-the flush's reason. **It never crosses the tee into state, whatever the election**, per
+kind forbids a turn**, the save point being taken at the leave or between turns,
+outside any bracket. **It never crosses the tee into state, whatever the election**, per
 the charter's section 3: it is provenance about the holdings, authored after the
 holdings it names were taken, so a save point could never hold its own event and a
 rebuild that landed it would hold what no restore holds, and `distill` refuses the kind
@@ -1362,8 +1363,9 @@ to: trace-unrecovered-call-is-its-own-fact
 
 **The run's record order is `weaver-admin-Spec` section 3, I9**, the lifecycle state
 table's, and this crate's kinds carry it without a kind of their own. Within a run,
-`load` is first. The seeding turn's `message.system`, where the agent is seeded in this
-run, comes before any user turn. `save_point` comes before `unload`. A `fault` met in
+`load` is first. Under the `Seeding` binding the run's one turnless `message.system`
+comes directly after `load`, and the run opens no turn (`weaver-harness-Spec` section
+6.1). `save_point` comes before `unload`. A `fault` met in
 the SPU's release, and a recorder-pressure `fault`, come before `unload`, the release
 coming first. `unload` is last, the terminal event, carrying the release outcome,
 nothing authored after it, the harness reading the queue depth before `unload` and not

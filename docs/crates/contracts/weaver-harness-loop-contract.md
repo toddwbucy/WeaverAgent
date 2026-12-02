@@ -140,7 +140,8 @@ Row 9, `end`, and the frame `refuse` end the pass and are answered by nothing.
   each run's kinds keep theirs.
 - **`flush` is valid between decodes** as well as before the first: the loop may cut the
   context back after a decode, a rejected attempt included, before it decodes again.
-  Its `keep` is recorded on the `flush` event whether or not the flush is refused.
+  Its `keep` is recorded on the `flush` event, or on the refusal where the flush is
+  refused, and in the `loop.ask`'s arguments either way.
 
 **A delta, checked by hand.** `Message`'s derive (`weaver-traits` `message.rs`) refuses
 no unknown member and takes roles, blocks and empty lists this seam does not, so the
@@ -717,7 +718,16 @@ Version 2 lands with these, in the same act:
   `flush`'s `keep`, `turn.started`'s request, the clean close's reply, `StopReason`'s
   `loop`, the `loop_broken` fault, and `flush` and `recall` inside a pass carrying its
   turn.
-- `weaver-agent-PRD` section 5.5: the loop is the laid wire file, with no compiled loop.
+- `weaver-agent-PRD` sections 5.5 and 9: the loop is the laid wire file, with no
+  compiled loop, and its install is no longer parked. Section 6.1: no work prompt
+  enters through admin, and the system prompt enters through admin's `seed`.
+- `weaver-types-Spec` section 4: `FaultCase::LoopBroken`.
+- `weaver-harness-spu-decode-contract`: flush and elision valid between generations,
+  a pass's decodes included.
+- `weaver-harness-PRD`, `weaver-state-PRD`, `weaver-internal-PRD`,
+  `weaver-admin-harness-contract` and `Loops/basic-inference-loop.md`: the compiled loop
+  retired, and the loop ending the pass.
+- `Loops/diagnostic-replay-loop.md` section 1: the loop an agent serves under.
 
 Each code act that makes a sentence of version 2 true lists, in its pull request's body,
 the standing sentences it changes (the Planner's ruling of 2026-11-25, point 11).

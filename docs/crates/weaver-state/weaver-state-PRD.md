@@ -33,9 +33,8 @@ and a proven connection to a classifier on the SPU,
 `weaver-harness-spu-classify-contract`. Neither holds an opinion about what is stored,
 how it is judged, or why. The operator's side is the schema, which is enforcement by
 construction, what violates it having nowhere to land, and the loop, which is purpose.
-**The loop is state management**, per apex section 5.5: the compiled loop, written in
-Rust and compiled into the worker, or a loop laid in the agent's loop folder in its
-place, calling on this crate and on the classifier through the
+**The loop is state management**, per apex section 5.5: the wire file laid in the
+agent's loop folder, calling on this crate and on the classifier through the
 harness, organs never linking.
 
 **The store is an in-memory embedded SQLite in this member's own process.** One
@@ -128,7 +127,7 @@ reasoning loop wearing a filing cabinet's name.
 
 **It does not initiate, and it holds only its schema's shape.** Nothing in this crate
 fires on a condition, watches a threshold, or acts unasked, a save point included: the
-harness asks for one, per section 4. A loop that consults state is the compiled loop in
+harness asks for one, per section 4. A loop that consults state is the laid loop in
 the harness's seat, per the tool boundary ruling's placement of control loops, and
 this crate is a place that loop reaches rather than a place one lives. What it holds is
 the neutral substrate and, once the loop provides its schema, what that schema admits,
@@ -547,6 +546,6 @@ today.
   vocabulary in `weaver-harness-state-contract` section 2, the
   representation in `weaver-state-Spec` section 4.
 - **What a control loop's ask looks like. Closed 2026-08-19.** The loop
-  is the compiled loop in the harness's seat, so its asks ride the
+  is the laid loop in the harness's seat, so its asks ride the
   harness's end of the seam, and the calling shape landed where the loop
   surface is: the seat's state port, `weaver-harness-Spec` section 6.

@@ -262,8 +262,9 @@ states how it serves this path.
    boundary rather than a containment for it. **The shell is the other case**: what
    it reaches is bounded by the agent's account and contained by the agent's
    `tools/` cgroup, which this program makes.
-8. On a final answer the harness emits `turn.closed`, closing the bracket in
-   the stream, the close naming its kind.
+8. When the loop ends its pass the harness emits `turn.closed`, closing the bracket in
+   the stream, the close naming its kind: the loop declares when a turn ends, on the
+   operator's ruling of 2026-12-02 (`weaver-harness-loop-contract` section 3).
 9. The response returns through Gate to the client, one NDJSON line out,
    delivering a turn already closed.
 

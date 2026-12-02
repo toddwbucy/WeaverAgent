@@ -99,8 +99,7 @@ group**, `weaver-<agent>-gate`, the group of the door the endpoint stands in, an
 by the agent's own group, per `weaver-gate-Spec` section 3 and `weaver-admin-Spec`
 section 6. Neither the operator's uid nor root is in such a rule, and the operator holds
 no gate group. A rule may name the operator's uid as well only where the operator joins
-the agent's gate group, which admin's validate checks, and section 2 states what such an
-agent alone can receive. An agent laid before the gate's door has no gate group, and its
+the agent's gate group, which admin's validate checks. An agent laid before the gate's door has no gate group, and its
 load refuses naming it. The box's admin-con account, `weaver-admincon`, and the
 weaver-admin account, `weaver-admin`, are in no gate rule either, per
 `weaver-admin-operator-contract` section 0, so no account reaches another's door. Many

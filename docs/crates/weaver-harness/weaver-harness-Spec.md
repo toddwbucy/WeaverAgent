@@ -2167,9 +2167,11 @@ generation's `resident` and `capacity` as the decode answer carried them,
 when a flush is worth its cost is the loop's business, per
 `weaver-state-PRD` section 2. The flush drives the decode seam's standing
 flush exchange, chartered at `weaver-harness-spu-decode-contract` and
-implemented in the engine since the token workflow, valid between turns
-and never while a generation streams, which the seat's own granting
-already guarantees. Since the cut ruling of 2026-08-19 the flush takes
+implemented in the engine since the token workflow, valid between
+generations and never while one streams, which the seat's own granting
+already guarantees: before a pass's first decode or between two of its
+decodes, on the operator's ruling of 2026-12-02 (`weaver-harness-loop-contract`
+section 2.2). Since the cut ruling of 2026-08-19 the flush takes
 `keep`, the resident length the session returns to, forwarded to the
 directive unjudged: where the cleanup line falls is the loop's election,
 the seam bounds it below by the identity prefix and above by the resident
@@ -2193,8 +2195,9 @@ it being the flush port above. **Under `independent` every turn is preceded by a
 to the identity prefix.** The shipped loop flushes with `keep` zero, which the seam
 bounds at the prefix, directly before each turn it drives, and composes nothing else: no
 re-entry, the conversation being what the election retires, and no continuity line,
-which would carry one turn's context into the next. So the `flush` event is the event
-directly before each `turn.started`, its `resident_after` the identity prefix's length,
+which would carry one turn's context into the next. So the `flush` event is the
+first event after each `turn.started`, the loop asking it at the start of its pass
+(`weaver-harness-loop-contract` section 2.2), its `resident_after` the identity prefix's length,
 and the first, standing on the prefix already, cuts nothing, its `resident_before` equal
 to its `resident_after` by the seam's bounded cut. The pressure flush cannot arise,
 since each turn starts from the prefix. **The rule holds whether a prompt is seated or
@@ -2491,8 +2494,9 @@ of `weaver-harness-loop-contract` version 2 holds the bracket per pass:
   text; `end` with no reply closes it `Clean`, the dialer receiving the `ended` close;
   `refuse` closes it `Stopped { reason: loop }`, the dialer receiving the stopped close,
   and service goes on. A halted pass closes with its halt's close, whatever the loop
-  asks. A break or an expired bound closes it `Stopped { reason: loop }` after a
-  `fault` of the case `loop_broken`, and ends service as `ChannelLost` does
+  asks. A break or an expired bound closes it `Stopped { reason: loop }`, or with the
+  halt's close where the pass had halted, after a `fault` of the case `loop_broken`,
+  and ends service as `ChannelLost` does
   (`weaver-gate-world-contract` section 3, `weaver-trace-Spec` section 3).
 - **Every answered ask is recorded.** After the port's own events and before the
   `return`, the relay authors one `loop.ask` naming the ask, its tag, its arguments and
@@ -2832,7 +2836,7 @@ loop that composes them, which stays the builder's.
 ruling of 2026-08-11 answering the handoff's first question. Loop 0 opens the decode
 session as the last step of standing the interior up, after the SPU's admit confirms
 residency, so the surface loop 0 grants at loaded-and-idle is already a session at rest.
-The identity material the open carries has one source under both bindings, the state
+The identity material the open carries has one source under every binding that opens a session, the state
 member, on the operator's ruling of 2026-10-06 (#1) that the system prompt is state,
 which supersedes the ruling of 2026-10-02 on #58's fifth question that the prompt file
 was authoritative. **Under a serving binding the enter asks the member for `identity`**,
@@ -2910,7 +2914,8 @@ from a record older than #617.
 prompt enters state through admin and his answers of the same day: "with no
 generation", and "a new prompt replaces the old". Admin's `seed` verb stands the run
 (`weaver-admin-Spec` sections 4 and 6), and its enter, `EnterBinding::Seeding`, carries
-the prompt's text and no gate instruction (`weaver-types-Spec` section 4). This crate
+the prompt's text and neither a gate instruction nor an SPU instruction
+(`weaver-types-Spec` section 4). This crate
 then, in order: forks no gate, no SPU and no loop, and opens no decode session; asks
 the member nothing before `load`, neither `restored`, since no save point is restored,
 nor `identity`, since the run seats nothing; authors `load`; authors the prompt, one
@@ -2918,14 +2923,16 @@ nor `identity`, since the run seats nothing; authors `load`; authors the prompt,
 record and the tee carry it; and answers `Ready`. Admin directs the clean leave at once,
 and the leave is a serving leave with no turn, no drain and no wind-down: the save point
 is taken and the `Left` names it, its `prompt` the text's sha256
-(`weaver-admin-harness-contract` section 4). **The prefix the next load seats is the
+(`weaver-admin-harness-contract` section 3). **The prefix the next load seats is the
 member's `identity` answer**, every turnless `message.system` of the newest run that
 holds any, so the `Seeding` run's prompt replaces whatever an earlier run held, and it
 stands alone, since the run seated nothing first. **The prompt is bounded by the state
 seam's answer bound**: an `identity` answer carrying it must fit the one-mebibyte frame
 of `weaver-harness-state-contract` section 3, which admin judges before it stands the
 run and this crate judges again before it authors, refusing the enter before `load`
-where it would not fit, so a prompt the next load cannot seat never enters state. The
+where it would not fit, or where the text is empty or past 262144 bytes, the frame's
+bound (`weaver-types-Spec` section 4), so a prompt the next load cannot seat never
+enters state. The
 run makes no generation, so the record holds the prompt and no answer to it. **The gate
 refuses every `system` line**: a request line carrying `role`, of any value, from any
 dialer, is a refused turn, the response frame's `refused` kind naming the role, quoted

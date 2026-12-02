@@ -326,8 +326,10 @@ stop exchange takes on the coordination seam. For a re-feed, its interrupted ans
 above replaces the append-and-generate's stopped partial. A cancel naming a different
 turn is out of order and cannot stop the active re-feed.
 
-**Flush.** Opened by the harness between turns, never while a generation
-is in flight. The directive names its cut, `keep`, added 2026-08-19 on
+**Flush.** Opened by the harness between generations, never while one
+is in flight: before a turn's first generation or between two of a pass's
+generations (`weaver-harness-loop-contract` section 2.2, the operator's
+ruling of 2026-12-02). The directive names its cut, `keep`, added 2026-08-19 on
 the operator's ruling that the cleanup line is the loop's: the session
 returns to its first `keep` resident tokens, everything beyond them gone,
 the outcome fixed against the named cut and the mechanism the Spec's per
@@ -409,9 +411,9 @@ kinds of traffic being the decoder-cut ruling's whole point.
   one intent, per the grammar.
 - Cancel is valid only after the session opens, and at rest it answers at
   rest, the validity window being the session rather than the generation.
-- Flush is valid only between turns. A flush while a generation is in
+- Flush is valid only between generations. A flush while a generation is in
   flight is refused, the cancel existing for exactly that case.
-- Elision is valid only between turns, on the flush's ground and for its
+- Elision is valid only between generations, on the flush's ground and for its
   reason: a span named against a resident sequence that is still growing
   names positions that will have moved by the time it lands.
 - The fault report is emitted only at rest, no exchange outstanding, any

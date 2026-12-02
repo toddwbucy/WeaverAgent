@@ -580,7 +580,7 @@ digest where a serving run composes with a laid loop (a diagnostic run composes 
 authors no `load`), and the
 member not by that election but by whether its end arrived on the enter, which is the
 harness's own knowledge whatever admin decided from. **The loop's settings are one more
-such fact**, on the operator's ruling of 2026-10-02 on issue #1: the compiled loop's
+such fact**, on the operator's ruling of 2026-10-02 on issue #1: the loop's
 opinions are the operator's to set in the declaration's `[state-management]` table, per
 `weaver-agent-PRD` section 5.5, so two records run under different settings are records
 of different loops. The `load` event carries every setting's value in effect, the
