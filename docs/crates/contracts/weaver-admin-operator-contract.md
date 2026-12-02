@@ -299,7 +299,7 @@ subsection is the table read from the caller's side: what each granted line prin
 each state. Where it and the table disagree, the table holds. A caller never names a
 state; it reads `show` and acts on what it prints.
 
-| State | `load` | `unload` | `force-unload` | `save-point` | `restore` | `show`  `seed` |
+| State | `load` | `unload` | `force-unload` | `save-point` | `restore` | `show` | `seed` |
 |---|---|---|---|---|---|---|---|
 | S0, down, clean | the load's answer, or its refusal | `Unloaded`, nothing to do | `Unloaded`, nothing to do | `OutOfOrder` | `RestoreNamed` | `Unloaded` | the seed's answer, or its refusal |
 | S0d, down, a run ended without closing | as S0, the load recording the reset, or `AgentRunning` naming them where processes of the ended run are still standing (`weaver-admin-Spec` section 6.1) | ends any process of the ended run still standing, then publishes the save points the run left as recovered, then `Unloaded`, or `SavePointNotTaken` naming `published` where that fails. The marker is left as it stands, and the next load records the cause it carries (`NoCleanUnload` where the run was left open, `ForcedUnload` where a force closed it) | ends them and publishes the same way, then `Unloaded`, or refuses as `unload` does. The marker is left as it stands, a force on an agent already down having ended no run, and the next load records the cause it carries | `OutOfOrder` | `RestoreNamed` | `Unloaded`, or `InTransition` naming the processes of the ended run still standing | as S0, the seed first ending and publishing what the ended run left as `unload` does, or `AgentRunning` naming the processes of the ended run still standing |
@@ -358,8 +358,8 @@ processes do not all end within the containment bound, the command refuses
 **`unload` drains, winds down, saves, then goes down** (`weaver-admin-Spec` section 3,
 the graceful unload). It may take the length of the turn in flight and one generation
 more: from its first step the agent takes no new request, each one it had admitted and
-not started refused on its own connection with `Unloading`, "the agent is unloading", the operator's
-seeding line among them (S4 x dialer request); the turn in flight finishes what it can
+not started refused on its own connection with `Unloading`, "the agent is unloading"
+(S4 x dialer request); the turn in flight finishes what it can
 without further input, and a tool call it has out is interrupted, its return recorded
 interrupted by the unload and re-runnable after the reload, unless its result was
 already on its way, which stands, is delivered and is never re-run (S4 x tool return); the agent
@@ -863,13 +863,14 @@ killed mid-command, outside the envelope (section 4.1). A new control connection
 {"run":{"instance":"<16 hex>","standing":[{"run":"...","verb":"unload","started_ms":1795651200000}],"ended":{"ran":{...}}}}
 ```
 
-`standing` lists the agent's runs standing, a `show` or a `read-loop` excepted, each with
+`standing` lists the agent's runs standing, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted, each with
 its `run`, its `verb` and `started_ms`. **`started_ms` is when sudo started on its
 line**, the moment `started` names, in milliseconds since the Unix epoch by the
 machine's clock, and `null` for a run machine A holds on which sudo has not started yet.
-`ended` is the final line, `ran` or `fault`, of the last run that ended, a `show` or a
-`read-loop` excepted, or `null` where none has ended since the service started. **A
-`show` or a `read-loop` is never listed in `standing` and never kept as `ended`**, so one
+`ended` is the final line, `ran` or `fault`, of the last run that ended, a `show`, a
+`read-loop`, a `read-prompt` or a `list-save-points` excepted, or `null` where none has ended since the service started. **A
+`show`, a `read-loop`, a `read-prompt` or a `list-save-points` is never listed in
+`standing` and never kept as `ended`**, so one
 that ends later never hides the outcome of the verb a connector asked before a drop. A
 `show` whose connection closed is not named,
 and the next `show` reads the state.
@@ -1047,7 +1048,7 @@ service:
 | A `gate_adopt`'s bytes | 10 seconds from its line | `refused` `ask_malformed`, closed, nothing started |
 | The root program's standard input on a `gate-adopt` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `GateRefused` `frame`, answered `ran`, nothing laid. The service stops feeding at the same bound, and the run's final line waits for its feed to end |
 | The root program's standard input on an `install-loop` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `LoopRefused` `frame`, answered `ran`, nothing laid. The service stops feeding at the same bound, and the run's final line waits for its feed to end |
-| A `read-loop`'s header on its standard output | 4096 bytes with its newline, then exactly the count it names | `fault`, nothing forwarded |
+| A `read-loop`'s or a `read-prompt`'s header on its standard output | 4096 bytes with its newline, then exactly the count it names | `fault`, nothing forwarded |
 | A `loop` answer | its line, at most 4096 bytes with its newline, then at most 262144 bytes | a connector bounding its read here reads past it as a fault |
 | A send on a control connection (`open`, a refusal, `grants`, `started`, `ran`, `fault`, `run`, a `loop` frame), and a refusal that closes a connection of any purpose | written whole within 10 seconds of its first byte | the connection closed, a run machine A admitted going on. A connector that stops reading holds no place past it |
 
@@ -1110,12 +1111,12 @@ the M events.
 | K4 | V: granted, and machine A refuses the run | K2, `refused` `busy` naming the run that holds the agent |
 | K4 | V: granted, machine A admits the run, and sudo does not start on its line | K2, `refused` `not_started`. A run machine A holds leaves it, with nothing kept as the last ended |
 | K4 | C: close, before the read answers | K9. Nothing starts |
-| K4 | C: close, after the read answers granted | K9. The start goes on as if the connection stood. A run machine A admitted, a `show` or a `read-loop` excepted, stands there from the grant and is kept once it ends |
+| K4 | C: close, after the read answers granted | K9. The start goes on as if the connection stood. A run machine A admitted, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted, stands there from the grant and is kept once it ends |
 | K5 | V: the root program ends with exit 0 or 1 and one object, a `read-loop` or a `read-prompt` at exit 0 excepted | K2, `ran` |
 | K5 | V: a `read-loop` ends with exit 0, its header and the bytes it names agreeing | K2, the `loop` frame, or `loop` `none` |
-| K5 | V: a `read-prompt` ends with exit 0, its header and the bytes it names agreeing | K2, the `prompt` frame, or `prompt` `none` |
-| K5 | V: it ends any other way, a `read-loop`'s header and bytes disagreeing included | K2, `fault` |
-| K5 | C: close | K9. The run goes on, kept in machine A unless it is a `show` or a `read-loop` |
+| K5 | V: a `read-prompt` ends with exit 0, its header and the bytes it names agreeing | K2, the `prompt` frame, or `prompt` `none` or `unkept` |
+| K5 | V: it ends any other way, a `read-loop`'s or a `read-prompt`'s header and bytes disagreeing included | K2, `fault` |
+| K5 | C: close | K9. The run goes on, kept in machine A unless it is a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` |
 | K6 | V: machine A read | K2, `run` |
 | K6 | C: close | K9 |
 | K10 | C: the last of the frame's bytes | K4. The grant of `install-loop`, of `gate-adopt` for a `gate_adopt`, or of `seed` for an `install_prompt`, is read now |
@@ -1136,7 +1137,7 @@ the M events.
 
 | State | What holds |
 | --- | --- |
-| A0 | No run of the agent stands. The last run that ended, a `show` or a `read-loop` excepted, is kept, or none since the service started |
+| A0 | No run of the agent stands. The last run that ended, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted, is kept, or none since the service started |
 | A1 | One run stands, from its grant |
 | A2 | An `unload` and a `force-unload` beside it stand |
 
@@ -1184,9 +1185,10 @@ connector names a save point with version 4's `restore_named`.
   read answers starts nothing. A run stands from its grant, when machine A takes it, and
   a `run` answer lists it from then. From the moment sudo is started on its line, the
   run goes on to its end, whether or not `started` reached the connector, and is kept
-  unless it is a `show` or a `read-loop`. A run on which sudo cannot be started leaves
+  unless it is a `show`, a `read-loop`, a `read-prompt` or a `list-save-points`. A run on which sudo cannot be started leaves
   `standing` with nothing kept as `ended`.
-- **S5.** At most one run of an agent stands, except a `show` or a `read-loop`, each of
+- **S5.** At most one run of an agent stands, except a `show`, a `read-loop`, a
+  `read-prompt` or a `list-save-points`, each of
   which starts beside any run, and the `force-unload` beside an `unload` of A2.
 - **S6.** Every ask gets exactly one final line, or the connection closes. A verb's
   `started` comes before its final line.
@@ -1615,8 +1617,8 @@ territory and its `save-points/` are root's.
   state that answered `restore` (section 4.1), and names the save point for the next
   load. The live restore stays A5's.
 - **The declaration's `[restore]` retires** on the operator's answer of 2026-12-02 to
-  the survey's sixth choice. A declaration that carries it refuses `ConfigInvalid`
-  naming `restore` by name, as the earlier identity keys do (`weaver-types-Spec`
+  the survey's sixth choice. A declaration that carries it refuses `UnknownField`
+  naming `restore`, as the earlier identity keys do (`weaver-types-Spec`
   section 2).
 
 **The grants.** Version 4's list is fifteen: the twelve of version 3, then `seed`,
@@ -1705,7 +1707,7 @@ and a restore into a running agent.
 - The prompt and a previous state, version 4, on the operator's ruling of 2026-12-02 and
   his answers to the survey's choices. Section 8.12 here, with sections 2, 4.1, 8, 8.2,
   8.3, 8.8 and 8.10, `weaver-admin-Spec` sections 2, 3, 4, 6 and 8,
-  `weaver-admin-harness-contract` section 4 (the `Seeding` binding, the save point's
+  `weaver-admin-harness-contract` section 3 (the `Seeding` binding, the save point's
   `prompt`), `weaver-types-Spec` sections 2 and 4, and the B rows of the old prompt rule
   across `docs/crates/` land in the administrative path's act, docs only. The code acts
   that build them follow it. Weaver Web's half, admin-con's four asks, is the other

@@ -216,10 +216,6 @@ pub struct AgentConfig {
     pub turn_context: Option<TurnContext>,
 }
 
-pub struct Restore {
-    pub save_point: String,
-}
-
 pub struct Lifecycle {
     pub drain_bound: Option<u64>,
     pub wind_down_bound: Option<u64>,
@@ -627,9 +623,9 @@ record with no reductions in it. This is why `AgentConfig` derives no `Default` 
 `parse` returns no partial value. **`restore` retires from the declaration**, on the operator's answer of 2026-12-02 to the
 survey's sixth choice: a previous state is loaded through admin-con, by a listing of
 the loadable save points and a restore by name (`weaver-admin-operator-contract`
-section 8.12). A declaration carrying `[restore]` refuses `ConfigInvalid` naming
-`restore`, by name, as the retired identity keys do, so a key left behind never names
-state. A load restores the manifest's latest, the highest ordinal of admin's manifest
+section 8.12). A declaration carrying `[restore]` refuses `UnknownField` naming
+`restore` under the unknown-key rule below, as the retired identity keys do, so a key
+left behind never names state. A load restores the manifest's latest, the highest ordinal of admin's manifest
 whose file stands and whose digest matches, per `weaver-admin-Spec` sections 4 and 6,
 and the `restore` verb makes a named save point the latest; with none, state is rebuilt
 from the trace offline. A save point the operator built offline from a record names
@@ -1479,6 +1475,31 @@ pub enum LifecycleAnswer {
     NoLoop,
     GateRequest { request: String },
     GateAdopted { agent: String, agent_id: String, sha256: String },
+    PromptSeeded { sha256: String, bytes: u64, save_point: String },
+    PromptHeld { sha256: String, bytes: u64, save_point: String },
+    NoPrompt,
+    PromptUnkept { sha256: String, save_point: String },
+    SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
+}
+
+pub struct SavePointLine {
+    pub name: String,
+    pub sha256: String,
+    pub ordinal: u64,
+    pub taken: String,
+    pub how: SavePointHow,
+    pub prompt: Option<String>,
+    pub loadable: Loadable,
+}
+
+pub enum SavePointHow {
+    Published,
+    Named,
+}
+
+pub enum Loadable {
+    Yes,
+    No { reason: String },
 }
 
 pub struct SavePointReport {
@@ -1489,6 +1510,7 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
+    pub prompt: Option<String>,
 }
 ```
 
@@ -1601,6 +1623,37 @@ gate-con's enrollment (`weaver-admin-Spec` section 4, gate-con's enrollment, and
   last line of its standard error, at most 1024 bytes. Both are absent where they do
   not apply.
 
+**The prompt act (2026-12-02) adds five answers, two refusals and one member**, for the
+system prompt and a previous state through admin (`weaver-admin-Spec` section 4, the
+prompt and the save points, and `weaver-admin-operator-contract` section 8.12), on the
+operator's ruling of 2026-12-02. The three new command lines add no directive: `seed`'s
+run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
+`read-prompt` and `list-save-points` reach no worker.
+- **`PromptSeeded`** answers `seed`: the prompt's `sha256` and byte count, and the save
+  point its run published.
+- **`PromptHeld`** answers `read-prompt` where the manifest's latest line holds a prompt
+  whose copy is kept. It names the `sha256`, the byte count and the save point, and is
+  followed on standard output by exactly `bytes` raw bytes after its line, as
+  `LoopLaid` is.
+- **`NoPrompt`** answers `read-prompt` where no manifest stands or its latest line holds
+  no prompt, and **`PromptUnkept`** where the line names a prompt whose copy is not kept.
+- **`SavePoints`** answers `list-save-points`: the manifest's lines in ordinal order,
+  newest last, and `cut`, the count of the oldest lines left out past 1 MiB rendered,
+  absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
+  sha256 of the prompt the save point holds, or null.
+- **`PromptRefused`** refuses `seed`'s input before any lock. `cause` is `frame`,
+  `digest` and `encoding` as `LoopRefused` names them, or `identity`, a prompt whose
+  identity answer would pass the state seam's answer bound.
+- **`RestoreUnnamed`** refuses a `restore` whose standard input names no save point, or
+  is out of its one-line shape.
+- **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
+  or entered, null where it held none, which admin writes on the manifest line.
+  It is required on the wire, as the report's other members are.
+
+**`spu_instruction` is absent under the `Seeding` binding alone**: that run stands no
+SPU, so the enter carries no instruction for one, and a `Seeding` enter carrying one, or
+a serving or diagnostic enter without one, refuses `Malformed` at the parse.
+
 **`Enter`'s payload and `State`'s load are boxed**, as of 2026-09-06 per issue #475:
 the two variants carried the whole of their enums' size onto every unit variant, four
 hundred bytes on the directive and two hundred and eighty on the answer, on the two
@@ -1659,6 +1712,15 @@ pub enum LifecycleRefusal {
     GateEnrolled,
     GateNotRequested,
     GateRefused { cause: GateCause, exit: Option<i32>, reason: Option<String> },
+    PromptRefused { cause: PromptInput },
+    RestoreUnnamed,
+}
+
+pub enum PromptInput {
+    Frame,
+    Digest,
+    Encoding,
+    Identity,
 }
 
 pub enum LoopInput {
@@ -1689,7 +1751,7 @@ pub enum SavePointLeg {
 pub struct EnterPayload {
     pub session: SessionId,
     pub run: RunId,
-    pub spu_instruction: SpuInstruction,
+    pub spu_instruction: Option<SpuInstruction>,
     pub binding: EnterBinding,
     pub state_election: StateElection,
     pub state_store: StateStore,
@@ -1841,7 +1903,7 @@ a term of its own, per the standing rule that the draws name the definitions
 and not the grouping, and the vocabulary node stays `binding-kind` alone.
 **`Seeding` carries the prompt's text**, on the operator's ruling of 2026-12-02: the one
 enter that carries a prompt, which only admin's `seed` verb sends
-(`weaver-admin-harness-contract` section 4). It is never a kind a declaration states:
+(`weaver-admin-harness-contract` section 3). It is never a kind a declaration states:
 `binding-kind` takes `serving` or `diagnostic`, and `seeding` there refuses `BadValue`.
 Its text is the bytes `seed` judged, UTF-8 with no NUL and at most 262144 bytes, and the
 harness refuses an enter whose text is empty or past that bound before it authors
@@ -2007,7 +2069,9 @@ two, `InTransition` where another invocation holds the invocation lock, per
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
 `LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
-is, `gate-request` `GateRequest` and `gate-adopt` `GateAdopted`, per `weaver-admin-Spec`
+is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `seed` `PromptSeeded`,
+`read-prompt` `PromptHeld`, `NoPrompt` or `PromptUnkept`, and `list-save-points`
+`SavePoints`, per `weaver-admin-Spec`
 section 4. A before-load
 refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
 a `LifecycleRefusal` instead, which is the second half of what one answer per request
