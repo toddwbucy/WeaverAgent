@@ -949,12 +949,13 @@ from: weaver-trace
 to: trace-load-names-its-loop-and-its-member
 ```
 
-**The `load` event names the run's turn-context election**, as of 2026-11-10 on #423,
-per the charter's section 3.1. `turn_context` is `continuous` or `independent`, copied
-from the enter's resolved election per `weaver-types-Spec` section 2, and says whether
-each turn was answered from the session's accumulation or from the identity prefix and
-its own request alone, which `weaver-harness-Spec` section 6 makes visible as a `flush`
-in each turn before any `model.request`, after only the shipped loop's `loop.ask` reads. It is posture and rides the `Elections` payload on
+**The `load` event names the run's turn-context election** until the code act that
+retires it (`weaver-types-Spec` section 2, the operator's ruling of 2026-12-02 that
+context management is the loop's). `turn_context` is `continuous` or `independent`,
+copied from the enter's resolved election, and says only what the declaration
+carried: no harness behaviour follows from it, and whether a turn stood on the
+session's accumulation is read from the record's own `flush` events, each one a flush
+the loop asked. It is posture and rides the `Elections` payload on
 the drift reason above, written even where it is the default, so a record older than
 this act lacks the member, which reads as the election being unrecoverable and never as
 `continuous`. The harness authors what the enter carried and reads it from no

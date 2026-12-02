@@ -108,21 +108,20 @@ a break, though each is a known kind with valid members.
 
 ### 2.2 The closed list of asks
 
-A pass asks in whatever order its wires choose. Rows 1 to 8 are answered by a `return`.
-Row 9, `end`, and the frame `refuse` end the pass and are answered by nothing.
+A pass asks in whatever order its wires choose. Rows 1 to 7 are answered by a `return`.
+Row 8, `end`, and the frame `refuse` end the pass and are answered by nothing.
 
 | # | `ask` | Arguments | `Ports` call | `value` | Events the call authors |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `seated` | none | `seated()` | `true` or `false` | `loop.ask` |
-| 2 | `turn_context` | none | `turn_context()` | `"continuous"` or `"independent"` | `loop.ask` |
-| 3 | `first_turn` | none | `assembled()`, true where absent or empty | `true` or `false` | `loop.ask` |
-| 4 | `fullness` | none | `fullness()` | `null`, or `{"resident": n, "capacity": n}` | `loop.ask` |
-| 5 | `flush` | `keep`: integer | `flush(keep)` | `null`, or `{"resident_before": n, "resident_after": n}` | `flush` or the refusal, then `loop.ask` |
-| 6 | `recall` | `last_turns`: integer or `null`, present either way | `recall(last_turns)` | `null`, or a list of recalled events (below) | `recall`, then `loop.ask` |
-| 7 | `shape` | none | `session_shape()` | `null`, or `{"runs": [{"run": s, "kinds": [[s, n], ...]}, ...]}` | `loop.ask` |
-| 8 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); each present either way | `decode(delta, sampling, adapter)` | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
-| 9 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the harness closes the turn | no return, it ends the pass | `turn.closed` |
-| 10 | the frame `refuse`, not an ask | none | none, the harness closes the turn | no return, it ends the pass | `turn.closed`, stopped by the loop |
+| 2 | `first_turn` | none | `assembled()`, true where absent or empty | `true` or `false` | `loop.ask` |
+| 3 | `fullness` | none | `fullness()` | `null`, or `{"resident": n, "capacity": n}` | `loop.ask` |
+| 4 | `flush` | `keep`: integer | `flush(keep)` | `null`, or `{"resident_before": n, "resident_after": n}` | `flush` or the refusal, then `loop.ask` |
+| 5 | `recall` | `last_turns`: integer or `null`, present either way | `recall(last_turns)` | `null`, or a list of recalled events (below) | `recall`, then `loop.ask` |
+| 6 | `shape` | none | `session_shape()` | `null`, or `{"runs": [{"run": s, "kinds": [[s, n], ...]}, ...]}` | `loop.ask` |
+| 7 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); each present either way | `decode(delta, sampling, adapter)` | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
+| 8 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the harness closes the turn | no return, it ends the pass | `turn.closed` |
+| 9 | the frame `refuse`, not an ask | none | none, the harness closes the turn | no return, it ends the pass | `turn.closed`, stopped by the loop |
 
 - **Every ask that is answered is recorded**, on the operator's ruling of 2026-12-02
   ("Each ask writes an event with its name and what it returned"): one `loop.ask` event
@@ -130,7 +129,7 @@ Row 9, `end`, and the frame `refuse` end the pass and are answered by nothing.
   carrying the ask, its tag, its arguments and the value returned, per
   `weaver-trace-Spec` section 3. `end` and `refuse` author no `loop.ask`: the turn's
   close records them.
-- **Rows 6, 8 and 9 carry their arguments either way.** `last_turns`, `sampling`,
+- **Rows 5, 7 and 8 carry their arguments either way.** `last_turns`, `sampling`,
   `adapter` or `reply` absent is a break. A derive over an `Option` takes a missing member as `None`,
   so the relay checks their presence by hand.
 - **A recalled event** is `{"kind": s, "run": s, "turn": s or null, "sequence": s,
@@ -142,6 +141,13 @@ Row 9, `end`, and the frame `refuse` end the pass and are answered by nothing.
   context back after a decode, a rejected attempt included, before it decodes again.
   Its `keep` is recorded on the `flush` event, or on the refusal where the flush is
   refused, and in the `loop.ask`'s arguments either way.
+- **Context management is the loop's**, on the operator's ruling of 2026-12-02: "That's
+  context management. And context within the rules of context management is KV cache
+  management. That is a loops concern." The harness flushes only when a pass asks
+  `flush`, records each flush, and performs or enforces no cut of its own. No ask reads
+  a turn-context election, the declaration's `turn-context` retiring
+  (`weaver-types-Spec` section 2), and a loop that never flushes carries every turn's
+  context into the next until the context fills.
 
 **A delta, checked by hand.** `Message`'s derive (`weaver-traits` `message.rs`) refuses
 no unknown member and takes roles, blocks and empty lists this seam does not, so the
@@ -307,12 +313,12 @@ names both.
 | `Unannounced` | any other frame, end of file, a failed read, or no frame within the bound | loop | none | the making fails, naming the reason |
 | `Idle` | the harness calls the entry, and a look at the socket without waiting finds nothing | harness | `Open(N+1, 0, 0)` | opens the turn, sends `pass` |
 | `Idle` | the harness calls the entry, and the look finds a frame or end of file | loop | `Broken` | opens no turn, answers `Err(ChannelLost)` |
-| `Open` or `Halted` | an `ask` of rows 1 to 4, 6 or 7 for pass N, a tag unused in it, `a` < 64 | loop | the same state, `a+1` | calls the row's `Ports` method, authors `loop.ask`, sends `return` |
-| `Open(N, a, d)` | an `ask` of row 5 (`flush`), as above | loop | `Open(N, a+1, d)` | calls `flush(keep)`, authors `loop.ask`, sends `return` |
-| `Halted(N, a, d, r)` | an `ask` of row 5, as above | loop | `Halted(N, a+1, d, r)` | asks the seat nothing, authors `loop.ask` with `null`, sends `return` `null` |
-| `Open(N, a, d)` | an `ask` of row 8 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
-| `Open(N, a, d)` | an `ask` of row 8, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
-| `Halted(N, a, d, r)` | an `ask` of row 8, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
+| `Open` or `Halted` | an `ask` of rows 1 to 3, 5 or 6 for pass N, a tag unused in it, `a` < 64 | loop | the same state, `a+1` | calls the row's `Ports` method, authors `loop.ask`, sends `return` |
+| `Open(N, a, d)` | an `ask` of row 4 (`flush`), as above | loop | `Open(N, a+1, d)` | calls `flush(keep)`, authors `loop.ask`, sends `return` |
+| `Halted(N, a, d, r)` | an `ask` of row 4, as above | loop | `Halted(N, a+1, d, r)` | asks the seat nothing, authors `loop.ask` with `null`, sends `return` `null` |
+| `Open(N, a, d)` | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
+| `Open(N, a, d)` | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
+| `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
 | `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | harness | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt |
 | `Open(N, a, d)` | an `end` for pass N with a reply of 2.2's form, `a` < 64 | loop | `Idle` | closes the turn `Clean` with the reply; the dialer receives the reply, or `ended` where it is `null` |
 | `Halted(N, a, d, r)` | an `end` for pass N, as above | loop | `Idle` | closes the turn with `r`'s close; the reply is not delivered |
@@ -394,7 +400,7 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 - A frame with no `kind` that is not exactly the preamble, or a series that breaks 2.4.
 - An unknown `kind`, or a `pass` or `return` from the loop.
 - A member outside its kind's, a member missing, or a member of the wrong type, the
-  arguments rows 6, 8 and 9 carry either way included.
+  arguments rows 5, 7 and 8 carry either way included.
 - An integer outside 0 to 2^64 - 1, or written with a sign, a fraction or an exponent, a
   temperature out of section 2's form, or a lone surrogate in a string.
 - A `hello` with another version or another digest, a frame before the `hello`, or a
@@ -443,8 +449,7 @@ load's lineage names its own arm's save points.
 **What the script drives.** Each path of the wire file under test at least once. For
 the default loop (section 8): a first turn with nothing seated, a later turn, pressure
 with its flush and recall, a first turn on a later load with earlier runs (the
-continuity line), a first turn with a prompt seated, and `independent`, both with
-nothing seated and with a prompt seated.
+continuity line), and a first turn with a prompt seated.
 
 **The comparison** is over parsed values, each event's canonical line parsed as JSON,
 event by event. Two values are the same where they are of one JSON type and equal: a
@@ -614,6 +619,16 @@ of the loop that was compiled into the worker until the Python loop's act remove
 and changing it changes what the default loop is held to. The points below are what the
 fixture's inputs reach, and every fixed sentence.
 
+**The default loop never flushes** (ruling 16 of the operator's design of 2026-12-02):
+its context fills, and the close says so (`weaver-gate-world-contract` section 3). On
+the operator's rulings of the same date it is the one-line loop, a verification that
+the agent, its loop and its gate run: each pass decodes the turn's request alone and
+ends with that decode as its reply, its prompt the one state holds. The code act that
+retires `turn-context` makes `default-wires.py` that loop and records its fixture
+anew, and the pressure flush, the recall's re-entry, the continuity line and
+`SYSTEM_PROMPT` leave it for the loop library, as an example. Until that act the
+passages below are what the present fixture holds.
+
 **The fixed text, byte for byte.** Each block is one string, with no newline at its end
 unless one is written as `\n`.
 
@@ -636,12 +651,9 @@ run | runs | turn | turns | user | assistant | ": " | " ..." | "\n" | "\n\n"
 
 **The asks:**
 
-- `seated` is asked first, then `turn_context`.
+- `seated` is asked first.
 - `keep` is 0 in both flushes, and the recall asks `last_turns` 4, `RECALL_TURNS`.
-- Under `independent`, `first_turn` is not asked. A flush answered `null` is a `refuse`.
-  Otherwise the pass decodes at once, composed as on a first turn with no continuity
-  line and no re-entry.
-- Under `continuous`, `first_turn` is asked. `fullness` is asked only on a later turn. A
+- `first_turn` is asked. `fullness` is asked only on a later turn. A
   `null` fullness is no pressure. Under pressure the flush is asked and its answer
   ignored, then the recall. `shape` is asked only on a first turn with nothing seated.
 - **Each pass ends through `board.turn(delta)`**: one decode with the load's sampling,
@@ -655,8 +667,7 @@ pressure in Rust and not in plain Python).
 **The delta**, in this order, each message one text block:
 
 1. The opening, role `system`, only where the turn is first and nothing is seated.
-   Under `independent` that is every turn where nothing is seated, and no turn where a
-   prompt is. Its text is `SYSTEM_PROMPT`, or `SYSTEM_PROMPT`, `"\n\n"` and the
+   Its text is `SYSTEM_PROMPT`, or `SYSTEM_PROMPT`, `"\n\n"` and the
    continuity line where there is one.
 2. The re-entry, role `system`, only under pressure.
 3. The request, role `user`, its text the turn's text unchanged.
@@ -714,7 +725,7 @@ the bytes serde wrote.
 - **Pass:** one call of the entry, one turn, from `pass` to `end`, `refuse` or a break.
 - **Wire:** one `ask` and its `return`, under one tag. The harness sees wires and
   nothing else.
-- **Decode:** one ask of row 8: the model's answer to a delta, its tool rounds inside
+- **Decode:** one ask of row 7: the model's answer to a delta, its tool rounds inside
   it, returned to the loop and delivered to no one until the loop names it in a reply.
 - **Reply:** what the dialer receives at the pass's close, named by `end`.
 - **Halt:** a decode the seat did not complete, after which the pass runs no
@@ -750,6 +761,12 @@ Version 2 lands with these, in the same act:
   `weaver-admin-harness-contract` and `Loops/basic-inference-loop.md`: the compiled loop
   retired, and the loop ending the pass.
 - `Loops/diagnostic-replay-loop.md` section 1: the loop an agent serves under.
+- The turn-context election retires and context management is the loop's (the
+  operator's ruling of 2026-12-02): `weaver-types-Spec` sections 2 and 4,
+  `weaver-harness-Spec` section 6.1, `weaver-trace-Spec` section 3,
+  `weaver-admin-harness-contract`, `Loops/diagnostic-replay-loop.md` and the runbook's
+  `--turn-context`. Version 2 has no `turn_context` ask, and the default loop never
+  flushes. The code that still reads the election goes with a later code act.
 
 Each code act that makes a sentence of version 2 true lists, in its pull request's body,
 the standing sentences it changes (the Planner's ruling of 2026-11-25, point 11).

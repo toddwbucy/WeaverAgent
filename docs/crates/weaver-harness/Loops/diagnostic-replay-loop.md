@@ -137,7 +137,9 @@ rule, and the kind's presence is what says the record's recorder and seat record
 recalls. A record holding none is read as older than the kind and certifies as before,
 which is also the case of a run with no state member, whose seat has no recall to make.
 **A flush in a run whose `load` names `turn_context` independent owes no recall**, as of
-2026-11-10 (#423): under that election the source's loop composed no re-entry, each
+2026-11-10 (#423), until the code act that retires the election (`weaver-types-Spec`
+section 2): context management being the loop's, that act has the replay read whether a
+flush owes a recall off the record's own events, not off the declaration. Until then: under that election the source's loop composed no re-entry, each
 turn's request carrying its own delta onto the identity prefix per `weaver-harness-Spec`
 section 6, so no recalled provenance stands to be accounted for, and the walk still
 reproduces each flush's counts as it does any resident edit. The identity step reads the

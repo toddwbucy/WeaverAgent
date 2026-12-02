@@ -214,7 +214,9 @@ refuses a count below the `max-tokens-per-turn` of 4096 the script writes beside
 the script's own consistency rule: no load compares the two, but a turn allowed more
 tokens than the whole context contradicts the declaration. `--turn-context
 continuous|independent` writes the top-level election, and without it nothing is written
-and the agent reads `continuous`. Each refuses before anything is made what a load
+and the agent reads `continuous`. The election retires on the operator's ruling of
+2026-12-02, context management being the loop's, and the option goes with the code act
+that removes it. Each refuses before anything is made what a load
 refuses without the model or the cards: an empty device set, an ordinal named twice, a
 capacity that is not a count from 1 to 4294967295, or a third turn-context word. An
 ordinal the box has no card for, whether the model spans the devices, and whether each
@@ -294,7 +296,8 @@ absence their Spec rules. `turn-context = "independent"` (#423), a top-level key
 `--turn-context independent` writes, answers every turn from the seated prompt and that
 turn's request alone, the decode context returned to the prompt before each turn and the
 load event naming the election. Absent, it is `continuous`, the conversation
-accumulating as before.
+accumulating as before. The key retires with a later code act (`weaver-types-Spec`
+section 2): a flush is then the loop's alone.
 
 **Electing the shell** (#29). `tool-set = ["sh"]` offers the agent one tool, a POSIX `sh`
 (busybox's ash) over the stack's listed commands (`<prefix>/bin/busybox.applets`), in
@@ -718,8 +721,9 @@ election's meaning and not a fault.
 
 **Create, load, seed, save-point, unload; production is the next load.** Within the
 seeding residency the prompt is appended context, not the decode session's prefix, so a
-flush there would drop it from the context. **Under `turn-context = "independent"` every
-turn is preceded by such a flush**, so a prompt seeded within a residency is in force
+flush there would drop it from the context. **Under `turn-context = "independent"` the
+shipped loop precedes every turn with such a flush** until the election retires with
+its code act, so a prompt seeded within a residency is in force
 for the seeding turn alone: it enters state as every seeding does and the next load
 seats it, but `turn.py --system` seeds under whatever the declaration elects, so seed a
 new agent under `continuous` or reload it before it serves. A storeless agent under

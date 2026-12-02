@@ -245,8 +245,8 @@ point stands, the graceful leave's drain bound and wind-down bound as the declar
 `[lifecycle]` sets them, each absent where it is silent and absence meaning unbounded,
 the harness's only source for timing S4 and S5 (`weaver-admin-Spec` section 3, the
 bounds), the turn-context election, resolved to `continuous` where the declaration is
-silent and always present, the harness's only source for whether each turn stands alone
-(`weaver-types-Spec` section 2, #423), the loop admin found standing in the agent's own
+silent and always present, which the harness only records until a code act retires it,
+context management being the loop's (`weaver-types-Spec` section 2), the loop admin found standing in the agent's own
 folder where one stands under a serving binding, the wire file's path and the sha256 of
 the bytes admin read, and none otherwise (`weaver-admin-Spec` section 4,
 `weaver-types-Spec` section 4), beside it and apart from it the reset, where the
@@ -536,7 +536,8 @@ fan-out admits, the gate instruction the fan-out starts where the kind declares 
 the state election the tee applies, resolved to the ruled default where the declaration
 is silent, the store election the member stands on, resolved to the embedded engine
 where the declaration is silent, the turn-context election, resolved to `continuous`
-where the declaration is silent (#423), the loop it found standing, the wire file's path
+where the declaration is silent, until a code act retires it (`weaver-types-Spec`
+section 2), the loop it found standing, the wire file's path
 and the digest of the bytes it read, judged on their descriptors, and none under a
 diagnostic binding alone, a serving load with no loop folder standing being refused
 `ConfigInvalid` naming `loop` before the enter (`weaver-admin-Spec` section 4), the
