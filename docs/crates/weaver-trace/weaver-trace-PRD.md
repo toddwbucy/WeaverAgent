@@ -60,8 +60,9 @@ is written together with the contract that binds it.
 
 ### 2.1 Three nested units
 
-**A turn** is one request through to its final answer, bounded by `turn.started`
-and `turn.closed`.
+**A turn** is one request through to its end, bounded by `turn.started` and
+`turn.closed`: one pass of the loop, which decodes as often as it chooses and declares
+the end, on the operator's ruling of 2026-12-02.
 
 **A run** is one residency working on a session, and a session opens with its
 first. A run
@@ -298,8 +299,8 @@ its closure.
 | `load` | opens a run |
 | `unload` | closes a run |
 | `session.closed` | the session will not be resumed |
-| `turn.started` / `turn.closed` | the turn bracket |
-| `flush` | the decode context returned to its prefix, the loop's election, resident counts before and after |
+| `turn.started` / `turn.closed` | the turn bracket, the opening carrying the pass's text and the clean close its reply |
+| `flush` | the decode context cut back, the loop's election, the `keep` asked and the resident counts before and after |
 | `message.system` | the framing of the field, the loop's or the operator's |
 | `message.user` | operator input |
 | `message.assistant` | model output as conversation |
@@ -319,8 +320,9 @@ its closure.
 | `score` | a task's verdict on its run at the run's close, the predicate answered and whether it held, and the ratio over the task's denominator as its two terms where one exists |
 | `save_point` | a save point taken, by digest, with the trace position it covers, the name the member wrote it under and the cause that asked for it, authored after the holdings it names were taken |
 | `model.unrecovered_call` | a call the emission attempted that the family parse could not recover: the fragment as written, the parse's reason, and the family grammar that judged it, beside the verbatim `model.output` keeps |
+| `loop.ask` | one ask the loop made and the harness answered: its name, its tag, its arguments and the value returned, or that value's digest and length past the line bound |
 
-Twenty-six kinds. Adding one is an edit to this charter and to every contract whose
+Twenty-seven kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -662,7 +664,7 @@ envelope's run field is the only place one is recorded. No consumer reconstructs
 run by range analysis.
 
 **A `turn.closed` payload states which kind of close it was.** A clean close carries
-the turn's completion. A stopped close carries the stop reason in place of one,
+its reply: none, a decode of the pass by index, or the loop's own text by digest. A stopped close carries the stop reason in place of one,
 authored by the harness when the abort of `weaver-admin-harness-contract` section 3's
 stop exchange lands. Every open has a close and the close says which kind it was, so
 a reader never infers an abort from an absence. This adds a field to one payload
@@ -682,6 +684,16 @@ fault's, as of 2026-08-22 a refusal's, and as of the lifecycle act of
 2026-10-09 an unload's, `reason: unload`, only where the unload ended the
 turn, one that finished during an unload closing clean, and a tool call the unload
 interrupted completing `by: unload`, so the kinds of ending never share a spelling.
+
+**A turn the loop refused, or whose pass broke, closes `Stopped { reason: loop }`**, on
+the operator's answer of 2026-12-02: the end of a turn is the loop's to declare, so a
+loop's refusal is a stop of its own, keeping service, and a break is that stop preceded
+by a `fault` of the case `loop_broken`, ending service.
+
+**`loop.ask` is the twenty-seventh**, on the operator's ruling of 2026-12-02: "Each ask
+writes an event with its name and what it returned." It is authored inside the pass's
+turn for every ask the harness answers, after the ask's own events, so a reader walks a
+pass ask by ask without the loop's code. `weaver-trace-Spec` section 3 holds its shape.
 
 **A turn ended by a seam refusal gains its own stop reason**, per the
 operator's ruling on the refusal class. The close had two reasons and a

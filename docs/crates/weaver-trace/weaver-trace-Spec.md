@@ -221,6 +221,7 @@ pub enum Kind {
     #[serde(rename = "score")]                Score,
     #[serde(rename = "save_point")]           SavePoint,
     #[serde(rename = "model.unrecovered_call")] ModelUnrecoveredCall,
+    #[serde(rename = "loop.ask")]             LoopAsk,
 }
 
 #[serde(untagged)]
@@ -244,6 +245,24 @@ pub enum Payload {
     SavePoint(SavePointTaken),
     UnrecoveredCall(Box<serde_json::value::RawValue>),
     Deferred(Box<serde_json::value::RawValue>),
+    TurnStarted(TurnStarted),
+    LoopAsk(LoopAsk),
+}
+
+pub struct TurnStarted {
+    pub request: String,
+}
+
+pub struct LoopAsk {
+    pub ask: String,
+    pub tag: u64,
+    pub arguments: Box<serde_json::value::RawValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<Box<serde_json::value::RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_bytes: Option<u64>,
 }
 
 pub struct ModelOutput {
@@ -375,6 +394,7 @@ pub struct ElisionSpan {
 }
 
 pub struct FlushCounts {
+    pub keep: u64,
     pub resident_before: u64,
     pub resident_after: u64,
 }
@@ -389,8 +409,14 @@ pub struct ClassifyScored {
 
 #[serde(tag = "close", rename_all = "snake_case")]
 pub enum TurnClose {
-    Clean,
+    Clean { reply: Option<Reply> },
     Stopped { reason: StopReason, cause: Option<Cause> },
+}
+
+#[serde(rename_all = "snake_case")]
+pub enum Reply {
+    Decode(u64),
+    TextSha256(String),
 }
 ```
 
@@ -401,7 +427,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-twenty-six variants, twenty-six renames, and the wire spelling is the charter's.
+twenty-seven variants, twenty-seven renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -487,7 +513,9 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Twenty-six kinds, exhaustive, matching charter section 3.1 exactly.** The enum is
+**Twenty-seven kinds, exhaustive, matching charter section 3.1 exactly.** `loop.ask`
+joined on the operator's ruling of 2026-12-02 ("Each ask writes an event with its name
+and what it returned"), the charter edited in the same act. The enum is
 exhaustive rather than `#[non_exhaustive]` because the set is closed by ruling and
 adding one is an edit to the charter and to every contract naming the set: an
 attribute that let a consumer absorb a further kind into a wildcard would defeat
@@ -632,17 +660,18 @@ to: trace-payload-untagged-kind-discriminant
 ```
 
 **A bracket kind carries no payload member at all, rather than a null one.**
-`session.closed` and `turn.started` are identified entirely by their envelope, so
-`payload` is `Option<Payload>` and those two kinds carry `None` with
-`skip_serializing_if`, emitting `{"kind":"turn.started"}`. `unload` was among them until
+`session.closed` is identified entirely by its envelope, so `payload` is
+`Option<Payload>` and that kind carries `None` with `skip_serializing_if`, emitting
+`{"kind":"session.closed"}`. `turn.started` was among them until the operator's ruling
+of 2026-12-02 and carries `TurnStarted` from then: `request`, the pass's text as the
+harness received it, so the record shows what the loop was handed before any ask. `unload` was among them until
 2026-09-04 and always carries `UnloadClose` from 2026-10-03, on the operator's rulings
 on #50: its `cause` on every unload a leave directive asked for, absent where the worker
 unwound itself after a fault, which nobody asked for, as a stopped turn's close carries
 none for a fault, and its grant surface, read back at the leave
 against the enter's reading as unchanged, varied, or unreadable, per `weaver-trace-PRD`
 section 3.1, only where a state member stood, absent where none did and there was no
-boundary to read. **The two are the whole of the payload-free set**, per the kind table
-below.
+boundary to read. **It is the whole of the payload-free set**, per the kind table below.
 Neither bracket that opens a scope nor the turn's closing one is among them: `load`
 carries `Elections` and `turn.closed` carries `TurnClosed`. This clause named `load` as
 its example until 2026-08-25, which was wrong from the act of 2026-08-21 that gave the
@@ -652,9 +681,8 @@ statement that there is no content, and a consumer keying on member presence wou
 two stream shapes for one absence.
 
 **The same recorder test watches the absent payload member on a payload-free
-`turn.started`**, `unload` having left the payload-free set on 2026-10-03 when it began
-carrying `UnloadClose` on every unload, the case moving to `turn.started` in the act
-that landed the cause. Removing `skip_serializing_if` from `Event.payload` emits a null
+`session.closed`**, `unload` having left the payload-free set on 2026-10-03 and
+`turn.started` on 2026-12-02, the case moving with each. Removing `skip_serializing_if` from `Event.payload` emits a null
 member and fails the assertion that the line has no `payload` member.
 
 ```graph
@@ -692,10 +720,10 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, twenty-six kinds and twenty dispositions**,
+**The kind-to-payload mapping is total, twenty-seven kinds and twenty-two dispositions**,
 the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
-organ's own account of what it turned away. `session.closed` and `turn.started` carry
-`None`, and `unload` carries `UnloadClose`, its grant surface present where a member
+organ's own account of what it turned away. `session.closed` carries
+`None`, `turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant surface present where a member
 stood, its cause where a leave directive asked, and, as of A3.2 on the operator's
 ruling of 2026-10-06 on #1 (A3.0 item 6), `forced`, the leave's state at its end per
 `weaver-admin-Spec` section 3's definition (directed forced, joined, a declared bound passing, or a dead gate or SPU), a forced leave lowering the gate
@@ -743,8 +771,9 @@ confirmed. The
 `forced`, each the leave's state at its end, and the marker is the conclusion's outcome
 row for that `Left` (`weaver-admin-Spec` section 3), per I2, the rollback excepted by name. `load` carries `Elections`. The five
 message kinds carry `Message`. `turn.closed` carries `TurnClosed`. `fault` carries
-`Fault`. `flush` carries `FlushCounts`, the resident token counts before and after, both
-plain integers. **`elision` carries `ElisionSpan` and not those counts**: an elision
+`Fault`. `flush` carries `FlushCounts`, the `keep` the flush was asked with and the
+resident token counts before and after, all plain integers, `keep` added on the
+operator's ruling of 2026-12-02 so a loop's cut reads back off the record. **`elision` carries `ElisionSpan` and not those counts**: an elision
 names the interior span it made absent, `from` and `to` beside the resident counts
 either side, and a flush that returned the context to its prefix names no span. The two
 were one shape in the first draft of the act that added elision and have not been since.
@@ -755,9 +784,9 @@ output at all** and reaches the record under `refusal`, so a refusal the exchang
 still the record's fact and never a fabricated answer, carried by the kind the class
 gives it rather than by the outcome's own variant. The tool bracket's two carry
 `Deferred`. `recall` carries `RecallAccount`. `score` carries `TaskScore`. `save_point`
-carries `SavePointTaken`. Three plus one plus five plus one plus one plus two plus five
-plus two plus two plus one plus one plus one plus one is twenty-six, which is the whole
-of charter section 3.1's set.
+carries `SavePointTaken`. `loop.ask` carries `LoopAsk` (below). Three plus one plus five
+plus one plus one plus two plus five plus two plus two plus one plus one plus one plus
+one plus one is twenty-seven, which is the whole of charter section 3.1's set.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -770,7 +799,7 @@ like a mapping that is total**, which is why the recount lands as prose here
 and as a member list above rather than as a claim about totality alone.
 
 **The kind count stopped being prose alone on 2026-09-16**, `tests/kinds.rs` checking
-an array of twenty-six against an exhaustive match over the kind set, so an act that
+an array of twenty-seven against an exhaustive match over the kind set, so an act that
 adds a kind and answers the crate's own matches stops at that test's match. **It does
 not reach an act that writes the new arm there too and leaves the array alone**, both
 of the test's assertions walking the array and so never reaching a kind the array does
@@ -1053,8 +1082,9 @@ records nothing**, as it records no load and no prefix there: that record opens 
 model is the replay port's, recorded inside the bracket. It is authored on the
 announce-after-record rule the flush follows, so a loop or an open never builds from an
 answer the record does not hold. **A recall belongs to no turn**, for the flush's
-reason: the enter's asks precede the first turn and the seat's falls between a flush and
-the re-entry, so the recorder refuses one carrying a turn as it refuses a turned flush.
+reason: the enter's asks precede the first turn. **A loop's recall carries its pass's
+turn** since the operator's ruling of 2026-12-02, as a loop's flush does (the clause on
+`flush` and `recall` above).
 **Only an answered ask is a recall.** A seam that refused or died answered nothing, and
 that fact is the `refusal` event's or the fault's under the rule that what a seam
 refused is in the record, so the kind never carries an empty account standing for a
@@ -1134,7 +1164,39 @@ already says what ended its thing. The value is `unload` rather than the stop's
 not to an operator's stop. **`StopReason` gains `Refused`**, per the charter's same-act
 edit. It is a satellite by section 12 and its variants are not enumerated here, but the
 addition is the charter's rather than a naming choice: a close that cannot say a refusal
-ended the turn says something else instead.
+ended the turn says something else instead. **`StopReason` gains `Loop`**, on the
+operator's answer of 2026-12-02 to the survey's first choice: the loop refused its pass
+(`weaver-harness-loop-contract` section 4), or the pass broke, in which case a `fault`
+of the case `loop_broken`, carrying the break's reason line, stands directly before
+the close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`). A refusal keeps service and a break ends it,
+and the fault before the close is what tells them apart.
+
+**A clean close names its reply**, on the operator's answer of 2026-12-02 to the
+survey's third choice: `reply` is `null` where the loop ended its pass with no reply
+(the world's `ended` close), `{"decode": n}` where it named the pass's nth decode, whose
+text is on the record already as that decode's `message.assistant`, and
+`{"text_sha256": "<hex>"}` where it named its own text, the digest over the text's UTF-8
+bytes. The loop's own text is not written whole on the record: it reached the dialer,
+and its digest lets a reader match what the dialer holds. Loop 0's wind-down turn closes
+`Clean` with `reply` `null`.
+
+**`loop.ask` is the record of one answered ask**, authored by the harness inside the
+pass's turn after the ask's port authored its own events and before the `return` is
+sent (`weaver-harness-loop-contract` section 2.2). `ask` is the ask's name, `tag` the
+loop's tag, `arguments` the ask's arguments as the relay parsed them, rendered
+canonically, and the value is one of two forms: `value`, the value returned rendered
+canonically, where the event's line stays within the recorder's line bound, else
+`value_sha256` and `value_bytes`, the digest and byte length of that rendering, so a
+large recall or a long generation is named and not copied (the generation's text stands
+whole on its `message.assistant`). Exactly one form is present. `end` and `refuse`
+author none. The event requires a turn: the recorder refuses one without.
+
+**`flush` and `recall` carry a turn inside a pass.** A loop's flush or recall, asked in
+a pass, is authored with the pass's turn, since under version 2 of the loop seam every
+ask falls inside the turn's bracket. Loop 0's own flushes before the wind-down and the
+enter's `identity` recall stay turnless. The recorder takes either form for these two
+kinds, and refuses a turned one that is not the relay port's, so the turnless form keeps
+its meaning.
 
 **The identity prefix's events carry no turn, and `message.system`
 becomes turn-optional to admit them.** A prefix is seated at open and
@@ -2059,7 +2121,7 @@ arm dropped, the arm widened to any kind, and the render re-encoded through a
 sort rather than an owing.** What it watches is one row of
 `trace-kind-payload-mapping-total` and one payload's reading of
 `trace-splice-or-shape`, both review-tagged claims made over the whole set of
-twenty-six kinds and of every spliced payload. A `perturbation` tag on either
+twenty-seven kinds and of every spliced payload. A `perturbation` tag on either
 would claim an instrument for a claim the instrument does not reach, a tag
 naming the mechanism its own clause names rather than the nearest test that
 touches it, and a node declared for the single row would be a second authority
@@ -2143,11 +2205,20 @@ the fact exists.
   serialization is skipped.
 - The output carries the session's position: a turn's record carries both counts
   from `ModelOutput`, watched to fail when either count is dropped.
-- An answered recall is recorded turnless with its ask and the returned identities,
-  per section 3: the recorder refuses one carrying a turn or another kind's payload,
-  watched to fail when the kind leaves `turn_forbidden` or its pairing row, and the
-  harness authors one after a flush and at the enter's asks, watched to fail when
-  the authoring is removed at either site.
+- An answered recall is recorded with its ask and the returned identities, per section
+  3, turnless at the enter and carrying the pass's turn from a loop: the recorder
+  refuses another kind's payload and a turned recall not from the relay's port,
+  watched to fail when the pairing row or the port check is dropped, and the harness
+  authors one at the enter's asks and one per loop recall, watched to fail when the
+  authoring is removed at either site.
+- Every answered ask of a pass authors one `loop.ask` inside its turn, after the port's
+  events and before the return, per section 3: watched to fail when the event is
+  dropped, authored before the port's events, or authored for `end` or `refuse`, and a
+  value past the line bound is named by digest and length, watched to fail when the
+  value is copied whole.
+- A clean close names its reply and a loop's refusal closes `Stopped { reason: loop }`,
+  a break preceded by `loop_broken`, per section 3: watched to fail when the reply is
+  dropped and when a break's fault is not authored.
 - The identity ask's recall names what the load seated, per section 3. Against the
   member double, two enters whose members answer different prompts record different
   `seated` lists beside identical `load` members, a one-block prompt's entry is the

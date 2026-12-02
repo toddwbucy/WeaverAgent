@@ -127,27 +127,16 @@ and the gate relays octets in order, per its charter's opacity rule. A line that
 not parse as one JSON value is a refused turn, and the refusal returns by the path
 the line took.
 
-**The seeding line, as of the operator's ruling of 2026-10-06 (#1) that the system
-prompt is state.** A request may carry `role` with the one value `"system"` beside its
-`text`, and such a line is the operator entering or replacing the agent's system
-prompt as a turn: the harness seats the text as the agent's identity prefix, records
-it, and answers the turn as any other, per `weaver-harness-Spec` section 6.1. **It is
-admitted from the operator's uid alone**, the uid the box's root names as the operator
-and the enter carries, judged by the harness on the dialer's peer identity, which the
-gate relays as it relays every line, parsing nothing. From any other dialer, the box's
-gate-con account among them, or with any other `role` value, it is a refused turn by
-section 3's path, the refusal naming the role in its JSON rendering, quoted to at most
-256 octets and marked where cut. **A seeding line has a sender only where the agent's
-access rule admits the operator's uid**, since the gate refuses every peer the rule does
-not name before a byte of its ask is read, per section 1. An agent whose rule names the
-box's gate-con account alone has no seeding sender, and how such an agent's prompt
-enters is deferred to its own act, on the operator's ruling of 2026-11-10. An agent
-whose rule names the operator is seeded as the last step of creating it, run by the
-operator after the load with the draft `system-prompt.md` beside the declaration, and
-the first save point after it is the agent's starting state. A seeding line is bounded
-as every line is, 49,041 octets before the delimiter per `weaver-gate-Spec` section 4.
-The bound is an interim, on the operator's ruling of 2026-11-08, until the seed verb
-takes seeding off the gate at the foundation cutover.
+**No line enters the system prompt.** The system prompt is state, on the operator's
+ruling of 2026-10-06 (#1), and it enters state through admin, never through this
+boundary, on the operator's ruling of 2026-12-02: "The only thing that... goes in and
+out of GateCon is anything that's coming from the outside world." The prompt arrives over
+`weaver-admin-operator-contract`'s `install_prompt` ask, or from a root shell, as
+admin's `seed` verb, which stands a run under the `Seeding` binding with no gate raised
+(`weaver-admin-Spec`, `weaver-harness-Spec` section 6.1). **A request that carries
+`role`** is a refused turn from every dialer, by section 3's path, the refusal naming the
+role in its JSON rendering, quoted to at most 256 octets and marked where cut, and the
+connection stands.
 
 ## 3. What crosses out, and its format
 
@@ -163,6 +152,20 @@ clean, with no stop directive or forced unload cutting it (the operator's ruling
 2026-12-02). Absence means
 the model reached its own end, so a client renders a cut answer as cut and pays
 nothing on the whole ones.
+
+**A close is one of four kinds.** The agent's loop chooses `answered` or `ended`, or
+`stopped` by refusing its turn, since the end of a turn is the loop's to declare (the
+operator's ruling of 2026-12-02, `weaver-harness-loop-contract` section 0):
+
+- `answered`, carrying the response as `text`: the turn closed clean with a reply.
+- `ended`, carrying no response: the turn closed clean and the agent's loop chose to
+  answer nothing, `{"kind":"ended","run":"<run>","turn":"<turn>"}`. It is not a stop
+  and not a refusal: nothing went wrong, and nothing was said.
+- `stopped`, carrying `reason`: the turn ended without its loop's answer, by the
+  operator's stop, the agent's unload, a refusal or a fault of the interior's, or the
+  agent's loop refusing the turn, the reason naming which.
+- `refused`, carrying `reason`: the request was refused and its work never ran, by
+  section 2's rules or the agent's state.
 
 **A close that answers a turn names it, and names the run that turn belongs
 to**, per `weaver-gate-PRD` section 1, so a client can refer to a turn rather
@@ -232,8 +235,7 @@ response path, as extensions to this page rather than replacements of it.
     and is delivered to the turn (the first outcome wins). A request the gate received and the agent had not started is
     answered on its still-standing connection with the refused close naming the
     unload, `{"kind":"refused","reason":"the agent is unloading"}`, which names no
-    turn, and the refusal is recorded as `Unloading` (S4 x dialer request). A seeding line is
-    refused the same way. Lines a connection sends after the gate stopped reading it
+    turn, and the refusal is recorded as `Unloading` (S4 x dialer request). Lines a connection sends after the gate stopped reading it
     are never read. The agent then runs one wind-down turn of its own, which answers
     no dialer.
   - **Lowering, and after** (S6 onward): the gate goes down only after the answers
@@ -342,3 +344,8 @@ undeclared node being the dangling target Document Format section 4 rules out.
   connector accounts and section 1's one declared caller, on the operator's rulings of
   2026-11-10. Landed in the same act. WeaverWeb's own documents are its repository's to
   change.
+- `weaver-harness-loop-contract` version 2, `weaver-harness-Spec` section 6.1 and
+  `weaver-trace-Spec` section 3: section 3's `ended` close and the loop's stopped close,
+  and section 2's retirement of the seeding line, on the operator's rulings of
+  2026-12-02. Landed in the same act. WeaverWeb's reading of `ended` and of
+  `finish: "capacity"` is its repository's to change.

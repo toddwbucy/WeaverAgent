@@ -182,10 +182,10 @@ they are not two things of a kind:
 member's store, per `weaver-state-PRD`, holds what the loop's schema admits of what the
 tee carried, in memory while the agent serves and in save points between loads, each
 stamped with the trace position it covers and never overwritten. It is a derivative of
-the record and never a second account: a load restores a save point, the latest by
-default or the one the declaration's `restore` names, and with no save point state is
-to be rebuilt from the trace by the offline builder, still to be built, whose save point
-a `restore` names. An unclean stop resets to the latest published save point, the reset
+the record and never a second account: a load restores a save point, the manifest's latest,
+which admin's `restore` verb sets by name (the operator's ruling of 2026-12-02, the
+declaration's `restore` retired), and with no save point state is to be rebuilt from
+the trace by the offline builder, still to be built, whose save point `restore` names. An unclean stop resets to the latest published save point, the reset
 recorded on the trace, so a rebuild from the record arrives where the reset did; a latest
 that does not stand refuses the load rather than restore an older one. A save point
 named at a restore is an input, entered in admin's manifest as named at a restore and
@@ -584,17 +584,18 @@ that makes the parts one program cannot itself be a part.
 
 **The loop is state management**, per the operator's rulings of 2026-10-02 on issue #1,
 and every agentic loop is: it decides what reaches the model and when, and reconciles
-what happened with what is supposed to happen, turn by turn. **The compiled loop is
-written in Rust and compiled into the worker**, which is the deployment path
-`weaver-harness-Spec` section 1 states. The Python iteration and SPU tracks retire on
-the operator's ruling of 2026-10-20 (#180). **A loop laid in the agent's loop folder
-runs, and the compiled loop runs where none is laid**, on the operator's rulings of
-2026-11-25: root lays the wire file in `/etc/weaver/<agent>/loop/`, admin finds it
-standing at each load, and the worker starts it as a process of its own under the
-launcher's walls, composing through the same seat over `weaver-harness-loop-contract`
-(`weaver-harness-Spec` section 2.5). The standing folder is the election, and the
-declaration carries no loop key. Installing a loop over the management plane is parked
-by name at section 9. The loop calls on the state member's store and on the SPU's
+what happened with what is supposed to happen, turn by turn. **The loop is the wire
+file laid in the agent's loop folder**, on the operator's ruling of 2026-11-29: "Loops
+are Python. The compiled-loop fallback is dropped for this release." Every agent is laid
+with the default loop where the operator lays no other, admin finds it standing at each
+load, and the worker starts it as a process of its own under the launcher's walls,
+composing through the seat over `weaver-harness-loop-contract` (`weaver-harness-Spec`
+sections 1 and 2.5). A serving load with none laid does not start. The declaration
+carries no loop key. Admin-con lays and reads the loop over the management plane
+(`weaver-admin-operator-contract` section 8.9). **The loop declares when a turn ends**,
+on the operator's ruling of 2026-12-02: "WeaverAgent declares the taxonomy of a turn:
+the kinds of thing a turn can contain. It does not declare when a turn ends." One pass
+of the loop is one turn, and the harness closes the bracket however the pass ended. The loop calls on the state member's store and on the SPU's
 classifier through the harness, organs never linking, and both are primitives in the
 sense of section 2: mechanics without motive, the schema and the purpose being the
 loop's. **Its opinions are the operator's to set**: wherever an operator could
@@ -832,8 +833,9 @@ Lifecycle rules:
   explicitly unloads the occupant. Admission refuses and never evicts, so no load,
   at any point in its sequence, auto-evicts another agent. The SPU is the one
   authority on the device and nothing upstream weighs it.
-- No prompt, turn, task, or run enters through Admin. Work enters only through
-  Gate.
+- No work prompt, turn, task, or run enters through Admin. Work enters only through
+  Gate. The system prompt is state and enters through Admin's `seed` alone, on the
+  operator's ruling of 2026-12-02.
 - Activity stop, cancellation, or interruption returns the agent to
   loaded-and-idle. It does not unload the agent.
 
@@ -1090,18 +1092,16 @@ hold, and answering a query over what it holds, are state management's and in sc
 What stays out is the layer below it, the lossy compression consolidation writes, which
 returns by the same door and reads from state's save points when it comes.
 
-**Installing the loop over the management plane is parked here by name**, on the
-operator's rulings of 2026-11-25. A loop root lays by hand in the agent's loop folder
-runs, and the compiled loop runs where none is laid (section 5.5). `loop-file`, a
-declaration naming code the worker runs, is retired with the Python worker on 2026-10-20
-(#180), and a declaration carrying it refuses by name. The compiled loop's opinions are
-settings in the declaration's `[state-management]` table, recorded on the load event:
-the table's grammar is `weaver-types-Spec`'s, with the declaration's other keys, and its
-meaning is `weaver-harness-Spec`'s, with the loop, per the operator's ruling of
-2026-10-02 on #58's sixth question. Laying, checking and removing a loop from Weaver
-Web, over the management plane, is a later act's, and it returns by the mechanism below.
-Until then root lays the folder by hand. Naming the install is not a slot: no admin
-verb, field or flag is carried for it.
+**Installing the loop over the management plane is no longer parked**: admin's
+`install-loop` and `read-loop` lay and read the wire file, reached by admin-con on the
+operator's words of 2026-11-29 (`weaver-admin-operator-contract` section 8.9), and no
+loop is compiled into the worker. `loop-file`, a declaration naming code the worker
+runs, is retired with the Python worker on 2026-10-20 (#180), and a declaration carrying
+it refuses by name. The loop's opinions are settings in the declaration's
+`[state-management]` table, recorded on the load event: the table's grammar is
+`weaver-types-Spec`'s, with the declaration's other keys, and its meaning is
+`weaver-harness-Spec`'s, with the loop, per the operator's ruling of 2026-10-02 on #58's
+sixth question.
 
 **Save points as task- or workflow-level presets are parked here by name**, on the
 operator's ruling of 2026-10-02 on #58: a known-good context returned to repeatedly for
