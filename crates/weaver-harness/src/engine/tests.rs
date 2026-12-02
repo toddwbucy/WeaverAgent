@@ -1908,6 +1908,22 @@ fn dial_mid_stream(
     String,
     Option<(crate::lifecycle_table::LeaveProgress, weaver_types::Cause)>,
 ) {
+    dial_mid_stream_ending(directive, hold, Finish::Completed, 64)
+}
+
+/// `dial_mid_stream` with the turn's one generation ending on `finish`
+/// at `resident` tokens of 4096.
+fn dial_mid_stream_ending(
+    directive: weaver_types::LifecycleDirective,
+    hold: bool,
+    finish: Finish,
+    resident: u64,
+) -> (
+    TurnOutcome,
+    Option<weaver_types::Payload>,
+    String,
+    Option<(crate::lifecycle_table::LeaveProgress, weaver_types::Cause)>,
+) {
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -1965,8 +1981,8 @@ fn dial_mid_stream(
             unrecovered: vec![],
             content: vec![],
             emission: "par".into(),
-            finish: Finish::Completed,
-            resident: 64,
+            finish,
+            resident,
             capacity: 4096,
             request,
             measurement,
@@ -2095,6 +2111,33 @@ fn a_graceful_leave_mid_turn_is_held_and_the_turn_finishes() {
     assert!(answer.is_none(), "nothing is answered mid-turn: {answer:?}");
     assert!(!outcome.aborted);
     assert!(close.contains(r#""close":"clean""#), "{close}");
+}
+
+/// **A held leave marks no capacity cut** (the operator's ruling of
+/// 2026-12-02, `weaver-gate-world-contract` section 3): the turn a graceful
+/// leave is held over finishes on a `Stopped` generation at a full context
+/// and closes `Clean`, its own, and still the outcome carries no capacity
+/// cut, since an unload stands behind the close. Perturbation: derive the
+/// marker from the clean close alone and this fails.
+#[test]
+fn a_held_leave_marks_no_capacity_cut() {
+    let (outcome, _, close, held) = dial_mid_stream_ending(
+        weaver_types::LifecycleDirective::Leave {
+            cause: weaver_types::Cause { uid: 7 },
+            forced: false,
+            rollback: false,
+        },
+        true,
+        Finish::Stopped,
+        4095,
+    );
+    assert!(held.is_some(), "the leave is held");
+    assert!(close.contains(r#""close":"clean""#), "{close}");
+    assert!(!outcome.aborted);
+    assert!(
+        !outcome.cut_at_capacity,
+        "an unload stands behind the close, so the context is not named"
+    );
 }
 
 /// **A forced leave heard mid-turn cancels the turn** (3.0, S3 x
@@ -3940,7 +3983,10 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
 /// the directive's reason, and the stop is answered with the turn's
 /// fate after the record. Perturbation: collapse the streaming wait to
 /// the decode channel alone and the cancel this scripted peer waits
-/// for never arrives.
+/// for never arrives. The cancelled generation ends at a full context,
+/// and the outcome marks no capacity cut, the directive having made it
+/// (the operator's ruling of 2026-12-02): drop the stop from the
+/// marker's derivation and this fails.
 #[test]
 fn a_stop_dialed_mid_stream_cancels_the_turn() {
     stop_dialed_mid_stream(false);
@@ -4038,7 +4084,9 @@ fn stop_dialed_mid_stream(latched: bool) {
             content: vec![],
             emission: "par".into(),
             finish: Finish::Stopped,
-            resident: 64,
+            // At capacity, so the close shows the stop, not the context,
+            // as what cut the answer.
+            resident: 4095,
             capacity: 4096,
             request,
             measurement,
@@ -4146,6 +4194,10 @@ fn stop_dialed_mid_stream(latched: bool) {
         let outcome = outcome.expect("the aborted turn still returns");
         assert!(outcome.aborted, "the directive aborted the turn");
         assert_eq!(outcome.emission, "par", "the partial stands");
+        assert!(
+            !outcome.cut_at_capacity,
+            "a stop at a full context is the directive's cut, not the context's"
+        );
     }
 
     if latched {
@@ -4280,10 +4332,11 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
             },
             weaver_types::Cause { uid: 0 },
         ));
-        let aborted = ports
+        let (aborted, unforced) = ports
             .close_turn(&turn, &generation, &mut stop)
             .expect("the close lands");
         assert!(aborted, "the stop aborted the turn");
+        assert!(!unforced, "an aborted turn is not unforced");
     }
     use std::os::fd::AsFd;
     let mut fds = [nix::poll::PollFd::new(
