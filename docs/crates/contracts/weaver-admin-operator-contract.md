@@ -601,7 +601,12 @@ service units that stand it, `weaver-admin.socket` and `weaver-admin.service`, w
 owner, mode and account section 8.1 names and the kill mode section 8.4 requires. Both
 stack scripts lay them, and enable and start them where the weaver-admin account and the
 connector's account stand, since the socket names both and fails at boot without them;
-the first agent's creation makes those accounts, then enables and starts them. The service's
+the first agent's creation makes those accounts, then enables and starts them. They stand
+until the box's take-down: `decommission.sh`'s purge, where it removes either account the
+units name, first disables and stops both, then removes the two unit files, each kept in
+the archive and named on its purge list, and has systemd read its units again before
+the accounts go. A purge that keeps those accounts leaves the units, and so does an agent
+taken down alone. The service's
 unit is `Type=exec`. After a settle, each script reads every unit it started or
 restarted, both where it started both, active, and the service among them restarted by
 systemd no time in the settle, so a service that exits at once is a refused step, never a

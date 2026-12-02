@@ -15092,6 +15092,51 @@ class DecommissionTests(unittest.TestCase):
         self.assertEqual(agents.stdout.split(), ["a"])
         self.assertIn('if is_box_account "$u"; then', self.script[self.script.index("query_runs()"):])
 
+    def test_the_admin_service_units_are_taken_only_with_a_box_account_they_name(self):
+        """**Discovery takes the weaver-admin service's units with the box's
+        accounts** (#687): each unit that stands in the unit folder is found,
+        and both are taken, for the archive and the purge's derivation alike,
+        only where the accounts the purge removes hold weaver-admin or
+        weaver-admincon, the accounts the units name. Perturbations: take
+        them whatever the accounts, or with weaver-gatecon, or list the
+        units the box does not hold, and a case fails; drop them from the
+        archive or the derivation, and the text read below fails."""
+        start = self.script.index("# **The weaver-admin service's units go with the box's accounts**")
+        end = self.script.index("\n", self.script.index('[ ${#ADMIN_UNIT_PATHS[@]} -gt 0 ] || plan', start)) + 1
+        segment = self.script[start:end]
+        with tempfile.TemporaryDirectory() as scratch:
+            units = Path(scratch)
+            q = shlex.quote
+            for users, laid, taken in (
+                    (["weaver-a", "weaver-gatecon", "weaver-admincon", "weaver-admin"], ("socket", "service"),
+                     ("socket", "service")),
+                    (["weaver-admincon"], ("socket", "service"), ("socket", "service")),
+                    (["weaver-admin"], ("service",), ("service",)),
+                    (["weaver-a", "weaver-a-state", "weaver-gatecon"], ("socket", "service"), ()),
+                    ([], ("socket", "service"), ()),
+                    (["weaver-admin"], (), ())):
+                with self.subTest(users=users, laid=laid):
+                    for kind in ("socket", "service"):
+                        f = units / f"weaver-admin.{kind}"
+                        if kind in laid:
+                            f.write_text("x\n")
+                        else:
+                            f.unlink(missing_ok=True)
+                    program = ("set -euo pipefail\nplan() { printf 'PLAN %s\\n' \"$*\"; }\n"
+                               "systemctl() { echo inactive; }\n"
+                               f"ADMIN_UNIT_DIR={q(str(units))}\nADMIN_UNITS='weaver-admin.socket weaver-admin.service'\n"
+                               "WEAVER_USERS=(" + " ".join(q(u) for u in users) + ")\n"
+                               + segment + 'printf "TAKEN %s\\n" "${ADMIN_UNITS_TAKEN[@]}"\n')
+                    env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+                    ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+                    self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                    got = [l.removeprefix("TAKEN ") for l in ran.stdout.splitlines() if l.startswith("TAKEN ") and l != "TAKEN "]
+                    self.assertEqual(got, [str(units / f"weaver-admin.{k}") for k in taken])
+        self.assertIn('  [ ${#ADMIN_UNITS_TAKEN[@]} -gt 0 ] && archive_path systemd-weaver-admin "${ADMIN_UNITS_TAKEN[@]}"\n',
+                      self.script)
+        self.assertIn('  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}"; do candidate "$p"; done\n',
+                      self.script)
+
     def test_the_archive_reads_cccl_from_the_stack_record(self):
         """**The archive's cccl line is the stack record's** (#635): the
         install tuple's `cccl` value, marked as the install tuple's and read
@@ -15544,7 +15589,7 @@ class DecommissionTests(unittest.TestCase):
                        "archive_name() { printf '%s' \"$1\"; }\n"
                        "archive_path() { shift; printf 'archive %s\\n' \"$@\"; }\n"
                        "SUDO_RULES=() LDSO_CONFS=() AGENT_FOLDERS=() OWN_TERRITORIES=() HOMES=() TMP_PATHS=()\n"
-                       "WEAVER_USERS=() WEAVER_GROUPS=() HOME_QUOTAS=()\ndeclare -A AGENTS=()\n"
+                       "WEAVER_USERS=() WEAVER_GROUPS=() HOME_QUOTAS=()\ndeclare -A AGENTS=()\nADMIN_UNITS_TAKEN=()\n"
                        f"LEGACY_DIR={shlex.quote(str(box / 'legacy'))}\n"
                        + discovery + plan_lines + archive_parts
                        + shell_function(script, "purge_candidates") + "purge_candidates\n"
@@ -16057,8 +16102,8 @@ class DecommissionTests(unittest.TestCase):
             (base / "m1" / "weaver-m1").mkdir(parents=True)
             listed = top / "purge-list"
             program = ("set -uo pipefail\n" + self.ROOT_STAT
-                       + "SUDO_RULES=(); LDSO_CONFS=(); HOMES=(); TMP_PATHS=(); WEAVER_USERS=(); WEAVER_GROUPS=()\n"
-                       "HOME_QUOTAS=(); PURGE=(); PURGE_FAILED=0; OWN_TERRITORIES=(); TERRITORY_PATHS=()\n"
+                       + "SUDO_RULES=(); LDSO_CONFS=(); HOMES=(); TMP_PATHS=(); WEAVER_USERS=(); WEAVER_GROUPS=()\nADMIN_UNITS_TAKEN=()\n"
+                       "HOME_QUOTAS=(); PURGE=(); PURGE_FAILED=0; OWN_TERRITORIES=(); TERRITORY_PATHS=()\nADMIN_UNITS_TAKEN=()\n"
                        "declare -A PREFIXES=() COORD_ROOTS=() AGENTS=([m1]=1 [m2]=1) LOG_PATHS=()\n"
                        f"declare -A TERRITORY_BASES=([{q(str(base))}]=1)\n"
                        f"declare -A LOG_FILES=([{q(str(shared / 'weaver-worker.log'))}]=1 "
@@ -16345,7 +16390,7 @@ class DecommissionTests(unittest.TestCase):
                      + "plan() { printf 'PLAN %s\\n' \"$*\"; }\nsay() { :; }\n")
             program = ("set -euo pipefail\n" + stubs + self.read_key_line()
                        + f"OP_HOME=\nAGENT_ROOTS=({q(str(root))})\nWEAVER_USERS=(weaver-m1)\nWEAVER_GROUPS=()\n"
-                       + "SUDO_RULES=(); LDSO_CONFS=(); TMP_PATHS=(); TERRITORY_PATHS=()\nLEGACY_DIR=/nonexistent/weaver\n"
+                       + "SUDO_RULES=(); LDSO_CONFS=(); TMP_PATHS=(); TERRITORY_PATHS=()\nLEGACY_DIR=/nonexistent/weaver\nADMIN_UNITS_TAKEN=()\n"
                        + "declare -A AGENTS=([m1]=1) PREFIXES=() LOG_PATHS=() COORD_ROOTS=() BASES_SAID=()\n"
                        + f"declare -A TERRITORY_BASES=([{q(str(base_b))}]=1)\n"
                        + "".join(shell_function(script, fn) for fn in (
@@ -16861,7 +16906,7 @@ class PurgeRecordTests(unittest.TestCase):
         root.mkdir(parents=True)
         (root / "territory").write_text(f"{box}/var/lib/weaver-agent/weaver-a\n")
         for d in ("var/lib/weaver-agent/weaver-a", "opt/weaver/bin", "opt/weaver/lib", "tmp/weaver-a-scratch",
-                  "model", "etc/sudoers.d"):
+                  "model", "etc/sudoers.d", "etc/systemd/system", "run/systemd/system"):
             (box / d).mkdir(parents=True, exist_ok=True)
         for d in (box, box / "var", box / "var/lib"):
             d.chmod(0o755)
@@ -16921,7 +16966,12 @@ class PurgeRecordTests(unittest.TestCase):
         program = ("set -euo pipefail\nsay() { printf '== %s\\n' \"$*\"; }\nplan() { printf '   %s\\n' \"$*\"; }\n"
                    "die() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }\n"
                    "purge_lines_outside() { :; }\npurge_lines_within() { cat \"$1\"; }\n"
-                   "query_runs() { :; }\n" + shell_function(text, "sudo_rules")
+                   "query_runs() { :; }\n"
+                   # The weaver-admin service's units' folder and names, and
+                   # whether systemd manages the box (#687), as the script
+                   # sources them.
+                   + f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                   + shell_function(text, "sudo_rules")
                    # The accounts phase asks which accounts are the box's.
                    + shell_function(text, "is_box_account") + shell_function(text, "box_account_role")
                    # The home quotas' removal (#585), and the rerun's reading
@@ -16959,7 +17009,9 @@ class PurgeRecordTests(unittest.TestCase):
                    + decision + region + 'echo PURGED\n')
         program = program.replace("/etc/weaver", f"{box}/etc/weaver").replace(
             "RECORD_PARENT=/var/lib", f"RECORD_PARENT={box}/var/lib")
-        env = {**os.environ, "PATH": f"{box}/model" + os.pathsep + os.environ["PATH"], "MODEL": str(box / "model")}
+        env = {**os.environ, "PATH": f"{box}/model" + os.pathsep + os.environ["PATH"], "MODEL": str(box / "model"),
+               "WEAVER_UNIT_DIR": str(box / "etc/systemd/system"),
+               "WEAVER_SYSTEMD_RUN": str(box / "run/systemd/system")}
         env.pop("BASH_ENV", None)
         return subprocess.run(["unshare", "--map-root-user", "bash", "-c", program], env=env, text=True,
                               capture_output=True, timeout=60)
@@ -17429,6 +17481,217 @@ class PurgeRecordTests(unittest.TestCase):
         self.assertLess(discovery.index("ACTIVE_UNITS+="), discovery.index('UNITS+=("${GATE_UNITS[@]}")'))
         self.assertIn("list-units 'weaver-web-gate-con@*'", discovery)
 
+    ADMIN_UNITS = ("weaver-admin.socket", "weaver-admin.service")
+
+    def admin_box(self, listed=True):
+        """The model box with the weaver-admin service's two units laid in
+        its unit folder (#687), and, where LISTED, the box's weaver-admincon
+        and weaver-admin accounts standing and on the purge list with the
+        two unit files, as the archive lists them together. systemctl logs
+        each call and, at a disable, whether /etc/weaver still stands, and at
+        a daemon-reload, which unit file and whether the weaver-admin account
+        still stand; `disable-fails`, `stop-fails` or `reload-fails` in the
+        model fails that call. `is-active` reads a unit active where the
+        model holds `active-<unit>`, and inactive otherwise, or prints no
+        state and fails where the model holds `no-manager`; a stop logs
+        whether /etc/weaver still stands."""
+        box = self.box()
+        units = box / "etc/systemd/system"
+        for unit in self.ADMIN_UNITS:
+            (units / unit).write_text(f"# {unit}\n")
+        if listed:
+            with open(box / "model/passwd", "a") as passwd:
+                passwd.write("weaver-admincon:x:2101:3101::/:/bin/false\nweaver-admin:x:2102:3102::/:/bin/false\n")
+            with open(box / "model/group", "a") as group:
+                group.write("weaver-admincon:x:3101:\nweaver-admin:x:3102:\n")
+            with open(box / "PURGE-LIST", "a") as purge:
+                purge.write("".join(f"path {units / u}\n" for u in self.ADMIN_UNITS)
+                            + "user weaver-admincon\nuser weaver-admin\ngroup weaver-admincon\ngroup weaver-admin\n")
+        q = shlex.quote
+        (box / "model/systemctl").write_text(
+            '#!/bin/sh\necho "systemctl $*" >> "$MODEL/calls"\n'
+            'case $1 in\n'
+            f'  disable) [ -e "$MODEL/disable-fails" ] && exit 1\n'
+            f'    [ -d {q(str(box / "etc/weaver"))} ] && echo "at the disable: /etc/weaver stands" >> "$MODEL/calls" ;;\n'
+            '  is-active) [ -e "$MODEL/no-manager" ] && { echo "Failed to connect to bus" >&2; exit 1; }\n'
+            '    [ -e "$MODEL/active-$2" ] && echo active || echo inactive ;;\n'
+            f'  stop) [ -e "$MODEL/stop-fails" ] && exit 1\n'
+            f'    [ -d {q(str(box / "etc/weaver"))} ] && echo "at the stop: /etc/weaver stands" >> "$MODEL/calls" ;;\n'
+            f'  daemon-reload) [ -e "$MODEL/reload-fails" ] && exit 1\n'
+            f'    for u in {" ".join(self.ADMIN_UNITS)}; do [ -e {q(str(units))}/"$u" ] && echo "at the reload: $u stands" >> "$MODEL/calls"; done\n'
+            '    grep -q "^weaver-admin:" "$MODEL/passwd" && echo "at the reload: weaver-admin stands" >> "$MODEL/calls" ;;\n'
+            'esac\nexit 0\n')
+        return box
+
+    def calls(self, box):
+        calls = box / "model/calls"
+        return calls.read_text().splitlines() if calls.exists() else []
+
+    def test_a_purge_that_removes_the_box_accounts_takes_the_admin_service_units(self):
+        """**The weaver-admin service's units go with the box's accounts**
+        (#687, the operator contract section 8): where the list names them,
+        the purge disables and stops both in one call while /etc/weaver still
+        stands, removes their two files with the other paths, and has systemd
+        read its units again once the files are gone and before the
+        weaver-admin account goes. Where systemd does not manage the box the
+        files go with nothing disabled or reloaded. Perturbations: drop the
+        disable, move it after the config roots, reload before the paths or
+        after the accounts, or not at all, and a read below fails."""
+        box = self.admin_box()
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        calls = self.calls(box)
+        disable = "systemctl disable --now weaver-admin.socket weaver-admin.service"
+        self.assertIn(disable, calls)
+        self.assertEqual(calls[calls.index(disable) + 1], "at the disable: /etc/weaver stands", calls)
+        self.assertEqual(calls.count("systemctl daemon-reload"), 1, calls)
+        reload = calls.index("systemctl daemon-reload")
+        self.assertEqual(calls[reload + 1:reload + 2], ["at the reload: weaver-admin stands"], calls)
+        self.assertLess(reload, calls.index("userdel weaver-admin"))
+        self.assertIn("disabled and stopped weaver-admin.socket weaver-admin.service", ran.stdout)
+        for unit in self.ADMIN_UNITS:
+            self.assertFalse(os.path.lexists(box / "etc/systemd/system" / unit), unit)
+        self.assert_purged(box)
+        with self.subTest(case="systemd does not manage the box"):
+            box = self.admin_box()
+            (box / "run/systemd/system").rmdir()
+            ran = self.run_purge(box)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertEqual([c for c in self.calls(box) if "disable" in c or "daemon-reload" in c], [])
+            for unit in self.ADMIN_UNITS:
+                self.assertFalse(os.path.lexists(box / "etc/systemd/system" / unit), unit)
+            self.assert_purged(box)
+
+    def test_a_purge_that_keeps_the_box_accounts_leaves_the_admin_service_units(self):
+        """**A purge whose list names no box account leaves the units**
+        (#687): the files stand, and nothing is disabled or reloaded for them.
+        Perturbation: take the units the box holds rather than the units the
+        list names, and they are disabled and removed."""
+        box = self.admin_box(listed=False)
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual([c for c in self.calls(box) if c.startswith(("systemctl disable", "systemctl daemon-reload"))], [])
+        for unit in self.ADMIN_UNITS:
+            self.assertTrue((box / "etc/systemd/system" / unit).is_file(), unit)
+        self.assert_purged(box)
+
+    def test_a_refused_disable_of_the_admin_units_stops_the_purge_before_anything_goes(self):
+        """**The weaver-admin account cannot go while its service runs**
+        (#687): a disable systemctl refuses stops the purge before any root,
+        path or account goes, root's record kept, and the rerun disables,
+        removes and reloads, and finishes. Perturbation: mark the purge
+        failed and go on, and the roots and the unit files go with the
+        service still running."""
+        box = self.admin_box()
+        (box / "model/disable-fails").write_text("")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("systemctl did not disable and stop weaver-admin.socket weaver-admin.service", ran.stderr)
+        self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+        for unit in self.ADMIN_UNITS:
+            self.assertTrue((box / "etc/systemd/system" / unit).is_file(), unit)
+        self.assertIn("weaver-admin:x:2102:", (box / "model/passwd").read_text())
+        self.assertTrue(self.record(box).exists(), "root's record is kept")
+        (box / "model/disable-fails").unlink()
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("a rerun", ran.stdout)
+        self.assertIn("systemctl daemon-reload", self.calls(box))
+        self.assert_purged(box)
+
+    def test_a_failed_reload_keeps_the_record_and_the_rerun_reloads(self):
+        """**A daemon-reload that fails stops the purge before any account
+        goes, and the rerun makes it** (#687, CodeRabbit on #710): the purge
+        stops at the reload, root's record kept and both box accounts
+        standing, and the rerun disables nothing, the files being gone,
+        reloads, and finishes. Perturbations: pass over the failed reload, or
+        mark it failed and go on, and the accounts go with systemd never
+        told; reload only where a unit file stood, and the rerun does not
+        reload."""
+        box = self.admin_box()
+        (box / "model/reload-fails").write_text("")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("systemctl daemon-reload was refused", ran.stderr)
+        passwd = (box / "model/passwd").read_text()
+        self.assertIn("weaver-admin:x:2102:", passwd)
+        self.assertIn("weaver-admincon:x:2101:", passwd)
+        self.assertEqual([c for c in self.calls(box) if c.startswith("userdel")], [])
+        self.assertTrue(self.record(box).exists(), "root's record is kept")
+        (box / "model/reload-fails").unlink()
+        (box / "model/calls").unlink()
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        calls = self.calls(box)
+        self.assertEqual([c for c in calls if c.startswith("systemctl disable")], [])
+        self.assertEqual(calls.count("systemctl daemon-reload"), 1, calls)
+        self.assertIn(f"{box}/etc/systemd/system/weaver-admin.socket: already gone", ran.stdout)
+        self.assert_purged(box)
+
+    def test_a_listed_admin_unit_whose_file_is_gone_is_stopped_where_it_still_runs(self):
+        """**A unit file gone is not a unit stopped** (CodeRabbit on #710): a
+        listed weaver-admin unit whose file was removed by hand, and which
+        systemd still reads as active, is stopped while /etc/weaver stands,
+        the unit whose file stands disabled as before; one read inactive is
+        left alone; a stop refused, or no state read at all (the manager out
+        of reach), stops the purge before anything goes, root's record kept,
+        and the rerun reads it, stops it where it runs, and finishes.
+        Perturbations: drop the stop, or stop whatever the state, or carry on
+        past a refused stop, or take no state read as stopped."""
+        socket = "weaver-admin.socket"
+        box = self.admin_box()
+        (box / "etc/systemd/system" / socket).unlink()
+        (box / "model" / f"active-{socket}").write_text("")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        calls = self.calls(box)
+        self.assertIn("systemctl disable --now weaver-admin.service", calls)
+        self.assertIn(f"systemctl stop {socket}", calls)
+        stop = calls.index(f"systemctl stop {socket}")
+        self.assertEqual(calls[stop + 1], "at the stop: /etc/weaver stands", calls)
+        self.assertLess(stop, calls.index("systemctl daemon-reload"))
+        self.assertIn(f"stopped {socket}, active though its file was gone", ran.stdout)
+        self.assert_purged(box)
+
+        box = self.admin_box()
+        (box / "etc/systemd/system" / socket).unlink()
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual([c for c in self.calls(box) if c.startswith("systemctl stop weaver-admin")], [])
+
+        box = self.admin_box()
+        (box / "etc/systemd/system" / socket).unlink()
+        (box / "model" / f"active-{socket}").write_text("")
+        (box / "model/stop-fails").write_text("")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn(f"systemctl did not stop {socket}, active though its file is gone", ran.stderr)
+        self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+        self.assertIn("weaver-admin:x:2102:", (box / "model/passwd").read_text())
+        self.assertTrue(self.record(box).exists(), "root's record is kept")
+        (box / "model/stop-fails").unlink()
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn(f"systemctl stop {socket}", self.calls(box))
+        self.assert_purged(box)
+
+        box = self.admin_box()
+        (box / "etc/systemd/system" / socket).unlink()
+        (box / "model" / f"active-{socket}").write_text("")
+        (box / "model/no-manager").write_text("")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn(f"systemctl read no state for {socket}, whose file is gone", ran.stderr)
+        self.assertEqual([c for c in self.calls(box) if c.startswith("systemctl stop weaver-admin")], [])
+        self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+        self.assertIn("weaver-admin:x:2102:", (box / "model/passwd").read_text())
+        self.assertTrue(self.record(box).exists(), "root's record is kept")
+        (box / "model/no-manager").unlink()
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn(f"systemctl stop {socket}", self.calls(box))
+        self.assert_purged(box)
+
     def test_discovery_records_each_agents_gate_con_pair_loaded_or_enabled(self):
         """**An agent's gate-con instances are found loaded or enabled**: an
         instance listed as loaded, or a `.path` enabled though stopped and
@@ -17782,7 +18045,7 @@ class RoundOneOf79Tests(unittest.TestCase):
 
             def run(legacy, bases, folders=(), own=(), logs=(), tail="purge_candidates\n", op_home=""):
                 program = ("set -uo pipefail\n"
-                           "SUDO_RULES=(); LDSO_CONFS=(); HOMES=(); TMP_PATHS=(); WEAVER_USERS=(); WEAVER_GROUPS=()\n"
+                           "SUDO_RULES=(); LDSO_CONFS=(); HOMES=(); TMP_PATHS=(); WEAVER_USERS=(); WEAVER_GROUPS=()\nADMIN_UNITS_TAKEN=()\n"
                            "HOME_QUOTAS=(); PURGE=(); PURGE_FAILED=0\n"
                            "declare -A PREFIXES=() COORD_ROOTS=() AGENTS=() LOG_PATHS=() TERRITORY_BASES=()\n"
                            f"LEGACY_DIR={q(str(legacy))}\nDEST={q(str(top / 'dest'))}\nOP_HOME={q(str(op_home))}\n"

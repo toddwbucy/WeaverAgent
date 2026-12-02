@@ -566,8 +566,10 @@ trap 'exit 143' TERM HUP
 # here, so a refusal names it as installed and removes root's copy alone.
 say "admin service"
 # The units stay as far as the step got: laid, and enabled and started where
-# the accounts stood, and the take-down removes neither.
-NOT_LAID="the stack stands installed at $PREFIX and its record at $STACK, and the units this step laid stay in $ADMIN_UNIT_DIR, enabled and started where the accounts stood. Stop and disable them first (systemctl disable --now $ADMIN_UNITS), since the take-down removes no unit"
+# the accounts stood. The take-down disables, stops and removes them with the
+# box's accounts (#687), and where no box account stands they were never
+# enabled, and the next install lays them again.
+NOT_LAID="the stack stands installed at $PREFIX and its record at $STACK, and the units this step laid stay in $ADMIN_UNIT_DIR, enabled and started where the accounts stood, which the take-down disables, stops and removes with those accounts"
 sudo chmod 0711 "$STAGING"
 for unit in $ADMIN_UNITS; do
   lay_admin_unit "$STAGING/units" "$PREFIX/bin" "$unit" \
@@ -575,8 +577,9 @@ for unit in $ADMIN_UNITS; do
   plan "laid $ADMIN_UNIT_DIR/$unit"
 done
 if admin_systemd; then
-  # A service left running (a purge stops none) is restarted onto what this
-  # run laid. One that does not run is left as it is.
+  # A service left running (a purge that kept the box's accounts stops none)
+  # is restarted onto what this run laid. One that does not run is left as it
+  # is.
   # shellcheck disable=SC2086
   enable_admin_service $ADMIN_UNITS \
     || die "systemctl refused a step for the weaver-admin service's units, or one is not active, named above. $NOT_LAID; put the cause right, then $TAKE_DOWN."
