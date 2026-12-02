@@ -34,12 +34,12 @@ port, the decode surface, the flush and, since 2026-09-26, the elision - and it 
 port, per `weaver-harness-Spec` section 6.
 
 **It is no exception to the one deployed loop**, per the operator's rulings of
-2026-10-02 on issue #1. The loop an agent serves under is state management, compiled
-into the worker, or the loop laid in the agent's loop folder in its place, and no
-declaration elects either. This loop is not elected: it is what
+2026-10-02 on issue #1. The loop an agent serves under is state management, the wire
+file laid in the agent's loop folder (no loop is compiled into the worker since the
+operator's ruling of 2026-11-29), and no declaration elects it. This loop is not elected: it is what
 a diagnostic binding runs, the binding's kind selecting it at the load, and it manages
 no state, re-executing a finished record rather than composing a new one. The Python
-loop route and `loop-file` retire on the ruling of 2026-10-20 (#180).
+worker and `loop-file` retired on the ruling of 2026-10-20 (#180).
 
 **What it refuses is the substrate's three refusals**, per the charter:
 nothing enters from outside, the working structure is preloaded and read

@@ -1764,8 +1764,15 @@ pub enum FaultCase {
     MessageRecordUndecodable,
     IdentityPrefixUnrecorded,
     ToolsContainmentUndelivered,
+    LoopBroken,
 }
 ```
+
+**`LoopBroken` is the fault the relay authors where a pass breaks**, on the operator's
+ruling of 2026-12-02: its account is the break's reason line of
+`weaver-harness-loop-contract` section 4, and it stands directly before the turn's
+close, `Stopped { reason: loop }`, or the halt's close where the pass had halted, which is how a reader tells a broken pass from a
+refused one (`weaver-trace-Spec` section 3).
 
 **`state_store` rides the enter resolved, beside the election, as of
 2026-09-04.** The config holds it as an option whose absence means the

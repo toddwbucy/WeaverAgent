@@ -605,7 +605,7 @@ the record holds the abort before the channel does. It guarantees that `Left`'s
 section 3, I2, the rollback's leave excepted by name), that every wait of a pending leave hears a join (I3), and that every
 frame the gate admitted is answered, recorded refused, or recorded as a turn the unload
 stopped, before the leave's save point is taken (I5). It guarantees that an enter naming
-a wire file runs that loop or refuses, and is never served by the compiled loop in its
+a wire file runs that loop or refuses, and is never served by any other loop in its
 place: a worker handed no launcher, or an enter under a diagnostic binding, refuses before
 the load, `ConfigInvalid` naming `loop`. A serving enter naming no wire file refuses the
 same before the load, so no serving run turns without a loop. A loop that does not start, whose launcher
