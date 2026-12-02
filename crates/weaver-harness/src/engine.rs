@@ -370,7 +370,10 @@ pub struct TurnOutcome {
     /// `Stopped`, the value a cancel gives, and only the stop directive, a
     /// forced unload, a bound or a join cancels a generation, each closing
     /// the bracket stopped: a clean close over a `Stopped` finish is the
-    /// capacity stop, a graceful leave held over the turn included. Derived
+    /// capacity stop, a graceful leave held over the turn included. A turn
+    /// the stop directive ended carries no marker even where a held leave
+    /// closes it clean, as it carries none where the directive closes it.
+    /// Derived
     /// from what the record holds, `model.output`'s `finish`, `resident` and
     /// `capacity` and the `turn.closed` that reads clean. **Its limit:** a
     /// capacity stop that crossed a stop directive's cancel on the wire
@@ -1379,9 +1382,7 @@ impl<'a> Ports<'a> {
 
         let (aborted, clean) = self.close_turn(turn, &generation, stop)?;
         *self.fullness = Some((generation.resident, generation.capacity));
-        let cut_at_capacity = clean
-            && matches!(generation.finish, weaver_types::Finish::Stopped)
-            && generation.resident >= generation.capacity;
+        let cut_at_capacity = Self::cut_at_capacity_of(clean, aborted, &generation);
         Ok(TurnOutcome {
             turn: turn.clone(),
             emission: generation.emission,
@@ -2502,6 +2503,20 @@ impl<'a> Ports<'a> {
     #[cfg(test)]
     pub(crate) fn session_name(&self) -> String {
         self.author.session().to_string()
+    }
+
+    /// The capacity marker's test, apart so each input is held by a test:
+    /// a clean close the stop directive did not end, over a `Stopped`
+    /// finish at the load's capacity (`TurnOutcome::cut_at_capacity`).
+    fn cut_at_capacity_of(
+        clean: bool,
+        aborted: bool,
+        generation: &weaver_types::Generation,
+    ) -> bool {
+        clean
+            && !aborted
+            && matches!(generation.finish, weaver_types::Finish::Stopped)
+            && generation.resident >= generation.capacity
     }
 
     /// **The close names what ended the turn**, and the announce follows the

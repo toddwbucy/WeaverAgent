@@ -2140,6 +2140,50 @@ fn a_held_graceful_leave_still_marks_a_capacity_cut() {
     );
 }
 
+/// **A turn the stop directive ended carries no capacity marker, even
+/// where a held leave closes it clean** (CodeRabbit on #713): a stop heard
+/// before a graceful leave is held leaves `aborted` true while the held
+/// position closes the bracket `Clean`, and the generation it cut may
+/// stand at capacity. The marker's other inputs are held beside it.
+/// Perturbation: drop `!aborted` from `cut_at_capacity_of` and the first
+/// assert fails.
+#[test]
+fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
+    let at = |finish: Finish, resident: u64| Generation {
+        invalid_utf8: Vec::new(),
+        unrecovered: vec![],
+        content: vec![],
+        emission: "par".into(),
+        finish,
+        resident,
+        capacity: 4096,
+        request: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+        measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+    };
+    let full = at(Finish::Stopped, 4096);
+    assert!(
+        !Ports::cut_at_capacity_of(true, true, &full),
+        "a clean close over a directive's stop is not a capacity cut"
+    );
+    assert!(Ports::cut_at_capacity_of(true, false, &full));
+    assert!(!Ports::cut_at_capacity_of(false, false, &full));
+    assert!(!Ports::cut_at_capacity_of(
+        true,
+        false,
+        &at(Finish::Stopped, 4095)
+    ));
+    assert!(!Ports::cut_at_capacity_of(
+        true,
+        false,
+        &at(Finish::Length, 4096)
+    ));
+    assert!(!Ports::cut_at_capacity_of(
+        true,
+        false,
+        &at(Finish::Completed, 4096)
+    ));
+}
+
 /// **A forced leave heard mid-turn cancels the turn** (3.0, S3 x
 /// force-unload: S10, the turn cancelled `Stopped { reason: unload }`
 /// with the leave's cause), and the leave is held for the serve loop.
