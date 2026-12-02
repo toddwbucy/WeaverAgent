@@ -77,6 +77,21 @@
 # folder empty, and the install tuple gains `loop.grant`, the build half
 # carrying the three files' digests.
 #
+# **One install at a time on a box** (#708, the state table in
+# deploy/REDEPLOY.md section 3a). With --install, once sudo answers, the run
+# takes the install lock, a kernel flock on WEAVER_INSTALL_LOCK, before it
+# repeats the checks on where it installs, and holds it to its end: through
+# the placing, the record's rename, the units and the undo. Root makes the
+# lock's name if it is absent (`touch`, which never replaces a file that
+# stands) and hands it to the running account, 0600, in place; the run's own
+# shell then opens it and takes a flock on it that does not wait. A second
+# run meeting the lock held, or finding the file handed to another account
+# since, refuses at once, placing and removing nothing. The kernel releases the lock when the run
+# ends, however it ends, so a lock file left standing is only a file, never
+# a stale lock, and nothing removes it. The lock's folder must stand, held
+# closed by root and writable by no other principal. The plan takes no lock,
+# and only the checks made under it admit an install.
+#
 # **This is a first install only.** A box whose stack record stands takes a
 # newer set after the new set's own deploy/decommission.sh, which archives and
 # removes every agent on the box and the stack, and then this script
@@ -96,6 +111,8 @@
 #                                               copy may call
 #   WEAVER_UNIT_DIR      /etc/systemd/system    where the service's units are laid
 #   WEAVER_LOOP_PYTHON   /usr/bin/python3       the interpreter the loop runner's grant names
+#   WEAVER_INSTALL_LOCK  /run/weaver-install.lock
+#                                               the lock one install holds on this box
 set -euo pipefail
 
 say()  { printf '\n== %s\n' "$*"; }
@@ -144,6 +161,8 @@ AGENT_DIR=${WEAVER_AGENT_DIR:-/var/lib/weaver-agent}
 PROGRAM_DIRS=${WEAVER_PROGRAM_DIRS:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
 [[ "$PREFIX" == /?* ]] || die "WEAVER_PREFIX $PREFIX is not an absolute path below /"
 LOOP_PYTHON=${WEAVER_LOOP_PYTHON:-/usr/bin/python3}
+LOCK=${WEAVER_INSTALL_LOCK:-/run/weaver-install.lock}
+[[ "$LOCK" == /?* ]] || die "WEAVER_INSTALL_LOCK $LOCK is not an absolute path below /"
 loop_paths "$PREFIX"
 
 refuse_python_install "$PREFIX" "$PREFIX/bin"
@@ -162,6 +181,7 @@ plan "agent dir     $AGENT_DIR"
 plan "programs in   $PROGRAM_DIRS"
 plan "units in      $ADMIN_UNIT_DIR"
 plan "loop python   $LOOP_PYTHON"
+plan "install lock  $LOCK"
 
 # **held_closed PATH: admin's rule for what a root process may trust**, per
 # weaver-admin-Spec section 9 (`judge_ancestors`). PATH, resolved to its
@@ -207,44 +227,69 @@ standing() { # standing PATH: 0 stands, 1 absent, refuses where it cannot tell
 # The way to a newer set, named in each refusal below: the new set's own
 # decommission.sh, since the purge removes the copy under the prefix.
 TAKE_DOWN="take the box down with the new set's own deploy/decommission.sh, which archives and removes every agent on the box and the stack, and then run this script (deploy/REDEPLOY.md section 3a)"
-if standing "$STACK"; then
-  # The prefix the standing record names, not this run's.
-  standing_prefix=""
-  { IFS= read -r standing_prefix < "$STACK/prefix"; } 2>/dev/null || true
-  [ -n "$standing_prefix" ] || standing_prefix="<prefix>"
-  die "$STACK already stands, so this box holds a stack. To put a newer carry set on it, $TAKE_DOWN. Run the new set's copy, not $standing_prefix/deploy/decommission.sh: the purge removes $standing_prefix/deploy, so a rerun after a removal that failed would find no script there."
-fi
-if standing "$ADMIN_BASE"; then
-  listing=$(LC_ALL=C ls -A -- "$ADMIN_BASE" 2>&1) || die "cannot list $ADMIN_BASE to see whether it holds configuration: $listing"
-  [ -z "$listing" ] || die "$ADMIN_BASE already holds configuration. This is a first install; $TAKE_DOWN."
-fi
-for part in bin lib deploy; do
-  if standing "$PREFIX/$part"; then die "$PREFIX/$part already stands. This is a first install; $TAKE_DOWN."; fi
-done
-# Each place this script makes is judged as bootstrap-stack.sh judges it, the
-# prefix among them, since its library directory joins every agent's library
-# path.
-for placed in "$PREFIX" "$ADMIN_BASE" "$STACK" "$AGENT_DIR" "$ADMIN_UNIT_DIR"; do
-  at=$placed
-  while ! standing "$at"; do at=$(dirname -- "$at"); done
-  # **Each is a directory or absent** (#629's review): a file at the path
-  # would pass the ownership judgment, and make_dir leaves what stands.
-  [ -d "$at" ] || die "$at stands and is not a directory, so $placed cannot be made or used as one"
-  if [ "$at" = "$placed" ]; then
-    bad=$(held_closed "$at") || die "$placed is not held closed by root at $bad, so admin would refuse it"
-  else
-    bad=$(creatable_in "$at") || die "$placed would be made under $bad, where another principal could claim the missing name first"
+# **check_destinations: every check on where this install puts things**, made
+# by the plan and made again under the install lock (#708), since only the
+# checks made while the lock is held admit an install. Refuses naming the
+# first that fails.
+check_destinations() {
+  local standing_prefix listing part placed at bad made_in
+  if standing "$STACK"; then
+    # The prefix the standing record names, not this run's.
+    standing_prefix=""
+    { IFS= read -r standing_prefix < "$STACK/prefix"; } 2>/dev/null || true
+    [ -n "$standing_prefix" ] || standing_prefix="<prefix>"
+    die "$STACK already stands, so this box holds a stack. To put a newer carry set on it, $TAKE_DOWN. Run the new set's copy, not $standing_prefix/deploy/decommission.sh: the purge removes $standing_prefix/deploy, so a rerun after a removal that failed would find no script there."
   fi
-done
-# **Where this install makes names, standing** (#629's review): the prefix
-# (its bin, lib and deploy, and the copy root checks) and the unit folder
-# (the two units) are judged creatable_in, not held closed alone, since a
-# sticky open folder lets another principal claim a missing name first.
-for made_in in "$PREFIX" "$ADMIN_UNIT_DIR"; do
-  if standing "$made_in"; then
-    bad=$(creatable_in "$made_in") || die "$made_in is where this install makes names, and another principal could claim one first at $bad"
+  if standing "$ADMIN_BASE"; then
+    listing=$(LC_ALL=C ls -A -- "$ADMIN_BASE" 2>&1) || die "cannot list $ADMIN_BASE to see whether it holds configuration: $listing"
+    [ -z "$listing" ] || die "$ADMIN_BASE already holds configuration. This is a first install; $TAKE_DOWN."
   fi
-done
+  for part in bin lib deploy; do
+    if standing "$PREFIX/$part"; then die "$PREFIX/$part already stands. This is a first install; $TAKE_DOWN."; fi
+  done
+  # Each place this script makes is judged as bootstrap-stack.sh judges it, the
+  # prefix among them, since its library directory joins every agent's library
+  # path.
+  for placed in "$PREFIX" "$ADMIN_BASE" "$STACK" "$AGENT_DIR" "$ADMIN_UNIT_DIR"; do
+    at=$placed
+    while ! standing "$at"; do at=$(dirname -- "$at"); done
+    # **Each is a directory or absent** (#629's review): a file at the path
+    # would pass the ownership judgment, and make_dir leaves what stands.
+    [ -d "$at" ] || die "$at stands and is not a directory, so $placed cannot be made or used as one"
+    if [ "$at" = "$placed" ]; then
+      bad=$(held_closed "$at") || die "$placed is not held closed by root at $bad, so admin would refuse it"
+    else
+      bad=$(creatable_in "$at") || die "$placed would be made under $bad, where another principal could claim the missing name first"
+    fi
+  done
+  # **Where this install makes names, standing** (#629's review): the prefix
+  # (its bin, lib and deploy, and the copy root checks) and the unit folder
+  # (the two units) are judged creatable_in, not held closed alone, since a
+  # sticky open folder lets another principal claim a missing name first.
+  for made_in in "$PREFIX" "$ADMIN_UNIT_DIR"; do
+    if standing "$made_in"; then
+      bad=$(creatable_in "$made_in") || die "$made_in is where this install makes names, and another principal could claim one first at $bad"
+    fi
+  done
+}
+# **check_lock_place: the install lock's folder stands, a directory held
+# closed by root and writable by no other principal, so only root can make
+# the lock's name (#708)**; and where the lock's name stands, it is a plain
+# file, not a link.
+check_lock_place() {
+  local folder bad
+  folder=$(dirname -- "$LOCK")
+  standing "$folder" && [ -d "$folder" ] \
+    || die "the install lock's folder $folder does not stand as a directory, so no install can take the lock $LOCK: name one that stands (WEAVER_INSTALL_LOCK)"
+  bad=$(creatable_in "$folder") \
+    || die "the install lock's folder $folder is not held closed by root at $bad, so another principal could claim the lock's name $LOCK"
+  if standing "$LOCK"; then
+    [ -f "$LOCK" ] && [ ! -L "$LOCK" ] || die "$LOCK stands and is not a plain file, so it cannot be the install lock"
+  fi
+  return 0
+}
+check_destinations
+check_lock_place
 
 # ---------------------------------------------------------------- 2. the set
 say "set"
@@ -295,6 +340,33 @@ say "install"
 # rule is asked a password by `sudo -v` while every `sudo -n <command>` runs,
 # so `sudo -n true` is tried first.
 { sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo"
+# **The install lock** (#708): taken before anything is checked again or
+# placed, and held on LOCK_FD until the run ends. Root makes the name if it is
+# absent and hands it to this account, 0600, in place, never replacing the
+# file another run may hold. An open this account is refused means another
+# install's account set the owner since, so the lock is held; so does a flock
+# that does not take. Neither arms the undo or places anything.
+check_lock_place
+LOCK_HELD="another install on this box holds the install lock $LOCK, so this one places nothing and removes nothing. Rerun once it has finished"
+sudo touch -- "$LOCK" || die "root could not make the install lock $LOCK"
+{ sudo chown -- "$(id -un)" "$LOCK" && sudo chmod 0600 -- "$LOCK"; } \
+  || die "root could not hand the install lock $LOCK to this account"
+if ! { exec {LOCK_FD}<"$LOCK"; } 2>/dev/null; then
+  die "$LOCK_HELD (its account has set the lock's owner since this run's)"
+fi
+# The flock is taken by the box's python3 on this shell's descriptor, which
+# it inherits: a flock belongs to the open file, so it stays held on LOCK_FD
+# once python3 exits, as util-linux flock's would. 75 means another run holds it.
+rc=0
+python3 -I -c 'import fcntl, sys
+try:
+    fcntl.flock(int(sys.argv[1]), fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(75)' "$LOCK_FD" || rc=$?
+[ "$rc" -ne 75 ] || die "$LOCK_HELD"
+[ "$rc" -eq 0 ] || die "the install lock $LOCK could not be taken (python3 said why above); nothing is placed"
+plan "took the install lock $LOCK"
+check_destinations
 # Every variable undo reads is set before any trap is, since undo runs
 # under set -u.
 STAGING=""
