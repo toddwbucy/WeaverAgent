@@ -10568,3 +10568,31 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
 
 #[path = "seated_tests.rs"]
 mod seated;
+
+/// **A full context is said plainly** (the operator's ruling of 2026-12-02,
+/// Loop Page v0.3 amendment 2, ruling 6): the stopped close an `Overflow`
+/// refusal renders tells the person the context is full, the sentence the
+/// close reads from `refusal_reason` and no other. Perturbation: restore the
+/// old sentence, "the session cannot take the delta", and this fails.
+#[test]
+fn an_overflow_refusal_says_the_context_is_full() {
+    let refusal = weaver_types::TokenRefusal::Overflow {
+        resident: 4095,
+        requested: 12,
+        capacity: 4096,
+    };
+    assert_eq!(
+        refusal_reason(&refusal),
+        "the context is full: this agent keeps no more of the conversation"
+    );
+    let close = render_close(
+        "stopped",
+        "reason",
+        refusal_reason(&refusal),
+        Some((&TurnKey("t-3".into()), &weaver_types::RunId("r-1".into()))),
+    );
+    assert_eq!(
+        close,
+        r#"{"kind":"stopped","reason":"the context is full: this agent keeps no more of the conversation","run":"r-1","turn":"t-3"}"#
+    );
+}

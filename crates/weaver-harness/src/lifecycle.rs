@@ -234,7 +234,12 @@ fn refusal_reason(refusal: &weaver_types::TokenRefusal) -> &'static str {
     match refusal {
         weaver_types::TokenRefusal::NotOpen => "the session is not open",
         weaver_types::TokenRefusal::OutOfOrder => "the ask was out of order for the seam",
-        weaver_types::TokenRefusal::Overflow { .. } => "the session cannot take the delta",
+        // **The line a person meets on every turn once the context is full**
+        // (the operator's ruling of 2026-12-02, Loop Page v0.3 amendment 2,
+        // ruling 6): said plainly, the record keeping the four integers.
+        weaver_types::TokenRefusal::Overflow { .. } => {
+            "the context is full: this agent keeps no more of the conversation"
+        }
         weaver_types::TokenRefusal::MalformedDelta => "the delta was malformed for the family",
         // The span's own numbers are the loop's to read off the refusal, so
         // this rendering says the kind and leaves the arithmetic where a
