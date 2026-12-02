@@ -2475,7 +2475,7 @@ of `weaver-harness-loop-contract` version 2 holds the bracket per pass:
 - **It opens the turn when it opens the pass.** It mints the turn key and authors
   `turn.started`, its `request` the pass's text, before it sends the `pass` frame, so
   every event the pass causes falls inside the bracket.
-- **`decode` is the port that generates**: `Ports::decode(delta, sampling)` appends the
+- **`decode` is the port that generates**: `Ports::decode(delta, sampling, adapter)` appends the
   delta, generates, runs the generation's tool rounds through the gate, bounded per
   decode as a turn's rounds were, and returns a generation (the decode's index in the
   pass, the last generation's text and finish, the session's resident count and the
@@ -3078,7 +3078,12 @@ is the early one, and the SPU's is the one that binds.
 
 **Every generation of a decode carries the same set, its tool rounds included**, the
 load's set with the decode's own override, where its `sampling` names one
-(`weaver-harness-loop-contract` section 2.2). The load's set is read once per residency and does not change within it, so two
+(`weaver-harness-loop-contract` section 2.2). **The decode's `adapter` runs for each of its
+generations alike**: `null` is the load's adapter, or the base where it declares none,
+and a name is a declared adapter, which the decode seam carries to the SPU, an
+undeclared one refused there and reaching the loop as a `"refused"` halt. Until the
+SPU holds a declared set and switches per generation (`weaver-harness-loop-contract`
+section 2.2, the adapter amendment's ADP-7), only `null` decodes. The load's set is read once per residency and does not change within it, so two
 generations of one decode differ only in the `generation_seed` the SPU derives
 (`weaver-spu-Spec` section 8.5). **Under a diagnostic binding each re-feed carries the
 values its recorded generation ran under**: the six members of the recorded

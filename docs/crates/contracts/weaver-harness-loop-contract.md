@@ -120,7 +120,7 @@ Row 9, `end`, and the frame `refuse` end the pass and are answered by nothing.
 | 5 | `flush` | `keep`: integer | `flush(keep)` | `null`, or `{"resident_before": n, "resident_after": n}` | `flush` or the refusal, then `loop.ask` |
 | 6 | `recall` | `last_turns`: integer or `null`, present either way | `recall(last_turns)` | `null`, or a list of recalled events (below) | `recall`, then `loop.ask` |
 | 7 | `shape` | none | `session_shape()` | `null`, or `{"runs": [{"run": s, "kinds": [[s, n], ...]}, ...]}` | `loop.ask` |
-| 8 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below), present either way | `decode(delta, sampling)` | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
+| 8 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); each present either way | `decode(delta, sampling, adapter)` | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
 | 9 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the harness closes the turn | no return, it ends the pass | `turn.closed` |
 | 10 | the frame `refuse`, not an ask | none | none, the harness closes the turn | no return, it ends the pass | `turn.closed`, stopped by the loop |
 
@@ -130,8 +130,8 @@ Row 9, `end`, and the frame `refuse` end the pass and are answered by nothing.
   carrying the ask, its tag, its arguments and the value returned, per
   `weaver-trace-Spec` section 3. `end` and `refuse` author no `loop.ask`: the turn's
   close records them.
-- **Rows 6, 8 and 9 carry their arguments either way.** `last_turns`, `sampling` or
-  `reply` absent is a break. A derive over an `Option` takes a missing member as `None`,
+- **Rows 6, 8 and 9 carry their arguments either way.** `last_turns`, `sampling`,
+  `adapter` or `reply` absent is a break. A derive over an `Option` takes a missing member as `None`,
   so the relay checks their presence by hand.
 - **A recalled event** is `{"kind": s, "run": s, "turn": s or null, "sequence": s,
   "pairs": [[key, value], ...]}`, the members of `Recalled` (`state.rs`). The pairs keep
@@ -167,6 +167,23 @@ its tool rounds included, and the rest of the load's sampling stands. Where it n
 generation's index within the turn, so several decodes in one pass draw distinct seeds.
 `model.request.sampling` records the values each generation used. An empty object, or a
 temperature outside the range, is a break.
+
+**A step's adapter** (the operator's ruling 29 of the design v0.5, "Choosing the adapter
+for a decode is required, and joins fix 1"): `null` decodes under the load's adapter, or
+the base model where the load declares none, as `sampling`'s `null` decodes with the
+load's sampling, so a wire file that names no adapter runs as it does today. A string
+names a declared adapter, and `"base"` names the base model with no adapter, a name no
+declared adapter may take. The adapter a decode names runs for every generation the
+decode runs, its tool rounds included. A name the load does not declare is the SPU's
+refusal, which reaches the loop as a halt with `halted` `"refused"`. `model.request`
+records the adapter each generation ran under, the base included, so a replay re-feeds
+it (`weaver-spu-Spec` section 6 renders it beside the sampling values). **Until the
+declared set and the switch land** (the adapter amendment's ADP-7, which leaves "the
+declared set and per-request selection" open by name), the only declared adapter is
+the load's one, attached once at the session's open (`weaver-spu-lora-loading-Spec-amendment`, LORA-4),
+and the native decoder carries none: so `null` is the only value that decodes, and a
+string, `"base"` included, reaches the loop as a `"refused"` halt. A string that is
+empty, or longer than 255 bytes, is a break.
 
 **A generation** is the value of a decode the seat completed:
 `{"decode": n, "text": s, "finish": f, "resident": n, "capacity": n}`, and no other
@@ -386,7 +403,8 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 - A frame naming a pass other than the open one.
 - A tag used twice in one pass, or a 65th ask in one pass.
 - An ask outside the closed list of 2.2, a delta outside its form, a sampling object
-  outside its form or range, or a reply outside its form or naming no generation of the
+  outside its form or range, an adapter that is neither `null` nor a string of 1 to
+  255 bytes, or a reply outside its form or naming no generation of the
   pass.
 - The pass's bound expiring in a read or a send.
 - End of file, a failed read, or a send that fails or does not finish.
@@ -501,7 +519,7 @@ after the fact. Adding a step or a field is a change of this contract.
   generation. It checks each frame it would send by the rules of sections 2 and 3, and
   sends none that breaks them.
 - **The board's `turn` helper** keeps a loop of one decode short: `board.turn(delta,
-  sampling=None)` asks `decode`, then ends the pass with the reply `{"decode": n}` where
+  sampling=None, adapter=None)` asks `decode`, then ends the pass with the reply `{"decode": n}` where
   it returned a generation, or with no reply where it returned a halt, and returns
   nothing, the pass being ended. A wire file written against version 1's `turn` keeps
   its shape through it.
@@ -722,6 +740,10 @@ Version 2 lands with these, in the same act:
   compiled loop, and its install is no longer parked. Section 6.1: no work prompt
   enters through admin, and the system prompt enters through admin's `seed`.
 - `weaver-types-Spec` section 4: `FaultCase::LoopBroken`.
+- `weaver-spu-Spec` section 6 and the adapter amendment (ADP-7): the declared set and
+  the switch per generation, and `model.request` naming the adapter each generation ran
+  under. These land with the SPU's own acts, after this one, and until they do only
+  `null` decodes.
 - `weaver-harness-spu-decode-contract`: flush and elision valid between generations,
   a pass's decodes included.
 - `weaver-harness-PRD`, `weaver-state-PRD`, `weaver-internal-PRD`,

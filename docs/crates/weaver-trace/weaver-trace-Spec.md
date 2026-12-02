@@ -1511,7 +1511,11 @@ does not, which is the charter's corrected row rather than this Spec's choice.**
 Apex section 8's five re-feed inputs therefore span the pair, four in the
 measurement and the fifth in the request, joined by the turn both carry, per
 charter section 3.1, and each rides inside its own spliced content rather than
-a member this crate names.
+a member this crate names. **The request's splice also names the adapter each generation
+ran under**, the base included, on the operator's ruling 29 of the design v0.5 that
+choosing the adapter for a decode joins fix 1 (`weaver-harness-loop-contract` section
+2.2): the SPU renders it beside the sampling values (`weaver-spu-Spec` section 6), so
+this crate names no member for it, and a replay re-feeds it.
 
 **The measurement's optional members are absent rather than zero, and the
 absence is now the SPU's to produce rather than this crate's to serialize.**
