@@ -17259,8 +17259,10 @@ class PurgeRecordTests(unittest.TestCase):
         two unit files, as the archive lists them together. systemctl logs
         each call and, at a disable, whether /etc/weaver still stands, and at
         a daemon-reload, which unit file and whether the weaver-admin account
-        still stand; `disable-fails` or `reload-fails` in the model fails
-        that call."""
+        still stand; `disable-fails`, `stop-fails` or `reload-fails` in the
+        model fails that call. `is-active` reads a unit active where the
+        model holds `active-<unit>`, and inactive otherwise, and a stop logs
+        whether /etc/weaver still stands."""
         box = self.box()
         units = box / "etc/systemd/system"
         for unit in self.ADMIN_UNITS:
@@ -17279,6 +17281,9 @@ class PurgeRecordTests(unittest.TestCase):
             'case $1 in\n'
             f'  disable) [ -e "$MODEL/disable-fails" ] && exit 1\n'
             f'    [ -d {q(str(box / "etc/weaver"))} ] && echo "at the disable: /etc/weaver stands" >> "$MODEL/calls" ;;\n'
+            '  is-active) [ -e "$MODEL/active-$2" ] && echo active || echo inactive ;;\n'
+            f'  stop) [ -e "$MODEL/stop-fails" ] && exit 1\n'
+            f'    [ -d {q(str(box / "etc/weaver"))} ] && echo "at the stop: /etc/weaver stands" >> "$MODEL/calls" ;;\n'
             f'  daemon-reload) [ -e "$MODEL/reload-fails" ] && exit 1\n'
             f'    for u in {" ".join(self.ADMIN_UNITS)}; do [ -e {q(str(units))}/"$u" ] && echo "at the reload: $u stands" >> "$MODEL/calls"; done\n'
             '    grep -q "^weaver-admin:" "$MODEL/passwd" && echo "at the reload: weaver-admin stands" >> "$MODEL/calls" ;;\n'
@@ -17362,17 +17367,23 @@ class PurgeRecordTests(unittest.TestCase):
         self.assert_purged(box)
 
     def test_a_failed_reload_keeps_the_record_and_the_rerun_reloads(self):
-        """**A daemon-reload that fails is made by the rerun** (#687): the
-        purge goes on and is marked failed, root's record kept, and the rerun
-        disables nothing, the files being gone, reloads, and finishes.
-        Perturbations: pass over the failed reload, and the record goes with
-        systemd never told; reload only where a unit file stood, and the
-        rerun does not reload."""
+        """**A daemon-reload that fails stops the purge before any account
+        goes, and the rerun makes it** (#687, CodeRabbit on #710): the purge
+        stops at the reload, root's record kept and both box accounts
+        standing, and the rerun disables nothing, the files being gone,
+        reloads, and finishes. Perturbations: pass over the failed reload, or
+        mark it failed and go on, and the accounts go with systemd never
+        told; reload only where a unit file stood, and the rerun does not
+        reload."""
         box = self.admin_box()
         (box / "model/reload-fails").write_text("")
         ran = self.run_purge(box)
-        self.assertNotEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-        self.assertIn("systemctl daemon-reload: refused", ran.stdout)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("systemctl daemon-reload was refused", ran.stderr)
+        passwd = (box / "model/passwd").read_text()
+        self.assertIn("weaver-admin:x:2102:", passwd)
+        self.assertIn("weaver-admincon:x:2101:", passwd)
+        self.assertEqual([c for c in self.calls(box) if c.startswith("userdel")], [])
         self.assertTrue(self.record(box).exists(), "root's record is kept")
         (box / "model/reload-fails").unlink()
         (box / "model/calls").unlink()
@@ -17382,6 +17393,52 @@ class PurgeRecordTests(unittest.TestCase):
         self.assertEqual([c for c in calls if c.startswith("systemctl disable")], [])
         self.assertEqual(calls.count("systemctl daemon-reload"), 1, calls)
         self.assertIn(f"{box}/etc/systemd/system/weaver-admin.socket: already gone", ran.stdout)
+        self.assert_purged(box)
+
+    def test_a_listed_admin_unit_whose_file_is_gone_is_stopped_where_it_still_runs(self):
+        """**A unit file gone is not a unit stopped** (CodeRabbit on #710): a
+        listed weaver-admin unit whose file was removed by hand, and which
+        systemd still reads as active, is stopped while /etc/weaver stands,
+        the unit whose file stands disabled as before; one read inactive is
+        left alone; and a stop refused stops the purge before anything goes,
+        root's record kept, and the rerun stops it and finishes.
+        Perturbations: drop the stop, or stop whatever the state, or carry on
+        past a refused stop."""
+        socket = "weaver-admin.socket"
+        box = self.admin_box()
+        (box / "etc/systemd/system" / socket).unlink()
+        (box / "model" / f"active-{socket}").write_text("")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        calls = self.calls(box)
+        self.assertIn("systemctl disable --now weaver-admin.service", calls)
+        self.assertIn(f"systemctl stop {socket}", calls)
+        stop = calls.index(f"systemctl stop {socket}")
+        self.assertEqual(calls[stop + 1], "at the stop: /etc/weaver stands", calls)
+        self.assertLess(stop, calls.index("systemctl daemon-reload"))
+        self.assertIn(f"stopped {socket}, active though its file was gone", ran.stdout)
+        self.assert_purged(box)
+
+        box = self.admin_box()
+        (box / "etc/systemd/system" / socket).unlink()
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual([c for c in self.calls(box) if c.startswith("systemctl stop weaver-admin")], [])
+
+        box = self.admin_box()
+        (box / "etc/systemd/system" / socket).unlink()
+        (box / "model" / f"active-{socket}").write_text("")
+        (box / "model/stop-fails").write_text("")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn(f"systemctl did not stop {socket}, active though its file is gone", ran.stderr)
+        self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+        self.assertIn("weaver-admin:x:2102:", (box / "model/passwd").read_text())
+        self.assertTrue(self.record(box).exists(), "root's record is kept")
+        (box / "model/stop-fails").unlink()
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn(f"systemctl stop {socket}", self.calls(box))
         self.assert_purged(box)
 
     def test_discovery_records_each_agents_gate_con_pair_loaded_or_enabled(self):

@@ -1905,10 +1905,13 @@ if [ "$LEGACY_HELD" = 1 ]; then systemctl stop "$SLICE" 2>/dev/null && plan "sto
 # cannot go while its service runs.
 ADMIN_LISTED=()
 ADMIN_STANDING=()
+ADMIN_GONE=()
 for u in $ADMIN_UNITS; do
   if grep -qxF -- "path $ADMIN_UNIT_DIR/$u" "$PURGE_ACTED"; then
     ADMIN_LISTED+=("$u")
-    if [ -e "$ADMIN_UNIT_DIR/$u" ]; then ADMIN_STANDING+=("$u"); else plan "$ADMIN_UNIT_DIR/$u: already gone"; fi
+    if [ -e "$ADMIN_UNIT_DIR/$u" ]; then ADMIN_STANDING+=("$u")
+    else ADMIN_GONE+=("$u"); plan "$ADMIN_UNIT_DIR/$u: already gone"
+    fi
   fi
 done
 if [ ${#ADMIN_STANDING[@]} -gt 0 ]; then
@@ -1919,6 +1922,23 @@ if [ ${#ADMIN_STANDING[@]} -gt 0 ]; then
   else
     die "systemctl did not disable and stop ${ADMIN_STANDING[*]} (above), so nothing more is removed: the weaver-admin account cannot go while its service runs. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Disable and stop them, then rerun the purge"
   fi
+fi
+# **A listed unit whose file is gone may still run**: a file removed by hand,
+# or one this purge removed after a stop it did not see through, leaves the
+# unit loaded, and a daemon-reload does not stop it. So each such unit that
+# systemd reads as other than inactive or failed is stopped here, the socket
+# before the service, and a stop refused stops the purge as a refused
+# disable does.
+if [ ${#ADMIN_GONE[@]} -gt 0 ] && admin_systemd; then
+  for u in "${ADMIN_GONE[@]}"; do
+    unit_state=$(systemctl is-active "$u" 2>/dev/null || true)
+    case $unit_state in
+      inactive | failed | '') ;;
+      *)
+        systemctl stop "$u" || die "systemctl did not stop $u, $unit_state though its file is gone (above), so nothing more is removed: the weaver-admin account cannot go while its service runs. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Stop it, then rerun the purge"
+        plan "stopped $u, $unit_state though its file was gone" ;;
+    esac
+  done
 fi
 
 
@@ -1982,11 +2002,12 @@ done < "$PURGE_ACTED"
 
 say "accounts"
 # **systemd reads its units again** once the weaver-admin service's files
-# are gone (#687), before the accounts they name go. A rerun reads them again
-# too, so a reload that failed is made before the purge is done.
+# are gone (#687), before the accounts they name go. A reload refused stops
+# the purge here, the record kept and every account standing, and the rerun
+# reads them again before any account goes.
 if [ ${#ADMIN_LISTED[@]} -gt 0 ] && admin_systemd; then
   if systemctl daemon-reload; then plan "systemd read its units again, ${ADMIN_LISTED[*]} among them no longer"
-  else plan "systemctl daemon-reload: refused; run it, then rerun the purge"; PURGE_FAILED=1
+  else die "systemctl daemon-reload was refused (above), so no account is removed: systemd must forget ${ADMIN_LISTED[*]} before the accounts they name go. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Run systemctl daemon-reload, then rerun the purge"
   fi
 fi
 # Each line split as it was judged, whole: `read` with its default field

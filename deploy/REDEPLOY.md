@@ -271,9 +271,12 @@ those accounts for removal. The purge then disables and stops both together with
 `systemctl disable --now`, before step 1, so the service runs nothing more and its
 account can go. It removes the two files in step 3 and has systemd read its units again
 before step 4. A disable that systemctl refuses stops the purge there, with root's
-record kept, since `weaver-admin` cannot go while its service runs. A daemon-reload that
-fails marks the purge failed, and the rerun, which disables only a unit whose file still
-stands, reloads again. Where the list names no box account (none stood at the archive),
+record kept, since `weaver-admin` cannot go while its service runs. A listed unit whose
+file is already gone, removed by hand or by an earlier run, is stopped there too wherever
+systemd still reads it as running, and a stop refused stops the purge the same way. A
+daemon-reload that fails stops the purge before step 4, root's record kept and every
+account standing, and the rerun, which disables only a unit whose file still stands,
+reloads again before any account goes. Where the list names no box account (none stood at the archive),
 the units stay: never enabled without the accounts, they are laid again by the next
 install. A single agent taken down by hand leaves them with the box's accounts
 (`HowToDeployANewAgent.md` section 7).
