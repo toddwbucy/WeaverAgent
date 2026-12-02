@@ -924,7 +924,10 @@ reads only as a number. They are the entries directly under `/tmp` named `weaver
 `torchinductor_weaver-*` and owned by one of the agent's accounts, never chosen by name
 alone, since `/tmp` is anyone's to write and another agent's name can begin with this
 one's. **The box's three accounts stay**: they serve every other agent, and removing the
-agent's groups below takes them out of the agent's groups. `weaver-<name>-admincon` is
+agent's groups below takes them out of the agent's groups. So do the weaver-admin
+service's units, `weaver-admin.socket` and `weaver-admin.service`, which name two of
+those accounts and serve every agent. `decommission.sh` disables, stops and removes
+them only with the box's accounts (`REDEPLOY.md` section 2). `weaver-<name>-admincon` is
 listed for an agent an earlier `create-agent.sh` laid with one:
 
 ```sh

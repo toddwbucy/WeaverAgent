@@ -123,7 +123,7 @@ WRAPPERS = frozenset("sh sudo env xargs find tar".split())
 LEAVES = {
     "reads or writes files and text": "basename cat chattr chmod chown cp cut date dirname du getfacl grep lsattr "
                                       "ls mkdir mkfifo mktemp mv numfmt readlink realpath rm rmdir setfacl sha256sum stat "
-                                      "tail tee tr wc zstd",
+                                      "tail tee touch tr wc zstd",
     "reads or sets accounts and groups": "getent groupadd groupdel id logname useradd userdel usermod",
     "reads or sets the system's state by name": "findmnt ldconfig nvidia-smi pgrep repquota setquota systemctl "
                                                 "uname",
