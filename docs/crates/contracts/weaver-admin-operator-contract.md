@@ -1514,7 +1514,7 @@ administrative task goes through admin-con ("The only thing that... goes in and 
 GateCon is anything that's coming from the outside world"), with his answers of the same
 day to the survey's choices:
 - `install_prompt` puts the agent's system prompt into its state;
-- `prompt` reads back the prompt the next load seats;
+- `prompt` reads back the prompt the published manifest makes the next load seat;
 - `save_points` lists the save points a load can restore;
 - `restore_named` names the save point the next load restores.
 
@@ -1572,8 +1572,10 @@ territory and its `save-points/` are root's.
 - **It is a verb ask by the verb `read-prompt`, as `loop` is by `read-loop`**: its
   grant read in the request, started beside any run, never listed in `standing` or kept
   as `ended`, taking no lock and changing nothing.
-- **It names what the next load seats**: the prompt held by the save point the next
-  load restores, the manifest's latest (`weaver-admin-Spec` section 4). The root
+- **It names what the published manifest makes the next load seat**: the prompt held
+  by the manifest's latest save point (`weaver-admin-Spec` section 4). A save point
+  waiting in the member's room may be recovered first, and the next load then seats
+  its prompt instead, as the `seed` that left it there said. The root
   program writes a header and the prompt's bytes, and the service sends the frame:
 
   ```json

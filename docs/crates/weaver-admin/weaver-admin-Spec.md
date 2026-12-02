@@ -1839,7 +1839,11 @@ read by no load until a recovered save point names it.
 `Seeding` run's `message.system`, whose text it digests, and the identity recall's
 `seated` at every later load (`weaver-trace-Spec` section 3, #619).
 
-**`read-prompt` reads back what the next load seats.** It takes no lock and writes
+**`read-prompt` reads back what the published manifest makes the next load seat.** A
+save point waiting in the member's room may be recovered first (section 6), and the
+next load then seats its prompt instead: the case of a `seed` that took its save point
+and did not publish it, whose refusal already said the prompt may still become the
+latest (the Planner's ruling of 2026-12-02 on #715). It takes no lock and writes
 nothing, as `read-loop`. It reads the manifest's latest line (this section) and its
 `prompt` member. Where the member names a digest whose copy stands in `prompts/` and
 digests to its name, it answers `PromptHeld` on one line, naming `sha256`, `bytes` and
