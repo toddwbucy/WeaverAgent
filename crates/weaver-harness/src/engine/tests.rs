@@ -1908,13 +1908,13 @@ fn dial_mid_stream(
     String,
     Option<(crate::lifecycle_table::LeaveProgress, weaver_types::Cause)>,
 ) {
-    dial_mid_stream_ending(directive, hold, Finish::Completed, 64)
+    dial_mid_stream_ending(vec![directive], hold, Finish::Completed, 64)
 }
 
 /// `dial_mid_stream` with the turn's one generation ending on `finish`
 /// at `resident` tokens of 4096.
 fn dial_mid_stream_ending(
-    directive: weaver_types::LifecycleDirective,
+    directives: Vec<weaver_types::LifecycleDirective>,
     hold: bool,
     finish: Finish,
     resident: u64,
@@ -1936,18 +1936,20 @@ fn dial_mid_stream_ending(
     let (verb_end, admin_end) = crate::channel::OrganChannel::pair().expect("pair");
     let admin = admin_end.into_channel();
 
-    // The directive is already on the connection when the turn begins,
-    // the way the poll's readiness would deliver it mid-stream.
-    admin
-        .send(&weaver_types::OrganEnvelope {
-            exchange: weaver_types::ExchangeId {
-                opener: weaver_types::Opener::Admin,
-                ordinal: 9,
-            },
-            position: weaver_types::Position::Open,
-            payload: weaver_types::Payload::Directive(directive),
-        })
-        .expect("the observe sends");
+    // The directives are already on the connection when the turn begins,
+    // in order, the way the poll's readiness would deliver them mid-stream.
+    for (ordinal, directive) in (9..).zip(directives) {
+        admin
+            .send(&weaver_types::OrganEnvelope {
+                exchange: weaver_types::ExchangeId {
+                    opener: weaver_types::Opener::Admin,
+                    ordinal,
+                },
+                position: weaver_types::Position::Open,
+                payload: weaver_types::Payload::Directive(directive),
+            })
+            .expect("the directive sends");
+    }
 
     let peer = std::thread::spawn(move || {
         let mut buf = vec![0u8; 65536];
@@ -2122,11 +2124,11 @@ fn a_graceful_leave_mid_turn_is_held_and_the_turn_finishes() {
 #[test]
 fn a_held_graceful_leave_still_marks_a_capacity_cut() {
     let (outcome, _, close, held) = dial_mid_stream_ending(
-        weaver_types::LifecycleDirective::Leave {
+        vec![weaver_types::LifecycleDirective::Leave {
             cause: weaver_types::Cause { uid: 7 },
             forced: false,
             rollback: false,
-        },
+        }],
         true,
         Finish::Stopped,
         4096,
@@ -2140,13 +2142,55 @@ fn a_held_graceful_leave_still_marks_a_capacity_cut() {
     );
 }
 
-/// **A turn the stop directive ended carries no capacity marker, even
-/// where a held leave closes it clean** (CodeRabbit on #713): a stop heard
-/// before a graceful leave is held leaves `aborted` true while the held
-/// position closes the bracket `Clean`, and the generation it cut may
-/// stand at capacity. The marker's other inputs are held beside it.
-/// Perturbation: drop `!aborted` from `cut_at_capacity_of` and the first
-/// assert fails.
+/// **A stop and a held leave never meet, so a directive's stop is never
+/// marked** (CodeRabbit on #713). The finding's case, a stop's `aborted`
+/// under a held leave's `Clean` close, cannot arise: a leave is held only
+/// while no stop is pending, and a stop is taken only while no leave is
+/// held. A stop heard first leaves the graceful leave after it refused
+/// `ActivityNotAtRest`, nothing held, and the turn closes stopped by the
+/// directive over a generation at capacity, with no marker. Should that
+/// exclusion ever lift, `cut_at_capacity_of` refuses an aborted turn on its
+/// own (the test below). Perturbation: hold a leave with a stop pending
+/// and the first assert fails.
+#[test]
+fn a_stop_then_a_leave_holds_nothing_and_marks_nothing() {
+    let (outcome, answer, close, held) = dial_mid_stream_ending(
+        vec![
+            weaver_types::LifecycleDirective::Stop {
+                cause: weaver_types::Cause { uid: 9 },
+            },
+            weaver_types::LifecycleDirective::Leave {
+                cause: weaver_types::Cause { uid: 7 },
+                forced: false,
+                rollback: false,
+            },
+        ],
+        true,
+        Finish::Stopped,
+        4096,
+    );
+    assert!(held.is_none(), "no leave is held behind a pending stop");
+    assert_eq!(
+        answer,
+        Some(weaver_types::Payload::Refusal(
+            weaver_types::LifecycleRefusal::ActivityNotAtRest
+        ))
+    );
+    assert!(outcome.aborted, "the stop ended the turn");
+    assert!(close.contains(r#""close":"stopped""#), "{close}");
+    assert!(close.contains(r#""reason":"directive""#), "{close}");
+    assert!(
+        !outcome.cut_at_capacity,
+        "a turn the stop ended is not marked"
+    );
+}
+
+/// **The marker's test refuses a turn the stop directive ended, even over
+/// a clean close** (CodeRabbit on #713). A stop's `aborted` under a held
+/// leave's `Clean` close cannot arise today (the test above), so this holds
+/// the marker's own definition, should that exclusion ever lift, beside its
+/// other inputs. Perturbation: drop `!aborted` from `cut_at_capacity_of`
+/// and the first assert fails.
 #[test]
 fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
     let at = |finish: Finish, resident: u64| Generation {
