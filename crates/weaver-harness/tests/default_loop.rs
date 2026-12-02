@@ -249,14 +249,15 @@ fn seated_outcome() -> TurnOutcome {
         stopped: false,
         aborted: false,
         truncated: false,
+        cut_at_capacity: false,
         unrecovered: Vec::new(),
     }
 }
 
 /// An answer as the recorder wrote it. **A turned answer is the seat's whole outcome**:
-/// its turn key, `stopped`, `aborted`, `truncated` and `unrecovered` are compared with
-/// the seat's beside the emission the fixture records, so a relay that rebuilt the
-/// outcome instead of returning the seat's own fails here.
+/// its turn key, `stopped`, `aborted`, `truncated`, `cut_at_capacity` and `unrecovered`
+/// are compared with the seat's beside the emission the fixture records, so a relay that
+/// rebuilt the outcome instead of returning the seat's own fails here.
 fn answered(result: &Result<TurnOutcome, TurnError>, name: &str) -> String {
     match result {
         Ok(outcome) => {
@@ -267,6 +268,7 @@ fn answered(result: &Result<TurnOutcome, TurnError>, name: &str) -> String {
                     outcome.stopped,
                     outcome.aborted,
                     outcome.truncated,
+                    outcome.cut_at_capacity,
                     &outcome.unrecovered,
                 ),
                 (
@@ -274,6 +276,7 @@ fn answered(result: &Result<TurnOutcome, TurnError>, name: &str) -> String {
                     seated.stopped,
                     seated.aborted,
                     seated.truncated,
+                    seated.cut_at_capacity,
                     &seated.unrecovered,
                 ),
                 "{name}: the turn's outcome is not the seat's own"

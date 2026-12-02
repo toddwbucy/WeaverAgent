@@ -671,8 +671,13 @@ act, per the rule of this section. **A generation cut at the turn's token
 limit closes clean**, stated with the `Length` finish of 2026-08-19: the
 turn ran to its own end and the bracket closed whole, the cut being a fact
 about the generation that `model.output.finish` carries and the answered
-close may surface as `finish: "length"` per the world contract, while the
-stopped close stays reserved for the aborts, the stop directive's, a
+close may surface as `finish: "length"` per the world contract. A generation
+the SPU stopped at the context's capacity closes clean the same way, `model.output`
+reading `finish` `stopped` with its `resident` and `capacity` beside it, and the
+answered close surfaces `finish: "capacity"` (the operator's ruling of
+2026-12-02), derived from those three, `resident` reaching `capacity` with the
+terminator counted, and the turn's clean `turn.closed`. The stopped close stays
+reserved for the aborts, the stop directive's, a
 fault's, as of 2026-08-22 a refusal's, and as of the lifecycle act of
 2026-10-09 an unload's, `reason: unload`, only where the unload ended the
 turn, one that finished during an unload closing clean, and a tool call the unload

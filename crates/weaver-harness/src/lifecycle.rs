@@ -132,19 +132,20 @@ pub(crate) fn render_close(
     value: &str,
     named: Option<(&TurnKey, &weaver_types::RunId)>,
 ) -> String {
-    render_close_with_finish(kind, member, value, named, false)
+    render_close_with_finish(kind, member, value, named, None)
 }
 
 /// The world contract's one optional member: an answered close whose
-/// generation was cut at the turn's token limit carries `finish:
-/// "length"`, and carries it only then, so a client renders a truncated
-/// answer as truncated and pays nothing on the whole ones.
+/// generation was cut short carries `finish`, and carries it only then,
+/// `"length"` at the turn's token limit and `"capacity"` where the context
+/// filled (the operator's ruling of 2026-12-02), so a client renders a cut
+/// answer as cut and pays nothing on the whole ones.
 pub(crate) fn render_close_with_finish(
     kind: &str,
     member: &str,
     value: &str,
     named: Option<(&TurnKey, &weaver_types::RunId)>,
-    truncated: bool,
+    finish: Option<&str>,
 ) -> String {
     let mut map = serde_json::Map::new();
     map.insert(
@@ -155,10 +156,10 @@ pub(crate) fn render_close_with_finish(
         member.to_string(),
         serde_json::Value::String(value.to_string()),
     );
-    if truncated {
+    if let Some(finish) = finish {
         map.insert(
             "finish".to_string(),
-            serde_json::Value::String("length".to_string()),
+            serde_json::Value::String(finish.to_string()),
         );
     }
     if let Some((turn, run)) = named {
@@ -169,6 +170,21 @@ pub(crate) fn render_close_with_finish(
         map.insert("run".to_string(), serde_json::Value::String(run.0.clone()));
     }
     serde_json::Value::Object(map).to_string()
+}
+
+/// **The answered close's `finish`**, per `weaver-gate-world-contract`
+/// section 3: `"length"` for an answer cut at the turn's token limit,
+/// `"capacity"` for one cut because the context filled, and none for an
+/// answer the model ended itself. The two cuts never meet: a `Length`
+/// finish is not `Stopped`.
+fn answered_finish(outcome: &crate::engine::TurnOutcome) -> Option<&'static str> {
+    if outcome.truncated {
+        Some("length")
+    } else if outcome.cut_at_capacity {
+        Some("capacity")
+    } else {
+        None
+    }
 }
 
 /// Author the record's `refusal` for a lifecycle refusal that reached a
@@ -234,7 +250,12 @@ fn refusal_reason(refusal: &weaver_types::TokenRefusal) -> &'static str {
     match refusal {
         weaver_types::TokenRefusal::NotOpen => "the session is not open",
         weaver_types::TokenRefusal::OutOfOrder => "the ask was out of order for the seam",
-        weaver_types::TokenRefusal::Overflow { .. } => "the session cannot take the delta",
+        // **The line a person meets on every turn once the context is full**
+        // (the operator's ruling of 2026-12-02, Loop Page v0.3 amendment 2,
+        // ruling 6): said plainly, the record keeping the four integers.
+        weaver_types::TokenRefusal::Overflow { .. } => {
+            "the context is full: this agent keeps no more of the conversation"
+        }
         weaver_types::TokenRefusal::MalformedDelta => "the delta was malformed for the family",
         // The span's own numbers are the loop's to read off the refusal, so
         // this rendering says the kind and leaves the arithmetic where a
@@ -1159,7 +1180,7 @@ impl Harness {
                         "text",
                         &outcome.emission,
                         Some((&outcome.turn, &run_ref)),
-                        outcome.truncated,
+                        answered_finish(&outcome),
                     ),
                     Err(crate::engine::TurnError::Refused { turn, refusal }) => render_close(
                         "stopped",

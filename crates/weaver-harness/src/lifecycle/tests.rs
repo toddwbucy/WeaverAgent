@@ -10568,3 +10568,163 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
 
 #[path = "seated_tests.rs"]
 mod seated;
+
+/// **A full context is said plainly** (the operator's ruling of 2026-12-02,
+/// Loop Page v0.3 amendment 2, ruling 6): the stopped close an `Overflow`
+/// refusal renders tells the person the context is full, the sentence the
+/// close reads from `refusal_reason` and no other. Perturbation: restore the
+/// old sentence, "the session cannot take the delta", and this fails.
+#[test]
+fn an_overflow_refusal_says_the_context_is_full() {
+    let refusal = weaver_types::TokenRefusal::Overflow {
+        resident: 4095,
+        requested: 12,
+        capacity: 4096,
+    };
+    assert_eq!(
+        refusal_reason(&refusal),
+        "the context is full: this agent keeps no more of the conversation"
+    );
+    let close = render_close(
+        "stopped",
+        "reason",
+        refusal_reason(&refusal),
+        Some((&TurnKey("t-3".into()), &weaver_types::RunId("r-1".into()))),
+    );
+    assert_eq!(
+        close,
+        r#"{"kind":"stopped","reason":"the context is full: this agent keeps no more of the conversation","run":"r-1","turn":"t-3"}"#
+    );
+}
+
+/// **An answer cut because the context filled says so** (the operator's
+/// ruling of 2026-12-02, `weaver-gate-world-contract` section 3): four
+/// turns through the gate, the decode peer answering each with one
+/// generation. The answered close carries `"finish":"capacity"` only on
+/// the turn whose generation finished `Stopped` with `resident >=
+/// capacity`, the SPU's capacity stop with its terminator counted. A
+/// `Stopped` one short of capacity and a `Completed` at capacity carry
+/// none, and a cut at the token limit carries `"length"`, the two never on
+/// one close.
+///
+/// Perturbation: drop the capacity comparison and turn 2 carries the
+/// marker; drop the `Stopped` test and turn 4 does; render no capacity
+/// finish and turn 1 lacks it.
+#[test]
+fn an_answer_cut_at_capacity_says_so_at_the_close() {
+    use std::os::fd::AsRawFd;
+
+    use nix::sys::socket::{
+        AddressFamily, MsgFlags, SockFlag, SockType, recv as sock_recv, send as sock_send,
+        socketpair,
+    };
+
+    let (mut run, _spare, _sink) = entered_run(None);
+    let (near, far) = socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    run.spu.as_mut().expect("the arm stands").decode = crate::channel::decode_from_owned(near);
+    let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+    run.gate = Some(GateChannel {
+        channel: gate_end,
+        pid: nix::unistd::Pid::from_raw(1),
+        last_word: crate::spawn::LastWord::quiet(),
+        shell_granted: true,
+    });
+    let gate_peer = gate_peer.into_channel();
+
+    // (finish, resident) per turn, against a capacity of 4096.
+    let generations = [
+        (weaver_types::Finish::Stopped, 4096u64),
+        (weaver_types::Finish::Stopped, 4095),
+        (weaver_types::Finish::Length, 4096),
+        (weaver_types::Finish::Completed, 4096),
+    ];
+    let decode_peer = std::thread::spawn(move || {
+        let mut buf = vec![0u8; 65536];
+        for (finish, resident) in generations {
+            let n = sock_recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("recv append");
+            let directive: weaver_types::TokenDirective =
+                serde_json::from_slice(&buf[..n]).expect("append parses");
+            assert!(matches!(
+                directive,
+                weaver_types::TokenDirective::AppendAndGenerate { .. }
+            ));
+            let request = serde_json::value::RawValue::from_string(
+                r#"{"rendered":"user: say a word","template":"qwen2","sampling":{}}"#.to_string(),
+            )
+            .unwrap();
+            let measurement = serde_json::value::RawValue::from_string(
+                r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#
+                    .to_string(),
+            )
+            .unwrap();
+            let answer = weaver_types::TokenAnswer::Generated(weaver_types::Generation {
+                invalid_utf8: Vec::new(),
+                unrecovered: vec![],
+                content: vec![],
+                emission: "one word".into(),
+                finish,
+                request,
+                measurement,
+                resident,
+                capacity: 4096,
+            });
+            let bytes = serde_json::to_vec(&answer).expect("answer renders");
+            sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
+        }
+    });
+
+    let (coordination, _coordination_dir) = test_listener();
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
+    let mut harness = Harness {
+        coordination,
+        organs: OrganBinaries {
+            loop_launch: None,
+            classify: None,
+            spu: "/nonexistent".into(),
+            gate: "/nonexistent".into(),
+        },
+        parameters: OrganParameters::default(),
+        state: ChannelState::Entered(Box::new(run)),
+        composer: Some(weaver_trace::LoopIdentity::compiled("test")),
+    };
+
+    let expected = [
+        r#"{"finish":"capacity","kind":"answered","run":"r-1","text":"one word","turn":"t-1"}"#,
+        r#"{"kind":"answered","run":"r-1","text":"one word","turn":"t-2"}"#,
+        r#"{"finish":"length","kind":"answered","run":"r-1","text":"one word","turn":"t-3"}"#,
+        r#"{"kind":"answered","run":"r-1","text":"one word","turn":"t-4"}"#,
+    ];
+    for (ordinal, line) in (1u64..).zip(expected) {
+        gate_peer
+            .send(&OrganEnvelope {
+                exchange: ExchangeId {
+                    opener: Opener::Gate,
+                    ordinal,
+                },
+                position: Position::Open,
+                payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                    b"{\"text\":\"say a word\"}",
+                )),
+            })
+            .expect("frame sends");
+        harness.serve_gate_wake(&mut None).expect("the wake serves");
+        let answer = gate_peer.recv().expect("the response frame returns");
+        assert_eq!(answer.exchange.ordinal, ordinal);
+        let weaver_types::Payload::Frame(frame) = answer.payload else {
+            panic!("a frame answers a frame");
+        };
+        assert_eq!(
+            String::from_utf8(frame.octets().expect("canonical")).expect("utf8"),
+            line,
+            "turn {ordinal}'s close"
+        );
+    }
+    decode_peer.join().expect("the decode peer finishes");
+}

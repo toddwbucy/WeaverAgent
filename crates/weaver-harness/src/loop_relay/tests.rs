@@ -308,6 +308,7 @@ impl Seat for Stand {
                 stopped: false,
                 aborted: false,
                 truncated: false,
+                cut_at_capacity: false,
                 unrecovered: Vec::new(),
             }),
             Answer::Refused => Err(TurnError::Refused {
@@ -583,6 +584,7 @@ fn the_turns_own_result_reaches_the_harness_unchanged() {
                     && !outcome.stopped
                     && !outcome.aborted
                     && !outcome.truncated
+                    && !outcome.cut_at_capacity
                     && outcome.unrecovered.is_empty()
             }
             (Answer::Refused, Err(TurnError::Refused { turn, refusal })) => {

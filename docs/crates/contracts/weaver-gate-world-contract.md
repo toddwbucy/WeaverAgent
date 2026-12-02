@@ -155,10 +155,14 @@ The turn's close: one JSON line per turn, carrying the response, or carrying the
 close reason where no response exists, a stopped turn closing with the stop reason
 marked in its place per the grammar of the basic loop. The close names its kind, so
 a client can tell a clean close from a stopped one without reading anything else.
-An answered close whose generation was cut at the turn's token limit carries one
-more member, `finish` with the value `"length"`, and carries it only then: absence
-means the model reached its own end, so a client renders a truncated answer as
-truncated and pays nothing on the whole ones.
+An answered close whose generation was cut short carries one more member,
+`finish`, and carries it only then: `"length"` where the generation was cut at the
+turn's token limit, and `"capacity"` where it was cut because the agent's context
+filled, its last generation stopped at the model's capacity and the turn closing
+clean, with no stop directive or forced unload cutting it (the operator's ruling of
+2026-12-02). Absence means
+the model reached its own end, so a client renders a cut answer as cut and pays
+nothing on the whole ones.
 
 **A close that answers a turn names it, and names the run that turn belongs
 to**, per `weaver-gate-PRD` section 1, so a client can refer to a turn rather

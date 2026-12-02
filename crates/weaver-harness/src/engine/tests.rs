@@ -1908,6 +1908,22 @@ fn dial_mid_stream(
     String,
     Option<(crate::lifecycle_table::LeaveProgress, weaver_types::Cause)>,
 ) {
+    dial_mid_stream_ending(vec![directive], hold, Finish::Completed, 64)
+}
+
+/// `dial_mid_stream` with the turn's one generation ending on `finish`
+/// at `resident` tokens of 4096.
+fn dial_mid_stream_ending(
+    directives: Vec<weaver_types::LifecycleDirective>,
+    hold: bool,
+    finish: Finish,
+    resident: u64,
+) -> (
+    TurnOutcome,
+    Option<weaver_types::Payload>,
+    String,
+    Option<(crate::lifecycle_table::LeaveProgress, weaver_types::Cause)>,
+) {
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -1920,18 +1936,20 @@ fn dial_mid_stream(
     let (verb_end, admin_end) = crate::channel::OrganChannel::pair().expect("pair");
     let admin = admin_end.into_channel();
 
-    // The directive is already on the connection when the turn begins,
-    // the way the poll's readiness would deliver it mid-stream.
-    admin
-        .send(&weaver_types::OrganEnvelope {
-            exchange: weaver_types::ExchangeId {
-                opener: weaver_types::Opener::Admin,
-                ordinal: 9,
-            },
-            position: weaver_types::Position::Open,
-            payload: weaver_types::Payload::Directive(directive),
-        })
-        .expect("the observe sends");
+    // The directives are already on the connection when the turn begins,
+    // in order, the way the poll's readiness would deliver them mid-stream.
+    for (ordinal, directive) in (9..).zip(directives) {
+        admin
+            .send(&weaver_types::OrganEnvelope {
+                exchange: weaver_types::ExchangeId {
+                    opener: weaver_types::Opener::Admin,
+                    ordinal,
+                },
+                position: weaver_types::Position::Open,
+                payload: weaver_types::Payload::Directive(directive),
+            })
+            .expect("the directive sends");
+    }
 
     let peer = std::thread::spawn(move || {
         let mut buf = vec![0u8; 65536];
@@ -1965,8 +1983,8 @@ fn dial_mid_stream(
             unrecovered: vec![],
             content: vec![],
             emission: "par".into(),
-            finish: Finish::Completed,
-            resident: 64,
+            finish,
+            resident,
             capacity: 4096,
             request,
             measurement,
@@ -2095,6 +2113,119 @@ fn a_graceful_leave_mid_turn_is_held_and_the_turn_finishes() {
     assert!(answer.is_none(), "nothing is answered mid-turn: {answer:?}");
     assert!(!outcome.aborted);
     assert!(close.contains(r#""close":"clean""#), "{close}");
+}
+
+/// **A held graceful leave still marks a capacity cut** (the operator's
+/// ruling of 2026-12-02, `weaver-gate-world-contract` section 3): a graceful
+/// leave cancels no generation, so the turn it is held over finishes on the
+/// SPU's capacity stop, closes `Clean`, its own, and its answer reaches the
+/// dialer marked cut. Perturbation: refuse the marker wherever a leave is
+/// held and this fails.
+#[test]
+fn a_held_graceful_leave_still_marks_a_capacity_cut() {
+    let (outcome, _, close, held) = dial_mid_stream_ending(
+        vec![weaver_types::LifecycleDirective::Leave {
+            cause: weaver_types::Cause { uid: 7 },
+            forced: false,
+            rollback: false,
+        }],
+        true,
+        Finish::Stopped,
+        4096,
+    );
+    assert!(held.is_some(), "the leave is held");
+    assert!(close.contains(r#""close":"clean""#), "{close}");
+    assert!(!outcome.aborted);
+    assert!(
+        outcome.cut_at_capacity,
+        "the graceful leave cancelled nothing, so the context cut the answer"
+    );
+}
+
+/// **A stop and a held leave never meet, so a directive's stop is never
+/// marked** (CodeRabbit on #713). The finding's case, a stop's `aborted`
+/// under a held leave's `Clean` close, cannot arise: a leave is held only
+/// while no stop is pending, and a stop is taken only while no leave is
+/// held. A stop heard first leaves the graceful leave after it refused
+/// `ActivityNotAtRest`, nothing held, and the turn closes stopped by the
+/// directive over a generation at capacity, with no marker. Should that
+/// exclusion ever lift, `cut_at_capacity_of` refuses an aborted turn on its
+/// own (the test below). Perturbation: hold a leave with a stop pending
+/// and the first assert fails.
+#[test]
+fn a_stop_then_a_leave_holds_nothing_and_marks_nothing() {
+    let (outcome, answer, close, held) = dial_mid_stream_ending(
+        vec![
+            weaver_types::LifecycleDirective::Stop {
+                cause: weaver_types::Cause { uid: 9 },
+            },
+            weaver_types::LifecycleDirective::Leave {
+                cause: weaver_types::Cause { uid: 7 },
+                forced: false,
+                rollback: false,
+            },
+        ],
+        true,
+        Finish::Stopped,
+        4096,
+    );
+    assert!(held.is_none(), "no leave is held behind a pending stop");
+    assert_eq!(
+        answer,
+        Some(weaver_types::Payload::Refusal(
+            weaver_types::LifecycleRefusal::ActivityNotAtRest
+        ))
+    );
+    assert!(outcome.aborted, "the stop ended the turn");
+    assert!(close.contains(r#""close":"stopped""#), "{close}");
+    assert!(close.contains(r#""reason":"directive""#), "{close}");
+    assert!(
+        !outcome.cut_at_capacity,
+        "a turn the stop ended is not marked"
+    );
+}
+
+/// **The marker's test refuses a turn the stop directive ended, even over
+/// a clean close** (CodeRabbit on #713). A stop's `aborted` under a held
+/// leave's `Clean` close cannot arise today (the test above), so this holds
+/// the marker's own definition, should that exclusion ever lift, beside its
+/// other inputs. Perturbation: drop `!aborted` from `cut_at_capacity_of`
+/// and the first assert fails.
+#[test]
+fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
+    let at = |finish: Finish, resident: u64| Generation {
+        invalid_utf8: Vec::new(),
+        unrecovered: vec![],
+        content: vec![],
+        emission: "par".into(),
+        finish,
+        resident,
+        capacity: 4096,
+        request: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+        measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+    };
+    let full = at(Finish::Stopped, 4096);
+    assert!(
+        !Ports::cut_at_capacity_of(true, true, &full),
+        "a clean close over a directive's stop is not a capacity cut"
+    );
+    assert!(Ports::cut_at_capacity_of(true, false, &full));
+    assert!(!Ports::cut_at_capacity_of(false, false, &full));
+    assert!(!Ports::cut_at_capacity_of(
+        true,
+        false,
+        &at(Finish::Stopped, 4095)
+    ));
+    assert!(!Ports::cut_at_capacity_of(
+        true,
+        false,
+        &at(Finish::Length, 4096)
+    ));
+    assert!(!Ports::cut_at_capacity_of(
+        true,
+        false,
+        &at(Finish::Completed, 4096)
+    ));
 }
 
 /// **A forced leave heard mid-turn cancels the turn** (3.0, S3 x
@@ -3940,7 +4071,10 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
 /// the directive's reason, and the stop is answered with the turn's
 /// fate after the record. Perturbation: collapse the streaming wait to
 /// the decode channel alone and the cancel this scripted peer waits
-/// for never arrives.
+/// for never arrives. The cancelled generation ends at a full context,
+/// and the outcome marks no capacity cut, the directive having made it
+/// (the operator's ruling of 2026-12-02): drop the stop from the
+/// marker's derivation and this fails.
 #[test]
 fn a_stop_dialed_mid_stream_cancels_the_turn() {
     stop_dialed_mid_stream(false);
@@ -4038,7 +4172,9 @@ fn stop_dialed_mid_stream(latched: bool) {
             content: vec![],
             emission: "par".into(),
             finish: Finish::Stopped,
-            resident: 64,
+            // At capacity, so the close shows the stop, not the context,
+            // as what cut the answer.
+            resident: 4096,
             capacity: 4096,
             request,
             measurement,
@@ -4146,6 +4282,10 @@ fn stop_dialed_mid_stream(latched: bool) {
         let outcome = outcome.expect("the aborted turn still returns");
         assert!(outcome.aborted, "the directive aborted the turn");
         assert_eq!(outcome.emission, "par", "the partial stands");
+        assert!(
+            !outcome.cut_at_capacity,
+            "a stop at a full context is the directive's cut, not the context's"
+        );
     }
 
     if latched {
@@ -4280,10 +4420,11 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
             },
             weaver_types::Cause { uid: 0 },
         ));
-        let aborted = ports
+        let (aborted, clean) = ports
             .close_turn(&turn, &generation, &mut stop)
             .expect("the close lands");
         assert!(aborted, "the stop aborted the turn");
+        assert!(!clean, "an aborted turn does not close clean");
     }
     use std::os::fd::AsFd;
     let mut fds = [nix::poll::PollFd::new(
