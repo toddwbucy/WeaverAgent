@@ -1928,12 +1928,15 @@ fi
 # unit loaded, and a daemon-reload does not stop it. So each such unit that
 # systemd reads as other than inactive or failed is stopped here, the socket
 # before the service, and a stop refused stops the purge as a refused
-# disable does.
+# disable does. **No state read is not a unit stopped** (CodeRabbit on
+# #710): systemctl prints no state where it cannot reach the manager, and
+# that stops the purge too, root's record kept, since the unit may still run.
 if [ ${#ADMIN_GONE[@]} -gt 0 ] && admin_systemd; then
   for u in "${ADMIN_GONE[@]}"; do
-    unit_state=$(systemctl is-active "$u" 2>/dev/null || true)
+    unit_state=$(systemctl is-active "$u" || true)
     case $unit_state in
-      inactive | failed | '') ;;
+      inactive | failed) ;;
+      '') die "systemctl read no state for $u, whose file is gone (above), so nothing more is removed: it may still run, and the weaver-admin account cannot go while its service runs. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Read systemctl status $u, stop it if it runs, then rerun the purge" ;;
       *)
         systemctl stop "$u" || die "systemctl did not stop $u, $unit_state though its file is gone (above), so nothing more is removed: the weaver-admin account cannot go while its service runs. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Stop it, then rerun the purge"
         plan "stopped $u, $unit_state though its file was gone" ;;

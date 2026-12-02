@@ -273,7 +273,8 @@ account can go. It removes the two files in step 3 and has systemd read its unit
 before step 4. A disable that systemctl refuses stops the purge there, with root's
 record kept, since `weaver-admin` cannot go while its service runs. A listed unit whose
 file is already gone, removed by hand or by an earlier run, is stopped there too wherever
-systemd still reads it as running, and a stop refused stops the purge the same way. A
+systemd still reads it as running, and a stop refused stops the purge the same way, as
+does a state systemctl cannot read at all (the manager out of reach). A
 daemon-reload that fails stops the purge before step 4, root's record kept and every
 account standing, and the rerun, which disables only a unit whose file still stands,
 reloads again before any account goes. Where the list names no box account (none stood at the archive),
