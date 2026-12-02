@@ -555,6 +555,59 @@ set, and the build half names none. Without the option the record is as before, 
 neither. Since `update-stack.sh` refuses a carried box, a gate-con laid after the
 install is named by taking the box down and installing again with the option.
 
+**One install at a time on a box** (#708). With `--install`, once sudo answers and
+before step 1, the install takes the install lock and makes the checks above again
+under it, so only checks made while it holds the lock admit it. The lock is a kernel
+`flock` on `WEAVER_INSTALL_LOCK` (default `/run/weaver-install.lock`), one per box, since
+a box holds one stack record. Its folder must stand, held closed by root and writable by
+no other principal, or the plan refuses. The folder is judged as it resolves, and every
+step after takes the lock at that resolved folder, never through a link above it. Root makes the lock's name where it is absent,
+with `touch`, which never replaces a file that stands, and hands it to the running
+account, `0600`, in place. The run's own shell then opens it and takes a flock on it
+that does not wait, through the box's python3 (`fcntl.flock`, the same kernel lock
+util-linux `flock` takes), and holds it to the run's end: through the placing, the
+record's rename, the units and the undo. A second install that meets the lock held refuses at once, naming it, and places
+and removes nothing. So does one whose open is refused because another install's account
+set the owner since. The kernel releases the lock when the run ends, a SIGKILL included,
+so a lock file left standing is only a file, and nothing removes it. The plan takes no
+lock, and neither `bootstrap-stack.sh` nor `decommission.sh` takes it.
+
+| Run state | Holds the lock | Event | Next state | On the box |
+|---|---|---|---|---|
+| plan | no | no `--install` | end | nothing |
+| plan | no | `--install` | credential | nothing |
+| credential | no | sudo refuses | refused | nothing |
+| credential | no | sudo answers | locking | the lock's file made where absent, handed to this account, `0600` |
+| locking | no | the open is refused (another account set the owner since) | refused | nothing more, no undo armed |
+| locking | no | the flock is held by another run | refused | nothing more, no undo armed |
+| locking | no | the flock is taken | checking | the lock held |
+| checking | yes | a destination stands or is not closed | refused | nothing placed; the lock released at exit |
+| checking | yes | the checks pass | placing | the undo armed |
+| placing | yes | a refusal or a signal | undoing | |
+| placing | yes | the record renamed into place | published | the record stands; the undo disarmed |
+| placing | yes | the rename refused (a record stands) | undoing | |
+| undoing | yes | the undo finishes, signals ignored | refused | what was placed removed; the lock released at exit |
+| published | yes | the units laid, enabled and started | installed | the lock released at exit |
+| published | yes | the units' step refused | refused | the stack stays installed; the lock released at exit |
+| any holding state | yes | SIGKILL | gone | the kernel releases the lock; what was placed stays |
+
+- L1. At most one install per box is past locking at any time.
+- L2. No install places a file, renames the record, lays a unit or runs its undo without
+  holding the lock.
+- L3. The checks that admit an install are made while it holds the lock. The plan's
+  admit nothing.
+- L4. An install refused at the lock changes nothing on the box but the lock file's
+  existence and owner.
+- L5. The lock is held only by a run that still exists, or by a child of it that still
+  runs outside sudo. Nothing root runs holds it, since sudo closes the descriptor.
+- L6. The lock file's presence means nothing: only a held flock counts, and nothing
+  removes the file.
+- L7. Only root makes the lock's name, and only the account that last set its owner, one
+  that sudo grants root to, can open it.
+
+A SIGKILL while placing leaves what was placed, as before: nothing can run an undo after
+it, and the next install refuses on the standing `bin`, `lib` or `deploy`, naming them.
+
 It needs no compiler and no CUDA toolkit, only python3 and ldd, and the interpreter the
 loop runner runs under (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`). Before sudo,
 in the plan and the install alike, it computes the loop runner's grant from that

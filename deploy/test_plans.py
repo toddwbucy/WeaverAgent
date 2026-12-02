@@ -908,6 +908,13 @@ def mapped(value):
         return str(root / value.lstrip('/'))
     return value
 
+def wait_for(path):
+    """Wait until PATH stands, a test's hold point; a minute at most."""
+    deadline = time.monotonic() + 60
+    while not os.path.lexists(path):
+        if time.monotonic() > deadline: sys.exit('the fixture waited a minute for ' + path)
+        time.sleep(0.05)
+
 def privileged(paths, run):
     """Run `run` with every closed directory above the mapped `paths` opened
     to this user for the call, as root's privilege would pass it."""
@@ -1386,12 +1393,32 @@ elif name == 'sudo':
         privileged([source, destination], move)
     elif op == 'mktemp':
         template = rest[-1]
+        # **CARRY_HOLD holds an install inside its lock** (#708): root's copy
+        # directory, install-carry.sh's first step past the lock and the
+        # checks made under it, waits until the path CARRY_HOLD names stands.
+        if '/.carry-' in template and os.environ.get('CARRY_HOLD'):
+            wait_for(os.environ['CARRY_HOLD'])
         made = pathlib.Path(mapped(template.replace('XXXXXX', 'fixture')))
         assert made.is_relative_to(root), made
         if '-d' in rest: made.mkdir()
         else: made.touch()
         print(template.replace('XXXXXX', 'fixture'))
     elif op == 'visudo': sys.exit(1 if os.environ.get('VISUDO_FAIL') else 0)
+    elif op == 'touch':
+        # **The install lock's name, made where absent and never replaced**
+        # (install-carry.sh, #708): touch opens it without truncating, so a
+        # file another run holds keeps its inode. LOCK_GATE holds the run
+        # here, before its flock, until the path it names stands.
+        if os.environ.get('LOCK_GATE'):
+            wait_for(os.environ['LOCK_GATE'])
+        targets = [pathlib.Path(mapped(a)) for a in rest if a.startswith('/')]
+        assert targets and all(t.is_relative_to(root) for t in targets), targets
+        privileged(targets, lambda: [t.touch() for t in targets])
+    elif op == 'chmod' and os.environ.get('LOCK_RACE') and rest[-1] == os.environ['LOCK_RACE']:
+        # **Another install's account took the lock's file since** (#708):
+        # its chown lands after this run's, so this account cannot open it.
+        # Mode 0 stands in for the other owner, the suite running as no root.
+        os.chmod(rest[-1], 0)
     elif os.path.basename(op) == 'setfacl':
         # weaver-admin's one access entry on gate-con's part (create-agent.sh):
         # the call is the record; the fixture lays no list.
@@ -7924,29 +7951,32 @@ esac
         self.carry_refusal("names 'no-such-script.sh', which is not a file beside it", True)
         self.assertFalse((self.sets / "set-1").exists())
 
-    def install_carry(self, carried, sha, *args, **env):
-        """<set>/deploy/install-carry.sh on a run box with no stack: its
+    def install_carry_env(self, **env):
+        """The environment of install_carry's run, a copy: the run box's
         prefix, record, admin base and agent directory named under the
         fixture and absent, the image's programs its program directory, the
-        driver's library its own, and the SPU resolving its engine and
-        runtime from the placed library directory. The environment is left
-        as it was found."""
-        saved = dict(self.env)
-        try:
-            self.run_bin = self.run_bins(skip=())
-            self.run_prefix = self.root / "run-prefix"
-            self.run_stack = self.root / "run-stack"
-            self.env.update(ALLOW_APPLY_CHECKS="1", WEAVER_PREFIX=str(self.run_prefix),
-                            WEAVER_STACK_RECORD=str(self.run_stack), WEAVER_ADMIN_CONFIG=str(self.root / "run-admin"),
-                            WEAVER_AGENT_DIR=str(self.root / "run-agents"), WEAVER_PROGRAM_DIRS=str(self.run_bin),
-                            LDD_RUNTIME=str(self.run_prefix / "lib"), LDD_DRIVER=str(self.root / "run-driver"),
-                            LDD_SYSTEM="/fixture-system")
-            self.env.update(env)
-            return subprocess.run(["bash", str(carried / "deploy" / "install-carry.sh"), str(carried), sha, *args],
-                                  env=self.env, text=True, capture_output=True, timeout=60)
-        finally:
-            self.env.clear()
-            self.env.update(saved)
+        driver's library its own, the SPU resolving its engine and runtime
+        from the placed library directory, and the install lock in a folder
+        of the fixture's own (#708)."""
+        self.run_bin = self.run_bins(skip=())
+        self.run_prefix = self.root / "run-prefix"
+        self.run_stack = self.root / "run-stack"
+        self.run_lock = self.root / "run-lock" / "weaver-install.lock"
+        self.run_lock.parent.mkdir(mode=0o755, exist_ok=True)
+        made = dict(self.env)
+        made.update(ALLOW_APPLY_CHECKS="1", WEAVER_PREFIX=str(self.run_prefix),
+                    WEAVER_STACK_RECORD=str(self.run_stack), WEAVER_ADMIN_CONFIG=str(self.root / "run-admin"),
+                    WEAVER_AGENT_DIR=str(self.root / "run-agents"), WEAVER_PROGRAM_DIRS=str(self.run_bin),
+                    LDD_RUNTIME=str(self.run_prefix / "lib"), LDD_DRIVER=str(self.root / "run-driver"),
+                    LDD_SYSTEM="/fixture-system", WEAVER_INSTALL_LOCK=str(self.run_lock))
+        made.update(env)
+        return made
+
+    def install_carry(self, carried, sha, *args, **env):
+        """<set>/deploy/install-carry.sh on a run box with no stack, in
+        install_carry_env's environment. The suite's own is left as it was."""
+        return subprocess.run(["bash", str(carried / "deploy" / "install-carry.sh"), str(carried), sha, *args],
+                              env=self.install_carry_env(**env), text=True, capture_output=True, timeout=60)
 
     def run_bins(self, skip):
         """A run box's program directory: an executable stand-in for each
@@ -7982,6 +8012,207 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(["sudo", "-n", "true"], self.calls())
         self.assertNotIn(["sudo", "-v"], self.calls())
+
+    def start_install_carry(self, carried, sha, **env):
+        """install-carry.sh --install started and not waited on, in its own
+        session, so a test can end it with every process it started."""
+        return subprocess.Popen(["bash", str(carried / "deploy" / "install-carry.sh"), str(carried), sha, "--install"],
+                                env=self.install_carry_env(**env), text=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, start_new_session=True)
+
+    def end_runs(self, runs, release):
+        """Release every hold, then end each run still going, its session
+        whole."""
+        release.touch()
+        for run in runs:
+            if run.poll() is None:
+                try:
+                    run.wait(timeout=60)
+                except subprocess.TimeoutExpired:
+                    os.killpg(run.pid, signal.SIGKILL)
+                    run.wait()
+            for stream in (run.stdout, run.stderr):
+                stream.close()
+
+    def assert_record_names_files_that_stand(self):
+        """The stack record stands, and each binary it names stands."""
+        for key in ("worker-binary", "spu-binary", "gate-binary", "shell-binary"):
+            named = Path((self.run_stack / key).read_text().strip())
+            self.assertTrue(named.exists(), f"{key} names {named}, which does not stand")
+        for part in ("bin", "lib", "deploy"):
+            self.assertTrue((self.run_prefix / part).is_dir(), part)
+
+    def test_two_installs_started_together_one_installs_and_the_other_meets_the_lock(self):
+        """**One install at a time on a box** (#708): two installs started
+        together on one prefix. The one that takes the lock holds it inside
+        the install (CARRY_HOLD) while the other meets it, refuses at once
+        naming the lock, and places nothing. Released, the first installs, and
+        its record names files that stand. Perturbations: no lock, or a
+        waiting flock, and neither run refuses while the other holds."""
+        carried, sha = self.carried()
+        release = self.root / "release"
+        runs = [self.start_install_carry(carried, sha, CARRY_HOLD=str(release)) for _ in range(2)]
+        try:
+            deadline = time.monotonic() + 30
+            while all(r.poll() is None for r in runs) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            ended = [r for r in runs if r.poll() is not None]
+            self.assertEqual(len(ended), 1, "neither run refused while the other held the lock")
+            loser, = ended
+            winner, = [r for r in runs if r is not loser]
+            out, err = loser.communicate()
+            self.assertEqual(loser.returncode, 1, out + err)
+            self.assertIn(f"another install on this box holds the install lock {self.run_lock}", err)
+            self.assertNotIn("checked root's copy", out)
+            release.touch()
+            out, err = winner.communicate(timeout=60)
+            self.assertEqual(winner.returncode, 0, out + err)
+            self.assertIn(f"took the install lock {self.run_lock}", out)
+        finally:
+            self.end_runs(runs, release)
+        self.assert_record_names_files_that_stand()
+
+    def test_an_install_checks_again_under_the_lock(self):
+        """**Only the checks made under the lock admit an install** (#708):
+        run B passes its plan's checks, then waits before its lock (LOCK_GATE)
+        while run A installs whole. B, let go, takes the lock and checks
+        again, refuses on A's record, and A's record names files that stand.
+        Perturbations: take the lock after the checks, or check only in the
+        plan, and B places over A's stack, its undo removing what A's record
+        names."""
+        carried, sha = self.carried()
+        gate = self.root / "gate"
+        self.log.unlink(missing_ok=True)
+        b = self.start_install_carry(carried, sha, LOCK_GATE=str(gate))
+        try:
+            deadline = time.monotonic() + 30
+            while not any(c[:2] == ["sudo", "touch"] for c in self.calls()) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(any(c[:2] == ["sudo", "touch"] for c in self.calls()), "B did not reach its lock")
+            a = self.install_carry(carried, sha, "--install")
+            self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+            gate.touch()
+            out, err = b.communicate(timeout=60)
+            self.assertEqual(b.returncode, 1, out + err)
+            self.assertIn(f"took the install lock {self.run_lock}", out)
+            self.assertIn(f"{self.run_stack} already stands", err)
+        finally:
+            self.end_runs([b], gate)
+        self.assert_record_names_files_that_stand()
+
+    def test_a_held_lock_refuses_and_places_nothing(self):
+        """**A second run meeting the lock refuses at once** (#708): with the
+        test holding the flock, an install refuses naming the lock, before
+        its undo is armed and before anything is made: no prefix, no record,
+        no removal. Perturbations: no lock, and the run installs; the lock's
+        file replaced rather than touched, and the run locks a new file the
+        test does not hold and installs."""
+        carried, sha = self.carried()
+        self.install_carry_env()
+        self.run_lock.touch()
+        with open(self.run_lock) as held:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.log.unlink(missing_ok=True)
+            result = self.install_carry(carried, sha, "--install")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"another install on this box holds the install lock {self.run_lock}", result.stderr)
+        self.assertFalse(self.run_prefix.exists())
+        self.assertFalse(self.run_stack.exists())
+        done = [c[1] for c in self.calls() if c[0] == "sudo" and len(c) > 1]
+        self.assertEqual([c for c in done if c not in ("-n", "-v", "touch", "chown", "chmod")], [], self.calls())
+
+    def test_a_lock_left_by_a_killed_run_is_taken(self):
+        """**A lock file is only a file** (#708): a run killed with SIGKILL
+        while it holds the lock, inside its install, leaves the file standing
+        and the kernel releases the flock, so the next run takes it. The
+        killed run's empty prefix stands as a killed run leaves it.
+        Perturbation: refuse a lock file that stands, and the next run
+        refuses."""
+        carried, sha = self.carried()
+        release = self.root / "release"
+        run = self.start_install_carry(carried, sha, CARRY_HOLD=str(release))
+        try:
+            deadline = time.monotonic() + 30
+            while not any(c[:2] == ["sudo", "mktemp"] for c in self.calls()) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(any(c[:2] == ["sudo", "mktemp"] for c in self.calls()), "the run did not reach its hold")
+            os.killpg(run.pid, signal.SIGKILL)
+            run.wait()
+        finally:
+            self.end_runs([run], release)
+        self.assertTrue(self.run_lock.is_file())
+        result = self.install_carry(carried, sha, "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"took the install lock {self.run_lock}", result.stdout)
+        self.assert_record_names_files_that_stand()
+
+    def test_a_lock_handed_to_another_account_since_refuses(self):
+        """**A racing chown** (#708, the Planner's addition of 2026-12-02):
+        another install's account sets the lock file's owner between this
+        run's chown and its open (LOCK_RACE), so this account cannot open it.
+        The run refuses as at a held lock, naming the lock, and places
+        nothing. Perturbation: carry on past a failed open, and the run fails
+        elsewhere or installs."""
+        if os.geteuid() == 0:
+            self.skipTest("the suite runs as root, which opens a file of any mode")
+        carried, sha = self.carried()
+        self.install_carry_env()
+        result = self.install_carry(carried, sha, "--install", LOCK_RACE=str(self.run_lock))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"another install on this box holds the install lock {self.run_lock}", result.stderr)
+        self.assertIn("its account has set the lock's owner since this run's", result.stderr)
+        self.assertFalse(self.run_prefix.exists())
+        self.assertFalse(self.run_stack.exists())
+
+    def test_the_lock_folder_stands_held_closed(self):
+        """**Only root can make the lock's name** (#708): the plan refuses,
+        asking nothing of sudo, a lock whose folder does not stand, a folder
+        another principal can write, a lock's name that stands as a folder,
+        and a relative path. Perturbation: drop the lock's place check, and a
+        plan passes."""
+        carried, sha = self.carried()
+        self.install_carry_env()
+        open_folder = self.root / "open-lock"
+        open_folder.mkdir()
+        open_folder.chmod(0o777)
+        folder_lock = self.root / "folder-lock"
+        (folder_lock / "weaver-install.lock").mkdir(parents=True)
+        for lock, said in ((self.root / "no-folder" / "weaver-install.lock", "does not stand as a directory"),
+                           (open_folder / "weaver-install.lock", "is not held closed by root"),
+                           (folder_lock / "weaver-install.lock", "stands and is not a plain file"),
+                           ("run/weaver-install.lock", "is not an absolute path below /")):
+            with self.subTest(lock=str(lock)):
+                self.log.unlink(missing_ok=True)
+                result = self.install_carry(carried, sha, WEAVER_INSTALL_LOCK=str(lock))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(said, result.stderr)
+                self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+
+    def test_root_takes_the_lock_at_the_folder_judged_not_through_a_link(self):
+        """**The lock's path root acts on is the one judged** (CodeRabbit on
+        #711): a lock named through a link in a folder another principal can
+        write, the link resolving to a closed folder, is judged at that
+        folder, and root's touch, chown and chmod and the run's own lock all
+        name the resolved path, never the link, which its owner could turn
+        after the judgment. Perturbation: keep the lock as written, and root's
+        steps name the link."""
+        carried, sha = self.carried()
+        self.install_carry_env()
+        open_folder = self.root / "open-link"
+        open_folder.mkdir()
+        open_folder.chmod(0o777)
+        (open_folder / "lock-folder").symlink_to(self.run_lock.parent)
+        judged = os.path.realpath(self.run_lock)
+        self.log.unlink(missing_ok=True)
+        result = self.install_carry(carried, sha, "--install",
+                                    WEAVER_INSTALL_LOCK=str(open_folder / "lock-folder" / "weaver-install.lock"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"took the install lock {judged}", result.stdout)
+        steps = [c for c in self.calls() if c[0] == "sudo" and len(c) > 1 and c[1] in ("touch", "chown", "chmod")
+                 and c[-1].endswith("/weaver-install.lock")]
+        self.assertEqual([c[1] for c in steps], ["touch", "chown", "chmod"], self.calls())
+        for step in steps:
+            self.assertEqual(step[-1], judged, step)
 
     def test_install_carry_places_the_set_and_writes_the_record_and_the_whole_tuple(self):
         """**A carry set installs on a box with no compiler** (weaver-admin-PRD
@@ -8377,7 +8608,7 @@ esac
         is open. Perturbation: drop deploy from any of decommission's three
         loops."""
         carry = (DEPLOY / "install-carry.sh").read_text()
-        refused, = re.findall(r"^for part in ([a-z ]+); do$", carry, re.M)
+        refused, = re.findall(r"^\s*for part in ([a-z ]+); do$", carry, re.M)
         loops = re.findall(r"for sub in ([a-z -]+); do \[ -d \"\$p/\$sub\" \]",
                            (DEPLOY / "decommission.sh").read_text())
         self.assertEqual(len(loops), 3, loops)
