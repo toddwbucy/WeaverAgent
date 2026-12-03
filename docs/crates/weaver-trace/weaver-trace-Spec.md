@@ -256,7 +256,12 @@ pub struct TurnStarted {
 pub struct LoopAsk {
     pub ask: String,
     pub tag: u64,
-    pub arguments: Box<serde_json::value::RawValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments: Option<Box<serde_json::value::RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<Box<serde_json::value::RawValue>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1190,7 +1195,14 @@ canonically, and the value is one of two forms: `value`, the value returned rend
 canonically, where the event's line stays within the recorder's line bound, else
 `value_sha256` and `value_bytes`, the digest and byte length of that rendering, so a
 large recall or a long generation is named and not copied (the generation's text stands
-whole on its `message.assistant`). Exactly one form is present. `end` and `refuse`
+whole on its `message.assistant`). Exactly one form is present. **The arguments take
+the same two forms** (CodeRabbit on #716): `arguments`, rendered canonically, where the
+line stays within the bound with the value already in whichever form it takes, else
+`arguments_sha256` and `arguments_bytes`, so a `decode` whose delta is near its 8 MiB
+bound is named and not copied, the delta standing whole on the decode's own
+`model.request`. The value gives way first: the arguments take the digest form only
+where the line still passes the bound with the value digested. Exactly one form of each
+is present. `end` and `refuse`
 author none. The event requires a turn: the recorder refuses one without. **It
 crosses the state tee by the election, as any kind does, and has no floor**
 (section 11): a deployment that elects no `loop.ask` paths tees its envelope alone, so
@@ -2226,7 +2238,8 @@ the fact exists.
   events and before the return, per section 3: watched to fail when the event is
   dropped, authored before the port's events, or authored for `end` or `refuse`, and a
   value past the line bound is named by digest and length, watched to fail when the
-  value is copied whole.
+  value is copied whole; arguments past it are named the same way, after the value,
+  watched to fail when they are copied whole or digested while the line would fit.
 - A clean close names its reply and a loop's refusal closes `Stopped { reason: loop }`,
   a break preceded by `loop_broken`, per section 3: watched to fail when the reply is
   dropped and when a break's fault is not authored.

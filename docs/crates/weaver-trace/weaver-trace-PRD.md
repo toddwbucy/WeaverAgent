@@ -320,7 +320,7 @@ its closure.
 | `score` | a task's verdict on its run at the run's close, the predicate answered and whether it held, and the ratio over the task's denominator as its two terms where one exists |
 | `save_point` | a save point taken, by digest, with the trace position it covers, the name the member wrote it under and the cause that asked for it, authored after the holdings it names were taken |
 | `model.unrecovered_call` | a call the emission attempted that the family parse could not recover: the fragment as written, the parse's reason, and the family grammar that judged it, beside the verbatim `model.output` keeps |
-| `loop.ask` | one ask the loop made and the harness answered: its name, its tag, its arguments and the value returned, or that value's digest and length past the line bound |
+| `loop.ask` | one ask the loop made and the harness answered: its name, its tag, its arguments and the value returned, each named by its digest and length instead where the line would pass the bound, the value first |
 
 Twenty-seven kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.

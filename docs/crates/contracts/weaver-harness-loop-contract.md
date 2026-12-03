@@ -444,7 +444,8 @@ passes, and of nothing else the arms do not share.
 steps, under the same name and the same declarations, with nothing in its state and the
 same wire file laid, and runs the same script of loads, turns and unloads. Neither arm
 is a second load of the other's agent, so the two shapes hold the same runs and each
-load's lineage names its own arm's save points.
+load's lineage names its own arm's save points. Each arm mints its own run identifiers,
+so "the same runs" means the same runs under the names step 3 gives them.
 
 **What the script drives.** Each path of the wire file under test at least once. For
 the default loop (section 8): a first turn with nothing seated, a later turn, pressure
@@ -471,7 +472,9 @@ exactly these three steps and no others:
    name in the order it first appears, `id-1` for the first value met, `id-2` for the
    next new one, the same value always by the same name: the envelope's `session` and
    `run`, the `save_point` event's `save_point`, `run` and `name`, the `run` of each
-   identity in a recall's `returned`, the load's `lineage` with its `save_point` and
+   identity in a recall's `returned`, the `run` of each entry of a `shape` answer's
+   `runs` and of each recalled event in a `recall` answer, where a `loop.ask`'s `value`
+   records them, the load's `lineage` with its `save_point` and
    `run` and its `built_from` branch's `parent` and `run`, and the load's `reset`'s
    `prior_run`. The renamed arms are then compared, so wherever they are equal the map
    between the two arms' values is one to one.
