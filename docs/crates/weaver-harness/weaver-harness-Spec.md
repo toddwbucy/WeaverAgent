@@ -2452,7 +2452,13 @@ of `weaver-harness-loop-contract` version 2 holds the bracket per pass:
   decode as a turn's rounds were, and returns a generation (the decode's index in the
   pass, the last generation's text and finish, the session's resident count and the
   load's capacity) or a halt. It delivers nothing to the dialer. Each decode leaves its
-  delta and its answer resident until the loop flushes.
+  delta and its answer resident until the loop flushes. **`sampling` replaces only what
+  it names**: a temperature or a seed it carries stands in for the load's in every
+  generation the decode runs, its tool rounds included, and the rest of the load's set
+  stands. **`adapter` is `null` alone** until the SPU holds a declared adapter set and
+  switches per generation: any name, `"base"` included, halts the pass `"refused"`
+  without a frame to the SPU, and the pass closes `Stopped { reason: refused }` with no
+  `refusal` event (`weaver-trace-Spec` section 3).
 - **A halt is sticky.** The operator's stop directive, a forced unload, a join, or a held
   leave's bound passing, heard in a decode or while the relay waits on the loop, halts
   the pass, and so does a decode the seat refused, faulted, found unlicensed or lost.
@@ -2480,14 +2486,24 @@ of `weaver-harness-loop-contract` version 2 holds the bracket per pass:
   relay's flush port authors a turned `flush` (`weaver-trace-Spec` section 3).
 - **Loop 0's wind-down stays its own turn**, run outside the loop as before, and is
   never a pass.
+- **Until the relay speaks version 2, a turn of version 1 is a pass of one decode**:
+  `Ports::turn` opens the pass, decodes once under the load's sampling, and closes by
+  the rule a turn always closed by. The stop directive closes it stopped only where it
+  cut the generation; a stop that lost the race to a completed generation closes it
+  `Clean` and is answered at rest. Under version 2 that stop halts the pass, the
+  completed decode answering its generation and the close being the directive's.
 
-**Enforced by perturbation-verified tests** in the relay act's suite, over a scripted
-loop and a scripted decode seam: a pass of two decodes and a flush between them closes
-one turn with one reply; a stop heard in the first decode halts the second; each close
-kind maps to its close; a broken frame authors `loop_broken` before the stopped close.
-Watched to fail when the bracket opens after the `pass` frame, when a halted decode
-generates, when a reply reaches the dialer before the close, and when an ask goes
-unrecorded.
+**Enforced by perturbation-verified tests** over a scripted decode seam, the port's in
+`src/engine/tests.rs` and the replay's in `src/replay/tests.rs`: a pass of two decodes
+and a flush between them closes one turn with one reply, the flush carrying the pass's
+turn and each decode's sampling reaching its generation; a stop heard in the first
+decode halts the second, which reaches no SPU, nor does the flush; each halt maps to its
+close and its answer; an adapter named by string halts `"refused"` with no frame to the
+SPU; a pass's flush replays inside its bracket between the generations it fell between.
+The relay act's suite adds a scripted loop: a broken frame authors `loop_broken` before
+the stopped close. Watched to fail when the bracket opens after the `pass` frame, when a
+halted decode generates, when a reply reaches the dialer before the close, and when an
+ask goes unrecorded.
 The ports above are the loop's whole reach into the store and the classifier, so state
 management composes against the same granted surface as every loop and mints nothing.
 **Its opinions are settings in the declaration's `[state-management]` table**, each with
@@ -2823,7 +2839,8 @@ admin's `seed` enters one, per the `Seeding` clause below. **A serving load with
 member elected asks nothing and seats nothing**: a store of `none` is the operator's
 election that nothing holds state across loads, the prompt included, so such an agent
 has no system prompt, `seed` refusing an agent with no member (`weaver-admin-Spec`
-section 4). The declaration carries no identity and the enter
+section 4). The load with no state member stands only until `none` retires
+(`weaver-types-Spec` section 2). The declaration carries no identity and the enter
 no prompt, per `weaver-types-Spec` sections 2 and 4, so this crate holds no file, no
 path and no handle into the territory's declaration or draft. **The load writes none of
 the text it seats to the record**, on the operator's ruling of 2026-10-06 (later, #1)

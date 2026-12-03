@@ -1180,7 +1180,12 @@ operator's answer of 2026-12-02 to the survey's first choice: the loop refused i
 of the case `loop_broken`, carrying the break's reason line, stands directly before
 the close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`), which is
 `Stopped { reason: loop }`, or the halt's close where the pass had halted. A refusal keeps service and a break ends it,
-and the fault before the close is what tells them apart.
+and the fault before the close is what tells them apart. **A decode naming an adapter by
+string halts `refused`** until the SPU holds a declared adapter set and switches per
+generation, on the planning seat's decision of 2026-12-03: the harness turns the name
+away without asking the SPU, so the halt stands in that decode's `loop.ask` and in the
+close `Stopped { reason: refused }`, and no `refusal` event is authored, no seam having
+refused an ask.
 
 **A clean close names its reply**, on the operator's answer of 2026-12-02 to the
 survey's third choice: `reply` is `null` where the loop ended its pass with no reply

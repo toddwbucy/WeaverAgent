@@ -270,14 +270,22 @@ impl Author {
     /// or the fault's to record. The enter's identity ask, which feeds the
     /// open, is [`Self::author_identity_recall`]'s, and [`TurnAsk`] has no
     /// variant for it.
+    ///
+    /// `turn` is the pass's where a loop asked inside one, per
+    /// `weaver-trace-Spec` section 3, and `None` for the replay port.
     pub fn author_recall(
         &self,
         recorder: &mut Record,
         ask: TurnAsk,
         last_turns: Option<u64>,
         answered: &[crate::state::Recalled],
+        turn: Option<&TurnKey>,
     ) -> Result<Sequence, RecordFailure> {
-        self.author_account(recorder, recall_account(ask.verb(), last_turns, answered))
+        self.author_account(
+            recorder,
+            recall_account(ask.verb(), last_turns, answered),
+            turn,
+        )
     }
 
     /// Authors the `recall` of the enter's identity ask, the load's record of
@@ -297,19 +305,21 @@ impl Author {
     ) -> Result<Sequence, RecordFailure> {
         let mut account = recall_account(weaver_trace::RecallVerb::Identity, None, answered);
         account.seated = seated.map(crate::state::seated_digests);
-        self.author_account(recorder, account)
+        // The enter's identity recall is turnless.
+        self.author_account(recorder, account, None)
     }
 
     fn author_account(
         &self,
         recorder: &mut Record,
         account: weaver_trace::RecallAccount,
+        turn: Option<&TurnKey>,
     ) -> Result<Sequence, RecordFailure> {
         self.author(
             recorder,
             Kind::Recall,
             Subsystem::Harness,
-            None,
+            turn,
             Some(Payload::Recall(account)),
         )
     }
