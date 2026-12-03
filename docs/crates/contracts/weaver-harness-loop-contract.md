@@ -477,12 +477,14 @@ exactly these three steps and no others, and under the digest rule that follows 
    `loop.ask` records, a decode's delta in its arguments and in its `model.request`, a
    reply, and any member added later, with no step naming it. The names are given in
    the order the identifiers first appear, events in record order and each event's
-   members in canonical order, `M-1` for the first met, `M-2` for the next new one,
+   members in canonical order, `M1M` for the first met, `M2M` for the next new one,
    the same identifier always by the same name, and a longer identifier is replaced
    before any it contains. **`M` is a marker no literal text can match**: the script
-   chooses one string that stands nowhere in either arm's record before renaming, and
-   uses it in both arms, so no text an arm wrote becomes a name and no two different
-   texts compare equal after renaming. The renamed arms are then compared, so wherever they are
+   chooses one character that stands nowhere in either arm's record before renaming,
+   uses it in both arms, and opens and closes every name with it. A renamed string then
+   reads back one way only, as its literal text and its names in order, so no text an
+   arm wrote becomes a name and no two different texts compare equal after renaming,
+   even where a name meets literal text. The renamed arms are then compared, so wherever they are
    equal the map between the two arms' identifiers is one to one. The envelope's
    `session` is the declaration's, the same in both arms, and is compared as it stands.
 
