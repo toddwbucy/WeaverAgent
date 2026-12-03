@@ -366,6 +366,19 @@ impl Recorder {
         self.tee_lost
     }
 
+    /// **The length `event` would render to if submitted next**, newline
+    /// included, its sequence the next this recorder would give: the measure
+    /// a `loop.ask`'s author picks its forms against [`LOOP_ASK_LINE_BOUND`]
+    /// by (`weaver-trace-Spec` section 3), since a refused submission latches
+    /// the author's record and cannot be tried again. Submits nothing.
+    ///
+    /// [`LOOP_ASK_LINE_BOUND`]: crate::LOOP_ASK_LINE_BOUND
+    pub fn rendered_len(&self, event: &Event) -> Result<usize, Failure> {
+        let mut event = event.clone();
+        event.envelope.sequence = Sequence(self.next);
+        render(&event).map(|line| line.len())
+    }
+
     /// The four steps of the charter's emit path, in order, always: admit or
     /// refuse, assign the sequence, render once, fan out. The structure lands
     /// first and the return is the acknowledgment; a refusal has no effect on

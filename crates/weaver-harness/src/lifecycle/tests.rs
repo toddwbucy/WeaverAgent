@@ -8536,8 +8536,29 @@ fn a_frame_grants_the_seat_and_is_answered() {
             Kind::ModelOutput,
             Kind::ModelMeasurement,
             Kind::MessageAssistant,
+            Kind::LoopAsk,
             Kind::TurnClosed,
         ]
+    );
+    // **The decode's own record follows its events**, and the close names
+    // the decode the echo wires' `end` replied with
+    // (`weaver-harness-loop-contract` section 2.2, invariant 9).
+    let line = |kind: Kind| -> serde_json::Value {
+        let record = run
+            .recorder
+            .structure()
+            .expect("the serving record")
+            .iter()
+            .find(|r| r.kind == kind)
+            .expect("the record");
+        serde_json::from_str(record.line.as_ref()).expect("one value")
+    };
+    let asked = line(Kind::LoopAsk);
+    assert_eq!(asked["payload"]["ask"], "decode", "{asked}");
+    assert_eq!(asked["payload"]["value"]["text"], "one word", "{asked}");
+    assert_eq!(
+        line(Kind::TurnClosed)["payload"],
+        serde_json::json!({"close": "clean", "reply": {"decode": 1}})
     );
 }
 
@@ -10731,4 +10752,162 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
         );
     }
     decode_peer.join().expect("the decode peer finishes");
+}
+
+/// **What the dialer receives follows the pass's close** (`weaver-harness-Spec`
+/// section 6, `weaver-gate-world-contract` section 3, the loop contract's
+/// invariant 6): a generation is answered with its finish's marker where it
+/// was cut, the loop's own text with none, no reply is the `ended` close, the
+/// loop's refusal and the unload's halt are stopped closes naming each with
+/// no reply, and the operator's stop is its own stopped close whatever was
+/// delivered. Perturbations: answer an unloaded pass with its emission, or
+/// mark the loop's text with the generation's cut; each fails here.
+#[test]
+fn each_delivery_renders_its_close() {
+    use crate::engine::{Delivered, TurnOutcome};
+    let run = weaver_types::RunId("r-1".into());
+    let outcome = |delivered, aborted| TurnOutcome {
+        delivered,
+        turn: TurnKey("t-1".into()),
+        emission: "partial".into(),
+        stopped: false,
+        aborted,
+        truncated: true,
+        cut_at_capacity: false,
+        unrecovered: Vec::new(),
+    };
+    let cases = [
+        (
+            outcome(Delivered::Answer, false),
+            r#"{"finish":"length","kind":"answered","run":"r-1","text":"partial","turn":"t-1"}"#,
+        ),
+        (
+            outcome(Delivered::LoopText, false),
+            r#"{"kind":"answered","run":"r-1","text":"partial","turn":"t-1"}"#,
+        ),
+        (
+            outcome(Delivered::Nothing, false),
+            r#"{"kind":"ended","run":"r-1","turn":"t-1"}"#,
+        ),
+        (
+            outcome(Delivered::LoopRefused, false),
+            r#"{"kind":"stopped","reason":"the agent's loop refused the turn","run":"r-1","turn":"t-1"}"#,
+        ),
+        (
+            outcome(Delivered::Unloaded, false),
+            r#"{"kind":"stopped","reason":"the agent is unloading","run":"r-1","turn":"t-1"}"#,
+        ),
+        (
+            outcome(Delivered::Answer, true),
+            r#"{"kind":"stopped","reason":"the operator stopped the turn","run":"r-1","turn":"t-1"}"#,
+        ),
+    ];
+    for (outcome, expected) in cases {
+        assert_eq!(
+            render_outcome(&outcome, &run),
+            expected,
+            "{:?}",
+            outcome.delivered
+        );
+    }
+}
+
+/// **Each end a loop chooses reaches the dialer through the frame path**,
+/// with no generation behind it: the loop's own text is answered as it
+/// stands, no reply is the `ended` close, the loop's refusal is the stopped
+/// close naming it, and an adapter the load does not declare is the stopped
+/// close naming that, its decode reaching no SPU. The run stands entered
+/// after each, so service goes on. Perturbation: render the loop's refusal
+/// with the seam's refusal reason; it fails here.
+#[test]
+fn each_end_a_loop_chooses_reaches_the_dialer() {
+    let (mut run, _spare, _sink) = entered_run(None);
+    let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+    run.gate = Some(GateChannel {
+        channel: gate_end,
+        pid: nix::unistd::Pid::from_raw(1),
+        last_word: crate::spawn::LastWord::quiet(),
+        shell_granted: true,
+    });
+    let gate_peer = gate_peer.into_channel();
+    let dir = crate::scratch::dir(format!(
+        "weaver-loop-ends-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let (launch, election) = launch_over(
+        &dir,
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/loop-wires-ends.py"
+        ),
+    );
+    // SAFETY: the arm is started on this test's thread, and a runner no leave
+    // stops is ended by the parent-death signal when that thread ends.
+    run.loop_arm = Some(
+        unsafe {
+            crate::loop_arm::LoopArm::start_bounded(
+                &launch,
+                &election,
+                crate::loop_relay::Bounds::contract(),
+            )
+        }
+        .expect("the loop starts"),
+    );
+    let (coordination, _coordination_dir) = test_listener();
+    let mut harness = Harness {
+        coordination,
+        organs: OrganBinaries {
+            loop_launch: None,
+            classify: None,
+            spu: "/nonexistent".into(),
+            gate: "/nonexistent".into(),
+        },
+        parameters: OrganParameters::default(),
+        state: ChannelState::Entered(Box::new(run)),
+        composer: Some(weaver_trace::LoopIdentity::compiled("test")),
+    };
+    let cases = [
+        (
+            "text",
+            r#"{"kind":"answered","run":"r-1","text":"the loop's own","turn":"t-1"}"#,
+        ),
+        ("nothing", r#"{"kind":"ended","run":"r-1","turn":"t-2"}"#),
+        (
+            "refuse",
+            r#"{"kind":"stopped","reason":"the agent's loop refused the turn","run":"r-1","turn":"t-3"}"#,
+        ),
+    ];
+    let mut ordinal = 0;
+    let mut serve = |text: &str| -> String {
+        ordinal += 1;
+        gate_peer
+            .send(&OrganEnvelope {
+                exchange: ExchangeId {
+                    opener: Opener::Gate,
+                    ordinal,
+                },
+                position: Position::Open,
+                payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                    serde_json::json!({ "text": text }).to_string().as_bytes(),
+                )),
+            })
+            .expect("frame sends");
+        harness.serve_gate_wake(&mut None).expect("the wake serves");
+        let answer = gate_peer.recv().expect("the response frame returns");
+        let weaver_types::Payload::Frame(frame) = answer.payload else {
+            panic!("a frame answers a frame");
+        };
+        String::from_utf8(frame.octets().expect("canonical")).expect("utf8")
+    };
+    for (text, expected) in cases {
+        assert_eq!(serve(text), expected, "{text}");
+    }
+    let adapter: serde_json::Value = serde_json::from_str(&serve("adapter")).expect("one value");
+    assert_eq!(adapter["kind"], "stopped");
+    assert_eq!(adapter["reason"], ADAPTER_REFUSED);
+    assert!(
+        matches!(harness.state, ChannelState::Entered(_)),
+        "service goes on"
+    );
 }

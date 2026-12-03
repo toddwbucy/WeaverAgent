@@ -172,6 +172,49 @@ pub(crate) fn render_close_with_finish(
     serde_json::Value::Object(map).to_string()
 }
 
+/// **The `ended` close**, per `weaver-gate-world-contract` section 3: the
+/// turn closed clean and the agent's loop chose to answer nothing, so the
+/// close carries no member beyond its kind, its turn and its run.
+pub(crate) fn render_ended(turn: &TurnKey, run: &weaver_types::RunId) -> String {
+    serde_json::json!({"kind": "ended", "run": run.0, "turn": turn.0}).to_string()
+}
+
+/// **What the dialer receives for a pass that closed with an outcome**:
+/// what the pass's close delivered (`weaver-gate-world-contract` section 3,
+/// `weaver-harness-loop-contract` section 2.2). A turn the operator's stop
+/// aborted answers the stopped close, the partial standing in the record. A
+/// generation is answered with what stands, its cut marked: a model-side
+/// stop is a completed turn whose truncation the record holds. The loop's
+/// own text is received as it stands, with no cut marked. A pass the unload
+/// halted delivers no reply text (invariant 6): the dialer receives the
+/// stopped close naming the unload, and no partial.
+pub(crate) fn render_outcome(
+    outcome: &crate::engine::TurnOutcome,
+    run: &weaver_types::RunId,
+) -> String {
+    let named = Some((&outcome.turn, run));
+    if outcome.aborted {
+        return render_close("stopped", "reason", "the operator stopped the turn", named);
+    }
+    match outcome.delivered {
+        crate::engine::Delivered::Answer => render_close_with_finish(
+            "answered",
+            "text",
+            &outcome.emission,
+            named,
+            answered_finish(outcome),
+        ),
+        crate::engine::Delivered::LoopText => {
+            render_close("answered", "text", &outcome.emission, named)
+        }
+        crate::engine::Delivered::Nothing => render_ended(&outcome.turn, run),
+        crate::engine::Delivered::LoopRefused => {
+            render_close("stopped", "reason", LOOP_REFUSED, named)
+        }
+        crate::engine::Delivered::Unloaded => render_close("stopped", "reason", UNLOADED, named),
+    }
+}
+
 /// **The answered close's `finish`**, per `weaver-gate-world-contract`
 /// section 3: `"length"` for an answer cut at the turn's token limit,
 /// `"capacity"` for one cut because the context filled, and none for an
@@ -250,6 +293,14 @@ fn reset_reason(reason: weaver_types::ResetReason) -> String {
 /// not declare, per `weaver-harness-loop-contract` section 2.2: until the
 /// SPU holds a declared set, every name.
 pub(crate) const ADAPTER_REFUSED: &str = "the loop named an adapter this agent does not declare";
+
+/// The stopped close of a pass the agent's loop refused, on the planning
+/// seat's decision 5 of 2026-12-03.
+pub(crate) const LOOP_REFUSED: &str = "the agent's loop refused the turn";
+
+/// The stopped close of a pass the unload halted, which sends no reply
+/// (`weaver-harness-loop-contract` section 3.3, invariant 6).
+pub(crate) const UNLOADED: &str = "the agent is unloading";
 
 fn refusal_reason(refusal: &weaver_types::TokenRefusal) -> &'static str {
     match refusal {
@@ -1169,24 +1220,7 @@ impl Harness {
                     run.leave_anchor = interrupted;
                 }
                 match ran {
-                    // A turn the operator's stop aborted answers the
-                    // stopped close, the partial standing in the record.
-                    Ok(outcome) if outcome.aborted => render_close(
-                        "stopped",
-                        "reason",
-                        "the operator stopped the turn",
-                        Some((&outcome.turn, &run_ref)),
-                    ),
-                    // A model-side stop is a completed turn whose
-                    // truncation the record holds, so the client is
-                    // answered with what stands.
-                    Ok(outcome) => render_close_with_finish(
-                        "answered",
-                        "text",
-                        &outcome.emission,
-                        Some((&outcome.turn, &run_ref)),
-                        answered_finish(&outcome),
-                    ),
+                    Ok(outcome) => render_outcome(&outcome, &run_ref),
                     Err(crate::engine::TurnError::Refused { turn, refusal }) => render_close(
                         "stopped",
                         "reason",

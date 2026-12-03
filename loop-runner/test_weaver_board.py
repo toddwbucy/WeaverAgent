@@ -245,8 +245,9 @@ tags = [board.ask("seated") for _ in range(4)]
 check("four asks may be outstanding, tagged 0 to 3", tags == [0, 1, 2, 3] and board.outstanding == (0, 1, 2, 3))
 check("a fifth outstanding ask is refused, and nothing is sent", raises(wb.Limit, board.ask, "seated")
       and len(frames(harness)) == 4)
-check("turn with asks outstanding is refused, and nothing is sent",
+check("turn with four asks outstanding is refused, and nothing is sent",
       raises(wb.Limit, board.turn, [{"role": "user", "content": [{"type": "text", "text": "x"}]}]) and frames(harness) == [])
+check("end with asks outstanding is refused, and nothing is sent", raises(wb.Limit, board.end) and frames(harness) == [])
 check("refuse with asks outstanding is refused, and nothing is sent", raises(wb.Limit, board.refuse) and frames(harness) == [])
 for tag in range(4):
     answer(harness, tag, tag * 10)
@@ -292,8 +293,8 @@ for name, call in [("flush(-1)", lambda: board.flush(-1)), ("flush(2**64)", lamb
                    ("recall(-4)", lambda: board.recall(-4)), ("recall(2**64)", lambda: board.recall(1 << 64))]:
     check("%s is a Mistake, not sent: an integer's range is checked before the send" % name,
           raises(wb.Mistake, call) and frames(harness) == [] and board.outstanding == ())
-check("an argument named ask is a Mistake, so no turn goes out with an ask outstanding",
-      raises(wb.Mistake, board.ask, "seated", ask="turn",
+check("an argument named ask is a Mistake, so no decode goes out with an ask outstanding",
+      raises(wb.Mistake, board.ask, "seated", ask="decode",
              delta=[{"role": "user", "content": [{"type": "text", "text": "x"}]}]) and frames(harness) == [])
 for own in ("kind", "pass", "tag"):
     check("an argument named %s is a Mistake, not sent" % own,
@@ -310,7 +311,7 @@ for n in range(64):
     answer(its_harness, tag, True)
     full.wait(tag)
 sent = len(frames(its_harness))
-check("after 64 asks a turn is a Mistake, not sent: the relay counts the turn among the 64",
+check("after 64 asks a turn is a Mistake, not sent: the relay counts the decode and the end among the 64",
       sent == 64 and raises(wb.Mistake, full.turn, [{"role": "user", "content": [{"type": "text", "text": "x"}]}])
       and frames(its_harness) == [] and not full.ended)
 check("after 64 asks a sixty-fifth ask is a Mistake, not sent", raises(wb.Mistake, full.seated) and frames(its_harness) == [])
@@ -401,10 +402,78 @@ for name, delta in [("the role assistant", [{"role": "assistant", "content": [{"
                     ("a tool block", [{"role": "user", "content": [{"type": "tool_call"}]}])]:
     check("a turn with %s is a Mistake, not sent, the pass still open" % name,
           raises(wb.Mistake, board.turn, delta) and frames(harness) == [] and not board.ended)
+GENERATION = {"decode": 1, "text": "t", "finish": "completed", "resident": 3, "capacity": 9, "cut": None}
+answer(harness, 1, GENERATION)
 board.turn([{"role": "user", "content": [{"type": "text", "text": ""}]}])
 sent = frames(harness)
-check("a turn with an empty text ends the pass", board.ended and sent == [
-    {"kind": "ask", "pass": 1, "tag": 1, "ask": "turn", "delta": [{"role": "user", "content": [{"type": "text", "text": ""}]}]}])
+check("a turn with an empty text decodes it and ends the pass naming that decode", board.ended and sent == [
+    {"kind": "ask", "pass": 1, "tag": 1, "ask": "decode", "delta": [{"role": "user", "content": [{"type": "text", "text": ""}]}],
+     "sampling": None, "adapter": None},
+    {"kind": "ask", "pass": 1, "tag": 2, "ask": "end", "reply": {"decode": 1}}])
+
+# Version 2's decode, its sampling and adapter, and the end's reply (the contract's section 2.2).
+USER = [{"role": "user", "content": [{"type": "text", "text": "x"}]}]
+board, harness = opened()
+answer(harness, 0, {"decode": 1, "halted": "directive"})
+board.turn(USER)
+sent = frames(harness)
+check("a turn whose decode halted ends the pass with no reply", board.ended and sent[-1] ==
+      {"kind": "ask", "pass": 1, "tag": 1, "ask": "end", "reply": None})
+board, harness = opened()
+for name, sampling in [("an empty object", {}), ("a member besides the two", {"top_p": 1}),
+                       ("a list", [1]), ("a temperature of -0.0", {"temperature": -0.0}),
+                       ("a negative temperature", {"temperature": -1}),
+                       ("a temperature past the f32 range", {"temperature": 1e39}),
+                       ("an infinite temperature", {"temperature": float("inf")}),
+                       ("a NaN temperature", {"temperature": float("nan")}),
+                       ("a temperature that is a string", {"temperature": "1"}),
+                       ("a temperature of True", {"temperature": True}),
+                       ("a seed of -1", {"seed": -1}), ("a seed of 2^64", {"seed": 1 << 64}),
+                       ("a seed of 1.0", {"seed": 1.0})]:
+    check("a decode's sampling of %s is a Mistake, not sent" % name,
+          raises(wb.Mistake, board.decode, USER, sampling) and frames(harness) == [] and board.outstanding == ())
+for name, adapter in [("an empty string", ""), ("256 bytes", "a" * 256), ("128 two-byte characters", "\u00e9" * 128),
+                      ("a number", 1)]:
+    check("a decode's adapter of %s is a Mistake, not sent" % name,
+          raises(wb.Mistake, board.decode, USER, None, adapter) and frames(harness) == [])
+tag = board.ask("decode", delta=USER, sampling={"temperature": 0.7, "seed": (1 << 64) - 1}, adapter="a" * 255)
+check("a decode of one or both sampling members and a 255-byte adapter is sent as given", frames(harness) == [
+    {"kind": "ask", "pass": 1, "tag": 0, "ask": "decode", "delta": USER,
+     "sampling": {"temperature": 0.7, "seed": (1 << 64) - 1}, "adapter": "a" * 255}])
+answer(harness, tag, {"decode": 1, "halted": "refused"})
+board.wait(tag)
+for name, reply in [("an empty object", {}), ("a text and a decode", {"text": "a", "decode": 1}),
+                    ("a text that is no string", {"text": 1}), ("a decode of -1", {"decode": -1}),
+                    ("a bare string", "a")]:
+    check("an end replying %s is a Mistake, not sent, the pass still open" % name,
+          raises(wb.Mistake, board.end, reply) and frames(harness) == [] and not board.ended)
+check("an end naming a decode that halted is a Mistake, not sent",
+      raises(wb.Mistake, board.end, {"decode": 1}) and frames(harness) == [] and not board.ended)
+check("an end naming no decode of the pass is a Mistake, not sent",
+      raises(wb.Mistake, board.end, {"decode": 2}) and frames(harness) == [] and not board.ended)
+check("end is not an ask a wire file sends by name", raises(wb.Limit, board.ask, "end", reply=None))
+board.end({"text": "the loop's own"})
+check("an end replying the loop's own text ends the pass", board.ended and board.ended_by == "end"
+      and frames(harness) == [{"kind": "ask", "pass": 1, "tag": 1, "ask": "end", "reply": {"text": "the loop's own"}}])
+check("an ask after the end is a Limit", raises(wb.Limit, board.seated))
+
+one, one_harness = opened()
+one.ask("seated")
+frames(one_harness)
+check("turn with one ask outstanding is refused, nothing sent: it ends the pass, as end and refuse do",
+      raises(wb.Limit, one.turn, USER) and frames(one_harness) == [] and not one.ended)
+
+room, room_harness = opened()
+for n in range(63):
+    tag = room.ask("seated")
+    answer(room_harness, tag, True)
+    room.wait(tag)
+frames(room_harness)
+check("a turn with room for one ask alone is a Mistake, its decode not sent",
+      raises(wb.Mistake, room.turn, USER) and frames(room_harness) == [] and not room.ended)
+room.end()
+check("the sixty-fourth ask may be the end", room.ended
+      and frames(room_harness) == [{"kind": "ask", "pass": 1, "tag": 63, "ask": "end", "reply": None}])
 
 board, harness = opened()
 tag = board.ask("recall", last_turns=None)
@@ -426,9 +495,10 @@ def turn_big():
 worker = threading.Thread(target=turn_big)
 worker.start()
 received = wb.read_frame(wb.recv_frame(harness))
+answer(harness, received["tag"], {"decode": 1, "halted": "unload"})
 worker.join()
-check("a turn past the envelope crosses to the harness as a series, whole",
-      received["delta"][0]["content"][0]["text"] == text)
+check("a decode past the envelope crosses to the harness as a series, whole",
+      received["delta"][0]["content"][0]["text"] == text and board.ended)
 
 check("clamp saturates at 2^64 - 1 as Rust's saturating_mul does",
       wb.clamp((1 << 62) * 5) == (1 << 64) - 1 and wb.clamp(12) == 12)

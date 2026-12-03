@@ -158,6 +158,17 @@ impl Record {
         answer
     }
 
+    /// The length `event` would render to if submitted next on the serving
+    /// arm, per [`weaver_trace::Recorder::rendered_len`]. `None` on the
+    /// diagnostic arm, whose vocabulary holds no `loop.ask`, or where the
+    /// event does not render.
+    pub fn serving_rendered_len(&self, event: &Event) -> Option<usize> {
+        match &self.arm {
+            Arm::Serving(recorder) => recorder.rendered_len(event).ok(),
+            Arm::Diagnostic(_) => None,
+        }
+    }
+
     /// The working structure, the serving mechanism's alone: the diagnostic
     /// writer holds no RAM copy by contract, a replay's present being the
     /// holdings the replay ask answers, per `weaver-diagnostic-Spec`

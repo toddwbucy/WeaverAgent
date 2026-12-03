@@ -17,9 +17,14 @@ const WIRES: &str = concat!(
 const RUNNER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
 
 fn turned(seat: &Stand) -> String {
-    match seat.calls.last() {
-        Some(Call::Turn(_, messages)) => messages[0].1[0].clone(),
-        other => panic!("no turn: {other:?}"),
+    match seat
+        .calls
+        .iter()
+        .rev()
+        .find(|call| matches!(call, Call::Decode(..)))
+    {
+        Some(Call::Decode(messages, _, _)) => messages[0].1[0].clone(),
+        other => panic!("no decode: {other:?}"),
     }
 }
 
@@ -53,10 +58,17 @@ fn the_relay_and_the_python_runner_cross_passes_a_refusal_and_series_both_ways()
     assert!(first.is_ok(), "{first:?}");
     assert_eq!(turned(&seat), "one, seated True");
 
-    // Pass 2: the wires refuse; the relay answers ChannelLost and stays Idle.
+    // Pass 2: the wires refuse; the turn closes stopped by the loop and the relay
+    // stays Idle.
     let mut seat = stand();
-    assert!(lost(&relay.pass(&mut seat, "refuse")));
-    assert!(seat.calls.is_empty(), "no call: {:?}", seat.calls);
+    assert!(refused(&relay.pass(&mut seat, "refuse")));
+    assert_eq!(
+        seat.calls,
+        vec![
+            Call::Open("refuse".to_string()),
+            Call::Close(PassEnd::Refused)
+        ]
+    );
     assert!(
         seat.reads.borrow().is_empty(),
         "no read: {:?}",
@@ -77,7 +89,7 @@ fn the_relay_and_the_python_runner_cross_passes_a_refusal_and_series_both_ways()
     }]);
     let third = relay.pass(&mut seat, "recall");
     assert!(third.is_ok(), "{third:?} {}", lines.text());
-    assert_eq!(seat.calls[0], Call::Recall(Some(4)));
+    assert_eq!(seat.calls[1], Call::Recall(Some(4)));
     let text = turned(&seat);
     assert!(
         text.starts_with("received 200000 "),
@@ -105,7 +117,7 @@ fn the_relay_and_the_python_runner_cross_passes_a_refusal_and_series_both_ways()
     let status = child.wait().unwrap();
     assert!(status.success(), "the runner's exit: {status:?} {said}");
     assert_eq!(
-        said, "{\"loop\": \"end\", \"passes\": 4, \"turns\": 3, \"refused\": 1}\n",
+        said, "{\"loop\": \"end\", \"passes\": 4, \"ended\": 3, \"refused\": 1}\n",
         "the runner refused no pass of its own and broke nothing: the wires refused pass 2"
     );
 }

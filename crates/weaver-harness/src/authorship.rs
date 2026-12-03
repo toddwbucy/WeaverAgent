@@ -288,6 +288,92 @@ impl Author {
         )
     }
 
+    /// **Authors the `loop.ask` of one answered ask**, per `weaver-trace-Spec`
+    /// section 3 and `weaver-harness-loop-contract` section 2.2: the ask, its
+    /// tag, its arguments and the value returned, each rendered canonically,
+    /// in whichever of their two forms keeps the line within
+    /// [`weaver_trace::LOOP_ASK_LINE_BOUND`]. **The value gives way first**:
+    /// both whole where the line fits, else the value as its digest and
+    /// length, else both so. The measure is the recorder's own render of the
+    /// event it would submit next, taken before the submission, because a
+    /// refused submission latches the record and is never tried twice.
+    pub fn author_loop_ask(
+        &self,
+        recorder: &mut Record,
+        turn: &TurnKey,
+        ask: &str,
+        tag: u64,
+        arguments: &serde_json::Value,
+        value: &serde_json::Value,
+    ) -> Result<Sequence, RecordFailure> {
+        let arguments = serde_json::to_string(arguments).expect("a JSON value renders");
+        let value = serde_json::to_string(value).expect("a JSON value renders");
+        let whole = |text: &str| {
+            Some(serde_json::value::RawValue::from_string(text.to_owned()).expect("rendered JSON"))
+        };
+        let digest = |text: &str| {
+            use sha2::{Digest, Sha256};
+            (
+                format!("{:x}", Sha256::digest(text.as_bytes())),
+                text.len() as u64,
+            )
+        };
+        let (value_sha256, value_bytes) = digest(&value);
+        let (arguments_sha256, arguments_bytes) = digest(&arguments);
+        let forms = [
+            weaver_trace::LoopAsk {
+                ask: ask.to_owned(),
+                tag,
+                arguments: whole(&arguments),
+                arguments_sha256: None,
+                arguments_bytes: None,
+                value: whole(&value),
+                value_sha256: None,
+                value_bytes: None,
+            },
+            weaver_trace::LoopAsk {
+                ask: ask.to_owned(),
+                tag,
+                arguments: whole(&arguments),
+                arguments_sha256: None,
+                arguments_bytes: None,
+                value: None,
+                value_sha256: Some(value_sha256.clone()),
+                value_bytes: Some(value_bytes),
+            },
+            weaver_trace::LoopAsk {
+                ask: ask.to_owned(),
+                tag,
+                arguments: None,
+                arguments_sha256: Some(arguments_sha256),
+                arguments_bytes: Some(arguments_bytes),
+                value: None,
+                value_sha256: Some(value_sha256),
+                value_bytes: Some(value_bytes),
+            },
+        ];
+        let mut chosen = None;
+        for form in forms {
+            let event = self.event(
+                Kind::LoopAsk,
+                Subsystem::Harness,
+                Some(turn),
+                Some(Payload::LoopAsk(form)),
+            );
+            let fits = recorder
+                .serving_rendered_len(&event)
+                .is_some_and(|len| len <= weaver_trace::LOOP_ASK_LINE_BOUND);
+            chosen = Some(event);
+            if fits {
+                break;
+            }
+        }
+        // The last form, digests alone, is submitted even unmeasured: its
+        // line is far under the bound, and a recorder that refuses it latches
+        // as at any refused submission.
+        recorder.submit(chosen.expect("three forms"))
+    }
+
     /// Authors the `recall` of the enter's identity ask, the load's record of
     /// what it seated, per `weaver-harness-Spec` section 6.1 on the operator's
     /// ruling of 2026-11-18 (#617): the answer's identities as

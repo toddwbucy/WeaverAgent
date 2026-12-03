@@ -3,6 +3,7 @@
 //! thread, and a stand-in seat records every call the relay makes.
 
 use super::*;
+use crate::engine::{Delivered, Generated, Halt};
 use crate::state::RunShape;
 use nix::sys::socket::{AddressFamily, Shutdown, SockFlag, SockType, shutdown, socketpair};
 use std::cell::RefCell;
@@ -100,11 +101,29 @@ impl Far {
             r#"{{"kind":"ask","pass":{pass},"tag":{tag},"ask":"{name}"{extra}}}"#
         ));
     }
-    fn turn(&self, pass: u64, tag: u64, text: &str) {
+    /// One decode of `text` as a user message under `tag`, with the load's
+    /// sampling and adapter.
+    fn decode(&self, pass: u64, tag: u64, text: &str) {
         let delta = json!([{"role": "user", "content": [{"type": "text", "text": text}]}]);
         self.send(&format!(
-            r#"{{"kind":"ask","pass":{pass},"tag":{tag},"ask":"turn","delta":{delta}}}"#
+            r#"{{"kind":"ask","pass":{pass},"tag":{tag},"ask":"decode","delta":{delta},"sampling":null,"adapter":null}}"#
         ));
+    }
+    /// `end` under `tag` with `reply` as written.
+    fn end(&self, pass: u64, tag: u64, reply: &str) {
+        self.send(&format!(
+            r#"{{"kind":"ask","pass":{pass},"tag":{tag},"ask":"end","reply":{reply}}}"#
+        ));
+    }
+    /// The loop of one decode: a decode under `tag`, its return read, and the
+    /// `end` naming it under `tag + 1`.
+    fn turn(&self, pass: u64, tag: u64, text: &str) {
+        self.decode(pass, tag, text);
+        let back = self.frame().expect("the decode's return");
+        let n = back["value"]["decode"]
+            .as_u64()
+            .expect("the decode's index");
+        self.end(pass, tag + 1, &format!(r#"{{"decode":{n}}}"#));
     }
     fn refuse(&self, pass: u64) {
         self.send(&format!(r#"{{"kind":"refuse","pass":{pass}}}"#));
@@ -118,7 +137,7 @@ impl Far {
 }
 
 fn hello_text() -> String {
-    format!(r#"{{"kind":"hello","version":"weaver-loop/1","wires_sha256":"{DIGEST}"}}"#)
+    format!(r#"{{"kind":"hello","version":"weaver-loop/2","wires_sha256":"{DIGEST}"}}"#)
 }
 
 fn quick() -> Bounds {
@@ -174,50 +193,84 @@ fn lost(result: &Result<TurnOutcome, TurnError>) -> bool {
     matches!(result, Err(TurnError::ChannelLost))
 }
 
+/// The loop's refusal: the turn's outcome, closed stopped by the loop.
+fn refused(result: &Result<TurnOutcome, TurnError>) -> bool {
+    matches!(result, Ok(outcome) if outcome.delivered == Delivered::LoopRefused)
+}
+
 // ---- The stand-in seat.
 
 #[derive(Debug, Clone, PartialEq)]
 enum Call {
+    /// The request the relay opened the pass with.
+    Open(String),
     Flush(u64),
     Recall(Option<u64>),
     Shape,
-    /// The request the relay handed the seat, and the delta's messages.
-    Turn(String, Vec<(String, Vec<String>)>),
+    /// The delta's messages, the step's sampling and its adapter.
+    Decode(
+        Vec<(String, Vec<String>)>,
+        Option<StepSampling>,
+        Option<String>,
+    ),
+    Close(PassEnd),
 }
 
+/// How the stand-in answers a decode: a generation, or the halt it names.
 #[derive(Clone, Copy)]
 enum Answer {
     Done,
-    Refused,
-    Faulted,
-    Unlicensed,
-    Lost,
+    Halt(Halt),
+}
+
+/// One `loop.ask` the relay asked the seat to record.
+#[derive(Debug, Clone, PartialEq)]
+struct Asked {
+    ask: String,
+    tag: u64,
+    arguments: Value,
+    value: Value,
 }
 
 /// The seat's reads take `&self`, so they are told apart by their answers;
-/// its asks record their arguments.
+/// its asks record their arguments. It holds the pass's halt as the engine
+/// does: once a decode answers a halt, every later decode answers it too.
 struct Stand {
     calls: Vec<Call>,
     /// The reads, which take `&self`, by name in the order the relay made them.
     reads: RefCell<Vec<&'static str>>,
+    /// Each `loop.ask`, in order.
+    asked: Vec<Asked>,
     seated: bool,
-    independent: bool,
     first_turn: bool,
     fullness: Option<(u64, u64)>,
     flush: Option<(u64, u64)>,
     recall: Option<Vec<Recalled>>,
     shape: Option<SessionShape>,
     answer: Answer,
+    /// The pass's halt, sticky.
+    halt: Option<Halt>,
+    /// A halt the harness hears in the relay's first wait on the loop, as a
+    /// stop directive heard there halts the pass.
+    halt_on_wait: Option<Halt>,
+    /// The relay's waits on the loop through the seat.
+    waits: usize,
+    decodes: u64,
     /// Time the seat takes in `seated`, which is the harness's and not the loop's.
     slow: Duration,
+    /// Whether each generation answers as one a held graceful leave cut.
+    cut: bool,
+    /// Time the harness spends on a wake of its own in the relay's first
+    /// wait on the loop, which is the harness's and not the loop's.
+    heard_for: Duration,
 }
 
 fn stand() -> Stand {
     Stand {
         calls: Vec::new(),
         reads: RefCell::new(Vec::new()),
+        asked: Vec::new(),
         seated: true,
-        independent: true,
         first_turn: false,
         fullness: Some((7, 100)),
         flush: Some((50, 3)),
@@ -238,12 +291,57 @@ fn stand() -> Stand {
             }],
         }),
         answer: Answer::Done,
+        halt: None,
+        halt_on_wait: None,
+        waits: 0,
+        decodes: 0,
         slow: Duration::ZERO,
+        cut: false,
+        heard_for: Duration::ZERO,
     }
 }
 
 fn key() -> TurnKey {
     TurnKey("t-1".to_string())
+}
+
+fn outcome(delivered: Delivered, emission: &str, aborted: bool) -> TurnOutcome {
+    TurnOutcome {
+        delivered,
+        turn: key(),
+        emission: emission.to_string(),
+        stopped: false,
+        aborted,
+        truncated: false,
+        cut_at_capacity: false,
+        unrecovered: Vec::new(),
+    }
+}
+
+fn the_report() -> weaver_types::FaultReport {
+    serde_json::from_str(r#"{"case":"listener_lost","account":{}}"#).expect("a report")
+}
+
+fn messages_of(delta: &[Message]) -> Vec<(String, Vec<String>)> {
+    delta
+        .iter()
+        .map(|message| {
+            let role = match message.role {
+                Role::System => "system",
+                Role::User => "user",
+                _ => "other",
+            };
+            let texts = message
+                .content
+                .iter()
+                .map(|block| match block {
+                    ContentBlock::Text { text } => text.clone(),
+                    _ => "(other)".to_string(),
+                })
+                .collect();
+            (role.to_string(), texts)
+        })
+        .collect()
 }
 
 impl Seat for Stand {
@@ -255,14 +353,6 @@ impl Seat for Stand {
         self.reads.borrow_mut().push("seated");
         thread::sleep(self.slow);
         self.seated
-    }
-    fn turn_context(&self) -> TurnContext {
-        self.reads.borrow_mut().push("turn_context");
-        if self.independent {
-            TurnContext::Independent
-        } else {
-            TurnContext::Continuous
-        }
     }
     fn fullness(&self) -> Option<(u64, u64)> {
         self.reads.borrow_mut().push("fullness");
@@ -280,51 +370,96 @@ impl Seat for Stand {
         self.calls.push(Call::Shape);
         self.shape.clone()
     }
-    fn turn(&mut self, request: &str, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
-        self.calls.push(Call::Turn(
-            request.to_string(),
-            delta
-                .iter()
-                .map(|message| {
-                    let role = match message.role {
-                        Role::System => "system",
-                        Role::User => "user",
-                        _ => "other",
-                    };
-                    let texts = message
-                        .content
-                        .iter()
-                        .map(|block| match block {
-                            ContentBlock::Text { text } => text.clone(),
-                            _ => "(other)".to_string(),
-                        })
-                        .collect();
-                    (role.to_string(), texts)
-                })
-                .collect(),
+    fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
+        self.calls.push(Call::Open(request.to_string()));
+        self.halt = None;
+        self.decodes = 0;
+        Ok(key())
+    }
+    fn decode(
+        &mut self,
+        delta: Vec<Message>,
+        sampling: Option<StepSampling>,
+        adapter: Option<&str>,
+    ) -> Decoded {
+        self.calls.push(Call::Decode(
+            messages_of(&delta),
+            sampling,
+            adapter.map(str::to_string),
         ));
-        match self.answer {
-            Answer::Done => Ok(TurnOutcome {
-                turn: key(),
-                emission: "the answer".to_string(),
-                stopped: false,
-                aborted: false,
-                truncated: false,
-                cut_at_capacity: false,
-                unrecovered: Vec::new(),
+        self.decodes += 1;
+        let decode = self.decodes;
+        if let Answer::Halt(halted) = self.answer
+            && self.halt.is_none()
+        {
+            self.halt = Some(halted);
+        }
+        match self.halt {
+            Some(halted) => Decoded::Halted { decode, halted },
+            None => Decoded::Generated(Generated {
+                decode,
+                text: "the answer".to_string(),
+                finish: weaver_types::Finish::Completed,
+                resident: 7,
+                capacity: 100,
+                cut: self.cut,
             }),
-            Answer::Refused => Err(TurnError::Refused {
+        }
+    }
+    /// The engine's close, as far as the relay meets it: a halted pass
+    /// answers its halt's close whatever its end, and a break answers
+    /// `ChannelLost` (`weaver-harness-loop-contract` section 3.3, invariant
+    /// 11). The engine's own tests hold the closes themselves.
+    fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError> {
+        self.calls.push(Call::Close(end.clone()));
+        let answered = match (self.halt, &end) {
+            (Some(Halt::Directive), _) => Ok(outcome(Delivered::Nothing, "", true)),
+            (Some(Halt::Unload), _) => Ok(outcome(Delivered::Unloaded, "", false)),
+            (Some(Halt::Refused), _) => Err(TurnError::Refused {
                 turn: key(),
                 refusal: TokenRefusal::NotOpen,
             }),
-            Answer::Faulted => Err(TurnError::Faulted {
+            (Some(Halt::Faulted), _) => Err(TurnError::Faulted {
                 turn: key(),
-                report: serde_json::from_str(r#"{"case":"listener_lost","account":{}}"#)
-                    .expect("a report"),
+                report: the_report(),
             }),
-            Answer::Unlicensed => Err(TurnError::Unlicensed { turn: key() }),
-            Answer::Lost => Err(TurnError::ChannelLost),
+            (Some(Halt::Unlicensed), _) => Err(TurnError::Unlicensed { turn: key() }),
+            (Some(Halt::Lost), _) => Err(TurnError::ChannelLost),
+            (None, PassEnd::Decode(_)) => Ok(outcome(Delivered::Answer, "the answer", false)),
+            (None, PassEnd::Text(text)) => Ok(outcome(Delivered::LoopText, text, false)),
+            (None, PassEnd::Ended) => Ok(outcome(Delivered::Nothing, "", false)),
+            (None, PassEnd::Refused) => Ok(outcome(Delivered::LoopRefused, "", false)),
+            (None, PassEnd::Turn) => panic!("the relay never closes loop 0's turn"),
+            (None, PassEnd::Broken(_)) => Err(TurnError::ChannelLost),
+        };
+        if matches!(end, PassEnd::Broken(_)) {
+            return Err(TurnError::ChannelLost);
         }
+        answered
+    }
+    fn halted(&self) -> bool {
+        self.halt.is_some()
+    }
+    fn record_ask(&mut self, ask: &str, tag: u64, arguments: &Value, value: &Value) {
+        self.asked.push(Asked {
+            ask: ask.to_string(),
+            tag,
+            arguments: arguments.clone(),
+            value: value.clone(),
+        });
+    }
+    fn wait_loop(&mut self, end: BorrowedFd<'_>, events: PollFlags, until: Instant) -> LoopWait {
+        self.waits += 1;
+        if let Some(halted) = self.halt_on_wait.take()
+            && self.halt.is_none()
+        {
+            self.halt = Some(halted);
+        }
+        if self.waits == 1 && !self.heard_for.is_zero() {
+            std::thread::sleep(self.heard_for);
+            return LoopWait::Heard(self.heard_for);
+        }
+        wait_alone(end, events, until)
     }
 }
 
@@ -411,6 +546,10 @@ fn verdict_of(case: &Value) -> String {
         if !lost(&result) {
             return format!("named {said} but answered {result:?}");
         }
+        if !matches!(seat.calls.last(), Some(Call::Close(PassEnd::Broken(reason))) if format!("{PREFIX}{reason}\n") == said)
+        {
+            return format!("named {said} but closed {:?}", seat.calls.last());
+        }
         return said
             .strip_prefix(PREFIX)
             .and_then(|t| t.strip_suffix('\n'))
@@ -421,7 +560,7 @@ fn verdict_of(case: &Value) -> String {
         far.frame().expect("pass 2");
         far.refuse(2);
     });
-    if lost(&again) && lines.text().is_empty() {
+    if refused(&again) && lines.text().is_empty() {
         "valid".to_string()
     } else {
         format!("valid, but the next pass gave {again:?}")
@@ -453,19 +592,33 @@ fn every_frame_of_the_frames_file_meets_its_verdict() {
 
 const RECALLED: &str = r#"[{"kind": "message.user", "run": "r-1", "turn": "t-2", "sequence": "9", "pairs": [["content", "[{\"type\":\"text\",\"text\":\"hi\"}]"]]}]"#;
 
+/// **Each listed ask reaches its seat call, returns its value, and is
+/// recorded once** (the contract's section 2.2 and invariants 8 and 9): the
+/// turn opens with the pass's text before the `pass` frame, every answered
+/// ask asks the seat for one `loop.ask` carrying its name, its tag, its
+/// arguments and the value the `return` carries, and the `end` asks for
+/// none and closes the turn naming the decode. The temperature is one an
+/// `f32` cannot hold, 0.7: the seat is handed the carried `f32` and the
+/// record keeps the double the relay parsed. Perturbations: drop the
+/// `loop.ask`, record it for `end`, record a value other than the one
+/// returned, or record the carried temperature widened back; each fails
+/// here.
 #[test]
 fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
     let (mut relay, far, lines) = made(wide());
     let mut seat = stand();
     let script = [
         ("seated", ""),
-        ("turn_context", ""),
         ("first_turn", ""),
         ("fullness", ""),
         ("flush", r#","keep":1"#),
         ("recall", r#","last_turns":null"#),
         ("recall", r#","last_turns":4"#),
         ("shape", ""),
+        (
+            "decode",
+            r#","delta":[{"role":"system","content":[{"type":"text","text":"s"}]},{"role":"user","content":[{"type":"text","text":"the request"}]}],"sampling":{"temperature":0.7,"seed":9},"adapter":null"#,
+        ),
     ];
     let (result, (opened, values)) = drive(&mut relay, &far, &mut seat, "the turn's text", |far| {
         let opened = far.frame().expect("the pass");
@@ -474,7 +627,7 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
             far.ask(1, tag as u64 + 10, name, extra);
             values.push(far.frame().expect("a return"));
         }
-        far.turn(1, 99, "the request");
+        far.end(1, 99, r#"{"decode":1}"#);
         (opened, values)
     });
     assert_eq!(
@@ -482,15 +635,17 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
         json!({"kind": "pass", "pass": 1, "text": "the turn's text"})
     );
     let recalled: Value = serde_json::from_str(RECALLED).unwrap();
+    let generation = json!({"decode": 1, "text": "the answer", "finish": "completed",
+        "resident": 7, "capacity": 100, "cut": null});
     let expected = [
         json!(true),
-        json!("independent"),
         json!(false),
         json!({"resident": 7, "capacity": 100}),
         json!({"resident_before": 50, "resident_after": 3}),
         recalled.clone(),
         recalled,
         json!({"runs": [{"run": "r-1", "kinds": [["turn.closed", 3], ["load", 1]]}]}),
+        generation.clone(),
     ];
     for (tag, (value, want)) in values.iter().zip(expected.iter()).enumerate() {
         assert_eq!(
@@ -501,19 +656,56 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
     assert_eq!(
         seat.calls,
         vec![
+            Call::Open("the turn's text".to_string()),
             Call::Flush(1),
             Call::Recall(None),
             Call::Recall(Some(4)),
             Call::Shape,
-            Call::Turn(
-                "the turn's text".to_string(),
-                vec![("user".to_string(), vec!["the request".to_string()])]
+            Call::Decode(
+                vec![
+                    ("system".to_string(), vec!["s".to_string()]),
+                    ("user".to_string(), vec!["the request".to_string()])
+                ],
+                Some(StepSampling {
+                    temperature: Some(0.7),
+                    seed: Some(9)
+                }),
+                None
             ),
+            Call::Close(PassEnd::Decode(1)),
         ],
-        "the seat's asks, with the arguments the asks carried, and the turn handed \
-         the pass's text as its request"
+        "the seat's calls, with the arguments the asks carried, the pass opened with its \
+         text and closed by the reply"
     );
-    assert!(matches!(&result, Ok(outcome) if outcome.emission == "the answer"));
+    let arguments = [
+        json!({}),
+        json!({}),
+        json!({}),
+        json!({"keep": 1}),
+        json!({"last_turns": null}),
+        json!({"last_turns": 4}),
+        json!({}),
+        json!({"delta": [
+            {"role": "system", "content": [{"type": "text", "text": "s"}]},
+            {"role": "user", "content": [{"type": "text", "text": "the request"}]}],
+            "sampling": {"temperature": 0.7, "seed": 9}, "adapter": null}),
+    ];
+    let recorded: Vec<Asked> = script
+        .iter()
+        .zip(arguments.iter().zip(expected.iter()))
+        .enumerate()
+        .map(|(tag, ((name, _), (arguments, value)))| Asked {
+            ask: name.to_string(),
+            tag: tag as u64 + 10,
+            arguments: arguments.clone(),
+            value: value.clone(),
+        })
+        .collect();
+    assert_eq!(
+        seat.asked, recorded,
+        "one loop.ask per answered ask, none for the end"
+    );
+    assert!(matches!(&result, Ok(outcome) if outcome.delivered == Delivered::Answer));
     assert_eq!(lines.text(), "");
 }
 
@@ -526,14 +718,12 @@ fn a_seat_that_answers_nothing_returns_null() {
     seat.recall = None;
     seat.shape = None;
     seat.seated = false;
-    seat.independent = false;
     seat.first_turn = true;
     let (_, values) = drive(&mut relay, &far, &mut seat, "x", |far| {
         far.frame().expect("the pass");
         let mut values = Vec::new();
         for (tag, (name, extra)) in [
             ("seated", ""),
-            ("turn_context", ""),
             ("first_turn", ""),
             ("fullness", ""),
             ("flush", r#","keep":0"#),
@@ -553,7 +743,6 @@ fn a_seat_that_answers_nothing_returns_null() {
         values,
         vec![
             json!(false),
-            json!("continuous"),
             json!(true),
             Value::Null,
             Value::Null,
@@ -563,52 +752,81 @@ fn a_seat_that_answers_nothing_returns_null() {
     );
 }
 
-// ---- The entry's result (invariant 8).
+// ---- The state table, row by row (the contract's sections 3.2 and 3.3).
 
+/// **A halted pass stays halted, asks the seat nothing past the halt, and
+/// closes with its halt's close whatever the loop ends it with** (rows of
+/// `Halted`, invariants 7 and 11): the decode returns the halt, a later
+/// decode returns the same halt counted on, the flush asks the seat nothing
+/// and returns `null`, each recorded, and the `end` carrying the loop's own
+/// text is answered by the halt's close, the relay `Idle` after. A pass
+/// halted refused, faulted or unlicensed answers that error; halted lost
+/// answers `ChannelLost`; the directive and the unload answer the outcome.
+/// Perturbations: let a halted flush reach the seat, or close a halted pass
+/// as its reply names; each fails here.
 #[test]
-fn the_turns_own_result_reaches_the_harness_unchanged() {
-    for answer in [
-        Answer::Done,
-        Answer::Refused,
-        Answer::Faulted,
-        Answer::Unlicensed,
-        Answer::Lost,
+fn a_halted_pass_closes_with_its_halt_whatever_the_loop_ends_it_with() {
+    for halted in [
+        Halt::Directive,
+        Halt::Unload,
+        Halt::Refused,
+        Halt::Faulted,
+        Halt::Unlicensed,
+        Halt::Lost,
     ] {
         let (mut relay, far, lines) = made(wide());
         let mut seat = stand();
-        seat.answer = answer;
-        let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        seat.answer = Answer::Halt(halted);
+        let (result, values) = drive(&mut relay, &far, &mut seat, "x", |far| {
             far.frame().expect("the pass");
-            far.turn(1, 0, "go");
+            let mut values = Vec::new();
+            far.decode(1, 0, "one");
+            values.push(far.frame().expect("the halt")["value"].clone());
+            far.decode(1, 1, "two");
+            values.push(far.frame().expect("the halt again")["value"].clone());
+            far.ask(1, 2, "flush", r#","keep":0"#);
+            values.push(far.frame().expect("the flush's return")["value"].clone());
+            far.end(1, 3, r#"{"text":"not delivered"}"#);
+            values
         });
-        let fault: weaver_types::FaultReport =
-            serde_json::from_str(r#"{"case":"listener_lost","account":{}}"#).expect("a report");
-        let same = match (answer, &result) {
-            (Answer::Done, Ok(outcome)) => {
-                outcome.turn == key()
-                    && outcome.emission == "the answer"
-                    && !outcome.stopped
-                    && !outcome.aborted
-                    && !outcome.truncated
-                    && !outcome.cut_at_capacity
-                    && outcome.unrecovered.is_empty()
-            }
-            (Answer::Refused, Err(TurnError::Refused { turn, refusal })) => {
-                *turn == key() && *refusal == TokenRefusal::NotOpen
-            }
-            (Answer::Faulted, Err(TurnError::Faulted { turn, report })) => {
-                *turn == key() && *report == fault
-            }
-            (Answer::Unlicensed, Err(TurnError::Unlicensed { turn })) => *turn == key(),
-            (Answer::Lost, Err(TurnError::ChannelLost)) => true,
+        let name = halted.as_str();
+        assert_eq!(
+            values,
+            vec![
+                json!({"decode": 1, "halted": name}),
+                json!({"decode": 2, "halted": name}),
+                Value::Null
+            ],
+            "{name}"
+        );
+        assert!(
+            !seat.calls.iter().any(|call| matches!(call, Call::Flush(_))),
+            "{name}: a halted flush asks the seat nothing"
+        );
+        assert_eq!(
+            seat.asked
+                .iter()
+                .map(|a| a.value.clone())
+                .collect::<Vec<_>>(),
+            values,
+            "{name}: each answered ask recorded with its value"
+        );
+        assert_eq!(
+            seat.calls.last(),
+            Some(&Call::Close(PassEnd::Text("not delivered".to_string())))
+        );
+        let as_invariant_11 = match (halted, &result) {
+            (Halt::Directive, Ok(outcome)) => outcome.aborted,
+            (Halt::Unload, Ok(outcome)) => outcome.delivered == Delivered::Unloaded,
+            (Halt::Refused, Err(TurnError::Refused { .. })) => true,
+            (Halt::Faulted, Err(TurnError::Faulted { .. })) => true,
+            (Halt::Unlicensed, Err(TurnError::Unlicensed { .. })) => true,
+            (Halt::Lost, Err(TurnError::ChannelLost)) => true,
             _ => false,
         };
-        assert!(
-            same,
-            "the seat's answer reaches the harness unchanged: {result:?}"
-        );
-        assert_eq!(lines.text(), "", "a turn's own error is no break");
-        // Row 8 leaves the relay Idle whatever the turn answered.
+        assert!(as_invariant_11, "{name}: {result:?}");
+        assert_eq!(lines.text(), "", "{name}: a halt is no break");
+        // The relay is Idle after a halted pass.
         seat.answer = Answer::Done;
         let (again, opened) = drive(&mut relay, &far, &mut seat, "y", |far| {
             let opened = far.frame().expect("pass 2");
@@ -616,14 +834,145 @@ fn the_turns_own_result_reaches_the_harness_unchanged() {
             opened
         });
         assert_eq!(opened["pass"], json!(2));
-        assert!(again.is_ok());
+        assert!(again.is_ok(), "{name}: {again:?}");
     }
 }
 
-// ---- A refusal, and the terminal Broken (the contract's section 4, invariant 7).
-
+/// **A decode whose tool round a held graceful leave cut answers its
+/// generation with the cut named, in the loop's return and in its
+/// `loop.ask`**, and the pass stays open: a second decode is answered and
+/// the end naming the cut decode closes the pass by that reply
+/// (`weaver-harness-loop-contract` sections 2.2 and 3.2, the planning
+/// seat's point 1 of 2026-12-03). Perturbation: render the cut as `null`;
+/// it fails here.
 #[test]
-fn a_refusal_answers_channel_lost_and_leaves_the_relay_idle() {
+fn a_cut_decode_names_its_cut_to_the_loop_and_in_the_record() {
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.cut = true;
+    let (result, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.decode(1, 0, "one");
+        let first = far.frame().expect("a return");
+        far.decode(1, 1, "two");
+        let second = far.frame().expect("a return");
+        far.end(1, 2, r#"{"decode":1}"#);
+        (first, second)
+    });
+    assert!(result.is_ok(), "{result:?}");
+    let generation = |decode: u64| {
+        json!({"decode": decode, "text": "the answer", "finish": "completed",
+            "resident": 7, "capacity": 100, "cut": "unload"})
+    };
+    assert_eq!(returned.0["value"], generation(1));
+    assert_eq!(returned.1["value"], generation(2), "the pass stays open");
+    let decodes: Vec<&Asked> = seat.asked.iter().filter(|a| a.ask == "decode").collect();
+    assert_eq!(decodes.len(), 2);
+    assert_eq!(
+        decodes[0].value,
+        generation(1),
+        "the cut stands in the loop.ask"
+    );
+    assert_eq!(seat.calls.last(), Some(&Call::Close(PassEnd::Decode(1))));
+}
+
+/// **The harness's own time inside the relay's wait is not the loop's**
+/// (the contract's section 5): a wake the harness takes for longer than the
+/// whole pass bound leaves the loop its bound, and the pass ends as the loop
+/// ends it. Perturbation: charge the harness's time to the bound; the pass
+/// breaks on its bound and this fails.
+#[test]
+fn the_harness_time_inside_the_wait_is_not_the_loops() {
+    let (mut relay, far, lines) = made(quick());
+    let mut seat = stand();
+    seat.heard_for = Duration::from_millis(600);
+    let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.end(1, 0, "null");
+    });
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(lines.text(), "", "no break");
+    assert_eq!(seat.calls.last(), Some(&Call::Close(PassEnd::Ended)));
+}
+
+/// **An open pass closes as its `end` says** (rows of `Open` x `end`): the
+/// reply naming a decode that gave a generation, the loop's own text, and
+/// no reply each reach the seat's close as they were sent, and each leaves
+/// the relay `Idle`. Perturbation: hand the seat another end; it fails here.
+#[test]
+fn an_open_pass_closes_as_its_end_says() {
+    let (mut relay, far, lines) = made(wide());
+    for (pass, reply, end) in [
+        (1u64, r#"{"decode":2}"#, PassEnd::Decode(2)),
+        (
+            2,
+            r#"{"text":"the loop's own"}"#,
+            PassEnd::Text("the loop's own".to_string()),
+        ),
+        (3, "null", PassEnd::Ended),
+    ] {
+        let mut seat = stand();
+        let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
+            far.frame().expect("the pass");
+            far.decode(pass, 0, "one");
+            far.frame().expect("a generation");
+            far.decode(pass, 1, "two");
+            far.frame().expect("a generation");
+            far.end(pass, 2, reply);
+        });
+        assert_eq!(seat.calls.last(), Some(&Call::Close(end.clone())));
+        assert!(result.is_ok(), "{end:?}: {result:?}");
+        assert_eq!(
+            seat.asked.len(),
+            2,
+            "{end:?}: the decodes recorded, the end not"
+        );
+    }
+    assert_eq!(lines.text(), "");
+}
+
+/// **A reply naming a halted decode, or no decode of the pass, is a break**
+/// (the contract's sections 2.2 and 4): the relay names it, the turn closes
+/// after the break's fault, and the relay is `Broken`. Perturbation: let a
+/// reply name any decode; each case is then delivered.
+#[test]
+fn a_reply_naming_no_generation_of_the_pass_is_a_break() {
+    for (halt_first, reply, n) in [
+        (false, r#"{"decode":1}"#, 1u64),
+        (false, r#"{"decode":0}"#, 0),
+        (true, r#"{"decode":1}"#, 1),
+    ] {
+        let (mut relay, far, lines) = made(wide());
+        let mut seat = stand();
+        if halt_first {
+            seat.answer = Answer::Halt(Halt::Directive);
+        }
+        let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
+            far.frame().expect("the pass");
+            if halt_first {
+                far.decode(1, 0, "one");
+                far.frame().expect("the halt");
+            }
+            far.end(1, 5, reply);
+        });
+        let reason = format!("a reply naming decode {n}, which is no generation of the pass");
+        assert!(lost(&result), "{reply}: {result:?}");
+        assert_eq!(lines.text(), format!("{PREFIX}{reason}\n"));
+        assert_eq!(
+            seat.calls.last(),
+            Some(&Call::Close(PassEnd::Broken(reason)))
+        );
+        assert!(lost(&relay.pass(&mut seat, "y")), "Broken");
+    }
+}
+
+/// **A refusal closes the turn stopped by the loop and keeps service** (row
+/// `Open` x `refuse`, the contract's section 4): no `loop.ask` for it, no
+/// reason named, the outcome answered, and the next pass opens. A halted
+/// pass's refusal closes with the halt's close. Perturbation: answer a
+/// refusal `ChannelLost` as version 1 did; it fails here.
+#[test]
+fn a_refusal_closes_stopped_by_the_loop_and_leaves_the_relay_idle() {
     let (mut relay, far, lines) = made(wide());
     let mut seat = stand();
     let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
@@ -632,7 +981,9 @@ fn a_refusal_answers_channel_lost_and_leaves_the_relay_idle() {
         far.frame().expect("the return");
         far.refuse(1);
     });
-    assert!(lost(&result));
+    assert!(refused(&result), "{result:?}");
+    assert_eq!(seat.calls.last(), Some(&Call::Close(PassEnd::Refused)));
+    assert_eq!(seat.asked.len(), 1, "the seated ask alone is recorded");
     assert_eq!(lines.text(), "", "a refusal names no break");
     let (again, opened) = drive(&mut relay, &far, &mut seat, "y", |far| {
         let opened = far.frame().expect("pass 2 opens");
@@ -641,6 +992,52 @@ fn a_refusal_answers_channel_lost_and_leaves_the_relay_idle() {
     });
     assert_eq!(opened, json!({"kind": "pass", "pass": 2, "text": "y"}));
     assert!(again.is_ok(), "the relay is Idle after a refusal");
+
+    let mut seat = stand();
+    seat.answer = Answer::Halt(Halt::Unload);
+    let (halted, _) = drive(&mut relay, &far, &mut seat, "z", |far| {
+        far.frame().expect("pass 3");
+        far.decode(3, 0, "one");
+        far.frame().expect("the halt");
+        far.refuse(3);
+    });
+    assert!(
+        matches!(&halted, Ok(outcome) if outcome.delivered == Delivered::Unloaded),
+        "a halted pass's refusal closes with the halt's close: {halted:?}"
+    );
+}
+
+/// **The relay waits on the loop through the seat, and a halt heard there
+/// governs what follows** (row `Open` x a stop or a forced unload heard
+/// while the relay waits on the loop, the contract's section 5): nothing
+/// reaches the loop until it asks, the flush then asks the seat nothing,
+/// and the decode returns the halt. Perturbation: wait on the end alone;
+/// the seat hears nothing and the flush reaches it.
+#[test]
+fn a_halt_heard_while_the_relay_waits_on_the_loop_halts_the_pass() {
+    let (mut relay, far, lines) = made(wide());
+    let mut seat = stand();
+    seat.halt_on_wait = Some(Halt::Directive);
+    let (result, values) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 0, "flush", r#","keep":2"#);
+        let flushed = far.frame().expect("the flush's return")["value"].clone();
+        far.decode(1, 1, "one");
+        let decoded = far.frame().expect("the halt")["value"].clone();
+        far.end(1, 2, "null");
+        (flushed, decoded)
+    });
+    assert!(seat.waits > 0, "the relay waited through the seat");
+    assert_eq!(
+        values,
+        (Value::Null, json!({"decode": 1, "halted": "directive"}))
+    );
+    assert!(!seat.calls.iter().any(|call| matches!(call, Call::Flush(_))));
+    assert!(
+        matches!(&result, Ok(outcome) if outcome.aborted),
+        "{result:?}"
+    );
+    assert_eq!(lines.text(), "");
 }
 
 #[test]
@@ -706,13 +1103,13 @@ fn sixty_four_asks_end_a_pass_and_a_sixty_fifth_is_a_break() {
     let mut seat = stand();
     let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
         far.frame().expect("the pass");
-        for tag in 0..63 {
+        for tag in 0..62 {
             far.ask(1, tag, "seated", "");
             far.frame().expect("a return");
         }
-        far.turn(1, 63, "the sixty-fourth ask");
+        far.turn(1, 62, "the sixty-third and sixty-fourth asks");
     });
-    assert!(result.is_ok(), "sixty-four asks, the turn among them");
+    assert!(result.is_ok(), "sixty-four asks, the end among them");
     assert_eq!(lines.text(), "");
     let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
         far.frame().expect("the pass");
@@ -742,8 +1139,10 @@ fn a_frame_standing_when_a_pass_opens_is_a_break() {
         far.refuse(1);
     });
     assert!(result.is_ok());
+    let calls = seat.calls.len();
     let again = relay.pass(&mut seat, "y");
     assert!(lost(&again));
+    assert_eq!(seat.calls.len(), calls, "the look's break opens no turn");
     assert_eq!(
         lines.text(),
         format!("{PREFIX}a frame or an end of file standing when a pass opens\n")
@@ -939,34 +1338,39 @@ fn a_recall_past_the_envelope_crosses_to_the_loop_as_a_series() {
         far.refuse(1);
         seen
     });
-    assert!(lost(&result));
+    assert!(refused(&result), "{result:?}");
     assert!(messages > 2, "a preamble and slices: {messages} messages");
     assert_eq!(value["value"][0]["pairs"][0][1], json!(content));
 }
 
 #[test]
-fn a_turn_past_the_envelope_crosses_from_the_loop_as_a_series() {
+fn a_decode_past_the_envelope_crosses_from_the_loop_as_a_series() {
     let (mut relay, far, lines) = made(wide());
     let mut seat = stand();
     let text = "z".repeat(150_000);
     let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
         far.frame().expect("the pass");
         let delta = json!([{"role": "user", "content": [{"type": "text", "text": text}]}]);
-        let body = format!(r#"{{"kind":"ask","pass":1,"tag":0,"ask":"turn","delta":{delta}}}"#)
-            .into_bytes();
+        let body = format!(
+            r#"{{"kind":"ask","pass":1,"tag":0,"ask":"decode","delta":{delta},"sampling":null,"adapter":null}}"#
+        )
+        .into_bytes();
         send_segmented(&body, |slice| {
             far.send_bytes(slice);
             Ok(())
         })
         .expect("the series");
+        far.frame().expect("the generation");
+        far.end(1, 1, r#"{"decode":1}"#);
     });
     assert!(result.is_ok(), "{result:?} {}", lines.text());
     assert_eq!(
         seat.calls,
-        vec![Call::Turn(
-            "x".to_string(),
-            vec![("user".to_string(), vec![text.clone()])]
-        )]
+        vec![
+            Call::Open("x".to_string()),
+            Call::Decode(vec![("user".to_string(), vec![text.clone()])], None, None),
+            Call::Close(PassEnd::Decode(1)),
+        ]
     );
 }
 
