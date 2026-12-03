@@ -625,10 +625,11 @@ boundary activity that changes nothing in the agent stays in admin's operations 
 
 **The prompt is not such a fact, because it is state**, on the operator's ruling of
 2026-10-06 (#1), which supersedes the ruling of 2026-10-02 that made it a file the load
-was given. The system prompt enters state management through the gate as the agent's
-first turn and is held by the member, so the record of which prompt was in force is the
-turnless `message.system` event the harness authors at the seeding turn, where the
-prompt entered, and a save point carries it. A load authors no prefix, on the operator's
+was given. The system prompt enters state management through admin's `seed` verb, on
+the operator's ruling of 2026-12-02 (`weaver-admin-Spec`), and is held by the member, so
+the record of which prompt was in force is the turnless `message.system` event the
+harness authors in the seed's run, where the prompt entered, and a save point carries
+it. A load authors no prefix, on the operator's
 ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are
 not tied together once the agent is unloaded, and records its seating as the `recall` of
 the identity ask beside the lineage the `load` event names, so a reader of one run
@@ -804,7 +805,7 @@ ruling of 2026-11-11 that each event records them. The seam is append-only, so w
 model received grows each turn while only the delta crosses, and the full effective
 context is what the record determines rather than what any one event stores: the
 accumulation of the recorded contributions under their recorded template identities,
-from the identity prefix the run opened under, which the seeding turn recorded and the
+from the identity prefix the run opened under, which the seed's run recorded and the
 load's lineage and `recall` name, per section 5. Recording the full
 effective prompt per turn would store a derived quantity the record already determines,
 one fact in two places, and would grow the account by the square of the conversation,
@@ -1161,17 +1162,18 @@ the record could not perform the accumulation this charter promises. **The
 remedy is a contribution rather than a new shape.** The prefix is a system
 message and section 3.1 already carries `message.system`, so the prefix is
 written as the kind it is, turnless, through the harness's identity door: on
-the operator's ruling of 2026-10-06 (#1) the prompt enters the agent through
-the gate as the seeding turn, and that turn's `message.system` is the prefix's
-one appearance on the trace. **A load records its seating and not the text**,
+the operator's ruling of 2026-12-02 the prompt enters the agent's state through
+admin's `seed` verb, as the turnless `message.system` of a run under the
+`Seeding` binding, and that event is the prefix's one appearance on the trace.
+**A load records its seating and not the text**,
 on the operator's ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are not tied together once the agent is unloaded: the `load` event's lineage names the save point the
 session started from, the `recall` of the identity ask names the events the
-member handed back, and the text stands in that save point and at its seeding
-turn. This retires the rule of 2026-09-04 that each run's record carries its
+member handed back, and the text stands in that save point and in its seed's
+run. This retires the rule of 2026-09-04 that each run's record carries its
 own prefix text. The accumulation for a run that seated a prefix starts from
 what the lineage and the recall name, reached through the save point. The
 event belongs to no turn, on the precedent the classify pair set, because a
-prefix precedes every turn of the residency it seeds, and the assembled
+prefix precedes every turn of every residency that seats it, and the assembled
 structure takes it from the record as the prefix and never as a message, so
 a recorded prefix enters no later prompt twice.
 
@@ -1447,8 +1449,9 @@ event and is not electable, session, run, turn, kind, and sequence, so no electi
 produce an unattributable row, and the election ranges over payload keys alone, named as
 paths into the canonical JSON. An elected kind with no payload keys is a meaningful
 election, presence itself being state. **Two events cross whole under every election:
-the identity prefix**, the turnless `message.system` the seeding turn authors, per
-the operator's rulings of 2026-09-04 on issue #422 and of 2026-10-06 (#1), **and a restored message**, the
+the identity prefix**, the turnless `message.system` the seed's run authors, per
+the operator's rulings of 2026-09-04 on issue #422, of 2026-10-06 (#1) and of
+2026-12-02, **and a restored message**, the
 conversation a branch's run opened under, as of 2026-09-26 (#697). The prefix is the
 session's first bounding and the store is its custodian from that ruling on, so an
 election that could drop its payload could produce a session whose identity the store

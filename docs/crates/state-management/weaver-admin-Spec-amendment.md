@@ -181,12 +181,14 @@ window or imply successful cleanup. [CLASS-8, PERSIST-6, GATE-1]
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
-**ADMIN-SEED.** Add root-shell-only `seed <agent>` to surface.rs::Request, the main.rs
-dispatcher, verb_table.rs::Verb and verb_table.rs::HolderVerb. It takes no other
-argument, stdin content or destination. Do not add it to connector sudo rules. Hold the
-exclusive invocation lock and the per-agent run lock, refuse active or previously seeded
-chains, and read the judged territory's system-prompt.md and
-system-prompt-certificate.json. These are authoring inputs, not fields in configuration.
+**ADMIN-SEED.** Add `seed <agent>` to surface.rs::Request, the main.rs dispatcher,
+verb_table.rs::Verb and verb_table.rs::HolderVerb, reached over admin-con's
+`install_prompt` ask (`weaver-admin-operator-contract` version 4) or from a root shell.
+It takes no other argument or destination and reads the prompt on standard input as
+the frame `weaver-admin-Spec` names. Hold the exclusive invocation lock and the
+per-agent run lock, refuse active or previously seeded chains, and read the judged
+territory's system-prompt-certificate.json. Prompt and certificate are authoring
+inputs, not fields in configuration.
 Group and mode remain root:admin-access-group 0640. Changing the held prompt requires
 recreation as a new agent. Reason: only the pre-agent seed may write outside the tap.
 [PERSIST-5, PERSIST-7, PROMPT-2]

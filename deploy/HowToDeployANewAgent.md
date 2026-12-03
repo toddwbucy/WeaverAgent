@@ -335,6 +335,10 @@ like a change of base.
 
 ## 3. An agent without a store
 
+Every agent has a store on the operator's ruling of 2026-12-02, and the store engine
+`none` retires: once the prompt code act removes it from the grammar this section goes.
+Until then the steps below make such an agent.
+
 `create-agent.sh` refuses `--engine none`, since a storeless agent has no member, no
 state room and no store to verify. The pieces are made by hand: the script's `accounts`
 and `territory` steps minus the member account and the state room, the relay account
@@ -668,6 +672,17 @@ checkout. It reads the agent's root under `/etc/weaver/admin`, dials the gate's 
 `<coordination-root>/weaver.run/<name>/gate/gate.sock` by the gate group, and prints the
 model's answer.
 
+**The seeding moves to admin, and this section describes the path until the code
+does.** On the operator's ruling of 2026-12-02 the system prompt enters state through
+admin's `seed` verb, which reads the prompt on standard input while the agent is
+unloaded, stands one run under the `Seeding` binding with no gate and no generation, and
+publishes the save point that holds it (`weaver-admin-Spec` section 4). Admin-con
+reaches it through the operator contract's `install_prompt` (section 8.12), and an
+operator at the box runs the same root line, `weaver-admin seed <name>`, from a root
+shell. The gate then refuses every `system` line, and `turn.py --system` retires. Until
+the code act that builds the verb lands, `seed` is not in admin's parser, and the steps
+below are how an agent is seeded.
+
 **An agent `create-agent.sh` lays has no seeding sender** (`weaver-gate-world-contract`
 section 2, the operator's ruling of 2026-11-10). The harness takes a seeding line from
 the operator's uid alone, and the gate refuses every uid its rule does not name before a
@@ -764,6 +779,13 @@ load seated after a later one. The sequence above (load, seed, save point, unloa
 avoids that, and an agent without a store, seeded in every residency, cannot.
 
 ## 5. Serving, stopping, unloading, and the agent's sudo rule
+
+**Restore moves to a name, and this section describes the path until the code does.**
+On the operator's ruling of 2026-12-02 the declaration's `[restore]` retires: admin's
+`restore` reads the save point's name on standard input, `list-save-points` lists the
+loadable save points, and admin-con reaches both through the operator contract's
+`save_points` and `restore_named` (section 8.12). Until the code act that builds them
+lands, the steps below, `[restore]` among them, are how a save point is restored.
 
 ```sh
 sudo /opt/weaver/bin/weaver-admin load <name>         # answers {"kind":"state","state":"idle"}

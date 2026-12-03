@@ -140,7 +140,7 @@ PERSIST-5, PERSIST-6]
 | grants | Retain the member-room surface read at enter and leave |
 | save-point position | Read the latest committed event SourcePosition from the serving schema |
 | schema, index_election, retire_and_index | Fixed serving catalog, legacy methods remain diagnostic only |
-| #76 seeding turn and its acknowledgement | Root-only pre-agent seed, followed by the ordinary verified load |
+| #76 seeding turn and its acknowledgement | Admin's pre-agent `seed` verb, over admin-con or from a root shell, followed by the ordinary verified load |
 | empty first load and state-store.engine none | Refuse serving load, every serving agent has a seeded store |
 | dev_loop SYSTEM_PROMPT and copied prompt in re-entry | Remove, only the seeded boot read supplies the argument head |
 | old one-file save-point serving adoption and room recovery | Three-file verified artifacts, no recovery publication after a broken flow |
@@ -210,7 +210,7 @@ PERSIST-6]
 
 | Standing | Trigger | Admin | Harness and trace | State member and next standing |
 | --- | --- | --- | --- | --- |
-| No serving run | Root seed on a new chain | Validate fixed inputs, stand seed member | No harness or tee exists | Create schema and prompt span, return image, publish under PERSIST-SEED |
+| No serving run | Admin's seed on a new chain | Validate fixed inputs, stand seed member | No harness or tee exists | Create schema and prompt span, return image, publish under PERSIST-SEED |
 | Unloaded | Load indexed start | Verify custody, A/B, scheme bytes and loaded copy | No user decisions | Scratch-adopt image, AwaitOpen |
 | AwaitOpen | Matching serving open | Await enter within existing load budget | Receive opened and verify exact start/scheme/read limits | Ready, no content mutation |
 | Preflight | State open accepted | Await enter | Record untapped load, validate partition, activate one tee | Ready |
@@ -762,9 +762,11 @@ digests of what it seats (#617). Subsequent argument records remain FLOW-3's dut
 mandatory boot read occurs once per load, while later explicit span retrieval is legal
 and never refiles the prompt. [PERSIST-6, PROMPT-1, FLOW-3, STORE-8]
 
-**PERSIST-SEED.** The root-shell-only admin verb `seed` takes the agent name already
-used by admin and no prompt/path argument. It reads the fixed root-owned prompt draft
-and certificate from the judged territory, stands a seed-mode member briefly, and
+**PERSIST-SEED.** The admin verb `seed`, reached over admin-con's `install_prompt` ask
+(`weaver-admin-operator-contract` version 4) or from a root shell, takes the agent name
+already used by admin and no prompt/path argument. It reads the prompt on standard
+input as a frame, per `weaver-admin-Spec`, and the fixed root-owned certificate from
+the judged territory, stands a seed-mode member briefly, and
 requests STATE-SEED. It refuses a loaded agent or an existing agent chain. Its image
 uses the same publication format and index. A changed prompt requires a newly created
 agent chain, not rebind or live mutation. The seed's A/B account for its sole pre-agent
@@ -776,7 +778,7 @@ the currently requested indexed dump, copies it unchanged, and combines it with 
 judged territory's new configuration draft. Admin computes the same A and a new B,
 publishes a new indexed artifact with the prior artifact as parent, and runs that copy
 on the next load. It refuses changing seed_id or prompt. It never modifies a loaded
-agent. Neither new command is added to connector sudo rules. [PERSIST-2, PERSIST-3,
+agent. `bind-state` is not added to connector sudo rules. [PERSIST-2, PERSIST-3,
 TAP-2, R2]
 
 **PERSIST-RECOVERY.** An unclean end without Commit retains the last indexed save point

@@ -834,9 +834,11 @@ Closure of the channel stays only the escalation, where this crate does not answ
 **A frame carries the dialer beside its octets**, as of the operator's ruling of
 2026-10-06 (#1): the `turn-frame` this crate opens inward names the connection's
 peer uid, the kernel credential the predicate judged at accept, as its `dialer`, on
-every inbound frame and never on a response, so the harness can admit a seeding line
-from the operator alone, per `weaver-harness-gate-contract` section 2; the line's
-octets are as opaque as before. **A frame is bounded at the delimiter, and the scan
+every inbound frame and never on a response, per `weaver-harness-gate-contract`
+section 2; the line's octets are as opaque as before. Every `system` line is refused,
+from every dialer, on the operator's ruling of 2026-12-02, the system prompt entering
+state through admin's `seed` verb (`weaver-admin-Spec`).
+**A frame is bounded at the delimiter, and the scan
 reads nothing.** The world contract fixes the framing as delimiter and octets, never
 fields, so this crate scans an accepted connection's bytes for the delimiter and what
 stands before it is the line. The scan is carriage rather than reading, a
@@ -892,15 +894,14 @@ the JSON around them) take at most 147 octets, at an ordinal of `u64::MAX` and
 a dialer of `u32::MAX`. A line of 49,041 octets encodes to 65,388 and renders
 to 65,535, inside the bound of 65,536. A line of 49,042 encodes to 65,392 and
 renders to 65,539, past it. So every line the gate admits reaches the harness,
-and no larger bound can. The ruling gives up the margin the earlier election
-of 32 kibibytes kept, knowingly, so that a seeding line of 48,454 octets (the
-R1 system prompt of 47,214 bytes, as `deploy/turn.py --system` encodes it,
-every non-ASCII character escaped) seats through this door. **The bound is an
-interim.** Its destination is the seed verb, `ADMIN-SEED` in
-`docs/crates/state-management/weaver-admin-Spec-amendment.md`, which reads the
-prompt from the territory rather than off a line, while the gate amendment
-beside it retires the role-system seeding route at the gate (GATE-1), both at
-the foundation cutover. The bound is inclusive: a line of exactly the bound's
+and no larger bound can. The ruling gave up the margin the earlier election
+of 32 kibibytes kept so that a system prompt's line fit this door; that reason
+retired with the seeding line, and the bound stands as the envelope's exact
+capacity. **No system prompt passes this door**: on the operator's ruling of
+2026-12-02 the prompt enters state through admin's `seed` verb, which reads it
+on standard input (`weaver-admin-Spec`), and every `system` line is refused,
+so the bound carries the outside world's turns alone. The bound is inclusive:
+a line of exactly the bound's
 octets followed by its delimiter is legal, and the connection closes when more
 than the bound stands undelimited, however many reads delivered it. A
 connection past the bound has left the protocol at the framing layer, below

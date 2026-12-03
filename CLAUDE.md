@@ -254,12 +254,18 @@ not provide. `create-agent.sh` lays each territory out by group,
 with the trace in its own group (#56); small fixes are #39. The scripts are
 `bootstrap-stack.sh`, `update-stack.sh`, `create-agent.sh`, `verify-load.sh`,
 `decommission.sh`, and `deploy/turn.py <agent> "<text>"` sends one turn through a
-loaded agent's gate as the operator's uid with no sudo; `deploy/turn.py <agent>
---system` is the seeding turn, sending the operator's prompt draft as the `system`
-role, which the harness takes from the operator's uid alone. **The system prompt is
+loaded agent's gate as the operator's uid with no sudo. **The system prompt is
 state** (the operator's ruling of 2026-10-06, #76): the declaration carries no identity,
-admin reads no prompt, the seeding turn enters it, and every later load seats what the
-state member holds. The installed stack lives under
+and every load seats what the state member holds. **It enters state through admin**
+(the operator's ruling of 2026-12-02): admin's `seed` verb reads it on standard input
+while the agent is unloaded and stands one `Seeding` run with no gate and no generation,
+reached by admin-con's `install_prompt` or from a root shell, and the gate refuses every
+`system` line. Until that code lands, `deploy/turn.py <agent> --system` is still the
+seeding turn, sending the prompt draft as the `system` role from the operator's uid.
+A previous state will load by name the same way: `list-save-points` and `restore` with
+the name on standard input, the declaration's `[restore]` retired. Until that code
+lands, `[restore]` in the declaration and the `restore` verb are still the way,
+`HowToDeployANewAgent.md` section 5. The installed stack lives under
 `/etc/weaver/admin/<agent>/` (each agent's config root), `/etc/weaver/stack/` (the
 scripts' record of the install, which admin never reads) and `<prefix>/bin`. **The
 whole agent lives in its territory** (the operator's ruling of 2026-10-07, #1),

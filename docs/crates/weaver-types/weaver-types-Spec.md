@@ -145,7 +145,7 @@ only 1.1 has, a multiline inline table or a `\e` escape among it, is outside wha
 program guarantees. **A path in a declaration carries no control character**, on the
 operator's ruling of 2026-09-28: the trace sink's `path` is refused by name where one
 does, because admin's parser, the deploy script and the harness must agree on what a
-path is. The restore's save point is a bare name with its own validation. `loop-file` is
+path is. `loop-file` is
 retired on the operator's ruling of 2026-10-20 (#180), and a configuration carrying it
 refuses as an unknown field, naming the key. JSON stays rejected on the criterion's
 comments clause: it has none, and a trailing-comma error at three in the morning on a
@@ -187,11 +187,13 @@ the agent's root names as its `territory`,
 and the access group reads, and never readable by the agent: it is
 `root:weaver-<agent>-admin 0640`, and no uid of the agent holds the access
 group, the state member passing the territory by its state group alone. **The declaration says how the agent is built; state says who it is**:
-the system prompt is an entry in state management, entered through the gate as the
-agent's first turn and carried by its save points, per `weaver-harness-Spec` section
-6.1 and `weaver-gate-world-contract` section 2, and `system-prompt.md` beside the
-declaration is the operator's draft of it, read once by the seeding step and never by
-admin or by any organ. The directory's place stays operator provisioning, outside what
+the system prompt is an entry in state management, entered through admin's `seed` verb
+on the operator's ruling of 2026-12-02 and carried by the agent's save points, per
+`weaver-admin-Spec` and `weaver-harness-Spec` section 6.1: `seed` reads it on standard
+input while the agent is unloaded, admin-con reaching the verb through
+`weaver-admin-operator-contract` version 4's `install_prompt` ask, and no load reads
+it from the territory or from any file. The directory's place stays operator
+provisioning, outside what
 this program governs, per `weaver-admin-PRD` section 1. Admin resolves an agent name to
 exactly one declaration
 and refuses a load where it resolves to none. **The keys that name the programs admin
@@ -210,13 +212,8 @@ pub struct AgentConfig {
     pub trace_sink: TraceSink,
     pub state_election: Option<StateElection>,
     pub state_store: Option<StateStore>,
-    pub restore: Option<Restore>,
     pub lifecycle: Option<Lifecycle>,
     pub turn_context: Option<TurnContext>,
-}
-
-pub struct Restore {
-    pub save_point: String,
 }
 
 pub struct Lifecycle {
@@ -327,16 +324,17 @@ organ registers, refusing `UnknownField` by name under the unknown-key rule belo
 declaration written under either form fails its parse at the first load rather than
 seating a prefix that state does not hold. The system prompt was a string inside the
 declaration, then a file the declaration named; both were a reading of the prompt as
-configuration, and it is state: the prompt enters state management through the gate as
-the agent's first turn, the seeding turn of `weaver-harness-Spec` section 6.1, from the
-operator's draft `system-prompt.md` beside the declaration, and from then on it is held
+configuration, and it is state: the prompt enters state management through admin's
+`seed` verb, on the operator's ruling of 2026-12-02, as the turnless `message.system`
+of a run under the `Seeding` binding, per `weaver-admin-Spec` and `weaver-harness-Spec`
+section 6.1, and from then on it is held
 and served by the state member and carried by the agent's save points, the declaration
 saying how the agent is built and state saying who it is. **The mechanism holds no
 opinion about the prompt's content**, on the operator's rulings of 2026-10-02: the
-operator is assumed competent, and the trace's `message.system` event of the seeding
-turn shows, byte for byte, what the model was given. `DecoderInstruction` loses its
+operator is assumed competent, and the trace's `message.system` event of the seed's
+run shows, byte for byte, what the model was given. `DecoderInstruction` loses its
 `identity` member with this ruling, per section 4, the open's prefix being the state
-member's answer under either binding.
+member's answer under every binding.
 
 **A diagnostic declaration carries no identity either**, the ruling of 2026-10-02 on
 this act's sixth question being unchanged in substance: the replay's identity is the
@@ -364,11 +362,10 @@ decide it.** The `[[spu-instruction.decoder.identity]]` table of before 2026-10-
 the `identity-file` key of #57 are each a key no organ registers, so each refuses
 `UnknownField` naming it under the unknown-key rule below, and a declaration written
 under either fails its parse by name at the first load rather than seating a prefix
-state does not hold. The remedy is the seeding turn: the prompt's text goes into
-`system-prompt.md` beside the declaration, the key or the table is removed, and the
-seeding step sends the draft through the gate after the load, per
-`weaver-harness-Spec` section 6.1, where the agent's access rule admits the operator,
-per `weaver-gate-world-contract` section 2.
+state does not hold. The remedy is the seed: the key or the table is removed, and the
+prompt's text enters state through admin's `seed` verb while the agent is unloaded, per
+`weaver-admin-Spec` and `weaver-harness-Spec` section 6.1, on the operator's ruling of
+2026-12-02.
 
 **`surprisal_election` is a bare `bool` and `field_election` is an
 `Option`, which is a difference in what each has to say rather than an
@@ -470,7 +467,8 @@ at which a field sits changes nothing about what its absence means.
 exchange's source per the harness handoff's first question: the canonical
 messages the identity prefix is rendered from are state rather than
 configuration since the operator's ruling of 2026-10-06 (#1): the operator enters
-them through the gate as the seeding turn, the state member holds them, the
+them through admin's `seed` verb (the ruling of 2026-12-02), the state
+member holds them, the
 harness seats what the member answers at every load and carries them
 uninterpreted, and the SPU consumes them at the session's open. The declaration
 names none, and an agent not yet seeded opens with no prefix, which is
@@ -577,9 +575,13 @@ filling that ruled default at inventory, so the worker never re-derives an absen
 the block is present, both its members are required, the required-field discipline
 resuming inside it. `state_store` may be absent because `weaver-state-PRD` section 4
 rules what absence means, the embedded engine with the state member standing. Present, its
-`engine` names which port the deployment elects, as of 2026-09-04: `none` declares that
-no member stands, which is a deployment's real posture and the one the
-instrument-validation matrices ran under, and `sqlite` the embedded engine. **An engine
+`engine` names which port the deployment elects, as of 2026-09-04: `sqlite` the embedded
+engine. **Every agent has a state member, and `none` retires** (the operator's ruling of
+2026-12-02): an agent's system prompt is state, state is never a flat file, so every
+agent stands a member, however little of its schema the loop uses. The prompt code act
+removes `none` from the grammar, so a declaration electing it refuses `BadValue` naming
+`state-store.engine`, as `[restore]` refuses by name (section 2), and until that act
+lands `none` still parses and declares that no member stands. **An engine
 this build does not provide refuses at the parse**, `BadValue` naming
 `state-store.engine`, which admin answers `ConfigInvalid`, so a declaration electing one
 fails naming the field rather than as an unnamed unknown value. No engine is refused by
@@ -588,17 +590,11 @@ the operator's ruling of 2026-10-05 (#86) another deployment may provide another
 behind the same contract, and the service engine, postgres, is simply not provided here
 since the ruling of 2026-10-02 on #1. Its `database` and `role` left the grammar on the
 operator's ruling of 2026-10-08 on #1, so a declaration carrying either refuses at the
-parse as an unknown field, named by its key. **`none` beside a present `state_election`
-is refused by the same rule**: the election says what the tee sends to the member, and a
-declaration that elects what to send to a member it declined is malformed rather than
-surplus, refused `ConfigInvalid` naming the election, the way a granted permission
-naming a field is. `none` with the election absent is whole, the ruled default still
-written on the load event as the record's posture, per `weaver-trace-PRD` section 3.1,
-beside a `state_member` of false. The three are the binding's members: they change only
+parse as an unknown field, named by its key. The three are the binding's members: they change only
 across the load boundary, they ride the enter directive resolved, and the load event
-records them, per `weaver-trace-PRD` section 3.1. The enum is closed at two because
-this build provides one engine, the embedded one, beside the absence of a member, and a
-further engine is a state act before it is a variant. `binding_kind` may be absent because
+records them, per `weaver-trace-PRD` section 3.1. The enum closes at one, the embedded
+engine, once `none` leaves it, and a further engine is a state act before it is a
+variant. `binding_kind` may be absent because
 `weaver-types-PRD` section 2.1 rules what absence means, a serving binding, on the same
 footing as `state_store` above. The enum is closed at two cases because
 `weaver-agent-PRD` section 6 names exactly two kinds, and a third kind is an apex act
@@ -622,25 +618,16 @@ builder will reach to default, to off, and it is exactly the one that must not: 
 operator who stated no readout has not thereby declined it, and admin refusing the load
 is how that operator learns the file is incomplete rather than discovering it in a
 record with no reductions in it. This is why `AgentConfig` derives no `Default` and
-`parse` returns no partial value. **`restore` names a save point**, on the operator's
-ruling of 2026-10-02 on #58, which retires the record restore of 2026-09-04 (issue
-#432) and its cut. It may be absent because `weaver-state-PRD` section 4 rules what
-absence means: the load restores the latest save point published, the latest being the
-highest ordinal of admin's manifest whose file stands and whose digest matches, per
-`weaver-admin-Spec` section 6 on the operator's ruling of 2026-10-06 on #1, never a run
-reference, a name or a file time, and with none state is rebuilt from the trace
-offline. **Restoring needs a member to restore into**: where the
-declaration's store engine is `none`, no save point is selected, by name or by default,
-and a `restore` member present beside that engine refuses `ConfigInvalid` naming
-`restore`, so no load names holdings that no member restored. Present, `save-point` is the
-published name of a save point in the territory's `save-points/`,
-`<YYYYMMDDTHHMMSSZ>-<digest>.save-point`, or its digest alone, a bare name carrying no
-`/`, not `.` or `..`, not empty and with no control character, refusing `BadValue`
-naming `restore.save-point` otherwise. Admin resolves it through its manifest and opens
-it under its own custody, per `weaver-admin-Spec` section 4, and the harness never sees
-it. The record-and-cut form of before A3.2 retired with the record restore. A save point
-the operator built offline from a record names that record and cut inside itself, not
-here, so a branch from a record is the builder's act and this member keeps one meaning.
+`parse` returns no partial value. **`restore` retires from the declaration**, on the operator's answer of 2026-12-02 to the
+survey's sixth choice: a previous state is loaded through admin-con, by a listing of
+the loadable save points and a restore by name (`weaver-admin-operator-contract`
+section 8.12). A declaration carrying `[restore]` refuses `UnknownField` naming
+`restore` under the unknown-key rule below, as the retired identity keys do, so a key
+left behind never names state. A load restores the manifest's latest, the highest ordinal of admin's manifest
+whose file stands and whose digest matches, per `weaver-admin-Spec` sections 4 and 6,
+and the `restore` verb makes a named save point the latest; with none, state is rebuilt
+from the trace offline. A save point the operator built offline from a record names
+that record and cut inside itself, so a branch from a record is the builder's act.
 **`lifecycle` bounds the graceful unload, and its absence leaves it unbounded**, on the
 operator's ruling of 2026-10-09 recorded on #1. The drain and the wind-down of
 `weaver-admin-Spec` section 3's graceful unload (S4 and S5) are unbounded by default,
@@ -1286,17 +1273,20 @@ pub struct TurnRequest {
 definition per the charter. **`dialer` is the peer uid the gate read at accept**, as
 of the operator's ruling of 2026-10-06 (#1): present on every frame the gate carries
 inward, absent on a response, and absent from a line written without it so a frame
-of before the member still parses, per `weaver-harness-gate-contract` section 2; the
-harness admits the seeding line by it. **`TurnRequest` is the request line as the
+of before the member still parses, per `weaver-harness-gate-contract` section 2.
+**`TurnRequest` is the request line as the
 harness parses it**, per `weaver-gate-world-contract` section 2: `text`, a string, and
 at most `role` beside it, each member once, decoded typed rather than read as a value
 because a value's map collapses a repeated member to its last spelling and would read
-`{"text":"x","role":"user","role":"system"}` as the seeding line; a repeated member,
+`{"text":"x","role":"user","role":"system"}` as a `system` line; a repeated member,
 an unknown member and a missing `text` refuse by name, and `role` crosses as whatever
-the line wrote, `null` included, for the harness to refuse every value but the string
-`system`, naming it. The parse is `TurnRequest::parse`, which refuses a line that does
-not open an object before the typed decode, since serde reads a struct from an array
-by position and `["x","system"]` would otherwise read as the seeding line. Its refusal
+the line wrote, `null` included, for the harness to refuse every value, naming it, the
+string `system` included: every `system` line is refused, from every dialer, on the
+operator's ruling of 2026-12-02, the system prompt entering state through admin's
+`seed` verb (`weaver-admin-Spec`). The parse is `TurnRequest::parse`, which refuses a
+line that does not open an object before the typed decode, since serde reads a struct
+from an array by position and `["x","system"]` would otherwise read as a `system`
+line. Its refusal
 quotes serde's error text, which names an unknown member whole, through `echoed`: text
 carrying client content is quoted whole up to `ECHO_BOUND`, 256 octets, and past it
 cut on a character boundary with a marker naming the quoted text's full length
@@ -1483,6 +1473,32 @@ pub enum LifecycleAnswer {
     NoLoop,
     GateRequest { request: String },
     GateAdopted { agent: String, agent_id: String, sha256: String },
+    PromptSeeded { sha256: String, bytes: u64, save_point: String },
+    PromptHeld { sha256: String, bytes: u64, save_point: String },
+    NoPrompt,
+    PromptUnkept { sha256: String, save_point: String },
+    PromptUnknown { save_point: String },
+    SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
+}
+
+pub struct SavePointLine {
+    pub name: String,
+    pub sha256: String,
+    pub ordinal: u64,
+    pub taken: String,
+    pub how: SavePointHow,
+    pub prompt: Option<String>,
+    pub loadable: Loadable,
+}
+
+pub enum SavePointHow {
+    Published,
+    Named,
+}
+
+pub enum Loadable {
+    Yes,
+    No { reason: String },
 }
 
 pub struct SavePointReport {
@@ -1493,6 +1509,7 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
+    pub prompt: Option<String>,
 }
 ```
 
@@ -1509,8 +1526,7 @@ finished name the member gave it, the position it covers (`run`, `sequence`, `tu
 the trace position of the `save_point` event, its own run and sequence (`event_run`,
 `position`), so admin's manifest records the event's position without reading the
 record; `Left` carries none where a forced leave's save point could not be taken, the
-binding is diagnostic, the serving run has no member seam, its declaration electing
-no store, or the leave is a load's rollback, which takes none (`weaver-admin-Spec`
+binding is diagnostic, or the leave is a load's rollback, which takes none (`weaver-admin-Spec`
 section 3, S1 x Leave), a forced leave otherwise taking its save point as any leave does
 (the forced unload).
 
@@ -1605,6 +1621,40 @@ gate-con's enrollment (`weaver-admin-Spec` section 4, gate-con's enrollment, and
   last line of its standard error, at most 1024 bytes. Both are absent where they do
   not apply.
 
+**The prompt act (2026-12-02) adds five answers, two refusals and one member**, for the
+system prompt and a previous state through admin (`weaver-admin-Spec` section 4, the
+prompt and the save points, and `weaver-admin-operator-contract` section 8.12), on the
+operator's ruling of 2026-12-02. The three new command lines add no directive: `seed`'s
+run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
+`read-prompt` and `list-save-points` reach no worker.
+- **`PromptSeeded`** answers `seed`: the prompt's `sha256` and byte count, and the save
+  point its run published.
+- **`PromptHeld`** answers `read-prompt` where the manifest's latest line holds a prompt
+  whose copy is kept. It names the `sha256`, the byte count and the save point, and is
+  followed on standard output by exactly `bytes` raw bytes after its line, as
+  `LoopLaid` is.
+- **`NoPrompt`** answers `read-prompt` where no manifest stands or its latest line holds
+  no prompt, **`PromptUnkept`** where the line names a prompt whose copy is not kept,
+  and **`PromptUnknown`** where the line was written before its `prompt` member existed,
+  so its state may hold a prompt admin holds no digest of.
+- **`SavePoints`** answers `list-save-points`: the manifest's lines in ordinal order,
+  newest last, and `cut`, the count of the oldest lines left out to keep the object
+  within the 64 KiB a verb's answer carries, absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
+  sha256 of the prompt the save point holds, or null where it holds none or its line
+  predates the member, which `PromptUnknown` tells apart for the latest line alone.
+- **`PromptRefused`** refuses `seed`'s input before any lock. `cause` is `frame`,
+  `digest` and `encoding` as `LoopRefused` names them, or `identity`, a prompt whose
+  identity answer would pass the state seam's answer bound.
+- **`RestoreUnnamed`** refuses a `restore` whose standard input names no save point, or
+  is out of its one-line shape.
+- **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
+  or entered, null where it held none, which admin writes on the manifest line.
+  It is required on the wire, as the report's other members are.
+
+**`spu_instruction` is absent under the `Seeding` binding alone**: that run stands no
+SPU, so the enter carries no instruction for one, and a `Seeding` enter carrying one, or
+a serving or diagnostic enter without one, refuses `Malformed` at the parse.
+
 **`Enter`'s payload and `State`'s load are boxed**, as of 2026-09-06 per issue #475:
 the two variants carried the whole of their enums' size onto every unit variant, four
 hundred bytes on the directive and two hundred and eighty on the answer, on the two
@@ -1663,6 +1713,15 @@ pub enum LifecycleRefusal {
     GateEnrolled,
     GateNotRequested,
     GateRefused { cause: GateCause, exit: Option<i32>, reason: Option<String> },
+    PromptRefused { cause: PromptInput },
+    RestoreUnnamed,
+}
+
+pub enum PromptInput {
+    Frame,
+    Digest,
+    Encoding,
+    Identity,
 }
 
 pub enum LoopInput {
@@ -1693,7 +1752,7 @@ pub enum SavePointLeg {
 pub struct EnterPayload {
     pub session: SessionId,
     pub run: RunId,
-    pub spu_instruction: SpuInstruction,
+    pub spu_instruction: Option<SpuInstruction>,
     pub binding: EnterBinding,
     pub state_election: StateElection,
     pub state_store: StateStore,
@@ -1744,6 +1803,7 @@ pub enum ResetReason {
 pub enum EnterBinding {
     Serving { gate_instruction: GateInstruction, shell: Option<ShellGrant> },
     Diagnostic,
+    Seeding { prompt: String },
 }
 
 pub struct FaultReport {
@@ -1809,15 +1869,14 @@ event as a member marked boundary and never constitution, so each run's record d
 who could read it without the boundary file joining the tuple or the declaration's
 digest. `cause` is section 3.1's `Cause`, which the harness records on the load event,
 as the `Leave` and `Stop` directives' own causes are recorded on the unload and stop
-events. **No prompt rides the enter, in bytes or by digest**, on the operator's ruling
-of 2026-10-06 (#1): the system prompt is state, entered through the gate and held by
-the member, so the enter names no file and admin reads none, and the record of which
-prompt was in force is the `message.system` event the seeding turn authors, per
+events. **No prompt rides a load's enter, in bytes or by digest**, on the operator's
+ruling of 2026-10-06 (#1): the system prompt is state, entered through admin's `seed`
+verb on the operator's ruling of 2026-12-02 (`weaver-admin-Spec`) and held by the
+member, so a load's enter names no file and admin reads none at a load, and the record
+of which prompt was in force is the `message.system` event the seed's run authors, per
 `weaver-trace-Spec` section 3. **`operator` rides the enter as of 2026-10-06**, the uid
-the root's `operator` key names, per `weaver-admin-Spec` section 9, so the harness can
-admit the seeding line from the operator's peer identity alone and refuse it from every
-other dialer, per `weaver-gate-world-contract` section 2 and `weaver-harness-Spec`
-section 6.1; it is admin's fact, copied from the root and read from no deployment by
+the root's `operator` key names, per `weaver-admin-Spec` section 9; it is admin's
+fact, copied from the root and read from no deployment by
 the harness. **`turn_context` rides the enter as of 2026-11-10** (#423), the
 declaration's election resolved by admin, `continuous` where the declaration is silent,
 and required on the wire, per section 2's `turn-context`. **`wires` rides the enter as
@@ -1843,6 +1902,13 @@ a struct that does not exist, on the same ground as the one-case outcome of
 `weaver-harness-Spec` section 3. The grouping is representation rather than
 a term of its own, per the standing rule that the draws name the definitions
 and not the grouping, and the vocabulary node stays `binding-kind` alone.
+**`Seeding` carries the prompt's text**, on the operator's ruling of 2026-12-02: the one
+enter that carries a prompt, which only admin's `seed` verb sends
+(`weaver-admin-harness-contract` section 3). It is never a kind a declaration states:
+`binding-kind` takes `serving` or `diagnostic`, and `seeding` there refuses `BadValue`.
+Its text is the bytes `seed` judged, UTF-8 with no NUL and at most 262144 bytes, and the
+harness refuses an enter whose text is empty or past that bound before it authors
+anything.
 
 ```graph
 node: types-enter-binding-disagreement-unrepresentable
@@ -2004,7 +2070,9 @@ two, `InTransition` where another invocation holds the invocation lock, per
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
 `LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
-is, `gate-request` `GateRequest` and `gate-adopt` `GateAdopted`, per `weaver-admin-Spec`
+is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `seed` `PromptSeeded`,
+`read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, and `list-save-points`
+`SavePoints`, per `weaver-admin-Spec`
 section 4. A before-load
 refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
 a `LifecycleRefusal` instead, which is the second half of what one answer per request
@@ -2986,7 +3054,7 @@ already discharged.
   quietly overwritten: an unenforced rule that no section admits is
   indistinguishable from an enforced one. **Since 2026-10-06 no declaration
   carries an identity at all**, so the watches call the check over the messages
-  directly, as the harness's identity door and the seeding turn apply it, and
+  directly, as the harness's identity door and the seed's run apply it, and
   keep their perturbations unchanged.
 - In this crate: the declaration carries no identity, per section 2 on the ruling of
   2026-10-06, and both earlier forms refuse `UnknownField` by name, the

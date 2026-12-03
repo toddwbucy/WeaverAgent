@@ -238,9 +238,10 @@ amendment's section 6 rule).
 
 ## 4. The loop's compiled prompt yields to a seated one
 
-**ADP-4.** The system prompt is state (the ruling of 2026-10-06): the seeding
-turn enters it, and every later load seats what the state member holds as the
-open's identity prefix. The dev_loop still carries a compiled prompt
+**ADP-4.** The system prompt is state (the ruling of 2026-10-06): admin's `seed`
+verb enters it (the ruling of 2026-12-02, `weaver-admin-Spec`), and every later
+load seats what the state member holds as the open's identity prefix. The
+dev_loop still carries a compiled prompt
 (`dev_loop/mod.rs:44-46`, `SYSTEM_PROMPT`) and pushes it as a `Role::System`
 message on the first turn of every load (`contribution`, lines 242-252, from
 `drive` at 100-105) and again at the head of every re-entry after a flush
@@ -249,12 +250,12 @@ message on the first turn of every load (`contribution`, lines 242-252, from
 counts as history because assembly reads only the user, assistant and
 tool-result kinds (`assembly.rs:18-22`).
 
-On every load after the seeding run, the model therefore reads the seated
+On every load after the seed, the model therefore reads the seated
 prompt as its prefix and then the loop's "You are a careful assistant..." as a
 second system turn. For the R1 adapter, whose prompt is the seated one, that
 is a corruption of the prompt the adapter was trained against, on the path
-this amendment opens. The seeding run itself does not show it, because the
-seed turn leaves an assistant message.
+this amendment opens. The seed's own run does not show it, because it takes
+no turn and generates nothing.
 
 The rule: **where the open seated a non-empty identity prefix, the loop pushes
 no compiled prompt**, on the first turn or at re-entry. The predicate is the
@@ -277,7 +278,7 @@ identity argument is the pre-ruling path and is retired by the same act, with
 its usage line.
 The re-entry
 after a flush is the recall text alone, the seated prefix having been kept by
-the flush. Where nothing is seated (an agent before its seeding turn), the
+the flush. Where nothing is seated (an agent not yet seeded), the
 loop pushes its compiled prompt as today.
 
 **The continuity line goes with it in the seated case.** The line that counts
@@ -366,11 +367,12 @@ the declaration the only difference, read from the trace.
   fixture and the 100-source comparison.
 - **The gate's line bound**, ruled by the operator on 2026-11-08 and moved
   outside this amendment. The R1 system prompt is 47,214 bytes, 48,454 octets
-  as its seeding line, and the gate refused a line over 32 KiB. The bound is
-  now the organ envelope's exact capacity, 49,041 octets (`weaver-gate-Spec`
-  section 4, with the gate-world contract), so the adapter's own prompt seeds
-  in one line. The bound is an interim. Its destination is the seed verb,
-  ADMIN-SEED.
+  as a gate line, and the gate refused a line over 32 KiB. The bound is now
+  the organ envelope's exact capacity, 49,041 octets (`weaver-gate-Spec`
+  section 4, with the gate-world contract). The prompt does not cross the
+  gate: on the operator's ruling of 2026-12-02 it enters state through
+  admin's `seed` verb (`weaver-admin-Spec`), and every `system` line is
+  refused at the gate.
 - **The trace floor** (#473 item 1).
 - **A save point's record of the adapter.** The published bound declaration
   carries the adapter table (the save-point renderer writes it member for

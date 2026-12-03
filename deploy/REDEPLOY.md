@@ -768,15 +768,17 @@ three groups: `weaver-<name>-trace` for the trace, `weaver-<name>-state` to pass
 territory and `weaver-<name>-admin` to read the declaration, the draft, the logs and the
 save points. The gate's caller is the box's gate-con account alone, so the agent has no
 seeding sender (`HowToDeployANewAgent.md` section 4). They need a fresh login before
-they apply (`newgrp` selects one group in one shell).
+they apply (`newgrp` selects one group in one shell). On the operator's ruling of
+2026-12-02 the prompt is entered by admin's `seed` verb, through admin-con or from a root
+shell, once its code act lands (`HowToDeployANewAgent.md` section 4), and the draft
+`system-prompt.md` loses its purpose then.
 
-An agent electing no store (`[state-store] engine = "none"`) is made by hand, since
-there is no member or store to provision or probe: `HowToDeployANewAgent.md` section 3.
-Karl on the thinkpad is this case, and its declaration is carried byte for byte between
-boxes, with its prompt draft beside it, its access rule moved to the gate-con account's
-uid, and, where it has a seeding sender, seeded through the gate on the new box
-(`HowToDeployANewAgent.md` section 4), because the determinism runs compare against
-both.
+Every agent has a store (the operator's ruling of 2026-12-02): its system prompt is
+state, and the store engine `none` retires. Karl is the one agent made
+without one, by hand (`HowToDeployANewAgent.md` section 3). The determinism runs that
+compare against it move to an agent made by `create-agent.sh` with the default store,
+its prompt installed through admin's `seed`, once that code act lands; their scripts
+change in their own act.
 
 Then, for each:
 

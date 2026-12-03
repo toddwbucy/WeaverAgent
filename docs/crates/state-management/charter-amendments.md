@@ -227,13 +227,15 @@ normal load reads the stored prompt and never files it again. A new prompt requi
 new seed and chain. Diagnostic preload does not seed a serving agent. No configuration
 contains a prompt. [PERSIST-5 through PERSIST-7, PROMPT-1]
 
-Amend admin PRD 3, 4.1 and 8 for the pre-agent seed duty. Admin's fixed root-only seed
-verb reads the protected prompt draft and its certificate, verifies their attribution,
-and asks a temporary member to insert the exact bytes. This exception exists before an
-agent is created. It carries no prompt to a loaded agent and grants no arbitrary
-turn-input verb. Normal load selects and verifies the bound declaration and dump, and
-the harness reads the held prompt. Remove 4.1's claim that load reads a system prompt
-named by configuration. The separate plan-update duty below has its own boundary.
+Amend admin PRD 3, 4.1 and 8 for the pre-agent seed duty. Admin's fixed `seed` verb,
+reached over admin-con's `install_prompt` ask (`weaver-admin-operator-contract` version
+4) or from a root shell, reads the prompt on standard input and its certificate,
+verifies their attribution, and asks a temporary member to insert the exact bytes.
+This exception exists before an agent is created. It carries no prompt to a loaded
+agent and grants no arbitrary turn-input verb. Normal load selects and verifies the
+bound declaration and dump, and the harness reads the held prompt. Remove 4.1's claim
+that load reads a system prompt named by configuration. The separate plan-update duty
+below has its own boundary.
 [PERSIST-3, PERSIST-5, PERSIST-6, PROMPT-1, PROMPT-2, October 18 R1]
 
 Replace harness Spec 6.1 and trace PRD 11's load-no-content wording: the boot recall
@@ -259,7 +261,7 @@ serving contract remains applicable.
 | harness Spec 6.1, state Spec 2/3, state PRD 4, apex 2/9 | #76 turn, empty first load, declaration-selected restore, serving offline builder, silent boot seating and parked identity source | ADMIN-SEED, ADMIN-SELECTION and HARNESS-BOOT |
 | admin PRD 3/4.1/8 | Load reads prompt named in configuration, no pre-agent seed duty | Pre-agent seed exception and verified-start load above |
 | gate-world contract 2/3, harness-gate contract 2/3/5/7 | System-role seeding and unload-only interrupt | User STE100 refusal and typed fault interrupt |
-| admin-harness contract 3/5/6/8, admin-operator 2/3/4.1/5 | Seeding turn, fixed old command set, S3 save refusal, publication outcomes | Persistence contract and root-only seed/bind-state |
+| admin-harness contract 3/5/6/8, admin-operator 2/3/4.1/5 | Seeding turn, fixed old command set, S3 save refusal, publication outcomes | Persistence contract, seed over admin-con or a root shell, and root-only bind-state |
 | harness-state contract 2 identity/snapshot, 3/5, state Spec 2/3 | Empty identity, one-file image, Election adoption, recovered room publication | Seeded span read, three-file format, schema adoption and confirmed publication |
 | trace Spec 6/7, harness Spec 4 | Blocking full queue | TRACE-CAPACITY/WAKE and HARNESS-AWAIT-AUTHOR |
 | harness Spec 4 and record.rs::convert, harness-diagnostic contract 3/7, diagnostic Spec 3.1/3.2 | Member-for-member serving conversion assumption | Harness-owned converter in diagnostic amendment, reject new serving-only vocabulary |

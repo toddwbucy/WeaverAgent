@@ -186,9 +186,10 @@ inward as a `turn-frame`, opaque octets it has not read, **and, as of the
 operator's ruling of 2026-10-06 (#1), the dialer**: the frame's `dialer`
 member is the peer uid the gate read from the kernel at accept, the same
 credential its predicate judged, set on every inbound frame and absent on a
-response, so the harness can admit the seeding line of
-`weaver-gate-world-contract` section 2 from the operator's uid alone and refuse
-it from every other dialer, judging nothing the gate did not read. The
+response, so the harness judges nothing the gate did not read. Every `system`
+line is refused, from every dialer, on the operator's ruling of 2026-12-02,
+because the system prompt enters state through admin's `seed` verb
+(`weaver-admin-Spec`) and only the outside world's turns cross this seam. The
 exchange's identity, the opening party and its ordinal per the channel's own
 mechanics, is the correlation the response returns on. The harness interprets the line,
 runs the turn, and answers with the response frame, which the gate relays to
