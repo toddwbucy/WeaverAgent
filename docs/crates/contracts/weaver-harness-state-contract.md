@@ -179,12 +179,16 @@ schema. The custodian needs the election before the first distillate, because it
 indexes are built from it and its schema stood from it at load, and a restarted member
 receives the identical election with its reopened channel, which is what keeps the
 selection deterministic across the processes of one load. After the opener,
-the harness sends a `distillate` per elected event, in sequence order, and
-is owed nothing back: the fact has one home, state's holdings, and a
-confirmation whose one reader would discard it is the retired receipt's
-error again. The harness does not wait, and a distillate is not a turn's
-work: nothing about a turn's completion depends on this seam accepting
-anything.
+the harness sends a `distillate` per elected event, in sequence order, and per event
+the tee carries whole whatever the election: a turnless `message.system`, a
+`message.restored` and, as of `weaver-harness-loop-contract` version 3, a
+`state.write`, the value a loop wrote, whose whole point is to reach the holdings
+(`weaver-trace-Spec` section 11). Each crosses as the distillate's own shape, one pair
+per top-level payload member, so nothing in this seam's vocabulary is added for it. The
+harness is owed nothing back: the fact has one home, state's holdings, and a
+confirmation whose one reader would discard it is the retired receipt's error again. The
+harness does not wait, and a distillate is not a turn's work: nothing about a turn's
+completion depends on this seam accepting anything.
 
 **Serve, flowing, the second direction, asked and answered on the one
 channel.** The cell that stood here closed 2026-08-19: the first asker

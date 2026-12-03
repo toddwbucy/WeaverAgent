@@ -222,6 +222,7 @@ pub enum Kind {
     #[serde(rename = "save_point")]           SavePoint,
     #[serde(rename = "model.unrecovered_call")] ModelUnrecoveredCall,
     #[serde(rename = "loop.ask")]             LoopAsk,
+    #[serde(rename = "state.write")]          StateWrite,
 }
 
 #[serde(untagged)]
@@ -247,6 +248,7 @@ pub enum Payload {
     Deferred(Box<serde_json::value::RawValue>),
     TurnStarted(TurnStarted),
     LoopAsk(LoopAsk),
+    StateWrite(StateWrite),
 }
 
 pub struct TurnStarted {
@@ -268,6 +270,11 @@ pub struct LoopAsk {
     pub value_sha256: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value_bytes: Option<u64>,
+}
+
+pub struct StateWrite {
+    pub key: String,
+    pub value: Box<serde_json::value::RawValue>,
 }
 
 pub struct ModelOutput {
@@ -432,7 +439,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-twenty-seven variants, twenty-seven renames, and the wire spelling is the charter's.
+twenty-eight variants, twenty-eight renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -518,9 +525,11 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Twenty-seven kinds, exhaustive, matching charter section 3.1 exactly.** `loop.ask`
+**Twenty-eight kinds, exhaustive, matching charter section 3.1 exactly.** `loop.ask`
 joined on the operator's ruling of 2026-12-02 ("Each ask writes an event with its name
-and what it returned"), the charter edited in the same act. The enum is
+and what it returned"), the charter edited in the same act, and `state.write` on the
+planning seat's acceptance of 2026-12-03 of act 4's plan, the charter edited in that
+act. The enum is
 exhaustive rather than `#[non_exhaustive]` because the set is closed by ruling and
 adding one is an edit to the charter and to every contract naming the set: an
 attribute that let a consumer absorb a further kind into a wildcard would defeat
@@ -729,7 +738,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, twenty-seven kinds and twenty-two dispositions**,
+**The kind-to-payload mapping is total, twenty-eight kinds and twenty-three dispositions**,
 the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
 organ's own account of what it turned away. `session.closed` carries
 `None`, `turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant surface present where a member
@@ -793,9 +802,10 @@ output at all** and reaches the record under `refusal`, so a refusal the exchang
 still the record's fact and never a fabricated answer, carried by the kind the class
 gives it rather than by the outcome's own variant. The tool bracket's two carry
 `Deferred`. `recall` carries `RecallAccount`. `score` carries `TaskScore`. `save_point`
-carries `SavePointTaken`. `loop.ask` carries `LoopAsk` (below). Three plus one plus five
-plus one plus one plus two plus five plus two plus two plus one plus one plus one plus
-one plus one is twenty-seven, which is the whole of charter section 3.1's set.
+carries `SavePointTaken`. `loop.ask` carries `LoopAsk` and `state.write` carries
+`StateWrite` (below). Three plus one plus five plus one plus one plus two plus five plus
+two plus two plus one plus one plus one plus one plus one plus one is twenty-eight, which
+is the whole of charter section 3.1's set.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -808,7 +818,7 @@ like a mapping that is total**, which is why the recount lands as prose here
 and as a member list above rather than as a claim about totality alone.
 
 **The kind count stopped being prose alone on 2026-09-16**, `tests/kinds.rs` checking
-an array of twenty-seven against an exhaustive match over the kind set, so an act that
+an array of twenty-eight against an exhaustive match over the kind set, so an act that
 adds a kind and answers the crate's own matches stops at that test's match. **It does
 not reach an act that writes the new arm there too and leaves the array alone**, both
 of the test's assertions walking the array and so never reaching a kind the array does
@@ -1222,8 +1232,25 @@ and an ordinary generation whole, and stays far under the tee's 8 MiB frame. It 
 takes a sequence. `end` and `refuse` author none. The event requires a turn: the recorder refuses one without. **It
 crosses the state tee by the election, as any kind does, and has no floor**
 (section 11): a deployment that elects no `loop.ask` paths tees its envelope alone, so
-no ask's value reaches state through this kind. A state write, whose value must reach
-state, takes a record of its own with its own floor in the act that adds it.
+no ask's value reaches state through this kind. A state write's value reaches state on
+a record of its own, `state.write`, below.
+
+**`state.write` is the record of one value a loop wrote into state**, on the planning
+seat's acceptance of 2026-12-03 of act 4's plan (`weaver-harness-loop-contract` version
+3, section 2.2). The harness authors it from the write port, inside the pass's turn and
+before the write's `loop.ask`. `key` is the loop's key, a string of 1 to 255 bytes, and
+`value` is the written value spliced as its spelling, the loop contract's compact form,
+never `null`. **Its bound is `STATE_WRITE_VALUE_BOUND`, 262144 bytes of the value's
+spelling**, a constant of this crate beside `LOOP_ASK_LINE_BOUND`, set so the value
+crosses every line on its path whole (the loop contract's arithmetic, section 2.2). The
+recorder refuses a `state.write` whose value passes the bound, or whose key is empty or
+past 255 bytes, before the line takes a sequence, so the record holds no write the
+member could not hold whole. **It has no digest form.** The event requires a turn: the
+recorder refuses one without. **It crosses the state tee whole under every election**
+(section 11): it is the one kind a loop's ask authors whose payload reaches state
+whatever the operator elected, so a loop's write reaches the store and no other ask's
+value does. The write's `loop.ask` names the same key and value in its arguments, whole
+by the same bound, and its value is the port's `true` or `false`.
 
 **`flush` and `recall` carry a turn inside a pass.** A loop's flush or recall, asked in
 a pass, is authored with the pass's turn, since under version 2 of the loop seam every
@@ -2162,7 +2189,7 @@ arm dropped, the arm widened to any kind, and the render re-encoded through a
 sort rather than an owing.** What it watches is one row of
 `trace-kind-payload-mapping-total` and one payload's reading of
 `trace-splice-or-shape`, both review-tagged claims made over the whole set of
-twenty-seven kinds and of every spliced payload. A `perturbation` tag on either
+twenty-eight kinds and of every spliced payload. A `perturbation` tag on either
 would claim an instrument for a claim the instrument does not reach, a tag
 naming the mechanism its own clause names rather than the nearest test that
 touches it, and a node declared for the single row would be a second authority
@@ -2258,6 +2285,11 @@ the fact exists.
   value past the line bound is named by digest and length, watched to fail when the
   value is copied whole; arguments past it are named the same way, after the value,
   watched to fail when they are copied whole or digested while the line would fit.
+- A loop's `write` authors one `state.write` before its `loop.ask`, per section 3: the
+  recorder refuses a value past `STATE_WRITE_VALUE_BOUND`, an empty key, a key past 255
+  bytes and a turnless write, watched to fail when any of the four checks is dropped,
+  and the harness authors the event before the `loop.ask`, watched to fail when the
+  order is reversed or the event is dropped.
 - A clean close names its reply and a loop's refusal closes `Stopped { reason: loop }`,
   a break preceded by `loop_broken`, per section 3: watched to fail when the reply is
   dropped and when a break's fault is not authored.
@@ -2415,7 +2447,14 @@ custody and answered by not distilling, the guard standing against a caller outs
 custody rather than a case inside it. **A `message.restored` line distills whole too**,
 as of 2026-09-26 (#697): it is the conversation a branch's run opened under, and a
 restore from that branch rebuilds it from what custody holds, so no election may thin
-it. **A `save_point` line never crosses**, whatever the election, per section 3 and
+it. **A `state.write` line distills whole too**, as of the loop contract's version 3
+(`weaver-harness-loop-contract` section 2.2): it is a value a loop put into state, and
+reaching the store is its whole point, so `distill` matches it before the election is
+consulted, as it matches the turnless `message.system`, and carries one pair per
+top-level payload member, `key` and `value`, each that member's canonical JSON. The
+instrument is perturbation: a write under an election that names no kind, `all_kinds`
+false and `keys` empty, distills with both pairs, watched to fail when the floor is
+removed. **A `save_point` line never crosses**, whatever the election, per section 3 and
 the charter's section 3: `distill` refuses the kind before the election is consulted,
 `all_kinds` and an election naming it included. **A `model.unrecovered_call` line takes
 the election like every turned kind**, its envelope crossing under the default and its

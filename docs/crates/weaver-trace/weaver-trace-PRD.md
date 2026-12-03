@@ -321,8 +321,9 @@ its closure.
 | `save_point` | a save point taken, by digest, with the trace position it covers, the name the member wrote it under and the cause that asked for it, authored after the holdings it names were taken |
 | `model.unrecovered_call` | a call the emission attempted that the family parse could not recover: the fragment as written, the parse's reason, and the family grammar that judged it, beside the verbatim `model.output` keeps |
 | `loop.ask` | one ask the loop made and the harness answered: its name, its tag, its arguments and the value returned, each named by its digest and length instead where the line would pass the bound, the value first |
+| `state.write` | one value the loop wrote into state under a key: the key and the value whole, bounded so it is never digested, and carried whole by the tee under every election |
 
-Twenty-seven kinds. Adding one is an edit to this charter and to every contract whose
+Twenty-eight kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -698,6 +699,17 @@ keeps its halt's close** when it then breaks, a directive's stop or a fault's, w
 writes an event with its name and what it returned." It is authored inside the pass's
 turn for every ask the harness answers, after the ask's own events, so a reader walks a
 pass ask by ask without the loop's code. `weaver-trace-Spec` section 3 holds its shape.
+
+**`state.write` is the twenty-eighth**, on the planning seat's acceptance of 2026-12-03
+of act 4's plan, the loop contract's version 3 (`weaver-harness-loop-contract` section
+2.2). A loop puts a value into state only through the record, since state is built from
+the tee, and `loop.ask` crosses the tee by the election like any kind: a value riding it
+would reach state only where an operator elected `loop.ask`'s paths, and then every
+other ask's value would reach state beside it. So the write is a record of its own, the
+key and the value whole, authored before the write's `loop.ask`, and the tee carries it
+whole under every election (section 11). Its value is bounded below every line it
+crosses, so no form of it is ever a digest, and a save point carries it as it carries
+every held event.
 
 **A turn ended by a seam refusal gains its own stop reason**, per the
 operator's ruling on the refusal class. The close had two reasons and a
@@ -1463,11 +1475,13 @@ selection is per event and key-based: the envelope crosses whole on every distil
 event and is not electable, session, run, turn, kind, and sequence, so no election can
 produce an unattributable row, and the election ranges over payload keys alone, named as
 paths into the canonical JSON. An elected kind with no payload keys is a meaningful
-election, presence itself being state. **Two events cross whole under every election:
+election, presence itself being state. **Three events cross whole under every election:
 the identity prefix**, the turnless `message.system` the seed's run authors, per
 the operator's rulings of 2026-09-04 on issue #422, of 2026-10-06 (#1) and of
-2026-12-02, **and a restored message**, the
-conversation a branch's run opened under, as of 2026-09-26 (#697). The prefix is the
+2026-12-02, **a restored message**, the
+conversation a branch's run opened under, as of 2026-09-26 (#697), **and a state
+write**, the value a loop put into state, as of the loop contract's version 3
+(section 3.1), whose whole point is to reach the store. The prefix is the
 session's first bounding and the store is its custodian from that ruling on, so an
 election that could drop its payload could produce a session whose identity the store
 never held and a replay that could not rebuild it. The exception is stated here because
