@@ -1227,7 +1227,9 @@ value digested. Exactly one form of each is present. **The line bound is
 `LOOP_ASK_LINE_BOUND`, 1 MiB (1048576 bytes)**, a constant of this crate beside the
 kind, over the whole rendered `loop.ask` line with its newline, on the planning seat's
 word of 2026-12-03: it matches the state member's 1 MiB answer line, keeps a turn's text
-and an ordinary generation whole, and stays far under the tee's 8 MiB frame. It bounds
+and an ordinary generation whole, and stays far under the tee's 8 MiB frame, though a
+line past the tee socket's send buffer, 212,992 bytes by default, loses the tee where an
+election carries its paths (`weaver-harness-loop-contract` section 2.2). It bounds
 `loop.ask` alone, and the recorder refuses a `loop.ask` line past it before the line
 takes a sequence. `end` and `refuse` author none. The event requires a turn: the recorder refuses one without. **It
 crosses the state tee by the election, as any kind does, and has no floor**

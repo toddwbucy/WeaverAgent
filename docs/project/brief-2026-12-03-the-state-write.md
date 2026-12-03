@@ -30,9 +30,11 @@ One draft pull request to `main`, subjects `docs:`.
 | the write | loop contract version 3 and the `write` row; the `state.write` kind, its payload, its bound and its tee floor in the trace charter and Spec; the floor in the state contract's ingest; the write port in harness Spec 6; the trace contract's clause for the two kinds of the loop |
 | the read | the `read` row; the state contract's eighth ask; the member's query in the state Spec; the read port in harness Spec 6 |
 | the sweep | every wording the act retires |
+| the write's fixes | the self-check's write-side findings: the bound lowered to fit the tee's socket, the arithmetic on the frames the code renders, the write's `true` read after the submit, a burst's limit, the preload door's exception |
+| the read's fixes | the self-check's read-side findings: the answer splices the value, the read port splices it on, the read's reach |
 
-The read is its own commit so that a change from keyed to appended (below) is one
-commit.
+The read and the read's fixes are their own commits, so a change from keyed to appended
+(below) replaces those two and nothing else.
 
 ## Decisions that stand
 
@@ -41,7 +43,7 @@ commit.
 | 1 | Version 3, exact match: the runner and the relay are the pair the version checks, and an out-of-step pair refuses at the load rather than breaking mid-pass | the planning seat's, 2026-12-03 |
 | 2 | Keyed, the newest write wins, for now. Every write still stands in the record and in the store's rows. Appended or keyed is the operator's choice, asked | the planning seat's, pending the operator's |
 | 3 | `state.write` is a kind of its own with a tee floor, rather than a floor on `loop.ask`, so no other ask's value reaches state | the planning seat's, on the trace Spec's sentence |
-| 4 | The value is bounded at 61440 bytes of its spelling, so its distillate stays under a third of the tee socket's default send buffer and the value is never digested. The plan's 262144 bytes would lose the tee on a healthy member (the loop contract's arithmetic) | the planning seat's bound, lowered by this act's self-check |
+| 4 | The value is bounded at 61440 bytes of its spelling, so its distillate stays under a third of the tee socket's default send buffer and the value is never digested. The plan's 262144 bytes would lose the tee on a healthy member (the loop contract's arithmetic) | the executor's change to the planning seat's 262144, from the self-check, for the planning seat's ruling |
 | 5 | `write` and `read` are answered in a halted pass, since neither reaches the SPU | the planning seat's |
 | 6 | `read` answers within the declared session, as every reading ask does | the planning seat's |
 

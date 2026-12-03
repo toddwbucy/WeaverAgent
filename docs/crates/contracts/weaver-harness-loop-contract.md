@@ -247,8 +247,10 @@ is owed nothing back, as for every distillate (`weaver-harness-state-contract` s
 the tee was lost before the write, or where this write's own feed lost it. In each
 `false` case the write stands on the record and not in state. The recorder feeds the tee
 inside the submit, on the harness's own thread, before the line is queued for the disk,
-and holds whether a tee stands and whether it has lost one (`weaver-trace` `writer.rs`),
-so the port reads that after the submit returns and can tell. A `state.write` the record
+and keeps whether it has lost a tee (`weaver-trace` `writer.rs`, `tee_lost`). That alone
+reads `false` on a load that never stood one, so the code act adds the recorder's reading
+of whether a tee stands now, and the port reads it after the submit returns: a tee
+standing then took this write whole. A `state.write` the record
 refuses is the row of section 3.2 for a record that cannot be authored.
 
 - **`key`** is a string of 1 to 255 bytes. An empty key, or a longer one, is a break.
@@ -308,18 +310,29 @@ is 1,532 bytes, every integer at 2^64 - 1 and the envelope's identifiers empty.
 
 | Line | Its bound | The worst | Why |
 | --- | --- | --- | --- |
-| the `state.write` distillate on the tee's socket | the send buffer above, 212,992 bytes by default, shared with any distillate the member has not yet read | 63,100 bytes with its newline, beside the envelope's three identifiers | under a third of the default buffer, so a write is lost only where the member has fallen about 150,000 bytes behind, which the tee already treats as a stalled custodian |
+| the `state.write` distillate on the tee's socket | the send buffer above, 212,992 bytes by default, shared with any distillate the member has not yet read | 63,100 bytes with its newline, beside the envelope's three identifiers | under a third of the default buffer. A burst of writes can still fill it (below) |
 | the `state.write` line | the recorder's refusal past the bound | 62,989 bytes of payload, with the envelope beside it | the value stands as its spelling |
-| the write's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,057 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,519 bytes |
+| the write's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,058 bytes of payload, its value `false` | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,518 bytes |
 | the `write` ask on this seam | one message, 64 KiB, section 2.4 | 63,071 bytes | it needs no series |
 | the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,484 bytes with its newline | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed |
 | the read's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,066 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,510 bytes |
 | the `read` return on this seam | one message, 64 KiB, section 2.4 | 61,544 bytes | it needs no series |
 
 The bound is a fixed number and not the buffer read at run time: a box whose default is
-smaller, or a member that falls far behind, loses the tee by the rule that already
-stands for any distillate. A prompt the `Seeding` run enters crosses the same socket
-whole, under a bound of its own (`weaver-harness-Spec` section 6.1).
+smaller loses the tee by the rule that already stands for any distillate.
+
+**A burst of writes can lose the tee on a healthy member, and this version states it as
+a limit.** The tee never waits (`weaver-trace-Spec` section 11), and a write reaches no
+SPU, so a loop that sends four writes at the bound back to back puts about 252,000 bytes
+on the socket while the member may still be landing the first, and a write whose
+`loop.ask` paths an operator elected puts its value there twice. Where that fills the
+buffer, the write whose feed met it answers `false`, the tee is lost, and every later
+distillate and the run's save point with it, as for any distillate the member has not
+read. **A `read` between writes drains the socket**: the member answers asks in the
+order they arrive, after every distillate before them, so the read's answer means the
+member has taken every write before it. Whether the write port should wait for the
+member itself, which would put the member's pace on the pass, is left to a later
+version.
 
 ### 2.3 What the seam does not carry
 

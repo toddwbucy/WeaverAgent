@@ -590,7 +590,12 @@ answers nothing. **The leave's save point is taken before the `unload` event**, 
 the prior run's `unload` event, lifecycle provenance the record keeps, and a rebuild
 through the preload door to the save point's stamp stops before it too, which is what
 keeps the restore-equals-rebuild instrument, `a_reloaded_store_equals_a_full_replay`,
-equal by construction. It runs in stream order like every ask, so the save point covers
+equal by construction, for every event the door's rule carries as the tee does. **A
+`state.write` is the one exception until `weaver-analysis-state-contract` draws its
+floor**: the tee carries it whole under every election and the door only where the
+election names it (`weaver-harness-loop-contract` section 2.2), so a rebuild under an
+election that does not name it holds the write's envelope and not its value. It runs in
+stream order like every ask, so the save point covers
 exactly the distillates the stream carried before it, and a write that failed part way
 is what the load's check exists to catch.
 
