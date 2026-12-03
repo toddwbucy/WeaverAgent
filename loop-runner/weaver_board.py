@@ -548,6 +548,8 @@ class Board:
         counts the end among a pass's 64 asks, so a turn with room for one ask alone is a
         Mistake before its decode is sent."""
         self._whole()
+        if self._outstanding and not self._ended:
+            raise Limit("turn sent with %d asks outstanding" % len(self._outstanding))
         if not self._ended and self._asked + 2 > ASKS_PER_PASS:
             raise Mistake("a turn with room for one ask alone: its end would be the sixty-fifth")
         value = self.decode(delta, sampling, adapter)

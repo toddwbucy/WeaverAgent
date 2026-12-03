@@ -5982,22 +5982,29 @@ fn with_pass<R>(
     stop: bool,
     body: impl FnOnce(&mut Ports<'_>) -> R,
 ) -> (R, PassRun) {
-    let heard = stop.then_some(weaver_types::LifecycleDirective::Stop {
-        cause: weaver_types::Cause { uid: 0 },
-    });
+    let heard = if stop {
+        vec![weaver_types::Payload::Directive(
+            weaver_types::LifecycleDirective::Stop {
+                cause: weaver_types::Cause { uid: 0 },
+            },
+        )]
+    } else {
+        vec![]
+    };
     with_pass_heard(script, heard, false, body)
 }
 
-/// [`with_pass`] with `heard` standing on the verb connection before the body
-/// runs, and, where `hold` is set, the run's leave slot lent to the seat, as
-/// the serve loop lends it, so a leave heard in the pass is held there.
+/// [`with_pass`] with each of `heard` standing on the verb connection, in
+/// order, before the body runs, and, where `hold` is set, the run's leave
+/// slot lent to the seat, as the serve loop lends it, so a leave heard in
+/// the pass is held there.
 fn with_pass_heard<R>(
     script: Vec<PeerStep>,
-    heard: Option<weaver_types::LifecycleDirective>,
+    heard: Vec<weaver_types::Payload>,
     hold: bool,
     body: impl FnOnce(&mut Ports<'_>) -> R,
 ) -> (R, PassRun) {
-    let stop = heard.is_some();
+    let stop = !heard.is_empty();
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -6100,15 +6107,15 @@ fn with_pass_heard<R>(
     let (listener, _dir) = test_listener();
     let (verb_end, admin_end) = crate::channel::OrganChannel::pair().expect("pair");
     let admin = admin_end.into_channel();
-    if let Some(directive) = heard {
+    for (ordinal, payload) in (9..).zip(heard) {
         admin
             .send(&weaver_types::OrganEnvelope {
                 exchange: weaver_types::ExchangeId {
                     opener: weaver_types::Opener::Admin,
-                    ordinal: 9,
+                    ordinal,
                 },
                 position: weaver_types::Position::Open,
-                payload: weaver_types::Payload::Directive(directive),
+                payload,
             })
             .expect("the directive sends");
     }
@@ -6763,7 +6770,7 @@ fn a_stop_heard_while_the_relay_waits_halts_the_pass_and_cancels_nothing() {
         (waited, quick, halted, decoded, closed)
     });
     let (waited, quick, halted, decoded, closed) = answered;
-    assert_eq!(waited, LoopWait::Quiet);
+    assert!(matches!(waited, LoopWait::Heard(_)), "{waited:?}");
     assert!(quick, "the stop is heard when it arrives");
     assert!(halted);
     assert_eq!(
@@ -6815,7 +6822,8 @@ fn a_leave_heard_while_the_relay_waits_halts_only_where_forced() {
                 resident: 30,
             }]
         };
-        let (answered, run) = with_pass_heard(script, Some(leave), true, |ports| {
+        let heard = vec![weaver_types::Payload::Directive(leave)];
+        let (answered, run) = with_pass_heard(script, heard, true, |ports| {
             ports.open_pass("wait on me").expect("the pass opens");
             let (near, _far) = silent_loop();
             let started = std::time::Instant::now();
@@ -6834,7 +6842,10 @@ fn a_leave_heard_while_the_relay_waits_halts_only_where_forced() {
             )
         });
         let (waited, halted, decoded, closed) = answered;
-        assert_eq!(waited, LoopWait::Quiet, "forced {forced}");
+        assert!(
+            matches!(waited, LoopWait::Heard(_)),
+            "forced {forced}: {waited:?}"
+        );
         assert!(run.held.is_some(), "forced {forced}: the leave is held");
         let close = &run.of("turn.closed")[0]["payload"];
         if forced {
@@ -7021,4 +7032,53 @@ fn a_loop_ask_gives_way_value_first() {
     assert_eq!(p(1)["value_bytes"], big.len() + 2, "the rendering's length");
     assert!(p(2).get("arguments").is_none() && p(2).get("value").is_none());
     assert_eq!(p(2)["arguments_bytes"], big.len() + 12);
+}
+
+/// **A failure heard while the relay waits halts the pass `"lost"` whatever
+/// halted it before, and the harness then stops listening** (review of act
+/// 7's C3): a stop halts the pass, a frame admin should never send fails
+/// the next wait's read, the pass's close answers `ChannelLost` so service
+/// ends, and a third wait watches the loop's end alone, returning ready on
+/// it with a stop still standing on the connection, unread, where a wait
+/// that kept listening would take that wake again each time and never see
+/// the loop. Perturbations: keep the first halt over the failure, or keep
+/// listening after the loss; each fails here.
+#[test]
+fn a_failure_heard_in_the_wait_halts_lost_and_the_wait_then_watches_the_loop_alone() {
+    use std::os::fd::AsFd;
+    let stop = || {
+        weaver_types::Payload::Directive(weaver_types::LifecycleDirective::Stop {
+            cause: weaver_types::Cause { uid: 0 },
+        })
+    };
+    let heard = vec![
+        stop(),
+        weaver_types::Payload::Answer(weaver_types::LifecycleAnswer::Ready),
+        stop(),
+    ];
+    let (answered, _run) = with_pass_heard(vec![], heard, false, |ports| {
+        ports.open_pass("wait on me").expect("the pass opens");
+        let (near, far) = silent_loop();
+        let until = || std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let first = ports.wait_loop(near.as_fd(), nix::poll::PollFlags::POLLIN, until());
+        let after_stop = ports.pass.as_ref().and_then(|pass| pass.halt);
+        let second = ports.wait_loop(near.as_fd(), nix::poll::PollFlags::POLLIN, until());
+        let after_failure = ports.pass.as_ref().and_then(|pass| pass.halt);
+        nix::sys::socket::send(far.as_raw_fd(), b"x", nix::sys::socket::MsgFlags::empty())
+            .expect("the loop's frame");
+        let third = ports.wait_loop(near.as_fd(), nix::poll::PollFlags::POLLIN, until());
+        let closed = ports.close_pass(PassEnd::Ended);
+        (first, after_stop, second, after_failure, third, closed)
+    });
+    let (first, after_stop, second, after_failure, third, closed) = answered;
+    assert!(matches!(first, LoopWait::Heard(_)), "{first:?}");
+    assert_eq!(after_stop, Some(Halt::Directive));
+    assert!(matches!(second, LoopWait::Heard(_)), "{second:?}");
+    assert_eq!(
+        after_failure,
+        Some(Halt::Lost),
+        "the failure overrides the stop's halt"
+    );
+    assert_eq!(third, LoopWait::Ready, "the loop's end is watched alone");
+    assert!(matches!(closed, Err(TurnError::ChannelLost)), "{closed:?}");
 }

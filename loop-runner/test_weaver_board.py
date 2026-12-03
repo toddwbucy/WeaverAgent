@@ -245,7 +245,7 @@ tags = [board.ask("seated") for _ in range(4)]
 check("four asks may be outstanding, tagged 0 to 3", tags == [0, 1, 2, 3] and board.outstanding == (0, 1, 2, 3))
 check("a fifth outstanding ask is refused, and nothing is sent", raises(wb.Limit, board.ask, "seated")
       and len(frames(harness)) == 4)
-check("turn with asks outstanding is refused, and nothing is sent",
+check("turn with four asks outstanding is refused, and nothing is sent",
       raises(wb.Limit, board.turn, [{"role": "user", "content": [{"type": "text", "text": "x"}]}]) and frames(harness) == [])
 check("end with asks outstanding is refused, and nothing is sent", raises(wb.Limit, board.end) and frames(harness) == [])
 check("refuse with asks outstanding is refused, and nothing is sent", raises(wb.Limit, board.refuse) and frames(harness) == [])
@@ -456,6 +456,12 @@ board.end({"text": "the loop's own"})
 check("an end replying the loop's own text ends the pass", board.ended and board.ended_by == "end"
       and frames(harness) == [{"kind": "ask", "pass": 1, "tag": 1, "ask": "end", "reply": {"text": "the loop's own"}}])
 check("an ask after the end is a Limit", raises(wb.Limit, board.seated))
+
+one, one_harness = opened()
+one.ask("seated")
+frames(one_harness)
+check("turn with one ask outstanding is refused, nothing sent: it ends the pass, as end and refuse do",
+      raises(wb.Limit, one.turn, USER) and frames(one_harness) == [] and not one.ended)
 
 room, room_harness = opened()
 for n in range(63):

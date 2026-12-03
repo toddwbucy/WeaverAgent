@@ -589,9 +589,12 @@ const RECALLED: &str = r#"[{"kind": "message.user", "run": "r-1", "turn": "t-2",
 /// turn opens with the pass's text before the `pass` frame, every answered
 /// ask asks the seat for one `loop.ask` carrying its name, its tag, its
 /// arguments and the value the `return` carries, and the `end` asks for
-/// none and closes the turn naming the decode. Perturbations: drop the
-/// `loop.ask`, record it for `end`, or record a value other than the one
-/// returned; each fails here.
+/// none and closes the turn naming the decode. The temperature is one an
+/// `f32` cannot hold, 0.7: the seat is handed the carried `f32` and the
+/// record keeps the double the relay parsed. Perturbations: drop the
+/// `loop.ask`, record it for `end`, record a value other than the one
+/// returned, or record the carried temperature widened back; each fails
+/// here.
 #[test]
 fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
     let (mut relay, far, lines) = made(wide());
@@ -606,7 +609,7 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
         ("shape", ""),
         (
             "decode",
-            r#","delta":[{"role":"system","content":[{"type":"text","text":"s"}]},{"role":"user","content":[{"type":"text","text":"the request"}]}],"sampling":{"temperature":0.5,"seed":9},"adapter":null"#,
+            r#","delta":[{"role":"system","content":[{"type":"text","text":"s"}]},{"role":"user","content":[{"type":"text","text":"the request"}]}],"sampling":{"temperature":0.7,"seed":9},"adapter":null"#,
         ),
     ];
     let (result, (opened, values)) = drive(&mut relay, &far, &mut seat, "the turn's text", |far| {
@@ -656,7 +659,7 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
                     ("user".to_string(), vec!["the request".to_string()])
                 ],
                 Some(StepSampling {
-                    temperature: Some(0.5),
+                    temperature: Some(0.7),
                     seed: Some(9)
                 }),
                 None
@@ -677,7 +680,7 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
         json!({"delta": [
             {"role": "system", "content": [{"type": "text", "text": "s"}]},
             {"role": "user", "content": [{"type": "text", "text": "the request"}]}],
-            "sampling": {"temperature": 0.5, "seed": 9}, "adapter": null}),
+            "sampling": {"temperature": 0.7, "seed": 9}, "adapter": null}),
     ];
     let recorded: Vec<Asked> = script
         .iter()

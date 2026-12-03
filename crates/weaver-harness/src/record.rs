@@ -158,11 +158,6 @@ impl Record {
         answer
     }
 
-    /// The working structure, the serving mechanism's alone: the diagnostic
-    /// writer holds no RAM copy by contract, a replay's present being the
-    /// holdings the replay ask answers, per `weaver-diagnostic-Spec`
-    /// section 5. Callers on the frame path may expect it, no frame
-    /// arriving under a diagnostic binding.
     /// The length `event` would render to if submitted next on the serving
     /// arm, per [`weaver_trace::Recorder::rendered_len`]. `None` on the
     /// diagnostic arm, whose vocabulary holds no `loop.ask`, or where the
@@ -174,6 +169,11 @@ impl Record {
         }
     }
 
+    /// The working structure, the serving mechanism's alone: the diagnostic
+    /// writer holds no RAM copy by contract, a replay's present being the
+    /// holdings the replay ask answers, per `weaver-diagnostic-Spec`
+    /// section 5. Callers on the frame path may expect it, no frame
+    /// arriving under a diagnostic binding.
     pub fn structure(&self) -> Option<&WorkingStructure> {
         match &self.arm {
             Arm::Serving(recorder) => Some(recorder.structure()),

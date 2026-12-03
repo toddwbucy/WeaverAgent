@@ -116,8 +116,6 @@ fn text_of(message: &Message) -> String {
         .collect()
 }
 
-/// The floor's cause in the record's spelling: the two crates link downward
-/// only, so the harness converts at authorship.
 /// The loop's own reply text as a clean close names it: the lowercase hex
 /// sha256 of its UTF-8 bytes (`weaver-trace-Spec` section 3).
 fn text_sha256(text: &str) -> String {
@@ -125,6 +123,8 @@ fn text_sha256(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
+/// The floor's cause in the record's spelling: the two crates link downward
+/// only, so the harness converts at authorship.
 pub(crate) fn trace_cause(cause: weaver_types::Cause) -> weaver_trace::Cause {
     weaver_trace::Cause { uid: cause.uid }
 }
@@ -488,10 +488,14 @@ pub enum Delivered {
 pub enum LoopWait {
     /// The loop's end is ready.
     Ready,
-    /// The wait's bound came, or the harness took a wake of its own: the
-    /// relay spends what passed and waits again.
+    /// The wait's bound came: the relay spends what passed and waits again.
     Quiet,
-    /// The wait itself failed.
+    /// The harness took a wake of its own, spending the duration inside it:
+    /// the relay spends what passed less that, the harness's time not being
+    /// the loop's (`weaver-harness-loop-contract` section 5), and waits
+    /// again.
+    Heard(std::time::Duration),
+    /// The wait on the loop's end failed.
     Failed,
 }
 
@@ -1425,18 +1429,18 @@ impl<'a> Ports<'a> {
         self.close_pass(PassEnd::Turn)
     }
 
-    /// **The pass opens its turn**, per `weaver-harness-Spec` section 6 and
-    /// `weaver-harness-loop-contract` section 3.2: the turn key minted and
-    /// `turn.started` authored with `request`, the text the pass was handed,
-    /// before anything the pass causes. Answers the key, or `ChannelLost`
-    /// where the record would not take the open or a pass already stands,
-    /// either leaving no bracket to close.
     /// Whether the open pass has halted (`weaver-harness-loop-contract`
     /// section 3.1's `Halted`). False with no pass open.
     pub fn pass_halted(&self) -> bool {
         self.pass.as_ref().is_some_and(|pass| pass.halt.is_some())
     }
 
+    /// **The pass opens its turn**, per `weaver-harness-Spec` section 6 and
+    /// `weaver-harness-loop-contract` section 3.2: the turn key minted and
+    /// `turn.started` authored with `request`, the text the pass was handed,
+    /// before anything the pass causes. Answers the key, or `ChannelLost`
+    /// where the record would not take the open or a pass already stands,
+    /// either leaving no bracket to close.
     /// **The pass halts on a lost record**: an answered ask whose `loop.ask`
     /// did not author leaves the record latched, so the pass halts `"lost"`
     /// where it had not halted, and its close answers `ChannelLost`.
@@ -1480,18 +1484,41 @@ impl<'a> Ports<'a> {
     /// gate's death and a held leave's deadline, until `until`. A stop
     /// directive or a forced unload heard here halts the open pass, and
     /// cancels nothing, nothing running (section 3.2): `Ready` once the
-    /// loop's end is, `Quiet` at `until` or after a wake the harness took.
+    /// loop's end is, `Quiet` at `until`, `Heard` after a wake the harness
+    /// took.
+    ///
+    /// **A harness that has lost its own channel stops listening**: once the
+    /// pass has halted `"lost"` or the record has latched, a wake the
+    /// harness cannot take would stand on its descriptor and be found again
+    /// at once, so the wait watches the loop's end alone, and the relay
+    /// reads the loop's end before the close answers the loss. A failure
+    /// heard here halts the pass `"lost"` whatever halted it before, as a
+    /// decode's failure does.
     pub fn wait_loop(
         &mut self,
         end: std::os::fd::BorrowedFd<'_>,
         events: nix::poll::PollFlags,
         until: std::time::Instant,
     ) -> LoopWait {
+        let lost = self.recorder.failed()
+            || self
+                .pass
+                .as_ref()
+                .is_some_and(|pass| pass.halt == Some(Halt::Lost));
+        if lost {
+            return crate::seat::wait_alone(end, events, until);
+        }
         let wake = match self.exchange_wake_on(end, events, Some(until)) {
             Ok(ExchangeWake::Work) => return LoopWait::Ready,
             Ok(ExchangeWake::Quiet) => return LoopWait::Quiet,
             Ok(wake) => wake,
-            Err(_) => return LoopWait::Failed,
+            Err(error) => {
+                if let Some(pass) = self.pass.as_mut() {
+                    pass.halt = Some(Halt::Lost);
+                    pass.error = Some(error);
+                }
+                return LoopWait::Heard(std::time::Duration::ZERO);
+            }
         };
         let Some((turn, mut stop)) = self
             .pass
@@ -1500,9 +1527,11 @@ impl<'a> Ports<'a> {
         else {
             return LoopWait::Quiet;
         };
+        let took = std::time::Instant::now();
         self.loop_waiting = true;
         let heard = self.handle_turn_control(wake, &turn, &mut stop, None);
         self.loop_waiting = false;
+        let spent = took.elapsed();
         let unload = self.unload_halts();
         let pass = self
             .pass
@@ -1512,16 +1541,14 @@ impl<'a> Ports<'a> {
         pass.stop = stop;
         match heard {
             Err(error) => {
-                if pass.halt.is_none() {
-                    pass.halt = Some(Halt::Lost);
-                    pass.error = Some(error);
-                }
+                pass.halt = Some(Halt::Lost);
+                pass.error = Some(error);
             }
             Ok(()) if pass.halt.is_none() && unload => pass.halt = Some(Halt::Unload),
             Ok(()) if pass.halt.is_none() && stopped => pass.halt = Some(Halt::Directive),
             Ok(()) => {}
         }
-        LoopWait::Quiet
+        LoopWait::Heard(spent)
     }
 
     pub fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {

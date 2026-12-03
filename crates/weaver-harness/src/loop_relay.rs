@@ -271,20 +271,12 @@ impl<W: Write> LoopRelay<W> {
                         Ask::Decode {
                             delta,
                             sampling,
+                            parsed,
                             adapter,
                         } => {
                             let arguments = json!({
                                 "delta": rendered_delta(&delta),
-                                "sampling": sampling.map(|s| {
-                                    let mut object = serde_json::Map::new();
-                                    if let Some(t) = s.temperature {
-                                        object.insert("temperature".into(), json!(f64::from(t)));
-                                    }
-                                    if let Some(seed) = s.seed {
-                                        object.insert("seed".into(), json!(seed));
-                                    }
-                                    Value::Object(object)
-                                }),
+                                "sampling": parsed,
                                 "adapter": adapter,
                             });
                             let decoded = seat.decode(delta, sampling, adapter.as_deref());
@@ -388,7 +380,13 @@ struct Budget {
 
 impl Budget {
     fn spend(&mut self, since: Instant) {
-        self.left = self.left.saturating_sub(since.elapsed());
+        self.spend_less(since, Duration::ZERO);
+    }
+    /// What passed since `since`, less the harness's own time inside it.
+    fn spend_less(&mut self, since: Instant, harness: Duration) {
+        self.left = self
+            .left
+            .saturating_sub(since.elapsed().saturating_sub(harness));
     }
 }
 
@@ -417,9 +415,12 @@ fn ready(
         }
         let started = Instant::now();
         let waited = waiting(end, flags, started + budget.left);
-        budget.spend(started);
         match waited {
-            LoopWait::Quiet => continue,
+            LoopWait::Heard(harness) => budget.spend_less(started, harness),
+            _ => budget.spend(started),
+        }
+        match waited {
+            LoopWait::Quiet | LoopWait::Heard(_) => continue,
             LoopWait::Ready => return Ok(()),
             LoopWait::Failed => {
                 return Err(match wait {
@@ -748,6 +749,9 @@ enum Ask {
     Decode {
         delta: Vec<Message>,
         sampling: Option<StepSampling>,
+        /// The sampling as the relay parsed it, before the temperature is
+        /// carried as an `f32`, which the `loop.ask` records.
+        parsed: Value,
         adapter: Option<String>,
     },
     End(Reply),
@@ -829,6 +833,7 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                 _ => Ask::Decode {
                     delta: delta(frame.get("delta"))?,
                     sampling: sampling(frame.get("sampling"))?,
+                    parsed: parsed(frame.get("sampling")),
                     adapter: adapter(frame.get("adapter"))?,
                 },
             };
@@ -893,6 +898,25 @@ fn temperature(value: &Strict) -> Result<f32, Break> {
         Ok(carried)
     } else {
         Err(Break::Temperature)
+    }
+}
+
+/// A value as the relay parsed it: an integer of the range as that integer,
+/// every other number as the double it read.
+fn parsed(value: &Strict) -> Value {
+    match value {
+        Strict::Null => Value::Null,
+        Strict::Bool(b) => json!(b),
+        Strict::Int(n) => json!(n),
+        Strict::Number(v) => json!(v),
+        Strict::Str(s) => json!(s),
+        Strict::List(items) => Value::Array(items.iter().map(parsed).collect()),
+        Strict::Object(members) => Value::Object(
+            members
+                .iter()
+                .map(|(name, v)| (name.clone(), parsed(v)))
+                .collect(),
+        ),
     }
 }
 

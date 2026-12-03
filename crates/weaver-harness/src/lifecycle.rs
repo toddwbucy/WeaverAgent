@@ -186,7 +186,8 @@ pub(crate) fn render_ended(turn: &TurnKey, run: &weaver_types::RunId) -> String 
 /// generation is answered with what stands, its cut marked: a model-side
 /// stop is a completed turn whose truncation the record holds. The loop's
 /// own text is received as it stands, with no cut marked. A pass the unload
-/// halted sends no reply (invariant 6): the stopped close names the unload.
+/// halted delivers no reply text (invariant 6): the dialer receives the
+/// stopped close naming the unload, and no partial.
 pub(crate) fn render_outcome(
     outcome: &crate::engine::TurnOutcome,
     run: &weaver_types::RunId,
