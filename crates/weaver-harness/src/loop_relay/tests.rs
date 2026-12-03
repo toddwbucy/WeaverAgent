@@ -260,6 +260,9 @@ struct Stand {
     slow: Duration,
     /// Whether each generation answers as one a held graceful leave cut.
     cut: bool,
+    /// Time the harness spends on a wake of its own in the relay's first
+    /// wait on the loop, which is the harness's and not the loop's.
+    heard_for: Duration,
 }
 
 fn stand() -> Stand {
@@ -294,6 +297,7 @@ fn stand() -> Stand {
         decodes: 0,
         slow: Duration::ZERO,
         cut: false,
+        heard_for: Duration::ZERO,
     }
 }
 
@@ -450,6 +454,10 @@ impl Seat for Stand {
             && self.halt.is_none()
         {
             self.halt = Some(halted);
+        }
+        if self.waits == 1 && !self.heard_for.is_zero() {
+            std::thread::sleep(self.heard_for);
+            return LoopWait::Heard(self.heard_for);
         }
         wait_alone(end, events, until)
     }
@@ -866,6 +874,25 @@ fn a_cut_decode_names_its_cut_to_the_loop_and_in_the_record() {
         "the cut stands in the loop.ask"
     );
     assert_eq!(seat.calls.last(), Some(&Call::Close(PassEnd::Decode(1))));
+}
+
+/// **The harness's own time inside the relay's wait is not the loop's**
+/// (the contract's section 5): a wake the harness takes for longer than the
+/// whole pass bound leaves the loop its bound, and the pass ends as the loop
+/// ends it. Perturbation: charge the harness's time to the bound; the pass
+/// breaks on its bound and this fails.
+#[test]
+fn the_harness_time_inside_the_wait_is_not_the_loops() {
+    let (mut relay, far, lines) = made(quick());
+    let mut seat = stand();
+    seat.heard_for = Duration::from_millis(600);
+    let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.end(1, 0, "null");
+    });
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(lines.text(), "", "no break");
+    assert_eq!(seat.calls.last(), Some(&Call::Close(PassEnd::Ended)));
 }
 
 /// **An open pass closes as its `end` says** (rows of `Open` x `end`): the
