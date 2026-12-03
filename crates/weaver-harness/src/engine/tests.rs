@@ -2250,26 +2250,25 @@ fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
         measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
     };
     let full = at(Finish::Stopped, 4096);
+    let cut = |clean, aborted, generation: &Generation| {
+        Ports::cut_at_capacity_of(clean, aborted, Some(generation.finish), generation)
+    };
     assert!(
-        !Ports::cut_at_capacity_of(true, true, &full),
+        !cut(true, true, &full),
         "a clean close over a directive's stop is not a capacity cut"
     );
-    assert!(Ports::cut_at_capacity_of(true, false, &full));
-    assert!(!Ports::cut_at_capacity_of(false, false, &full));
+    assert!(cut(true, false, &full));
+    assert!(!cut(false, false, &full));
+    assert!(!cut(true, false, &at(Finish::Stopped, 4095)));
+    assert!(!cut(true, false, &at(Finish::Length, 4096)));
+    assert!(!cut(true, false, &at(Finish::Completed, 4096)));
+    // A tool round the unload cut marks the generation stopped; the SPU
+    // completed it, and that is the finish the marker reads.
     assert!(!Ports::cut_at_capacity_of(
         true,
         false,
-        &at(Finish::Stopped, 4095)
-    ));
-    assert!(!Ports::cut_at_capacity_of(
-        true,
-        false,
-        &at(Finish::Length, 4096)
-    ));
-    assert!(!Ports::cut_at_capacity_of(
-        true,
-        false,
-        &at(Finish::Completed, 4096)
+        Some(Finish::Completed),
+        &full
     ));
 }
 
@@ -2305,6 +2304,8 @@ struct LeaveDuringTurn {
     decoded: Option<(Decoded, bool, Decoded)>,
     outcome: TurnOutcome,
     completed: serde_json::Value,
+    /// Every `tool_call.completed`, in order.
+    completions: Vec<serde_json::Value>,
     close: serde_json::Value,
     interrupts: usize,
     executions: usize,
@@ -2336,6 +2337,40 @@ fn leave_during(
     granted: bool,
     as_pass: bool,
 ) -> LeaveDuringTurn {
+    leave_during_case(LeaveCase {
+        forced,
+        crossing,
+        before_call,
+        granted,
+        as_pass,
+        resident: 64,
+        second_asks_a_call: false,
+    })
+}
+
+/// One leave case: [`leave_during`]'s flags, the generations' resident
+/// count (the capacity is 4096), and whether a pass's second decode asks
+/// the tool call again.
+struct LeaveCase {
+    forced: bool,
+    crossing: bool,
+    before_call: bool,
+    granted: bool,
+    as_pass: bool,
+    resident: u64,
+    second_asks_a_call: bool,
+}
+
+fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
+    let LeaveCase {
+        forced,
+        crossing,
+        before_call,
+        granted,
+        as_pass,
+        resident,
+        second_asks_a_call,
+    } = case;
     use nix::poll::{PollFd, PollFlags, poll};
     use std::os::fd::AsFd;
     use std::sync::{
@@ -2374,7 +2409,7 @@ fn leave_during(
             content,
             emission: "tool emission".into(),
             finish,
-            resident: 64,
+            resident,
             capacity: 4096,
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
                 .unwrap(),
@@ -2419,6 +2454,8 @@ fn leave_during(
                         if before_call && appends == 1 {
                             // The leave is heard on the stream first.
                             std::thread::sleep(Duration::from_millis(150));
+                            &with_call
+                        } else if second_asks_a_call && appends == 2 {
                             &with_call
                         } else {
                             &final_answer
@@ -2616,7 +2653,18 @@ fn leave_during(
     LeaveDuringTurn {
         decoded,
         outcome: result.expect("turn returns"),
-        completed: event(Kind::ToolCallCompleted),
+        // Null where no call completed: a leave heard on the stream can
+        // cancel the generation before it asks one.
+        completed: trace
+            .by_kind(Kind::ToolCallCompleted)
+            .next()
+            .map_or(serde_json::Value::Null, |record| {
+                serde_json::from_str(&record.line).unwrap()
+            }),
+        completions: trace
+            .by_kind(Kind::ToolCallCompleted)
+            .map(|record| serde_json::from_str(&record.line).unwrap())
+            .collect(),
         close: event(Kind::TurnClosed),
         interrupts,
         executions,
@@ -6119,6 +6167,15 @@ fn with_pass_heard<R>(
                 seen.push(serde_json::from_slice(&buf[..n]).expect("the directive parses"));
             }
         }
+        // **Then the queue is drained without waiting**: a body that sent a
+        // directive and returned before this thread read anything leaves the
+        // frame standing, and the release must not hide it.
+        while let Ok(n) = recv(far.as_raw_fd(), &mut buf, MsgFlags::MSG_DONTWAIT) {
+            if n == 0 {
+                break;
+            }
+            seen.push(serde_json::from_slice(&buf[..n]).expect("the directive parses"));
+        }
         seen
     });
     let (listener, _dir) = test_listener();
@@ -6747,6 +6804,132 @@ fn a_forced_leave_cutting_a_tool_round_halts_the_pass() {
     assert_eq!(run.appends, 1, "the halted decode reached no SPU");
     assert_eq!(run.close["payload"]["reason"], "unload", "{}", run.close);
     assert_eq!(run.outcome.delivered, Delivered::Unloaded);
+}
+
+/// **A forced leave that leaves a decode's granted call unsent halts the
+/// decode** (`weaver-harness-loop-contract` section 2.2: a decode the halt
+/// cuts answers the halt), as one that interrupts the call out does: the
+/// leave is heard on the stream before the call is asked, the call is never
+/// sent, and the decode answers `unload`, not its generation. Perturbation:
+/// answer the halt only where the generation stopped; the decode answers
+/// its generation with the cut named and this fails.
+#[test]
+fn a_forced_leave_that_leaves_a_call_unsent_halts_the_decode() {
+    let run = leave_during(true, false, true, true, true);
+    let (first, halted, second) = run.decoded.expect("the pass ran");
+    assert_eq!(
+        first,
+        Decoded::Halted {
+            decode: 1,
+            halted: Halt::Unload
+        }
+    );
+    assert!(halted);
+    assert_eq!(
+        second,
+        Decoded::Halted {
+            decode: 2,
+            halted: Halt::Unload
+        }
+    );
+    assert_eq!(run.executions, 0, "the call is never sent");
+    assert_eq!(run.close["payload"]["reason"], "unload", "{}", run.close);
+    assert_eq!(run.outcome.delivered, Delivered::Unloaded);
+}
+
+/// **A call a later decode asks after a graceful cut is recorded killed by
+/// the unload** (3.0, S4 x tool return, as `a_call_asked_after_the_leave_is_never_sent`
+/// holds for one decode): the first decode's cut does not end the second
+/// decode's round before its call is recorded, and the second decode names
+/// its own cut. Perturbation: let the first decode's cut stand for the
+/// pass in `unload_ends_turn`; the second call goes unrecorded and this
+/// fails.
+#[test]
+fn a_call_a_later_decode_asks_after_a_graceful_cut_is_recorded_killed() {
+    let run = leave_during_case(LeaveCase {
+        forced: false,
+        crossing: false,
+        before_call: false,
+        granted: true,
+        as_pass: true,
+        resident: 64,
+        second_asks_a_call: true,
+    });
+    let (first, halted, second) = run.decoded.expect("the pass ran");
+    assert!(
+        matches!(&first, Decoded::Generated(generated) if generated.cut),
+        "{first:?}"
+    );
+    assert!(!halted, "a graceful cut halts nothing");
+    assert!(
+        matches!(&second, Decoded::Generated(generated) if generated.cut && generated.decode == 2),
+        "{second:?}"
+    );
+    assert_eq!(run.executions, 1, "the second call is never sent");
+    assert_eq!(run.completions.len(), 2, "{:?}", run.completions);
+    assert_eq!(run.completions[1]["subsystem"], "harness");
+    assert_eq!(
+        run.completions[1]["payload"]["by"], "unload",
+        "{}",
+        run.completions[1]
+    );
+}
+
+/// **A tool round the unload cut is no capacity cut** (`TurnOutcome::cut_at_capacity`):
+/// a generation the SPU completed at the load's capacity, its call killed by
+/// a graceful leave, reads `Stopped` for the cut, and the reply naming it
+/// carries no capacity marker. Perturbation: read the generation's finish
+/// for the marker rather than the SPU's; the marker is set and this fails.
+#[test]
+fn a_cut_tool_round_at_capacity_is_not_marked_a_capacity_cut() {
+    let run = leave_during_case(LeaveCase {
+        forced: false,
+        crossing: false,
+        before_call: false,
+        granted: true,
+        as_pass: true,
+        resident: 4096,
+        second_asks_a_call: false,
+    });
+    let (first, _, _) = run.decoded.expect("the pass ran");
+    assert!(
+        matches!(&first, Decoded::Generated(generated) if generated.cut && generated.resident == 4096),
+        "{first:?}"
+    );
+    assert_eq!(run.outcome.delivered, Delivered::Answer);
+    assert!(run.outcome.stopped, "the cut reads stopped");
+    assert!(!run.outcome.cut_at_capacity, "{:?}", run.outcome);
+}
+
+/// **A break ends service whatever the halt's error** (contract section
+/// 3.3, invariant 11): a decode naming an undeclared adapter halts the pass
+/// refused, and a break after it closes with the refusal's close and
+/// answers `ChannelLost`, never the refusal's recoverable error.
+/// Perturbation: keep the halt's error on a break; it answers
+/// `AdapterRefused` and this fails.
+#[test]
+fn a_break_after_a_refused_decode_ends_service() {
+    let (answered, run) = with_pass(vec![], false, |ports| {
+        ports.open_pass("refuse me").expect("the pass opens");
+        let decoded = ports.decode(user("one"), None, Some("undeclared"));
+        assert_eq!(
+            decoded,
+            Decoded::Halted {
+                decode: 1,
+                halted: Halt::Refused
+            }
+        );
+        ports.close_pass(PassEnd::Broken(
+            "a frame that does not parse as JSON".into(),
+        ))
+    });
+    assert!(
+        matches!(answered, Err(TurnError::ChannelLost)),
+        "{answered:?}"
+    );
+    let kinds = run.kinds();
+    let at = kinds.iter().position(|k| *k == "turn.closed").unwrap();
+    assert_eq!(kinds[at - 1], "fault");
 }
 
 /// A silent loop's end, for the relay's wait: its far end is held open and

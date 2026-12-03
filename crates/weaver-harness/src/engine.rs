@@ -271,6 +271,11 @@ pub struct Ports<'a> {
     /// sent because the leave was heard first, so the turn closes stopped by
     /// the unload (`TurnCloses { unload_interrupted }`).
     unload_interrupted: bool,
+    /// **The unload ended a call of the decode running now**, as
+    /// `unload_interrupted` does for the pass: set at the same sites, and
+    /// lowered as each decode begins, so a cut in one decode does not end the
+    /// next decode's tool round before its calls are recorded.
+    decode_interrupted: bool,
     /// The seat runs the leave's wind-down turn (3.0, graceful step 3): no
     /// gate stands to carry a call, so a call the model asks is never sent,
     /// completing killed by the unload as one asked after the leave is.
@@ -340,6 +345,9 @@ struct Pass {
     /// One slot per decode, its generation where it ran one, so a reply can
     /// name the decode whose text the dialer receives.
     generations: Vec<Option<weaver_types::Generation>>,
+    /// One slot per decode, the SPU's own finish for its generation, which a
+    /// cut tool round leaves standing where the generation reads `Stopped`.
+    spu_finishes: Vec<Option<weaver_types::Finish>>,
     /// Every call the pass's generations could not recover, in order.
     unrecovered: Vec<weaver_types::UnrecoveredCall>,
 }
@@ -353,9 +361,22 @@ impl Pass {
             halt: None,
             error: None,
             generations: Vec::new(),
+            spu_finishes: Vec::new(),
             unrecovered: Vec::new(),
         }
     }
+}
+
+/// What one decode's run answers: its last generation, every call its
+/// generations could not recover, whether the unload cut its tool round
+/// (`round_cut`), whether that cut left granted calls unsent
+/// (`left_unsent`), and the SPU's own finish for the generation.
+struct Ran {
+    generation: weaver_types::Generation,
+    unrecovered: Vec<weaver_types::UnrecoveredCall>,
+    round_cut: bool,
+    left_unsent: bool,
+    spu_finish: weaver_types::Finish,
 }
 
 /// **Why a pass halted**, per `weaver-harness-loop-contract` section 2.2's
@@ -659,6 +680,7 @@ impl<'a> Ports<'a> {
             pressure_reported,
             leave: None,
             unload_interrupted: false,
+            decode_interrupted: false,
             winding_down: false,
             leave_deadline: None,
             drain_bound: None,
@@ -743,10 +765,11 @@ impl<'a> Ports<'a> {
             .flatten()
     }
 
-    /// Whether the unload ends the turn now: a call it interrupted or never
-    /// sent, or a forced leave held, which cancels the turn.
+    /// Whether the unload ends the running decode's tool round now: a call
+    /// of this decode it interrupted or never sent, or a forced leave held,
+    /// which cancels the turn.
     fn unload_ends_turn(&self) -> bool {
-        self.unload_interrupted
+        self.decode_interrupted
             || self.leave.as_ref().is_some_and(|held| {
                 held.as_ref().is_some_and(|held| {
                     held.progress.directed == crate::lifecycle_table::Leave::Forced
@@ -1625,6 +1648,7 @@ impl<'a> Ports<'a> {
         };
         pass.decodes += 1;
         pass.generations.push(None);
+        pass.spu_finishes.push(None);
         let decode = pass.decodes;
         if let Some(halted) = pass.halt {
             return Decoded::Halted { decode, halted };
@@ -1677,7 +1701,7 @@ impl<'a> Ports<'a> {
             Err(TurnError::Unlicensed { .. }) => Some(Halt::Unlicensed),
             Err(TurnError::ChannelLost) => Some(Halt::Lost),
         };
-        if let Ok((generation, _, _)) = &ran {
+        if let Ok(Ran { generation, .. }) = &ran {
             *self.fullness = Some((generation.resident, generation.capacity));
         }
         let pass = self
@@ -1694,7 +1718,13 @@ impl<'a> Ports<'a> {
                     halted: halt_now.expect("an error halts the pass"),
                 }
             }
-            Ok((generation, unrecovered, round_cut)) => {
+            Ok(Ran {
+                generation,
+                unrecovered,
+                round_cut,
+                left_unsent,
+                spu_finish,
+            }) => {
                 pass.unrecovered.extend(unrecovered);
                 let cut = matches!(generation.finish, weaver_types::Finish::Stopped);
                 let answer = Generated {
@@ -1706,8 +1736,13 @@ impl<'a> Ports<'a> {
                     cut: round_cut,
                 };
                 pass.generations[(decode - 1) as usize] = Some(generation);
+                pass.spu_finishes[(decode - 1) as usize] = Some(spu_finish);
+                // **A decode the halt cuts answers the halt** (contract
+                // section 2.2): a generation it stopped, or one whose granted
+                // calls it left unsent. A generation that completed with no
+                // call left to run answers itself.
                 match halt_now {
-                    Some(halted) if cut => Decoded::Halted { decode, halted },
+                    Some(halted) if cut || left_unsent => Decoded::Halted { decode, halted },
                     _ => Decoded::Generated(answer),
                 }
             }
@@ -1749,11 +1784,12 @@ impl<'a> Ports<'a> {
                 end => self.close_ended(&mut pass, end),
             },
         };
-        // A break ends service whatever its close was.
-        let answered = if broken {
-            answered.and(Err(TurnError::ChannelLost))
-        } else {
-            answered
+        // **A break ends service whatever its close was**, a halt's error
+        // included: the close records the halt, and the entry answers
+        // `ChannelLost` (contract section 3.3, invariant 11).
+        let answered = match answered {
+            _ if broken => Err(TurnError::ChannelLost),
+            answered => answered,
         };
         // **The reading is taken after everything this turn authors**, the
         // close on the error path included. A turn is where events arrive in
@@ -1830,12 +1866,13 @@ impl<'a> Ports<'a> {
     /// Version 1's close of its one decode, the rule [`Self::close_turn`]
     /// keeps.
     fn close_one_decode(&mut self, pass: &mut Pass) -> Result<TurnOutcome, TurnError> {
+        let spu_finish = pass.spu_finishes.last().copied().flatten();
         let Some(Some(generation)) = pass.generations.last().cloned() else {
             return self.close_failed(&pass.turn.clone(), TurnError::ChannelLost, &mut pass.stop);
         };
         let turn = pass.turn.clone();
         let (aborted, clean) = self.close_turn(&turn, &generation, &mut pass.stop)?;
-        let cut_at_capacity = Self::cut_at_capacity_of(clean, aborted, &generation);
+        let cut_at_capacity = Self::cut_at_capacity_of(clean, aborted, spu_finish, &generation);
         Ok(TurnOutcome {
             delivered: Delivered::Answer,
             turn,
@@ -1862,6 +1899,12 @@ impl<'a> Ports<'a> {
             PassEnd::Decode(reply) => reply
                 .checked_sub(1)
                 .and_then(|index| pass.generations.get(index as usize).cloned().flatten()),
+            _ => None,
+        };
+        let named_finish = match &end {
+            PassEnd::Decode(reply) => reply
+                .checked_sub(1)
+                .and_then(|index| pass.spu_finishes.get(index as usize).copied().flatten()),
             _ => None,
         };
         let held_cause = self.held_position().map(|(_, cause)| cause);
@@ -1929,7 +1972,7 @@ impl<'a> Ports<'a> {
                 (
                     generation.emission.clone(),
                     Some(generation.finish),
-                    Self::cut_at_capacity_of(clean, aborted, &generation),
+                    Self::cut_at_capacity_of(clean, aborted, named_finish, &generation),
                 )
             }
             _ => (String::new(), None, false),
@@ -1973,8 +2016,7 @@ impl<'a> Ports<'a> {
     /// One decode's body, run inside the pass [`Self::open_pass`] opened. It
     /// authors the delta, drives the exchange and its tool rounds, and
     /// authors the answer, and every error it returns is the pass's halt,
-    /// closed by [`Self::close_pass`]. Answers the decode's last generation
-    /// and every call its generations could not recover.
+    /// closed by [`Self::close_pass`]. Answers what [`Ran`] holds.
     fn run_decode(
         &mut self,
         turn: &TurnKey,
@@ -1982,15 +2024,8 @@ impl<'a> Ports<'a> {
         stop: &mut StopSlot,
         author_delta: bool,
         sampling: Option<StepSampling>,
-    ) -> Result<
-        (
-            weaver_types::Generation,
-            Vec<weaver_types::UnrecoveredCall>,
-            bool,
-        ),
-        TurnError,
-    > {
-        let interrupted_before = self.unload_interrupted;
+    ) -> Result<Ran, TurnError> {
+        self.decode_interrupted = false;
         // **A tool-result message in loop 1's delta refuses before anything
         // is authored**, per `weaver-harness-Spec` section 6: the role's one
         // door is the grant's, inside this turn's own execution loop, so a
@@ -2026,8 +2061,12 @@ impl<'a> Ports<'a> {
         let mut unrecovered = Vec::new();
         // Calls the unload left unsent when the round loop ended on it.
         let mut left_unsent;
+        // The SPU's own finish for the generation the decode answers, before
+        // a cut tool round marks it stopped: the capacity marker reads this.
+        let mut spu_finish;
         let generation = 'rounds: loop {
             let mut generation = self.generate_once(turn, delta, stop, sampling)?;
+            spu_finish = generation.finish;
             unrecovered.extend(generation.unrecovered.iter().cloned());
             let calls: Vec<weaver_traits::ToolCall> = generation
                 .content
@@ -2071,8 +2110,13 @@ impl<'a> Ports<'a> {
             delta = next_delta;
         };
 
-        let round_cut = left_unsent || (self.unload_interrupted && !interrupted_before);
-        Ok((generation, unrecovered, round_cut))
+        Ok(Ran {
+            generation,
+            unrecovered,
+            round_cut: left_unsent || self.decode_interrupted,
+            left_unsent,
+            spu_finish,
+        })
     }
 
     /// **The parse's report, authored at the answer**, per
@@ -2180,6 +2224,7 @@ impl<'a> Ports<'a> {
                 )
                 .map_err(|_| TurnError::ChannelLost)?;
             self.unload_interrupted = true;
+            self.decode_interrupted = true;
             return Ok(crate::tools::ToolResult::granted(&outcome));
         }
         self.interrupted_at.set(None);
@@ -2236,6 +2281,7 @@ impl<'a> Ports<'a> {
                 // The interrupt's instant stays for the leave's lower, whose
                 // window it already spent: the gate is reaped there at once.
                 self.unload_interrupted = true;
+                self.decode_interrupted = true;
                 let outcome = weaver_types::ToolOutcome::Killed {
                     partial: None,
                     by: weaver_types::KillCause::Fault,
@@ -2332,6 +2378,7 @@ impl<'a> Ports<'a> {
                             }
                         ) {
                             self.unload_interrupted = true;
+                            self.decode_interrupted = true;
                         }
                         break outcome;
                     }
@@ -2407,6 +2454,7 @@ impl<'a> Ports<'a> {
                 };
                 if turned {
                     self.unload_interrupted = true;
+                    self.decode_interrupted = true;
                     self.cut_by_leave = true;
                     self.interrupt_running(turn, execution)?;
                 }
@@ -2419,6 +2467,7 @@ impl<'a> Ports<'a> {
                 if let Some(Some(held)) = self.leave.as_deref_mut() {
                     held.progress.leave = crate::lifecycle_table::Leave::Forced;
                     self.unload_interrupted = true;
+                    self.decode_interrupted = true;
                 }
                 self.interrupt_running(turn, execution)?;
             }
@@ -2523,6 +2572,7 @@ impl<'a> Ports<'a> {
                                 // generation cancelled.
                                 if held.join(connection, exchange, cause, false) {
                                     self.unload_interrupted = true;
+                                    self.decode_interrupted = true;
                                     self.cut_by_leave = true;
                                     self.interrupt_running(turn, execution)?;
                                 }
@@ -3200,16 +3250,20 @@ impl<'a> Ports<'a> {
     }
 
     /// The capacity marker's test, apart so each input is held by a test:
-    /// a clean close the stop directive did not end, over a `Stopped`
-    /// finish at the load's capacity (`TurnOutcome::cut_at_capacity`).
+    /// a clean close the stop directive did not end, over the SPU's own
+    /// `Stopped` finish at the load's capacity
+    /// (`TurnOutcome::cut_at_capacity`). `spu_finish` is the SPU's, never a
+    /// tool round's cut, which marks the generation stopped after the SPU
+    /// completed it.
     fn cut_at_capacity_of(
         clean: bool,
         aborted: bool,
+        spu_finish: Option<weaver_types::Finish>,
         generation: &weaver_types::Generation,
     ) -> bool {
         clean
             && !aborted
-            && matches!(generation.finish, weaver_types::Finish::Stopped)
+            && matches!(spu_finish, Some(weaver_types::Finish::Stopped))
             && generation.resident >= generation.capacity
     }
 

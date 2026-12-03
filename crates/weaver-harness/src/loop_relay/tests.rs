@@ -450,10 +450,16 @@ impl Seat for Stand {
     }
     fn wait_loop(&mut self, end: BorrowedFd<'_>, events: PollFlags, until: Instant) -> LoopWait {
         self.waits += 1;
-        if let Some(halted) = self.halt_on_wait.take()
-            && self.halt.is_none()
+        // **The halt is heard while the relay waits to read**, the wait a
+        // loop's ask arrives in, never on a send's wait: a relay whose read
+        // stopped waiting through the seat must fail the test that sets it.
+        if events.contains(PollFlags::POLLIN)
+            && let Some(halted) = self.halt_on_wait.take()
         {
-            self.halt = Some(halted);
+            if self.halt.is_none() {
+                self.halt = Some(halted);
+            }
+            return LoopWait::Heard(std::time::Duration::ZERO);
         }
         if self.waits == 1 && !self.heard_for.is_zero() {
             std::thread::sleep(self.heard_for);
@@ -555,6 +561,29 @@ fn verdict_of(case: &Value) -> String {
             .and_then(|t| t.strip_suffix('\n'))
             .unwrap_or(&said)
             .to_string();
+    }
+    // **An ending case closes as its frame says**, before the next pass
+    // shows the relay usable: an empty text is the loop's text, never the
+    // `ended` close.
+    if case["ends"] == json!(true) {
+        let frame: Value = serde_json::from_slice(&bytes).expect("an ending case parses");
+        let expected = match (frame["kind"].as_str(), &frame["reply"]) {
+            (Some("refuse"), _) => PassEnd::Refused,
+            (Some("ask"), Value::Null) => PassEnd::Ended,
+            (Some("ask"), reply) => PassEnd::Text(
+                reply["text"]
+                    .as_str()
+                    .expect("an ending case's reply is a text")
+                    .to_string(),
+            ),
+            other => panic!("an ending case this test does not read: {other:?}"),
+        };
+        if !matches!(seat.calls.last(), Some(Call::Close(end)) if *end == expected) {
+            return format!(
+                "valid, but closed {:?} rather than {expected:?}",
+                seat.calls.last()
+            );
+        }
     }
     let (again, _) = drive(&mut relay, &far, &mut seat, "y", |far| {
         far.frame().expect("pass 2");
