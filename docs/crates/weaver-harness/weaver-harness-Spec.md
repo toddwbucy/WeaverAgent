@@ -2450,6 +2450,18 @@ meets it as a record that cannot be authored (`weaver-harness-loop-contract` sec
 binding: a `Seeding` run forks no loop (section 6.1), and a diagnostic run composes no
 loop (section 2.5), so no write reaches either, and loop 0's own turns ask none.
 
+**The seat carries the keyed read, 2026-12-03, beside the write.** `Ports` grows one
+call, `read(key)`, the loop contract's row 9: the `read` ask of
+`weaver-harness-state-contract` section 2, answering the newest value written under the
+key in the declared session, parsed from the spelling the member served, with whether
+one was found, or nothing where the leg is down, the answer malformed, or the bound
+expired, the same dead-peer conversion the shape port performs, which the loop receives
+as `null`. The ask is written on the serving thread, where the tee's feed runs, so a
+write the pass recorded before it is in its view. **It authors no event of its own**,
+as `seated` and `fullness` author none: the relay's `loop.ask` carries the answer whole,
+the bound on a written value keeping that line within its own. Like the write, it is
+the loop seam's alone.
+
 **The loop these ports serve is state management**, per the operator's rulings of
 2026-10-02 on issue #1 and `weaver-agent-PRD` section 5.5. **The loop is the wire file
 laid in the agent's loop folder**, the default loop where the operator laid no other

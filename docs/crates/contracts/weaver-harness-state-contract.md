@@ -218,8 +218,8 @@ earlier session stay outside their view: that bound is each ask's own definition
 never the store's wall. An ask that reaches across sessions enters under section 7 like
 any further ask, with the loop act that writes the schema it reads.
 
-**The ask vocabulary is closed and enumerated here, and it holds seven names: `shape`,
-`recall`, `replay`, `grants`, `identity`, `snapshot`, and `restored`.** **The live
+**The ask vocabulary is closed and enumerated here, and it holds eight names: `shape`,
+`recall`, `replay`, `grants`, `identity`, `snapshot`, `restored` and `read`.** **The live
 `restore` ask is retired**, on the operator's ruling of 2026-10-08 on #99: a restore is a
 reload of state, made only at a load through the save point admin hands the member at
 spawn, and the live restore belongs to A5 with the decode seam's `Reopen`; a frame
@@ -353,9 +353,10 @@ one that lands while the harness awaits any other ask is dropped and the wait go
 inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
 ruling of 2026-10-08, since the custodian writes the image before it answers and 120
 seconds covers a 1 GiB image; the ask, the `finished` answer and the small asks
-(`shape`, `recall`, `grants`, a serving `identity`) are awaited inside the harness's two
-seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`, or `identity`
-under a diagnostic load) 600 seconds, per `weaver-harness-Spec` sections 6 and 6.1. The custodian writes the
+(`shape`, `recall`, `grants`, `read`, a serving `identity`) are awaited inside the
+harness's two seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`,
+or `identity` under a diagnostic load) 600 seconds, per `weaver-harness-Spec` sections 6
+and 6.1. The custodian writes the
 whole of its holdings with the schema they stand under as a part in its own room, the
 territory's `state/`, never overwriting one that stands, per `weaver-state-PRD` section
 4. The answer carries six members: `ask`, the ordinal echoed, `save-point`, the finished
@@ -401,6 +402,30 @@ does not convert it: an enter that cannot say what its state was restored from m
 author a `load` event that says it. The opener stays one-way, and the save point's bytes
 never reach this ask, admin having judged them at the inventory.
 
+**The `read` ask returns the newest value a loop wrote under a key**, added 2026-12-03
+with `weaver-harness-loop-contract` version 3, on the planning seat's acceptance of act
+4's plan, against the loop's need to read back on a later turn what it wrote on an
+earlier one. The ask carries one member, `key`, the loop's key, a string of 1 to 255
+bytes. The custodian finds the held `state.write` events of the declared session whose
+`key` pair is the key's canonical JSON, the string the tee carried for it, and answers
+the newest by landing order as `{"answer":{"read":{"found":true,"value":"..."}}}`, the
+`value` member that event's `value` pair exactly as it crossed, or as
+`{"answer":{"read":{"found":false}}}` where it holds none. **Keyed, and the newest
+wins**, on the planning seat's decision of 2026-12-03, the operator's choice between
+keyed and appended being asked: every write stays held as its event row, and the record
+keeps each, so the rule chooses what this ask answers and discards nothing. **The
+newest-write rule is a loop opinion custody holds for now**, like the recall's choice of
+message kinds, and it leaves into the loop's schema with the act that writes it, under
+section 7. **It answers within the declared session**, like every reading ask: a save
+point carries the holdings across loads, so a value written in one load of the session
+is read in the next. It answers against the holdings the stream carried before it, like
+`shape`, so a write the harness recorded before the ask is in its view, parks never, and
+is awaited inside the harness's two seconds. A missed answer is the dead peer of section
+5, which the harness converts into an absence. Its answer frame is bounded by the
+value's bound: a written value's spelling is at most 262144 bytes, so the frame is at
+most 524,334 octets with its newline (`weaver-harness-loop-contract` section 2.2),
+inside the mebibyte of section 3.
+
 A further ask name, or a further message such as `acknowledge`, is a change under
 section 7 and does not exist until it merges there.
 
@@ -444,8 +469,8 @@ section 7 and does not exist until it merges there.
   count, the variable members exact and the envelope's fixed text and the frame's own
   allowed for above (#93 holds the exact measure as a cost with no correctness bearing);
   the other asks are bounded by their
-  own definitions, `recall` by `last-turns`, and `shape`, `grants`, `snapshot`
-  and `restored` by their shapes.
+  own definitions, `recall` by `last-turns`, `read` by the bound on a written value,
+  and `shape`, `grants`, `snapshot` and `restored` by their shapes.
 
 ## 4. What state owes
 

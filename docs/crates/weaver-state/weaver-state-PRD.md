@@ -332,20 +332,20 @@ What organizing means at this charter's level: the holdings are queryable by
 the facts the record already carries, the run, the turn, the kind, and the
 keys the tee elected, and by whatever the loop's schema adds.
 
-**The schema is the loop's, and this crate holds a slot for it.** The loop provides
-its schema, the tables its state takes and how each distilled kind lands in them, and
-the store stands that schema at open and holds nothing it does not admit. That is
+**The schema is the loop's, and this crate holds a slot for it.** The loop provides its
+schema, the tables its state takes and how each distilled kind lands in them, and the
+store stands that schema at open and holds nothing it does not admit. That is
 enforcement by construction, per the operator's ruling of 2026-10-02: a distillate the
 schema has no place for has nowhere to land, and the trace still holds it whole. **The
 neutral substrate stays custody's**: the event row and its elected pairs, the envelope
-and the key paths the tee carried, are a shape with no opinion in it. **The typed
-tables and the selection rules this crate holds today are loop opinions and leave
-custody** into the loop and its schema: the message, part, measurement and series
-tables of `weaver-state-Spec` section 3, the recall's choice of message kinds, and the
-identity's newest-run rule. Each was elected here against a real ask, and each is a
-judgment about what a turn needs rather than a mechanic of keeping, so each moves with
-the act that writes the loop's schema, and until it lands the store serves them as it
-does.
+and the key paths the tee carried, are a shape with no opinion in it. **The typed tables
+and the selection rules this crate holds today are loop opinions and leave custody**
+into the loop and its schema: the message, part, measurement and series tables of
+`weaver-state-Spec` section 3, the recall's choice of message kinds, the identity's
+newest-run rule, and the read's newest-write rule. Each was elected here against a real
+ask, and each is a judgment about what a turn needs rather than a mechanic of keeping,
+so each moves with the act that writes the loop's schema, and until it lands the store
+serves them as it does.
 
 **Save points are custody's mechanics, and their timing is the harness's ask**, on the
 operator's rulings of 2026-10-02 on this act's second and third questions. A save point
