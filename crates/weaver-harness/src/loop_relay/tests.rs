@@ -258,6 +258,8 @@ struct Stand {
     decodes: u64,
     /// Time the seat takes in `seated`, which is the harness's and not the loop's.
     slow: Duration,
+    /// Whether each generation answers as one a held graceful leave cut.
+    cut: bool,
 }
 
 fn stand() -> Stand {
@@ -291,6 +293,7 @@ fn stand() -> Stand {
         waits: 0,
         decodes: 0,
         slow: Duration::ZERO,
+        cut: false,
     }
 }
 
@@ -395,7 +398,7 @@ impl Seat for Stand {
                 finish: weaver_types::Finish::Completed,
                 resident: 7,
                 capacity: 100,
-                cut: false,
+                cut: self.cut,
             }),
         }
     }
@@ -822,6 +825,44 @@ fn a_halted_pass_closes_with_its_halt_whatever_the_loop_ends_it_with() {
         assert_eq!(opened["pass"], json!(2));
         assert!(again.is_ok(), "{name}: {again:?}");
     }
+}
+
+/// **A decode whose tool round a held graceful leave cut answers its
+/// generation with the cut named, in the loop's return and in its
+/// `loop.ask`**, and the pass stays open: a second decode is answered and
+/// the end naming the cut decode closes the pass by that reply
+/// (`weaver-harness-loop-contract` sections 2.2 and 3.2, the planning
+/// seat's point 1 of 2026-12-03). Perturbation: render the cut as `null`;
+/// it fails here.
+#[test]
+fn a_cut_decode_names_its_cut_to_the_loop_and_in_the_record() {
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.cut = true;
+    let (result, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.decode(1, 0, "one");
+        let first = far.frame().expect("a return");
+        far.decode(1, 1, "two");
+        let second = far.frame().expect("a return");
+        far.end(1, 2, r#"{"decode":1}"#);
+        (first, second)
+    });
+    assert!(result.is_ok(), "{result:?}");
+    let generation = |decode: u64| {
+        json!({"decode": decode, "text": "the answer", "finish": "completed",
+            "resident": 7, "capacity": 100, "cut": "unload"})
+    };
+    assert_eq!(returned.0["value"], generation(1));
+    assert_eq!(returned.1["value"], generation(2), "the pass stays open");
+    let decodes: Vec<&Asked> = seat.asked.iter().filter(|a| a.ask == "decode").collect();
+    assert_eq!(decodes.len(), 2);
+    assert_eq!(
+        decodes[0].value,
+        generation(1),
+        "the cut stands in the loop.ask"
+    );
+    assert_eq!(seat.calls.last(), Some(&Call::Close(PassEnd::Decode(1))));
 }
 
 /// **An open pass closes as its `end` says** (rows of `Open` x `end`): the
