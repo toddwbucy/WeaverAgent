@@ -6032,9 +6032,27 @@ fn with_pass<R>(
                 }
             }
         }
-        // Held until the body has returned, so a further directive meets a
-        // peer that reads nothing rather than a hang-up.
-        let _ = released.recv_timeout(std::time::Duration::from_secs(5));
+        // **Past its script the peer still reads**, until the body has
+        // returned, recording any further directive and answering none, so a
+        // frame the pass should never have sent is seen by the assertions
+        // rather than lost in a socket nobody reads.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while released.try_recv().is_err() && std::time::Instant::now() < deadline {
+            use std::os::fd::AsFd;
+            let mut fds = [nix::poll::PollFd::new(
+                far.as_fd(),
+                nix::poll::PollFlags::POLLIN,
+            )];
+            if nix::poll::poll(&mut fds, nix::poll::PollTimeout::from(50u16)).unwrap_or(0) > 0 {
+                let Ok(n) = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()) else {
+                    break;
+                };
+                if n == 0 {
+                    break;
+                }
+                seen.push(serde_json::from_slice(&buf[..n]).expect("the directive parses"));
+            }
+        }
         seen
     });
     let (listener, _dir) = test_listener();
