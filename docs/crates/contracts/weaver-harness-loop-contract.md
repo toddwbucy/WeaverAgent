@@ -457,7 +457,7 @@ event by event. Two values are the same where they are of one JSON type and equa
 boolean never equals a number, an integer never equals a float, and `0.0` is not `-0.0`,
 while an object's members in another order are the same object. The two records are
 identical when they hold the same events, in the same order, with the same values, after
-exactly these three steps and no others:
+exactly these three steps and no others, and under the digest rule that follows them:
 
 1. Every envelope's `wall_ms` and `monotonic_ns` are set aside, and so are the values
    of each `model.measurement`'s `payload.timings.prefill_ns` and
@@ -468,46 +468,47 @@ exactly these three steps and no others:
    later fails the comparison until this step names it.
 2. Each arm's load events' `composer` is checked to hold the wires' form with the laid
    wire file's digest, then set aside.
-3. In each arm, every distinct value of these fields, and of no others, is replaced by a
-   name in the order it first appears, `id-1` for the first value met, `id-2` for the
-   next new one, the same value always by the same name: the envelope's `session` and
-   `run`, the `save_point` event's `save_point`, `run` and `name`, the `run` of each
-   identity in a recall's `returned`, the `run` of each entry of a `shape` answer's
-   `runs` and of each recalled event in a `recall` answer, where a `loop.ask`'s `value`
-   records them, the load's `lineage` with its `save_point` and
-   `run` and its `built_from` branch's `parent` and `run`, and the load's `reset`'s
-   `prior_run`. The renamed arms are then compared, so wherever they are equal the map
-   between the two arms' values is one to one.
+3. In each arm, every identifier the arm minted is replaced by a name wherever it
+   stands whole in the record, by one rule and not a list of members. **The arm mints**
+   its runs and its save points: every value of an envelope's `run`, and of a
+   `save_point` event's `save_point` and `name`. **Wherever it stands** is every string
+   of every event, envelope and payload, as the whole string or inside a longer one: a
+   lineage, a reset's `prior_run`, a recall's `returned`, a `shape` or `recall` answer a
+   `loop.ask` records, a decode's delta in its arguments and in its `model.request`, a
+   reply, and any member added later, with no step naming it. The names are given in
+   the order the identifiers first appear, events in record order and each event's
+   members in canonical order, `id-1` for the first met, `id-2` for the next new one,
+   the same identifier always by the same name, and a longer identifier is replaced
+   before any it contains. The renamed arms are then compared, so wherever they are
+   equal the map between the two arms' identifiers is one to one. The envelope's
+   `session` is the declaration's, the same in both arms, and is compared as it stands.
 
-**A run identifier outside step 3's fields cannot be renamed.** A run identifier is a
-string of no fixed width, and a digest (`value_sha256` and `value_bytes`, or
-`arguments_sha256` and `arguments_bytes`, `weaver-trace-Spec` section 3) cannot be
-renamed at all. A wire file may also copy an identifier from a `shape` or `recall`
-answer into a decode's delta, which the grammar allows: it then stands in that
-`loop.ask`'s arguments and in the decode's `model.request`, and the model has read it,
-so the generation itself may differ between arms and no renaming undoes that. Two
-checks therefore come before the comparison, and either failing fails the test as
-unmeasured, naming the event, never as a difference:
-
-- **No digest that could hide an identifier.** The script keeps every `shape` and
-  `recall` answer and every decode's arguments of a compared run within the bound, so
-  neither arm's `loop.ask` carries their digest form. A decode's value may be digested:
-  its text stands whole on its `message.assistant`, where the next check reads it.
-- **No identifier left after renaming.** After step 3, each arm's record is searched,
-  line by line, for every value step 3 renamed in that arm, as it stood before. A hit
-  is an identifier in a field step 3 does not name.
+**An identifier inside a digest cannot be renamed.** A digest is compared as it stands:
+`value_sha256` and `value_bytes`, `arguments_sha256` and `arguments_bytes`
+(`weaver-trace-Spec` section 3), each entry of the identity recall's `seated`, the laid
+wire file's and the declaration's digests. A save point's `save_point` is a digest too,
+but the arm minted it, and step 3 renames it. **A digest whose two arms' values differ fails the
+test as unmeasured, naming the event**, never as a difference, since the script cannot
+tell an identifier inside it from a difference in what it covers. A `shape` or `recall`
+answer past the line bound is always such a digest, since it holds the arm's run
+identifiers, so the script keeps those answers within the bound. Where a model event
+differs as well, the generation clause below reports it first.
 
 The declaration's digest is not set aside. The election of the loop does not live in the
 declaration, so both arms load the same declarations and each digest is equal.
 
-**The record's identity does not cover the saved image.** A save point's name is the
-digest of its file, and its stamp holds the clock (`weaver-state` `save_point.rs`), so
-the renaming of step 3 is right and hides the image's bytes.
+**The record's identity does not cover the saved image.** A save point's `save_point` is
+the digest of its file, and its `name` carries a stamp that holds the clock
+(`weaver-state` `save_point.rs`), so the renaming of step 3 is right and hides the
+image's bytes.
 
 **Generation must repeat for the arms to agree.** The record holds the model's output
 and `model.field`'s probabilities as `f32`, equal only where generation repeats bit for
 bit. Where the two arms differ in a model event, the test reports that generation did
-not repeat, and does not report the wire file as unlike itself.
+not repeat, and does not report the wire file as unlike itself. **A generation whose
+request held an identifier step 3 renamed** had a different input in each arm, since the
+model read the identifier as it stood: where it differs, the test fails as unmeasured,
+naming the event, and reports neither.
 
 **Two timing paths are outside the comparison, read by three marks.**
 
@@ -525,8 +526,8 @@ worker's log, and no answer the state seam timed out. A timed-out answer retires
 seam, and the unload records the member as `unconfirmed`. An arm that holds one is run
 again, at most three times, and then the test fails.
 
-A difference outside the three steps is a failure of the test, never a field to add
-after the fact. Adding a step or a field is a change of this contract.
+A difference outside the three steps and the digest rule is a failure of the test,
+never a field to add after the fact. Adding a step or a field is a change of this contract.
 
 ## 7. What each party supplies and guarantees
 
