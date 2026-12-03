@@ -2436,15 +2436,17 @@ fails it: push the compiled prompt unconditionally, read the assembled identity,
 version 3**, on the planning seat's acceptance of act 4's plan. `Ports` grows one call,
 `write(key, value)`, the loop contract's row 8: it authors the record's `state.write`,
 the key and the value's spelling, inside the pass's turn (`weaver-trace-Spec` section
-3), and answers `true` where the record took it and the tee stood when the record fed
-it, and `false` where the tee was already lost, the write then standing on the record
+3), and answers `true` only where a tee stands and the feed of this very `state.write`
+took it whole, and `false` where the load stood no tee, where the tee was lost before
+the write, or where this write's own feed lost it, the write then standing on the record
 and not in state. **The port sends the member nothing**: the value reaches state only
 off the tee, which carries a `state.write` whole under every election
 (`weaver-trace-Spec` section 11), so "nothing enters state except off the tee" stays
 true and the port needs no ask of its own. The recorder feeds the tee inside the
 submit, on the serving thread, before the line is queued for the disk, and holds
-whether it has lost the tee, so the answer is the recorder's own knowledge and never a
-read of the member. A `state.write` the record refuses answers nothing, and the relay
+whether a tee stands and whether it has lost one, so the port reads that after the
+submit returns, and the answer is the recorder's own knowledge and never a read of the
+member. A `state.write` the record refuses answers nothing, and the relay
 meets it as a record that cannot be authored (`weaver-harness-loop-contract` section
 3.2). **The port is the loop seam's alone.** The relay runs only under the serving
 binding: a `Seeding` run forks no loop (section 6.1), and a diagnostic run composes no

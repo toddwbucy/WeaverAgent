@@ -1240,9 +1240,11 @@ seat's acceptance of 2026-12-03 of act 4's plan (`weaver-harness-loop-contract` 
 3, section 2.2). The harness authors it from the write port, inside the pass's turn and
 before the write's `loop.ask`. `key` is the loop's key, a string of 1 to 255 bytes, and
 `value` is the written value spliced as its spelling, the loop contract's compact form,
-never `null`. **Its bound is `STATE_WRITE_VALUE_BOUND`, 262144 bytes of the value's
+never `null`. **Its bound is `STATE_WRITE_VALUE_BOUND`, 61440 bytes of the value's
 spelling**, a constant of this crate beside `LOOP_ASK_LINE_BOUND`, set so the value
-crosses every line on its path whole (the loop contract's arithmetic, section 2.2). The
+crosses every line on its path whole, the tee's nonblocking socket the tightest, its
+distillate kept under a third of the default send buffer (the loop contract's
+arithmetic, section 2.2). The
 recorder refuses a `state.write` whose value passes the bound, or whose key is empty or
 past 255 bytes, before the line takes a sequence, so the record holds no write the
 member could not hold whole. **It has no digest form.** The event requires a turn: the

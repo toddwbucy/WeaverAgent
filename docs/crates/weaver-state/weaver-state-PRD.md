@@ -266,9 +266,10 @@ The input is the inspected artifact's lineage: canonical event JSON as the trace
 it, selected per event by the tee's key-based filter, fixed at load. **The tee's rulings
 of 2026-08-18**: the envelope always rides and is not electable, session, run, turn,
 kind, and sequence crossing on every distilled event so no election can produce an
-unattributable row, and the election ranges over payload keys alone, with two exceptions
+unattributable row, and the election ranges over payload keys alone, with three exceptions
 in `weaver-trace-PRD` section 11: the identity prefix, ruled 2026-09-04 and stated
-below, and a restored message, ruled 2026-09-26. An elected kind with no payload keys is
+below, a restored message, ruled 2026-09-26, and a state write, a value a loop wrote, as
+of `weaver-harness-loop-contract` version 3. An elected kind with no payload keys is
 a meaningful election, because presence itself is state. **The default election is the
 envelope of every kind and nothing more**, the operator electing payload keys on top of
 it, so a deployment that elects nothing still holds the session's shape - what happened,
@@ -302,7 +303,7 @@ answer, since the seed's run generates nothing. What this crate holds under
 history of the identities entered and seated, and the newest run's is the one in force.
 It decides none of them. **The identity's kind cannot be elected out**: the seated
 prefix crosses the tee whole under every election, per `weaver-trace-PRD` section 11,
-one of the two exceptions to the key-based rule, so no election produces a load whose
+one of the three exceptions to the key-based rule, so no election produces a load whose
 identity this crate never held. Within a residency the prefix is permanent, the decode
 seam holding it from open to release, so a revised prompt takes effect at the next load,
 or at an SPU session reopened with the new prefix as a live restore that needs one does,

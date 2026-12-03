@@ -242,12 +242,14 @@ under every election (`weaver-trace-Spec` section 11), so the value reaches the 
 member whatever the operator elected, and no other ask's value does. Nothing enters
 state except off the tee: the write sends the member nothing of its own, and the harness
 is owed nothing back, as for every distillate (`weaver-harness-state-contract` section
-2). **The value returned** is `true` where the record took the `state.write` and the tee
-stood when the record fed it, and `false` where the tee was already lost, so the write
-stands on the record and not in state. The recorder feeds the tee inside the submit, on
-the harness's own thread, and holds whether it has lost it (`weaver-trace` `writer.rs`),
-so the port can tell. A `state.write` the record refuses is the row of section 3.2 for a
-record that cannot be authored.
+2). **The value returned** is `true` only where a tee stands and the feed of this very
+`state.write` took it whole, and `false` otherwise: where the load stood no tee, where
+the tee was lost before the write, or where this write's own feed lost it. In each
+`false` case the write stands on the record and not in state. The recorder feeds the tee
+inside the submit, on the harness's own thread, before the line is queued for the disk,
+and holds whether a tee stands and whether it has lost one (`weaver-trace` `writer.rs`),
+so the port reads that after the submit returns and can tell. A `state.write` the record
+refuses is the row of section 3.2 for a record that cannot be authored.
 
 - **`key`** is a string of 1 to 255 bytes. An empty key, or a longer one, is a break.
 - **A written value** is a JSON value built of objects, arrays, strings, integers,
@@ -266,9 +268,8 @@ record that cannot be authored.
   spelling Python's `json.dumps(value, ensure_ascii=False, separators=(",", ":"))`
   writes for the same value, which is how the board sends every frame. The record holds
   that spelling.
-- **The bound** is `STATE_WRITE_VALUE_BOUND`, 262144 bytes of the spelling
-  (`weaver-trace-Spec` section 3), the same bound admin's `seed` puts on a prompt
-  (`weaver-types-Spec` section 4). A value past it is a break.
+- **The bound** is `STATE_WRITE_VALUE_BOUND`, 61440 bytes (60 KiB) of the spelling
+  (`weaver-trace-Spec` section 3). A value past it is a break.
 
 **A read** asks the state member for the newest value written under a key, by the `read`
 ask of `weaver-harness-state-contract` section 2. `key` is a string of 1 to 255 bytes,
@@ -287,25 +288,35 @@ declared session, so a value written in an earlier load of the session reads bac
 later one, the save point carrying it. It authors no event of its own: its `loop.ask`
 carries the answer whole.
 
-**Why 262144 bytes: the value crosses every line whole and is never digested.** The
-worst inputs, encoded: a value that is a string of 131,071 `"` characters, whose
-spelling is exactly 262,144 bytes, every byte of it `"` or `\`; and a key of 255
-`U+0001` characters, whose spelling is 1,532 bytes. Each length below is measured on
-those inputs, with every integer at 2^64 - 1.
+**Why 61440 bytes: the value crosses every line whole, the tee's socket among them.**
+Every spelling on the path splices the value as written: the tee's distillate and the
+member's answers carry a pair as the raw JSON that crossed (`weaver-trace` `tee.rs`,
+`weaver-state` `store.rs`), and the loop's frames carry it in the spelling above. So each
+line is the value's spelling and a fixed allowance, and the tightest is not a line bound
+but the tee's own socket. **The tee writes without blocking and gives up the seam on a
+partial write** (`weaver-trace-Spec` section 11): measured on a nonblocking Unix
+socket pair that nothing drains, a 264,000-byte write was taken for 219,264 bytes and
+refused the rest, against the Linux default send buffer of 212,992 bytes
+(`net.core.wmem_default`), while a 63,440-byte write and a 140,000-byte write were taken
+whole. A distillate past the buffer would lose the tee on a healthy member, and every
+later distillate and the run's save point with it. The worst inputs, encoded: a value of
+exactly 61,440 bytes of spelling, and a key of 255 `U+0001` characters, whose spelling
+is 1,532 bytes, every integer at 2^64 - 1 and the envelope's identifiers empty.
 
 | Line | Its bound | The worst | Why |
 | --- | --- | --- | --- |
-| the `state.write` distillate | 8 MiB, the tee's frame | 526,102 bytes of pairs, with the envelope beside them | a pair's value is the member's spelling held as a JSON string, and a JSON string doubles a spelling made of `"` and `\` alone, once for the value and once for the key |
-| the `state.write` line | the recorder's refusal past the bound | 263,693 bytes of payload, with the envelope beside it | the value stands unescaped as its spelling |
-| the write's `loop.ask` | 1 MiB, `LOOP_ASK_LINE_BOUND` | 263,761 bytes of payload, with the envelope beside it | the same. Both of its forms stay whole wherever the envelope's identifiers take less than 784,815 bytes |
-| the `write` ask on this seam | 8 MiB, section 2.4 | 263,775 bytes | it crosses as a series of five slices |
+| the `state.write` distillate on the tee's socket | the send buffer above, 212,992 bytes by default, shared with any distillate the member has not yet read | 63,100 bytes with its newline, beside the envelope's three identifiers | under a third of the default buffer, so a write is lost only where the member has fallen about 150,000 bytes behind, which the tee already treats as a stalled custodian |
+| the `state.write` line | the recorder's refusal past the bound | 62,989 bytes of payload, with the envelope beside it | the value stands as its spelling |
+| the write's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,057 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,519 bytes |
+| the `write` ask on this seam | one message, 64 KiB, section 2.4 | 63,071 bytes | it needs no series |
 | the state member's answer to a `read` | 1 MiB, the state seam's answer line | 524,334 bytes with its newline | the member serves the value as the string that crossed, doubled as above. The answer carries no envelope, so the line is fixed: any value past 524,265 bytes would not fit, and 262144 leaves half the line spare. This is the tightest line on the path |
 | the read's `loop.ask` | 1 MiB, `LOOP_ASK_LINE_BOUND` | 263,770 bytes of payload, with the envelope beside it | the value stands unescaped. Both forms stay whole wherever the envelope's identifiers take less than 784,806 bytes |
 | the `read` return on this seam | 8 MiB, section 2.4 | 262,248 bytes | a series of five slices |
 
-A value whose spelling holds characters below U+0020 grows less in the doubling (each
-`\u00` escape gains one byte in six), and a character past U+007F does not grow at all,
-since every spelling on the path writes its UTF-8 bytes.
+The bound is a fixed number and not the buffer read at run time: a box whose default is
+smaller, or a member that falls far behind, loses the tee by the rule that already
+stands for any distillate. A prompt the `Seeding` run enters crosses the same socket
+whole, under a bound of its own (`weaver-harness-Spec` section 6.1).
 
 ### 2.3 What the seam does not carry
 
@@ -341,8 +352,8 @@ other than M is a break.
 **Which frames need it.** A `return` of `recall`, `shape` or `decode` can, since the
 state seam reads an answer line of up to 1 MiB (`state.rs`:64) and a generation's text
 has no bound of this seam's, and so can a `decode` ask, which carries a re-entry and the
-turn's text, a `write` ask, whose value's spelling may reach 262,144 bytes, and an `end`
-whose reply carries text. So can a `return` of `read`, which carries a written value.
+turn's text, and an `end` whose reply carries text. A `write` ask never does: the bound on
+a written value keeps it within one message (section 2.2). So can a `return` of `read`, which carries a written value.
 **A `pass` frame never does.** Its text is the decoded member of a gate line of at most
 49,041 bytes (`weaver-gate` `relay.rs`:51), and `serde_json` writes the shortest escape
 for every character, so no text re-encodes longer than it arrived. Encoding the worst
@@ -505,7 +516,7 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 - An ask outside the closed list of 2.2, a delta outside its form, a sampling object
   outside its form or range, an adapter that is neither `null` nor a string of 1 to
   255 bytes, a reply outside its form or naming no generation of the pass, or a key or a
-  written value outside its form, the value's spelling past 262,144 bytes included.
+  written value outside its form, the value's spelling past 61,440 bytes included.
 - The pass's bound expiring in a read or a send.
 - End of file, a failed read, or a send that fails or does not finish.
 
@@ -594,9 +605,11 @@ script cannot tell an identifier inside it from a difference in what it covers. 
 `shape` or `recall` answer past the line bound is always such a digest, since it holds
 the arm's run identifiers, so the script keeps those answers within the bound. Where a
 model event differs as well, the generation clause below reports it first. **A written
-value is never a digest**: its bound keeps it whole on the `state.write`, in the
-`loop.ask` of the write and in that of every read that returns it (section 2.2), so step
-3 reaches an identifier inside it as it reaches any string, and no step is added for it.
+value is never a digest while its `loop.ask` line leaves the envelope the room section
+2.2 states**, about 985,000 bytes: its bound keeps it whole on the `state.write`, in the
+`loop.ask` of the write and in that of every read that returns it, so step 3 reaches an
+identifier inside it as it reaches any string, and no step is added for it. An envelope
+past that room digests it, and the digest rule above holds for it as for any value.
 
 The declaration's digest is not set aside. The election of the loop does not live in the
 declaration, so both arms load the same declarations and each digest is equal.

@@ -433,7 +433,8 @@ section 7 and does not exist until it merges there.
 
 - **The election applied faithfully.** Every event matching the election
   crosses, whole per the election, in the order the record assigned. The
-  harness neither thins what was elected nor adds what was not. **The save-point
+  harness neither thins what was elected nor adds what was not, beyond the kinds the tee
+  carries whole whatever the election (section 2). **The save-point
   kinds are outside every election**, on the operator's rulings of 2026-10-02 on #58:
   taking, restoring and resetting a save point are provenance about the holdings,
   authored after the holdings they name, so no election matches them, `all_kinds`

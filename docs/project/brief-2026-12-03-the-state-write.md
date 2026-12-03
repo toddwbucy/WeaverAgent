@@ -13,9 +13,12 @@ It writes, in documents only, how a loop puts a value into state and reads it ba
 later turn. A loop asks `write` with a key and a value. The harness authors one
 `state.write` event, and the tee carries it whole under every election, so the value
 reaches the state member whatever the operator elected. A later `read` with the key
-asks the member, which answers the newest held write for that key. A save point carries
-every held event, so a written value survives an unload and a restore. The loop seam
-moves to version 3, `weaver-loop/3`, because both the runner and the relay gain asks.
+asks the member, which answers the newest held write for that key. A save point the
+member takes carries every held event, so a written value survives an unload and a
+restore. A session landed through the preload door carries a write only where its
+election names the kind, until that door's contract draws the new floor (below). The
+loop seam moves to version 3, `weaver-loop/3`, because both the runner and the relay
+gain asks.
 
 ## The commits
 
@@ -38,7 +41,7 @@ commit.
 | 1 | Version 3, exact match: the runner and the relay are the pair the version checks, and an out-of-step pair refuses at the load rather than breaking mid-pass | the planning seat's, 2026-12-03 |
 | 2 | Keyed, the newest write wins, for now. Every write still stands in the record and in the store's rows. Appended or keyed is the operator's choice, asked | the planning seat's, pending the operator's |
 | 3 | `state.write` is a kind of its own with a tee floor, rather than a floor on `loop.ask`, so no other ask's value reaches state | the planning seat's, on the trace Spec's sentence |
-| 4 | The value is bounded at 262144 bytes of its recorded spelling, below every line it crosses, so it is never digested | the planning seat's |
+| 4 | The value is bounded at 61440 bytes of its spelling, so its distillate stays under a third of the tee socket's default send buffer and the value is never digested. The plan's 262144 bytes would lose the tee on a healthy member (the loop contract's arithmetic) | the planning seat's bound, lowered by this act's self-check |
 | 5 | `write` and `read` are answered in a halted pass, since neither reaches the SPU | the planning seat's |
 | 6 | `read` answers within the declared session, as every reading ask does | the planning seat's |
 
@@ -49,8 +52,9 @@ commit.
   this one.
 - A read of every write under a key (the appended form), unless the operator elects it.
 - WeaverAnalysis's projection, which applies the tee's rule on its own side and needs
-  the new floor. That is an interface question for that repository, raised by the
-  planning seat, and this act edits neither copy of its documents.
+  the new floor, and `weaver-analysis-state-contract` section 3, which draws only the
+  turnless-system exception for the preload door. That door crosses repositories, so it
+  goes to the planning seat, and this act edits no copy of the analysis documents.
 
 ## Gates
 
