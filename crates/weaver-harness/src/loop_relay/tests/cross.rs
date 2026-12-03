@@ -18,7 +18,7 @@ const RUNNER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/run
 
 fn turned(seat: &Stand) -> String {
     match seat.calls.last() {
-        Some(Call::Turn(messages)) => messages[0].1[0].clone(),
+        Some(Call::Turn(_, messages)) => messages[0].1[0].clone(),
         other => panic!("no turn: {other:?}"),
     }
 }

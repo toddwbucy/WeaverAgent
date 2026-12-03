@@ -338,12 +338,15 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
             weaver_types::TurnContext::Continuous,
             Some(crate::engine::test_carried()),
         );
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "say a word".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "say a word".into(),
+                }],
             }],
-        }])
+        )
     };
     peer.join().expect("the decode peer finishes");
     assert!(
@@ -807,7 +810,9 @@ fn a_turn_authors_the_whole_bracket() {
                 text: "say a word".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
 
@@ -838,6 +843,33 @@ fn a_turn_authors_the_whole_bracket() {
             Kind::TurnClosed,
         ],
         "the whole bracket authored in order"
+    );
+
+    // **The bracket carries the request and names the reply**, per
+    // `weaver-trace-Spec` section 3 (2026-12-02): `turn.started` holds the
+    // text the turn was handed, and the clean close of a turn of version 1,
+    // one decode, names that decode.
+    //
+    // Perturbation: author `turn.started` with an empty request, or close
+    // with `reply: None`, and this fails.
+    let bracket: Vec<serde_json::Value> = recorder
+        .structure()
+        .expect("the serving record")
+        .iter()
+        .filter(|r| matches!(r.kind, Kind::TurnStarted | Kind::TurnClosed))
+        .map(|r| serde_json::from_str(r.line.as_ref()).expect("one value"))
+        .collect();
+    assert_eq!(
+        bracket[0]["payload"],
+        serde_json::json!({"request": "the request"}),
+        "{}",
+        bracket[0]
+    );
+    assert_eq!(
+        bracket[1]["payload"],
+        serde_json::json!({"close": "clean", "reply": {"decode": 1}}),
+        "{}",
+        bracket[1]
     );
 
     // **The output's counts are the generation's**, per
@@ -1026,7 +1058,9 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
                 text: "say a word".into(),
             }],
         }];
-        ports.turn(delta).expect_err("the emission fails the turn")
+        ports
+            .turn("the request", delta)
+            .expect_err("the emission fails the turn")
     };
     peer.join().expect("the decode peer finishes");
 
@@ -1285,7 +1319,9 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
                 text: "what is 37 * 43?".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
     gate_peer.join().expect("the gate peer finishes");
@@ -1530,7 +1566,9 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
                 text: "what is 37 * 43?".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
     drop(gate_near);
@@ -1723,7 +1761,9 @@ fn each_field_intermediate_authors_its_event() {
             role: Role::User,
             content: vec![ContentBlock::Text { text: "hi".into() }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
     assert_eq!(outcome.emission, "hi", "the close still closes the turn");
@@ -1819,7 +1859,10 @@ fn a_supplied_tool_result_refuses_at_the_door() {
         })],
     }];
     assert!(
-        matches!(ports.turn(delta), Err(TurnError::Unlicensed { .. })),
+        matches!(
+            ports.turn("the request", delta),
+            Err(TurnError::Unlicensed { .. })
+        ),
         "the supplied result refuses at the door"
     );
 }
@@ -2063,7 +2106,9 @@ fn dial_mid_stream_ending(
         if hold {
             ports.hold_leave(&mut held, None);
         }
-        ports.turn(delta).expect("the observed turn returns")
+        ports
+            .turn("the request", delta)
+            .expect("the observed turn returns")
     };
     peer.join().expect("the decode peer finishes");
 
@@ -2525,12 +2570,15 @@ fn leave_during_turn(
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, None);
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "leave during the turn".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "leave during the turn".into(),
+                }],
             }],
-        }])
+        )
     };
     finished.store(true, Ordering::Release);
     let appends = peer.join().unwrap();
@@ -2657,12 +2705,15 @@ fn a_directive_mid_turn_with_a_leave_held(
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, None);
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "a turn".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "a turn".into(),
+                }],
             }],
-        }])
+        )
     };
     let _far = peer.join().unwrap();
     let finished = outcome.is_ok_and(|outcome| !outcome.aborted);
@@ -2970,12 +3021,15 @@ fn a_leave_dialed_while_the_spu_streams_is_heard() {
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, None);
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "a long stream".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "a long stream".into(),
+                }],
             }],
-        }])
+        )
     };
     let (cancelled, took, _far) = peer.join().unwrap();
     assert!(outcome.is_ok(), "{outcome:?}");
@@ -3102,12 +3156,15 @@ fn a_bound_passing_while_the_spu_streams_cancels_the_turn() {
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, Some(1));
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "a long stream".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "a long stream".into(),
+                }],
             }],
-        }])
+        )
     };
     let (cancelled, took, _far) = peer.join().unwrap();
     assert!(outcome.is_ok(), "{outcome:?}");
@@ -3222,12 +3279,15 @@ fn a_drain_bound_passing_mid_turn_cancels_the_turn_and_turns_the_leave_forced() 
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, Some(1));
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "a long turn".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "a long turn".into(),
+                }],
             }],
-        }])
+        )
     };
     let (cancelled, _far) = peer.join().unwrap();
     assert!(cancelled, "the generation is cancelled at the bound");
@@ -3418,6 +3478,13 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
         .find(|line| line["kind"] == "turn.closed")
         .unwrap_or_else(|| panic!("the turn closes: {lines:?}"));
     assert_eq!(close["payload"]["close"], "clean", "{close}");
+    // The wind-down has no dialer, so its clean close names no reply, the
+    // member standing as `null` (`weaver-trace-Spec` section 3).
+    assert_eq!(
+        close["payload"].get("reply"),
+        Some(&serde_json::Value::Null),
+        "{close}"
+    );
 }
 
 /// **Loop 0's own turns answer the turn-context election** (#423,
@@ -3426,12 +3493,17 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
 /// a flush to the identity prefix, the `Flush { keep: 0 }` directive the
 /// first thing the seam hears and the `flush` event, carrying the seam's
 /// counts, the event directly before the turn's `turn.started`. Under
-/// `continuous` neither turn flushes, as before the election.
+/// `continuous` neither turn flushes, as before the election. **Each records
+/// its own user text as its request** (`weaver-trace-Spec` section 3, the
+/// planning seat's decision of 2026-12-03): the wind-down its request text and
+/// the seeding turn its prompt; the wind-down's clean close names no reply and
+/// the seeding turn's names its decode; the flush carries its `keep`.
 ///
 /// Perturbation: drop the flush from `Ports::wind_down` and the wind-down
 /// case fails; from `Ports::seed` and the seeding case fails; flush under
 /// every election and the `continuous` cases fail on the stray answer.
-/// Watched to fail under each.
+/// Watched to fail under each. Hand either turn another request and its
+/// case fails on the request.
 #[test]
 fn loop_zeros_own_turns_flush_first_under_independent() {
     for winding in [true, false] {
@@ -3549,9 +3621,34 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
                 .iter()
                 .position(|(kind, _)| *kind == Kind::TurnStarted)
                 .unwrap_or_else(|| panic!("{case}: the turn opened"));
+            let request = if winding {
+                crate::engine::WIND_DOWN_REQUEST
+            } else {
+                "You are the fixture."
+            };
+            assert_eq!(
+                records[opened].1["payload"],
+                serde_json::json!({"request": request}),
+                "{case}: the turn's own user text"
+            );
+            let closed = records
+                .iter()
+                .find(|(kind, _)| *kind == Kind::TurnClosed)
+                .unwrap_or_else(|| panic!("{case}: the turn closed"));
+            let reply = if winding {
+                serde_json::Value::Null
+            } else {
+                serde_json::json!({"decode": 1})
+            };
+            assert_eq!(
+                closed.1["payload"],
+                serde_json::json!({"close": "clean", "reply": reply}),
+                "{case}"
+            );
             let (before, line) = &records[opened - 1];
             if independent {
                 assert_eq!(*before, Kind::Flush, "{case}: {line}");
+                assert_eq!(line["payload"]["keep"], 0, "{case}: {line}");
                 assert_eq!(line["payload"]["resident_before"], 9001, "{case}");
                 assert_eq!(line["payload"]["resident_after"], 14547, "{case}");
             } else {
@@ -4002,12 +4099,15 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
             weaver_types::TurnContext::Continuous,
             Some(crate::engine::test_carried()),
         );
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "stop invocation".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "stop invocation".into(),
+                }],
             }],
-        }])
+        )
     };
     finished.store(true, Ordering::Release);
     let appends = peer.join().unwrap();
@@ -4268,7 +4368,7 @@ fn stop_dialed_mid_stream(latched: bool) {
                 text: "stop me".into(),
             }],
         }];
-        ports.turn(delta)
+        ports.turn("the request", delta)
     };
     let _ = release.send(());
     peer.join().expect("the decode peer finishes");
@@ -4525,10 +4625,13 @@ fn a_column_on_the_generate_stream_authors_rather_than_kills() {
             weaver_types::TurnContext::Continuous,
             Some(crate::engine::test_carried()),
         );
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text { text: "hi".into() }],
-        }])
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text { text: "hi".into() }],
+            }],
+        )
     };
     peer.join().expect("the decode peer finishes");
     assert!(outcome.is_ok(), "the turn completes: {outcome:?}");
@@ -5208,7 +5311,9 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
                 text: "say a word".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
 
@@ -5479,7 +5584,9 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 text: "what is 37 * 43?".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
     gate_peer.join().expect("the gate peer finishes");

@@ -329,7 +329,11 @@ impl Seat for Recording {
     fn session_shape(&mut self) -> Option<weaver_harness::SessionShape> {
         None
     }
-    fn turn(&mut self, delta: Vec<weaver_traits::Message>) -> Result<TurnOutcome, TurnError> {
+    fn turn(
+        &mut self,
+        _request: &str,
+        delta: Vec<weaver_traits::Message>,
+    ) -> Result<TurnOutcome, TurnError> {
         for message in delta {
             for block in message.content {
                 if let weaver_traits::ContentBlock::Text { text } = block {

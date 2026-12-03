@@ -216,7 +216,7 @@ impl Seat for Recording {
                 .collect(),
         })
     }
-    fn turn(&mut self, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
+    fn turn(&mut self, _request: &str, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
         let messages: Vec<Value> = delta
             .iter()
             .map(|message| {

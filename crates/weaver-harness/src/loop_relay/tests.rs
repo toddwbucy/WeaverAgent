@@ -181,7 +181,8 @@ enum Call {
     Flush(u64),
     Recall(Option<u64>),
     Shape,
-    Turn(Vec<(String, Vec<String>)>),
+    /// The request the relay handed the seat, and the delta's messages.
+    Turn(String, Vec<(String, Vec<String>)>),
 }
 
 #[derive(Clone, Copy)]
@@ -279,8 +280,9 @@ impl Seat for Stand {
         self.calls.push(Call::Shape);
         self.shape.clone()
     }
-    fn turn(&mut self, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
+    fn turn(&mut self, request: &str, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
         self.calls.push(Call::Turn(
+            request.to_string(),
             delta
                 .iter()
                 .map(|message| {
@@ -503,9 +505,13 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
             Call::Recall(None),
             Call::Recall(Some(4)),
             Call::Shape,
-            Call::Turn(vec![("user".to_string(), vec!["the request".to_string()])]),
+            Call::Turn(
+                "the turn's text".to_string(),
+                vec![("user".to_string(), vec!["the request".to_string()])]
+            ),
         ],
-        "the seat's asks, with the arguments the asks carried"
+        "the seat's asks, with the arguments the asks carried, and the turn handed \
+         the pass's text as its request"
     );
     assert!(matches!(&result, Ok(outcome) if outcome.emission == "the answer"));
     assert_eq!(lines.text(), "");
@@ -957,7 +963,10 @@ fn a_turn_past_the_envelope_crosses_from_the_loop_as_a_series() {
     assert!(result.is_ok(), "{result:?} {}", lines.text());
     assert_eq!(
         seat.calls,
-        vec![Call::Turn(vec![("user".to_string(), vec![text.clone()])])]
+        vec![Call::Turn(
+            "x".to_string(),
+            vec![("user".to_string(), vec![text.clone()])]
+        )]
     );
 }
 

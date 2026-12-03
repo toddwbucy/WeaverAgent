@@ -978,7 +978,8 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
     }
 
     fn replay_turn_closed(&mut self, turn: &TurnKey) -> Result<(), TurnError> {
-        self.close(turn, TurnClose::Clean)
+        // A re-fed turn has no dialer, so its clean close names no reply.
+        self.close(turn, TurnClose::Clean { reply: None })
     }
 
     fn replay_turn_stopped(&mut self, turn: &TurnKey, reason: StopReason) -> Result<(), TurnError> {
@@ -1027,6 +1028,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
                     Subsystem::Harness,
                     None,
                     Some(Payload::Flush(weaver_trace::FlushCounts {
+                        keep,
                         resident_before,
                         resident_after,
                     })),

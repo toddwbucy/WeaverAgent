@@ -578,3 +578,18 @@ fn a_save_point_report_with_an_extra_field_is_refused() {
         "a report with an extra field is refused"
     );
 }
+
+/// **A broken pass's fault spells `loop_broken`**, per `weaver-types-Spec`
+/// section 4, the spelling every reader of the record matches on.
+///
+/// Perturbation: rename the variant under a `serde(rename)` of another
+/// spelling and both directions fail.
+#[test]
+fn a_broken_pass_spells_loop_broken() {
+    let encoded = serde_json::to_value(FaultCase::LoopBroken).unwrap();
+    assert_eq!(encoded, "loop_broken");
+    assert_eq!(
+        serde_json::from_value::<FaultCase>(encoded).unwrap(),
+        FaultCase::LoopBroken
+    );
+}

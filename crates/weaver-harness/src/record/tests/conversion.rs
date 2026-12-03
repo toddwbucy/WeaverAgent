@@ -126,7 +126,7 @@ fn compatible() -> Vec<(Event, s::Event)> {
             ));
         }};
     }
-    case!(TurnClosed, TurnClosed, t::TurnClose::Clean);
+    case!(TurnClosed, TurnClosed, t::TurnClose::Clean { reply: None });
     case!(MessageSystem, Message, raw());
     case!(MessageUser, Message, raw());
     case!(MessageAssistant, Message, raw());
@@ -160,6 +160,7 @@ fn compatible() -> Vec<(Event, s::Event)> {
         Flush,
         Flush,
         t::FlushCounts {
+            keep: 7,
             resident_before: 31,
             resident_after: 7
         }
@@ -193,7 +194,8 @@ fn diagnostic_shared_conversion_preserves_every_legacy_member_and_canonical_payl
     for (old, new) in cases {
         // Conversion preserves input identities/sequence. The real diagnostic
         // writer then binds its own run/session and allocates its own sequence.
-        let expected = serde_json::to_value(&old).unwrap();
+        let mut expected = serde_json::to_value(&old).unwrap();
+        diagnostic_spelling(&mut expected);
         assert_eq!(
             serde_json::to_value(convert(old.clone()).unwrap()).unwrap(),
             expected
@@ -212,7 +214,6 @@ fn diagnostic_shared_conversion_preserves_every_legacy_member_and_canonical_payl
         assert_eq!(old_sink.bytes(), new_sink.bytes());
         assert!(!old_sink.record.failed());
         assert!(!new_sink.record.failed());
-        let mut expected = expected;
         expected["session"] = "diagnostic-session".into();
         expected["run"] = "diagnostic-run".into();
         expected["sequence"] = "0".into();
@@ -221,6 +222,90 @@ fn diagnostic_shared_conversion_preserves_every_legacy_member_and_canonical_payl
             expected
         );
     }
+}
+
+/// The diagnostic record's own spellings of the two payloads version 2 of
+/// the loop seam widened on the serving record: a clean close without its
+/// `reply`, and a flush without its `keep`.
+fn diagnostic_spelling(event: &mut serde_json::Value) {
+    match event["kind"].as_str() {
+        Some("turn.closed") if event["payload"]["close"] == "clean" => {
+            event["payload"].as_object_mut().unwrap().remove("reply");
+        }
+        Some("flush") => {
+            event["payload"].as_object_mut().unwrap().remove("keep");
+        }
+        _ => {}
+    }
+}
+
+/// **The diagnostic record keeps its own shapes**, per `weaver-diagnostic-Spec`
+/// section 3.2, which version 2 of the loop seam does not move: a
+/// `turn.started` carrying its request crosses payload-free, a clean close
+/// naming a reply crosses as `{"close":"clean"}`, a flush crosses without its
+/// `keep`, and a `loop.ask` is outside the vocabulary.
+///
+/// Perturbations: let `convert` splice the structured payloads as they stand
+/// and the three spellings fail; drop `Kind::LoopAsk` from its refused arm and
+/// the build fails on the non-exhaustive match.
+#[test]
+fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
+    let mut fixture = Diagnostic::new();
+    let started = legacy(
+        Kind::TurnStarted,
+        Some(t::Payload::TurnStarted(t::TurnStarted {
+            request: "the request".into(),
+        })),
+    );
+    let closed = legacy(
+        Kind::TurnClosed,
+        Some(t::Payload::TurnClosed(t::TurnClose::Clean {
+            reply: Some(t::Reply::Decode(1)),
+        })),
+    );
+    let mut flushed = legacy(
+        Kind::Flush,
+        Some(t::Payload::Flush(t::FlushCounts {
+            keep: 7,
+            resident_before: 31,
+            resident_after: 7,
+        })),
+    );
+    flushed.envelope.turn = None;
+    for event in [started, closed, flushed] {
+        fixture.record.submit(event).unwrap();
+    }
+    let lines: Vec<serde_json::Value> = fixture
+        .bytes()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 3);
+    assert!(lines[0].get("payload").is_none(), "{}", lines[0]);
+    assert_eq!(lines[1]["payload"], serde_json::json!({"close": "clean"}));
+    assert_eq!(
+        lines[2]["payload"],
+        serde_json::json!({"resident_before": 31, "resident_after": 7})
+    );
+    assert!(!fixture.record.failed());
+
+    let asked = legacy(
+        Kind::LoopAsk,
+        Some(t::Payload::LoopAsk(t::LoopAsk {
+            ask: "seated".into(),
+            tag: 0,
+            arguments: Some(serde_json::value::RawValue::from_string("{}".into()).unwrap()),
+            arguments_sha256: None,
+            arguments_bytes: None,
+            value: Some(serde_json::value::RawValue::from_string("true".into()).unwrap()),
+            value_sha256: None,
+            value_bytes: None,
+        })),
+    );
+    assert!(matches!(
+        convert(asked),
+        Err(RecordFailure::OutsideDiagnosticVocabulary)
+    ));
 }
 
 #[test]
