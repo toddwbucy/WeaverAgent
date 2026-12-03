@@ -1199,11 +1199,12 @@ whole on its `message.assistant`). Exactly one form is present. **The arguments 
 the same two forms** (CodeRabbit on #716): `arguments`, rendered canonically, where the
 line stays within the bound with the value already in whichever form it takes, else
 `arguments_sha256` and `arguments_bytes`, so a `decode` whose delta is near its 8 MiB
-bound is named and not copied, the delta standing whole on the decode's own
-`model.request`. The value gives way first: the arguments take the digest form only
-where the line still passes the bound with the value digested. Exactly one form of each
-is present. `end` and `refuse`
-author none. The event requires a turn: the recorder refuses one without. **It
+bound is named and not copied. Where that decode ran a generation, the delta stands
+whole on its `model.request`. A decode answered from a halt runs none and authors no
+`model.request`, so its digested arguments are then all the record keeps of that
+delta: the digest and the length, not the text. The value gives way first: the
+arguments take the digest form only where the line still passes the bound with the
+value digested. Exactly one form of each is present. `end` and `refuse` author none. The event requires a turn: the recorder refuses one without. **It
 crosses the state tee by the election, as any kind does, and has no floor**
 (section 11): a deployment that elects no `loop.ask` paths tees its envelope alone, so
 no ask's value reaches state through this kind. A state write, whose value must reach

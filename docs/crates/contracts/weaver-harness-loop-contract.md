@@ -479,6 +479,16 @@ exactly these three steps and no others:
    `prior_run`. The renamed arms are then compared, so wherever they are equal the map
    between the two arms' values is one to one.
 
+**A digested answer that holds run identifiers cannot be renamed.** A `shape` or
+`recall` answer past the recorder's line bound is recorded as `value_sha256` and
+`value_bytes` (`weaver-trace-Spec` section 3), and a run identifier is a string of no
+fixed width, so neither member survives two arms' different identifiers. The script
+keeps every `shape` and `recall` answer of a compared run within the bound. A record
+in which either arm's `loop.ask` for `shape` or `recall` carries the digest form fails
+the test as unmeasured, naming the event, and is never compared by its digest. Every
+other digested value and argument holds no run identifier and is compared as it
+stands.
+
 The declaration's digest is not set aside. The election of the loop does not live in the
 declaration, so both arms load the same declarations and each digest is equal.
 
