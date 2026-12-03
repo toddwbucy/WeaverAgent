@@ -240,7 +240,7 @@ event carrying the key and the value, inside the pass's turn and before the writ
 `loop.ask` (`weaver-trace-Spec` section 3), and the state tee carries that event whole
 under every election (`weaver-trace-Spec` section 11), so the value reaches the state
 member whatever the operator elected, and no other ask's value does. Nothing enters
-state except off the tee: the write sends the member nothing of its own, and the member
+state except off the tee: the write sends the member nothing of its own, and the harness
 is owed nothing back, as for every distillate (`weaver-harness-state-contract` section
 2). **The value returned** is `true` where the record took the `state.write` and the tee
 stood when the record fed it, and `false` where the tee was already lost, so the write

@@ -2472,7 +2472,7 @@ start.
 **One pass is one turn, and the loop ends it**, on the operator's ruling of 2026-12-02:
 "WeaverAgent declares the taxonomy of a turn: the kinds of thing a turn can contain. It
 does not declare when a turn ends. The operator declares that in the loop." The relay
-of `weaver-harness-loop-contract` version 2 holds the bracket per pass:
+of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
 
 - **It opens the turn when it opens the pass.** It mints the turn key and authors
   `turn.started`, its `request` the pass's text, before it sends the `pass` frame, so

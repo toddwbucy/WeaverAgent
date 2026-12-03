@@ -1253,7 +1253,7 @@ value does. The write's `loop.ask` names the same key and value in its arguments
 by the same bound, and its value is the port's `true` or `false`.
 
 **`flush` and `recall` carry a turn inside a pass.** A loop's flush or recall, asked in
-a pass, is authored with the pass's turn, since under version 2 of the loop seam every
+a pass, is authored with the pass's turn, since from version 2 of the loop seam on every
 ask falls inside the turn's bracket. Loop 0's own flushes before the wind-down and the
 enter's `identity` recall stay turnless. The recorder takes either form for these two
 kinds. **A turned `recall` is refused unless its verb is the relay port's `recall`**,
