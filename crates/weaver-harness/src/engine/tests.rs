@@ -2345,12 +2345,14 @@ fn leave_during(
         as_pass,
         resident: 64,
         second_asks_a_call: false,
+        stop: false,
     })
 }
 
 /// One leave case: [`leave_during`]'s flags, the generations' resident
-/// count (the capacity is 4096), and whether a pass's second decode asks
-/// the tool call again.
+/// count (the capacity is 4096), whether a pass's second decode asks the
+/// tool call again, and whether admin sends the stop directive in the
+/// leave's place, the generation already queued so the stop crosses it.
 struct LeaveCase {
     forced: bool,
     crossing: bool,
@@ -2359,6 +2361,7 @@ struct LeaveCase {
     as_pass: bool,
     resident: u64,
     second_asks_a_call: bool,
+    stop: bool,
 }
 
 fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
@@ -2370,6 +2373,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
         as_pass,
         resident,
         second_asks_a_call,
+        stop,
     } = case;
     use nix::poll::{PollFd, PollFlags, poll};
     use std::os::fd::AsFd;
@@ -2395,10 +2399,16 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
             ordinal: 9,
         },
         position: weaver_types::Position::Open,
-        payload: weaver_types::Payload::Directive(weaver_types::LifecycleDirective::Leave {
-            cause: weaver_types::Cause { uid: 7 },
-            forced,
-            rollback: false,
+        payload: weaver_types::Payload::Directive(if stop {
+            weaver_types::LifecycleDirective::Stop {
+                cause: weaver_types::Cause { uid: 7 },
+            }
+        } else {
+            weaver_types::LifecycleDirective::Leave {
+                cause: weaver_types::Cause { uid: 7 },
+                forced,
+                rollback: false,
+            }
         }),
     };
     let (gate_near, gate_child) = crate::channel::OrganChannel::pair().unwrap();
@@ -2461,6 +2471,9 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                             &final_answer
                         }
                     }
+                    // The stop's cancel crosses a generation already
+                    // answered, and answers nothing more.
+                    TokenDirective::Cancel { .. } if stop => continue,
                     TokenDirective::Cancel { .. } => &stopped,
                     _ => continue,
                 };
@@ -2499,7 +2512,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 match envelope.payload {
                     weaver_types::Payload::Tool(_) => {
                         executions += 1;
-                        if !before_call {
+                        if !before_call && !stop {
                             leaver.send(&during_call).unwrap();
                         }
                         let answer = |outcome| {
@@ -2591,7 +2604,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
     let (mut fullness, mut pressure_reported) = (None, false);
     let mut held: Option<PendingLeave> = None;
     let load_facts = test_load_facts();
-    if before_call {
+    if before_call || stop {
         admin.send(&leave).unwrap();
     }
     let mut decoded = None;
@@ -6837,6 +6850,46 @@ fn a_forced_leave_that_leaves_a_call_unsent_halts_the_decode() {
     assert_eq!(run.outcome.delivered, Delivered::Unloaded);
 }
 
+/// **A stop that crosses a completed generation holding a call halts the
+/// decode** (`weaver-harness-loop-contract` section 2.2: a decode the halt
+/// cuts answers the halt): the stop is heard as the generation lands, the
+/// call is never sent, and the decode answers `directive`, as one whose
+/// generation the stop cut does. Perturbation: count only the unload's
+/// unsent calls; the decode answers its generation and this fails.
+#[test]
+fn a_stop_that_leaves_a_call_unsent_halts_the_decode() {
+    let run = leave_during_case(LeaveCase {
+        forced: false,
+        crossing: false,
+        before_call: false,
+        granted: true,
+        as_pass: true,
+        resident: 64,
+        second_asks_a_call: false,
+        stop: true,
+    });
+    let (first, halted, second) = run.decoded.expect("the pass ran");
+    assert_eq!(
+        first,
+        Decoded::Halted {
+            decode: 1,
+            halted: Halt::Directive
+        }
+    );
+    assert!(halted);
+    assert_eq!(
+        second,
+        Decoded::Halted {
+            decode: 2,
+            halted: Halt::Directive
+        }
+    );
+    assert_eq!(run.executions, 0, "the call is never sent");
+    assert_eq!(run.appends, 1, "the halted decode reached no SPU");
+    assert_eq!(run.close["payload"]["reason"], "directive", "{}", run.close);
+    assert!(run.outcome.aborted, "{:?}", run.outcome);
+}
+
 /// **A call a later decode asks after a graceful cut is recorded killed by
 /// the unload** (3.0, S4 x tool return, as `a_call_asked_after_the_leave_is_never_sent`
 /// holds for one decode): the first decode's cut does not end the second
@@ -6854,6 +6907,7 @@ fn a_call_a_later_decode_asks_after_a_graceful_cut_is_recorded_killed() {
         as_pass: true,
         resident: 64,
         second_asks_a_call: true,
+        stop: false,
     });
     let (first, halted, second) = run.decoded.expect("the pass ran");
     assert!(
@@ -6890,6 +6944,7 @@ fn a_cut_tool_round_at_capacity_is_not_marked_a_capacity_cut() {
         as_pass: true,
         resident: 4096,
         second_asks_a_call: false,
+        stop: false,
     });
     let (first, _, _) = run.decoded.expect("the pass ran");
     assert!(

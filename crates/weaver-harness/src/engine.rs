@@ -369,8 +369,9 @@ impl Pass {
 
 /// What one decode's run answers: its last generation, every call its
 /// generations could not recover, whether the unload cut its tool round
-/// (`round_cut`), whether that cut left granted calls unsent
-/// (`left_unsent`), and the SPU's own finish for the generation.
+/// (`round_cut`), whether a halt, the unload's or the stop directive's,
+/// left its calls unsent (`left_unsent`), and the SPU's own finish for the
+/// generation.
 struct Ran {
     generation: weaver_types::Generation,
     unrecovered: Vec<weaver_types::UnrecoveredCall>,
@@ -1741,9 +1742,10 @@ impl<'a> Ports<'a> {
                 pass.generations[(decode - 1) as usize] = Some(generation);
                 pass.spu_finishes[(decode - 1) as usize] = Some(spu_finish);
                 // **A decode the halt cuts answers the halt** (contract
-                // section 2.2): a generation it stopped, or one whose granted
-                // calls it left unsent. A generation that completed with no
-                // call left to run answers itself.
+                // section 2.2): a generation it stopped, or one whose calls it
+                // left unsent, the unload's or the stop directive's. A
+                // generation that completed with no call left to run answers
+                // itself, a stop that lost that race included.
                 match halt_now {
                     Some(halted) if cut || left_unsent => Decoded::Halted { decode, halted },
                     _ => Decoded::Generated(answer),
@@ -2063,7 +2065,10 @@ impl<'a> Ports<'a> {
         let mut rounds = 0usize;
         let mut unrecovered = Vec::new();
         // Calls the unload left unsent when the round loop ended on it.
-        let mut left_unsent;
+        let mut unload_unsent;
+        // Calls the stop directive left unsent where the round would have
+        // run them: a gate standing to carry them and the bound not reached.
+        let mut stop_unsent;
         // The SPU's own finish for the generation the decode answers, before
         // a cut tool round marks it stopped: the capacity marker reads this.
         let mut spu_finish;
@@ -2079,7 +2084,11 @@ impl<'a> Ports<'a> {
                     _ => None,
                 })
                 .collect();
-            left_unsent = !calls.is_empty() && self.unload_ends_turn();
+            unload_unsent = !calls.is_empty() && self.unload_ends_turn();
+            stop_unsent = !calls.is_empty()
+                && stop.is_some()
+                && (self.gate.is_some() || self.winding_down)
+                && rounds < crate::tools::MAX_TOOL_ROUNDS;
             if calls.is_empty()
                 || stop.is_some()
                 || self.unload_ends_turn()
@@ -2116,8 +2125,8 @@ impl<'a> Ports<'a> {
         Ok(Ran {
             generation,
             unrecovered,
-            round_cut: left_unsent || self.decode_interrupted,
-            left_unsent,
+            round_cut: unload_unsent || self.decode_interrupted,
+            left_unsent: unload_unsent || stop_unsent,
             spu_finish,
         })
     }
