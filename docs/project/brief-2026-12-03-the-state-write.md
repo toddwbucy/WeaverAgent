@@ -1,0 +1,58 @@
+# Brief: the state write (act 4, F1c, documents)
+
+**Filed:** 2026-12-03. **Base:** `main` at `7926684e` (#717 merged, loop contract version
+2 on main).
+**Authority:** the planning seat's acceptance of 2026-12-03 of this act's plan, and the
+sentence `weaver-trace-Spec` section 3 already carries: "A state write, whose value must
+reach state, takes a record of its own with its own floor in the act that adds it."
+Adding a kind edits the trace charter's closed set, and the operator's merge rules on it.
+
+## What the act does
+
+It writes, in documents only, how a loop puts a value into state and reads it back on a
+later turn. A loop asks `write` with a key and a value. The harness authors one
+`state.write` event, and the tee carries it whole under every election, so the value
+reaches the state member whatever the operator elected. A later `read` with the key
+asks the member, which answers the newest held write for that key. A save point carries
+every held event, so a written value survives an unload and a restore. The loop seam
+moves to version 3, `weaver-loop/3`, because both the runner and the relay gain asks.
+
+## The commits
+
+One draft pull request to `main`, subjects `docs:`.
+
+| Commit | What it carries |
+| --- | --- |
+| this brief | the act's frame |
+| the write | loop contract version 3 and the `write` row; the `state.write` kind, its payload, its bound and its tee floor in the trace charter and Spec; the floor in the state contract's ingest; the write port in harness Spec 6; the trace contract's clause for the two kinds of the loop |
+| the read | the `read` row; the state contract's eighth ask; the member's query in the state Spec; the read port in harness Spec 6 |
+| the sweep | every wording the act retires |
+
+The read is its own commit so that a change from keyed to appended (below) is one
+commit.
+
+## Decisions that stand
+
+| # | Decision | Whose |
+| --- | --- | --- |
+| 1 | Version 3, exact match: the runner and the relay are the pair the version checks, and an out-of-step pair refuses at the load rather than breaking mid-pass | the planning seat's, 2026-12-03 |
+| 2 | Keyed, the newest write wins, for now. Every write still stands in the record and in the store's rows. Appended or keyed is the operator's choice, asked | the planning seat's, pending the operator's |
+| 3 | `state.write` is a kind of its own with a tee floor, rather than a floor on `loop.ask`, so no other ask's value reaches state | the planning seat's, on the trace Spec's sentence |
+| 4 | The value is bounded at 262144 bytes of its recorded spelling, below every line it crosses, so it is never digested | the planning seat's |
+| 5 | `write` and `read` are answered in a halted pass, since neither reaches the SPU | the planning seat's |
+| 6 | `read` answers within the declared session, as every reading ask does | the planning seat's |
+
+## What is out
+
+- All code: the kind, the floor in `distill`, the two ports, the relay's rows, the
+  member's ask, the board's methods and the version constants are one code act after
+  this one.
+- A read of every write under a key (the appended form), unless the operator elects it.
+- WeaverAnalysis's projection, which applies the tee's rule on its own side and needs
+  the new floor. That is an interface question for that repository, raised by the
+  planning seat, and this act edits neither copy of its documents.
+
+## Gates
+
+`deploy/test_plans.py` on the committed head, since its documents suite reads this tree.
+No code changes, so no cargo gate.
