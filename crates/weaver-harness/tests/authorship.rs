@@ -14,6 +14,14 @@ use weaver_trace::{Kind, Payload, Recorder, RunRef, SessionRef, Subsystem, raw_p
 use weaver_traits::{ContentBlock, Message, Role, ToolCall, ToolResultBlock};
 use weaver_types::{SessionId, TurnKey};
 
+/// `turn.started`'s payload, the request the turn was handed, per
+/// `weaver-trace-Spec` section 3 as of 2026-12-02.
+fn started() -> Option<Payload> {
+    Some(Payload::TurnStarted(weaver_trace::TurnStarted {
+        request: "the request".into(),
+    }))
+}
+
 fn recorder() -> Record {
     let path = std::env::temp_dir().join(format!(
         "weaver-harness-author-{}-{:?}",
@@ -94,7 +102,7 @@ fn unlicensed_message_is_refused_before_submit() {
             Kind::TurnStarted,
             Subsystem::Harness,
             Some(&turn),
-            None,
+            started(),
         )
         .expect("turn started");
 
@@ -315,7 +323,7 @@ fn assembly_sees_only_message_kinds() {
             Kind::TurnStarted,
             Subsystem::Harness,
             Some(&turn),
-            None,
+            started(),
         )
         .unwrap();
     author
@@ -435,7 +443,7 @@ fn assembly_is_deterministic() {
             Kind::TurnStarted,
             Subsystem::Harness,
             Some(&turn),
-            None,
+            started(),
         )
         .unwrap();
     for text in ["first", "second", "third"] {
@@ -518,7 +526,7 @@ fn prompt_part_order_is_fixed() {
             Kind::TurnStarted,
             Subsystem::Harness,
             Some(&turn),
-            None,
+            started(),
         )
         .unwrap();
     author
@@ -651,7 +659,7 @@ fn undecodable_message_records_are_counted() {
             Kind::TurnStarted,
             Subsystem::Harness,
             Some(&turn),
-            None,
+            started(),
         )
         .unwrap();
     author
@@ -733,7 +741,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
                 Kind::TurnStarted,
                 Subsystem::Harness,
                 Some(&turn),
-                None,
+                started(),
             )
             .unwrap();
         author

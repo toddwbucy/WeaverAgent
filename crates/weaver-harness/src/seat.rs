@@ -3,29 +3,78 @@
 //! tests it (`weaver-harness-loop-contract` section 2.2, the brief of
 //! 2026-11-25 item 4).
 
-use weaver_traits::Message;
-use weaver_types::TurnContext;
+use std::os::fd::BorrowedFd;
+use std::time::Instant;
 
-use crate::engine::{Ports, TurnError, TurnOutcome};
+use nix::poll::{PollFd, PollFlags, poll};
+use weaver_traits::Message;
+use weaver_types::TurnKey;
+
+use crate::engine::{Decoded, LoopWait, PassEnd, Ports, StepSampling, TurnError, TurnOutcome};
 use crate::state::{Recalled, SessionShape};
 
-/// **The seat as a loop composes it**: the reads and asks a loop makes, named
-/// once so a loop's own suite can drive it against a recording stand-in.
-/// [`Ports`] is the one production implementation, each method its port of
-/// the same name, and the trait mints nothing: a stand-in answers what a test
-/// sets and holds no port, so the blade of `weaver-harness-Spec` section 8 is
-/// untouched.
+/// **The seat as a loop composes it**: the reads and asks a loop makes, and
+/// the pass that brackets them, named once so a loop's own suite can drive it
+/// against a recording stand-in. [`Ports`] is the one production
+/// implementation, each method its port of the same name, and the trait mints
+/// nothing: a stand-in answers what a test sets and holds no port, so the
+/// blade of `weaver-harness-Spec` section 8 is untouched.
 pub trait Seat {
     /// Whether no turn has run against this decode session: the assembly's
     /// message history is empty.
     fn first_turn(&self) -> bool;
     fn seated(&self) -> bool;
-    fn turn_context(&self) -> TurnContext;
     fn fullness(&self) -> Option<(u64, u64)>;
     fn flush(&mut self, keep: u64) -> Option<(u64, u64)>;
     fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<Recalled>>;
     fn session_shape(&mut self) -> Option<SessionShape>;
-    fn turn(&mut self, delta: Vec<Message>) -> Result<TurnOutcome, TurnError>;
+    /// Opens the pass's turn: `request` is the text the relay received, which
+    /// opens the bracket as `turn.started`'s payload.
+    fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError>;
+    fn decode(
+        &mut self,
+        delta: Vec<Message>,
+        sampling: Option<StepSampling>,
+        adapter: Option<&str>,
+    ) -> Decoded;
+    fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError>;
+    /// Whether the open pass has halted.
+    fn halted(&self) -> bool;
+    /// One answered ask's `loop.ask`, each member as the relay rendered it.
+    /// Answers whether the record took it: where it did not, the relay sends
+    /// the loop nothing more (`weaver-harness-loop-contract` section 3.2).
+    fn record_ask(
+        &mut self,
+        ask: &str,
+        tag: u64,
+        arguments: &serde_json::Value,
+        value: &serde_json::Value,
+    ) -> bool;
+    /// **The relay's wait on the loop's end**, until `until`. A stand-in
+    /// waits on the end alone; [`Ports`] keeps the harness's ear open beside
+    /// it.
+    fn wait_loop(&mut self, end: BorrowedFd<'_>, events: PollFlags, until: Instant) -> LoopWait {
+        wait_alone(end, events, until)
+    }
+}
+
+/// A wait on the loop's end alone, until `until`: the `hello`'s, and a
+/// stand-in seat's.
+pub(crate) fn wait_alone(end: BorrowedFd<'_>, events: PollFlags, until: Instant) -> LoopWait {
+    let now = Instant::now();
+    if now >= until {
+        return LoopWait::Quiet;
+    }
+    let slice = (until - now)
+        .as_micros()
+        .div_ceil(1000)
+        .min(u128::from(u16::MAX)) as u16;
+    let mut fds = [PollFd::new(end, events)];
+    match poll(&mut fds, slice) {
+        Ok(0) | Err(nix::errno::Errno::EINTR) => LoopWait::Quiet,
+        Ok(_) => LoopWait::Ready,
+        Err(_) => LoopWait::Failed,
+    }
 }
 
 impl Seat for Ports<'_> {
@@ -35,9 +84,6 @@ impl Seat for Ports<'_> {
     }
     fn seated(&self) -> bool {
         Ports::seated(self)
-    }
-    fn turn_context(&self) -> TurnContext {
-        Ports::turn_context(self)
     }
     fn fullness(&self) -> Option<(u64, u64)> {
         Ports::fullness(self)
@@ -51,7 +97,33 @@ impl Seat for Ports<'_> {
     fn session_shape(&mut self) -> Option<SessionShape> {
         Ports::session_shape(self)
     }
-    fn turn(&mut self, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
-        Ports::turn(self, delta)
+    fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
+        Ports::open_pass(self, request)
+    }
+    fn decode(
+        &mut self,
+        delta: Vec<Message>,
+        sampling: Option<StepSampling>,
+        adapter: Option<&str>,
+    ) -> Decoded {
+        Ports::decode(self, delta, sampling, adapter)
+    }
+    fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError> {
+        Ports::close_pass(self, end)
+    }
+    fn halted(&self) -> bool {
+        Ports::pass_halted(self)
+    }
+    fn record_ask(
+        &mut self,
+        ask: &str,
+        tag: u64,
+        arguments: &serde_json::Value,
+        value: &serde_json::Value,
+    ) -> bool {
+        Ports::record_ask(self, ask, tag, arguments, value)
+    }
+    fn wait_loop(&mut self, end: BorrowedFd<'_>, events: PollFlags, until: Instant) -> LoopWait {
+        Ports::wait_loop(self, end, events, until)
     }
 }

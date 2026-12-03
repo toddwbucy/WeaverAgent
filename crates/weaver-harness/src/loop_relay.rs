@@ -1,20 +1,23 @@
-//! **The loop relay**, per `weaver-harness-loop-contract`: the harness's second
-//! function of the entry's type, beside the compiled loop. It answers the
-//! entry by sending the turn to a loop on the far end of one `SOCK_SEQPACKET`
-//! pair, and calls, for each ask the loop makes, the same [`Seat`] method the
-//! compiled loop calls. The harness authors every event either way: the relay
-//! authors nothing, and the loop reaches nothing but its end of the pair.
+//! **The loop relay**, per `weaver-harness-loop-contract` version 2: the
+//! harness's function of the entry's type for a loop on the far end of one
+//! `SOCK_SEQPACKET` pair. It opens the pass's turn, sends the pass, and calls,
+//! for each ask the loop makes, the [`Seat`] method its row names, authoring
+//! one `loop.ask` per answered ask through the seat; the loop's `end` or
+//! `refuse` closes the turn. The harness authors every event: the relay
+//! renders what the seat records, and the loop reaches nothing but its end of
+//! the pair.
 //!
 //! **The relay names only what it can see** (the contract's section 0). It
 //! answers asks one at a time in arrival order and counts nothing outstanding.
 //! Every break of the contract's section 4 is one it observes on its own end,
 //! named in one line on the writer it is given (the worker's standard error
-//! when deployed), and answered `Err(TurnError::ChannelLost)`.
+//! when deployed) and in the `loop_broken` fault before the turn's close, and
+//! answered `Err(TurnError::ChannelLost)`.
 //!
 //! The relay's states are the contract's section 3.1. `Unannounced` lasts only
-//! while [`LoopRelay::make`] reads the `hello`. `Open(N, a)` lasts only inside
-//! one call of [`LoopRelay::pass`], so between calls the relay is `Idle` or
-//! `Broken`.
+//! while [`LoopRelay::make`] reads the `hello`. `Open(N, a, d)` and
+//! `Halted(N, a, d, r)` last only inside one call of [`LoopRelay::pass`], the
+//! halt held by the seat, so between calls the relay is `Idle` or `Broken`.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -28,16 +31,20 @@ use nix::sys::socket::{MsgFlags, recvmsg, sendmsg};
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{Value, json};
 use weaver_traits::{ContentBlock, Message, Role};
-use weaver_types::{LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, MAX_ENVELOPE_BYTES, TurnContext};
+use weaver_types::{LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, MAX_ENVELOPE_BYTES};
 
 use crate::channel::{reassemble_if_series, send_segmented};
-use crate::engine::{TurnError, TurnOutcome};
+use crate::engine::{Decoded, LoopWait, PassEnd, StepSampling, TurnError, TurnOutcome};
 use crate::failure::ChannelFault;
-use crate::seat::Seat;
+use crate::seat::{Seat, wait_alone};
 use crate::state::{Recalled, SessionShape};
 
 /// The `hello`'s `version`, the contract's section 2.1.
-pub const LOOP_VERSION: &str = "weaver-loop/1";
+pub const LOOP_VERSION: &str = "weaver-loop/2";
+
+/// The longest adapter name a decode may carry, in bytes (the contract's
+/// section 2.2).
+const ADAPTER_BYTES: usize = 255;
 
 /// The relay's bounds: the `hello`'s own wait, the pass's summed waits, and
 /// the asks a pass may make (the contract's sections 3 and 5). Deployed, they
@@ -78,6 +85,10 @@ pub struct LoopRelay<W: Write> {
     broken: bool,
 }
 
+/// The wait a frame's reads and sends take on the loop's end: the seat's,
+/// with the harness's ear open, or the end's alone for the `hello`.
+type Waiting<'w> = dyn for<'a> FnMut(BorrowedFd<'a>, PollFlags, Instant) -> LoopWait + 'w;
+
 impl<W: Write> LoopRelay<W> {
     /// Make the relay: read the loop's `hello` under its own bound and compare
     /// its version and its digest with `wires_sha256`, the digest of the wire
@@ -95,7 +106,8 @@ impl<W: Write> LoopRelay<W> {
         bounds: Bounds,
     ) -> Result<Self, HelloRefused> {
         let mut budget = Budget { left: bounds.hello };
-        let heard = recv_frame(end.as_fd(), &mut budget).and_then(|raw| hello(&raw, wires_sha256));
+        let heard = recv_frame(end.as_fd(), &mut budget, &mut wait_alone)
+            .and_then(|raw| hello(&raw, wires_sha256));
         if let Err(cause) = heard {
             let _ = writeln!(
                 reasons,
@@ -124,38 +136,62 @@ impl<W: Write> LoopRelay<W> {
         self.end
     }
 
-    /// **The entry**: one pass, from `pass` to the loop's `turn` or `refuse`
-    /// (the contract's section 3.2). A `turn` answers `seat.turn`'s result
-    /// unchanged. A `refuse` answers `ChannelLost` and leaves the relay `Idle`.
-    /// Every break answers `ChannelLost`, names its reason once, and leaves the
-    /// relay `Broken`, where every later call answers `ChannelLost` at once and
-    /// sends nothing.
+    /// **The entry**: one pass, from the turn's open to the loop's `end` or
+    /// `refuse` (the contract's section 3.2), answered by the seat's close of
+    /// the turn as section 3.3's invariant 11 reads it. Every break names its
+    /// reason once, closes the turn after the `loop_broken` fault, answers
+    /// `ChannelLost` and leaves the relay `Broken`, where every later call
+    /// answers `ChannelLost` at once and sends nothing. A break found by the
+    /// look before the pass opens no turn.
     pub fn pass(&mut self, seat: &mut impl Seat, text: &str) -> Result<TurnOutcome, TurnError> {
         if self.broken {
             return Err(TurnError::ChannelLost);
         }
+        // The look before a pass (the contract's section 3.2): a frame or an
+        // end of file already standing is a break, whatever pass it names.
+        if standing(self.end.as_fd()) {
+            self.break_with(&Break::Standing);
+            return Err(TurnError::ChannelLost);
+        }
+        // "Opens the turn" lands before the `pass` frame is sent.
+        seat.open_pass(text)?;
+        self.pass += 1;
         match self.run(seat, text) {
-            Ok(Ended::Turn(result)) => result,
-            Ok(Ended::Refused) => Err(TurnError::ChannelLost),
-            Err(cause) => {
+            Ok(Some(end)) => seat.close_pass(end),
+            // **The record did not take a `loop.ask`** (the contract's
+            // section 3.2): the loop was sent nothing more, the pass closes
+            // with the halt the failed record set, authoring nothing over a
+            // latched record, and the relay answers as a lost pass does
+            // (invariant 11). It is no break of the loop's, so no `fault`.
+            Ok(None) => {
                 self.broken = true;
                 let _ = writeln!(
                     self.reasons,
-                    "weaver-harness: the loop relay broke: {cause}"
+                    "weaver-harness: the loop relay stopped: the record did not take a loop.ask"
                 );
+                let _ = seat.close_pass(PassEnd::Ended);
+                Err(TurnError::ChannelLost)
+            }
+            Err(cause) => {
+                self.break_with(&cause);
+                let _ = seat.close_pass(PassEnd::Broken(cause.to_string()));
                 Err(TurnError::ChannelLost)
             }
         }
     }
 
-    fn run(&mut self, seat: &mut impl Seat, text: &str) -> Result<Ended, Break> {
+    fn break_with(&mut self, cause: &Break) {
+        self.broken = true;
+        let _ = writeln!(
+            self.reasons,
+            "weaver-harness: the loop relay broke: {cause}"
+        );
+    }
+
+    /// One pass's frames: its end, or `None` where the record did not take
+    /// an answered ask's `loop.ask` and the `return` was never sent.
+    fn run(&mut self, seat: &mut impl Seat, text: &str) -> Result<Option<PassEnd>, Break> {
         let end = self.end.as_fd();
-        // The look before a pass (the contract's section 3.2): a frame or an
-        // end of file already standing is a break, whatever pass it names.
-        if standing(end) {
-            return Err(Break::Standing);
-        }
-        self.pass += 1;
         let open = self.pass;
         let mut budget = Budget {
             left: self.bounds.pass,
@@ -163,18 +199,22 @@ impl<W: Write> LoopRelay<W> {
         send_frame(
             end,
             &mut budget,
+            &mut |e, f, u| seat.wait_loop(e, f, u),
             &json!({"kind": "pass", "pass": open, "text": text}),
         )?;
         let mut asked: u64 = 0;
         let mut tags: HashSet<u64> = HashSet::new();
+        // Each decode of the pass, in order: true where it returned a
+        // generation, the only decodes a reply may name.
+        let mut generated: Vec<bool> = Vec::new();
         loop {
-            let raw = recv_frame(end, &mut budget)?;
+            let raw = recv_frame(end, &mut budget, &mut |e, f, u| seat.wait_loop(e, f, u))?;
             match loop_frame(&raw)? {
                 LoopFrame::Refuse { pass } => {
                     if pass != open {
                         return Err(Break::OtherPass { named: pass, open });
                     }
-                    return Ok(Ended::Refused);
+                    return Ok(Some(PassEnd::Refused));
                 }
                 LoopFrame::Ask { pass, tag, ask } => {
                     if pass != open {
@@ -187,36 +227,90 @@ impl<W: Write> LoopRelay<W> {
                         return Err(Break::TagTwice(tag));
                     }
                     asked += 1;
-                    let value = match ask {
-                        Ask::Turn(delta) => return Ok(Ended::Turn(seat.turn(delta))),
-                        Ask::Seated => json!(seat.seated()),
-                        Ask::TurnContext => json!(match seat.turn_context() {
-                            TurnContext::Continuous => "continuous",
-                            TurnContext::Independent => "independent",
-                        }),
-                        Ask::FirstTurn => json!(seat.first_turn()),
-                        Ask::Fullness => match seat.fullness() {
-                            Some((resident, capacity)) => {
-                                json!({"resident": resident, "capacity": capacity})
+                    let (name, arguments, value) = match ask {
+                        Ask::End(reply) => {
+                            return match reply {
+                                Reply::Ended => Ok(PassEnd::Ended),
+                                Reply::Text(text) => Ok(PassEnd::Text(text)),
+                                Reply::Decode(n) => {
+                                    let named = n
+                                        .checked_sub(1)
+                                        .and_then(|i| generated.get(i as usize))
+                                        .copied()
+                                        .unwrap_or(false);
+                                    if named {
+                                        Ok(PassEnd::Decode(n))
+                                    } else {
+                                        Err(Break::ReplyNamesNoGeneration(n))
+                                    }
+                                }
                             }
-                            None => Value::Null,
-                        },
-                        Ask::Flush(keep) => match seat.flush(keep) {
-                            Some((before, after)) => {
-                                json!({"resident_before": before, "resident_after": after})
-                            }
-                            None => Value::Null,
-                        },
-                        Ask::Recall(last_turns) => seat
-                            .recall(last_turns)
-                            .map_or(Value::Null, |events| recalled(&events)),
-                        Ask::Shape => seat
-                            .session_shape()
-                            .map_or(Value::Null, |shape| shaped(&shape)),
+                            .map(Some);
+                        }
+                        Ask::Seated => ("seated", json!({}), json!(seat.seated())),
+                        Ask::FirstTurn => ("first_turn", json!({}), json!(seat.first_turn())),
+                        Ask::Fullness => (
+                            "fullness",
+                            json!({}),
+                            match seat.fullness() {
+                                Some((resident, capacity)) => {
+                                    json!({"resident": resident, "capacity": capacity})
+                                }
+                                None => Value::Null,
+                            },
+                        ),
+                        // A halted pass's flush asks the seat nothing.
+                        Ask::Flush(keep) => (
+                            "flush",
+                            json!({"keep": keep}),
+                            match seat.halted() {
+                                true => Value::Null,
+                                false => match seat.flush(keep) {
+                                    Some((before, after)) => {
+                                        json!({"resident_before": before, "resident_after": after})
+                                    }
+                                    None => Value::Null,
+                                },
+                            },
+                        ),
+                        Ask::Recall(last_turns) => (
+                            "recall",
+                            json!({"last_turns": last_turns}),
+                            seat.recall(last_turns)
+                                .map_or(Value::Null, |events| recalled(&events)),
+                        ),
+                        Ask::Shape => (
+                            "shape",
+                            json!({}),
+                            seat.session_shape()
+                                .map_or(Value::Null, |shape| shaped(&shape)),
+                        ),
+                        Ask::Decode {
+                            delta,
+                            sampling,
+                            parsed,
+                            adapter,
+                        } => {
+                            let arguments = json!({
+                                "delta": rendered_delta(&delta),
+                                "sampling": parsed,
+                                "adapter": adapter,
+                            });
+                            let decoded = seat.decode(delta, sampling, adapter.as_deref());
+                            generated.push(matches!(decoded, Decoded::Generated(_)));
+                            ("decode", arguments, decoded_value(&decoded))
+                        }
                     };
+                    // One `loop.ask` per answered ask, after the port's own
+                    // events and before the `return` (the contract's 2.2).
+                    // A value the record did not take never reaches the loop.
+                    if !seat.record_ask(name, tag, &arguments, &value) {
+                        return Ok(None);
+                    }
                     send_frame(
                         end,
                         &mut budget,
+                        &mut |e, f, u| seat.wait_loop(e, f, u),
                         &json!({"kind": "return", "pass": open, "tag": tag, "value": value}),
                     )?;
                 }
@@ -225,9 +319,46 @@ impl<W: Write> LoopRelay<W> {
     }
 }
 
-enum Ended {
-    Turn(Result<TurnOutcome, TurnError>),
-    Refused,
+/// A decode's answer as the contract's section 2.2 carries it: a
+/// generation, its cut named, or a halt.
+fn decoded_value(decoded: &Decoded) -> Value {
+    match decoded {
+        Decoded::Generated(generation) => json!({
+            "decode": generation.decode,
+            "text": generation.text,
+            "finish": match generation.finish {
+                weaver_types::Finish::Completed => "completed",
+                weaver_types::Finish::Stopped => "stopped",
+                weaver_types::Finish::Length => "length",
+            },
+            "resident": generation.resident,
+            "capacity": generation.capacity,
+            "cut": if generation.cut { json!("unload") } else { Value::Null },
+        }),
+        Decoded::Halted { decode, halted } => json!({"decode": decode, "halted": halted.as_str()}),
+    }
+}
+
+/// A delta as the relay parsed it, rendered back in the ask's form for the
+/// `loop.ask`'s arguments.
+fn rendered_delta(delta: &[Message]) -> Value {
+    Value::Array(
+        delta
+            .iter()
+            .map(|message| {
+                json!({
+                    "role": match message.role {
+                        Role::System => "system",
+                        _ => "user",
+                    },
+                    "content": message.content.iter().map(|block| match block {
+                        ContentBlock::Text { text } => json!({"type": "text", "text": text}),
+                        _ => Value::Null,
+                    }).collect::<Vec<_>>(),
+                })
+            })
+            .collect(),
+    )
 }
 
 /// A recall's events as the contract's section 2.2 carries them.
@@ -269,16 +400,13 @@ struct Budget {
 
 impl Budget {
     fn spend(&mut self, since: Instant) {
-        self.left = self.left.saturating_sub(since.elapsed());
+        self.spend_less(since, Duration::ZERO);
     }
-
-    /// One poll's timeout out of what is left, rounded up to a whole
-    /// millisecond and clamped to what the call can be armed for.
-    fn slice(&self) -> u16 {
-        self.left
-            .as_micros()
-            .div_ceil(1000)
-            .min(u128::from(u16::MAX)) as u16
+    /// What passed since `since`, less the harness's own time inside it.
+    fn spend_less(&mut self, since: Instant, harness: Duration) {
+        self.left = self
+            .left
+            .saturating_sub(since.elapsed().saturating_sub(harness));
     }
 }
 
@@ -289,7 +417,14 @@ enum Wait {
 }
 
 /// Wait for the end to be ready for `wait`, spending the wait from `budget`.
-fn ready(end: BorrowedFd<'_>, budget: &mut Budget, wait: Wait) -> Result<(), Break> {
+/// The seat's wait keeps the harness's ear open: a stop or an unload heard in
+/// it halts the pass, and the wait goes on under what is left.
+fn ready(
+    end: BorrowedFd<'_>,
+    budget: &mut Budget,
+    waiting: &mut Waiting<'_>,
+    wait: Wait,
+) -> Result<(), Break> {
     let (flags, expired) = match wait {
         Wait::Read => (PollFlags::POLLIN, Break::BoundInRead),
         Wait::Send => (PollFlags::POLLOUT, Break::BoundInSend),
@@ -299,13 +434,15 @@ fn ready(end: BorrowedFd<'_>, budget: &mut Budget, wait: Wait) -> Result<(), Bre
             return Err(expired);
         }
         let started = Instant::now();
-        let mut fds = [PollFd::new(end, flags)];
-        let polled = poll(&mut fds, budget.slice());
-        budget.spend(started);
-        match polled {
-            Ok(0) | Err(Errno::EINTR) => continue,
-            Ok(_) => return Ok(()),
-            Err(_) => {
+        let waited = waiting(end, flags, started + budget.left);
+        match waited {
+            LoopWait::Heard(harness) => budget.spend_less(started, harness),
+            _ => budget.spend(started),
+        }
+        match waited {
+            LoopWait::Quiet | LoopWait::Heard(_) => continue,
+            LoopWait::Ready => return Ok(()),
+            LoopWait::Failed => {
                 return Err(match wait {
                     Wait::Read => Break::ReadFailed,
                     Wait::Send => Break::SendFailed,
@@ -316,10 +453,14 @@ fn ready(end: BorrowedFd<'_>, budget: &mut Budget, wait: Wait) -> Result<(), Bre
 }
 
 /// One message off the end, under the budget.
-fn recv_one(end: BorrowedFd<'_>, budget: &mut Budget) -> Result<Vec<u8>, Break> {
+fn recv_one(
+    end: BorrowedFd<'_>,
+    budget: &mut Budget,
+    waiting: &mut Waiting<'_>,
+) -> Result<Vec<u8>, Break> {
     let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
     loop {
-        ready(end, budget, Wait::Read)?;
+        ready(end, budget, waiting, Wait::Read)?;
         let started = Instant::now();
         let mut slices = [IoSliceMut::new(&mut buffer)];
         let received = recvmsg::<()>(end.as_raw_fd(), &mut slices, None, MsgFlags::MSG_DONTWAIT)
@@ -340,9 +481,14 @@ fn recv_one(end: BorrowedFd<'_>, budget: &mut Budget) -> Result<Vec<u8>, Break> 
 
 /// One message onto the end, under the budget. A `SOCK_SEQPACKET` send is
 /// whole or refused, so a send that reports fewer bytes is a break.
-fn send_one(end: BorrowedFd<'_>, budget: &mut Budget, body: &[u8]) -> Result<(), Break> {
+fn send_one(
+    end: BorrowedFd<'_>,
+    budget: &mut Budget,
+    waiting: &mut Waiting<'_>,
+    body: &[u8],
+) -> Result<(), Break> {
     loop {
-        ready(end, budget, Wait::Send)?;
+        ready(end, budget, waiting, Wait::Send)?;
         let started = Instant::now();
         let slices = [IoSlice::new(body)];
         let sent = sendmsg::<()>(
@@ -364,11 +510,15 @@ fn send_one(end: BorrowedFd<'_>, budget: &mut Budget, body: &[u8]) -> Result<(),
 
 /// One frame off the end, reassembled where it crosses as a segment series
 /// (the contract's section 2.4), every slice under the same budget.
-fn recv_frame(end: BorrowedFd<'_>, budget: &mut Budget) -> Result<Vec<u8>, Break> {
-    let first = recv_one(end, budget)?;
+fn recv_frame(
+    end: BorrowedFd<'_>,
+    budget: &mut Budget,
+    waiting: &mut Waiting<'_>,
+) -> Result<Vec<u8>, Break> {
+    let first = recv_one(end, budget, waiting)?;
     let mut inner: Option<Break> = None;
     let whole = reassemble_if_series(first, || {
-        recv_one(end, budget).map_err(|cause| {
+        recv_one(end, budget, waiting).map_err(|cause| {
             inner = Some(cause);
             ChannelFault::Closed
         })
@@ -377,11 +527,16 @@ fn recv_frame(end: BorrowedFd<'_>, budget: &mut Budget) -> Result<Vec<u8>, Break
 }
 
 /// One frame onto the end, as one message or as a segment series.
-fn send_frame(end: BorrowedFd<'_>, budget: &mut Budget, frame: &Value) -> Result<(), Break> {
+fn send_frame(
+    end: BorrowedFd<'_>,
+    budget: &mut Budget,
+    waiting: &mut Waiting<'_>,
+    frame: &Value,
+) -> Result<(), Break> {
     let body = serde_json::to_vec(frame).map_err(|_| Break::OwnFrame)?;
     let mut inner: Option<Break> = None;
     send_segmented(&body, |bytes| {
-        send_one(end, budget, bytes).map_err(|cause| {
+        send_one(end, budget, waiting, bytes).map_err(|cause| {
             inner = Some(cause);
             ChannelFault::Closed
         })
@@ -412,7 +567,9 @@ enum Strict {
     Null,
     Bool(bool),
     Int(u64),
-    Number,
+    /// Every other number, as a double: a negative integer, `-0`, a
+    /// fraction, an exponent, or an integer past 2^64 - 1.
+    Number(f64),
     Str(String),
     List(Vec<Strict>),
     Object(Vec<(String, Strict)>),
@@ -449,11 +606,11 @@ impl<'de> Visitor<'de> for StrictVisitor {
     fn visit_u64<E>(self, v: u64) -> Result<Strict, E> {
         Ok(Strict::Int(v))
     }
-    fn visit_i64<E>(self, _: i64) -> Result<Strict, E> {
-        Ok(Strict::Number)
+    fn visit_i64<E>(self, v: i64) -> Result<Strict, E> {
+        Ok(Strict::Number(v as f64))
     }
-    fn visit_f64<E>(self, _: f64) -> Result<Strict, E> {
-        Ok(Strict::Number)
+    fn visit_f64<E>(self, v: f64) -> Result<Strict, E> {
+        Ok(Strict::Number(v))
     }
     fn visit_str<E>(self, v: &str) -> Result<Strict, E> {
         Ok(Strict::Str(v.to_string()))
@@ -555,7 +712,7 @@ impl Frame {
     fn int(&self, name: &str) -> Result<u64, Break> {
         match self.get(name) {
             Strict::Int(n) => Ok(*n),
-            Strict::Number => Err(Break::NotDigits {
+            Strict::Number(_) => Err(Break::NotDigits {
                 kind: self.kind,
                 member: name.to_string(),
             }),
@@ -604,13 +761,28 @@ fn hello(raw: &[u8], wires_sha256: &str) -> Result<(), Break> {
 #[derive(Debug)]
 enum Ask {
     Seated,
-    TurnContext,
     FirstTurn,
     Fullness,
     Flush(u64),
     Recall(Option<u64>),
     Shape,
-    Turn(Vec<Message>),
+    Decode {
+        delta: Vec<Message>,
+        sampling: Option<StepSampling>,
+        /// The sampling as the relay parsed it, before the temperature is
+        /// carried as an `f32`, which the `loop.ask` records.
+        parsed: Value,
+        adapter: Option<String>,
+    },
+    End(Reply),
+}
+
+/// An `end`'s reply (the contract's section 2.2).
+#[derive(Debug)]
+enum Reply {
+    Ended,
+    Text(String),
+    Decode(u64),
 }
 
 enum LoopFrame {
@@ -654,10 +826,11 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                 }
             };
             let arguments: &[&str] = match name.as_str() {
-                "seated" | "turn_context" | "first_turn" | "fullness" | "shape" => &[],
+                "seated" | "first_turn" | "fullness" | "shape" => &[],
                 "flush" => &["keep"],
                 "recall" => &["last_turns"],
-                "turn" => &["delta"],
+                "decode" => &["delta", "sampling", "adapter"],
+                "end" => &["reply"],
                 _ => return Err(Break::NotListed(name)),
             };
             let mut names = vec!["kind", "pass", "tag", "ask"];
@@ -667,7 +840,6 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
             let tag = frame.int("tag")?;
             let ask = match name.as_str() {
                 "seated" => Ask::Seated,
-                "turn_context" => Ask::TurnContext,
                 "first_turn" => Ask::FirstTurn,
                 "fullness" => Ask::Fullness,
                 "shape" => Ask::Shape,
@@ -677,13 +849,123 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                     Strict::Null => Ask::Recall(None),
                     _ => Ask::Recall(Some(frame.int("last_turns")?)),
                 },
-                _ => Ask::Turn(delta(frame.get("delta"))?),
+                "end" => Ask::End(reply(frame.get("reply"))?),
+                _ => Ask::Decode {
+                    delta: delta(frame.get("delta"))?,
+                    sampling: sampling(frame.get("sampling"))?,
+                    parsed: parsed(frame.get("sampling")),
+                    adapter: adapter(frame.get("adapter"))?,
+                },
             };
             Ok(LoopFrame::Ask { pass, tag, ask })
         }
         "hello" => Err(Break::SecondHello),
         "pass" | "return" => Err(Break::HarnessKind(kind)),
         _ => Err(Break::UnknownKind(kind)),
+    }
+}
+
+/// A step's sampling, checked by hand (the contract's section 2.2): `null`,
+/// or an object of one or both of `temperature` and `seed`.
+fn sampling(value: &Strict) -> Result<Option<StepSampling>, Break> {
+    let members = match value {
+        Strict::Null => return Ok(None),
+        Strict::Object(members) => members,
+        _ => return Err(Break::SamplingForm),
+    };
+    if members.is_empty() {
+        return Err(Break::SamplingForm);
+    }
+    let mut step = StepSampling::default();
+    for (name, value) in members {
+        match name.as_str() {
+            "temperature" => step.temperature = Some(temperature(value)?),
+            "seed" => {
+                step.seed = Some(match value {
+                    Strict::Int(n) => *n,
+                    Strict::Number(_) => {
+                        return Err(Break::NotDigits {
+                            kind: "ask",
+                            member: "seed".to_string(),
+                        });
+                    }
+                    _ => {
+                        return Err(Break::Type {
+                            kind: "ask",
+                            member: "seed".to_string(),
+                            want: "an integer",
+                        });
+                    }
+                })
+            }
+            _ => return Err(Break::SamplingForm),
+        }
+    }
+    Ok(Some(step))
+}
+
+/// A temperature (the contract's section 2): a JSON number written with no
+/// sign, read as a double and carried as the decode wire's `f32` rounded to
+/// nearest, finite and at least 0 (`weaver-spu-Spec` section 8).
+fn temperature(value: &Strict) -> Result<f32, Break> {
+    let double = match value {
+        Strict::Int(n) => *n as f64,
+        Strict::Number(v) if !v.is_sign_negative() => *v,
+        _ => return Err(Break::Temperature),
+    };
+    let carried = double as f32;
+    if carried.is_finite() && carried >= 0.0 {
+        Ok(carried)
+    } else {
+        Err(Break::Temperature)
+    }
+}
+
+/// A value as the relay parsed it: an integer of the range as that integer,
+/// every other number as the double it read.
+fn parsed(value: &Strict) -> Value {
+    match value {
+        Strict::Null => Value::Null,
+        Strict::Bool(b) => json!(b),
+        Strict::Int(n) => json!(n),
+        Strict::Number(v) => json!(v),
+        Strict::Str(s) => json!(s),
+        Strict::List(items) => Value::Array(items.iter().map(parsed).collect()),
+        Strict::Object(members) => Value::Object(
+            members
+                .iter()
+                .map(|(name, v)| (name.clone(), parsed(v)))
+                .collect(),
+        ),
+    }
+}
+
+/// A step's adapter: `null`, or a string of 1 to 255 bytes.
+fn adapter(value: &Strict) -> Result<Option<String>, Break> {
+    match value {
+        Strict::Null => Ok(None),
+        Strict::Str(name) if !name.is_empty() && name.len() <= ADAPTER_BYTES => {
+            Ok(Some(name.clone()))
+        }
+        _ => Err(Break::AdapterForm),
+    }
+}
+
+/// An `end`'s reply: `null`, `{"text": s}` or `{"decode": n}`, exactly.
+fn reply(value: &Strict) -> Result<Reply, Break> {
+    let members = match value {
+        Strict::Null => return Ok(Reply::Ended),
+        Strict::Object(members) if members.len() == 1 => members,
+        _ => return Err(Break::ReplyForm),
+    };
+    match &members[0] {
+        (name, Strict::Str(text)) if name == "text" => Ok(Reply::Text(text.clone())),
+        (name, Strict::Int(n)) if name == "decode" => Ok(Reply::Decode(*n)),
+        (name, Strict::Number(_)) if name == "decode" => Err(Break::NotDigits {
+            kind: "ask",
+            member: "decode".to_string(),
+        }),
+        _ => Err(Break::ReplyForm),
     }
 }
 
@@ -789,6 +1071,11 @@ enum Break {
     DeltaRole(String),
     DeltaContent,
     DeltaBlock,
+    SamplingForm,
+    Temperature,
+    AdapterForm,
+    ReplyForm,
+    ReplyNamesNoGeneration(u64),
     BoundInRead,
     BoundInSend,
     EndOfFile,
@@ -837,6 +1124,21 @@ impl fmt::Display for Break {
             }
             Break::DeltaBlock => {
                 f.write_str("a delta block that is not exactly the type text and a string text")
+            }
+            Break::SamplingForm => f.write_str(
+                "a sampling that is neither null nor an object of one or both of temperature and seed",
+            ),
+            Break::Temperature => f.write_str(
+                "a temperature that is no unsigned number, or that is outside the range once carried",
+            ),
+            Break::AdapterForm => {
+                f.write_str("an adapter that is neither null nor a string of 1 to 255 bytes")
+            }
+            Break::ReplyForm => {
+                f.write_str("a reply that is not null, exactly a text string, or exactly a decode")
+            }
+            Break::ReplyNamesNoGeneration(n) => {
+                write!(f, "a reply naming decode {n}, which is no generation of the pass")
             }
             Break::BoundInRead => f.write_str("the bound expired in a read"),
             Break::BoundInSend => f.write_str("the bound expired in a send"),

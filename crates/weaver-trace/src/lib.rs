@@ -60,6 +60,7 @@
 //!         Kind::Score => "score",
 //!         Kind::SavePoint => "save_point",
 //!         Kind::ModelUnrecoveredCall => "model.unrecovered_call",
+//!         Kind::LoopAsk => "loop.ask",
 //!     }
 //! }
 //! ```
@@ -153,11 +154,11 @@ pub mod serving;
 pub use canonical::{MonotonicNs, Sequence};
 pub use event::{
     Branch, Candidate, Cause, ClassifyAsk, ClassifyScored, Elections, ElisionSpan, Envelope, Event,
-    Finish, FlushCounts, GrantSurface, InvalidUtf8, Kind, Line, Lineage, LoopIdentity,
-    MemberRelease, ModelField, ModelOutput, Payload, RecallAccount, RecallAsk, RecallVerb,
-    RecalledIdentity, Release, ReleaseOutcome, Reset, RunRef, SavePointTaken, ScoreRatio,
-    SessionRef, StopReason, StoreIdentity, Subsystem, TaskScore, TurnClose, TurnContext, TurnRef,
-    UnloadClose, raw_payload,
+    Finish, FlushCounts, GrantSurface, InvalidUtf8, Kind, LOOP_ASK_LINE_BOUND, Line, Lineage,
+    LoopAsk, LoopIdentity, MemberRelease, ModelField, ModelOutput, Payload, RecallAccount,
+    RecallAsk, RecallVerb, RecalledIdentity, Release, ReleaseOutcome, Reply, Reset, RunRef,
+    SavePointTaken, ScoreRatio, SessionRef, StopReason, StoreIdentity, Subsystem, TaskScore,
+    TurnClose, TurnContext, TurnRef, TurnStarted, UnloadClose, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};

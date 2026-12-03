@@ -141,7 +141,8 @@ fn channel_origin_licensed(envelope: &Envelope) -> bool {
         | K::StateMark
         | K::StateMarkPosition
         | K::StatePlacement
-        | K::ModelRequest => (channel, origin) == (C::Internal, O::Loop),
+        | K::ModelRequest
+        | K::LoopAsk => (channel, origin) == (C::Internal, O::Loop),
         K::MessageAssistant | K::ModelOutput | K::ModelUnrecoveredCall => {
             (channel, origin) == (C::Output, O::Model)
         }

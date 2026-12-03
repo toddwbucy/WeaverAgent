@@ -18,8 +18,11 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
-use weaver_harness::{LoopArm, LoopLaunch, Seat, StartRefused, TurnError, TurnOutcome};
-use weaver_types::{TurnContext, TurnKey, WiresElection};
+use weaver_harness::{
+    Decoded, Halt, LoopArm, LoopLaunch, PassEnd, Seat, StartRefused, StepSampling, TurnError,
+    TurnOutcome,
+};
+use weaver_types::{TurnKey, WiresElection};
 
 const LAUNCHER: &str = env!("CARGO_BIN_EXE_weaver-loop-launch");
 const RUNNER_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner");
@@ -55,7 +58,7 @@ sys.stderr.write(json.dumps(r) + "\n")
 sys.stderr.flush()
 digest = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/1", "wires_sha256": digest},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/2", "wires_sha256": digest},
                   separators=(",", ":")).encode())
 while s.recv(65536):
     pass
@@ -68,7 +71,7 @@ import json, socket, sys, time
 sys.stderr.write(json.dumps({"loop": "start", "reason": "the stuck probe"}) + "\n")
 sys.stderr.flush()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/1", "wires_sha256": "0" * 64},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/2", "wires_sha256": "0" * 64},
                   separators=(",", ":")).encode())
 time.sleep(3600)
 "#;
@@ -79,7 +82,7 @@ const DEAF: &str = r#"
 import hashlib, json, socket, sys, time
 digest = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/1", "wires_sha256": digest},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/2", "wires_sha256": digest},
                   separators=(",", ":")).encode())
 time.sleep(3600)
 "#;
@@ -299,12 +302,14 @@ fn lines_where(text: &str, key: &str, value: &str) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// **A seat that records each turn's text** and answers it with a refusal
-/// this suite names, which the relay never makes, so a pass that answers it
-/// shows the loop's `turn` reached the seat and came back unchanged.
+/// **A seat that records each decode's text** and answers it with a halt
+/// whose close is an error this suite names, which the relay never makes, so
+/// a pass that answers it shows the loop's decode reached the seat and its
+/// close came back unchanged.
 #[derive(Default)]
 struct Recording {
     turned: Vec<String>,
+    halted: bool,
 }
 
 impl Seat for Recording {
@@ -313,9 +318,6 @@ impl Seat for Recording {
     }
     fn seated(&self) -> bool {
         true
-    }
-    fn turn_context(&self) -> TurnContext {
-        TurnContext::Continuous
     }
     fn fullness(&self) -> Option<(u64, u64)> {
         None
@@ -329,7 +331,16 @@ impl Seat for Recording {
     fn session_shape(&mut self) -> Option<weaver_harness::SessionShape> {
         None
     }
-    fn turn(&mut self, delta: Vec<weaver_traits::Message>) -> Result<TurnOutcome, TurnError> {
+    fn open_pass(&mut self, _request: &str) -> Result<TurnKey, TurnError> {
+        self.halted = false;
+        Ok(TurnKey("t-recorded".into()))
+    }
+    fn decode(
+        &mut self,
+        delta: Vec<weaver_traits::Message>,
+        _sampling: Option<StepSampling>,
+        _adapter: Option<&str>,
+    ) -> Decoded {
         for message in delta {
             for block in message.content {
                 if let weaver_traits::ContentBlock::Text { text } = block {
@@ -337,9 +348,31 @@ impl Seat for Recording {
                 }
             }
         }
-        Err(TurnError::Unlicensed {
-            turn: TurnKey("t-recorded".into()),
-        })
+        self.halted = true;
+        Decoded::Halted {
+            decode: 1,
+            halted: Halt::Unlicensed,
+        }
+    }
+    fn close_pass(&mut self, _end: PassEnd) -> Result<TurnOutcome, TurnError> {
+        if self.halted {
+            return Err(TurnError::Unlicensed {
+                turn: TurnKey("t-recorded".into()),
+            });
+        }
+        Err(TurnError::ChannelLost)
+    }
+    fn halted(&self) -> bool {
+        self.halted
+    }
+    fn record_ask(
+        &mut self,
+        _ask: &str,
+        _tag: u64,
+        _arguments: &serde_json::Value,
+        _value: &serde_json::Value,
+    ) -> bool {
+        true
     }
 }
 
@@ -568,7 +601,7 @@ fn a_started_loop_serves_its_pass_and_stops_on_its_end_of_file() {
     let ended = lines_where(&ran.stderr, "loop", "end");
     assert_eq!(ended.len(), 1, "one end line\nstderr:\n{}", ran.stderr);
     assert_eq!(
-        (&ended[0]["passes"], &ended[0]["turns"]),
+        (&ended[0]["passes"], &ended[0]["ended"]),
         (&serde_json::json!(1), &serde_json::json!(1))
     );
 }

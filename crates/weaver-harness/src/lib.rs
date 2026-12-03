@@ -122,7 +122,10 @@ pub use channel::{
     RELAY_LIFETIME_DESCRIPTOR, RUN_LOCK_DESCRIPTOR, bind_coordination, keep_close_on_exec,
     keep_start_step_descriptors, place_child_ends,
 };
-pub use engine::{Ports, TurnError, TurnOutcome};
+pub use engine::{
+    Decoded, Delivered, Generated, Halt, LoopWait, PassEnd, Ports, StepSampling, TurnError,
+    TurnOutcome,
+};
 pub use failure::{AdoptionFault, ChannelFault, Outcome, UnlicensedMessage};
 pub use lifecycle::{Harness, OrganBinaries, OrganParameters};
 pub use loop_arm::{LoopArm, LoopLaunch, StartRefused};

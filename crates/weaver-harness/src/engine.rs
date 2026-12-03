@@ -103,6 +103,26 @@ impl PendingLeave {
     }
 }
 
+/// A message's text, its text blocks joined in order: what loop 0's seeding
+/// turn records as its request (`weaver-trace-Spec` section 3).
+fn text_of(message: &Message) -> String {
+    message
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            ContentBlock::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The loop's own reply text as a clean close names it: the lowercase hex
+/// sha256 of its UTF-8 bytes (`weaver-trace-Spec` section 3).
+fn text_sha256(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
 /// The floor's cause in the record's spelling: the two crates link downward
 /// only, so the harness converts at authorship.
 pub(crate) fn trace_cause(cause: weaver_types::Cause) -> weaver_trace::Cause {
@@ -251,6 +271,11 @@ pub struct Ports<'a> {
     /// sent because the leave was heard first, so the turn closes stopped by
     /// the unload (`TurnCloses { unload_interrupted }`).
     unload_interrupted: bool,
+    /// **The unload ended a call of the decode running now**, as
+    /// `unload_interrupted` does for the pass: set at the same sites, and
+    /// lowered as each decode begins, so a cut in one decode does not end the
+    /// next decode's tool round before its calls are recorded.
+    decode_interrupted: bool,
     /// The seat runs the leave's wind-down turn (3.0, graceful step 3): no
     /// gate stands to carry a call, so a call the model asks is never sent,
     /// completing killed by the unload as one asked after the leave is.
@@ -261,6 +286,10 @@ pub struct Ports<'a> {
     leave_deadline: Option<std::time::Instant>,
     /// The leave's cause, for a wind-down its bound cuts short.
     wind_down_cause: Option<weaver_types::Cause>,
+    /// **The loop relay waits on the loop**, nothing of the harness's own
+    /// running: a stop or an unload heard then halts the pass and cancels
+    /// nothing, there being no generation and no call out to cancel.
+    loop_waiting: bool,
     /// The declared drain bound in seconds, lent with the leave slot, from
     /// which a leave heard mid-turn takes its drain's deadline.
     drain_bound: Option<u64>,
@@ -282,12 +311,214 @@ pub struct Ports<'a> {
     /// Whether the open seated a prefix, the run's admission fact lent at
     /// the grant ([`Ports::seated`]).
     seated: bool,
-    /// The run's turn-context election, from the enter, lent at the grant
-    /// ([`Ports::turn_context`]).
+    /// The run's turn-context election, from the enter, lent at the grant:
+    /// loop 0's cut before its own turns reads it, until the election's
+    /// code retires (`weaver-harness-Spec` section 6.1).
     turn_context: weaver_types::TurnContext,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
+    /// **The pass this seat holds open**, version 2 of the loop seam's
+    /// bracket per pass (`weaver-harness-Spec` section 6): set by
+    /// [`Ports::open_pass`], read by every decode and by the flush and
+    /// recall ports, and taken by [`Ports::close_pass`]. `None` between
+    /// passes, which is when loop 0's own flushes run.
+    pass: Option<Pass>,
+}
+
+/// An open pass's state, per `weaver-harness-loop-contract` section 3.1's
+/// `Open` and `Halted`: its turn, its decodes counted from 1, the stop the
+/// pass heard, its sticky halt, and every generation its decodes ran.
+#[derive(Debug)]
+struct Pass {
+    turn: TurnKey,
+    decodes: u64,
+    /// The stop directive heard in a decode, answered after the close.
+    stop: StopSlot,
+    /// **Sticky** (section 3.2): once set, every later decode returns it and
+    /// generates nothing, and the flush asks the SPU nothing.
+    halt: Option<Halt>,
+    /// The error a halted decode raised, refused, faulted, unlicensed or
+    /// lost, which the close answers as the seat raised it (section 3.3,
+    /// invariant 11).
+    error: Option<TurnError>,
+    /// One slot per decode, its generation where it ran one, so a reply can
+    /// name the decode whose text the dialer receives.
+    generations: Vec<Option<weaver_types::Generation>>,
+    /// One slot per decode, the SPU's own finish for its generation, which a
+    /// cut tool round leaves standing where the generation reads `Stopped`.
+    spu_finishes: Vec<Option<weaver_types::Finish>>,
+    /// Every call the pass's generations could not recover, in order.
+    unrecovered: Vec<weaver_types::UnrecoveredCall>,
+}
+
+impl Pass {
+    fn opened(turn: TurnKey) -> Self {
+        Self {
+            turn,
+            decodes: 0,
+            stop: None,
+            halt: None,
+            error: None,
+            generations: Vec::new(),
+            spu_finishes: Vec::new(),
+            unrecovered: Vec::new(),
+        }
+    }
+}
+
+/// What one decode's run answers: its last generation, every call its
+/// generations could not recover, whether the unload cut its tool round
+/// (`round_cut`), whether a halt, the unload's or the stop directive's,
+/// left its calls unsent (`left_unsent`), and the SPU's own finish for the
+/// generation.
+struct Ran {
+    generation: weaver_types::Generation,
+    unrecovered: Vec<weaver_types::UnrecoveredCall>,
+    round_cut: bool,
+    left_unsent: bool,
+    spu_finish: weaver_types::Finish,
+}
+
+/// **Why a pass halted**, per `weaver-harness-loop-contract` section 2.2's
+/// halt table: the value a decode the seat did not complete returns, and
+/// the close the pass then takes whatever the loop asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Halt {
+    /// The operator's stop directive, heard in the decode or before it.
+    Directive,
+    /// A forced unload, a join, or a held leave's bound passing.
+    Unload,
+    /// The decode seam refused the append, or the decode named an adapter
+    /// the load does not declare.
+    Refused,
+    /// The SPU's fault emission.
+    Faulted,
+    /// A message of the delta not licensed for its role.
+    Unlicensed,
+    /// An organ's channel failed or the record latched.
+    Lost,
+}
+
+impl Halt {
+    /// The halt's spelling on the loop seam, `halted`'s value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Halt::Directive => "directive",
+            Halt::Unload => "unload",
+            Halt::Refused => "refused",
+            Halt::Faulted => "faulted",
+            Halt::Unlicensed => "unlicensed",
+            Halt::Lost => "lost",
+        }
+    }
+}
+
+/// **A decode the seat completed**, per `weaver-harness-loop-contract`
+/// section 2.2: its index in the pass, the last generation's text and
+/// finish, and the session's resident count and the load's capacity as the
+/// generation closed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Generated {
+    pub decode: u64,
+    pub text: String,
+    pub finish: weaver_types::Finish,
+    pub resident: u64,
+    pub capacity: u64,
+    /// **The decode's tool round was cut by the unload**: a held graceful
+    /// leave halts no pass, and S4's "finishes what it can without further
+    /// input" still cuts a call that waits on outside input, so the decode
+    /// answers its generation so far with the cut named here and in its
+    /// `loop.ask` (`weaver-harness-loop-contract` section 3.2).
+    pub cut: bool,
+}
+
+/// What a decode answers: a generation, or the pass's halt.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Decoded {
+    Generated(Generated),
+    Halted { decode: u64, halted: Halt },
+}
+
+/// **A step's sampling**, per `weaver-harness-loop-contract` section 2.2
+/// (the operator's ruling of 2026-12-02, ruling 5): a value it names
+/// replaces the load's for every generation the decode runs, its tool
+/// rounds included, and the rest of the load's set stands.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct StepSampling {
+    pub temperature: Option<f32>,
+    pub seed: Option<u64>,
+}
+
+impl StepSampling {
+    /// The load's set with this step's values in place of its own.
+    fn over(self, load: weaver_types::Sampling) -> weaver_types::Sampling {
+        weaver_types::Sampling {
+            temperature: self.temperature.unwrap_or(load.temperature),
+            seed: self.seed.unwrap_or(load.seed),
+            ..load
+        }
+    }
+}
+
+/// **How a pass ends**, of the ends this act carries. C3 of act 7 adds the
+/// loop's own text, no reply and the loop's refusal with the relay that
+/// asks for them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PassEnd {
+    /// Loop 0's turn: one decode, closed by the rule a turn always closed
+    /// by, the stop directive closing it stopped only where it cut the
+    /// generation, and a stop that lost the race to a natural completion
+    /// answered at rest over a clean close.
+    Turn,
+    /// `end` naming this decode of the pass, whose text the dialer receives.
+    Decode(u64),
+    /// `end` naming the loop's own text, received as it stands.
+    Text(String),
+    /// `end` with no reply: the dialer receives the `ended` close.
+    Ended,
+    /// The loop's `refuse`: the turn closes stopped by the loop, and service
+    /// goes on.
+    Refused,
+    /// A break of the seam, its one reason line: a `fault` of the case
+    /// `loop_broken` before the close, and service ends
+    /// (`weaver-harness-loop-contract` section 3.2).
+    Broken(String),
+}
+
+/// **What the dialer receives at the close**, read by the frame path's
+/// render (`weaver-gate-world-contract` section 3) for a pass the operator's
+/// stop did not abort.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivered {
+    /// A generation's text, `emission`, its cut marked where it was cut:
+    /// loop 0's turn and a reply naming a decode.
+    Answer,
+    /// The loop's own text, `emission`, with no cut marked.
+    LoopText,
+    /// Nothing: the `ended` close.
+    Nothing,
+    /// The loop refused its pass: the stopped close naming it.
+    LoopRefused,
+    /// The pass halted by the unload: the stopped close naming it, and no
+    /// reply (`weaver-harness-loop-contract` section 3.3, invariant 6).
+    Unloaded,
+}
+
+/// What the relay's wait on the loop ended on ([`Ports::wait_loop`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoopWait {
+    /// The loop's end is ready.
+    Ready,
+    /// The wait's bound came: the relay spends what passed and waits again.
+    Quiet,
+    /// The harness took a wake of its own, spending the duration inside it:
+    /// the relay spends what passed less that, the harness's time not being
+    /// the loop's (`weaver-harness-loop-contract` section 5), and waits
+    /// again.
+    Heard(std::time::Duration),
+    /// The wait on the loop's end failed.
+    Failed,
 }
 
 /// What every generation of a serving residency carries, per
@@ -335,6 +566,14 @@ pub enum TurnError {
     /// A message loop 1 supplied is not licensed for its role. The bracket
     /// opened before the delta was judged, so the turn exists and is named.
     Unlicensed { turn: TurnKey },
+    /// **A decode named an adapter the load does not declare**, per
+    /// `weaver-harness-loop-contract` section 2.2: until the SPU holds a
+    /// declared set and switches per generation, every name, `"base"`
+    /// included, is refused here without reaching the SPU, the pass halting
+    /// `"refused"` and closing `Stopped { reason: refused }` with no
+    /// `refusal` event (`weaver-trace-Spec` section 3). No wire vocabulary
+    /// carries it ahead of the SPU's acts.
+    AdapterRefused { turn: TurnKey },
 }
 
 /// What a completed turn produced for loop 1: the emission verbatim and how it
@@ -342,6 +581,9 @@ pub enum TurnError {
 /// decide its next move.
 #[derive(Debug, Clone)]
 pub struct TurnOutcome {
+    /// What the dialer receives at the close, where the stop did not abort
+    /// the turn.
+    pub delivered: Delivered,
     /// The turn this outcome closed, so the close a client receives can name
     /// it, per `weaver-gate-world-contract` section 3. Carried from what the
     /// turn already holds rather than rebuilt: a second construction is a
@@ -399,7 +641,7 @@ impl<'a> Ports<'a> {
     /// lint is answered rather than obeyed. `seated` is the run's admission
     /// fact for [`Ports::seated`] (ADP-4), an argument rather than a default
     /// so that no grant can leave it out, and `turn_context` the run's
-    /// election for [`Ports::turn_context`] (#423), an argument for the same
+    /// election for loop 0's cut (#423), an argument for the same
     /// reason. `carried` is the run's carried set, an argument for the same
     /// reason again.
     #[allow(clippy::too_many_arguments)]
@@ -439,10 +681,12 @@ impl<'a> Ports<'a> {
             pressure_reported,
             leave: None,
             unload_interrupted: false,
+            decode_interrupted: false,
             winding_down: false,
             leave_deadline: None,
             drain_bound: None,
             wind_down_cause: None,
+            loop_waiting: false,
             deadline_passed: false,
             cut_by_leave: false,
             gate_lost: false,
@@ -450,6 +694,7 @@ impl<'a> Ports<'a> {
             seated,
             turn_context,
             carried,
+            pass: None,
         }
     }
 
@@ -478,6 +723,9 @@ impl<'a> Ports<'a> {
         turn: &TurnKey,
         execution: Option<&weaver_types::ExchangeId>,
     ) -> Result<(), TurnError> {
+        if self.loop_waiting {
+            return Ok(());
+        }
         if execution.is_some() && self.interrupted_at.get().is_none() {
             self.interrupted_at.set(Some(std::time::Instant::now()));
         }
@@ -518,13 +766,28 @@ impl<'a> Ports<'a> {
             .flatten()
     }
 
-    /// Whether the unload ends the turn now: a call it interrupted or never
-    /// sent, or a forced leave held, which cancels the turn.
+    /// Whether the unload ends the running decode's tool round now: a call
+    /// of this decode it interrupted or never sent, or a forced leave held,
+    /// which cancels the turn.
     fn unload_ends_turn(&self) -> bool {
-        self.unload_interrupted
+        self.decode_interrupted
             || self.leave.as_ref().is_some_and(|held| {
                 held.as_ref().is_some_and(|held| {
                     held.progress.directed == crate::lifecycle_table::Leave::Forced
+                })
+            })
+    }
+
+    /// **Whether the unload halts a pass**, per `weaver-harness-loop-contract`
+    /// section 3.2: a forced leave, a join, or a held leave's bound passing.
+    /// A held graceful leave halts nothing, a call it interrupted named as
+    /// the decode's cut instead.
+    fn unload_halts(&self) -> bool {
+        self.cut_by_leave
+            || self.leave.as_ref().is_some_and(|held| {
+                held.as_ref().is_some_and(|held| {
+                    held.progress.directed == crate::lifecycle_table::Leave::Forced
+                        || held.progress.leave == crate::lifecycle_table::Leave::Forced
                 })
             })
     }
@@ -552,7 +815,7 @@ impl<'a> Ports<'a> {
     }
 
     /// The flush, per `weaver-harness-Spec` section 6's context ports: drives
-    /// the decode seam's standing flush exchange, valid between turns, and on
+    /// the decode seam's standing flush exchange, valid between generations, and on
     /// confirmation authors the record's `flush` event from the counts the
     /// confirmation carried, the SPU being the one authority on either number.
     /// Since the cut ruling of 2026-08-19 the call takes `keep`, the resident
@@ -563,7 +826,18 @@ impl<'a> Ports<'a> {
     /// `continuous` the next turn meets the dead seam properly, and under
     /// `independent` the caller refuses the turn (#423), a refused cut having
     /// left the context as it was and a broken seam the cut's outcome unknown.
+    ///
+    /// **Inside a pass the flush carries the pass's turn**, the relay's port
+    /// being the only one that asks while a pass stands, loop 0's own flushes
+    /// running before its bracket opens (`weaver-trace-Spec` section 3). **A
+    /// halted pass's flush asks the SPU nothing** and answers `None`, no event
+    /// authored (`weaver-harness-loop-contract` section 3.3, invariant 7).
     pub fn flush(&mut self, keep: u64) -> Option<(u64, u64)> {
+        let turn = match &self.pass {
+            Some(pass) if pass.halt.is_some() => return None,
+            Some(pass) => Some(pass.turn.clone()),
+            None => None,
+        };
         self.decode
             .send_directive(&TokenDirective::Flush { keep })
             .ok()?;
@@ -579,7 +853,11 @@ impl<'a> Ports<'a> {
                 // refused before the record holds the refusal could act on
                 // it and leave no trace of why.
                 crate::channel::DecodeReply::Refusal(refusal) => {
-                    self.author_refusal(weaver_types::TokenAsk::Flush { keep }, refusal, None);
+                    self.author_refusal(
+                        weaver_types::TokenAsk::Flush { keep },
+                        refusal,
+                        turn.as_ref(),
+                    );
                     return None;
                 }
                 _ => return None,
@@ -590,8 +868,9 @@ impl<'a> Ports<'a> {
                 self.recorder,
                 Kind::Flush,
                 Subsystem::Harness,
-                None,
+                turn.as_ref(),
                 Some(Payload::Flush(weaver_trace::FlushCounts {
+                    keep,
                     resident_before: counts.0,
                     resident_after: counts.1,
                 })),
@@ -778,12 +1057,17 @@ impl<'a> Ports<'a> {
     /// the recorder will not take answers `None`, the flush's rule.
     pub fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<crate::state::Recalled>> {
         let answered = self.state.as_mut()?.ask_recall(last_turns)?;
+        // **Inside a pass the recall carries the pass's turn**
+        // (`weaver-trace-Spec` section 3), the recorder taking a turned
+        // recall from this port's verb alone.
+        let turn = self.pass.as_ref().map(|pass| pass.turn.clone());
         self.author
             .author_recall(
                 self.recorder,
                 crate::authorship::TurnAsk::Recall,
                 last_turns,
                 &answered,
+                turn.as_ref(),
             )
             .ok()?;
         Some(answered)
@@ -812,6 +1096,8 @@ impl<'a> Ports<'a> {
                 crate::authorship::TurnAsk::Replay,
                 None,
                 &answered,
+                // The replay port's whole-session recall stays turnless.
+                None,
             )
             .ok()?;
         Some(answered)
@@ -1055,30 +1341,31 @@ impl<'a> Ports<'a> {
         self.seated
     }
 
-    /// **The run's turn-context election**, per `weaver-harness-Spec`
-    /// section 6's turn-context read (#423): the declaration's election as
-    /// the enter carried it resolved, a read the loop answers. Under
-    /// `independent` the shipped loop returns the decode context to the
-    /// identity prefix before every turn through [`Ports::flush`], so each
-    /// turn is answered from the prefix the open seated and its own request
-    /// alone, and loop 0 makes the same cut before its own two turns, the
-    /// seeding turn and the wind-down.
-    pub fn turn_context(&self) -> weaver_types::TurnContext {
-        self.turn_context
-    }
-
-    /// **Run one turn**, per `weaver-harness-Spec` section 6.1. Loop 1 supplies
-    /// the delta as canonical messages, and loop 0 drives the exchange and
-    /// authors the record: the turn bracket, the delta as message events, the
-    /// three model events across the boundary, and the assistant's turn as a
-    /// message event. Loop 1 authors nothing.
+    /// **Run one turn of one decode**, per `weaver-harness-Spec` section 6.1:
+    /// version 1's turn, which no production path calls since the relay
+    /// speaks version 2. Loop 0's own turns, the seeding turn and the
+    /// wind-down, run the same bracket, and the engine's suite drives it as
+    /// the scripted turn. The caller supplies the delta as canonical
+    /// messages, and loop 0 drives the exchange and authors the record: the
+    /// turn bracket, the delta as message events, the three model events
+    /// across the boundary, and the assistant's turn as a message event.
     ///
     /// The seam is append-only, so only the delta crosses, the SPU holding the
     /// resident session from the open at enter. The model events splice what
     /// the SPU rendered, the request and the measurement carried opaque and the
     /// output shaped from the emission and finish this crate consumes.
-    pub fn turn(&mut self, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
-        self.bracketed(delta, true)
+    ///
+    /// **`request` is what the turn was handed**, the text the relay
+    /// received, and opens the bracket as `turn.started`'s payload
+    /// (`weaver-trace-Spec` section 3), so the record shows the request
+    /// before any ask.
+    #[cfg(test)]
+    pub(crate) fn turn(
+        &mut self,
+        request: &str,
+        delta: Vec<Message>,
+    ) -> Result<TurnOutcome, TurnError> {
+        self.bracketed(request, delta, true)
     }
 
     /// **The seeding turn**, per `weaver-harness-Spec` section 6.1 on the
@@ -1090,9 +1377,13 @@ impl<'a> Ports<'a> {
     /// three model events and the assistant's message author as in every
     /// turn; the delta does not, the record holding the prompt once, as the
     /// prefix the next load seats.
+    ///
+    /// **Its request is the prompt**, loop 0's own turn recording its own
+    /// user text (`weaver-trace-Spec` section 3).
     pub fn seed(&mut self, prompt: Message) -> Result<TurnOutcome, TurnError> {
         self.flush_if_independent()?;
-        self.bracketed(vec![prompt], false)
+        let request = text_of(&prompt);
+        self.bracketed(&request, vec![prompt], false)
     }
 
     /// **Loop 0's own turns answer the turn-context election** (#423,
@@ -1141,18 +1432,156 @@ impl<'a> Ports<'a> {
         if let Err(refused) = self.flush_if_independent() {
             return (Err(refused), self.cut_by_leave);
         }
-        let ran = self.bracketed(vec![request], true);
+        let ran = self.bracketed(WIND_DOWN_REQUEST, vec![request], true);
         (ran, self.cut_by_leave)
     }
 
-    /// One bracketed turn: the delta appended and generated against, authored
-    /// as the turn's messages where `author_delta` says so and carried
-    /// unauthored where the frame path already authored it turnless.
+    /// One bracketed turn of loop 0's or version 1's: the pass opened, one
+    /// decode, and the close version 1 always took, the delta authored as the
+    /// turn's messages where `author_delta` says so and carried unauthored
+    /// where the frame path already authored it turnless.
     fn bracketed(
         &mut self,
+        request: &str,
         delta: Vec<Message>,
         author_delta: bool,
     ) -> Result<TurnOutcome, TurnError> {
+        // A failure to open the bracket leaves no bracket to close, so it
+        // returns before there is anything to unwind.
+        self.open_pass(request)?;
+        let _ = self.decode_inner(delta, None, None, author_delta);
+        self.close_pass(PassEnd::Turn)
+    }
+
+    /// Whether the open pass has halted (`weaver-harness-loop-contract`
+    /// section 3.1's `Halted`). False with no pass open.
+    pub fn pass_halted(&self) -> bool {
+        self.pass.as_ref().is_some_and(|pass| pass.halt.is_some())
+    }
+
+    /// **The pass opens its turn**, per `weaver-harness-Spec` section 6 and
+    /// `weaver-harness-loop-contract` section 3.2: the turn key minted and
+    /// `turn.started` authored with `request`, the text the pass was handed,
+    /// before anything the pass causes. Answers the key, or `ChannelLost`
+    /// where the record would not take the open or a pass already stands,
+    /// either leaving no bracket to close.
+    /// **The pass halts on a lost record**: an answered ask whose `loop.ask`
+    /// did not author leaves the record latched, so the pass halts `"lost"`
+    /// where it had not halted, and its close answers `ChannelLost`.
+    fn halt_lost(&mut self) {
+        if let Some(pass) = self.pass.as_mut()
+            && pass.halt.is_none()
+        {
+            pass.halt = Some(Halt::Lost);
+            pass.error = Some(TurnError::ChannelLost);
+        }
+    }
+
+    /// **One answered ask's `loop.ask`**, inside the open pass's turn, after
+    /// the port's own events and before the relay sends the `return`
+    /// (`weaver-harness-loop-contract` section 2.2). A record that has
+    /// latched authors nothing, and a `loop.ask` that does not author halts
+    /// the pass `"lost"`. Answers whether the record took it, which the relay
+    /// reads before it sends the `return` (section 3.2).
+    pub fn record_ask(
+        &mut self,
+        ask: &str,
+        tag: u64,
+        arguments: &serde_json::Value,
+        value: &serde_json::Value,
+    ) -> bool {
+        let Some(turn) = self.pass.as_ref().map(|pass| pass.turn.clone()) else {
+            return false;
+        };
+        if self.recorder.failed()
+            || self
+                .author
+                .author_loop_ask(self.recorder, &turn, ask, tag, arguments, value)
+                .is_err()
+        {
+            self.halt_lost();
+            return false;
+        }
+        true
+    }
+
+    /// **The relay's wait on the loop, with the harness's ear open**
+    /// (`weaver-harness-loop-contract` section 5): the loop's end for
+    /// `events`, the verb connection or the listener while none stands, the
+    /// gate's death and a held leave's deadline, until `until`. A stop
+    /// directive or a forced unload heard here halts the open pass, and
+    /// cancels nothing, nothing running (section 3.2): `Ready` once the
+    /// loop's end is, `Quiet` at `until`, `Heard` after a wake the harness
+    /// took.
+    ///
+    /// **A harness that has lost its own channel stops listening**: once the
+    /// pass has halted `"lost"` or the record has latched, a wake the
+    /// harness cannot take would stand on its descriptor and be found again
+    /// at once, so the wait watches the loop's end alone, and the relay
+    /// reads the loop's end before the close answers the loss. A failure
+    /// heard here halts the pass `"lost"` whatever halted it before, as a
+    /// decode's failure does.
+    pub fn wait_loop(
+        &mut self,
+        end: std::os::fd::BorrowedFd<'_>,
+        events: nix::poll::PollFlags,
+        until: std::time::Instant,
+    ) -> LoopWait {
+        let lost = self.recorder.failed()
+            || self
+                .pass
+                .as_ref()
+                .is_some_and(|pass| pass.halt == Some(Halt::Lost));
+        if lost {
+            return crate::seat::wait_alone(end, events, until);
+        }
+        let wake = match self.exchange_wake_on(end, events, Some(until)) {
+            Ok(ExchangeWake::Work) => return LoopWait::Ready,
+            Ok(ExchangeWake::Quiet) => return LoopWait::Quiet,
+            Ok(wake) => wake,
+            Err(error) => {
+                if let Some(pass) = self.pass.as_mut() {
+                    pass.halt = Some(Halt::Lost);
+                    pass.error = Some(error);
+                }
+                return LoopWait::Heard(std::time::Duration::ZERO);
+            }
+        };
+        let Some((turn, mut stop)) = self
+            .pass
+            .as_mut()
+            .map(|pass| (pass.turn.clone(), pass.stop.take()))
+        else {
+            return LoopWait::Quiet;
+        };
+        let took = std::time::Instant::now();
+        self.loop_waiting = true;
+        let heard = self.handle_turn_control(wake, &turn, &mut stop, None);
+        self.loop_waiting = false;
+        let spent = took.elapsed();
+        let unload = self.unload_halts();
+        let pass = self
+            .pass
+            .as_mut()
+            .expect("the pass stands through the wait");
+        let stopped = stop.is_some();
+        pass.stop = stop;
+        match heard {
+            Err(error) => {
+                pass.halt = Some(Halt::Lost);
+                pass.error = Some(error);
+            }
+            Ok(()) if pass.halt.is_none() && unload => pass.halt = Some(Halt::Unload),
+            Ok(()) if pass.halt.is_none() && stopped => pass.halt = Some(Halt::Directive),
+            Ok(()) => {}
+        }
+        LoopWait::Heard(spent)
+    }
+
+    pub fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
+        if self.pass.is_some() {
+            return Err(TurnError::ChannelLost);
+        }
         // **Clear-only, before this turn authors anything.** The flag is
         // lowered by a reading that finds the depth under the mark, and
         // without a reading here a queue that drained and crossed again
@@ -1164,123 +1593,208 @@ impl<'a> Ports<'a> {
         self.clear_pressure_if_under();
         *self.turn_ordinal += 1;
         let turn = TurnKey(format!("t-{}", self.turn_ordinal));
-
-        // The bracket opens. A failure to open it leaves no bracket to close,
-        // so it returns before there is anything to unwind.
         self.author
             .author(
                 self.recorder,
                 Kind::TurnStarted,
                 Subsystem::Harness,
                 Some(&turn),
-                None,
+                Some(Payload::TurnStarted(weaver_trace::TurnStarted {
+                    request: request.to_owned(),
+                })),
             )
             .map_err(|_| TurnError::ChannelLost)?;
         // **The key stands from here until the close lands.** The run's
         // slot is what the observe and stop arms read, and it is set at the
         // one site that knows the key rather than predicted by a caller.
         *self.turn_in_flight = Some(turn.clone());
+        self.pass = Some(Pass::opened(turn.clone()));
+        Ok(turn)
+    }
 
-        // **Every exit past the open closes the bracket.** A turn that opened
-        // and then lost the channel or met a refusal must not leave a
-        // `turn.started` without its `turn.closed`, which a consumer pairing
-        // the bracket would read as a turn that never ended. The body runs to
-        // its own close on success, and a failure closes with the fault reason
-        // before the error returns. The stop slot rides out here so a cancel
-        // that crossed before the failure still gets its answer: an exchange
-        // the dialer opened is owed a close on every path, and a turn that
-        // died of a refusal keeps serving, so a dropped exchange would hold
-        // that dialer forever.
-        let mut stop: StopSlot = None;
-        let ran = self.run_turn(&turn, delta, &mut stop, author_delta);
-        let answered = match ran {
-            Ok(outcome) => Ok(outcome),
+    /// **`decode` is the port that generates**, per `weaver-harness-Spec`
+    /// section 6 and `weaver-harness-loop-contract` section 2.2's row 7:
+    /// the delta appended and authored as the turn's messages, generated
+    /// against under the load's sampling with `sampling`'s values in place,
+    /// the generation's tool rounds run through the gate, and the last
+    /// generation answered. It delivers nothing to the dialer, and its delta
+    /// and answer stay resident until the loop flushes.
+    ///
+    /// **A halt is sticky.** A stop heard in the decode halts the pass
+    /// `directive`, an unload that ends it `unload`, and a decode the seat
+    /// refused, faulted, found unlicensed or lost halts it with that case.
+    /// A decode that completed before the halt was heard answers its
+    /// generation; one the halt cut answers the halt. Every later decode of
+    /// the pass answers the halt and generates nothing. `adapter` is `null`
+    /// alone until the SPU holds a declared set: any name halts the pass
+    /// `refused` without a frame to the SPU.
+    pub fn decode(
+        &mut self,
+        delta: Vec<Message>,
+        sampling: Option<StepSampling>,
+        adapter: Option<&str>,
+    ) -> Decoded {
+        self.decode_inner(delta, sampling, adapter, true)
+    }
+
+    fn decode_inner(
+        &mut self,
+        delta: Vec<Message>,
+        sampling: Option<StepSampling>,
+        adapter: Option<&str>,
+        author_delta: bool,
+    ) -> Decoded {
+        let Some(pass) = self.pass.as_mut() else {
+            return Decoded::Halted {
+                decode: 0,
+                halted: Halt::Lost,
+            };
+        };
+        pass.decodes += 1;
+        pass.generations.push(None);
+        pass.spu_finishes.push(None);
+        let decode = pass.decodes;
+        if let Some(halted) = pass.halt {
+            return Decoded::Halted { decode, halted };
+        }
+        let turn = pass.turn.clone();
+        if adapter.is_some() {
+            pass.halt = Some(Halt::Refused);
+            pass.error = Some(TurnError::AdapterRefused { turn });
+            return Decoded::Halted {
+                decode,
+                halted: Halt::Refused,
+            };
+        }
+        let mut stop = pass.stop.take();
+        let ran = self.run_decode(&turn, delta, &mut stop, author_delta, sampling);
+        let ran = match ran {
+            Ok(ran) => Ok(ran),
+            // **The SPU's report is authored first, inside the bracket.** A
+            // `fault` event carrying a turn key must land before that turn's
+            // close, or the record shows a closed turn followed by an event
+            // attributed to it. A report that cannot author leaves the record
+            // untrustworthy one event early, so the pass halts lost.
+            Err(TurnError::Faulted {
+                turn: faulted,
+                report,
+            }) => match self.author.author_fault(
+                self.recorder,
+                Subsystem::Spu,
+                Some(&faulted),
+                &report,
+            ) {
+                Ok(_) => Err(TurnError::Faulted {
+                    turn: faulted,
+                    report,
+                }),
+                Err(_) => Err(TurnError::ChannelLost),
+            },
+            Err(error) => Err(error),
+        };
+        // **An unload outranks the directive**, as the lifecycle table's
+        // close does for a turn (3.0, S4 and S10 x turn closes).
+        let halt_now = match &ran {
+            Ok(_) if self.unload_halts() => Some(Halt::Unload),
+            Ok(_) if stop.is_some() => Some(Halt::Directive),
+            Ok(_) => None,
+            Err(TurnError::Refused { .. } | TurnError::AdapterRefused { .. }) => {
+                Some(Halt::Refused)
+            }
+            Err(TurnError::Faulted { .. }) => Some(Halt::Faulted),
+            Err(TurnError::Unlicensed { .. }) => Some(Halt::Unlicensed),
+            Err(TurnError::ChannelLost) => Some(Halt::Lost),
+        };
+        if let Ok(Ran { generation, .. }) = &ran {
+            *self.fullness = Some((generation.resident, generation.capacity));
+        }
+        let pass = self
+            .pass
+            .as_mut()
+            .expect("the pass stands through its decode");
+        pass.stop = stop;
+        pass.halt = halt_now;
+        match ran {
             Err(error) => {
-                // **The SPU's report is authored first, inside the bracket.**
-                // A `fault` event carrying a turn key must land before that
-                // turn's close, or the record shows a closed turn followed by
-                // an event attributed to it. The engine holds the author and
-                // the recorder, so the report is filed here rather than
-                // carried out to a caller who could only file it after the
-                // close below has already landed.
-                let fault_landed = match &error {
-                    TurnError::Faulted {
-                        turn: faulted,
-                        report,
-                    } => self
-                        .author
-                        .author_fault(self.recorder, Subsystem::Spu, Some(faulted), report)
-                        .is_ok(),
-                    _ => true,
-                };
-                // **A failed close is itself a failure the caller must learn.**
-                // The recorder can be broken when the turn fails, so authoring
-                // the fault close can fail too, and swallowing that would leave
-                // a `turn.started` with no `turn.closed` and no error naming it.
-                // The original error is returned only when the close lands, and
-                // a close that cannot author returns `ChannelLost` because the
-                // record is now untrustworthy whatever the first cause was. A
-                // report that cannot author is the same untrustworthiness one
-                // event earlier, so it takes the same answer, after the close
-                // is still attempted for the bracket's sake.
-                // **One close for one bracket, its reason chosen here.** The
-                // reason belongs at the single site that closes rather than
-                // at each site that fails: a failing arm that closed for
-                // itself would leave this one closing again, and the record
-                // would carry two closes for one turn with the second
-                // misreporting the first. A refused turn ended because a
-                // seam turned an ask away and the record says so, per
-                // `weaver-trace-PRD` section 3.1's clause of 2026-08-22.
-                let reason = match &error {
-                    TurnError::Refused { .. } => weaver_trace::StopReason::Refused,
-                    _ => weaver_trace::StopReason::Fault,
-                };
-                match self.author.author(
-                    self.recorder,
-                    Kind::TurnClosed,
-                    Subsystem::Harness,
-                    Some(&turn),
-                    Some(Payload::TurnClosed(TurnClose::Stopped {
-                        reason,
-                        // A fault or a refusal, which nobody asked for.
-                        cause: None,
-                    })),
-                ) {
-                    Ok(_) => {
-                        // The close landed, so no turn stands: cleared
-                        // here and not on the arm below, because a close
-                        // that could not author leaves the bracket open
-                        // and the key standing for the unwind to name.
-                        *self.turn_in_flight = None;
-                        // **Announce after record**, on the failure path as on
-                        // the clean one: the turn the stop asked to end has
-                        // ended, its close in the record naming the fault, and
-                        // the interior stands at rest for the dialer's
-                        // purpose. Best-effort, because the fault may already
-                        // be taking the service down, and closure then signals
-                        // what the answer could not.
-                        if !self.recorder.failed()
-                            && let Some((exchange, _)) = stop.take()
-                            && let Some(slot) = self.pending.as_deref_mut()
-                            && let Some(connection) = slot.as_ref()
-                        {
-                            let _ = connection.send(&weaver_types::OrganEnvelope {
-                                exchange,
-                                position: weaver_types::Position::Close,
-                                payload: weaver_types::Payload::Answer(
-                                    weaver_types::LifecycleAnswer::AtRest,
-                                ),
-                            });
-                        }
-                        if fault_landed {
-                            Err(error)
-                        } else {
-                            Err(TurnError::ChannelLost)
-                        }
-                    }
-                    Err(_) => Err(TurnError::ChannelLost),
+                pass.error = Some(error);
+                Decoded::Halted {
+                    decode,
+                    halted: halt_now.expect("an error halts the pass"),
                 }
             }
+            Ok(Ran {
+                generation,
+                unrecovered,
+                round_cut,
+                left_unsent,
+                spu_finish,
+            }) => {
+                pass.unrecovered.extend(unrecovered);
+                let cut = matches!(generation.finish, weaver_types::Finish::Stopped);
+                let answer = Generated {
+                    decode,
+                    text: generation.emission.clone(),
+                    finish: generation.finish,
+                    resident: generation.resident,
+                    capacity: generation.capacity,
+                    cut: round_cut,
+                };
+                pass.generations[(decode - 1) as usize] = Some(generation);
+                pass.spu_finishes[(decode - 1) as usize] = Some(spu_finish);
+                // **A decode the halt cuts answers the halt** (contract
+                // section 2.2): a generation it stopped, or one whose calls it
+                // left unsent, the unload's or the stop directive's. A
+                // generation that completed with no call left to run answers
+                // itself, a stop that lost that race included.
+                match halt_now {
+                    Some(halted) if cut || left_unsent => Decoded::Halted { decode, halted },
+                    _ => Decoded::Generated(answer),
+                }
+            }
+        }
+    }
+
+    /// **The pass closes its turn once**, per `weaver-harness-Spec` section 6
+    /// and `weaver-harness-loop-contract` section 3.3's invariants 2 and 11:
+    /// `turn.closed` authored with the close `end` and the pass's halt name,
+    /// the stop directive answered after the record holds it, and the turn's
+    /// outcome answered, or the error a halted decode raised, as the seat
+    /// raised it.
+    pub fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError> {
+        let Some(mut pass) = self.pass.take() else {
+            return Err(TurnError::ChannelLost);
+        };
+        // **A break's fault stands directly before the close**, whatever the
+        // close is (`weaver-harness-loop-contract` section 3.2), and a record
+        // that has latched authors neither.
+        if let PassEnd::Broken(reason) = &end {
+            let report = crate::authorship::harness_report(
+                weaver_types::FaultCase::LoopBroken,
+                &serde_json::json!({ "reason": reason }).to_string(),
+            );
+            if self.recorder.failed()
+                || self
+                    .author
+                    .author_fault(self.recorder, Subsystem::Harness, Some(&pass.turn), &report)
+                    .is_err()
+            {
+                return Err(TurnError::ChannelLost);
+            }
+        }
+        let broken = matches!(end, PassEnd::Broken(_));
+        let answered = match pass.error.take() {
+            Some(error) => self.close_failed(&pass.turn, error, &mut pass.stop),
+            None => match end {
+                PassEnd::Turn => self.close_one_decode(&mut pass),
+                end => self.close_ended(&mut pass, end),
+            },
+        };
+        // **A break ends service whatever its close was**, a halt's error
+        // included: the close records the halt, and the entry answers
+        // `ChannelLost` (contract section 3.3, invariant 11).
+        let answered = match answered {
+            _ if broken => Err(TurnError::ChannelLost),
+            answered => answered,
         };
         // **The reading is taken after everything this turn authors**, the
         // close on the error path included. A turn is where events arrive in
@@ -1293,16 +1807,230 @@ impl<'a> Ports<'a> {
         answered
     }
 
-    /// The turn's body, run inside the bracket [`turn`] opens and closes. It
-    /// authors the delta, drives the exchange, and authors the answer, and
-    /// every error it returns is closed by the caller.
-    fn run_turn(
+    /// **Every exit past the open closes the bracket.** A pass that lost the
+    /// channel or met a refusal must not leave a `turn.started` without its
+    /// `turn.closed`, which a consumer pairing the bracket would read as a
+    /// turn that never ended. The stop slot rides out here so a cancel that
+    /// crossed before the failure still gets its answer: an exchange the
+    /// dialer opened is owed a close on every path, and a turn that died of a
+    /// refusal keeps serving, so a dropped exchange would hold that dialer
+    /// forever.
+    ///
+    /// **A failed close is itself a failure the caller must learn.** The
+    /// recorder can be broken when the turn fails, so authoring the close
+    /// can fail too, and swallowing that would leave a `turn.started` with no
+    /// `turn.closed` and no error naming it. The original error is returned
+    /// only when the close lands, and a close that cannot author returns
+    /// `ChannelLost` because the record is now untrustworthy whatever the
+    /// first cause was. **One close for one bracket, its reason chosen
+    /// here**: a refused turn ended because a seam turned an ask away, or the
+    /// adapter rule did, and the record says so, per `weaver-trace-PRD`
+    /// section 3.1's clause of 2026-08-22.
+    fn close_failed(
+        &mut self,
+        turn: &TurnKey,
+        error: TurnError,
+        stop: &mut StopSlot,
+    ) -> Result<TurnOutcome, TurnError> {
+        let reason = match &error {
+            TurnError::Refused { .. } | TurnError::AdapterRefused { .. } => {
+                weaver_trace::StopReason::Refused
+            }
+            _ => weaver_trace::StopReason::Fault,
+        };
+        match self.author.author(
+            self.recorder,
+            Kind::TurnClosed,
+            Subsystem::Harness,
+            Some(turn),
+            Some(Payload::TurnClosed(TurnClose::Stopped {
+                reason,
+                // A fault or a refusal, which nobody asked for.
+                cause: None,
+            })),
+        ) {
+            Ok(_) => {
+                // The close landed, so no turn stands: cleared here and not
+                // on the arm below, because a close that could not author
+                // leaves the bracket open and the key standing for the
+                // unwind to name.
+                *self.turn_in_flight = None;
+                // **Announce after record**, on the failure path as on the
+                // clean one: the turn the stop asked to end has ended, its
+                // close in the record naming the fault, and the interior
+                // stands at rest for the dialer's purpose. Best-effort,
+                // because the fault may already be taking the service down,
+                // and closure then signals what the answer could not.
+                self.announce_stop(turn, false, stop);
+                Err(error)
+            }
+            Err(_) => Err(TurnError::ChannelLost),
+        }
+    }
+
+    /// Version 1's close of its one decode, the rule [`Self::close_turn`]
+    /// keeps.
+    fn close_one_decode(&mut self, pass: &mut Pass) -> Result<TurnOutcome, TurnError> {
+        let spu_finish = pass.spu_finishes.last().copied().flatten();
+        let Some(Some(generation)) = pass.generations.last().cloned() else {
+            return self.close_failed(&pass.turn.clone(), TurnError::ChannelLost, &mut pass.stop);
+        };
+        let turn = pass.turn.clone();
+        let (aborted, clean) = self.close_turn(&turn, &generation, &mut pass.stop)?;
+        let cut_at_capacity = Self::cut_at_capacity_of(clean, aborted, spu_finish, &generation);
+        Ok(TurnOutcome {
+            delivered: Delivered::Answer,
+            turn,
+            emission: generation.emission,
+            stopped: matches!(generation.finish, weaver_types::Finish::Stopped),
+            aborted,
+            truncated: matches!(generation.finish, weaver_types::Finish::Length),
+            cut_at_capacity,
+            unrecovered: std::mem::take(&mut pass.unrecovered),
+        })
+    }
+
+    /// **A pass the loop ended**, per `weaver-harness-loop-contract` section
+    /// 3.2: a halted pass closes with its halt's close whatever the loop
+    /// asks, and an open one as its end says, `Clean` naming the reply, the
+    /// `ended` close's `Clean` naming none, or stopped by the loop for a
+    /// refusal or a break. A reply naming no decode that completed is a
+    /// break the relay meets before it asks for this close (section 4);
+    /// reached anyway, the pass closes stopped by the loop and answers
+    /// `ChannelLost`.
+    fn close_ended(&mut self, pass: &mut Pass, end: PassEnd) -> Result<TurnOutcome, TurnError> {
+        let turn = pass.turn.clone();
+        let named = match &end {
+            PassEnd::Decode(reply) => reply
+                .checked_sub(1)
+                .and_then(|index| pass.generations.get(index as usize).cloned().flatten()),
+            _ => None,
+        };
+        let named_finish = match &end {
+            PassEnd::Decode(reply) => reply
+                .checked_sub(1)
+                .and_then(|index| pass.spu_finishes.get(index as usize).copied().flatten()),
+            _ => None,
+        };
+        let held_cause = self.held_position().map(|(_, cause)| cause);
+        let stopped_by_loop = TurnClose::Stopped {
+            reason: weaver_trace::StopReason::Loop,
+            cause: None,
+        };
+        let (close, aborted, delivered) = match (pass.halt, &end) {
+            (Some(Halt::Directive), _) => (
+                TurnClose::Stopped {
+                    reason: weaver_trace::StopReason::Directive,
+                    cause: pass.stop.as_ref().map(|(_, cause)| trace_cause(*cause)),
+                },
+                true,
+                Delivered::Nothing,
+            ),
+            (Some(Halt::Unload), _) => (
+                TurnClose::Stopped {
+                    reason: weaver_trace::StopReason::Unload,
+                    cause: held_cause.or(self.wind_down_cause).map(trace_cause),
+                },
+                false,
+                Delivered::Unloaded,
+            ),
+            (_, PassEnd::Decode(reply)) if named.is_some() => (
+                TurnClose::Clean {
+                    reply: Some(weaver_trace::Reply::Decode(*reply)),
+                },
+                false,
+                Delivered::Answer,
+            ),
+            (_, PassEnd::Text(text)) => (
+                TurnClose::Clean {
+                    reply: Some(weaver_trace::Reply::TextSha256(text_sha256(text))),
+                },
+                false,
+                Delivered::LoopText,
+            ),
+            (_, PassEnd::Ended) => (TurnClose::Clean { reply: None }, false, Delivered::Nothing),
+            (_, PassEnd::Refused) => (stopped_by_loop, false, Delivered::LoopRefused),
+            // A reply naming no completed decode, and a break.
+            _ => (stopped_by_loop, false, Delivered::Nothing),
+        };
+        let unnamed = matches!(end, PassEnd::Decode(_)) && named.is_none() && pass.halt.is_none();
+        let clean = matches!(close, TurnClose::Clean { .. });
+        self.author
+            .author(
+                self.recorder,
+                Kind::TurnClosed,
+                Subsystem::Harness,
+                Some(&turn),
+                Some(Payload::TurnClosed(close)),
+            )
+            .map_err(|_| TurnError::ChannelLost)?;
+        // The close landed, so no turn stands.
+        *self.turn_in_flight = None;
+        self.announce_stop(&turn, aborted, &mut pass.stop);
+        if unnamed {
+            return Err(TurnError::ChannelLost);
+        }
+        let (emission, finish, cut_at_capacity) = match (&end, delivered) {
+            (PassEnd::Text(text), Delivered::LoopText) => (text.clone(), None, false),
+            (_, Delivered::Answer) => {
+                let generation = named.expect("an answer names its decode");
+                (
+                    generation.emission.clone(),
+                    Some(generation.finish),
+                    Self::cut_at_capacity_of(clean, aborted, named_finish, &generation),
+                )
+            }
+            _ => (String::new(), None, false),
+        };
+        Ok(TurnOutcome {
+            delivered,
+            turn,
+            emission,
+            stopped: matches!(finish, Some(weaver_types::Finish::Stopped)),
+            aborted,
+            truncated: matches!(finish, Some(weaver_types::Finish::Length)),
+            cut_at_capacity,
+            unrecovered: std::mem::take(&mut pass.unrecovered),
+        })
+    }
+
+    /// **Announce after record**: the stop's answer follows the close it
+    /// reports, carrying the turn's fate, aborted or completed-at-rest, both
+    /// truthful at the moment of answering. **Not over a record missing an
+    /// event** (#116): the latch is read first, and a latched record leaves
+    /// the stop unanswered, the frame path ending service on the same read.
+    fn announce_stop(&mut self, turn: &TurnKey, aborted: bool, stop: &mut StopSlot) {
+        if !self.recorder.failed()
+            && let Some((exchange, _)) = stop.take()
+            && let Some(slot) = self.pending.as_deref_mut()
+            && let Some(connection) = slot.as_ref()
+        {
+            let answer = if aborted {
+                weaver_types::LifecycleAnswer::TurnAborted { turn: turn.clone() }
+            } else {
+                weaver_types::LifecycleAnswer::AtRest
+            };
+            let _ = connection.send(&weaver_types::OrganEnvelope {
+                exchange,
+                position: weaver_types::Position::Close,
+                payload: weaver_types::Payload::Answer(answer),
+            });
+        }
+    }
+
+    /// One decode's body, run inside the pass [`Self::open_pass`] opened. It
+    /// authors the delta, drives the exchange and its tool rounds, and
+    /// authors the answer, and every error it returns is the pass's halt,
+    /// closed by [`Self::close_pass`]. Answers what [`Ran`] holds.
+    fn run_decode(
         &mut self,
         turn: &TurnKey,
         delta: Vec<Message>,
         stop: &mut StopSlot,
         author_delta: bool,
-    ) -> Result<TurnOutcome, TurnError> {
+        sampling: Option<StepSampling>,
+    ) -> Result<Ran, TurnError> {
+        self.decode_interrupted = false;
         // **A tool-result message in loop 1's delta refuses before anything
         // is authored**, per `weaver-harness-Spec` section 6: the role's one
         // door is the grant's, inside this turn's own execution loop, so a
@@ -1336,8 +2064,17 @@ impl<'a> Ports<'a> {
         let mut delta = delta;
         let mut rounds = 0usize;
         let mut unrecovered = Vec::new();
+        // Calls the unload left unsent when the round loop ended on it.
+        let mut unload_unsent;
+        // Calls the stop directive left unsent where the round would have
+        // run them: a gate standing to carry them and the bound not reached.
+        let mut stop_unsent;
+        // The SPU's own finish for the generation the decode answers, before
+        // a cut tool round marks it stopped: the capacity marker reads this.
+        let mut spu_finish;
         let generation = 'rounds: loop {
-            let mut generation = self.generate_once(turn, delta, stop)?;
+            let mut generation = self.generate_once(turn, delta, stop, sampling)?;
+            spu_finish = generation.finish;
             unrecovered.extend(generation.unrecovered.iter().cloned());
             let calls: Vec<weaver_traits::ToolCall> = generation
                 .content
@@ -1347,6 +2084,11 @@ impl<'a> Ports<'a> {
                     _ => None,
                 })
                 .collect();
+            unload_unsent = !calls.is_empty() && self.unload_ends_turn();
+            stop_unsent = !calls.is_empty()
+                && stop.is_some()
+                && (self.gate.is_some() || self.winding_down)
+                && rounds < crate::tools::MAX_TOOL_ROUNDS;
             if calls.is_empty()
                 || stop.is_some()
                 || self.unload_ends_turn()
@@ -1380,17 +2122,12 @@ impl<'a> Ports<'a> {
             delta = next_delta;
         };
 
-        let (aborted, clean) = self.close_turn(turn, &generation, stop)?;
-        *self.fullness = Some((generation.resident, generation.capacity));
-        let cut_at_capacity = Self::cut_at_capacity_of(clean, aborted, &generation);
-        Ok(TurnOutcome {
-            turn: turn.clone(),
-            emission: generation.emission,
-            stopped: matches!(generation.finish, weaver_types::Finish::Stopped),
-            aborted,
-            truncated: matches!(generation.finish, weaver_types::Finish::Length),
-            cut_at_capacity,
+        Ok(Ran {
+            generation,
             unrecovered,
+            round_cut: unload_unsent || self.decode_interrupted,
+            left_unsent: unload_unsent || stop_unsent,
+            spu_finish,
         })
     }
 
@@ -1499,6 +2236,7 @@ impl<'a> Ports<'a> {
                 )
                 .map_err(|_| TurnError::ChannelLost)?;
             self.unload_interrupted = true;
+            self.decode_interrupted = true;
             return Ok(crate::tools::ToolResult::granted(&outcome));
         }
         self.interrupted_at.set(None);
@@ -1555,6 +2293,7 @@ impl<'a> Ports<'a> {
                 // The interrupt's instant stays for the leave's lower, whose
                 // window it already spent: the gate is reaped there at once.
                 self.unload_interrupted = true;
+                self.decode_interrupted = true;
                 let outcome = weaver_types::ToolOutcome::Killed {
                     partial: None,
                     by: weaver_types::KillCause::Fault,
@@ -1651,6 +2390,7 @@ impl<'a> Ports<'a> {
                             }
                         ) {
                             self.unload_interrupted = true;
+                            self.decode_interrupted = true;
                         }
                         break outcome;
                     }
@@ -1726,6 +2466,7 @@ impl<'a> Ports<'a> {
                 };
                 if turned {
                     self.unload_interrupted = true;
+                    self.decode_interrupted = true;
                     self.cut_by_leave = true;
                     self.interrupt_running(turn, execution)?;
                 }
@@ -1738,6 +2479,7 @@ impl<'a> Ports<'a> {
                 if let Some(Some(held)) = self.leave.as_deref_mut() {
                     held.progress.leave = crate::lifecycle_table::Leave::Forced;
                     self.unload_interrupted = true;
+                    self.decode_interrupted = true;
                 }
                 self.interrupt_running(turn, execution)?;
             }
@@ -1783,7 +2525,9 @@ impl<'a> Ports<'a> {
                                 // stream is consumed to the close it
                                 // will produce, the answer owed after
                                 // the record, not here.
-                                if let Some(execution) = execution {
+                                if self.loop_waiting {
+                                    // Nothing runs to cancel: the pass halts.
+                                } else if let Some(execution) = execution {
                                     self.gate
                                         .as_ref()
                                         .expect("invocation gate")
@@ -1840,6 +2584,7 @@ impl<'a> Ports<'a> {
                                 // generation cancelled.
                                 if held.join(connection, exchange, cause, false) {
                                     self.unload_interrupted = true;
+                                    self.decode_interrupted = true;
                                     self.cut_by_leave = true;
                                     self.interrupt_running(turn, execution)?;
                                 }
@@ -1960,7 +2705,9 @@ impl<'a> Ports<'a> {
                     Err(_) => return Err(TurnError::ChannelLost),
                 }
             }
-            ExchangeWake::Work => unreachable!("work is consumed by the exchange"),
+            ExchangeWake::Work | ExchangeWake::Quiet => {
+                unreachable!("work and quiet are consumed by the wait")
+            }
         }
         Ok(())
     }
@@ -1973,6 +2720,7 @@ impl<'a> Ports<'a> {
         turn: &TurnKey,
         delta: Vec<Message>,
         stop: &mut StopSlot,
+        step: Option<StepSampling>,
     ) -> Result<weaver_types::Generation, TurnError> {
         // **The run's carried set rides every generation**, per
         // `weaver-harness-Spec` section 6.1. A seat holds one wherever a
@@ -1980,6 +2728,10 @@ impl<'a> Ports<'a> {
         // its absence is the run's own state broken and ends service the way
         // an absent seam does.
         let carried = self.carried.ok_or(TurnError::ChannelLost)?;
+        // **A step's sampling replaces the load's values it names** for this
+        // generation, every round of the decode alike, and the rest of the
+        // load's set stands (`weaver-harness-loop-contract` section 2.2).
+        let sampling = step.map_or(carried.sampling, |step| step.over(carried.sampling));
         // Append and generate. The delta crosses, the SPU appends it at the
         // resident end, and the stream returns each token before the close.
         self.decode
@@ -1989,7 +2741,7 @@ impl<'a> Ports<'a> {
                 // This engine sends canonical messages alone, and no tool
                 // schemas beside them.
                 tool_schemas: Vec::new(),
-                sampling: carried.sampling,
+                sampling,
                 max_tokens: carried.max_tokens,
             })
             .map_err(|_| TurnError::ChannelLost)?;
@@ -2068,7 +2820,7 @@ impl<'a> Ports<'a> {
                         // carried into the record before this exchange.
                         self.author_refusal(
                             weaver_types::TokenAsk::AppendAndGenerate {
-                                sampling: carried.sampling,
+                                sampling,
                                 max_tokens: carried.max_tokens,
                             },
                             refusal.clone(),
@@ -2201,7 +2953,9 @@ impl<'a> Ports<'a> {
                 Kind::TurnClosed,
                 Subsystem::Harness,
                 Some(turn),
-                Some(Payload::TurnClosed(TurnClose::Clean)),
+                // A re-fed turn has no dialer, so its clean close names no
+                // reply.
+                Some(Payload::TurnClosed(TurnClose::Clean { reply: None })),
             )
             .map_err(|_| TurnError::ChannelLost)?;
         *self.turn_in_flight = None;
@@ -2335,6 +3089,8 @@ impl<'a> Ports<'a> {
                 },
                 // A re-feed keeps no leave deadline; one met is spent.
                 ExchangeWake::Deadline => self.deadline_passed = true,
+                // Only the loop relay's wait is bounded from outside.
+                ExchangeWake::Quiet => {}
                 // A diagnostic replay stands no gate; a hang-up is not
                 // watched again.
                 ExchangeWake::GateLost => self.gate_lost = true,
@@ -2499,6 +3255,24 @@ impl<'a> Ports<'a> {
         Ok(())
     }
 
+    /// Latches the record by a submission refused on its own, a foreign
+    /// session's, as `a_directive_mid_turn_is_not_answered_over_a_latched_record`
+    /// does, so a test can drive a port over a latched record.
+    #[cfg(test)]
+    pub(crate) fn latch_record(&mut self) {
+        let foreign = Author::new(
+            &weaver_types::SessionId("s-foreign".into()),
+            &weaver_types::RunId("r-1".into()),
+        );
+        let _ = foreign.author_fault(
+            self.recorder,
+            Subsystem::Harness,
+            None,
+            &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
+        );
+        assert!(self.recorder.failed(), "the foreign submission latches");
+    }
+
     /// The declared session's name, for the identity event that carries it.
     #[cfg(test)]
     pub(crate) fn session_name(&self) -> String {
@@ -2506,16 +3280,20 @@ impl<'a> Ports<'a> {
     }
 
     /// The capacity marker's test, apart so each input is held by a test:
-    /// a clean close the stop directive did not end, over a `Stopped`
-    /// finish at the load's capacity (`TurnOutcome::cut_at_capacity`).
+    /// a clean close the stop directive did not end, over the SPU's own
+    /// `Stopped` finish at the load's capacity
+    /// (`TurnOutcome::cut_at_capacity`). `spu_finish` is the SPU's, never a
+    /// tool round's cut, which marks the generation stopped after the SPU
+    /// completed it.
     fn cut_at_capacity_of(
         clean: bool,
         aborted: bool,
+        spu_finish: Option<weaver_types::Finish>,
         generation: &weaver_types::Generation,
     ) -> bool {
         clean
             && !aborted
-            && matches!(generation.finish, weaver_types::Finish::Stopped)
+            && matches!(spu_finish, Some(weaver_types::Finish::Stopped))
             && generation.resident >= generation.capacity
     }
 
@@ -2549,6 +3327,15 @@ impl<'a> Ports<'a> {
         } else {
             self.held_position()
         };
+        // **A clean close names its reply** (`weaver-trace-Spec` section 3):
+        // a turn of version 1 is one decode, its tool rounds inside it, whose
+        // text the dialer receives, so it names the first decode. The
+        // wind-down's has no dialer and names none.
+        let reply = if self.winding_down {
+            None
+        } else {
+            Some(weaver_trace::Reply::Decode(1))
+        };
         let close = match held {
             // **The wind-down closes to S6** (3.0, S5 x turn closes): its
             // calls never sent and recorded interrupted, the turn itself
@@ -2573,7 +3360,7 @@ impl<'a> Ports<'a> {
                         cause: self.wind_down_cause.map(trace_cause),
                     }
                 } else {
-                    TurnClose::Clean
+                    TurnClose::Clean { reply }
                 }
             }
             Some((position, cause)) => {
@@ -2592,16 +3379,16 @@ impl<'a> Ports<'a> {
                     }
                     // Clean where the turn finished; no other cell answers
                     // a turn's close in S4 or S10.
-                    _ => TurnClose::Clean,
+                    _ => TurnClose::Clean { reply },
                 }
             }
             None if aborted => TurnClose::Stopped {
                 reason: weaver_trace::StopReason::Directive,
                 cause: stop.as_ref().map(|(_, cause)| trace_cause(*cause)),
             },
-            None => TurnClose::Clean,
+            None => TurnClose::Clean { reply },
         };
-        let clean = matches!(close, TurnClose::Clean);
+        let clean = matches!(close, TurnClose::Clean { .. });
         self.author
             .author(
                 self.recorder,
@@ -2613,30 +3400,7 @@ impl<'a> Ports<'a> {
             .map_err(|_| TurnError::ChannelLost)?;
         // The close landed, so no turn stands.
         *self.turn_in_flight = None;
-
-        // **Announce after record**: the stop's answer follows the close it
-        // reports, carrying the turn's fate, aborted or completed-at-rest,
-        // both truthful at the moment of answering. **Not over a record
-        // missing an event** (#116): the latch is read first, and a latched
-        // record leaves the stop unanswered, the frame path ending service
-        // on the same read.
-        if !self.recorder.failed()
-            && let Some((exchange, _)) = stop.take()
-            && let Some(slot) = self.pending.as_deref_mut()
-            && let Some(connection) = slot.as_ref()
-        {
-            let answer = if aborted {
-                weaver_types::LifecycleAnswer::TurnAborted { turn: turn.clone() }
-            } else {
-                weaver_types::LifecycleAnswer::AtRest
-            };
-            let _ = connection.send(&weaver_types::OrganEnvelope {
-                exchange,
-                position: weaver_types::Position::Close,
-                payload: weaver_types::Payload::Answer(answer),
-            });
-        }
-
+        self.announce_stop(turn, aborted, stop);
         Ok((aborted, clean))
     }
 
@@ -2649,12 +3413,27 @@ impl<'a> Ports<'a> {
     }
 
     fn exchange_wake(&self, work: std::os::fd::BorrowedFd<'_>) -> Result<ExchangeWake, TurnError> {
+        self.exchange_wake_on(work, nix::poll::PollFlags::POLLIN, None)
+    }
+
+    /// The exchange wait over `work` for `events`, ending with
+    /// [`ExchangeWake::Quiet`] at `until` where one is given: the loop relay's
+    /// wait on the loop's end, under what is left of its pass's bound.
+    fn exchange_wake_on(
+        &self,
+        work: std::os::fd::BorrowedFd<'_>,
+        events: nix::poll::PollFlags,
+        until: Option<std::time::Instant>,
+    ) -> Result<ExchangeWake, TurnError> {
         use nix::poll::{PollFd, PollFlags, poll};
         use std::os::fd::AsFd;
         loop {
+            if until.is_some_and(|until| std::time::Instant::now() >= until) {
+                return Ok(ExchangeWake::Quiet);
+            }
             let mut fds: Vec<PollFd<'_>> = Vec::with_capacity(3);
             let mut wakes: Vec<ExchangeWake> = Vec::with_capacity(3);
-            fds.push(PollFd::new(work, PollFlags::POLLIN));
+            fds.push(PollFd::new(work, events));
             wakes.push(ExchangeWake::Work);
             match self.pending.as_ref().map(|slot| slot.as_ref()) {
                 Some(Some(connection)) => {
@@ -2708,13 +3487,17 @@ impl<'a> Ports<'a> {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
             };
+            let bounded = match (deadline, until) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
             // **The clock is read before every wait** (Codex on #119, round
             // 1): a generation that keeps its channel readable never lets the
             // wait time out, and it is the one the bound exists to cut.
             if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
                 return Ok(ExchangeWake::Deadline);
             }
-            let wait = crate::lifecycle::poll_timeout_until(deadline);
+            let wait = crate::lifecycle::poll_timeout_until(bounded);
             match poll(&mut fds, wait) {
                 Ok(0) if interrupt.is_some_and(|d| std::time::Instant::now() >= d) => {
                     return Ok(ExchangeWake::InterruptBound);
@@ -2726,7 +3509,7 @@ impl<'a> Ports<'a> {
                 Err(nix::errno::Errno::EINTR) => continue,
                 Err(_) => return Err(TurnError::ChannelLost),
             }
-            let woken = PollFlags::POLLIN | PollFlags::POLLHUP | PollFlags::POLLERR;
+            let woken = PollFlags::POLLIN | PollFlags::POLLHUP | PollFlags::POLLERR | events;
             if fds.iter().any(|fd| {
                 fd.revents()
                     .is_some_and(|revents| revents.contains(PollFlags::POLLNVAL))
@@ -2761,6 +3544,8 @@ impl<'a> Ports<'a> {
 #[derive(Clone, Copy)]
 enum ExchangeWake {
     Work,
+    /// The loop relay's own bound came first.
+    Quiet,
     Dial,
     Directive,
     /// The leave's deadline passed.

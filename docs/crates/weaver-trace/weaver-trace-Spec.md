@@ -669,7 +669,11 @@ to: trace-payload-untagged-kind-discriminant
 `Option<Payload>` and that kind carries `None` with `skip_serializing_if`, emitting
 `{"kind":"session.closed"}`. `turn.started` was among them until the operator's ruling
 of 2026-12-02 and carries `TurnStarted` from then: `request`, the pass's text as the
-harness received it, so the record shows what the loop was handed before any ask. `unload` was among them until
+harness received it, so the record shows what the loop was handed before any ask.
+**Loop 0's own turns record their own user text as `request`**: the wind-down its
+request text, and the seeding turn its prompt while that turn stands. The diagnostic
+record keeps its `turn.started` payload-free (`weaver-diagnostic-Spec` section 3.2).
+`unload` was among them until
 2026-09-04 and always carries `UnloadClose` from 2026-10-03, on the operator's rulings
 on #50: its `cause` on every unload a leave directive asked for, absent where the worker
 unwound itself after a fault, which nobody asked for, as a stopped turn's close carries
@@ -1176,7 +1180,12 @@ operator's answer of 2026-12-02 to the survey's first choice: the loop refused i
 of the case `loop_broken`, carrying the break's reason line, stands directly before
 the close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`), which is
 `Stopped { reason: loop }`, or the halt's close where the pass had halted. A refusal keeps service and a break ends it,
-and the fault before the close is what tells them apart.
+and the fault before the close is what tells them apart. **A decode naming an adapter by
+string halts `refused`** until the SPU holds a declared adapter set and switches per
+generation, on the planning seat's decision of 2026-12-03: the harness turns the name
+away without asking the SPU, so the halt stands in that decode's `loop.ask` and in the
+close `Stopped { reason: refused }`, and no `refusal` event is authored, no seam having
+refused an ask.
 
 **A clean close names its reply**, on the operator's answer of 2026-12-02 to the
 survey's third choice: `reply` is `null` where the loop ended its pass with no reply
@@ -1204,7 +1213,13 @@ whole on its `model.request`. A decode answered from a halt runs none and author
 `model.request`, so its digested arguments are then all the record keeps of that
 delta: the digest and the length, not the text. The value gives way first: the
 arguments take the digest form only where the line still passes the bound with the
-value digested. Exactly one form of each is present. `end` and `refuse` author none. The event requires a turn: the recorder refuses one without. **It
+value digested. Exactly one form of each is present. **The line bound is
+`LOOP_ASK_LINE_BOUND`, 1 MiB (1048576 bytes)**, a constant of this crate beside the
+kind, over the whole rendered `loop.ask` line with its newline, on the planning seat's
+word of 2026-12-03: it matches the state member's 1 MiB answer line, keeps a turn's text
+and an ordinary generation whole, and stays far under the tee's 8 MiB frame. It bounds
+`loop.ask` alone, and the recorder refuses a `loop.ask` line past it before the line
+takes a sequence. `end` and `refuse` author none. The event requires a turn: the recorder refuses one without. **It
 crosses the state tee by the election, as any kind does, and has no floor**
 (section 11): a deployment that elects no `loop.ask` paths tees its envelope alone, so
 no ask's value reaches state through this kind. A state write, whose value must reach
@@ -1214,8 +1229,10 @@ state, takes a record of its own with its own floor in the act that adds it.
 a pass, is authored with the pass's turn, since under version 2 of the loop seam every
 ask falls inside the turn's bracket. Loop 0's own flushes before the wind-down and the
 enter's `identity` recall stay turnless. The recorder takes either form for these two
-kinds, and refuses a turned one that is not the relay port's, so the turnless form keeps
-its meaning.
+kinds. **A turned `recall` is refused unless its verb is the relay port's `recall`**,
+so the turnless form keeps its meaning; a flush's payload names no port, so a turned
+`flush` is the harness's to author from the relay's port alone, and the recorder
+cannot tell the two apart.
 
 **The identity prefix's events carry no turn, and `message.system`
 becomes turn-optional to admit them.** A prefix is seated at open and

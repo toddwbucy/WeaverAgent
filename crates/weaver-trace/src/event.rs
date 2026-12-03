@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The twenty-six event kinds, exhaustive, matching the charter's section 3.1
+/// The twenty-seven event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of twenty-six checked against an
+/// is pinned in `tests/kinds.rs`**, an array of twenty-seven checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -209,7 +209,22 @@ pub enum Kind {
     /// drew it, and a fact rather than a fault.
     #[serde(rename = "model.unrecovered_call")]
     ModelUnrecoveredCall,
+    /// One answered ask of a loop's pass, per charter section 3.1's
+    /// twenty-seventh kind, on the operator's ruling of 2026-12-02 ("Each ask
+    /// writes an event with its name and what it returned"): the ask, its
+    /// tag, its arguments and the value returned, each argument and value in
+    /// one of two forms, whole or by digest and length, under
+    /// [`LOOP_ASK_LINE_BOUND`]. Turned, every ask of a pass falling inside
+    /// its turn (`weaver-harness-loop-contract` section 2.2).
+    #[serde(rename = "loop.ask")]
+    LoopAsk,
 }
+
+/// **The bound on a `loop.ask` line**, the whole rendered line with its
+/// newline, per `weaver-trace-Spec` section 3's two forms: the author picks
+/// the forms against it, the value giving way first, and the recorder
+/// refuses a `loop.ask` line past it. It bounds this kind alone.
+pub const LOOP_ASK_LINE_BOUND: usize = 1024 * 1024;
 
 /// What an event carries beside its envelope. Untagged: the envelope's `kind`
 /// is the discriminant, because a tag would wrap the spliced message bytes in
@@ -221,22 +236,23 @@ pub enum Kind {
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, twenty-six kinds and twenty
+/// The kind-to-payload mapping is total, twenty-seven kinds and twenty-two
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
 /// each kind reaches. Variants throughout rather than the shapes they hold,
 /// so a row reads against the licensing match with no translation step, and
 /// because six variants hold `Box<RawValue>` and a shape cannot tell them
-/// apart: `session.closed` and `turn.started` carry nothing, `unload`
+/// apart: `session.closed` carries nothing, `turn.started` carries
+/// `TurnStarted`, `unload`
 /// carries `Unload` where a member stood and nothing where none did, `load`
 /// carries `Elections`, the five message kinds carry `Message`,
 /// `turn.closed` carries `TurnClosed`, `fault` carries `Fault`, `flush`
 /// carries `Flush`, `elision` carries `Elision`, `refusal` carries
 /// `Refusal`, the four model kinds carry their four own variants, the
 /// classify pair carries its two, `recall` carries `Recall`, `score` carries
-/// `Score`, `save_point` carries `SavePoint`, and the tool bracket's two
-/// carry `Deferred`.
+/// `Score`, `save_point` carries `SavePoint`, `loop.ask` carries `LoopAsk`,
+/// and the tool bracket's two carry `Deferred`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
@@ -272,10 +288,10 @@ pub enum Payload {
     /// boundary, the cause and the library path of 2026-10-03 took the case
     /// past the enum's size bound, and a box crosses as its contents do.
     Elections(Box<Elections>),
-    /// The flush's account: the resident token counts before and after the
-    /// decode context returned to its prefix, per charter section 3.1's
-    /// sixteenth kind. Both from the SPU's confirmation, the one authority
-    /// on either number.
+    /// The flush's account: the `keep` it was asked with and the resident
+    /// token counts before and after, per charter section 3.1's sixteenth
+    /// kind. Both counts from the SPU's confirmation, the one authority on
+    /// either number.
     Flush(FlushCounts),
     /// The elision's span and the resident counts either side, per
     /// `weaver-trace-PRD` section 3.1's twentieth kind.
@@ -327,16 +343,77 @@ pub enum Payload {
     /// interim rather than a placeholder struct, because a struct shaped
     /// against no chartered content would be a reserved slot.
     Deferred(Box<RawValue>),
+    /// What the turn was handed, on the operator's ruling of 2026-12-02: the
+    /// pass's text, or loop 0's own turn's user text, so the record shows the
+    /// request before any ask.
+    TurnStarted(TurnStarted),
+    /// One answered ask of a pass, per `weaver-trace-Spec` section 3.
+    LoopAsk(LoopAsk),
+}
+
+/// `turn.started`'s payload, per `weaver-trace-Spec` section 3: the text the
+/// turn was handed. A pass's is the text the harness received; loop 0's own
+/// turns carry their own user text, the wind-down its request and the
+/// seeding turn its prompt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TurnStarted {
+    pub request: String,
+}
+
+/// `loop.ask`'s payload, per `weaver-trace-Spec` section 3. **Exactly one
+/// form of each stands**: `arguments` whole, or `arguments_sha256` with
+/// `arguments_bytes`, and the same for the value, the recorder refusing any
+/// other combination. The whole forms are canonical renderings spliced as
+/// they stand; a digest is the lowercase hex sha256 of that rendering and
+/// the byte count its length.
+#[derive(Debug, Clone, Serialize)]
+pub struct LoopAsk {
+    pub ask: String,
+    pub tag: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_bytes: Option<u64>,
+}
+
+impl LoopAsk {
+    /// Whether exactly one form of the arguments and exactly one of the value
+    /// stand, the digest form whole (its sha256 and its length together).
+    pub fn forms_hold(&self) -> bool {
+        let one = |whole: bool, sha256: bool, bytes: bool| {
+            (whole && !sha256 && !bytes) || (!whole && sha256 && bytes)
+        };
+        one(
+            self.arguments.is_some(),
+            self.arguments_sha256.is_some(),
+            self.arguments_bytes.is_some(),
+        ) && one(
+            self.value.is_some(),
+            self.value_sha256.is_some(),
+            self.value_bytes.is_some(),
+        )
+    }
 }
 
 /// How a turn closed. Internally tagged under the two floor Specs' shared
-/// test: `Clean` is fieldless and `Stopped` is struct-shaped, rendering
-/// `{"close":"clean"}` and `{"close":"stopped","reason":...}`, one shape for
-/// both closes.
+/// test, rendering `{"close":"clean","reply":...}` and
+/// `{"close":"stopped","reason":...}`, one shape for both closes.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "close", rename_all = "snake_case")]
 pub enum TurnClose {
-    Clean,
+    /// **A clean close names its reply**, on the operator's answer of
+    /// 2026-12-02 to the survey's third choice: what the dialer received,
+    /// `null` where it received none (the world's `ended` close), and never
+    /// skipped, so a clean close always carries the member.
+    Clean { reply: Option<Reply> },
     /// The cause is the stop directive's, and absent where a fault, which
     /// nobody asked for, stopped the turn.
     Stopped {
@@ -366,12 +443,30 @@ pub enum StopReason {
     /// graceful leave's turn closed without a tool return the drain blocked,
     /// per `weaver-trace-Spec` section 3 (the lifecycle act, 2026-10-09).
     Unload,
+    /// The loop refused its pass, or the pass broke, on the operator's
+    /// answer of 2026-12-02 to the survey's first choice
+    /// (`weaver-harness-loop-contract` section 4). A break's close follows a
+    /// `fault` of the case `loop_broken`; a refusal's follows none, which is
+    /// what tells the two apart.
+    Loop,
 }
 
-/// The resident token counts either side of a flush, both the SPU's own, as
-/// its confirmation carried them.
+/// What a clean close's dialer received, per `weaver-trace-Spec` section 3:
+/// the pass's nth decode, whose text the record already holds as that
+/// decode's `message.assistant`, or the loop's own text named by the sha256
+/// of its UTF-8 bytes and not written whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reply {
+    Decode(u64),
+    TextSha256(String),
+}
+
+/// The `keep` the flush was asked with, and the resident token counts either
+/// side of it, both the SPU's own, as its confirmation carried them.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FlushCounts {
+    pub keep: u64,
     pub resident_before: u64,
     pub resident_after: u64,
 }

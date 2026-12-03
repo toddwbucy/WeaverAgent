@@ -7,7 +7,7 @@
 //! type, per `weaver-diagnostic-Spec` section 5, so the fork lives here, at
 //! the one submit road, and the authorship path does not fork per site.
 
-use weaver_trace::{Event, Kind, Pressure, Sequence, Subsystem, WorkingStructure};
+use weaver_trace::{Event, Kind, Pressure, Sequence, Subsystem, TurnClose, WorkingStructure};
 
 /// The run's record: its arm, constructed once at the enter from the
 /// binding's kind and never re-selected, a run's record being one mechanism
@@ -156,6 +156,17 @@ impl Record {
             self.failed = true;
         }
         answer
+    }
+
+    /// The length `event` would render to if submitted next on the serving
+    /// arm, per [`weaver_trace::Recorder::rendered_len`]. `None` on the
+    /// diagnostic arm, whose vocabulary holds no `loop.ask`, or where the
+    /// event does not render.
+    pub fn serving_rendered_len(&self, event: &Event) -> Option<usize> {
+        match &self.arm {
+            Arm::Serving(recorder) => recorder.rendered_len(event).ok(),
+            Arm::Diagnostic(_) => None,
+        }
     }
 
     /// The working structure, the serving mechanism's alone: the diagnostic
@@ -317,11 +328,26 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::ToolCallStarted
         | Kind::ToolCallCompleted
         | Kind::ClassifyRequest
-        | Kind::ClassifyOutput => {
+        | Kind::ClassifyOutput
+        // A loop's ask is the serving record's, version 2 of the loop seam,
+        // and the diagnostic vocabulary holds no such kind.
+        | Kind::LoopAsk => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
-    if !weaver_trace::payload_pairing_licensed(event.envelope.kind, event.payload.as_ref()) {
+    // **The diagnostic record keeps its own shapes** (`weaver-diagnostic-Spec`
+    // section 3.2), which version 2 of the loop seam does not move: its
+    // `turn.started` stays payload-free, so the legacy event may come with
+    // the request or without it and crosses without, and the clean close and
+    // the flush cross below in the diagnostic spellings.
+    let licensed = match event.envelope.kind {
+        Kind::TurnStarted => matches!(
+            event.payload,
+            None | Some(weaver_trace::Payload::TurnStarted(_))
+        ),
+        kind => weaver_trace::payload_pairing_licensed(kind, event.payload.as_ref()),
+    };
+    if !licensed {
         let refusal = match event.payload {
             None => weaver_diagnostic::SubmitRefusal::RequiredFieldAbsent {
                 field: weaver_diagnostic::FieldName("payload".into()),
@@ -337,10 +363,17 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         _ => return Err(RecordFailure::OutsideDiagnosticVocabulary),
     };
     let payload = match event.payload {
-        None => None,
+        None | Some(weaver_trace::Payload::TurnStarted(_)) => None,
         Some(payload) => {
             use weaver_trace::Payload as P;
             let raw = match payload {
+                P::TurnClosed(TurnClose::Clean { .. }) => diagnostic_raw(&serde_json::json!({
+                    "close": "clean"
+                }))?,
+                P::Flush(counts) => diagnostic_raw(&serde_json::json!({
+                    "resident_before": counts.resident_before,
+                    "resident_after": counts.resident_after,
+                }))?,
                 P::Message(raw)
                 | P::Fault(raw)
                 | P::ModelRequest(raw)
@@ -371,6 +404,14 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         },
         payload,
     })
+}
+
+/// A payload rendered into the diagnostic record's own spelling.
+fn diagnostic_raw(
+    value: &serde_json::Value,
+) -> Result<Box<serde_json::value::RawValue>, RecordFailure> {
+    serde_json::value::to_raw_value(value)
+        .map_err(|_| diagnostic_refusal(weaver_diagnostic::SubmitRefusal::PayloadMalformed))
 }
 
 fn diagnostic_refusal(refusal: weaver_diagnostic::SubmitRefusal) -> RecordFailure {
@@ -442,7 +483,8 @@ fn convert_shared(
         | K::InputOffered
         | K::StateFlow
         | K::StateStoreMeasurement
-        | K::Ste100Result => return Err(RecordFailure::OutsideDiagnosticVocabulary),
+        | K::Ste100Result
+        | K::LoopAsk => return Err(RecordFailure::OutsideDiagnosticVocabulary),
     };
     let payload = match event.payload {
         None => None,

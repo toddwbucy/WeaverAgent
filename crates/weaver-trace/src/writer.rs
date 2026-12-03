@@ -366,6 +366,19 @@ impl Recorder {
         self.tee_lost
     }
 
+    /// **The length `event` would render to if submitted next**, newline
+    /// included, its sequence the next this recorder would give: the measure
+    /// a `loop.ask`'s author picks its forms against [`LOOP_ASK_LINE_BOUND`]
+    /// by (`weaver-trace-Spec` section 3), since a refused submission latches
+    /// the author's record and cannot be tried again. Submits nothing.
+    ///
+    /// [`LOOP_ASK_LINE_BOUND`]: crate::LOOP_ASK_LINE_BOUND
+    pub fn rendered_len(&self, event: &Event) -> Result<usize, Failure> {
+        let mut event = event.clone();
+        event.envelope.sequence = Sequence(self.next);
+        render(&event).map(|line| line.len())
+    }
+
     /// The four steps of the charter's emit path, in order, always: admit or
     /// refuse, assign the sequence, render once, fan out. The structure lands
     /// first and the return is the acknowledgment; a refusal has no effect on
@@ -398,6 +411,15 @@ impl Recorder {
         let sequence = Sequence(self.next);
         event.envelope.sequence = sequence;
         let line = render(&event)?;
+        // **A `loop.ask` line stays within its bound**, per
+        // `weaver-trace-Spec` section 3: the author picks the forms against
+        // [`LOOP_ASK_LINE_BOUND`], and a line past it is refused before it is
+        // sequenced, so no record holds a `loop.ask` the forms did not fit.
+        if event.envelope.kind == Kind::LoopAsk && line.len() > crate::LOOP_ASK_LINE_BOUND {
+            return Err(Failure::RefusedOnSubmit {
+                reason: SubmitRefusal::PayloadMalformed,
+            });
+        }
         self.next += 1;
         self.structure.append(Record {
             sequence,
@@ -527,6 +549,23 @@ fn admit(event: &Event, session: &SessionRef, run: &RunRef) -> Result<(), Failur
             Some(_) => refuse(SubmitRefusal::PayloadMalformed),
         };
     }
+    // **A turned recall is the relay's port's alone**, per
+    // `weaver-trace-Spec` section 3: a loop's recall asked in a pass carries
+    // the pass's turn, and the enter's identity recall and the replay port's
+    // whole-session recall stay turnless, so the turnless form keeps its
+    // meaning. The verb is what names the port.
+    if let (Some(_), Some(Payload::Recall(account))) = (&event.envelope.turn, &event.payload)
+        && account.ask.verb != crate::event::RecallVerb::Recall
+    {
+        return refuse(SubmitRefusal::PayloadMalformed);
+    }
+    // **Exactly one form of each stands on a `loop.ask`**, per section 3:
+    // the arguments whole or by digest and length, and the value the same.
+    if let Some(Payload::LoopAsk(asked)) = &event.payload
+        && !asked.forms_hold()
+    {
+        return refuse(SubmitRefusal::PayloadMalformed);
+    }
     Ok(())
 }
 
@@ -539,9 +578,7 @@ fn turn_forbidden(kind: Kind) -> bool {
         Kind::Load
             | Kind::Unload
             | Kind::SessionClosed
-            | Kind::Flush
             | Kind::Elision
-            | Kind::Recall
             | Kind::MessageRestored
             | Kind::Score
             | Kind::SavePoint
@@ -561,13 +598,16 @@ fn turn_required(kind: Kind) -> bool {
         // falls between them, so the turn is present exactly when the
         // refused ask belonged to one.
         | Kind::Refusal
+        // **A flush and a recall are turn-optional** under version 2 of the
+        // loop seam (`weaver-trace-Spec` section 3): a loop's, asked in a
+        // pass, carries the pass's turn, and loop 0's own flushes and the
+        // enter's identity recall carry none. A turned recall is checked
+        // against its port at admission; a flush's payload names no port,
+        // so its turn is the harness's to set from the relay's port alone.
         | Kind::Flush
         // The elision is asked between turns on the flush's ground, so it
         // belongs to no turn for the flush's reason.
         | Kind::Elision
-        // A recall is asked between turns, the enter's before the first and
-        // the seat's between a flush and the re-entry, so it belongs to no
-        // turn for the flush's reason too.
         | Kind::Recall
         // A restored message is seated at the open, ahead of every turn of
         // the run, so it belongs to none, as the identity prefix does.
@@ -601,7 +641,9 @@ fn turn_required(kind: Kind) -> bool {
         | Kind::ModelField
         // An unrecovered call is in an emission, and every emission belongs
         // to the turn that drew it.
-        | Kind::ModelUnrecoveredCall => true,
+        | Kind::ModelUnrecoveredCall
+        // Every ask of a pass falls inside its turn.
+        | Kind::LoopAsk => true,
     }
 }
 
@@ -621,20 +663,24 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, twenty-six kinds and twenty
+/// The total kind-to-payload mapping, twenty-seven kinds and twenty-two
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
 /// load, so a record declares the posture it was written in. **`unload`
 /// always carries `UnloadClose` as of 2026-10-03**, its cause and, where a
 /// member stood, the grant surface read back at the leave, so it left the
-/// payload-free set.
+/// payload-free set. **`turn.started` carries `TurnStarted` as of
+/// 2026-12-02**, the request the turn was handed, so it left the set too, and
+/// `loop.ask` carries `LoopAsk`.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
     matches!(
         (kind, payload),
-        (Kind::SessionClosed | Kind::TurnStarted, None)
+        (Kind::SessionClosed, None)
+            | (Kind::TurnStarted, Some(Payload::TurnStarted(_)))
+            | (Kind::LoopAsk, Some(Payload::LoopAsk(_)))
             | (Kind::Unload, Some(Payload::Unload(_)))
             | (Kind::Load, Some(Payload::Elections(_)))
             | (

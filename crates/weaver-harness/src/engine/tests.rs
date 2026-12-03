@@ -338,12 +338,15 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
             weaver_types::TurnContext::Continuous,
             Some(crate::engine::test_carried()),
         );
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "say a word".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "say a word".into(),
+                }],
             }],
-        }])
+        )
     };
     peer.join().expect("the decode peer finishes");
     assert!(
@@ -807,7 +810,9 @@ fn a_turn_authors_the_whole_bracket() {
                 text: "say a word".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
 
@@ -838,6 +843,33 @@ fn a_turn_authors_the_whole_bracket() {
             Kind::TurnClosed,
         ],
         "the whole bracket authored in order"
+    );
+
+    // **The bracket carries the request and names the reply**, per
+    // `weaver-trace-Spec` section 3 (2026-12-02): `turn.started` holds the
+    // text the turn was handed, and the clean close of a turn of version 1,
+    // one decode, names that decode.
+    //
+    // Perturbation: author `turn.started` with an empty request, or close
+    // with `reply: None`, and this fails.
+    let bracket: Vec<serde_json::Value> = recorder
+        .structure()
+        .expect("the serving record")
+        .iter()
+        .filter(|r| matches!(r.kind, Kind::TurnStarted | Kind::TurnClosed))
+        .map(|r| serde_json::from_str(r.line.as_ref()).expect("one value"))
+        .collect();
+    assert_eq!(
+        bracket[0]["payload"],
+        serde_json::json!({"request": "the request"}),
+        "{}",
+        bracket[0]
+    );
+    assert_eq!(
+        bracket[1]["payload"],
+        serde_json::json!({"close": "clean", "reply": {"decode": 1}}),
+        "{}",
+        bracket[1]
     );
 
     // **The output's counts are the generation's**, per
@@ -1026,7 +1058,9 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
                 text: "say a word".into(),
             }],
         }];
-        ports.turn(delta).expect_err("the emission fails the turn")
+        ports
+            .turn("the request", delta)
+            .expect_err("the emission fails the turn")
     };
     peer.join().expect("the decode peer finishes");
 
@@ -1285,7 +1319,9 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
                 text: "what is 37 * 43?".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
     gate_peer.join().expect("the gate peer finishes");
@@ -1530,7 +1566,9 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
                 text: "what is 37 * 43?".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
     drop(gate_near);
@@ -1723,7 +1761,9 @@ fn each_field_intermediate_authors_its_event() {
             role: Role::User,
             content: vec![ContentBlock::Text { text: "hi".into() }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
     assert_eq!(outcome.emission, "hi", "the close still closes the turn");
@@ -1819,7 +1859,10 @@ fn a_supplied_tool_result_refuses_at_the_door() {
         })],
     }];
     assert!(
-        matches!(ports.turn(delta), Err(TurnError::Unlicensed { .. })),
+        matches!(
+            ports.turn("the request", delta),
+            Err(TurnError::Unlicensed { .. })
+        ),
         "the supplied result refuses at the door"
     );
 }
@@ -2063,7 +2106,9 @@ fn dial_mid_stream_ending(
         if hold {
             ports.hold_leave(&mut held, None);
         }
-        ports.turn(delta).expect("the observed turn returns")
+        ports
+            .turn("the request", delta)
+            .expect("the observed turn returns")
     };
     peer.join().expect("the decode peer finishes");
 
@@ -2205,26 +2250,25 @@ fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
         measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
     };
     let full = at(Finish::Stopped, 4096);
+    let cut = |clean, aborted, generation: &Generation| {
+        Ports::cut_at_capacity_of(clean, aborted, Some(generation.finish), generation)
+    };
     assert!(
-        !Ports::cut_at_capacity_of(true, true, &full),
+        !cut(true, true, &full),
         "a clean close over a directive's stop is not a capacity cut"
     );
-    assert!(Ports::cut_at_capacity_of(true, false, &full));
-    assert!(!Ports::cut_at_capacity_of(false, false, &full));
+    assert!(cut(true, false, &full));
+    assert!(!cut(false, false, &full));
+    assert!(!cut(true, false, &at(Finish::Stopped, 4095)));
+    assert!(!cut(true, false, &at(Finish::Length, 4096)));
+    assert!(!cut(true, false, &at(Finish::Completed, 4096)));
+    // A tool round the unload cut marks the generation stopped; the SPU
+    // completed it, and that is the finish the marker reads.
     assert!(!Ports::cut_at_capacity_of(
         true,
         false,
-        &at(Finish::Stopped, 4095)
-    ));
-    assert!(!Ports::cut_at_capacity_of(
-        true,
-        false,
-        &at(Finish::Length, 4096)
-    ));
-    assert!(!Ports::cut_at_capacity_of(
-        true,
-        false,
-        &at(Finish::Completed, 4096)
+        Some(Finish::Completed),
+        &full
     ));
 }
 
@@ -2255,8 +2299,13 @@ fn a_forced_leave_mid_turn_cancels_the_turn_stopped_by_unload() {
 /// the tool completion and the close as authored, the interrupts and
 /// executions the gate saw, the appends the SPU saw, and the held leave.
 struct LeaveDuringTurn {
+    /// Under a pass: the first decode's answer, whether the pass halted with
+    /// it, and the second decode's answer.
+    decoded: Option<(Decoded, bool, Decoded)>,
     outcome: TurnOutcome,
     completed: serde_json::Value,
+    /// Every `tool_call.completed`, in order.
+    completions: Vec<serde_json::Value>,
     close: serde_json::Value,
     interrupts: usize,
     executions: usize,
@@ -2276,6 +2325,56 @@ fn leave_during_turn(
     before_call: bool,
     granted: bool,
 ) -> LeaveDuringTurn {
+    leave_during(forced, crossing, before_call, granted, false)
+}
+
+/// [`leave_during_turn`], run as loop 0's turn or, where `as_pass` is set, as
+/// a version 2 pass of two decodes closed naming the first.
+fn leave_during(
+    forced: bool,
+    crossing: bool,
+    before_call: bool,
+    granted: bool,
+    as_pass: bool,
+) -> LeaveDuringTurn {
+    leave_during_case(LeaveCase {
+        forced,
+        crossing,
+        before_call,
+        granted,
+        as_pass,
+        resident: 64,
+        second_asks_a_call: false,
+        stop: false,
+    })
+}
+
+/// One leave case: [`leave_during`]'s flags, the generations' resident
+/// count (the capacity is 4096), whether a pass's second decode asks the
+/// tool call again, and whether admin sends the stop directive in the
+/// leave's place, the generation already queued so the stop crosses it.
+struct LeaveCase {
+    forced: bool,
+    crossing: bool,
+    before_call: bool,
+    granted: bool,
+    as_pass: bool,
+    resident: u64,
+    second_asks_a_call: bool,
+    stop: bool,
+}
+
+fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
+    let LeaveCase {
+        forced,
+        crossing,
+        before_call,
+        granted,
+        as_pass,
+        resident,
+        second_asks_a_call,
+        stop,
+    } = case;
     use nix::poll::{PollFd, PollFlags, poll};
     use std::os::fd::AsFd;
     use std::sync::{
@@ -2300,10 +2399,16 @@ fn leave_during_turn(
             ordinal: 9,
         },
         position: weaver_types::Position::Open,
-        payload: weaver_types::Payload::Directive(weaver_types::LifecycleDirective::Leave {
-            cause: weaver_types::Cause { uid: 7 },
-            forced,
-            rollback: false,
+        payload: weaver_types::Payload::Directive(if stop {
+            weaver_types::LifecycleDirective::Stop {
+                cause: weaver_types::Cause { uid: 7 },
+            }
+        } else {
+            weaver_types::LifecycleDirective::Leave {
+                cause: weaver_types::Cause { uid: 7 },
+                forced,
+                rollback: false,
+            }
         }),
     };
     let (gate_near, gate_child) = crate::channel::OrganChannel::pair().unwrap();
@@ -2314,7 +2419,7 @@ fn leave_during_turn(
             content,
             emission: "tool emission".into(),
             finish,
-            resident: 64,
+            resident,
             capacity: 4096,
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
                 .unwrap(),
@@ -2360,10 +2465,15 @@ fn leave_during_turn(
                             // The leave is heard on the stream first.
                             std::thread::sleep(Duration::from_millis(150));
                             &with_call
+                        } else if second_asks_a_call && appends == 2 {
+                            &with_call
                         } else {
                             &final_answer
                         }
                     }
+                    // The stop's cancel crosses a generation already
+                    // answered, and answers nothing more.
+                    TokenDirective::Cancel { .. } if stop => continue,
                     TokenDirective::Cancel { .. } => &stopped,
                     _ => continue,
                 };
@@ -2402,7 +2512,7 @@ fn leave_during_turn(
                 match envelope.payload {
                     weaver_types::Payload::Tool(_) => {
                         executions += 1;
-                        if !before_call {
+                        if !before_call && !stop {
                             leaver.send(&during_call).unwrap();
                         }
                         let answer = |outcome| {
@@ -2494,9 +2604,10 @@ fn leave_during_turn(
     let (mut fullness, mut pressure_reported) = (None, false);
     let mut held: Option<PendingLeave> = None;
     let load_facts = test_load_facts();
-    if before_call {
+    if before_call || stop {
         admin.send(&leave).unwrap();
     }
+    let mut decoded = None;
     let result = {
         let mut ports = Ports::grant(
             &decode,
@@ -2525,12 +2636,22 @@ fn leave_during_turn(
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, None);
-        ports.turn(vec![Message {
+        let delta = vec![Message {
             role: Role::User,
             content: vec![ContentBlock::Text {
                 text: "leave during the turn".into(),
             }],
-        }])
+        }];
+        if as_pass {
+            ports.open_pass("the request").expect("the pass opens");
+            let first = ports.decode(delta, None, None);
+            let halted = ports.pass_halted();
+            let second = ports.decode(user("again"), None, None);
+            decoded = Some((first, halted, second));
+            ports.close_pass(PassEnd::Decode(1))
+        } else {
+            ports.turn("the request", delta)
+        }
     };
     finished.store(true, Ordering::Release);
     let appends = peer.join().unwrap();
@@ -2543,8 +2664,20 @@ fn leave_during_turn(
         .unwrap()
     };
     LeaveDuringTurn {
+        decoded,
         outcome: result.expect("turn returns"),
-        completed: event(Kind::ToolCallCompleted),
+        // Null where no call completed: a leave heard on the stream can
+        // cancel the generation before it asks one.
+        completed: trace
+            .by_kind(Kind::ToolCallCompleted)
+            .next()
+            .map_or(serde_json::Value::Null, |record| {
+                serde_json::from_str(&record.line).unwrap()
+            }),
+        completions: trace
+            .by_kind(Kind::ToolCallCompleted)
+            .map(|record| serde_json::from_str(&record.line).unwrap())
+            .collect(),
         close: event(Kind::TurnClosed),
         interrupts,
         executions,
@@ -2657,12 +2790,15 @@ fn a_directive_mid_turn_with_a_leave_held(
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, None);
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "a turn".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "a turn".into(),
+                }],
             }],
-        }])
+        )
     };
     let _far = peer.join().unwrap();
     let finished = outcome.is_ok_and(|outcome| !outcome.aborted);
@@ -2970,12 +3106,15 @@ fn a_leave_dialed_while_the_spu_streams_is_heard() {
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, None);
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "a long stream".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "a long stream".into(),
+                }],
             }],
-        }])
+        )
     };
     let (cancelled, took, _far) = peer.join().unwrap();
     assert!(outcome.is_ok(), "{outcome:?}");
@@ -3102,12 +3241,15 @@ fn a_bound_passing_while_the_spu_streams_cancels_the_turn() {
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, Some(1));
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "a long stream".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "a long stream".into(),
+                }],
             }],
-        }])
+        )
     };
     let (cancelled, took, _far) = peer.join().unwrap();
     assert!(outcome.is_ok(), "{outcome:?}");
@@ -3222,12 +3364,15 @@ fn a_drain_bound_passing_mid_turn_cancels_the_turn_and_turns_the_leave_forced() 
             Some(crate::engine::test_carried()),
         );
         ports.hold_leave(&mut held, Some(1));
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "a long turn".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "a long turn".into(),
+                }],
             }],
-        }])
+        )
     };
     let (cancelled, _far) = peer.join().unwrap();
     assert!(cancelled, "the generation is cancelled at the bound");
@@ -3418,6 +3563,13 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
         .find(|line| line["kind"] == "turn.closed")
         .unwrap_or_else(|| panic!("the turn closes: {lines:?}"));
     assert_eq!(close["payload"]["close"], "clean", "{close}");
+    // The wind-down has no dialer, so its clean close names no reply, the
+    // member standing as `null` (`weaver-trace-Spec` section 3).
+    assert_eq!(
+        close["payload"].get("reply"),
+        Some(&serde_json::Value::Null),
+        "{close}"
+    );
 }
 
 /// **Loop 0's own turns answer the turn-context election** (#423,
@@ -3426,12 +3578,17 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
 /// a flush to the identity prefix, the `Flush { keep: 0 }` directive the
 /// first thing the seam hears and the `flush` event, carrying the seam's
 /// counts, the event directly before the turn's `turn.started`. Under
-/// `continuous` neither turn flushes, as before the election.
+/// `continuous` neither turn flushes, as before the election. **Each records
+/// its own user text as its request** (`weaver-trace-Spec` section 3, the
+/// planning seat's decision of 2026-12-03): the wind-down its request text and
+/// the seeding turn its prompt; the wind-down's clean close names no reply and
+/// the seeding turn's names its decode; the flush carries its `keep`.
 ///
 /// Perturbation: drop the flush from `Ports::wind_down` and the wind-down
 /// case fails; from `Ports::seed` and the seeding case fails; flush under
 /// every election and the `continuous` cases fail on the stray answer.
-/// Watched to fail under each.
+/// Watched to fail under each. Hand either turn another request and its
+/// case fails on the request.
 #[test]
 fn loop_zeros_own_turns_flush_first_under_independent() {
     for winding in [true, false] {
@@ -3549,9 +3706,34 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
                 .iter()
                 .position(|(kind, _)| *kind == Kind::TurnStarted)
                 .unwrap_or_else(|| panic!("{case}: the turn opened"));
+            let request = if winding {
+                crate::engine::WIND_DOWN_REQUEST
+            } else {
+                "You are the fixture."
+            };
+            assert_eq!(
+                records[opened].1["payload"],
+                serde_json::json!({"request": request}),
+                "{case}: the turn's own user text"
+            );
+            let closed = records
+                .iter()
+                .find(|(kind, _)| *kind == Kind::TurnClosed)
+                .unwrap_or_else(|| panic!("{case}: the turn closed"));
+            let reply = if winding {
+                serde_json::Value::Null
+            } else {
+                serde_json::json!({"decode": 1})
+            };
+            assert_eq!(
+                closed.1["payload"],
+                serde_json::json!({"close": "clean", "reply": reply}),
+                "{case}"
+            );
             let (before, line) = &records[opened - 1];
             if independent {
                 assert_eq!(*before, Kind::Flush, "{case}: {line}");
+                assert_eq!(line["payload"]["keep"], 0, "{case}: {line}");
                 assert_eq!(line["payload"]["resident_before"], 9001, "{case}");
                 assert_eq!(line["payload"]["resident_after"], 14547, "{case}");
             } else {
@@ -4002,12 +4184,15 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
             weaver_types::TurnContext::Continuous,
             Some(crate::engine::test_carried()),
         );
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: "stop invocation".into(),
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "stop invocation".into(),
+                }],
             }],
-        }])
+        )
     };
     finished.store(true, Ordering::Release);
     let appends = peer.join().unwrap();
@@ -4268,7 +4453,7 @@ fn stop_dialed_mid_stream(latched: bool) {
                 text: "stop me".into(),
             }],
         }];
-        ports.turn(delta)
+        ports.turn("the request", delta)
     };
     let _ = release.send(());
     peer.join().expect("the decode peer finishes");
@@ -4525,10 +4710,13 @@ fn a_column_on_the_generate_stream_authors_rather_than_kills() {
             weaver_types::TurnContext::Continuous,
             Some(crate::engine::test_carried()),
         );
-        ports.turn(vec![Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text { text: "hi".into() }],
-        }])
+        ports.turn(
+            "the request",
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text { text: "hi".into() }],
+            }],
+        )
     };
     peer.join().expect("the decode peer finishes");
     assert!(outcome.is_ok(), "the turn completes: {outcome:?}");
@@ -5208,7 +5396,9 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
                 text: "say a word".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
 
@@ -5479,7 +5669,9 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 text: "what is 37 * 43?".into(),
             }],
         }];
-        ports.turn(delta).expect("the turn completes")
+        ports
+            .turn("the request", delta)
+            .expect("the turn completes")
     };
     peer.join().expect("the decode peer finishes");
     gate_peer.join().expect("the gate peer finishes");
@@ -5764,4 +5956,1420 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
         emission[8..].starts_with('\u{fffd}'),
         "the mark at 8 names the replacement character: {output_line}"
     );
+}
+
+/// One step of a scripted decode peer for the pass tests.
+#[derive(Clone, Copy)]
+enum PeerStep {
+    /// Read an append, answer a generation.
+    Generate {
+        emission: &'static str,
+        finish: Finish,
+        resident: u64,
+    },
+    /// Read an append, then the cancel the stop sends, then answer.
+    Cancelled {
+        emission: &'static str,
+        finish: Finish,
+        resident: u64,
+    },
+    /// Read a flush, answer its counts.
+    Flush { before: u64 },
+}
+
+fn pass_generation(emission: &str, finish: Finish, resident: u64) -> Generation {
+    Generation {
+        invalid_utf8: Vec::new(),
+        unrecovered: vec![],
+        content: vec![weaver_traits::ContentBlock::Text {
+            text: emission.into(),
+        }],
+        emission: emission.into(),
+        finish,
+        resident,
+        capacity: 8191,
+        request: serde_json::value::RawValue::from_string(
+            r#"{"rendered":"r","template":"t","sampling":{}}"#.to_string(),
+        )
+        .unwrap(),
+        measurement: serde_json::value::RawValue::from_string(
+            r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[7],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#
+                .to_string(),
+        )
+        .unwrap(),
+    }
+}
+
+/// What a pass test saw beside the body's answer: the record's lines,
+/// every directive the peer read, and the stop's answer where one was
+/// dialed.
+struct PassRun {
+    lines: Vec<serde_json::Value>,
+    directives: Vec<weaver_types::TokenDirective>,
+    stop_answer: Option<weaver_types::LifecycleAnswer>,
+    /// The leave the pass held, where the run lent its slot.
+    held: Option<crate::lifecycle_table::LeaveProgress>,
+}
+
+impl PassRun {
+    fn kinds(&self) -> Vec<&str> {
+        self.lines
+            .iter()
+            .filter_map(|line| line["kind"].as_str())
+            .collect()
+    }
+    fn of(&self, kind: &str) -> Vec<&serde_json::Value> {
+        self.lines
+            .iter()
+            .filter(|line| line["kind"] == kind)
+            .collect()
+    }
+    fn appends(&self) -> Vec<weaver_types::Sampling> {
+        self.directives
+            .iter()
+            .filter_map(|directive| match directive {
+                weaver_types::TokenDirective::AppendAndGenerate { sampling, .. } => Some(*sampling),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+/// Grants a seat over a scripted decode peer and runs `body` on it. Where
+/// `stop` is set, the operator's stop stands on the verb connection before
+/// the body runs, the way the poll's readiness delivers it mid-stream.
+fn with_pass<R>(
+    script: Vec<PeerStep>,
+    stop: bool,
+    body: impl FnOnce(&mut Ports<'_>) -> R,
+) -> (R, PassRun) {
+    let heard = if stop {
+        vec![weaver_types::Payload::Directive(
+            weaver_types::LifecycleDirective::Stop {
+                cause: weaver_types::Cause { uid: 0 },
+            },
+        )]
+    } else {
+        vec![]
+    };
+    with_pass_heard(script, heard, false, body)
+}
+
+/// [`with_pass`] with each of `heard` standing on the verb connection, in
+/// order, before the body runs, and, where `hold` is set, the run's leave
+/// slot lent to the seat, as the serve loop lends it, so a leave heard in
+/// the pass is held there.
+fn with_pass_heard<R>(
+    script: Vec<PeerStep>,
+    heard: Vec<weaver_types::Payload>,
+    hold: bool,
+    body: impl FnOnce(&mut Ports<'_>) -> R,
+) -> (R, PassRun) {
+    let stop = !heard.is_empty();
+    let (near, far) = socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    let decode = crate::channel::decode_from_owned(near);
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    // **A scripted read gives up after five seconds**, the script ending
+    // there: a pass that never sends what the script waits for then fails
+    // the test's assertions rather than hanging the suite on the join.
+    nix::sys::socket::setsockopt(
+        &far,
+        nix::sys::socket::sockopt::ReceiveTimeout,
+        &nix::sys::time::TimeVal::new(5, 0),
+    )
+    .expect("the scripted read's timeout");
+    let peer = std::thread::spawn(move || {
+        let mut buf = vec![0u8; 65536];
+        let mut seen = Vec::new();
+        let mut read = |seen: &mut Vec<weaver_types::TokenDirective>| {
+            let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).ok()?;
+            let directive: weaver_types::TokenDirective =
+                serde_json::from_slice(&buf[..n]).expect("the directive parses");
+            seen.push(directive.clone());
+            Some(directive)
+        };
+        let answer = |answer: &weaver_types::TokenAnswer| {
+            let bytes = serde_json::to_vec(answer).expect("answer renders");
+            send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
+        };
+        for step in script {
+            match step {
+                PeerStep::Generate {
+                    emission,
+                    finish,
+                    resident,
+                } => {
+                    let Some(directive) = read(&mut seen) else {
+                        break;
+                    };
+                    assert!(
+                        matches!(
+                            directive,
+                            weaver_types::TokenDirective::AppendAndGenerate { .. }
+                        ),
+                        "{directive:?}"
+                    );
+                    answer(&weaver_types::TokenAnswer::Generated(pass_generation(
+                        emission, finish, resident,
+                    )));
+                }
+                PeerStep::Cancelled {
+                    emission,
+                    finish,
+                    resident,
+                } => {
+                    let Some(directive) = read(&mut seen) else {
+                        break;
+                    };
+                    assert!(
+                        matches!(
+                            directive,
+                            weaver_types::TokenDirective::AppendAndGenerate { .. }
+                        ),
+                        "{directive:?}"
+                    );
+                    let Some(directive) = read(&mut seen) else {
+                        break;
+                    };
+                    assert!(
+                        matches!(directive, weaver_types::TokenDirective::Cancel { .. }),
+                        "the stop cancels at the seam: {directive:?}"
+                    );
+                    answer(&weaver_types::TokenAnswer::Generated(pass_generation(
+                        emission, finish, resident,
+                    )));
+                }
+                PeerStep::Flush { before } => {
+                    let Some(directive) = read(&mut seen) else {
+                        break;
+                    };
+                    let weaver_types::TokenDirective::Flush { keep } = directive else {
+                        panic!("a flush: {directive:?}");
+                    };
+                    answer(&weaver_types::TokenAnswer::Flushed {
+                        resident_before: before,
+                        resident_after: keep,
+                    });
+                }
+            }
+        }
+        // **Past its script the peer still reads**, until the body has
+        // returned, recording any further directive and answering none, so a
+        // frame the pass should never have sent is seen by the assertions
+        // rather than lost in a socket nobody reads.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while released.try_recv().is_err() && std::time::Instant::now() < deadline {
+            use std::os::fd::AsFd;
+            let mut fds = [nix::poll::PollFd::new(
+                far.as_fd(),
+                nix::poll::PollFlags::POLLIN,
+            )];
+            if nix::poll::poll(&mut fds, nix::poll::PollTimeout::from(50u16)).unwrap_or(0) > 0 {
+                let Ok(n) = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()) else {
+                    break;
+                };
+                if n == 0 {
+                    break;
+                }
+                seen.push(serde_json::from_slice(&buf[..n]).expect("the directive parses"));
+            }
+        }
+        // **Then the queue is drained without waiting**: a body that sent a
+        // directive and returned before this thread read anything leaves the
+        // frame standing, and the release must not hide it.
+        while let Ok(n) = recv(far.as_raw_fd(), &mut buf, MsgFlags::MSG_DONTWAIT) {
+            if n == 0 {
+                break;
+            }
+            seen.push(serde_json::from_slice(&buf[..n]).expect("the directive parses"));
+        }
+        seen
+    });
+    let (listener, _dir) = test_listener();
+    let (verb_end, admin_end) = crate::channel::OrganChannel::pair().expect("pair");
+    let admin = admin_end.into_channel();
+    for (ordinal, payload) in (9..).zip(heard) {
+        admin
+            .send(&weaver_types::OrganEnvelope {
+                exchange: weaver_types::ExchangeId {
+                    opener: weaver_types::Opener::Admin,
+                    ordinal,
+                },
+                position: weaver_types::Position::Open,
+                payload,
+            })
+            .expect("the directive sends");
+    }
+    let mut held: Option<PendingLeave> = None;
+    let (mut recorder, author) = loaded_recorder();
+    let mut turn_ordinal = 0u64;
+    let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
+    let mut slot = Some(verb_end);
+    let mut fullness = None;
+    let mut pressure_reported = false;
+    let load_facts = crate::engine::test_load_facts();
+    let answered = {
+        let mut ports = Ports::grant(
+            &decode,
+            &author,
+            &mut recorder,
+            &mut turn_ordinal,
+            &mut turn_in_flight,
+            &load_facts,
+            None,
+            &listener,
+            Some(&mut slot),
+            None,
+            None,
+            None,
+            &mut fullness,
+            &mut pressure_reported,
+            false,
+            weaver_types::TurnContext::Continuous,
+            Some(crate::engine::test_carried()),
+        );
+        if hold {
+            ports.hold_leave(&mut held, None);
+        }
+        body(&mut ports)
+    };
+    let _ = release.send(());
+    let directives = peer.join().expect("the decode peer finishes");
+    let stop_answer = if stop {
+        use std::os::fd::AsFd;
+        let mut fds = [nix::poll::PollFd::new(
+            admin.as_fd(),
+            nix::poll::PollFlags::POLLIN,
+        )];
+        let ready = nix::poll::poll(&mut fds, nix::poll::PollTimeout::from(200u16)).expect("poll");
+        (ready > 0).then(|| match admin.recv().expect("the stop's answer").payload {
+            weaver_types::Payload::Answer(answer) => answer,
+            other => panic!("an answer: {other:?}"),
+        })
+    } else {
+        None
+    };
+    let lines = recorder
+        .structure()
+        .expect("the serving record")
+        .iter()
+        .map(|r| serde_json::from_str(r.line.as_ref()).expect("one value"))
+        .collect();
+    (
+        answered,
+        PassRun {
+            lines,
+            directives,
+            stop_answer,
+            held: held.map(|held| held.progress),
+        },
+    )
+}
+
+fn user(text: &str) -> Vec<Message> {
+    vec![Message {
+        role: Role::User,
+        content: vec![ContentBlock::Text { text: text.into() }],
+    }]
+}
+
+/// **Two decodes with a flush between close one turn**, per
+/// `weaver-harness-loop-contract` sections 2.2 and 3.3 and
+/// `weaver-trace-Spec` section 3: one `turn.started` with the pass's text,
+/// two generations, the flush between them carrying the pass's turn, each
+/// decode answering its index, text and the resident as it closed, and one
+/// clean close naming the decode the reply names. Each decode's own seed
+/// reaches its generation, the load's set standing for every other member.
+///
+/// Perturbations: drop the pass's turn from the flush port, and the flush
+/// lands turnless; author `turn.started` per decode, and two brackets
+/// stand; drop the step's seed from the append, and both generations carry
+/// the load's. Watched under each.
+#[test]
+fn two_decodes_with_a_flush_between_close_one_turn() {
+    let (answered, run) = with_pass(
+        vec![
+            PeerStep::Generate {
+                emission: "first",
+                finish: Finish::Completed,
+                resident: 120,
+            },
+            PeerStep::Flush { before: 120 },
+            PeerStep::Generate {
+                emission: "second",
+                finish: Finish::Completed,
+                resident: 77,
+            },
+        ],
+        false,
+        |ports| {
+            let turn = ports.open_pass("the pass's text").expect("the pass opens");
+            let first = ports.decode(
+                user("one"),
+                Some(StepSampling {
+                    temperature: None,
+                    seed: Some(101),
+                }),
+                None,
+            );
+            let flushed = ports.flush(40);
+            let second = ports.decode(
+                user("two"),
+                Some(StepSampling {
+                    temperature: Some(0.2),
+                    seed: Some(202),
+                }),
+                None,
+            );
+            let closed = ports.close_pass(PassEnd::Decode(2));
+            (turn, first, flushed, second, closed)
+        },
+    );
+    let (turn, first, flushed, second, closed) = answered;
+    assert_eq!(turn.0, "t-1");
+    assert_eq!(
+        first,
+        Decoded::Generated(Generated {
+            decode: 1,
+            text: "first".into(),
+            finish: Finish::Completed,
+            resident: 120,
+            capacity: 8191,
+            cut: false,
+        })
+    );
+    assert_eq!(flushed, Some((120, 40)));
+    assert_eq!(
+        second,
+        Decoded::Generated(Generated {
+            decode: 2,
+            text: "second".into(),
+            finish: Finish::Completed,
+            resident: 77,
+            capacity: 8191,
+            cut: false,
+        })
+    );
+    let outcome = closed.expect("the pass closes clean");
+    assert_eq!(outcome.emission, "second", "the reply's decode");
+    assert!(!outcome.aborted && !outcome.stopped);
+
+    let kinds = run.kinds();
+    assert_eq!(
+        kinds.iter().filter(|k| **k == "turn.started").count(),
+        1,
+        "{kinds:?}"
+    );
+    assert_eq!(
+        kinds.iter().filter(|k| **k == "model.output").count(),
+        2,
+        "{kinds:?}"
+    );
+    let flush = run.of("flush");
+    assert_eq!(flush.len(), 1);
+    assert_eq!(flush[0]["turn"], "t-1", "the flush carries the pass's turn");
+    assert_eq!(
+        run.of("turn.started")[0]["payload"],
+        serde_json::json!({"request": "the pass's text"})
+    );
+    let closes = run.of("turn.closed");
+    assert_eq!(closes.len(), 1, "{kinds:?}");
+    assert_eq!(
+        closes[0]["payload"],
+        serde_json::json!({"close": "clean", "reply": {"decode": 2}})
+    );
+    let started = kinds.iter().position(|k| *k == "turn.started").unwrap();
+    let flushed_at = kinds.iter().position(|k| *k == "flush").unwrap();
+    let closed_at = kinds.iter().position(|k| *k == "turn.closed").unwrap();
+    assert!(started < flushed_at && flushed_at < closed_at, "{kinds:?}");
+
+    let load = crate::engine::test_carried().sampling;
+    let appends = run.appends();
+    assert_eq!(appends.len(), 2);
+    assert_eq!(
+        appends[0],
+        weaver_types::Sampling { seed: 101, ..load },
+        "the first decode's seed, the load's temperature"
+    );
+    assert_eq!(
+        appends[1],
+        weaver_types::Sampling {
+            seed: 202,
+            temperature: 0.2,
+            ..load
+        },
+        "the second decode's seed and temperature"
+    );
+}
+
+/// **A stop heard in the first decode halts the second, which generates
+/// nothing**, per `weaver-harness-loop-contract` sections 2.2 and 3.3
+/// (invariant 7): the cut decode answers the halt, the next answers it
+/// again with no frame to the SPU, the flush asks the SPU nothing, and the
+/// close is the halt's, `Stopped { reason: directive }` with the stop's
+/// cause, whatever the loop names, the stop answered `TurnAborted` after
+/// the record holds it.
+///
+/// Perturbations: drop the sticky halt's early return from the decode, and
+/// a second append reaches the peer; drop the halted flush's early answer,
+/// and a flush reaches it; close a halted pass by the reply it names, and
+/// the close reads clean. Watched under each.
+#[test]
+fn a_stop_heard_in_one_decode_halts_the_next() {
+    let (answered, run) = with_pass(
+        vec![PeerStep::Cancelled {
+            emission: "par",
+            finish: Finish::Stopped,
+            resident: 50,
+        }],
+        true,
+        |ports| {
+            ports.open_pass("stop me").expect("the pass opens");
+            let first = ports.decode(user("one"), None, None);
+            let flushed = ports.flush(10);
+            let second = ports.decode(user("two"), None, None);
+            let closed = ports.close_pass(PassEnd::Decode(1));
+            (first, flushed, second, closed)
+        },
+    );
+    let (first, flushed, second, closed) = answered;
+    assert_eq!(
+        first,
+        Decoded::Halted {
+            decode: 1,
+            halted: Halt::Directive
+        }
+    );
+    assert_eq!(flushed, None, "a halted pass's flush asks nothing");
+    assert_eq!(
+        second,
+        Decoded::Halted {
+            decode: 2,
+            halted: Halt::Directive
+        }
+    );
+    let outcome = closed.expect("a stopped pass answers its outcome");
+    assert!(outcome.aborted, "the directive aborted the turn");
+    assert_eq!(run.appends().len(), 1, "one append reached the SPU");
+    assert!(
+        !run.directives
+            .iter()
+            .any(|d| matches!(d, weaver_types::TokenDirective::Flush { .. })),
+        "no flush reached the SPU: {:?}",
+        run.directives
+    );
+    assert!(run.of("flush").is_empty());
+    let closes = run.of("turn.closed");
+    assert_eq!(closes.len(), 1);
+    assert_eq!(
+        closes[0]["payload"],
+        serde_json::json!({"close": "stopped", "reason": "directive", "cause": {"uid": 0}}),
+        "{}",
+        closes[0]
+    );
+    assert!(
+        matches!(
+            run.stop_answer,
+            Some(weaver_types::LifecycleAnswer::TurnAborted { ref turn }) if turn.0 == "t-1"
+        ),
+        "{:?}",
+        run.stop_answer
+    );
+}
+
+/// **A stop that loses the race to a completed generation**: under
+/// version 2 the decode answers its generation, the halt standing for the
+/// rest of the pass, and the close is the directive's. Version 1's turn
+/// keeps its own rule, the turn closing clean and the stop answered at
+/// rest, which `bracketed` carries as `PassEnd::Turn`.
+///
+/// Perturbations: answer the halt for a completed decode, and the first
+/// assertion fails; close version 1's turn by the halt, and its close
+/// reads stopped. Watched under both.
+#[test]
+fn a_stop_losing_the_race_halts_a_pass_and_leaves_a_turn_clean() {
+    let script = vec![PeerStep::Cancelled {
+        emission: "whole",
+        finish: Finish::Completed,
+        resident: 50,
+    }];
+    let (answered, run) = with_pass(script.clone(), true, |ports| {
+        ports.open_pass("race").expect("the pass opens");
+        let first = ports.decode(user("one"), None, None);
+        let second = ports.decode(user("two"), None, None);
+        (first, second, ports.close_pass(PassEnd::Decode(1)))
+    });
+    let (first, second, closed) = answered;
+    assert!(
+        matches!(first, Decoded::Generated(Generated { decode: 1, .. })),
+        "{first:?}"
+    );
+    assert_eq!(
+        second,
+        Decoded::Halted {
+            decode: 2,
+            halted: Halt::Directive
+        }
+    );
+    assert!(closed.expect("the outcome").aborted);
+    assert_eq!(run.of("turn.closed")[0]["payload"]["reason"], "directive");
+
+    let (answered, run) = with_pass(script, true, |ports| ports.turn("race", user("one")));
+    let outcome = answered.expect("the turn completes");
+    assert!(!outcome.aborted, "version 1: the turn completed");
+    assert_eq!(
+        run.of("turn.closed")[0]["payload"],
+        serde_json::json!({"close": "clean", "reply": {"decode": 1}})
+    );
+    assert!(
+        matches!(run.stop_answer, Some(weaver_types::LifecycleAnswer::AtRest)),
+        "{:?}",
+        run.stop_answer
+    );
+}
+
+/// **An adapter named by string halts the pass `refused` with no frame to
+/// the SPU**, per `weaver-harness-loop-contract` section 2.2 and
+/// `weaver-trace-Spec` section 3: until the SPU holds a declared set, every
+/// name, `"base"` included. The close is `Stopped { reason: refused }` with
+/// no `refusal` event, and the close answers the refusal as the seat
+/// raised it.
+///
+/// Perturbations: let a named adapter through to the generation, and an
+/// append reaches the peer; author a refusal for it, and one lands. Watched
+/// under both.
+#[test]
+fn an_adapter_named_by_string_halts_refused_without_the_spu() {
+    let (answered, run) = with_pass(Vec::new(), false, |ports| {
+        ports.open_pass("adapt").expect("the pass opens");
+        let first = ports.decode(user("one"), None, Some("base"));
+        (first, ports.close_pass(PassEnd::Decode(1)))
+    });
+    let (first, closed) = answered;
+    assert_eq!(
+        first,
+        Decoded::Halted {
+            decode: 1,
+            halted: Halt::Refused
+        }
+    );
+    assert!(
+        matches!(closed, Err(TurnError::AdapterRefused { ref turn }) if turn.0 == "t-1"),
+        "{closed:?}"
+    );
+    assert!(run.directives.is_empty(), "{:?}", run.directives);
+    assert!(run.of("refusal").is_empty());
+    assert!(run.of("model.request").is_empty());
+    assert_eq!(
+        run.of("turn.closed")[0]["payload"],
+        serde_json::json!({"close": "stopped", "reason": "refused"})
+    );
+}
+
+/// **Each halt maps to its close and its answer**, per
+/// `weaver-harness-loop-contract` section 2.2's halt table and section
+/// 3.3's invariant 11: driven at the close with the pass's halt standing,
+/// since a fixture for each cause exists already for version 1's turn.
+///
+/// Perturbation: map any halt to another close, or answer a refused,
+/// faulted or unlicensed halt with an outcome, and its row fails. Watched
+/// for the unload and the unlicensed rows.
+#[test]
+fn each_halt_maps_to_its_close() {
+    let turn = || weaver_types::TurnKey("t-1".into());
+    let rows: Vec<(Halt, Option<TurnError>, serde_json::Value, &str)> = vec![
+        (
+            Halt::Directive,
+            None,
+            serde_json::json!({"close": "stopped", "reason": "directive"}),
+            "ok aborted",
+        ),
+        (
+            Halt::Unload,
+            None,
+            serde_json::json!({"close": "stopped", "reason": "unload"}),
+            "ok",
+        ),
+        (
+            Halt::Refused,
+            Some(TurnError::Refused {
+                turn: turn(),
+                refusal: weaver_types::TokenRefusal::Overflow {
+                    requested: 9,
+                    resident: 0,
+                    capacity: 8,
+                },
+            }),
+            serde_json::json!({"close": "stopped", "reason": "refused"}),
+            "refused",
+        ),
+        (
+            Halt::Refused,
+            Some(TurnError::AdapterRefused { turn: turn() }),
+            serde_json::json!({"close": "stopped", "reason": "refused"}),
+            "adapter",
+        ),
+        (
+            Halt::Faulted,
+            Some(TurnError::Faulted {
+                turn: turn(),
+                report: crate::authorship::harness_report(
+                    weaver_types::FaultCase::OrganDeathObserved,
+                    "{}",
+                ),
+            }),
+            serde_json::json!({"close": "stopped", "reason": "fault"}),
+            "faulted",
+        ),
+        (
+            Halt::Unlicensed,
+            Some(TurnError::Unlicensed { turn: turn() }),
+            serde_json::json!({"close": "stopped", "reason": "fault"}),
+            "unlicensed",
+        ),
+        (
+            Halt::Lost,
+            Some(TurnError::ChannelLost),
+            serde_json::json!({"close": "stopped", "reason": "fault"}),
+            "lost",
+        ),
+    ];
+    for (halt, error, close, answer) in rows {
+        let (answered, run) = with_pass(Vec::new(), false, |ports| {
+            ports.open_pass("halted").expect("the pass opens");
+            let pass = ports.pass.as_mut().expect("the pass stands");
+            pass.halt = Some(halt);
+            pass.error = error;
+            ports.close_pass(PassEnd::Decode(1))
+        });
+        assert_eq!(
+            run.of("turn.closed")[0]["payload"],
+            close,
+            "{halt:?} closes as its row says"
+        );
+        let got = match &answered {
+            Ok(outcome) if outcome.aborted => "ok aborted",
+            Ok(_) => "ok",
+            Err(TurnError::Refused { .. }) => "refused",
+            Err(TurnError::AdapterRefused { .. }) => "adapter",
+            Err(TurnError::Faulted { .. }) => "faulted",
+            Err(TurnError::Unlicensed { .. }) => "unlicensed",
+            Err(TurnError::ChannelLost) => "lost",
+        };
+        assert_eq!(got, answer, "{halt:?} answers as invariant 11 says");
+    }
+}
+
+/// **A reply naming no decode that completed closes the pass stopped by
+/// the loop and answers `ChannelLost`**, per `weaver-harness-loop-contract`
+/// section 3.1: the relay meets that break before it asks for the close,
+/// and the port still closes the bracket once.
+#[test]
+fn a_reply_naming_no_completed_decode_closes_stopped_by_the_loop() {
+    let (answered, run) = with_pass(
+        vec![PeerStep::Generate {
+            emission: "one",
+            finish: Finish::Completed,
+            resident: 10,
+        }],
+        false,
+        |ports| {
+            ports.open_pass("unnamed").expect("the pass opens");
+            let _ = ports.decode(user("one"), None, None);
+            ports.close_pass(PassEnd::Decode(2))
+        },
+    );
+    assert!(
+        matches!(answered, Err(TurnError::ChannelLost)),
+        "{:?}",
+        answered
+    );
+    assert_eq!(
+        run.of("turn.closed")[0]["payload"],
+        serde_json::json!({"close": "stopped", "reason": "loop"})
+    );
+}
+
+/// **A recall inside a pass carries the pass's turn, and the replay
+/// port's stays turnless**, per `weaver-trace-Spec` section 3: the recorder
+/// takes a turned recall from the relay port's verb alone, so the seat
+/// sets the turn and the record shows where in the pass the loop asked.
+/// Driven at the authoring site, since the recall's member is the state
+/// leg's.
+///
+/// Perturbation: author the recall turnless, and the first assertion
+/// fails. Watched.
+#[test]
+fn a_recall_inside_a_pass_carries_its_turn() {
+    let (mut recorder, author) = loaded_recorder();
+    let turn = weaver_types::TurnKey("t-1".into());
+    author
+        .author(
+            &mut recorder,
+            Kind::TurnStarted,
+            Subsystem::Harness,
+            Some(&turn),
+            Some(Payload::TurnStarted(weaver_trace::TurnStarted {
+                request: "r".into(),
+            })),
+        )
+        .expect("the bracket opens");
+    author
+        .author_recall(
+            &mut recorder,
+            crate::authorship::TurnAsk::Recall,
+            Some(2),
+            &[],
+            Some(&turn),
+        )
+        .expect("a turned recall lands");
+    let refused = author.author_recall(
+        &mut recorder,
+        crate::authorship::TurnAsk::Replay,
+        None,
+        &[],
+        Some(&turn),
+    );
+    assert!(refused.is_err(), "a turned replay recall is refused");
+    let recall = recorder
+        .structure()
+        .expect("the serving record")
+        .by_kind(Kind::Recall)
+        .next()
+        .expect("the recall authored")
+        .line
+        .to_string();
+    assert!(recall.contains(r#""turn":"t-1""#), "{recall}");
+}
+
+/// **A held graceful leave that cuts a decode's tool round halts nothing,
+/// and the decode answers its generation so far with the cut named**
+/// (`weaver-harness-loop-contract` section 3.2, the planning seat's point 1
+/// of 2026-12-03): the call out is interrupted and killed by the unload,
+/// the decode answers the generation that asked it, `stopped` and cut by
+/// the unload, the pass stays `Open`, the next decode generates and is not
+/// cut, and the close names the reply the loop chose. Perturbations: halt
+/// the pass on a graceful cut as version 1's turn closes, or drop the cut
+/// from the answer; each fails here.
+#[test]
+fn a_graceful_leave_cutting_a_tool_round_names_the_cut_and_halts_nothing() {
+    let run = leave_during(false, false, false, true, true);
+    let (first, halted, second) = run.decoded.expect("the pass ran");
+    let Decoded::Generated(first) = first else {
+        panic!("the cut decode answers its generation: {first:?}");
+    };
+    assert!(first.cut, "the cut is named in the answer");
+    assert_eq!(first.finish, Finish::Stopped);
+    assert_eq!(first.text, "tool emission");
+    assert!(!halted, "a held graceful leave halts nothing");
+    let Decoded::Generated(second) = second else {
+        panic!("the pass stays open: {second:?}");
+    };
+    assert!(!second.cut, "the second decode ran no call");
+    assert_eq!((run.interrupts, run.executions), (1, 1));
+    assert_eq!(
+        run.completed["payload"]["by"], "unload",
+        "{}",
+        run.completed
+    );
+    assert_eq!(run.appends, 2, "both decodes reached the SPU");
+    assert_eq!(
+        run.close["payload"],
+        serde_json::json!({"close": "clean", "reply": {"decode": 1}}),
+        "{}",
+        run.close
+    );
+    assert_eq!(run.outcome.delivered, Delivered::Answer);
+    let held = run.held.expect("the leave is held");
+    assert_eq!(held.leave, crate::lifecycle_table::Leave::Graceful);
+}
+
+/// **A forced leave cutting a decode's tool round halts the pass `unload`**
+/// (`weaver-harness-loop-contract` section 2.2's halt table): the decode
+/// answers the halt, the next decode runs nothing, and the close is the
+/// unload's, delivering no reply. Perturbation: let the forced leave stand
+/// as a graceful one; the pass stays open and this fails.
+#[test]
+fn a_forced_leave_cutting_a_tool_round_halts_the_pass() {
+    let run = leave_during(true, false, false, true, true);
+    let (first, halted, second) = run.decoded.expect("the pass ran");
+    assert_eq!(
+        first,
+        Decoded::Halted {
+            decode: 1,
+            halted: Halt::Unload
+        }
+    );
+    assert!(halted);
+    assert_eq!(
+        second,
+        Decoded::Halted {
+            decode: 2,
+            halted: Halt::Unload
+        }
+    );
+    assert_eq!(run.appends, 1, "the halted decode reached no SPU");
+    assert_eq!(run.close["payload"]["reason"], "unload", "{}", run.close);
+    assert_eq!(run.outcome.delivered, Delivered::Unloaded);
+}
+
+/// **A forced leave that leaves a decode's granted call unsent halts the
+/// decode** (`weaver-harness-loop-contract` section 2.2: a decode the halt
+/// cuts answers the halt), as one that interrupts the call out does: the
+/// leave is heard on the stream before the call is asked, the call is never
+/// sent, and the decode answers `unload`, not its generation. Perturbation:
+/// answer the halt only where the generation stopped; the decode answers
+/// its generation with the cut named and this fails.
+#[test]
+fn a_forced_leave_that_leaves_a_call_unsent_halts_the_decode() {
+    let run = leave_during(true, false, true, true, true);
+    let (first, halted, second) = run.decoded.expect("the pass ran");
+    assert_eq!(
+        first,
+        Decoded::Halted {
+            decode: 1,
+            halted: Halt::Unload
+        }
+    );
+    assert!(halted);
+    assert_eq!(
+        second,
+        Decoded::Halted {
+            decode: 2,
+            halted: Halt::Unload
+        }
+    );
+    assert_eq!(run.executions, 0, "the call is never sent");
+    assert_eq!(run.close["payload"]["reason"], "unload", "{}", run.close);
+    assert_eq!(run.outcome.delivered, Delivered::Unloaded);
+}
+
+/// **A stop that crosses a completed generation holding a call halts the
+/// decode** (`weaver-harness-loop-contract` section 2.2: a decode the halt
+/// cuts answers the halt): the stop is heard as the generation lands, the
+/// call is never sent, and the decode answers `directive`, as one whose
+/// generation the stop cut does. Perturbation: count only the unload's
+/// unsent calls; the decode answers its generation and this fails.
+#[test]
+fn a_stop_that_leaves_a_call_unsent_halts_the_decode() {
+    let run = leave_during_case(LeaveCase {
+        forced: false,
+        crossing: false,
+        before_call: false,
+        granted: true,
+        as_pass: true,
+        resident: 64,
+        second_asks_a_call: false,
+        stop: true,
+    });
+    let (first, halted, second) = run.decoded.expect("the pass ran");
+    assert_eq!(
+        first,
+        Decoded::Halted {
+            decode: 1,
+            halted: Halt::Directive
+        }
+    );
+    assert!(halted);
+    assert_eq!(
+        second,
+        Decoded::Halted {
+            decode: 2,
+            halted: Halt::Directive
+        }
+    );
+    assert_eq!(run.executions, 0, "the call is never sent");
+    assert_eq!(run.appends, 1, "the halted decode reached no SPU");
+    assert_eq!(run.close["payload"]["reason"], "directive", "{}", run.close);
+    assert!(run.outcome.aborted, "{:?}", run.outcome);
+}
+
+/// **A call a later decode asks after a graceful cut is recorded killed by
+/// the unload** (3.0, S4 x tool return, as `a_call_asked_after_the_leave_is_never_sent`
+/// holds for one decode): the first decode's cut does not end the second
+/// decode's round before its call is recorded, and the second decode names
+/// its own cut. Perturbation: let the first decode's cut stand for the
+/// pass in `unload_ends_turn`; the second call goes unrecorded and this
+/// fails.
+#[test]
+fn a_call_a_later_decode_asks_after_a_graceful_cut_is_recorded_killed() {
+    let run = leave_during_case(LeaveCase {
+        forced: false,
+        crossing: false,
+        before_call: false,
+        granted: true,
+        as_pass: true,
+        resident: 64,
+        second_asks_a_call: true,
+        stop: false,
+    });
+    let (first, halted, second) = run.decoded.expect("the pass ran");
+    assert!(
+        matches!(&first, Decoded::Generated(generated) if generated.cut),
+        "{first:?}"
+    );
+    assert!(!halted, "a graceful cut halts nothing");
+    assert!(
+        matches!(&second, Decoded::Generated(generated) if generated.cut && generated.decode == 2),
+        "{second:?}"
+    );
+    assert_eq!(run.executions, 1, "the second call is never sent");
+    assert_eq!(run.completions.len(), 2, "{:?}", run.completions);
+    assert_eq!(run.completions[1]["subsystem"], "harness");
+    assert_eq!(
+        run.completions[1]["payload"]["by"], "unload",
+        "{}",
+        run.completions[1]
+    );
+}
+
+/// **A tool round the unload cut is no capacity cut** (`TurnOutcome::cut_at_capacity`):
+/// a generation the SPU completed at the load's capacity, its call killed by
+/// a graceful leave, reads `Stopped` for the cut, and the reply naming it
+/// carries no capacity marker. Perturbation: read the generation's finish
+/// for the marker rather than the SPU's; the marker is set and this fails.
+#[test]
+fn a_cut_tool_round_at_capacity_is_not_marked_a_capacity_cut() {
+    let run = leave_during_case(LeaveCase {
+        forced: false,
+        crossing: false,
+        before_call: false,
+        granted: true,
+        as_pass: true,
+        resident: 4096,
+        second_asks_a_call: false,
+        stop: false,
+    });
+    let (first, _, _) = run.decoded.expect("the pass ran");
+    assert!(
+        matches!(&first, Decoded::Generated(generated) if generated.cut && generated.resident == 4096),
+        "{first:?}"
+    );
+    assert_eq!(run.outcome.delivered, Delivered::Answer);
+    assert!(run.outcome.stopped, "the cut reads stopped");
+    assert!(!run.outcome.cut_at_capacity, "{:?}", run.outcome);
+}
+
+/// **A break ends service whatever the halt's error** (contract section
+/// 3.3, invariant 11): a decode naming an undeclared adapter halts the pass
+/// refused, and a break after it closes with the refusal's close and
+/// answers `ChannelLost`, never the refusal's recoverable error.
+/// Perturbation: keep the halt's error on a break; it answers
+/// `AdapterRefused` and this fails.
+#[test]
+fn a_break_after_a_refused_decode_ends_service() {
+    let (answered, run) = with_pass(vec![], false, |ports| {
+        ports.open_pass("refuse me").expect("the pass opens");
+        let decoded = ports.decode(user("one"), None, Some("undeclared"));
+        assert_eq!(
+            decoded,
+            Decoded::Halted {
+                decode: 1,
+                halted: Halt::Refused
+            }
+        );
+        ports.close_pass(PassEnd::Broken(
+            "a frame that does not parse as JSON".into(),
+        ))
+    });
+    assert!(
+        matches!(answered, Err(TurnError::ChannelLost)),
+        "{answered:?}"
+    );
+    let kinds = run.kinds();
+    let at = kinds.iter().position(|k| *k == "turn.closed").unwrap();
+    assert_eq!(kinds[at - 1], "fault");
+}
+
+/// A silent loop's end, for the relay's wait: its far end is held open and
+/// sends nothing.
+fn silent_loop() -> (OwnedFd, OwnedFd) {
+    socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair")
+}
+
+/// **A stop heard while the relay waits on the loop halts the pass and
+/// cancels nothing** (`weaver-harness-loop-contract` sections 3.2 and 5):
+/// the wait takes the directive and returns quiet before its bound, the
+/// pass is halted `"directive"`, the next decode runs nothing, no directive
+/// reaches the SPU, and the stop is answered after the close it caused.
+/// Perturbation: send the cancel while nothing runs, as a decode's stream
+/// wait does; the SPU sees a cancel and this fails.
+#[test]
+fn a_stop_heard_while_the_relay_waits_halts_the_pass_and_cancels_nothing() {
+    use std::os::fd::AsFd;
+    let (answered, run) = with_pass(vec![], true, |ports| {
+        ports.open_pass("wait on me").expect("the pass opens");
+        let (near, _far) = silent_loop();
+        let started = std::time::Instant::now();
+        let waited = ports.wait_loop(
+            near.as_fd(),
+            nix::poll::PollFlags::POLLIN,
+            started + std::time::Duration::from_secs(3),
+        );
+        let quick = started.elapsed() < std::time::Duration::from_secs(2);
+        let halted = ports.pass_halted();
+        let decoded = ports.decode(user("one"), None, None);
+        let closed = ports.close_pass(PassEnd::Ended);
+        (waited, quick, halted, decoded, closed)
+    });
+    let (waited, quick, halted, decoded, closed) = answered;
+    assert!(matches!(waited, LoopWait::Heard(_)), "{waited:?}");
+    assert!(quick, "the stop is heard when it arrives");
+    assert!(halted);
+    assert_eq!(
+        decoded,
+        Decoded::Halted {
+            decode: 1,
+            halted: Halt::Directive
+        }
+    );
+    assert!(closed.expect("the outcome").aborted);
+    assert!(
+        run.directives.is_empty(),
+        "nothing reached the SPU: {:?}",
+        run.directives
+    );
+    assert_eq!(
+        run.of("turn.closed")[0]["payload"]["reason"],
+        "directive",
+        "{:?}",
+        run.of("turn.closed")
+    );
+    assert!(matches!(
+        run.stop_answer,
+        Some(weaver_types::LifecycleAnswer::TurnAborted { .. })
+    ));
+}
+
+/// **A forced leave heard while the relay waits halts the pass `unload`,
+/// and a graceful one halts nothing** (`weaver-harness-loop-contract`
+/// section 3.2's row and its held graceful leave): both are held, the
+/// forced one's pass closes the unload's close, and the graceful one's pass
+/// decodes on and closes clean. Perturbation: halt on any leave heard; the
+/// graceful case fails.
+#[test]
+fn a_leave_heard_while_the_relay_waits_halts_only_where_forced() {
+    use std::os::fd::AsFd;
+    for forced in [true, false] {
+        let leave = weaver_types::LifecycleDirective::Leave {
+            cause: weaver_types::Cause { uid: 7 },
+            forced,
+            rollback: false,
+        };
+        let script = if forced {
+            vec![]
+        } else {
+            vec![PeerStep::Generate {
+                emission: "on",
+                finish: Finish::Completed,
+                resident: 30,
+            }]
+        };
+        let heard = vec![weaver_types::Payload::Directive(leave)];
+        let (answered, run) = with_pass_heard(script, heard, true, |ports| {
+            ports.open_pass("wait on me").expect("the pass opens");
+            let (near, _far) = silent_loop();
+            let started = std::time::Instant::now();
+            let waited = ports.wait_loop(
+                near.as_fd(),
+                nix::poll::PollFlags::POLLIN,
+                started + std::time::Duration::from_secs(3),
+            );
+            let halted = ports.pass_halted();
+            let decoded = ports.decode(user("one"), None, None);
+            (
+                waited,
+                halted,
+                decoded,
+                ports.close_pass(PassEnd::Decode(1)),
+            )
+        });
+        let (waited, halted, decoded, closed) = answered;
+        assert!(
+            matches!(waited, LoopWait::Heard(_)),
+            "forced {forced}: {waited:?}"
+        );
+        assert!(run.held.is_some(), "forced {forced}: the leave is held");
+        let close = &run.of("turn.closed")[0]["payload"];
+        if forced {
+            assert!(halted);
+            assert_eq!(
+                decoded,
+                Decoded::Halted {
+                    decode: 1,
+                    halted: Halt::Unload
+                }
+            );
+            assert_eq!(close["reason"], "unload", "{close}");
+            assert_eq!(close["cause"]["uid"], 7, "{close}");
+            assert_eq!(closed.expect("the outcome").delivered, Delivered::Unloaded);
+            assert!(run.directives.is_empty(), "{:?}", run.directives);
+        } else {
+            assert!(!halted, "a held graceful leave halts nothing");
+            assert!(matches!(decoded, Decoded::Generated(_)), "{decoded:?}");
+            assert_eq!(close["close"], "clean", "{close}");
+            assert_eq!(closed.expect("the outcome").delivered, Delivered::Answer);
+        }
+    }
+}
+
+/// **Each end the loop sends closes as the contract's section 3.2 says**:
+/// the loop's own text closes `Clean` naming its digest and is delivered as
+/// it stands, no reply closes `Clean` with `null` and delivers nothing, the
+/// refusal closes stopped by the loop with no fault and keeps service, and
+/// a break authors `loop_broken` with its reason directly before the close
+/// stopped by the loop and answers `ChannelLost`. Perturbations: drop the
+/// break's fault, author one for a refusal, or name the text whole; each
+/// fails here.
+#[test]
+fn each_end_closes_as_the_loop_said() {
+    use sha2::{Digest, Sha256};
+    let digest = format!("{:x}", Sha256::digest("the loop's own".as_bytes()));
+    let cases: Vec<(PassEnd, serde_json::Value, Option<Delivered>)> = vec![
+        (
+            PassEnd::Text("the loop's own".into()),
+            serde_json::json!({"close": "clean", "reply": {"text_sha256": digest}}),
+            Some(Delivered::LoopText),
+        ),
+        (
+            PassEnd::Ended,
+            serde_json::json!({"close": "clean", "reply": null}),
+            Some(Delivered::Nothing),
+        ),
+        (
+            PassEnd::Refused,
+            serde_json::json!({"close": "stopped", "reason": "loop"}),
+            Some(Delivered::LoopRefused),
+        ),
+        (
+            PassEnd::Broken("the bound expired in a read".into()),
+            serde_json::json!({"close": "stopped", "reason": "loop"}),
+            None,
+        ),
+    ];
+    for (end, close, delivered) in cases {
+        let broken = matches!(end, PassEnd::Broken(_));
+        let (answered, run) = with_pass(vec![], false, |ports| {
+            ports.open_pass("end me").expect("the pass opens");
+            ports.close_pass(end.clone())
+        });
+        let closes = run.of("turn.closed");
+        assert_eq!(closes.len(), 1, "{end:?}");
+        assert_eq!(closes[0]["payload"], close, "{end:?}");
+        let kinds = run.kinds();
+        let faults = run.of("fault");
+        if broken {
+            assert!(
+                matches!(answered, Err(TurnError::ChannelLost)),
+                "{answered:?}"
+            );
+            assert_eq!(faults.len(), 1);
+            assert_eq!(faults[0]["payload"]["case"], "loop_broken", "{}", faults[0]);
+            assert_eq!(
+                faults[0]["payload"]["account"]["reason"],
+                "the bound expired in a read"
+            );
+            assert_eq!(faults[0]["turn"], closes[0]["turn"]);
+            let at = kinds.iter().position(|k| *k == "turn.closed").unwrap();
+            assert_eq!(
+                kinds[at - 1],
+                "fault",
+                "the fault stands directly before the close"
+            );
+        } else {
+            assert!(faults.is_empty(), "{end:?}: {faults:?}");
+            let outcome = answered.expect("the outcome");
+            assert_eq!(Some(outcome.delivered), delivered, "{end:?}");
+            if let PassEnd::Text(text) = &end {
+                assert_eq!(&outcome.emission, text);
+                assert!(!outcome.truncated && !outcome.cut_at_capacity);
+            }
+        }
+    }
+}
+
+/// **A break in a halted pass closes with the halt's close, its fault
+/// before it** (`weaver-harness-loop-contract` section 3.2, a broken pass's
+/// close). Perturbation: close a halted break stopped by the loop; it fails.
+#[test]
+fn a_break_in_a_halted_pass_closes_with_the_halts_close() {
+    let (answered, run) = with_pass(
+        vec![PeerStep::Cancelled {
+            emission: "par",
+            finish: Finish::Stopped,
+            resident: 50,
+        }],
+        true,
+        |ports| {
+            ports.open_pass("stop me").expect("the pass opens");
+            let _ = ports.decode(user("one"), None, None);
+            ports.close_pass(PassEnd::Broken(
+                "a frame that does not parse as JSON".into(),
+            ))
+        },
+    );
+    assert!(
+        matches!(answered, Err(TurnError::ChannelLost)),
+        "{answered:?}"
+    );
+    let kinds = run.kinds();
+    let at = kinds.iter().position(|k| *k == "turn.closed").unwrap();
+    assert_eq!(kinds[at - 1], "fault");
+    assert_eq!(
+        run.of("turn.closed")[0]["payload"]["reason"],
+        "directive",
+        "{:?}",
+        run.of("turn.closed")
+    );
+}
+
+/// **`Ports::record_ask` answers whether the record took the ask**, which
+/// the relay reads before it sends the `return`
+/// (`weaver-harness-loop-contract` section 3.2): `true` for a pass's ask over
+/// a sound record, `false` with no pass, and `false` over a latched record,
+/// which halts the pass `"lost"`. Perturbation: answer `true` after the
+/// failed record halts the pass; this fails.
+#[test]
+fn a_loop_ask_answers_whether_the_record_took_it() {
+    let (answers, _) = with_pass(vec![], false, |ports| {
+        let none = ports.record_ask(
+            "seated",
+            0,
+            &serde_json::json!({}),
+            &serde_json::json!(true),
+        );
+        ports.open_pass("ask me").expect("the pass opens");
+        let took = ports.record_ask(
+            "seated",
+            0,
+            &serde_json::json!({}),
+            &serde_json::json!(true),
+        );
+        ports.latch_record();
+        let latched = ports.record_ask(
+            "seated",
+            1,
+            &serde_json::json!({}),
+            &serde_json::json!(true),
+        );
+        let halted = ports.pass_halted();
+        let _ = ports.close_pass(PassEnd::Ended);
+        (none, took, latched, halted)
+    });
+    assert_eq!(answers, (false, true, false, true));
+}
+
+/// **A `loop.ask` keeps its line within the bound, the value giving way
+/// first** (`weaver-trace-Spec` section 3): small arguments and value stand
+/// whole; a value past the bound is named by digest and length with the
+/// arguments whole; both past it are both named so, and each line stands
+/// within `LOOP_ASK_LINE_BOUND`. Perturbations: copy the value whole, or
+/// digest the arguments while the line would fit; each fails here.
+#[test]
+fn a_loop_ask_gives_way_value_first() {
+    let big = "v".repeat(weaver_trace::LOOP_ASK_LINE_BOUND);
+    let (_, run) = with_pass(vec![], false, |ports| {
+        ports.open_pass("ask me").expect("the pass opens");
+        ports.record_ask(
+            "seated",
+            0,
+            &serde_json::json!({}),
+            &serde_json::json!(true),
+        );
+        ports.record_ask(
+            "recall",
+            1,
+            &serde_json::json!({"last_turns": 4}),
+            &serde_json::json!(big),
+        );
+        ports.record_ask(
+            "decode",
+            2,
+            &serde_json::json!({"delta": big}),
+            &serde_json::json!(big),
+        );
+        ports.close_pass(PassEnd::Ended)
+    });
+    let asks = run.of("loop.ask");
+    assert_eq!(asks.len(), 3);
+    for ask in &asks {
+        assert_eq!(
+            ask["turn"],
+            run.of("turn.started")[0]["turn"],
+            "inside the turn"
+        );
+        assert!(
+            serde_json::to_string(ask).unwrap().len() < weaver_trace::LOOP_ASK_LINE_BOUND,
+            "within the bound"
+        );
+    }
+    let p = |i: usize| &asks[i]["payload"];
+    assert_eq!(p(0)["arguments"], serde_json::json!({}));
+    assert_eq!(p(0)["value"], serde_json::json!(true));
+    assert_eq!(p(1)["arguments"], serde_json::json!({"last_turns": 4}));
+    assert!(p(1).get("value").is_none(), "{}", p(1));
+    assert_eq!(p(1)["value_bytes"], big.len() + 2, "the rendering's length");
+    assert!(p(2).get("arguments").is_none() && p(2).get("value").is_none());
+    assert_eq!(p(2)["arguments_bytes"], big.len() + 12);
+}
+
+/// **A failure heard while the relay waits halts the pass `"lost"` whatever
+/// halted it before, and the harness then stops listening** (review of act
+/// 7's C3): a stop halts the pass, a frame admin should never send fails
+/// the next wait's read, the pass's close answers `ChannelLost` so service
+/// ends, and a third wait watches the loop's end alone, returning ready on
+/// it with a stop still standing on the connection, unread, where a wait
+/// that kept listening would take that wake again each time and never see
+/// the loop. Perturbations: keep the first halt over the failure, or keep
+/// listening after the loss; each fails here.
+#[test]
+fn a_failure_heard_in_the_wait_halts_lost_and_the_wait_then_watches_the_loop_alone() {
+    use std::os::fd::AsFd;
+    let stop = || {
+        weaver_types::Payload::Directive(weaver_types::LifecycleDirective::Stop {
+            cause: weaver_types::Cause { uid: 0 },
+        })
+    };
+    let heard = vec![
+        stop(),
+        weaver_types::Payload::Answer(weaver_types::LifecycleAnswer::Ready),
+        stop(),
+    ];
+    let (answered, _run) = with_pass_heard(vec![], heard, false, |ports| {
+        ports.open_pass("wait on me").expect("the pass opens");
+        let (near, far) = silent_loop();
+        let until = || std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let first = ports.wait_loop(near.as_fd(), nix::poll::PollFlags::POLLIN, until());
+        let after_stop = ports.pass.as_ref().and_then(|pass| pass.halt);
+        let second = ports.wait_loop(near.as_fd(), nix::poll::PollFlags::POLLIN, until());
+        let after_failure = ports.pass.as_ref().and_then(|pass| pass.halt);
+        nix::sys::socket::send(far.as_raw_fd(), b"x", nix::sys::socket::MsgFlags::empty())
+            .expect("the loop's frame");
+        let third = ports.wait_loop(near.as_fd(), nix::poll::PollFlags::POLLIN, until());
+        let closed = ports.close_pass(PassEnd::Ended);
+        (first, after_stop, second, after_failure, third, closed)
+    });
+    let (first, after_stop, second, after_failure, third, closed) = answered;
+    assert!(matches!(first, LoopWait::Heard(_)), "{first:?}");
+    assert_eq!(after_stop, Some(Halt::Directive));
+    assert!(matches!(second, LoopWait::Heard(_)), "{second:?}");
+    assert_eq!(
+        after_failure,
+        Some(Halt::Lost),
+        "the failure overrides the stop's halt"
+    );
+    assert_eq!(third, LoopWait::Ready, "the loop's end is watched alone");
+    assert!(matches!(closed, Err(TurnError::ChannelLost)), "{closed:?}");
 }

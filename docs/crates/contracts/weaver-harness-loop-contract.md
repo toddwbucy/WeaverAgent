@@ -192,13 +192,14 @@ string, `"base"` included, reaches the loop as a `"refused"` halt. A string that
 empty, or longer than 255 bytes, is a break.
 
 **A generation** is the value of a decode the seat completed:
-`{"decode": n, "text": s, "finish": f, "resident": n, "capacity": n}`, and no other
-member. `decode` counts the pass's decodes from 1. `text` is the emission of the
+`{"decode": n, "text": s, "finish": f, "resident": n, "capacity": n, "cut": c}`, and no
+other member. `decode` counts the pass's decodes from 1. `text` is the emission of the
 decode's last generation verbatim. `finish` is that generation's, `"completed"`,
 `"stopped"` or `"length"`, as `model.output` records it. `resident` and `capacity` are
 the session's token count as the generation closed, terminator included, and the
 load's ceiling, so the loop can see the cost of what stayed resident before it decodes
-again. **Each decode leaves its delta and its answer resident**: a rejected attempt
+again. `cut` is `null`, or `"unload"` where a held graceful leave cut the decode's tool
+round (section 3.2). **Each decode leaves its delta and its answer resident**: a rejected attempt
 stays in the context of the next decode unless the loop flushes it.
 
 **A halt** is the value of a decode the seat did not complete, `{"decode": n, "halted":
@@ -326,6 +327,7 @@ names both.
 | `Halted(N, a, d, r)` | a `refuse` for pass N | loop | `Idle` | closes the turn with `r`'s close |
 | `Open` or `Halted` | any frame section 4 names a break | loop | `Broken` | authors the break's `fault`, closes the turn (below), answers `Err(ChannelLost)` |
 | `Open` or `Halted` | the pass's bound expires, in a read or in a send | loop | `Broken` | as a break |
+| `Open` or `Halted` | the `loop.ask` of an answered ask cannot be authored | harness | `Broken` | sends the loop nothing more, closes the turn with the pass's halt (authoring nothing over a latched record), answers `Err(ChannelLost)`; no `fault`, the loop having broken nothing |
 | `Open` or `Halted` | end of file, a failed read, or a failed or unfinished send | loop | `Broken` | as a break |
 | `Broken` | the harness calls the entry | harness | `Broken` | opens no turn, sends nothing, answers `Err(ChannelLost)` at once |
 
@@ -346,7 +348,10 @@ the record tells it apart. The loop cannot know the new pass's text before it re
 **A held graceful leave halts nothing.** The turn in flight finishes what it can without
 further input (`weaver-admin-Spec` section 3, S4): the pass stays `Open`, the loop may
 decode and end it as it chooses, and only the leave's bound passing, a join or a force
-halts it as `"unload"`.
+halts it as `"unload"`. **A decode whose tool round the leave cuts answers its
+generation so far**, the generation that asked the call, with `cut` `"unload"` in its
+answer and in its `loop.ask`: a call out waits on outside input, so the leave
+interrupts it and runs no further round, and the loop decides what the pass does next.
 
 ### 3.3 Invariants
 
@@ -637,26 +642,36 @@ Keeping the rulings of 2026-11-11 is the author's work. The launcher's walls (th
 account, no-new-privs, the limits, the filter with no new socket, Landlock read-only)
 are what hold the loop.
 
-## 8. The default loop
+## 8. The default loop and the loop library
 
 Every agent is laid with the product's default loop, `loop-runner/default-wires.py`
-(`weaver-harness-Spec` section 1). Its behaviour is held by
-`crates/weaver-harness/tests/default_loop.rs`, which runs it behind the relay against a
-scripted seat and compares every ask in order, its arguments and the delta's bytes with
-the fixture `tests/fixtures/default-loop-expected.json`. The fixture is the one record
-of the loop that was compiled into the worker until the Python loop's act removed it,
-and changing it changes what the default loop is held to. The points below are what the
-fixture's inputs reach, and every fixed sentence.
+(`weaver-harness-Spec` section 1). On the operator's rulings of 2026-12-02 it is **the
+one-line loop**, a verification that the agent, its loop and its gate run: each pass
+calls `board.turn` with the turn's request alone, one `user` message whose text is the
+request unchanged, so it asks one decode with the load's sampling and adapter, and ends
+with that decode as its reply, or with no reply where the decode halted. It asks
+nothing else. Its prompt is the one state holds, and an agent with nothing seated runs
+with none. **The default loop never flushes** (ruling 16 of the operator's design of
+2026-12-02): its context fills, and the close says so (`weaver-gate-world-contract`
+section 3).
 
-**The default loop never flushes** (ruling 16 of the operator's design of 2026-12-02):
-its context fills, and the close says so (`weaver-gate-world-contract` section 3). On
-the operator's rulings of the same date it is the one-line loop, a verification that
-the agent, its loop and its gate run: each pass decodes the turn's request alone and
-ends with that decode as its reply, its prompt the one state holds. The code act that
-retires `turn-context` makes `default-wires.py` that loop and records its fixture
-anew, and the pressure flush, the recall's re-entry, the continuity line and
-`SYSTEM_PROMPT` leave it for the loop library, as an example. Until that act the
-passages below are what the present fixture holds.
+Its behaviour is held by `crates/weaver-harness/tests/default_loop.rs`, which runs it
+behind the relay against a scripted seat and compares every ask in order, its arguments
+and the delta's bytes with the fixture `tests/fixtures/default-loop-expected.json`,
+recorded from the one-line loop when it became the default. Changing the fixture
+changes what the default loop is held to.
+
+**The loop library** holds example loops beside the runner, under
+`loop-runner/library/`. No install lays them, and an operator gives one to an agent as
+its wire file through admin's `install-loop` (`weaver-admin-Spec` section 4). Its first
+is the
+**context-keeping loop**, `library/context-keeping.py`: the loop that was compiled into
+the worker until the Python loop's act removed it, and the default until the one-line
+loop replaced it, with the pressure flush, the recall's re-entry, the continuity line
+and `SYSTEM_PROMPT`. The same test runs it against the fixture
+`tests/fixtures/context-keeping-expected.json`, that loop's one record, its
+turn-context election's cases and its ask removed and its turn read as a decode and an
+end. The points below are what that fixture's inputs reach, and every fixed sentence.
 
 **The fixed text, byte for byte.** Each block is one string, with no newline at its end
 unless one is written as `\n`.
@@ -685,8 +700,8 @@ run | runs | turn | turns | user | assistant | ": " | " ..." | "\n" | "\n\n"
 - `first_turn` is asked. `fullness` is asked only on a later turn. A
   `null` fullness is no pressure. Under pressure the flush is asked and its answer
   ignored, then the recall. `shape` is asked only on a first turn with nothing seated.
-- **Each pass ends through `board.turn(delta)`**: one decode with the load's sampling,
-  and the reply is that decode, or none where it halted.
+- **Each pass ends through `board.turn(delta)`**: one decode with the load's sampling
+  and adapter, and the reply is that decode, or none where it halted.
 
 **Pressure** is `capacity > 0` and `resident * 5 >= capacity * 4`, each product
 saturating at 2^64 - 1 as Rust's `saturating_mul` does. Python's integers do not
@@ -795,7 +810,8 @@ Version 2 lands with these, in the same act:
   `weaver-harness-Spec` section 6.1, `weaver-trace-Spec` section 3,
   `weaver-admin-harness-contract`, `Loops/diagnostic-replay-loop.md` and the runbook's
   `--turn-context`. Version 2 has no `turn_context` ask, and the default loop never
-  flushes. The code that still reads the election goes with a later code act.
+  flushes. The ask and its port went with version 2's relay. Loop 0's cut, the parse
+  and the enter's member still read the election, and go with a later code act.
 
 Each code act that makes a sentence of version 2 true lists, in its pull request's body,
 the standing sentences it changes (the Planner's ruling of 2026-11-25, point 11).

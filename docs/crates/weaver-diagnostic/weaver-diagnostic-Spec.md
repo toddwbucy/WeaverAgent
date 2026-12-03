@@ -197,8 +197,8 @@ turn, so the recorder applies the rule at admission before the pairing, with the
 serving recorder's own refusals: a turn on a kind that belongs to none refuses as a
 malformed payload, and a missing turn on a kind that belongs to one refuses as the
 required field absent. Until this act the admission judged the pairing alone and
-admitted a turned `flush` or a turnless `model.request`, which a serving recorder
-refuses.
+admitted a turned `flush` or a turnless `model.request`, both of which the table
+below refuses.
 
     turnless        replay.opened, replay.identity, replay.closed, flush, elision,
                     recall
