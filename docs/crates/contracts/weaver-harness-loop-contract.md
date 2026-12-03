@@ -481,7 +481,9 @@ exactly these three steps and no others, and under the digest rule that follows 
    the same identifier always by the same name, and a longer identifier is replaced
    before any it contains. **`M` is a marker no literal text can match**: the script
    chooses one character that stands nowhere in either arm's record before renaming,
-   uses it in both arms, and opens and closes every name with it. A renamed string then
+   uses it in both arms, and opens and closes every name with it. Where every character
+   stands somewhere in the two records, so none is free, the test fails as unmeasured,
+   saying that no marker was free, and compares nothing. A renamed string then
    reads back one way only, as its literal text and its names in order, so no text an
    arm wrote becomes a name and no two different texts compare equal after renaming,
    even where a name meets literal text. The renamed arms are then compared, so wherever they are
