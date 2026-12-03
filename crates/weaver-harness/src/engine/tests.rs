@@ -6014,15 +6014,24 @@ fn with_pass_heard<R>(
     .expect("socketpair");
     let decode = crate::channel::decode_from_owned(near);
     let (release, released) = std::sync::mpsc::channel::<()>();
+    // **A scripted read gives up after five seconds**, the script ending
+    // there: a pass that never sends what the script waits for then fails
+    // the test's assertions rather than hanging the suite on the join.
+    nix::sys::socket::setsockopt(
+        &far,
+        nix::sys::socket::sockopt::ReceiveTimeout,
+        &nix::sys::time::TimeVal::new(5, 0),
+    )
+    .expect("the scripted read's timeout");
     let peer = std::thread::spawn(move || {
         let mut buf = vec![0u8; 65536];
         let mut seen = Vec::new();
         let mut read = |seen: &mut Vec<weaver_types::TokenDirective>| {
-            let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("recv");
+            let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).ok()?;
             let directive: weaver_types::TokenDirective =
                 serde_json::from_slice(&buf[..n]).expect("the directive parses");
             seen.push(directive.clone());
-            directive
+            Some(directive)
         };
         let answer = |answer: &weaver_types::TokenAnswer| {
             let bytes = serde_json::to_vec(answer).expect("answer renders");
@@ -6035,7 +6044,9 @@ fn with_pass_heard<R>(
                     finish,
                     resident,
                 } => {
-                    let directive = read(&mut seen);
+                    let Some(directive) = read(&mut seen) else {
+                        break;
+                    };
                     assert!(
                         matches!(
                             directive,
@@ -6052,7 +6063,9 @@ fn with_pass_heard<R>(
                     finish,
                     resident,
                 } => {
-                    let directive = read(&mut seen);
+                    let Some(directive) = read(&mut seen) else {
+                        break;
+                    };
                     assert!(
                         matches!(
                             directive,
@@ -6060,7 +6073,9 @@ fn with_pass_heard<R>(
                         ),
                         "{directive:?}"
                     );
-                    let directive = read(&mut seen);
+                    let Some(directive) = read(&mut seen) else {
+                        break;
+                    };
                     assert!(
                         matches!(directive, weaver_types::TokenDirective::Cancel { .. }),
                         "the stop cancels at the seam: {directive:?}"
@@ -6070,7 +6085,9 @@ fn with_pass_heard<R>(
                     )));
                 }
                 PeerStep::Flush { before } => {
-                    let directive = read(&mut seen);
+                    let Some(directive) = read(&mut seen) else {
+                        break;
+                    };
                     let weaver_types::TokenDirective::Flush { keep } = directive else {
                         panic!("a flush: {directive:?}");
                     };
