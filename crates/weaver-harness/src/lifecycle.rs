@@ -246,6 +246,11 @@ fn reset_reason(reason: weaver_types::ResetReason) -> String {
 /// sentence cannot say something the record does not. It stays lossy, a
 /// client being owed a sentence rather than four integers, and what it stops
 /// being is independent.
+/// The stopped close's reason where a decode named an adapter the load does
+/// not declare, per `weaver-harness-loop-contract` section 2.2: until the
+/// SPU holds a declared set, every name.
+pub(crate) const ADAPTER_REFUSED: &str = "the loop named an adapter this agent does not declare";
+
 fn refusal_reason(refusal: &weaver_types::TokenRefusal) -> &'static str {
     match refusal {
         weaver_types::TokenRefusal::NotOpen => "the session is not open",
@@ -1186,6 +1191,17 @@ impl Harness {
                         "stopped",
                         "reason",
                         refusal_reason(&refusal),
+                        Some((&turn, &run_ref)),
+                    ),
+                    // **An adapter the load does not declare** halts the pass
+                    // `refused` without reaching the SPU
+                    // (`weaver-harness-loop-contract` section 2.2), and the
+                    // dialer meets the stopped close naming it. Service goes
+                    // on, as for any refused turn.
+                    Err(crate::engine::TurnError::AdapterRefused { turn }) => render_close(
+                        "stopped",
+                        "reason",
+                        ADAPTER_REFUSED,
                         Some((&turn, &run_ref)),
                     ),
                     // The emission arrived mid-stream. **The engine

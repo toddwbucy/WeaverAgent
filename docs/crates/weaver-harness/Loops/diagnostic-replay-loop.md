@@ -101,9 +101,16 @@ identity and feed nothing positionally. **A resident edit is a step of the walk*
 2026-09-26 (#673 item 1): a flush or an elision the source made between two turns is
 driven through the seat's own port with the record's counts before the later turn
 re-feeds, so that turn draws on the resident the source's did, and a reproduction whose
-counts disagree with the record's closes the pass abandoned at identity, naming both. An
-edit landing while a request stands unpaired, or holding no counts, rejects the
-grouping. The M1 run `m1-002` flushed at 255 and re-entered at 259, and a walk that
+counts disagree with the record's closes the pass abandoned at identity, naming both.
+**A flush carrying a turn is a pass's own** (`weaver-harness-loop-contract` version 2),
+and it is reproduced inside that turn's bracket, before the generation that followed it
+in the source, or after the turn's last generation and before its close. One that landed
+before its pass's first generation falls before that generation, and one naming a pass
+that ran no generation falls between brackets, that pass having none to replay. Inside a
+bracket a reproduction that ends the pass closes the bracket first, as a re-feed does.
+The destination's own flush stays turnless, its recorder refusing a turned one. An edit
+landing while a request stands unpaired, holding no counts, or naming a turn another
+turn has followed rejects the grouping. The M1 run `m1-002` flushed at 255 and re-entered at 259, and a walk that
 passed the flush by re-fed turn 37 onto every earlier turn's tokens and diverged there.
 **A source whose open recorded an `identity_prefix_unrecorded` fault does not certify**:
 the identity step refuses it, the input its run opened under being missing from the

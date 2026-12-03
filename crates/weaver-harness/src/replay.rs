@@ -124,9 +124,9 @@ struct SourceGeneration {
     weights_hash: String,
 }
 
-/// A resident edit the source made between turns, with the counts the
+/// A resident edit the source made between generations, with the counts the
 /// record carried for it. The replay reproduces each where it fell, so the
-/// resident a later turn re-feeds onto is the one the source's turn drew on.
+/// resident a later generation re-feeds onto is the one the source's drew on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Edit {
     Flush {
@@ -141,22 +141,91 @@ enum Edit {
     },
 }
 
-/// The holdings grouped: the recorded turns in landing order, and each edit
-/// with the number of turns that preceded it.
-struct Grouped {
-    turns: Vec<(String, Vec<SourceGeneration>)>,
-    edits: Vec<(usize, Edit)>,
+/// Where an edit fell: before the bracket of the turn at index `at` (or
+/// after every turn, `at` being their count) where `inside` is `None`, and
+/// inside that turn's bracket before its generation `inside` where it is
+/// `Some`, the generation count meaning after its last and before its close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Placed {
+    at: usize,
+    inside: Option<usize>,
+    edit: Edit,
 }
 
-/// Reproduces one recorded edit through the seat's own port and holds it to
-/// the record's counts. `Ok(true)` continues the walk. `Ok(false)` means the
+/// The holdings grouped: the recorded turns in landing order, and each edit
+/// placed where it fell among them.
+struct Grouped {
+    turns: Vec<(String, Vec<SourceGeneration>)>,
+    edits: Vec<Placed>,
+}
+
+/// What one reproduced edit came to.
+enum Reproduced {
+    /// The counts agree and the walk goes on.
+    Held,
+    /// The checkpoint ended the pass: a stop or a leave was heard.
+    Stopped,
+    /// The port refused or answered nothing, its refusal already authored.
+    Refused,
+    /// The counts disagree with the record's, named.
+    Diverged(String),
+}
+
+/// Reproduces one recorded edit outside any bracket and holds it to the
+/// record's counts. `Ok(true)` continues the walk. `Ok(false)` means the
 /// pass ended here with its account already recorded: a refused or dead
 /// port authors its own refusal and no close follows, as a refused re-feed
 /// ends the pass, and counts that disagree close it abandoned at identity,
 /// since the replay would go on feeding a context the source never held.
 fn reproduce(seat: &mut impl ReplaySeat, edit: Edit) -> Result<bool, TurnError> {
+    match reproduce_edit(seat, edit)? {
+        Reproduced::Held => Ok(true),
+        Reproduced::Stopped | Reproduced::Refused => Ok(false),
+        Reproduced::Diverged(detail) => {
+            refuse_identity(seat, detail)?;
+            Ok(false)
+        }
+    }
+}
+
+/// Reproduces one recorded edit inside `turn`'s bracket, where a pass's
+/// flush fell between two of its generations (`diagnostic-replay-loop`
+/// section 2). **Every exit closes the bracket first**, the re-feed's own
+/// rule: a stop closes it stopped by the directive, a refusal stopped
+/// refused with no `replay.closed`, disagreeing counts close it clean and
+/// then the pass abandoned at identity, and a lost channel closes it
+/// stopped by a fault, best-effort.
+fn reproduce_inside(
+    seat: &mut impl ReplaySeat,
+    turn: &TurnKey,
+    edit: Edit,
+) -> Result<bool, TurnError> {
+    match reproduce_edit(seat, edit) {
+        Ok(Reproduced::Held) => Ok(true),
+        Ok(Reproduced::Stopped) => {
+            seat.replay_turn_stopped(turn, weaver_trace::StopReason::Directive)?;
+            Ok(false)
+        }
+        Ok(Reproduced::Refused) => {
+            seat.replay_turn_stopped(turn, weaver_trace::StopReason::Refused)
+                .map_err(|_| TurnError::ChannelLost)?;
+            Ok(false)
+        }
+        Ok(Reproduced::Diverged(detail)) => {
+            seat.replay_turn_closed(turn)?;
+            refuse_identity(seat, detail)?;
+            Ok(false)
+        }
+        Err(error) => {
+            let _ = seat.replay_turn_stopped(turn, weaver_trace::StopReason::Fault);
+            Err(error)
+        }
+    }
+}
+
+fn reproduce_edit(seat: &mut impl ReplaySeat, edit: Edit) -> Result<Reproduced, TurnError> {
     if !seat.checkpoint()? {
-        return Ok(false);
+        return Ok(Reproduced::Stopped);
     }
     let (answered, recorded, what) = match edit {
         Edit::Flush { before, after } => (seat.flush(after), (before, after), "flush"),
@@ -168,19 +237,15 @@ fn reproduce(seat: &mut impl ReplaySeat, edit: Edit) -> Result<bool, TurnError> 
         } => (seat.elide(from, to), (before, after), "elision"),
     };
     let Some(answered) = answered? else {
-        return Ok(false);
+        return Ok(Reproduced::Refused);
     };
     if answered != recorded {
-        refuse_identity(
-            seat,
-            format!(
-                "the replay's {what} took the resident from {} to {} where the record's went from {} to {}",
-                answered.0, answered.1, recorded.0, recorded.1
-            ),
-        )?;
-        return Ok(false);
+        return Ok(Reproduced::Diverged(format!(
+            "the replay's {what} took the resident from {} to {} where the record's went from {} to {}",
+            answered.0, answered.1, recorded.0, recorded.1
+        )));
     }
-    Ok(true)
+    Ok(Reproduced::Held)
 }
 
 /// The walk, whole: ask, group, establish identity, re-feed, compare,
@@ -295,9 +360,23 @@ pub(crate) fn drive(
     // record's counts before the later turn re-feeds, so that turn draws on
     // the resident the source's did. The M1 run `m1-002` flushed at 255 and
     // re-entered at 259, and a walk that passed the flush by re-fed turn 37
-    // onto every earlier turn and diverged there (#673 item 1).
+    // onto every earlier turn and diverged there (#673 item 1). **A pass's
+    // own flush falls inside its bracket** (version 2 of the loop seam), so
+    // it is reproduced there, before the generation that followed it.
+    let outside = |index: usize| {
+        edits
+            .iter()
+            .filter(move |placed| placed.at == index && placed.inside.is_none())
+            .map(|placed| placed.edit)
+    };
+    let inside = |index: usize, generation: usize| {
+        edits
+            .iter()
+            .filter(move |placed| placed.at == index && placed.inside == Some(generation))
+            .map(|placed| placed.edit)
+    };
     for (index, (turn_key, generations)) in turns.iter().enumerate() {
-        for &(_, edit) in edits.iter().filter(|(at, _)| *at == index) {
+        for edit in outside(index) {
             if !reproduce(seat, edit)? {
                 return Ok(());
             }
@@ -306,7 +385,12 @@ pub(crate) fn drive(
         if !seat.replay_turn_started(&turn)? {
             return Ok(());
         }
-        for source in generations {
+        for (position, source) in generations.iter().enumerate() {
+            for edit in inside(index, position) {
+                if !reproduce_inside(seat, &turn, edit)? {
+                    return Ok(());
+                }
+            }
             // **The re-feed carries what its recorded generation ran under**,
             // per `diagnostic-replay-loop` section 2, never the declaration's
             // defaults.
@@ -360,9 +444,14 @@ pub(crate) fn drive(
                 }
             }
         }
+        for edit in inside(index, generations.len()) {
+            if !reproduce_inside(seat, &turn, edit)? {
+                return Ok(());
+            }
+        }
         seat.replay_turn_closed(&turn)?;
     }
-    for &(_, edit) in edits.iter().filter(|(at, _)| *at == turns.len()) {
+    for edit in outside(turns.len()) {
         if !reproduce(seat, edit)? {
             return Ok(());
         }
@@ -399,7 +488,13 @@ fn refuse_identity(seat: &mut impl ReplaySeat, detail: String) -> Result<(), Tur
 /// holdings spanning runs refuse at identity instead of replaying a
 /// conversation across a boundary the source never crossed.
 fn group(events: &[Recalled]) -> Result<Grouped, String> {
-    let mut edits: Vec<(usize, Edit)> = Vec::new();
+    let mut edits: Vec<Placed> = Vec::new();
+    // A pass's edit that landed before the pass's first request, by its
+    // index in `edits` and the turn it named: it falls inside that turn's
+    // bracket where the next turn to open is that one, and before the next
+    // bracket otherwise, a pass that ran no generation having no bracket to
+    // replay.
+    let mut awaiting: Vec<(usize, String)> = Vec::new();
     // **A post-flush request is accounted for by a recall**, per
     // `diagnostic-replay-loop` section 2 as of 2026-09-26 (#690 item C2.10):
     // the seat's recall falls between a flush and the re-entry the next
@@ -436,6 +531,11 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     return Err("a model.request carries no turn".to_string());
                 };
                 if !order.contains(turn) {
+                    for (at, named) in awaiting.drain(..) {
+                        if named != *turn {
+                            edits[at].inside = None;
+                        }
+                    }
                     order.push(turn.clone());
                 } else if order.last() != Some(turn) {
                     return Err(format!("turn {turn} resumes after another turn intervened"));
@@ -465,11 +565,16 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     .push(measurement_members(event, turn, request)?);
             }
             // **A resident edit is a step of the walk**, placed after the
-            // turns that preceded it: it lands between turns, so one
-            // arriving while a request stands unpaired is refused.
+            // generations that preceded it: it lands between generations, so
+            // one arriving while a request stands unpaired is refused. A
+            // turnless edit falls between turns, and a pass's own flush,
+            // carrying its turn, inside that turn's bracket.
             "flush" | "elision" => {
                 if let Some(turn) = pending.keys().next() {
-                    return Err(format!("a {} lands inside turn {turn}", event.kind));
+                    return Err(format!(
+                        "a {} lands inside turn {turn}'s generation",
+                        event.kind
+                    ));
                 }
                 let count = |key: &str| -> Result<u64, String> {
                     pair(event, key)
@@ -497,7 +602,33 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                 if event.kind == "flush" {
                     flushed = Some(&event.sequence);
                 }
-                edits.push((order.len(), edit));
+                let placed = match &event.turn {
+                    None => Placed {
+                        at: order.len(),
+                        inside: None,
+                        edit,
+                    },
+                    Some(turn) if order.last() == Some(turn) => Placed {
+                        at: order.len() - 1,
+                        inside: Some(paired.get(turn).map_or(0, Vec::len)),
+                        edit,
+                    },
+                    Some(turn) if order.contains(turn) => {
+                        return Err(format!(
+                            "a {} names turn {turn} after another turn intervened",
+                            event.kind
+                        ));
+                    }
+                    Some(turn) => {
+                        awaiting.push((edits.len(), turn.clone()));
+                        Placed {
+                            at: order.len(),
+                            inside: Some(0),
+                            edit,
+                        }
+                    }
+                };
+                edits.push(placed);
             }
             // The record's own statement of its turn-context election, read
             // from the `load` the holdings carry and never inferred from the
@@ -539,6 +670,9 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
     }
     if let Some((turn, _)) = pending.iter().next() {
         return Err(format!("a model.request in turn {turn} pairs with nothing"));
+    }
+    for (at, _) in awaiting {
+        edits[at].inside = None;
     }
     if carries_recall
         && !independent

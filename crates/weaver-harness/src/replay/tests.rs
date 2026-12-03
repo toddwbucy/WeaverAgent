@@ -1155,3 +1155,153 @@ fn an_input_divergence_names_the_tokens_resident_length() {
     assert_eq!(divergence["recorded"], 2);
     assert_eq!(divergence["recomputed"], 9);
 }
+
+fn turned_flush_event(sequence: u64, turn: &str, before: u64, after: u64) -> String {
+    format!(
+        r#"{{"envelope":{{"kind":"flush","run":"r-1","turn":"{turn}","sequence":"{sequence}"}},"pairs":{{"resident_before":{before},"resident_after":{after}}}}}"#
+    )
+}
+
+/// The indices of each kind's lines in a destination record.
+fn positions(lines: &[serde_json::Value], kind: &str) -> Vec<usize> {
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line["kind"] == kind)
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// **A pass's flush replays inside its bracket, between the two
+/// generations it fell between**, per `diagnostic-replay-loop` section 2
+/// under version 2 of the loop seam: one turn decoded twice with a flush
+/// between, the flush carrying the turn. The second generation re-feeds
+/// onto the 38 tokens the source's did and draws the recorded path, and
+/// the destination holds one bracket with the flush inside it.
+///
+/// Perturbation: place a turned edit as a turnless one, before the next
+/// bracket, and the flush replays after the turn's close, the second
+/// generation re-feeds onto 104 tokens, draws 9999 and the pass diverges.
+/// Watched.
+#[test]
+fn a_pass_flush_between_two_decodes_replays_inside_the_bracket() {
+    fn spu(far: std::os::fd::OwnedFd) {
+        resident_spu(far, 100, &[100, 38]);
+    }
+    let answer = holdings(&[
+        generation("t-1", 4, 6),
+        turned_flush_event(7, "t-1", 104, 38),
+        generation("t-1", 9, 11),
+    ]);
+    let (outcome, lines) = run_drive(Some(answer), spu);
+    assert!(outcome.is_ok());
+    let close = lines.last().expect("the close stands");
+    assert_eq!(close["payload"]["outcome"]["kind"], "certified", "{close}");
+    let started = positions(&lines, "turn.started");
+    let closed = positions(&lines, "turn.closed");
+    let flush = positions(&lines, "flush");
+    assert_eq!(
+        (started.len(), closed.len(), flush.len()),
+        (1, 1, 1),
+        "one bracket and one flush: {lines:?}"
+    );
+    let outputs = positions(&lines, "model.output");
+    assert!(
+        started[0] < outputs[0] && outputs[0] < flush[0] && flush[0] < outputs[1],
+        "the flush between the two generations: {lines:?}"
+    );
+    assert!(flush[0] < closed[0], "inside the bracket: {lines:?}");
+    assert_eq!(lines[flush[0]]["payload"]["resident_before"], 104);
+    assert_eq!(lines[flush[0]]["payload"]["resident_after"], 38);
+}
+
+/// **A pass's flush before its first decode replays inside its bracket,
+/// before that decode**, and one naming a pass that ran no generation
+/// replays before the next bracket, that pass having none to replay.
+///
+/// Perturbation: leave every awaiting edit inside the next turn, and the
+/// flush naming `t-2` replays inside `t-3`'s bracket; turn every awaiting
+/// edit turnless, and the flush naming `t-3` replays before its bracket.
+/// Watched under both.
+#[test]
+fn a_pass_flush_before_its_first_decode_replays_inside_its_bracket() {
+    fn spu(far: std::os::fd::OwnedFd) {
+        resident_spu(far, 100, &[100, 38, 20]);
+    }
+    let answer = holdings(&[
+        generation("t-1", 4, 6),
+        turned_flush_event(7, "t-2", 104, 38),
+        generation("t-3", 9, 11),
+        turned_flush_event(12, "t-4", 42, 20),
+        generation("t-4", 13, 15),
+    ]);
+    let (outcome, lines) = run_drive(Some(answer), spu);
+    assert!(outcome.is_ok());
+    let close = lines.last().expect("the close stands");
+    assert_eq!(close["payload"]["outcome"]["kind"], "certified", "{close}");
+    let started = positions(&lines, "turn.started");
+    let closed = positions(&lines, "turn.closed");
+    let flush = positions(&lines, "flush");
+    assert_eq!((started.len(), flush.len()), (3, 2), "{lines:?}");
+    assert!(
+        closed[0] < flush[0] && flush[0] < started[1],
+        "the flush naming a pass with no generation falls between brackets: {lines:?}"
+    );
+    assert!(
+        started[2] < flush[1] && flush[1] < closed[2],
+        "the flush naming the next pass falls inside its bracket: {lines:?}"
+    );
+}
+
+/// **A pass's flush naming a turn that already gave way to another
+/// refuses the grouping**: the record does not place it.
+#[test]
+fn a_pass_flush_naming_an_earlier_turn_refuses_the_grouping() {
+    let answer = holdings(&[
+        generation("t-1", 4, 6),
+        generation("t-2", 9, 11),
+        turned_flush_event(12, "t-1", 104, 38),
+    ]);
+    let (outcome, lines) = run_drive(Some(answer), idle_decode);
+    assert!(outcome.is_ok());
+    let close = lines.last().expect("the close stands");
+    assert_eq!(close["payload"]["outcome"]["kind"], "abandoned");
+    assert!(
+        close["payload"]["outcome"]["reason"]["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("names turn t-1 after another turn intervened")),
+        "{close}"
+    );
+}
+
+/// **A pass's flush whose counts disagree closes the bracket before the
+/// pass abandons**, so the destination holds no `replay.closed` inside an
+/// open turn.
+///
+/// Perturbation: drop the bracket's close from `reproduce_inside`'s
+/// disagreement arm, and `replay.closed` lands with the turn still open.
+/// Watched.
+#[test]
+fn a_disagreeing_pass_flush_closes_its_bracket_before_the_pass_abandons() {
+    fn spu(far: std::os::fd::OwnedFd) {
+        resident_spu(far, 100, &[100, 38]);
+    }
+    let answer = holdings(&[
+        generation("t-1", 4, 6),
+        turned_flush_event(7, "t-1", 103, 38),
+        generation("t-1", 9, 11),
+    ]);
+    let (outcome, lines) = run_drive(Some(answer), spu);
+    assert!(outcome.is_ok());
+    let close = lines.last().expect("the close stands");
+    assert_eq!(close["payload"]["outcome"]["kind"], "abandoned", "{close}");
+    let closed = positions(&lines, "turn.closed");
+    let flush = positions(&lines, "flush");
+    assert_eq!(closed.len(), 1, "the bracket closes: {lines:?}");
+    assert!(flush[0] < closed[0], "{lines:?}");
+    assert_eq!(
+        lines[closed[0]]["payload"],
+        serde_json::json!({"close": "clean"}),
+        "{lines:?}"
+    );
+}
