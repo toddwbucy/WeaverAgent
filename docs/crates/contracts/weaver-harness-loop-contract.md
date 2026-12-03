@@ -327,6 +327,7 @@ names both.
 | `Halted(N, a, d, r)` | a `refuse` for pass N | loop | `Idle` | closes the turn with `r`'s close |
 | `Open` or `Halted` | any frame section 4 names a break | loop | `Broken` | authors the break's `fault`, closes the turn (below), answers `Err(ChannelLost)` |
 | `Open` or `Halted` | the pass's bound expires, in a read or in a send | loop | `Broken` | as a break |
+| `Open` or `Halted` | the `loop.ask` of an answered ask cannot be authored | harness | `Broken` | sends the loop nothing more, closes the turn with the pass's halt (authoring nothing over a latched record), answers `Err(ChannelLost)`; no `fault`, the loop having broken nothing |
 | `Open` or `Halted` | end of file, a failed read, or a failed or unfinished send | loop | `Broken` | as a break |
 | `Broken` | the harness calls the entry | harness | `Broken` | opens no turn, sends nothing, answers `Err(ChannelLost)` at once |
 

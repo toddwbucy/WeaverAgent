@@ -41,13 +41,15 @@ pub trait Seat {
     /// Whether the open pass has halted.
     fn halted(&self) -> bool;
     /// One answered ask's `loop.ask`, each member as the relay rendered it.
+    /// Answers whether the record took it: where it did not, the relay sends
+    /// the loop nothing more (`weaver-harness-loop-contract` section 3.2).
     fn record_ask(
         &mut self,
         ask: &str,
         tag: u64,
         arguments: &serde_json::Value,
         value: &serde_json::Value,
-    );
+    ) -> bool;
     /// **The relay's wait on the loop's end**, until `until`. A stand-in
     /// waits on the end alone; [`Ports`] keeps the harness's ear open beside
     /// it.
@@ -118,7 +120,7 @@ impl Seat for Ports<'_> {
         tag: u64,
         arguments: &serde_json::Value,
         value: &serde_json::Value,
-    ) {
+    ) -> bool {
         Ports::record_ask(self, ask, tag, arguments, value)
     }
     fn wait_loop(&mut self, end: BorrowedFd<'_>, events: PollFlags, until: Instant) -> LoopWait {

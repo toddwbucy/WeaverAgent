@@ -263,6 +263,8 @@ struct Stand {
     /// Time the harness spends on a wake of its own in the relay's first
     /// wait on the loop, which is the harness's and not the loop's.
     heard_for: Duration,
+    /// Whether the record refuses every `loop.ask`, as a latched one does.
+    refuse_record: bool,
 }
 
 fn stand() -> Stand {
@@ -298,6 +300,7 @@ fn stand() -> Stand {
         slow: Duration::ZERO,
         cut: false,
         heard_for: Duration::ZERO,
+        refuse_record: false,
     }
 }
 
@@ -440,13 +443,20 @@ impl Seat for Stand {
     fn halted(&self) -> bool {
         self.halt.is_some()
     }
-    fn record_ask(&mut self, ask: &str, tag: u64, arguments: &Value, value: &Value) {
+    fn record_ask(&mut self, ask: &str, tag: u64, arguments: &Value, value: &Value) -> bool {
         self.asked.push(Asked {
             ask: ask.to_string(),
             tag,
             arguments: arguments.clone(),
             value: value.clone(),
         });
+        // As `Ports` does: a `loop.ask` the record did not take halts the
+        // pass lost.
+        if self.refuse_record {
+            self.halt.get_or_insert(Halt::Lost);
+            return false;
+        }
+        true
     }
     fn wait_loop(&mut self, end: BorrowedFd<'_>, events: PollFlags, until: Instant) -> LoopWait {
         self.waits += 1;
@@ -1067,6 +1077,40 @@ fn a_halt_heard_while_the_relay_waits_on_the_loop_halts_the_pass() {
         "{result:?}"
     );
     assert_eq!(lines.text(), "");
+}
+
+/// **A value the record did not take never reaches the loop** (the
+/// contract's section 3.2, the row for a `loop.ask` that cannot be
+/// authored): the relay sends no `return`, closes the pass, answers
+/// `ChannelLost` as a lost pass does (invariant 11), names why on its
+/// reasons, and answers the next entry at once. Perturbation: send the
+/// `return` whatever the record answered; the loop reads it and this fails.
+#[test]
+fn a_loop_ask_the_record_refuses_sends_the_loop_nothing() {
+    let (mut relay, far, lines) = made(wide());
+    let mut seat = stand();
+    seat.refuse_record = true;
+    let (result, after) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 0, "seated", "");
+        far.frame()
+    });
+    assert_eq!(after, None, "no return reached the loop");
+    assert!(lost(&result), "{result:?}");
+    assert_eq!(seat.asked.len(), 1, "the record was asked once");
+    assert!(
+        matches!(seat.calls.last(), Some(Call::Close(_))),
+        "the pass closes: {:?}",
+        seat.calls
+    );
+    assert_eq!(
+        lines.text(),
+        "weaver-harness: the loop relay stopped: the record did not take a loop.ask\n"
+    );
+    let opened = seat.calls.len();
+    let (again, _) = drive(&mut relay, &far, &mut seat, "y", |_| ());
+    assert!(lost(&again), "{again:?}");
+    assert_eq!(seat.calls.len(), opened, "the next entry opens no turn");
 }
 
 #[test]

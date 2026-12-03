@@ -2479,6 +2479,9 @@ of `weaver-harness-loop-contract` version 2 holds the bracket per pass:
 - **Every answered ask is recorded.** After the port's own events and before the
   `return`, the relay authors one `loop.ask` naming the ask, its tag, its arguments and
   the value returned. `end` and `refuse` author none: the turn's close records them.
+  A `loop.ask` the record does not take is never answered: the relay sends the loop
+  nothing more, the pass closes with its halt, and the entry answers `ChannelLost`
+  (`weaver-harness-loop-contract` section 3.2).
 - **`flush` and `recall` carry the pass's turn.** A flush or a recall a pass asks is
   authored inside the bracket with its turn, the turnless forms standing for loop 0's
   own flushes and the enter's `identity` recall. The recorder refuses a turned `recall`

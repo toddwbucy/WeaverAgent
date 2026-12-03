@@ -371,7 +371,8 @@ impl Seat for Recording {
         _tag: u64,
         _arguments: &serde_json::Value,
         _value: &serde_json::Value,
-    ) {
+    ) -> bool {
+        true
     }
 }
 

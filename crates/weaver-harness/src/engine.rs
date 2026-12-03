@@ -1480,16 +1480,17 @@ impl<'a> Ports<'a> {
     /// the port's own events and before the relay sends the `return`
     /// (`weaver-harness-loop-contract` section 2.2). A record that has
     /// latched authors nothing, and a `loop.ask` that does not author halts
-    /// the pass `"lost"`.
+    /// the pass `"lost"`. Answers whether the record took it, which the relay
+    /// reads before it sends the `return` (section 3.2).
     pub fn record_ask(
         &mut self,
         ask: &str,
         tag: u64,
         arguments: &serde_json::Value,
         value: &serde_json::Value,
-    ) {
+    ) -> bool {
         let Some(turn) = self.pass.as_ref().map(|pass| pass.turn.clone()) else {
-            return;
+            return false;
         };
         if self.recorder.failed()
             || self
@@ -1498,7 +1499,9 @@ impl<'a> Ports<'a> {
                 .is_err()
         {
             self.halt_lost();
+            return false;
         }
+        true
     }
 
     /// **The relay's wait on the loop, with the harness's ear open**
@@ -3241,6 +3244,24 @@ impl<'a> Ports<'a> {
             .author_diagnostic(self.recorder, kind, None, Some(payload))
             .map_err(|_| TurnError::ChannelLost)?;
         Ok(())
+    }
+
+    /// Latches the record by a submission refused on its own, a foreign
+    /// session's, as `a_directive_mid_turn_is_not_answered_over_a_latched_record`
+    /// does, so a test can drive a port over a latched record.
+    #[cfg(test)]
+    pub(crate) fn latch_record(&mut self) {
+        let foreign = Author::new(
+            &weaver_types::SessionId("s-foreign".into()),
+            &weaver_types::RunId("r-1".into()),
+        );
+        let _ = foreign.author_fault(
+            self.recorder,
+            Subsystem::Harness,
+            None,
+            &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
+        );
+        assert!(self.recorder.failed(), "the foreign submission latches");
     }
 
     /// The declared session's name, for the identity event that carries it.

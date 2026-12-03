@@ -157,7 +157,21 @@ impl<W: Write> LoopRelay<W> {
         seat.open_pass(text)?;
         self.pass += 1;
         match self.run(seat, text) {
-            Ok(end) => seat.close_pass(end),
+            Ok(Some(end)) => seat.close_pass(end),
+            // **The record did not take a `loop.ask`** (the contract's
+            // section 3.2): the loop was sent nothing more, the pass closes
+            // with the halt the failed record set, authoring nothing over a
+            // latched record, and the relay answers as a lost pass does
+            // (invariant 11). It is no break of the loop's, so no `fault`.
+            Ok(None) => {
+                self.broken = true;
+                let _ = writeln!(
+                    self.reasons,
+                    "weaver-harness: the loop relay stopped: the record did not take a loop.ask"
+                );
+                let _ = seat.close_pass(PassEnd::Ended);
+                Err(TurnError::ChannelLost)
+            }
             Err(cause) => {
                 self.break_with(&cause);
                 let _ = seat.close_pass(PassEnd::Broken(cause.to_string()));
@@ -174,7 +188,9 @@ impl<W: Write> LoopRelay<W> {
         );
     }
 
-    fn run(&mut self, seat: &mut impl Seat, text: &str) -> Result<PassEnd, Break> {
+    /// One pass's frames: its end, or `None` where the record did not take
+    /// an answered ask's `loop.ask` and the `return` was never sent.
+    fn run(&mut self, seat: &mut impl Seat, text: &str) -> Result<Option<PassEnd>, Break> {
         let end = self.end.as_fd();
         let open = self.pass;
         let mut budget = Budget {
@@ -198,7 +214,7 @@ impl<W: Write> LoopRelay<W> {
                     if pass != open {
                         return Err(Break::OtherPass { named: pass, open });
                     }
-                    return Ok(PassEnd::Refused);
+                    return Ok(Some(PassEnd::Refused));
                 }
                 LoopFrame::Ask { pass, tag, ask } => {
                     if pass != open {
@@ -228,7 +244,8 @@ impl<W: Write> LoopRelay<W> {
                                         Err(Break::ReplyNamesNoGeneration(n))
                                     }
                                 }
-                            };
+                            }
+                            .map(Some);
                         }
                         Ask::Seated => ("seated", json!({}), json!(seat.seated())),
                         Ask::FirstTurn => ("first_turn", json!({}), json!(seat.first_turn())),
@@ -286,7 +303,10 @@ impl<W: Write> LoopRelay<W> {
                     };
                     // One `loop.ask` per answered ask, after the port's own
                     // events and before the `return` (the contract's 2.2).
-                    seat.record_ask(name, tag, &arguments, &value);
+                    // A value the record did not take never reaches the loop.
+                    if !seat.record_ask(name, tag, &arguments, &value) {
+                        return Ok(None);
+                    }
                     send_frame(
                         end,
                         &mut budget,

@@ -7180,6 +7180,42 @@ fn a_break_in_a_halted_pass_closes_with_the_halts_close() {
     );
 }
 
+/// **`Ports::record_ask` answers whether the record took the ask**, which
+/// the relay reads before it sends the `return`
+/// (`weaver-harness-loop-contract` section 3.2): `true` for a pass's ask over
+/// a sound record, `false` with no pass, and `false` over a latched record,
+/// which halts the pass `"lost"`. Perturbation: answer `true` after the
+/// failed record halts the pass; this fails.
+#[test]
+fn a_loop_ask_answers_whether_the_record_took_it() {
+    let (answers, _) = with_pass(vec![], false, |ports| {
+        let none = ports.record_ask(
+            "seated",
+            0,
+            &serde_json::json!({}),
+            &serde_json::json!(true),
+        );
+        ports.open_pass("ask me").expect("the pass opens");
+        let took = ports.record_ask(
+            "seated",
+            0,
+            &serde_json::json!({}),
+            &serde_json::json!(true),
+        );
+        ports.latch_record();
+        let latched = ports.record_ask(
+            "seated",
+            1,
+            &serde_json::json!({}),
+            &serde_json::json!(true),
+        );
+        let halted = ports.pass_halted();
+        let _ = ports.close_pass(PassEnd::Ended);
+        (none, took, latched, halted)
+    });
+    assert_eq!(answers, (false, true, false, true));
+}
+
 /// **A `loop.ask` keeps its line within the bound, the value giving way
 /// first** (`weaver-trace-Spec` section 3): small arguments and value stand
 /// whole; a value past the bound is named by digest and length with the

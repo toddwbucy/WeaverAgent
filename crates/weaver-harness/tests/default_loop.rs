@@ -327,7 +327,9 @@ impl Seat for Recording {
     fn halted(&self) -> bool {
         self.halt.is_some()
     }
-    fn record_ask(&mut self, _ask: &str, _tag: u64, _arguments: &Value, _value: &Value) {}
+    fn record_ask(&mut self, _ask: &str, _tag: u64, _arguments: &Value, _value: &Value) -> bool {
+        true
+    }
 }
 
 /// What the dialer is answered, as the fixtures write it.
