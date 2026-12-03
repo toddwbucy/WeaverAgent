@@ -266,19 +266,19 @@ The input is the inspected artifact's lineage: canonical event JSON as the trace
 it, selected per event by the tee's key-based filter, fixed at load. **The tee's rulings
 of 2026-08-18**: the envelope always rides and is not electable, session, run, turn,
 kind, and sequence crossing on every distilled event so no election can produce an
-unattributable row, and the election ranges over payload keys alone, with three exceptions
-in `weaver-trace-PRD` section 11: the identity prefix, ruled 2026-09-04 and stated
-below, a restored message, ruled 2026-09-26, and a state write, a value a loop wrote, as
-of `weaver-harness-loop-contract` version 3. An elected kind with no payload keys is
-a meaningful election, because presence itself is state. **The default election is the
-envelope of every kind and nothing more**, the operator electing payload keys on top of
-it, so a deployment that elects nothing still holds the session's shape - what happened,
-in what order, in which turn - and pays for no payload it never asked to keep. An event
-the election does not match costs nothing and is dropped at the tee, the trace remaining
-complete regardless, because the tee reads the stream and never thins it. The run
-identifies itself in that stream since the ruling of 2026-08-14, admin's run reference
-having replaced the ordinal, so what state receives is attributable to the run that
-produced it without this crate minting any identity of its own.
+unattributable row, and the election ranges over payload keys alone, with three
+exceptions in `weaver-trace-PRD` section 11: the identity prefix, ruled 2026-09-04 and
+stated below, a restored message, ruled 2026-09-26, and a state write, a value a loop
+wrote, as of `weaver-harness-loop-contract` version 3. An elected kind with no payload
+keys is a meaningful election, because presence itself is state. **The default election
+is the envelope of every kind and nothing more**, the operator electing payload keys on
+top of it, so a deployment that elects nothing still holds the session's shape - what
+happened, in what order, in which turn - and pays for no payload it never asked to keep.
+An event the election does not match costs nothing and is dropped at the tee, the trace
+remaining complete regardless, because the tee reads the stream and never thins it. The
+run identifies itself in that stream since the ruling of 2026-08-14, admin's run
+reference having replaced the ordinal, so what state receives is attributable to the run
+that produced it without this crate minting any identity of its own.
 
 **The identity is held here and served from here at every load**, on the operator's
 ruling of 2026-10-06 (#1) that the system prompt is state, which supersedes the ruling

@@ -550,31 +550,31 @@ ask of 2026-09-04. The `identity` ask reads the event rows of kind `message.syst
 whose turn is absent and whose run is the run of the newest such row, ordered by the
 `id` column, with their pairs, and answers them as
 `{"answer":{"identity":{"messages":[...]}}}`, each the distillate's own shape, an empty
-list where the session holds none, per the contract's fifth ask of 2026-09-04. The `read`
-ask reads the event rows of kind `state.write` in the declared session whose pair keyed
-`key` holds the asked key's canonical JSON, takes the one of greatest `id`, and answers
-`{"answer":{"read":{"found":true,"value":"..."}}}` with that row's `value` pair as it
-crossed, or `{"answer":{"read":{"found":false}}}` where there is none, per the
-contract's eighth ask of 2026-12-03. **No table is added**: a write lands as an event row
-and its two pairs like any distillate, the tee carrying both pairs whatever the election,
-and a save point's image holds it with every other row, so a restored load reads it back.
-A malformed ask is dropped whole the way a malformed distillate is, and the resulting
+list where the session holds none, per the contract's fifth ask of 2026-09-04. The
+`read` ask reads the event rows of kind `state.write` in the declared session whose pair
+keyed `key` holds the asked key's canonical JSON, takes the one of greatest `id`, and
+answers `{"answer":{"read":{"found":true,"value":V}}}`, `V` that row's `value` pair
+spliced as it crossed through the one reader every answer uses, or
+`{"answer":{"read":{"found":false}}}` where there is none, per the contract's eighth ask
+of 2026-12-03. **No table is added**: a write lands as an event row and its two pairs
+like any distillate, the tee carrying both pairs whatever the election, and a save
+point's image holds it with every other row, so a restored load reads it back. A
+malformed ask is dropped whole the way a malformed distillate is, and the resulting
 silence is the harness's bound to convert into a missing answer. **The `restored` ask
-answers the load's outcome**, per the contract's `restored` ask of 2026-10-02: the member
-judges the descriptor's save point against the opener's schema when the opener lands,
-holds the outcome, and answers `{"answer":{"restored":{"lineage":{...}}}}` with the
-stamp it restored, its `lineage` carrying `digest`, `run`, `sequence` and `turn`,
+answers the load's outcome**, per the contract's `restored` ask of 2026-10-02: the
+member judges the descriptor's save point against the opener's schema when the opener
+lands, holds the outcome, and answers `{"answer":{"restored":{"lineage":{...}}}}` with
+the stamp it restored, its `lineage` carrying `digest`, `run`, `sequence` and `turn`,
 `{"answer":{"restored":{}}}` where it stood empty, or
-`{"answer":{"restored":{"refused":"<reason>"}}}`, the reason among them `schema-mismatch`
-where the save point's schema is not the opener's and `stamp disagrees with the image`
-where the image's own last landing is not the stamp's, immediately and parking never.
-**The `snapshot` ask
-writes a save point and answers its stamp, and the finished name follows the
-acknowledgement**, per the contract's sixth ask of 2026-10-02 as amended by the
-operator's ruling of 2026-10-06 on #1: the ask carries `ask`, the harness's ordinal for
-the exchange (Codex on #94, round 10), and the member serializes the whole database with
-its schema and its stamp, writes it as a part in its room, never over one that stands,
-and answers
+`{"answer":{"restored":{"refused":"<reason>"}}}`, the reason among them
+`schema-mismatch` where the save point's schema is not the opener's and `stamp disagrees
+with the image` where the image's own last landing is not the stamp's, immediately and
+parking never. **The `snapshot` ask writes a save point and answers its stamp, and the
+finished name follows the acknowledgement**, per the contract's sixth ask of 2026-10-02
+as amended by the operator's ruling of 2026-10-06 on #1: the ask carries `ask`, the
+harness's ordinal for the exchange (Codex on #94, round 10), and the member serializes
+the whole database with its schema and its stamp, writes it as a part in its room, never
+over one that stands, and answers
 `{"answer":{"snapshot":{"ask":N,"save-point":...,"run":...,"sequence":...,"turn":...,"digest":...}}}`
 echoing the ordinal and naming the finished name the file will take, the position it
 covers with the last turn that run's holdings carry, and the digest of its bytes, or
@@ -585,14 +585,14 @@ digest both it links the finished name and answers
 `{"answer":{"finished":{"ask":N,"save-point":...}}}`, and an acknowledgement naming no
 part it holds, or one whose ordinal or digest is not the part's, or a link that fails,
 is answered by nothing, the part removed. An ask without its ordinal is not this ask and
-answers nothing. **The leave's
-save point is taken before the `unload` event**, per `weaver-harness-Spec` section 6 as
-of A3.2, so the holdings a load restores never carry the prior run's `unload` event,
-lifecycle provenance the record keeps, and a rebuild through the preload door to the
-save point's stamp stops before it too, which is what keeps the restore-equals-rebuild
-instrument, `a_reloaded_store_equals_a_full_replay`, equal by construction. It runs in stream order like every ask, so the save point
-covers exactly the distillates the stream carried before it, and a write that failed
-part way is what the load's check exists to catch.
+answers nothing. **The leave's save point is taken before the `unload` event**, per
+`weaver-harness-Spec` section 6 as of A3.2, so the holdings a load restores never carry
+the prior run's `unload` event, lifecycle provenance the record keeps, and a rebuild
+through the preload door to the save point's stamp stops before it too, which is what
+keeps the restore-equals-rebuild instrument, `a_reloaded_store_equals_a_full_replay`,
+equal by construction. It runs in stream order like every ask, so the save point covers
+exactly the distillates the stream carried before it, and a write that failed part way
+is what the load's check exists to catch.
 
 **Three protocol bounds are this crate's elections, each named with what its
 breach means, per the audit of 2026-08-26.** The answer ceiling is one

@@ -285,8 +285,11 @@ since the tee's feed and the state ask both run on the harness's serving thread
 (`weaver-harness-Spec` section 6). A write that returned `false` never reached the
 member, so a read finds the value before it, or none. A read answers within the
 declared session, so a value written in an earlier load of the session reads back in a
-later one, the save point carrying it. It authors no event of its own: its `loop.ask`
-carries the answer whole.
+later one, carried by a save point the member took. A session landed through the
+preload door holds a write only where its election names `state.write`, since that
+door's contract draws the turnless-system exception alone
+(`weaver-analysis-state-contract` section 3). It authors no event of its own: its
+`loop.ask` carries the answer whole.
 
 **Why 61440 bytes: the value crosses every line whole, the tee's socket among them.**
 Every spelling on the path splices the value as written: the tee's distillate and the
@@ -309,9 +312,9 @@ is 1,532 bytes, every integer at 2^64 - 1 and the envelope's identifiers empty.
 | the `state.write` line | the recorder's refusal past the bound | 62,989 bytes of payload, with the envelope beside it | the value stands as its spelling |
 | the write's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,057 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,519 bytes |
 | the `write` ask on this seam | one message, 64 KiB, section 2.4 | 63,071 bytes | it needs no series |
-| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 524,334 bytes with its newline | the member serves the value as the string that crossed, doubled as above. The answer carries no envelope, so the line is fixed: any value past 524,265 bytes would not fit, and 262144 leaves half the line spare. This is the tightest line on the path |
-| the read's `loop.ask` | 1 MiB, `LOOP_ASK_LINE_BOUND` | 263,770 bytes of payload, with the envelope beside it | the value stands unescaped. Both forms stay whole wherever the envelope's identifiers take less than 784,806 bytes |
-| the `read` return on this seam | 8 MiB, section 2.4 | 262,248 bytes | a series of five slices |
+| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,484 bytes with its newline | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed |
+| the read's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,066 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,510 bytes |
+| the `read` return on this seam | one message, 64 KiB, section 2.4 | 61,544 bytes | it needs no series |
 
 The bound is a fixed number and not the buffer read at run time: a box whose default is
 smaller, or a member that falls far behind, loses the tee by the rule that already
@@ -352,9 +355,9 @@ other than M is a break.
 **Which frames need it.** A `return` of `recall`, `shape` or `decode` can, since the
 state seam reads an answer line of up to 1 MiB (`state.rs`:64) and a generation's text
 has no bound of this seam's, and so can a `decode` ask, which carries a re-entry and the
-turn's text, and an `end` whose reply carries text. A `write` ask never does: the bound on
-a written value keeps it within one message (section 2.2). So can a `return` of `read`, which carries a written value.
-**A `pass` frame never does.** Its text is the decoded member of a gate line of at most
+turn's text, and an `end` whose reply carries text. A `write` ask and a `read` return
+never do: the bound on a written value keeps each within one message (section 2.2). **A
+`pass` frame never does.** Its text is the decoded member of a gate line of at most
 49,041 bytes (`weaver-gate` `relay.rs`:51), and `serde_json` writes the shortest escape
 for every character, so no text re-encodes longer than it arrived. Encoding the worst
 lines (text of `U+0001`, of `"`, of a four-byte character, and of ASCII, each at the
