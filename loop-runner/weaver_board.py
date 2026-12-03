@@ -4,13 +4,20 @@
 A wire file's on_turn(board, text) asks the harness through the Board it is handed, one
 wire at a time or up to four outstanding:
 
-    board.seated()          board.turn_context()     board.first_turn()
-    board.fullness()        board.flush(keep)        board.recall(last_turns)
-    board.shape()           board.turn(delta)        board.refuse()
+    board.seated()          board.first_turn()       board.fullness()
+    board.flush(keep)       board.recall(last_turns) board.shape()
+    board.decode(delta, sampling=None, adapter=None)
+    board.end(reply=None)   board.refuse()
+    board.turn(delta, sampling=None, adapter=None)
 
 or board.ask(name, **arguments), which sends the ask and gives its tag, and
-board.wait(tag), which gives its value. turn and refuse end the pass, and each is sent
-only with no other ask outstanding (the contract's section 3).
+board.wait(tag), which gives its value. A decode gives a generation, {"decode", "text",
+"finish", "resident", "capacity", "cut"}, or a halt, {"decode", "halted"}. end and
+refuse end the pass, and each is sent only with no other ask outstanding (the contract's
+section 3). end's reply is None (the dialer receives the ended close), {"text": s}, or
+{"decode": n} naming a decode of the pass that gave a generation. turn is the loop of one
+decode: it decodes, then ends the pass with that decode as its reply, or with none where
+the decode halted.
 
 The board checks each frame before it sends it, with the relay's own rules. A frame that
 breaks them raises Mistake and is not sent: the runner refuses that pass, and the seam
@@ -26,18 +33,22 @@ surrogate are refused, by this module's own code, since Python's json takes each
 them. A frame over 64 KiB crosses as the segment series of section 2.4."""
 
 import json
+import math
 import socket
+import struct
 import types
 
-VERSION = "weaver-loop/1"
+VERSION = "weaver-loop/2"
 ENVELOPE = 64 * 1024
 TOTAL = 8 * 1024 * 1024
 OUTSTANDING = 4
 ASKS_PER_PASS = 64
 INT_MAX = (1 << 64) - 1
-ASKS = ("seated", "turn_context", "first_turn", "fullness", "flush", "recall", "shape", "turn")
+ADAPTER_BYTES = 255
+ASKS = ("seated", "first_turn", "fullness", "flush", "recall", "shape", "decode", "end")
 # Read only, so no wire file can loosen the board's own checks between passes.
-ARGUMENTS = types.MappingProxyType({"flush": ("keep",), "recall": ("last_turns",), "turn": ("delta",)})
+ARGUMENTS = types.MappingProxyType({"flush": ("keep",), "recall": ("last_turns",),
+                                    "decode": ("delta", "sampling", "adapter"), "end": ("reply",)})
 
 
 class Refused(Exception):
@@ -166,6 +177,67 @@ def check_delta(delta):
                 raise Refused("a delta block that is not exactly the type text and a string text")
 
 
+def check_temperature(value):
+    """The contract's section 2: a JSON number written with no sign, read as a double and
+    carried as an f32 rounded to nearest, finite and at least 0. Read off the wire, every
+    number but an integer of the range is a Number holding its literal text; built by the
+    wires, it is an int or a float."""
+    if isinstance(value, Number):
+        if value.written.startswith("-"):
+            raise Refused("a temperature written with a sign")
+        double = float(value.written)
+    elif type(value) is int:
+        if value < 0:
+            raise Refused("a temperature written with a sign")
+        double = float(value)
+    elif type(value) is float:
+        if math.isnan(value) or math.copysign(1.0, value) < 0:
+            raise Refused("a temperature written with a sign")
+        double = value
+    else:
+        raise Refused("a temperature that is no number")
+    try:
+        # pack rounds to nearest, and refuses a value that rounds past the f32 range.
+        carried = struct.unpack("<f", struct.pack("<f", double))[0]
+    except OverflowError:
+        raise Refused("a temperature past the range once carried")
+    if math.isinf(carried):
+        raise Refused("a temperature past the range once carried")
+
+
+def check_sampling(sampling):
+    """null, or an object of one or both of temperature and seed (section 2.2)."""
+    if sampling is None:
+        return
+    if not isinstance(sampling, dict) or not sampling or set(sampling) - {"temperature", "seed"}:
+        raise Refused("a sampling that is neither null nor an object of one or both of temperature and seed")
+    if "temperature" in sampling:
+        check_temperature(sampling["temperature"])
+    if "seed" in sampling and not (is_int(sampling["seed"]) and 0 <= sampling["seed"] <= INT_MAX):
+        raise Refused("a seed that is no integer of 0 to 2^64 - 1")
+
+
+def check_adapter(adapter):
+    """null, or a string of 1 to 255 bytes (section 2.2)."""
+    if adapter is None:
+        return
+    if not isinstance(adapter, str) or not 1 <= len(adapter.encode("utf-8", "surrogatepass")) <= ADAPTER_BYTES:
+        raise Refused("an adapter that is neither null nor a string of 1 to 255 bytes")
+
+
+def check_reply(reply):
+    """null, exactly {"text": s}, or exactly {"decode": n} (section 2.2). Which decodes
+    gave a generation is the pass's, and the board checks it apart."""
+    if reply is None:
+        return
+    if isinstance(reply, dict) and len(reply) == 1:
+        if "text" in reply and isinstance(reply["text"], str):
+            return
+        if "decode" in reply and is_int(reply["decode"]) and 0 <= reply["decode"] <= INT_MAX:
+            return
+    raise Refused("a reply that is not null, exactly a text string, or exactly a decode")
+
+
 def check_hello(frame, wires_sha256):
     """The loop's first frame, as the relay reads it."""
     if not isinstance(frame.get("kind"), str):
@@ -202,8 +274,12 @@ def check_loop_frame(frame, open_pass):
             _int(frame, "keep")
         elif name == "recall" and frame["last_turns"] is not None:
             _int(frame, "last_turns")
-        elif name == "turn":
+        elif name == "decode":
             check_delta(frame["delta"])
+            check_sampling(frame["sampling"])
+            check_adapter(frame["adapter"])
+        elif name == "end":
+            check_reply(frame["reply"])
     elif kind == "hello":
         raise Refused("a second hello")
     elif kind in ("pass", "return"):
@@ -306,6 +382,10 @@ class Board:
         self._asked = 0
         self._broken = None
         self._ended_by = None
+        # The pass's decodes by tag, each its index in the pass, and the indices that gave
+        # a generation: the only decodes a reply may name.
+        self._decodes = {}
+        self._generated = set()
         # The bytes of a return read and not yet taken: kept before the parse, so a
         # limit of the interpreter's met while parsing loses no frame (act 2, section 9).
         self._kept = None
@@ -314,6 +394,7 @@ class Board:
         self._pass, self._ended, self._next_tag = number, False, 0
         self._outstanding, self._returned, self._asked = [], {}, 0
         self._ended_by, self._kept = None, None
+        self._decodes, self._generated = {}, set()
 
     @property
     def ended(self):
@@ -321,7 +402,7 @@ class Board:
 
     @property
     def ended_by(self):
-        """What ended the open pass, "turn" or "refuse", or None while it is open."""
+        """What ended the open pass, "end" or "refuse", or None while it is open."""
         return self._ended_by
 
     @property
@@ -339,7 +420,7 @@ class Board:
 
     def _send(self, frame):
         self._whole()
-        # The relay counts every ask of a pass, the turn among them, and breaks at the
+        # The relay counts every ask of a pass, the end among them, and breaks at the
         # sixty-fifth (the contract's section 3).
         if frame.get("kind") == "ask" and self._asked >= ASKS_PER_PASS:
             raise Mistake("a sixty-fifth ask in one pass")
@@ -360,8 +441,8 @@ class Board:
         """Send one ask of the closed list and give its tag."""
         if self._ended:
             raise Limit("an ask after the pass ended")
-        if name == "turn":
-            raise Limit("turn ends the pass: call board.turn(delta)")
+        if name == "end":
+            raise Limit("end ends the pass: call board.end(reply)")
         if len(self._outstanding) >= OUTSTANDING:
             raise Limit("a fifth outstanding ask: wait for one first")
         own = sorted(set(arguments) & {"kind", "pass", "tag", "ask"})
@@ -373,6 +454,8 @@ class Board:
         self._send(frame)
         self._next_tag += 1
         self._outstanding.append(tag)
+        if name == "decode":
+            self._decodes[tag] = len(self._decodes) + 1
         return tag
 
     def wait(self, tag):
@@ -411,24 +494,29 @@ class Board:
                 self._broken = e
                 raise
             self._kept = None
-            self._returned[self._outstanding.pop(0)] = frame["value"]
+            answered = self._outstanding.pop(0)
+            value = frame["value"]
+            if answered in self._decodes and isinstance(value, dict) and "text" in value:
+                self._generated.add(self._decodes[answered])
+            self._returned[answered] = value
         return self._returned.pop(tag)
 
     def _end(self, frame):
         if self._ended:
             raise Limit("the pass has ended")
+        ended_by = "refuse" if frame["kind"] == "refuse" else "end"
         if self._outstanding:
-            ended_by = "refuse" if frame["kind"] == "refuse" else "turn"
             raise Limit("%s sent with %d asks outstanding" % (ended_by, len(self._outstanding)))
+        reply = frame.get("reply")
+        if (isinstance(reply, dict) and is_int(reply.get("decode"))
+                and reply["decode"] not in self._generated):
+            raise Mistake("a reply naming decode %r, which is no generation of the pass" % (reply["decode"],))
         self._send(frame)
         self._ended = True
-        self._ended_by = "refuse" if frame["kind"] == "refuse" else "turn"
+        self._ended_by = ended_by
 
     def seated(self):
         return self.wait(self.ask("seated"))
-
-    def turn_context(self):
-        return self.wait(self.ask("turn_context"))
 
     def first_turn(self):
         return self.wait(self.ask("first_turn"))
@@ -445,13 +533,31 @@ class Board:
     def shape(self):
         return self.wait(self.ask("shape"))
 
-    def turn(self, delta):
-        """End the pass with the turn: the harness runs it and answers no return."""
-        self._end({"kind": "ask", "pass": self._pass, "tag": self._next_tag, "ask": "turn", "delta": delta})
+    def decode(self, delta, sampling=None, adapter=None):
+        """One decode: a generation, or a halt."""
+        return self.wait(self.ask("decode", delta=delta, sampling=sampling, adapter=adapter))
+
+    def end(self, reply=None):
+        """End the pass with its reply, which the harness answers with no return."""
+        self._end({"kind": "ask", "pass": self._pass, "tag": self._next_tag, "ask": "end", "reply": reply})
         self._next_tag += 1
 
+    def turn(self, delta, sampling=None, adapter=None):
+        """The loop of one decode: decode, then end the pass with that decode as its reply,
+        or with none where it halted. Returns nothing, the pass being ended. The relay
+        counts the end among a pass's 64 asks, so a turn with room for one ask alone is a
+        Mistake before its decode is sent."""
+        self._whole()
+        if not self._ended and self._asked + 2 > ASKS_PER_PASS:
+            raise Mistake("a turn with room for one ask alone: its end would be the sixty-fifth")
+        value = self.decode(delta, sampling, adapter)
+        if isinstance(value, dict) and "text" in value:
+            self.end({"decode": value["decode"]})
+        else:
+            self.end(None)
+
     def refuse(self):
-        """End the pass with no turn: the harness answers ChannelLost."""
+        """End the pass with the loop's refusal: its turn closes stopped by the loop."""
         self._end({"kind": "refuse", "pass": self._pass})
 
 

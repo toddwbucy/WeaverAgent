@@ -118,6 +118,13 @@ fn text_of(message: &Message) -> String {
 
 /// The floor's cause in the record's spelling: the two crates link downward
 /// only, so the harness converts at authorship.
+/// The loop's own reply text as a clean close names it: the lowercase hex
+/// sha256 of its UTF-8 bytes (`weaver-trace-Spec` section 3).
+fn text_sha256(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
 pub(crate) fn trace_cause(cause: weaver_types::Cause) -> weaver_trace::Cause {
     weaver_trace::Cause { uid: cause.uid }
 }
@@ -274,6 +281,10 @@ pub struct Ports<'a> {
     leave_deadline: Option<std::time::Instant>,
     /// The leave's cause, for a wind-down its bound cuts short.
     wind_down_cause: Option<weaver_types::Cause>,
+    /// **The loop relay waits on the loop**, nothing of the harness's own
+    /// running: a stop or an unload heard then halts the pass and cancels
+    /// nothing, there being no generation and no call out to cancel.
+    loop_waiting: bool,
     /// The declared drain bound in seconds, lent with the leave slot, from
     /// which a leave heard mid-turn takes its drain's deadline.
     drain_bound: Option<u64>,
@@ -295,8 +306,9 @@ pub struct Ports<'a> {
     /// Whether the open seated a prefix, the run's admission fact lent at
     /// the grant ([`Ports::seated`]).
     seated: bool,
-    /// The run's turn-context election, from the enter, lent at the grant
-    /// ([`Ports::turn_context`]).
+    /// The run's turn-context election, from the enter, lent at the grant:
+    /// loop 0's cut before its own turns reads it, until the election's
+    /// code retires (`weaver-harness-Spec` section 6.1).
     turn_context: weaver_types::TurnContext,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
@@ -391,6 +403,12 @@ pub struct Generated {
     pub finish: weaver_types::Finish,
     pub resident: u64,
     pub capacity: u64,
+    /// **The decode's tool round was cut by the unload**: a held graceful
+    /// leave halts no pass, and S4's "finishes what it can without further
+    /// input" still cuts a call that waits on outside input, so the decode
+    /// answers its generation so far with the cut named here and in its
+    /// `loop.ask` (`weaver-harness-loop-contract` section 3.2).
+    pub cut: bool,
 }
 
 /// What a decode answers: a generation, or the pass's halt.
@@ -424,16 +442,57 @@ impl StepSampling {
 /// **How a pass ends**, of the ends this act carries. C3 of act 7 adds the
 /// loop's own text, no reply and the loop's refusal with the relay that
 /// asks for them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PassEnd {
-    /// Version 1's turn: one decode, closed by the rule a turn always
-    /// closed by, the stop directive closing it stopped only where it cut
-    /// the generation, and a stop that lost the race to a natural
-    /// completion answered at rest over a clean close.
+    /// Loop 0's turn: one decode, closed by the rule a turn always closed
+    /// by, the stop directive closing it stopped only where it cut the
+    /// generation, and a stop that lost the race to a natural completion
+    /// answered at rest over a clean close.
     Turn,
-    /// The reply names this decode of the pass, whose text the dialer
-    /// receives. A halted pass closes with its halt's close instead.
+    /// `end` naming this decode of the pass, whose text the dialer receives.
     Decode(u64),
+    /// `end` naming the loop's own text, received as it stands.
+    Text(String),
+    /// `end` with no reply: the dialer receives the `ended` close.
+    Ended,
+    /// The loop's `refuse`: the turn closes stopped by the loop, and service
+    /// goes on.
+    Refused,
+    /// A break of the seam, its one reason line: a `fault` of the case
+    /// `loop_broken` before the close, and service ends
+    /// (`weaver-harness-loop-contract` section 3.2).
+    Broken(String),
+}
+
+/// **What the dialer receives at the close**, read by the frame path's
+/// render (`weaver-gate-world-contract` section 3) for a pass the operator's
+/// stop did not abort.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivered {
+    /// A generation's text, `emission`, its cut marked where it was cut:
+    /// loop 0's turn and a reply naming a decode.
+    Answer,
+    /// The loop's own text, `emission`, with no cut marked.
+    LoopText,
+    /// Nothing: the `ended` close.
+    Nothing,
+    /// The loop refused its pass: the stopped close naming it.
+    LoopRefused,
+    /// The pass halted by the unload: the stopped close naming it, and no
+    /// reply (`weaver-harness-loop-contract` section 3.3, invariant 6).
+    Unloaded,
+}
+
+/// What the relay's wait on the loop ended on ([`Ports::wait_loop`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoopWait {
+    /// The loop's end is ready.
+    Ready,
+    /// The wait's bound came, or the harness took a wake of its own: the
+    /// relay spends what passed and waits again.
+    Quiet,
+    /// The wait itself failed.
+    Failed,
 }
 
 /// What every generation of a serving residency carries, per
@@ -496,6 +555,9 @@ pub enum TurnError {
 /// decide its next move.
 #[derive(Debug, Clone)]
 pub struct TurnOutcome {
+    /// What the dialer receives at the close, where the stop did not abort
+    /// the turn.
+    pub delivered: Delivered,
     /// The turn this outcome closed, so the close a client receives can name
     /// it, per `weaver-gate-world-contract` section 3. Carried from what the
     /// turn already holds rather than rebuilt: a second construction is a
@@ -553,7 +615,7 @@ impl<'a> Ports<'a> {
     /// lint is answered rather than obeyed. `seated` is the run's admission
     /// fact for [`Ports::seated`] (ADP-4), an argument rather than a default
     /// so that no grant can leave it out, and `turn_context` the run's
-    /// election for [`Ports::turn_context`] (#423), an argument for the same
+    /// election for loop 0's cut (#423), an argument for the same
     /// reason. `carried` is the run's carried set, an argument for the same
     /// reason again.
     #[allow(clippy::too_many_arguments)]
@@ -597,6 +659,7 @@ impl<'a> Ports<'a> {
             leave_deadline: None,
             drain_bound: None,
             wind_down_cause: None,
+            loop_waiting: false,
             deadline_passed: false,
             cut_by_leave: false,
             gate_lost: false,
@@ -633,6 +696,9 @@ impl<'a> Ports<'a> {
         turn: &TurnKey,
         execution: Option<&weaver_types::ExchangeId>,
     ) -> Result<(), TurnError> {
+        if self.loop_waiting {
+            return Ok(());
+        }
         if execution.is_some() && self.interrupted_at.get().is_none() {
             self.interrupted_at.set(Some(std::time::Instant::now()));
         }
@@ -680,6 +746,20 @@ impl<'a> Ports<'a> {
             || self.leave.as_ref().is_some_and(|held| {
                 held.as_ref().is_some_and(|held| {
                     held.progress.directed == crate::lifecycle_table::Leave::Forced
+                })
+            })
+    }
+
+    /// **Whether the unload halts a pass**, per `weaver-harness-loop-contract`
+    /// section 3.2: a forced leave, a join, or a held leave's bound passing.
+    /// A held graceful leave halts nothing, a call it interrupted named as
+    /// the decode's cut instead.
+    fn unload_halts(&self) -> bool {
+        self.cut_by_leave
+            || self.leave.as_ref().is_some_and(|held| {
+                held.as_ref().is_some_and(|held| {
+                    held.progress.directed == crate::lifecycle_table::Leave::Forced
+                        || held.progress.leave == crate::lifecycle_table::Leave::Forced
                 })
             })
     }
@@ -1233,23 +1313,14 @@ impl<'a> Ports<'a> {
         self.seated
     }
 
-    /// **The run's turn-context election**, per `weaver-harness-Spec`
-    /// section 6's turn-context read (#423): the declaration's election as
-    /// the enter carried it resolved, a read the loop answers. Under
-    /// `independent` the shipped loop returns the decode context to the
-    /// identity prefix before every turn through [`Ports::flush`], so each
-    /// turn is answered from the prefix the open seated and its own request
-    /// alone, and loop 0 makes the same cut before its own two turns, the
-    /// seeding turn and the wind-down.
-    pub fn turn_context(&self) -> weaver_types::TurnContext {
-        self.turn_context
-    }
-
-    /// **Run one turn**, per `weaver-harness-Spec` section 6.1. Loop 1 supplies
-    /// the delta as canonical messages, and loop 0 drives the exchange and
-    /// authors the record: the turn bracket, the delta as message events, the
-    /// three model events across the boundary, and the assistant's turn as a
-    /// message event. Loop 1 authors nothing.
+    /// **Run one turn of one decode**, per `weaver-harness-Spec` section 6.1:
+    /// version 1's turn, which no production path calls since the relay
+    /// speaks version 2. Loop 0's own turns, the seeding turn and the
+    /// wind-down, run the same bracket, and the engine's suite drives it as
+    /// the scripted turn. The caller supplies the delta as canonical
+    /// messages, and loop 0 drives the exchange and authors the record: the
+    /// turn bracket, the delta as message events, the three model events
+    /// across the boundary, and the assistant's turn as a message event.
     ///
     /// The seam is append-only, so only the delta crosses, the SPU holding the
     /// resident session from the open at enter. The model events splice what
@@ -1260,7 +1331,12 @@ impl<'a> Ports<'a> {
     /// received, and opens the bracket as `turn.started`'s payload
     /// (`weaver-trace-Spec` section 3), so the record shows the request
     /// before any ask.
-    pub fn turn(&mut self, request: &str, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
+    #[cfg(test)]
+    pub(crate) fn turn(
+        &mut self,
+        request: &str,
+        delta: Vec<Message>,
+    ) -> Result<TurnOutcome, TurnError> {
         self.bracketed(request, delta, true)
     }
 
@@ -1355,6 +1431,99 @@ impl<'a> Ports<'a> {
     /// before anything the pass causes. Answers the key, or `ChannelLost`
     /// where the record would not take the open or a pass already stands,
     /// either leaving no bracket to close.
+    /// Whether the open pass has halted (`weaver-harness-loop-contract`
+    /// section 3.1's `Halted`). False with no pass open.
+    pub fn pass_halted(&self) -> bool {
+        self.pass.as_ref().is_some_and(|pass| pass.halt.is_some())
+    }
+
+    /// **The pass halts on a lost record**: an answered ask whose `loop.ask`
+    /// did not author leaves the record latched, so the pass halts `"lost"`
+    /// where it had not halted, and its close answers `ChannelLost`.
+    fn halt_lost(&mut self) {
+        if let Some(pass) = self.pass.as_mut()
+            && pass.halt.is_none()
+        {
+            pass.halt = Some(Halt::Lost);
+            pass.error = Some(TurnError::ChannelLost);
+        }
+    }
+
+    /// **One answered ask's `loop.ask`**, inside the open pass's turn, after
+    /// the port's own events and before the relay sends the `return`
+    /// (`weaver-harness-loop-contract` section 2.2). A record that has
+    /// latched authors nothing, and a `loop.ask` that does not author halts
+    /// the pass `"lost"`.
+    pub fn record_ask(
+        &mut self,
+        ask: &str,
+        tag: u64,
+        arguments: &serde_json::Value,
+        value: &serde_json::Value,
+    ) {
+        let Some(turn) = self.pass.as_ref().map(|pass| pass.turn.clone()) else {
+            return;
+        };
+        if self.recorder.failed()
+            || self
+                .author
+                .author_loop_ask(self.recorder, &turn, ask, tag, arguments, value)
+                .is_err()
+        {
+            self.halt_lost();
+        }
+    }
+
+    /// **The relay's wait on the loop, with the harness's ear open**
+    /// (`weaver-harness-loop-contract` section 5): the loop's end for
+    /// `events`, the verb connection or the listener while none stands, the
+    /// gate's death and a held leave's deadline, until `until`. A stop
+    /// directive or a forced unload heard here halts the open pass, and
+    /// cancels nothing, nothing running (section 3.2): `Ready` once the
+    /// loop's end is, `Quiet` at `until` or after a wake the harness took.
+    pub fn wait_loop(
+        &mut self,
+        end: std::os::fd::BorrowedFd<'_>,
+        events: nix::poll::PollFlags,
+        until: std::time::Instant,
+    ) -> LoopWait {
+        let wake = match self.exchange_wake_on(end, events, Some(until)) {
+            Ok(ExchangeWake::Work) => return LoopWait::Ready,
+            Ok(ExchangeWake::Quiet) => return LoopWait::Quiet,
+            Ok(wake) => wake,
+            Err(_) => return LoopWait::Failed,
+        };
+        let Some((turn, mut stop)) = self
+            .pass
+            .as_mut()
+            .map(|pass| (pass.turn.clone(), pass.stop.take()))
+        else {
+            return LoopWait::Quiet;
+        };
+        self.loop_waiting = true;
+        let heard = self.handle_turn_control(wake, &turn, &mut stop, None);
+        self.loop_waiting = false;
+        let unload = self.unload_halts();
+        let pass = self
+            .pass
+            .as_mut()
+            .expect("the pass stands through the wait");
+        let stopped = stop.is_some();
+        pass.stop = stop;
+        match heard {
+            Err(error) => {
+                if pass.halt.is_none() {
+                    pass.halt = Some(Halt::Lost);
+                    pass.error = Some(error);
+                }
+            }
+            Ok(()) if pass.halt.is_none() && unload => pass.halt = Some(Halt::Unload),
+            Ok(()) if pass.halt.is_none() && stopped => pass.halt = Some(Halt::Directive),
+            Ok(()) => {}
+        }
+        LoopWait::Quiet
+    }
+
     pub fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
         if self.pass.is_some() {
             return Err(TurnError::ChannelLost);
@@ -1471,7 +1640,7 @@ impl<'a> Ports<'a> {
         // **An unload outranks the directive**, as the lifecycle table's
         // close does for a turn (3.0, S4 and S10 x turn closes).
         let halt_now = match &ran {
-            Ok(_) if self.unload_ends_turn() || self.cut_by_leave => Some(Halt::Unload),
+            Ok(_) if self.unload_halts() => Some(Halt::Unload),
             Ok(_) if stop.is_some() => Some(Halt::Directive),
             Ok(_) => None,
             Err(TurnError::Refused { .. } | TurnError::AdapterRefused { .. }) => {
@@ -1481,7 +1650,7 @@ impl<'a> Ports<'a> {
             Err(TurnError::Unlicensed { .. }) => Some(Halt::Unlicensed),
             Err(TurnError::ChannelLost) => Some(Halt::Lost),
         };
-        if let Ok((generation, _)) = &ran {
+        if let Ok((generation, _, _)) = &ran {
             *self.fullness = Some((generation.resident, generation.capacity));
         }
         let pass = self
@@ -1498,7 +1667,7 @@ impl<'a> Ports<'a> {
                     halted: halt_now.expect("an error halts the pass"),
                 }
             }
-            Ok((generation, unrecovered)) => {
+            Ok((generation, unrecovered, round_cut)) => {
                 pass.unrecovered.extend(unrecovered);
                 let cut = matches!(generation.finish, weaver_types::Finish::Stopped);
                 let answer = Generated {
@@ -1507,6 +1676,7 @@ impl<'a> Ports<'a> {
                     finish: generation.finish,
                     resident: generation.resident,
                     capacity: generation.capacity,
+                    cut: round_cut,
                 };
                 pass.generations[(decode - 1) as usize] = Some(generation);
                 match halt_now {
@@ -1527,12 +1697,36 @@ impl<'a> Ports<'a> {
         let Some(mut pass) = self.pass.take() else {
             return Err(TurnError::ChannelLost);
         };
+        // **A break's fault stands directly before the close**, whatever the
+        // close is (`weaver-harness-loop-contract` section 3.2), and a record
+        // that has latched authors neither.
+        if let PassEnd::Broken(reason) = &end {
+            let report = crate::authorship::harness_report(
+                weaver_types::FaultCase::LoopBroken,
+                &serde_json::json!({ "reason": reason }).to_string(),
+            );
+            if self.recorder.failed()
+                || self
+                    .author
+                    .author_fault(self.recorder, Subsystem::Harness, Some(&pass.turn), &report)
+                    .is_err()
+            {
+                return Err(TurnError::ChannelLost);
+            }
+        }
+        let broken = matches!(end, PassEnd::Broken(_));
         let answered = match pass.error.take() {
             Some(error) => self.close_failed(&pass.turn, error, &mut pass.stop),
             None => match end {
                 PassEnd::Turn => self.close_one_decode(&mut pass),
-                PassEnd::Decode(reply) => self.close_naming(&mut pass, reply),
+                end => self.close_ended(&mut pass, end),
             },
+        };
+        // A break ends service whatever its close was.
+        let answered = if broken {
+            answered.and(Err(TurnError::ChannelLost))
+        } else {
+            answered
         };
         // **The reading is taken after everything this turn authors**, the
         // close on the error path included. A turn is where events arrive in
@@ -1616,6 +1810,7 @@ impl<'a> Ports<'a> {
         let (aborted, clean) = self.close_turn(&turn, &generation, &mut pass.stop)?;
         let cut_at_capacity = Self::cut_at_capacity_of(clean, aborted, &generation);
         Ok(TurnOutcome {
+            delivered: Delivered::Answer,
             turn,
             emission: generation.emission,
             stopped: matches!(generation.finish, weaver_types::Finish::Stopped),
@@ -1626,50 +1821,65 @@ impl<'a> Ports<'a> {
         })
     }
 
-    /// **A pass whose reply names a decode**, per
-    /// `weaver-harness-loop-contract` section 3.2: a halted pass closes with
-    /// its halt's close, whatever the loop asks, and an open one closes
-    /// `Clean` naming the decode whose text the dialer receives. A reply
-    /// naming no decode that completed is a break the relay meets before it
-    /// asks for this close (section 4); reached anyway, the pass closes
-    /// stopped by the loop and answers `ChannelLost`.
-    fn close_naming(&mut self, pass: &mut Pass, reply: u64) -> Result<TurnOutcome, TurnError> {
+    /// **A pass the loop ended**, per `weaver-harness-loop-contract` section
+    /// 3.2: a halted pass closes with its halt's close whatever the loop
+    /// asks, and an open one as its end says, `Clean` naming the reply, the
+    /// `ended` close's `Clean` naming none, or stopped by the loop for a
+    /// refusal or a break. A reply naming no decode that completed is a
+    /// break the relay meets before it asks for this close (section 4);
+    /// reached anyway, the pass closes stopped by the loop and answers
+    /// `ChannelLost`.
+    fn close_ended(&mut self, pass: &mut Pass, end: PassEnd) -> Result<TurnOutcome, TurnError> {
         let turn = pass.turn.clone();
-        let named = reply
-            .checked_sub(1)
-            .and_then(|index| pass.generations.get(index as usize).cloned().flatten());
+        let named = match &end {
+            PassEnd::Decode(reply) => reply
+                .checked_sub(1)
+                .and_then(|index| pass.generations.get(index as usize).cloned().flatten()),
+            _ => None,
+        };
         let held_cause = self.held_position().map(|(_, cause)| cause);
-        let (close, aborted) = match pass.halt {
-            Some(Halt::Directive) => (
+        let stopped_by_loop = TurnClose::Stopped {
+            reason: weaver_trace::StopReason::Loop,
+            cause: None,
+        };
+        let (close, aborted, delivered) = match (pass.halt, &end) {
+            (Some(Halt::Directive), _) => (
                 TurnClose::Stopped {
                     reason: weaver_trace::StopReason::Directive,
                     cause: pass.stop.as_ref().map(|(_, cause)| trace_cause(*cause)),
                 },
                 true,
+                Delivered::Nothing,
             ),
-            Some(Halt::Unload) => (
+            (Some(Halt::Unload), _) => (
                 TurnClose::Stopped {
                     reason: weaver_trace::StopReason::Unload,
                     cause: held_cause.or(self.wind_down_cause).map(trace_cause),
                 },
                 false,
+                Delivered::Unloaded,
             ),
-            _ if named.is_none() => (
-                TurnClose::Stopped {
-                    reason: weaver_trace::StopReason::Loop,
-                    cause: None,
-                },
-                false,
-            ),
-            _ => (
+            (_, PassEnd::Decode(reply)) if named.is_some() => (
                 TurnClose::Clean {
-                    reply: Some(weaver_trace::Reply::Decode(reply)),
+                    reply: Some(weaver_trace::Reply::Decode(*reply)),
                 },
                 false,
+                Delivered::Answer,
             ),
+            (_, PassEnd::Text(text)) => (
+                TurnClose::Clean {
+                    reply: Some(weaver_trace::Reply::TextSha256(text_sha256(text))),
+                },
+                false,
+                Delivered::LoopText,
+            ),
+            (_, PassEnd::Ended) => (TurnClose::Clean { reply: None }, false, Delivered::Nothing),
+            (_, PassEnd::Refused) => (stopped_by_loop, false, Delivered::LoopRefused),
+            // A reply naming no completed decode, and a break.
+            _ => (stopped_by_loop, false, Delivered::Nothing),
         };
+        let unnamed = matches!(end, PassEnd::Decode(_)) && named.is_none() && pass.halt.is_none();
         let clean = matches!(close, TurnClose::Clean { .. });
-        let unnamed = !clean && pass.halt.is_none();
         self.author
             .author(
                 self.recorder,
@@ -1685,18 +1895,20 @@ impl<'a> Ports<'a> {
         if unnamed {
             return Err(TurnError::ChannelLost);
         }
-        // The outcome reads the named decode's generation, or, where the
-        // pass halted, the last generation it ran, the partial standing.
-        let generation = named.or_else(|| pass.generations.iter().rev().find_map(Clone::clone));
-        let (emission, finish, cut_at_capacity) = match &generation {
-            Some(generation) => (
-                generation.emission.clone(),
-                Some(generation.finish),
-                Self::cut_at_capacity_of(clean, aborted, generation),
-            ),
-            None => (String::new(), None, false),
+        let (emission, finish, cut_at_capacity) = match (&end, delivered) {
+            (PassEnd::Text(text), Delivered::LoopText) => (text.clone(), None, false),
+            (_, Delivered::Answer) => {
+                let generation = named.expect("an answer names its decode");
+                (
+                    generation.emission.clone(),
+                    Some(generation.finish),
+                    Self::cut_at_capacity_of(clean, aborted, &generation),
+                )
+            }
+            _ => (String::new(), None, false),
         };
         Ok(TurnOutcome {
+            delivered,
             turn,
             emission,
             stopped: matches!(finish, Some(weaver_types::Finish::Stopped)),
@@ -1743,7 +1955,15 @@ impl<'a> Ports<'a> {
         stop: &mut StopSlot,
         author_delta: bool,
         sampling: Option<StepSampling>,
-    ) -> Result<(weaver_types::Generation, Vec<weaver_types::UnrecoveredCall>), TurnError> {
+    ) -> Result<
+        (
+            weaver_types::Generation,
+            Vec<weaver_types::UnrecoveredCall>,
+            bool,
+        ),
+        TurnError,
+    > {
+        let interrupted_before = self.unload_interrupted;
         // **A tool-result message in loop 1's delta refuses before anything
         // is authored**, per `weaver-harness-Spec` section 6: the role's one
         // door is the grant's, inside this turn's own execution loop, so a
@@ -1777,6 +1997,8 @@ impl<'a> Ports<'a> {
         let mut delta = delta;
         let mut rounds = 0usize;
         let mut unrecovered = Vec::new();
+        // Calls the unload left unsent when the round loop ended on it.
+        let mut left_unsent;
         let generation = 'rounds: loop {
             let mut generation = self.generate_once(turn, delta, stop, sampling)?;
             unrecovered.extend(generation.unrecovered.iter().cloned());
@@ -1788,6 +2010,7 @@ impl<'a> Ports<'a> {
                     _ => None,
                 })
                 .collect();
+            left_unsent = !calls.is_empty() && self.unload_ends_turn();
             if calls.is_empty()
                 || stop.is_some()
                 || self.unload_ends_turn()
@@ -1821,7 +2044,8 @@ impl<'a> Ports<'a> {
             delta = next_delta;
         };
 
-        Ok((generation, unrecovered))
+        let round_cut = left_unsent || (self.unload_interrupted && !interrupted_before);
+        Ok((generation, unrecovered, round_cut))
     }
 
     /// **The parse's report, authored at the answer**, per
@@ -2213,7 +2437,9 @@ impl<'a> Ports<'a> {
                                 // stream is consumed to the close it
                                 // will produce, the answer owed after
                                 // the record, not here.
-                                if let Some(execution) = execution {
+                                if self.loop_waiting {
+                                    // Nothing runs to cancel: the pass halts.
+                                } else if let Some(execution) = execution {
                                     self.gate
                                         .as_ref()
                                         .expect("invocation gate")
@@ -2390,7 +2616,9 @@ impl<'a> Ports<'a> {
                     Err(_) => return Err(TurnError::ChannelLost),
                 }
             }
-            ExchangeWake::Work => unreachable!("work is consumed by the exchange"),
+            ExchangeWake::Work | ExchangeWake::Quiet => {
+                unreachable!("work and quiet are consumed by the wait")
+            }
         }
         Ok(())
     }
@@ -2772,6 +3000,8 @@ impl<'a> Ports<'a> {
                 },
                 // A re-feed keeps no leave deadline; one met is spent.
                 ExchangeWake::Deadline => self.deadline_passed = true,
+                // Only the loop relay's wait is bounded from outside.
+                ExchangeWake::Quiet => {}
                 // A diagnostic replay stands no gate; a hang-up is not
                 // watched again.
                 ExchangeWake::GateLost => self.gate_lost = true,
@@ -3072,12 +3302,27 @@ impl<'a> Ports<'a> {
     }
 
     fn exchange_wake(&self, work: std::os::fd::BorrowedFd<'_>) -> Result<ExchangeWake, TurnError> {
+        self.exchange_wake_on(work, nix::poll::PollFlags::POLLIN, None)
+    }
+
+    /// The exchange wait over `work` for `events`, ending with
+    /// [`ExchangeWake::Quiet`] at `until` where one is given: the loop relay's
+    /// wait on the loop's end, under what is left of its pass's bound.
+    fn exchange_wake_on(
+        &self,
+        work: std::os::fd::BorrowedFd<'_>,
+        events: nix::poll::PollFlags,
+        until: Option<std::time::Instant>,
+    ) -> Result<ExchangeWake, TurnError> {
         use nix::poll::{PollFd, PollFlags, poll};
         use std::os::fd::AsFd;
         loop {
+            if until.is_some_and(|until| std::time::Instant::now() >= until) {
+                return Ok(ExchangeWake::Quiet);
+            }
             let mut fds: Vec<PollFd<'_>> = Vec::with_capacity(3);
             let mut wakes: Vec<ExchangeWake> = Vec::with_capacity(3);
-            fds.push(PollFd::new(work, PollFlags::POLLIN));
+            fds.push(PollFd::new(work, events));
             wakes.push(ExchangeWake::Work);
             match self.pending.as_ref().map(|slot| slot.as_ref()) {
                 Some(Some(connection)) => {
@@ -3131,13 +3376,17 @@ impl<'a> Ports<'a> {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
             };
+            let bounded = match (deadline, until) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
             // **The clock is read before every wait** (Codex on #119, round
             // 1): a generation that keeps its channel readable never lets the
             // wait time out, and it is the one the bound exists to cut.
             if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
                 return Ok(ExchangeWake::Deadline);
             }
-            let wait = crate::lifecycle::poll_timeout_until(deadline);
+            let wait = crate::lifecycle::poll_timeout_until(bounded);
             match poll(&mut fds, wait) {
                 Ok(0) if interrupt.is_some_and(|d| std::time::Instant::now() >= d) => {
                     return Ok(ExchangeWake::InterruptBound);
@@ -3149,7 +3398,7 @@ impl<'a> Ports<'a> {
                 Err(nix::errno::Errno::EINTR) => continue,
                 Err(_) => return Err(TurnError::ChannelLost),
             }
-            let woken = PollFlags::POLLIN | PollFlags::POLLHUP | PollFlags::POLLERR;
+            let woken = PollFlags::POLLIN | PollFlags::POLLHUP | PollFlags::POLLERR | events;
             if fds.iter().any(|fd| {
                 fd.revents()
                     .is_some_and(|revents| revents.contains(PollFlags::POLLNVAL))
@@ -3184,6 +3433,8 @@ impl<'a> Ports<'a> {
 #[derive(Clone, Copy)]
 enum ExchangeWake {
     Work,
+    /// The loop relay's own bound came first.
+    Quiet,
     Dial,
     Directive,
     /// The leave's deadline passed.

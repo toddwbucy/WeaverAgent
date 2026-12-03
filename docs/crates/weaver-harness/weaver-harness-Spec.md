@@ -2486,12 +2486,26 @@ of `weaver-harness-loop-contract` version 2 holds the bracket per pass:
   relay's flush port authors a turned `flush` (`weaver-trace-Spec` section 3).
 - **Loop 0's wind-down stays its own turn**, run outside the loop as before, and is
   never a pass.
-- **Until the relay speaks version 2, a turn of version 1 is a pass of one decode**:
-  `Ports::turn` opens the pass, decodes once under the load's sampling, and closes by
-  the rule a turn always closed by. The stop directive closes it stopped only where it
-  cut the generation; a stop that lost the race to a completed generation closes it
-  `Clean` and is answered at rest. Under version 2 that stop halts the pass, the
-  completed decode answering its generation and the close being the directive's.
+- **Loop 0's own turns are passes of one decode**, the seeding turn and the wind-down:
+  each opens the pass, decodes once under the load's sampling, and closes by the rule a
+  turn of version 1 closed by. The stop directive closes it stopped only where it cut
+  the generation; a stop that lost the race to a completed generation closes it `Clean`
+  and is answered at rest. In a loop's pass that stop halts the pass, the completed
+  decode answering its generation and the close being the directive's.
+- **A held graceful leave that cuts a decode's tool round** interrupts the call out,
+  runs no further round, and the decode answers the generation that asked the call
+  with its cut named, `"unload"`, in its answer and its `loop.ask`. The pass stays open
+  (`weaver-harness-loop-contract` section 3.2).
+- **The dialer's answer follows the close.** A clean close naming a decode answers that
+  generation's text with its finish's marker; one naming the loop's text answers that
+  text with no marker; one with no reply answers `ended`. A close stopped by the loop's
+  refusal answers stopped, "the agent's loop refused the turn", and a pass the unload
+  halted answers stopped, "the agent is unloading", with no reply
+  (`weaver-gate-world-contract` section 3, the contract's invariant 6).
+- **The relay keeps the harness's ear open while it waits on the loop.** A stop or a
+  forced leave heard there halts the pass and sends the loop nothing; a graceful leave
+  is held and halts nothing; the stop is answered after the close it causes. No cancel
+  reaches the SPU, which runs nothing while the loop is asked.
 
 **Enforced by perturbation-verified tests** over a scripted decode seam, the port's in
 `src/engine/tests.rs` and the replay's in `src/replay/tests.rs`: a pass of two decodes
@@ -2499,11 +2513,17 @@ and a flush between them closes one turn with one reply, the flush carrying the 
 turn and each decode's sampling reaching its generation; a stop heard in the first
 decode halts the second, which reaches no SPU, nor does the flush; each halt maps to its
 close and its answer; an adapter named by string halts `"refused"` with no frame to the
-SPU; a pass's flush replays inside its bracket between the generations it fell between.
-The relay act's suite adds a scripted loop: a broken frame authors `loop_broken` before
-the stopped close. Watched to fail when the bracket opens after the `pass` frame, when a
-halted decode generates, when a reply reaches the dialer before the close, and when an
-ask goes unrecorded.
+SPU; a graceful leave cutting a tool round names the cut and halts nothing, a forced one
+halts; a stop or a forced leave heard while the relay waits halts the pass and cancels
+nothing; each end closes as the loop said, a break's `loop_broken` fault standing
+directly before its close; a `loop.ask` past its bound gives way value first; a pass's
+flush replays inside its bracket between the generations it fell between. The relay's
+in `src/loop_relay/tests.rs`, over a scripted loop and a recording seat: each listed
+ask reaches its seat call and its `loop.ask`; a halted pass closes with its halt
+whatever the loop ends it with; a reply naming no generation of the pass is a break; a
+refusal closes stopped by the loop and leaves the relay idle. Watched to fail when the
+bracket opens after the `pass` frame, when a halted decode generates, when a reply
+reaches the dialer before the close, and when an ask goes unrecorded.
 The ports above are the loop's whole reach into the store and the classifier, so state
 management composes against the same granted surface as every loop and mints nothing.
 **Its opinions are settings in the declaration's `[state-management]` table**, each with

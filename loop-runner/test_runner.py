@@ -305,8 +305,13 @@ def typed(err):
     return out
 
 
-def ended(passes, turns, refused):
-    return {"loop": "end", "passes": passes, "turns": turns, "refused": refused}
+def ended(passes, ended_by_end, refused):
+    return {"loop": "end", "passes": passes, "ended": ended_by_end, "refused": refused}
+
+
+# A decode's generation, as the harness returns it (the contract's section 2.2).
+GENERATION = {"decode": 1, "text": "the answer", "finish": "completed", "resident": 7, "capacity": 100,
+              "cut": None}
 
 
 def at_end(harness):
@@ -328,6 +333,8 @@ def two_passes(harness):
     seen.append(frame(harness))
     send(harness, {"kind": "return", "pass": 1, "tag": 0, "value": True})
     seen.append(frame(harness))
+    send(harness, {"kind": "return", "pass": 1, "tag": 1, "value": GENERATION})
+    seen.append(frame(harness))
     send(harness, {"kind": "pass", "pass": 2, "text": "again"})
     seen.append(frame(harness))
     send(harness, {"kind": "return", "pass": 2, "tag": 0, "value": False})
@@ -336,13 +343,15 @@ def two_passes(harness):
 
 
 seen, rc, err = served(on_turn, two_passes)
-check("the hello carries the version and the digest", seen[0] == {"kind": "hello", "version": "weaver-loop/1", "wires_sha256": "d" * 64})
-check("pass 1: the wires ask seated, then turn with the text",
+check("the hello carries the version and the digest", seen[0] == {"kind": "hello", "version": "weaver-loop/2", "wires_sha256": "d" * 64})
+check("pass 1: the wires ask seated, then decode the text, then end naming that decode",
       seen[1] == {"kind": "ask", "pass": 1, "tag": 0, "ask": "seated"}
-      and seen[2] == {"kind": "ask", "pass": 1, "tag": 1, "ask": "turn",
-                      "delta": [{"role": "user", "content": [{"type": "text", "text": "hello"}]}]})
+      and seen[2] == {"kind": "ask", "pass": 1, "tag": 1, "ask": "decode",
+                      "delta": [{"role": "user", "content": [{"type": "text", "text": "hello"}]}],
+                      "sampling": None, "adapter": None}
+      and seen[3] == {"kind": "ask", "pass": 1, "tag": 2, "ask": "end", "reply": {"decode": 1}})
 check("pass 2: tags start again at 0, and the wires refuse",
-      seen[3] == {"kind": "ask", "pass": 2, "tag": 0, "ask": "seated"} and seen[4] == {"kind": "refuse", "pass": 2})
+      seen[4] == {"kind": "ask", "pass": 2, "tag": 0, "ask": "seated"} and seen[5] == {"kind": "refuse", "pass": 2})
 check("the harness's end closing ends the runner with 0 and one end line counting the passes (%r)" % err,
       rc == 0 and typed(err) == [ended(2, 1, 1)])
 
@@ -417,9 +426,21 @@ def after_turn_raising(board, text):
     raise ValueError("late")
 
 
-seen, rc, err = served(after_turn_raising, one_pass)
+def two_turns(harness):
+    """Two passes, each answering the wires' one decode, and the frames each sent."""
+    frame(harness)
+    seen = []
+    for number, text in ((1, "x"), (2, "y")):
+        send(harness, {"kind": "pass", "pass": number, "text": text})
+        seen.append(frame(harness))
+        send(harness, {"kind": "return", "pass": number, "tag": 0, "value": GENERATION})
+        seen.append(frame(harness))
+    return seen
+
+
+seen, rc, err = served(after_turn_raising, two_turns)
 check("a raise after the turn sends nothing more, and says so",
-      isinstance(seen, list) and seen[0]["ask"] == "turn" and seen[1]["ask"] == "turn"
+      isinstance(seen, list) and [f.get("ask") for f in seen] == ["decode", "end", "decode", "end"]
       and typed(err) == [{"loop": "raised", "pass": 1, "reason": "on_turn raised after the pass ended: ValueError: late"},
                          {"loop": "raised", "pass": 2, "reason": "on_turn raised after the pass ended: ValueError: late"},
                          ended(2, 2, 0)])
@@ -431,7 +452,7 @@ def refuse_then_raise(board, text):
 
 
 seen, rc, err = served(refuse_then_raise, one_pass)
-check("a raise after the wires' own refuse is counted refused, not turned (%r)" % err[-80:],
+check("a raise after the wires' own refuse is counted refused, not ended (%r)" % err[-80:],
       seen == [{"kind": "refuse", "pass": 1}, {"kind": "refuse", "pass": 2}] and typed(err)[-1] == ended(2, 0, 2))
 
 
@@ -624,7 +645,7 @@ def mistaken(kind):
         elif kind == "an unlisted ask":
             board.ask("seed")
         elif kind == "an argument named ask":
-            board.ask("seated", ask="turn", delta=[{"role": "user", "content": [{"type": "text", "text": "x"}]}])
+            board.ask("seated", ask="decode", delta=[{"role": "user", "content": [{"type": "text", "text": "x"}]}])
         elif kind == "keep -1":
             board.flush(-1)
         elif kind == "SystemExit":
@@ -725,9 +746,11 @@ try:
     asked = frame(harness)
     send(harness, {"kind": "return", "pass": 1, "tag": 0, "value": True})
     turned = frame(harness)
+    send(harness, {"kind": "return", "pass": 1, "tag": 1, "value": GENERATION})
+    ending = frame(harness)
 except (wb.Closed, wb.Refused, OSError) as e:
     print("     the harness's side raised %s: %s" % (type(e).__name__, e))
-    hello, asked, turned = {}, {}, {"delta": [{"content": [{"text": None}]}]}
+    hello, asked, turned, ending = {}, {}, {"delta": [{"content": [{"text": None}]}]}, {}
 harness.close()
 with os.fdopen(said_read, "rb") as f:
     deployed_said = f.read().decode("ascii", "replace")
@@ -735,7 +758,8 @@ rc = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
 check("as deployed, the runner finds weaver_board beside itself under -I -S and serves descriptor 3,"
       " handed non-blocking as harness_pair leaves it",
       hello.get("wires_sha256") == hashlib.sha256(GOOD.encode()).hexdigest()
-      and asked.get("ask") == "seated" and turned["delta"][0]["content"][0]["text"] == "deployed" and rc == 0
+      and asked.get("ask") == "seated" and turned["delta"][0]["content"][0]["text"] == "deployed"
+      and ending.get("reply") == {"decode": 1} and rc == 0
       and typed(deployed_said) == [ended(1, 1, 0)])
 p = subprocess.run(["/usr/bin/python3", "-I", "-B", "-S", os.path.join(HERE, "runner.py")], capture_output=True)
 check("with no wire file it prints its usage as a start line and exits 2",

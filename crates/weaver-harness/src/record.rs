@@ -163,6 +163,17 @@ impl Record {
     /// holdings the replay ask answers, per `weaver-diagnostic-Spec`
     /// section 5. Callers on the frame path may expect it, no frame
     /// arriving under a diagnostic binding.
+    /// The length `event` would render to if submitted next on the serving
+    /// arm, per [`weaver_trace::Recorder::rendered_len`]. `None` on the
+    /// diagnostic arm, whose vocabulary holds no `loop.ask`, or where the
+    /// event does not render.
+    pub fn serving_rendered_len(&self, event: &Event) -> Option<usize> {
+        match &self.arm {
+            Arm::Serving(recorder) => recorder.rendered_len(event).ok(),
+            Arm::Diagnostic(_) => None,
+        }
+    }
+
     pub fn structure(&self) -> Option<&WorkingStructure> {
         match &self.arm {
             Arm::Serving(recorder) => Some(recorder.structure()),

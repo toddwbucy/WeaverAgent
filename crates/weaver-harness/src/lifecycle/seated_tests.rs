@@ -1,9 +1,11 @@
-//! Test-only: the seated read and the deployed loop yielding to it, per
+//! Test-only: the seated read and a loop yielding to it, per
 //! `weaver-spu-adapter-binding-Spec-amendment` section 4 (ADP-4) and
 //! `weaver-harness-Spec` section 6's seated read. A real enter stands a
 //! stand-in SPU process (this binary run again) against a scripted state
-//! member, then the deployed loop, `loop-runner/default-wires.py` as
-//! `create-agent.sh` lays it, serves frames through the serve loop's frame
+//! member, then the loop library's context-keeping loop,
+//! `loop-runner/library/context-keeping.py`, the default until act 7's C3
+//! and the one loop that reads `seated`, serves frames through the serve
+//! loop's frame
 //! path and the run's loop arm, and the stand-in records every delta the SPU
 //! was handed. The enter is real through the identity ask and the open and
 //! stops at the gate's fork, the gate binary being absent: what follows the
@@ -16,17 +18,17 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::PermissionsExt;
 
-/// The deployed loop, so the seat's half of the rule is read through the
+/// The context-keeping loop, so the seat's half of the rule is read through a
 /// loop that consumes it rather than a copy of its judgment.
 const DEFAULT_WIRES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../loop-runner/default-wires.py"
+    "/../../loop-runner/library/context-keeping.py"
 );
 
-/// The deployed loop's own prompt, read from its wires: the
+/// The loop's own prompt, read from its wires: the
 /// `SYSTEM_PROMPT = "..."` line, a string with no escape in it.
 fn system_prompt() -> String {
-    let wires = std::fs::read_to_string(DEFAULT_WIRES).expect("the default wires");
+    let wires = std::fs::read_to_string(DEFAULT_WIRES).expect("the context-keeping wires");
     let line = wires
         .lines()
         .find_map(|line| line.strip_prefix("SYSTEM_PROMPT = "))

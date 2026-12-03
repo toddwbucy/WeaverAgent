@@ -390,6 +390,19 @@ impl Recorder {
     /// discarding. A block is not an answer this returns, so a caller that
     /// never reads the depth meets backpressure as latency rather than as a
     /// value.
+    /// **The length `event` would render to if submitted next**, newline
+    /// included, its sequence the next this recorder would give: the measure
+    /// a `loop.ask`'s author picks its forms against [`LOOP_ASK_LINE_BOUND`]
+    /// by (`weaver-trace-Spec` section 3), since a refused submission latches
+    /// the author's record and cannot be tried again. Submits nothing.
+    ///
+    /// [`LOOP_ASK_LINE_BOUND`]: crate::LOOP_ASK_LINE_BOUND
+    pub fn rendered_len(&self, event: &Event) -> Result<usize, Failure> {
+        let mut event = event.clone();
+        event.envelope.sequence = Sequence(self.next);
+        render(&event).map(|line| line.len())
+    }
+
     pub fn submit(&mut self, mut event: Event) -> Result<Sequence, Failure> {
         admit(&event, &self.session, &self.run)?;
         if let Some(failure) = self.writer.standing_failure() {

@@ -12,7 +12,7 @@ the harness closes its end, when it exits 0.
 Where on_turn raises (anything at all: SystemExit, and the board's Mistake for a frame
 it would not send, among the rest) or returns without ending its pass, the runner names it on
 standard error, reads the returns of any asks still outstanding, and refuses the pass,
-so the harness answers ChannelLost. The runner stands ready if the harness opens another
+so the turn closes stopped by the loop. The runner stands ready if the harness opens another
 pass. Where the harness breaks the contract, the runner names it and exits 1, and the
 closed pair is the harness's next read. At the harness's end of file it names the passes
 it served and exits 0.
@@ -21,7 +21,7 @@ Every line the runner writes on standard error is one JSON object (the contract'
 section 7): {"loop": <word>, "pass": <n>, "reason": <text>}, "pass" where a pass is
 open. The words are "start" (before the hello), "refused", "raised" (after the pass
 ended), "unrefused" (a pass that could not be refused), "broken" (the harness broke the
-contract), and "end" with the counts {"passes", "turns", "refused"}. A line that cannot
+contract), and "end" with the counts {"passes", "ended", "refused"}. A line that cannot
 be written is let go: the pass is refused whether or not its line was written.
 
 The grammar check helps the author. It is not the boundary: the walls the worker lays
@@ -248,7 +248,7 @@ def serve(sock, digest, on_turn, err=sys.stderr):
         return 1
     board = wb.Board(sock)
     expected = 1
-    turns = refused = 0
+    ended = refused = 0
     while True:
         try:
             frame = wb.read_frame(wb.recv_frame(sock))
@@ -258,7 +258,7 @@ def serve(sock, digest, on_turn, err=sys.stderr):
                     or not wb.is_int(frame["pass"]) or not isinstance(frame["text"], str):
                 raise wb.Refused("a pass frame that is not pass %d with its text" % expected)
         except wb.Closed:
-            say(err, "end", passes=expected - 1, turns=turns, refused=refused)
+            say(err, "end", passes=expected - 1, ended=ended, refused=refused)
             return 0
         except wb.Refused as e:
             say(err, "broken", "the harness broke the contract: %s" % e)
@@ -296,9 +296,9 @@ def serve(sock, digest, on_turn, err=sys.stderr):
             if not board.ended:
                 say(err, "unrefused", "the pass could not be refused", frame["pass"])
                 return 1
-        # The pass ended, by the wires' turn or refuse or by the runner's refuse.
-        if board.ended_by == "turn":
-            turns += 1
+        # The pass ended, by the wires' end or refuse or by the runner's refuse.
+        if board.ended_by == "end":
+            ended += 1
         else:
             refused += 1
 
