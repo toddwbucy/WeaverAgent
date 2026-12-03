@@ -479,15 +479,23 @@ exactly these three steps and no others:
    `prior_run`. The renamed arms are then compared, so wherever they are equal the map
    between the two arms' values is one to one.
 
-**A digested answer that holds run identifiers cannot be renamed.** A `shape` or
-`recall` answer past the recorder's line bound is recorded as `value_sha256` and
-`value_bytes` (`weaver-trace-Spec` section 3), and a run identifier is a string of no
-fixed width, so neither member survives two arms' different identifiers. The script
-keeps every `shape` and `recall` answer of a compared run within the bound. A record
-in which either arm's `loop.ask` for `shape` or `recall` carries the digest form fails
-the test as unmeasured, naming the event, and is never compared by its digest. Every
-other digested value and argument holds no run identifier and is compared as it
-stands.
+**A run identifier outside step 3's fields cannot be renamed.** A run identifier is a
+string of no fixed width, and a digest (`value_sha256` and `value_bytes`, or
+`arguments_sha256` and `arguments_bytes`, `weaver-trace-Spec` section 3) cannot be
+renamed at all. A wire file may also copy an identifier from a `shape` or `recall`
+answer into a decode's delta, which the grammar allows: it then stands in that
+`loop.ask`'s arguments and in the decode's `model.request`, and the model has read it,
+so the generation itself may differ between arms and no renaming undoes that. Two
+checks therefore come before the comparison, and either failing fails the test as
+unmeasured, naming the event, never as a difference:
+
+- **No digest that could hide an identifier.** The script keeps every `shape` and
+  `recall` answer and every decode's arguments of a compared run within the bound, so
+  neither arm's `loop.ask` carries their digest form. A decode's value may be digested:
+  its text stands whole on its `message.assistant`, where the next check reads it.
+- **No identifier left after renaming.** After step 3, each arm's record is searched,
+  line by line, for every value step 3 renamed in that arm, as it stood before. A hit
+  is an identifier in a field step 3 does not name.
 
 The declaration's digest is not set aside. The election of the loop does not live in the
 declaration, so both arms load the same declarations and each digest is equal.
