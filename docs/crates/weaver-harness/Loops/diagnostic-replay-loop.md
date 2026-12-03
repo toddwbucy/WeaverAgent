@@ -34,12 +34,12 @@ port, the decode surface, the flush and, since 2026-09-26, the elision - and it 
 port, per `weaver-harness-Spec` section 6.
 
 **It is no exception to the one deployed loop**, per the operator's rulings of
-2026-10-02 on issue #1. The loop an agent serves under is state management, compiled
-into the worker, or the loop laid in the agent's loop folder in its place, and no
-declaration elects either. This loop is not elected: it is what
+2026-10-02 on issue #1. The loop an agent serves under is state management, the wire
+file laid in the agent's loop folder (no loop is compiled into the worker since the
+operator's ruling of 2026-11-29), and no declaration elects it. This loop is not elected: it is what
 a diagnostic binding runs, the binding's kind selecting it at the load, and it manages
 no state, re-executing a finished record rather than composing a new one. The Python
-loop route and `loop-file` retire on the ruling of 2026-10-20 (#180).
+worker and `loop-file` retired on the ruling of 2026-10-20 (#180).
 
 **What it refuses is the substrate's three refusals**, per the charter:
 nothing enters from outside, the working structure is preloaded and read
@@ -137,7 +137,9 @@ rule, and the kind's presence is what says the record's recorder and seat record
 recalls. A record holding none is read as older than the kind and certifies as before,
 which is also the case of a run with no state member, whose seat has no recall to make.
 **A flush in a run whose `load` names `turn_context` independent owes no recall**, as of
-2026-11-10 (#423): under that election the source's loop composed no re-entry, each
+2026-11-10 (#423), until the code act that retires the election (`weaver-types-Spec`
+section 2): context management being the loop's, that act has the replay read whether a
+flush owes a recall off the record's own events, not off the declaration. Until then: under that election the source's loop composed no re-entry, each
 turn's request carrying its own delta onto the identity prefix per `weaver-harness-Spec`
 section 6, so no recalled provenance stands to be accounted for, and the walk still
 reproduces each flush's counts as it does any resident edit. The identity step reads the

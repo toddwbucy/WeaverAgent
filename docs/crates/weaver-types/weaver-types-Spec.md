@@ -651,26 +651,17 @@ construction. The table changes no elected
 behaviour beyond the two bounds and joins no other member; the parser's change and the
 enter's two members are the code act's.
 
-**`turn-context` elects whether a turn sees the turns before it**, on the operator's
-word of 2026-11-10 relayed on #423. `continuous`, the absence's meaning and what every
-load did before the election, keeps the session's context accumulating turn by turn.
-`independent` returns the decode context to the identity prefix before every turn, so
-each turn is answered from the prefix the open seated and its own request alone, which
-is what a batch of held-out items needs to be answered in one residency with nothing
-from another item. It is a top-level key, `turn-context = "continuous"` or
-`turn-context = "independent"`, and not a member of `[state-management]`, which is the
-foundation's serving grammar. A value outside the two, or one that is not a string, refuses
-`BadValue` naming `turn-context`, read off the raw table so the refusal names the key.
-**The election crosses to the harness on the enter, resolved**: admin alone parses the
-declaration, so `EnterPayload` carries `turn_context` always present, `continuous` where
-the declaration is silent, and required on the wire, so the harness, which holds no
-declaration, never re-derives an absence. The harness lends it to loop 1's seat and
-names it on the `load` event, per `weaver-harness-Spec` section 6 and
-`weaver-trace-Spec` section 3. It is not answered on `Observe`: nothing admin decides
-reads it, and `LoadFacts` stays as section 4.2 states it. **The foundation's serving
-path checks the value and honors nothing until its cutover**: `parse_serving_draft`
-refuses a third value as the declaration parse does, and admin's published serving
-declaration carries the key as declared, but no organ on that path reads it.
+**`turn-context` retires**, on the operator's ruling of 2026-12-02: "That's context
+management. And context within the rules of context management is KV cache management.
+That is a loops concern." Whether a turn sees the turns before it is the loop's to
+decide, by asking the flush port when it chooses (`weaver-harness-loop-contract` section
+2.2), and no declaration elects it. A later code act removes the key from the grammar,
+so a declaration carrying it refuses `UnknownField` naming `turn-context`, as
+`[restore]` does. Until that act it still parses, `continuous` or `independent`, a value
+outside the two or one that is not a string refusing `BadValue` naming `turn-context`;
+admin still resolves it onto the enter, `continuous` where the declaration is silent,
+and the `load` event still names it (`weaver-trace-Spec` section 3), but no harness
+behaviour follows from it.
 
 ```graph
 node: types-required-field-refuses
@@ -1824,8 +1815,15 @@ pub enum FaultCase {
     MessageRecordUndecodable,
     IdentityPrefixUnrecorded,
     ToolsContainmentUndelivered,
+    LoopBroken,
 }
 ```
+
+**`LoopBroken` is the fault the relay authors where a pass breaks**, on the operator's
+ruling of 2026-12-02: its account is the break's reason line of
+`weaver-harness-loop-contract` section 4, and it stands directly before the turn's
+close, `Stopped { reason: loop }`, or the halt's close where the pass had halted, which is how a reader tells a broken pass from a
+refused one (`weaver-trace-Spec` section 3).
 
 **`state_store` rides the enter resolved, beside the election, as of
 2026-09-04.** The config holds it as an option whose absence means the
@@ -2948,18 +2946,9 @@ to fail when the parse drops the table, so the enter carries no bound where one 
 declared; when a zero bound is admitted; and, for each lone bound, when the parse or the
 payload copies it into the other field or drops it, each field held independently.
 
-**The turn-context election is enforced by perturbation-verified tests at the parse, on
-the wire and at the published declaration** (#423, section 2's `turn-context`): both
-values parse and a silent declaration parses to `None`, which resolves to `continuous`.
-A third value, a wrong case, an empty string and a non-string each refuse `BadValue`
-naming `turn-context`, and the serving draft refuses the same way. `EnterPayload`
-carries each value by its declaration spelling, round-trips, and refuses at the parse
-without the key. Admin's published serving declaration carries a declared value
-through its round trip and stays silent where the declaration is. Watched to fail when
-the check leaves the parse or the serving draft, when a third value is admitted, when
-`independent` is spelled onto `Continuous`, when the default moves to `Independent`,
-when the enter's member takes a default or is skipped, and when the renderer drops the
-key.
+**The turn-context election's tests at the parse, on the wire and at the published
+declaration** (#423) go with the key in the code act that retires it (section 2), which
+holds its `UnknownField` refusal by a perturbation-verified test as `[restore]`'s is.
 
 **Enforced by a perturbation-verified test at the parse.** Section 2's rule
 that every identity message carries `role: system` is a `BadValue` naming
