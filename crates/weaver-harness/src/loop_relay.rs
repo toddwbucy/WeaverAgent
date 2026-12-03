@@ -188,7 +188,7 @@ impl<W: Write> LoopRelay<W> {
                     }
                     asked += 1;
                     let value = match ask {
-                        Ask::Turn(delta) => return Ok(Ended::Turn(seat.turn(delta))),
+                        Ask::Turn(delta) => return Ok(Ended::Turn(seat.turn(text, delta))),
                         Ask::Seated => json!(seat.seated()),
                         Ask::TurnContext => json!(match seat.turn_context() {
                             TurnContext::Continuous => "continuous",

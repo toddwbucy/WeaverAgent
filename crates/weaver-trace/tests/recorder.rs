@@ -102,6 +102,14 @@ fn event(kind: Kind, turn: Option<&str>, payload: Option<Payload>) -> Event {
 
 /// The elections a load declares. Every `load` event carries them as of
 /// 2026-08-21, so a record says what posture it was written in.
+/// `turn.started`'s payload, the request the turn was handed, per
+/// `weaver-trace-Spec` section 3 as of 2026-12-02.
+fn started() -> Option<Payload> {
+    Some(Payload::TurnStarted(weaver_trace::TurnStarted {
+        request: "the request".into(),
+    }))
+}
+
 fn elections() -> Payload {
     Payload::Elections(Box::new(weaver_trace::Elections {
         residual_readout: false,
@@ -280,7 +288,7 @@ fn sequence_is_gapless_over_admitted_events() {
         .submit(event(Kind::MessageUser, Some("t"), None))
         .unwrap_err();
     let b = r
-        .submit(event(Kind::TurnStarted, Some("t-1"), None))
+        .submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap();
     let c = r.submit(user_message("t-1")).unwrap();
     assert_eq!(
@@ -290,6 +298,14 @@ fn sequence_is_gapless_over_admitted_events() {
     );
 }
 
+/// **`turn.started` carries its request**, per `weaver-trace-Spec` section 3
+/// as of 2026-12-02: another kind's payload and no payload at all each refuse
+/// before anything is sequenced or fanned out, and the admitted line carries
+/// `request`.
+///
+/// Perturbation: put `Kind::TurnStarted` back beside `Kind::SessionClosed`
+/// in `payload_pairing_licensed`'s payload-free row and drop its own row, and
+/// the bare submission is admitted while the carried one refuses.
 #[test]
 fn turn_started_payload_refuses_before_fan_out_and_sequence_allocation() {
     let (mut r, path) = recorder();
@@ -301,12 +317,22 @@ fn turn_started_payload_refuses_before_fan_out_and_sequence_allocation() {
             reason: SubmitRefusal::PayloadMalformed
         })
     ));
+    let bare = r.submit(event(Kind::TurnStarted, Some("t-1"), None));
+    assert!(
+        matches!(
+            &bare,
+            Err(Failure::RefusedOnSubmit {
+                reason: SubmitRefusal::RequiredFieldAbsent { field }
+            }) if field.0 == "payload"
+        ),
+        "a bare turn.started names its missing payload: {bare:?}"
+    );
     assert_eq!(r.structure().len(), 0);
     r.drain().unwrap();
     assert!(std::fs::read(&path).unwrap().is_empty());
 
     assert_eq!(
-        r.submit(event(Kind::TurnStarted, Some("t-1"), None))
+        r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
             .unwrap(),
         Sequence(0)
     );
@@ -317,16 +343,20 @@ fn turn_started_payload_refuses_before_fan_out_and_sequence_allocation() {
     let written: serde_json::Value = serde_json::from_str(&bytes).unwrap();
     assert_eq!(written["kind"], "turn.started");
     assert_eq!(written["sequence"], "0");
-    assert!(written.get("payload").is_none());
+    assert_eq!(
+        written["payload"],
+        serde_json::json!({"request": "the request"})
+    );
 }
 
 /// A payload-free kind emits no payload member at all, and the envelope
 /// flattens: the line is one flat object keyed on kind at the top level.
 ///
-/// **Read on `turn.started` as of 2026-10-03**, `unload` having left the
-/// payload-free set when it began carrying its cause on every unload, as
-/// `load` left it on 2026-08-21. The property under test is the rendering's
-/// and not that kind's, so it moves to a kind that still holds it.
+/// **Read on `session.closed` as of 2026-12-02**, `turn.started` having left
+/// the payload-free set when it began carrying its request, as `unload` left
+/// it on 2026-10-03 and `load` on 2026-08-21. The property under test is the
+/// rendering's and not that kind's, so it moves to the kind that still holds
+/// it.
 ///
 /// Perturbations: remove Event.payload's skip_serializing_if and the payload
 /// absence assertion fails. Separately remove Event.envelope's serde(flatten)
@@ -336,11 +366,10 @@ fn bracket_kind_omits_payload_and_line_is_flat() {
     let (mut r, _path) = recorder();
     r.submit(event(Kind::Load, None, Some(elections())))
         .unwrap();
-    r.submit(event(Kind::TurnStarted, Some("t-1"), None))
-        .unwrap();
+    r.submit(event(Kind::SessionClosed, None, None)).unwrap();
     let line = r
         .structure()
-        .by_kind(Kind::TurnStarted)
+        .by_kind(Kind::SessionClosed)
         .next()
         .unwrap()
         .line
@@ -358,40 +387,63 @@ fn bracket_kind_omits_payload_and_line_is_flat() {
         "declaration order from the top: {line}"
     );
     assert!(
-        line.contains("\"kind\":\"turn.started\""),
+        line.contains("\"kind\":\"session.closed\""),
         "the dotted-name scheme's kind member: {line}"
     );
 }
 
-/// The turn close is internally tagged: one shape for both closes.
+/// The turn close is internally tagged: one shape for both closes. **A clean
+/// close always carries `reply`** (`weaver-trace-Spec` section 3, 2026-12-02):
+/// `null` where the dialer received none, a decode's index, or the loop's own
+/// text by digest.
 ///
 /// Perturbation: remove tag = "close" from TurnClose while keeping rename_all.
-/// The clean close becomes a string and the expected payload assertion fails.
-/// Verified with that attribute removed and restored after the failing run.
+/// The clean close becomes an object keyed by the variant and the expected
+/// payload assertion fails. Separately, skip `reply` when it is `None` and the
+/// `null` assertion fails.
 #[test]
 fn turn_close_is_internally_tagged() {
     let (mut r, _path) = recorder();
     r.submit(event(Kind::Load, None, Some(elections())))
         .unwrap();
-    r.submit(event(Kind::TurnStarted, Some("t-1"), None))
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap();
-    r.submit(event(
-        Kind::TurnClosed,
-        Some("t-1"),
-        Some(Payload::TurnClosed(TurnClose::Clean)),
-    ))
-    .unwrap();
-    let line = r
+    let replies = [
+        (None, "{\"close\":\"clean\",\"reply\":null}".to_string()),
+        (
+            Some(weaver_trace::Reply::Decode(2)),
+            "{\"close\":\"clean\",\"reply\":{\"decode\":2}}".to_string(),
+        ),
+        (
+            Some(weaver_trace::Reply::TextSha256("ab".repeat(32))),
+            format!(
+                "{{\"close\":\"clean\",\"reply\":{{\"text_sha256\":\"{}\"}}}}",
+                "ab".repeat(32)
+            ),
+        ),
+    ];
+    for (reply, _) in &replies {
+        r.submit(event(
+            Kind::TurnClosed,
+            Some("t-1"),
+            Some(Payload::TurnClosed(TurnClose::Clean {
+                reply: reply.clone(),
+            })),
+        ))
+        .unwrap();
+    }
+    let lines: Vec<String> = r
         .structure()
         .by_kind(Kind::TurnClosed)
-        .next()
-        .unwrap()
-        .line
-        .clone();
-    assert!(
-        line.contains("\"payload\":{\"close\":\"clean\"}"),
-        "internally tagged: {line}"
-    );
+        .map(|record| record.line.to_string())
+        .collect();
+    assert_eq!(lines.len(), replies.len());
+    for (line, (_, payload)) in lines.iter().zip(replies.iter()) {
+        assert!(
+            line.contains(&format!("\"payload\":{payload}")),
+            "internally tagged, the reply always present: {line}"
+        );
+    }
 }
 
 /// A kind-to-payload mismatch refuses as malformed rather than rendering.
@@ -402,7 +454,7 @@ fn mismatched_payload_refuses() {
         .submit(event(
             Kind::Load,
             None,
-            Some(Payload::TurnClosed(TurnClose::Clean)),
+            Some(Payload::TurnClosed(TurnClose::Clean { reply: None })),
         ))
         .unwrap_err();
     assert!(matches!(
@@ -435,7 +487,7 @@ fn the_measurement_is_a_licensed_pair_and_splices_verbatim() {
     let (mut r, _path) = recorder();
     r.submit(event(Kind::Load, None, Some(elections())))
         .unwrap();
-    r.submit(event(Kind::TurnStarted, Some("t-1"), None))
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap();
     let blob = r#"{"model":"qwen3-4b-instruct","weights_hash":"sha256:abc","input_tokens":[1,2],"output_tokens":[3],"blocks":[{"label":"turn-delta","start":0,"end":2}],"timings":{"prefill_ns":"1000","decode_ns":"2000"}}"#;
     r.submit(event(
@@ -488,7 +540,7 @@ fn the_output_carries_the_counts() {
     let (mut r, _path) = recorder();
     r.submit(event(Kind::Load, None, Some(elections())))
         .unwrap();
-    r.submit(event(Kind::TurnStarted, Some("t-1"), None))
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap();
     r.submit(event(
         Kind::ModelOutput,
@@ -541,7 +593,7 @@ fn the_output_carries_the_emission_mark() {
     let (mut r, _path) = recorder();
     r.submit(event(Kind::Load, None, Some(elections())))
         .unwrap();
-    r.submit(event(Kind::TurnStarted, Some("t-1"), None))
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap();
     r.submit(event(
         Kind::ModelOutput,
@@ -580,7 +632,7 @@ fn boundary_derives_after_drain() {
     let (mut r, _path) = recorder();
     r.submit(event(Kind::Load, None, Some(elections())))
         .unwrap();
-    r.submit(event(Kind::TurnStarted, Some("t-1"), None))
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap();
     r.drain().unwrap();
     let b = r.boundary();
@@ -713,7 +765,7 @@ fn turn_on_run_level_kind_refuses() {
     assert_eq!(r.structure().len(), 0);
     r.submit(event(Kind::Load, None, Some(elections())))
         .unwrap();
-    r.submit(event(Kind::TurnStarted, Some("t-1"), None))
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap();
     let fault = raw_payload("{\"kind\":\"stub\"}").unwrap();
     r.submit(event(Kind::Fault, Some("t-1"), Some(Payload::Fault(fault))))
@@ -751,7 +803,7 @@ fn failed_write_is_terminal_and_named() {
     );
     assert_eq!(b.queued, 0, "accounting stays consistent");
     let next = r
-        .submit(event(Kind::TurnStarted, Some("t-1"), None))
+        .submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap_err();
     assert!(matches!(
         next,
@@ -1477,20 +1529,22 @@ fn an_elision_refuses_a_turn() {
     );
 }
 
-/// **A recall is turnless, pairs only with its own account, and names the
-/// returned events by identity alone**, per `weaver-trace-Spec` section 3's
-/// recall clause. The account renders the ask and the identities in declared
+/// **A recall carries a turn only from the relay's port, pairs only with its
+/// own account, and names the returned events by identity alone**, per
+/// `weaver-trace-Spec` section 3's recall clause and its clause of 2026-12-02
+/// that a loop's recall inside a pass carries the pass's turn. The account renders the ask and the identities in declared
 /// order with an absent turn omitted, so a reader grouping by turn reads it
 /// without a second lookup and a returned event's content stays where it
 /// already stands in the record. A replay's whole-session answer renders its
 /// two bounds and the count after them, and a partial one carries no count.
 ///
-/// Perturbations: take `Kind::Recall` out of `turn_forbidden` and the
-/// turn-bearing submission is admitted; drop its row from `pairing_licensed`
-/// and the turnless one refuses; pair it with a flush's counts in the row
-/// instead and the mismatched submission is admitted. Watched under each.
+/// Perturbations: drop the port check from `admit` and the turned identity
+/// recall is admitted; put `Kind::Recall` back in `turn_forbidden` and the
+/// turned recall of the relay's verb refuses; drop its row from
+/// `pairing_licensed` and the turnless one refuses; pair it with a flush's
+/// counts in the row instead and the mismatched submission is admitted.
 #[test]
-fn a_recall_is_turnless_and_names_what_answered() {
+fn a_recall_carries_a_turn_from_the_relay_port_alone_and_names_what_answered() {
     let (mut r, path) = recorder();
     r.submit(event(Kind::Load, None, Some(elections())))
         .unwrap();
@@ -1520,12 +1574,32 @@ fn a_recall_is_turnless_and_names_what_answered() {
     };
     r.submit(event(Kind::Recall, None, account()))
         .expect("a turnless recall with its account is the ordinary case");
-    assert!(
-        r.submit(event(Kind::Recall, Some("t-37"), account()))
-            .is_err(),
-        "a recall carrying a turn is refused rather than admitted"
-    );
+    r.submit(event(Kind::Recall, Some("t-37"), account()))
+        .expect("a loop's recall asked in a pass carries the pass's turn");
+    for verb in [
+        weaver_trace::RecallVerb::Identity,
+        weaver_trace::RecallVerb::Replay,
+    ] {
+        let Some(Payload::Recall(mut other)) = account() else {
+            unreachable!("the account is a recall's")
+        };
+        other.ask.verb = verb;
+        assert!(
+            matches!(
+                r.submit(event(
+                    Kind::Recall,
+                    Some("t-37"),
+                    Some(Payload::Recall(other))
+                )),
+                Err(Failure::RefusedOnSubmit {
+                    reason: SubmitRefusal::PayloadMalformed
+                })
+            ),
+            "a turned {verb:?} recall is not the relay port's and is refused"
+        );
+    }
     let counts = Some(Payload::Flush(weaver_trace::FlushCounts {
+        keep: 712,
         resident_before: 27196,
         resident_after: 712,
     }));
@@ -1572,11 +1646,16 @@ fn a_recall_is_turnless_and_names_what_answered() {
     let recalls: Vec<&str> = out.lines().filter(|l| l.contains("\"recall\"")).collect();
     assert_eq!(
         recalls.len(),
-        2,
-        "only the two well-formed recalls reached the sink"
+        3,
+        "only the three well-formed recalls reached the sink"
     );
     let line: serde_json::Value = serde_json::from_str(recalls[0]).expect("the line parses");
     assert!(line.get("turn").is_none(), "belonging to no turn");
+    let turned: serde_json::Value = serde_json::from_str(recalls[1]).expect("the line parses");
+    assert_eq!(
+        turned["turn"], "t-37",
+        "the relay's recall keeps its pass's turn"
+    );
     // Read from the line's own bytes rather than a parsed value, which
     // would sort the members and hide the declared order.
     assert!(
@@ -1589,14 +1668,14 @@ fn a_recall_is_turnless_and_names_what_answered() {
         recalls[0]
     );
     assert!(
-        recalls[1].contains(concat!(
+        recalls[2].contains(concat!(
             r#""payload":{"ask":{"verb":"replay"},"returned":["#,
             r#"{"run":"r-1","sequence":"0","kind":"load"},"#,
             r#"{"run":"r-1","turn":"t-37","sequence":"262","kind":"turn.closed"}],"#,
             r#""count":263}"#
         )),
         "a whole-session answer by its bounds and its count: {}",
-        recalls[1]
+        recalls[2]
     );
 }
 
@@ -1632,6 +1711,7 @@ fn a_restored_message_is_turnless_and_carries_the_message_whole() {
         "a restored message carrying nothing is refused"
     );
     let counts = Some(Payload::Flush(weaver_trace::FlushCounts {
+        keep: 712,
         resident_before: 27196,
         resident_after: 712,
     }));
@@ -1702,6 +1782,7 @@ fn a_save_point_is_turnless_and_carries_its_own_payload() {
         "a save point carrying nothing is refused"
     );
     let counts = Some(Payload::Flush(weaver_trace::FlushCounts {
+        keep: 712,
         resident_before: 27196,
         resident_after: 712,
     }));
@@ -1753,6 +1834,7 @@ fn a_score_is_turnless_and_carries_the_verdict_and_its_terms() {
         "a score carrying nothing is refused"
     );
     let counts = Some(Payload::Flush(weaver_trace::FlushCounts {
+        keep: 712,
         resident_before: 27196,
         resident_after: 712,
     }));
@@ -2033,7 +2115,7 @@ fn an_unrecovered_call_is_turned_and_carries_its_own_payload() {
     let (mut r, _path) = recorder();
     r.submit(event(Kind::Load, None, Some(elections())))
         .unwrap();
-    r.submit(event(Kind::TurnStarted, Some("t-1"), None))
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap();
     let report = || {
         Some(Payload::UnrecoveredCall(
@@ -2057,6 +2139,7 @@ fn an_unrecovered_call_is_turned_and_carries_its_own_payload() {
         "an unrecovered call carrying nothing is refused"
     );
     let counts = Some(Payload::Flush(weaver_trace::FlushCounts {
+        keep: 712,
         resident_before: 27196,
         resident_after: 712,
     }));
@@ -2066,4 +2149,216 @@ fn an_unrecovered_call_is_turned_and_carries_its_own_payload() {
         "and one carrying another kind's payload is refused"
     );
     r.drain().unwrap();
+}
+
+/// **A flush is turn-optional and carries its `keep`**, per
+/// `weaver-trace-Spec` section 3 as of 2026-12-02: a loop's flush asked in a
+/// pass carries the pass's turn, loop 0's own flushes carry none, and the
+/// payload renders `keep` first, then the two resident counts.
+///
+/// Perturbations: put `Kind::Flush` back in `turn_forbidden` and the turned
+/// flush refuses; drop `keep` from `FlushCounts` and the rendering assertion
+/// fails to compile against the payload this test builds.
+#[test]
+fn a_flush_is_turn_optional_and_carries_its_keep() {
+    let (mut r, _path) = recorder();
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    let counts = || {
+        Some(Payload::Flush(weaver_trace::FlushCounts {
+            keep: 712,
+            resident_before: 27196,
+            resident_after: 712,
+        }))
+    };
+    r.submit(event(Kind::Flush, None, counts()))
+        .expect("loop 0's flush is turnless");
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
+        .unwrap();
+    r.submit(event(Kind::Flush, Some("t-1"), counts()))
+        .expect("a loop's flush in a pass carries the pass's turn");
+    let lines: Vec<String> = r
+        .structure()
+        .by_kind(Kind::Flush)
+        .map(|record| record.line.to_string())
+        .collect();
+    assert_eq!(lines.len(), 2);
+    for line in &lines {
+        assert!(
+            line.contains(
+                "\"payload\":{\"keep\":712,\"resident_before\":27196,\"resident_after\":712}"
+            ),
+            "keep first, then the counts: {line}"
+        );
+    }
+    assert!(!lines[0].contains("\"turn\""), "{}", lines[0]);
+    assert!(lines[1].contains("\"turn\":\"t-1\""), "{}", lines[1]);
+}
+
+/// A `loop.ask` payload with the given forms.
+fn loop_ask(
+    arguments: Option<&str>,
+    arguments_digest: bool,
+    value: Option<&str>,
+    value_digest: bool,
+) -> Payload {
+    Payload::LoopAsk(weaver_trace::LoopAsk {
+        ask: "fullness".into(),
+        tag: 3,
+        arguments: arguments.map(|a| raw_payload(a).unwrap()),
+        arguments_sha256: arguments_digest.then(|| "a".repeat(64)),
+        arguments_bytes: arguments_digest.then_some(9),
+        value: value.map(|v| raw_payload(v).unwrap()),
+        value_sha256: value_digest.then(|| "b".repeat(64)),
+        value_bytes: value_digest.then_some(11),
+    })
+}
+
+/// **`loop.ask` is turned, pairs with its own payload, and carries exactly one
+/// form of each of its arguments and its value**, per `weaver-trace-Spec`
+/// section 3: whole, or by sha256 and byte length, never both and never
+/// neither, and never half a digest.
+///
+/// Perturbations: drop the `forms_hold` check from `admit` and every
+/// malformed combination is admitted; drop `Kind::LoopAsk` from
+/// `turn_required` and the turnless one is admitted; drop its pairing row and
+/// the well-formed one refuses.
+#[test]
+fn a_loop_ask_is_turned_and_carries_one_form_of_each() {
+    let (mut r, _path) = recorder();
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
+        .unwrap();
+    r.submit(event(
+        Kind::LoopAsk,
+        Some("t-1"),
+        Some(loop_ask(Some("{}"), false, Some("null"), false)),
+    ))
+    .expect("whole arguments and a whole value");
+    r.submit(event(
+        Kind::LoopAsk,
+        Some("t-1"),
+        Some(loop_ask(Some("{}"), false, None, true)),
+    ))
+    .expect("whole arguments and a digested value");
+    r.submit(event(
+        Kind::LoopAsk,
+        Some("t-1"),
+        Some(loop_ask(None, true, None, true)),
+    ))
+    .expect("both digested");
+    let line = r
+        .structure()
+        .by_kind(Kind::LoopAsk)
+        .next()
+        .unwrap()
+        .line
+        .to_string();
+    assert!(
+        line.contains("\"kind\":\"loop.ask\"")
+            && line.contains(
+                "\"payload\":{\"ask\":\"fullness\",\"tag\":3,\"arguments\":{},\"value\":null}"
+            ),
+        "{line}"
+    );
+    for (arguments, arguments_digest, value, value_digest, what) in [
+        (
+            Some("{}"),
+            true,
+            Some("null"),
+            false,
+            "arguments in both forms",
+        ),
+        (
+            None,
+            false,
+            Some("null"),
+            false,
+            "arguments in neither form",
+        ),
+        (
+            Some("{}"),
+            false,
+            Some("null"),
+            true,
+            "the value in both forms",
+        ),
+        (Some("{}"), false, None, false, "the value in neither form"),
+    ] {
+        assert!(
+            matches!(
+                r.submit(event(
+                    Kind::LoopAsk,
+                    Some("t-1"),
+                    Some(loop_ask(arguments, arguments_digest, value, value_digest)),
+                )),
+                Err(Failure::RefusedOnSubmit {
+                    reason: SubmitRefusal::PayloadMalformed
+                })
+            ),
+            "{what} is refused"
+        );
+    }
+    let mut half = loop_ask(Some("{}"), false, None, true);
+    if let Payload::LoopAsk(asked) = &mut half {
+        asked.value_bytes = None;
+    }
+    assert!(
+        r.submit(event(Kind::LoopAsk, Some("t-1"), Some(half)))
+            .is_err(),
+        "a digest without its length is refused"
+    );
+    assert!(
+        matches!(
+            r.submit(event(
+                Kind::LoopAsk,
+                None,
+                Some(loop_ask(Some("{}"), false, Some("null"), false)),
+            )),
+            Err(Failure::RefusedOnSubmit {
+                reason: SubmitRefusal::RequiredFieldAbsent { .. }
+            })
+        ),
+        "a loop.ask outside a turn is refused"
+    );
+    assert!(
+        r.submit(event(Kind::LoopAsk, Some("t-1"), started()))
+            .is_err(),
+        "another kind's payload is refused"
+    );
+}
+
+/// **A `loop.ask` line past `LOOP_ASK_LINE_BOUND` is refused before it is
+/// sequenced**, per `weaver-trace-Spec` section 3: the forms are the author's
+/// to pick against the bound, and the recorder holds the line to it.
+///
+/// Perturbation: drop the bound check from `submit` and the long line is
+/// admitted, its sequence taken.
+#[test]
+fn a_loop_ask_line_past_its_bound_is_refused_unsequenced() {
+    let (mut r, _path) = recorder();
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
+        .unwrap();
+    let long = format!("\"{}\"", "x".repeat(weaver_trace::LOOP_ASK_LINE_BOUND));
+    assert!(matches!(
+        r.submit(event(
+            Kind::LoopAsk,
+            Some("t-1"),
+            Some(loop_ask(Some("{}"), false, Some(&long), false)),
+        )),
+        Err(Failure::RefusedOnSubmit {
+            reason: SubmitRefusal::PayloadMalformed
+        })
+    ));
+    let next = r
+        .submit(event(
+            Kind::LoopAsk,
+            Some("t-1"),
+            Some(loop_ask(Some("{}"), false, None, true)),
+        ))
+        .expect("the digested form fits");
+    assert_eq!(next, Sequence(2), "the refused line took no sequence");
 }

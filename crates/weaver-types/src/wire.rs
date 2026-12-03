@@ -2202,6 +2202,13 @@ pub enum FaultCase {
     /// holds is left unsignalled for the run end's kill of the agent's
     /// cgroup (C2). `Left` is answered all the same.
     ToolsContainmentUndelivered,
+    /// A pass of the loop broke, per `weaver-types-Spec` section 4 and
+    /// `weaver-harness-loop-contract` section 4 (the operator's ruling of
+    /// 2026-12-02): the relay authors it with the break's reason line as its
+    /// account, directly before the turn's close, `Stopped { reason: loop }`
+    /// or the halt's close where the pass had halted. A refusal authors none,
+    /// which is how a reader tells the two apart.
+    LoopBroken,
     /// Component failure of the one serving flow. The harness owns its account.
     StateFlowFailed,
     /// A correct conformance result exposed an invalid template certificate.

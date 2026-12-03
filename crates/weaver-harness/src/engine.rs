@@ -103,6 +103,19 @@ impl PendingLeave {
     }
 }
 
+/// A message's text, its text blocks joined in order: what loop 0's seeding
+/// turn records as its request (`weaver-trace-Spec` section 3).
+fn text_of(message: &Message) -> String {
+    message
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            ContentBlock::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The floor's cause in the record's spelling: the two crates link downward
 /// only, so the harness converts at authorship.
 pub(crate) fn trace_cause(cause: weaver_types::Cause) -> weaver_trace::Cause {
@@ -592,6 +605,7 @@ impl<'a> Ports<'a> {
                 Subsystem::Harness,
                 None,
                 Some(Payload::Flush(weaver_trace::FlushCounts {
+                    keep,
                     resident_before: counts.0,
                     resident_after: counts.1,
                 })),
@@ -1077,8 +1091,13 @@ impl<'a> Ports<'a> {
     /// resident session from the open at enter. The model events splice what
     /// the SPU rendered, the request and the measurement carried opaque and the
     /// output shaped from the emission and finish this crate consumes.
-    pub fn turn(&mut self, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
-        self.bracketed(delta, true)
+    ///
+    /// **`request` is what the turn was handed**, the text the relay
+    /// received, and opens the bracket as `turn.started`'s payload
+    /// (`weaver-trace-Spec` section 3), so the record shows the request
+    /// before any ask.
+    pub fn turn(&mut self, request: &str, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
+        self.bracketed(request, delta, true)
     }
 
     /// **The seeding turn**, per `weaver-harness-Spec` section 6.1 on the
@@ -1090,9 +1109,13 @@ impl<'a> Ports<'a> {
     /// three model events and the assistant's message author as in every
     /// turn; the delta does not, the record holding the prompt once, as the
     /// prefix the next load seats.
+    ///
+    /// **Its request is the prompt**, loop 0's own turn recording its own
+    /// user text (`weaver-trace-Spec` section 3).
     pub fn seed(&mut self, prompt: Message) -> Result<TurnOutcome, TurnError> {
         self.flush_if_independent()?;
-        self.bracketed(vec![prompt], false)
+        let request = text_of(&prompt);
+        self.bracketed(&request, vec![prompt], false)
     }
 
     /// **Loop 0's own turns answer the turn-context election** (#423,
@@ -1141,7 +1164,7 @@ impl<'a> Ports<'a> {
         if let Err(refused) = self.flush_if_independent() {
             return (Err(refused), self.cut_by_leave);
         }
-        let ran = self.bracketed(vec![request], true);
+        let ran = self.bracketed(WIND_DOWN_REQUEST, vec![request], true);
         (ran, self.cut_by_leave)
     }
 
@@ -1150,6 +1173,7 @@ impl<'a> Ports<'a> {
     /// unauthored where the frame path already authored it turnless.
     fn bracketed(
         &mut self,
+        request: &str,
         delta: Vec<Message>,
         author_delta: bool,
     ) -> Result<TurnOutcome, TurnError> {
@@ -1165,15 +1189,18 @@ impl<'a> Ports<'a> {
         *self.turn_ordinal += 1;
         let turn = TurnKey(format!("t-{}", self.turn_ordinal));
 
-        // The bracket opens. A failure to open it leaves no bracket to close,
-        // so it returns before there is anything to unwind.
+        // The bracket opens, carrying the request. A failure to open it
+        // leaves no bracket to close, so it returns before there is anything
+        // to unwind.
         self.author
             .author(
                 self.recorder,
                 Kind::TurnStarted,
                 Subsystem::Harness,
                 Some(&turn),
-                None,
+                Some(Payload::TurnStarted(weaver_trace::TurnStarted {
+                    request: request.to_owned(),
+                })),
             )
             .map_err(|_| TurnError::ChannelLost)?;
         // **The key stands from here until the close lands.** The run's
@@ -2201,7 +2228,9 @@ impl<'a> Ports<'a> {
                 Kind::TurnClosed,
                 Subsystem::Harness,
                 Some(turn),
-                Some(Payload::TurnClosed(TurnClose::Clean)),
+                // A re-fed turn has no dialer, so its clean close names no
+                // reply.
+                Some(Payload::TurnClosed(TurnClose::Clean { reply: None })),
             )
             .map_err(|_| TurnError::ChannelLost)?;
         *self.turn_in_flight = None;
@@ -2549,6 +2578,15 @@ impl<'a> Ports<'a> {
         } else {
             self.held_position()
         };
+        // **A clean close names its reply** (`weaver-trace-Spec` section 3):
+        // a turn of version 1 is one decode, its tool rounds inside it, whose
+        // text the dialer receives, so it names the first decode. The
+        // wind-down's has no dialer and names none.
+        let reply = if self.winding_down {
+            None
+        } else {
+            Some(weaver_trace::Reply::Decode(1))
+        };
         let close = match held {
             // **The wind-down closes to S6** (3.0, S5 x turn closes): its
             // calls never sent and recorded interrupted, the turn itself
@@ -2573,7 +2611,7 @@ impl<'a> Ports<'a> {
                         cause: self.wind_down_cause.map(trace_cause),
                     }
                 } else {
-                    TurnClose::Clean
+                    TurnClose::Clean { reply }
                 }
             }
             Some((position, cause)) => {
@@ -2592,16 +2630,16 @@ impl<'a> Ports<'a> {
                     }
                     // Clean where the turn finished; no other cell answers
                     // a turn's close in S4 or S10.
-                    _ => TurnClose::Clean,
+                    _ => TurnClose::Clean { reply },
                 }
             }
             None if aborted => TurnClose::Stopped {
                 reason: weaver_trace::StopReason::Directive,
                 cause: stop.as_ref().map(|(_, cause)| trace_cause(*cause)),
             },
-            None => TurnClose::Clean,
+            None => TurnClose::Clean { reply },
         };
-        let clean = matches!(close, TurnClose::Clean);
+        let clean = matches!(close, TurnClose::Clean { .. });
         self.author
             .author(
                 self.recorder,

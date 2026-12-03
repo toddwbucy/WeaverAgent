@@ -25,7 +25,9 @@ pub trait Seat {
     fn flush(&mut self, keep: u64) -> Option<(u64, u64)>;
     fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<Recalled>>;
     fn session_shape(&mut self) -> Option<SessionShape>;
-    fn turn(&mut self, delta: Vec<Message>) -> Result<TurnOutcome, TurnError>;
+    /// One turn: `request` is the text the relay received, which opens the
+    /// bracket as `turn.started`'s payload.
+    fn turn(&mut self, request: &str, delta: Vec<Message>) -> Result<TurnOutcome, TurnError>;
 }
 
 impl Seat for Ports<'_> {
@@ -51,7 +53,7 @@ impl Seat for Ports<'_> {
     fn session_shape(&mut self) -> Option<SessionShape> {
         Ports::session_shape(self)
     }
-    fn turn(&mut self, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
-        Ports::turn(self, delta)
+    fn turn(&mut self, request: &str, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
+        Ports::turn(self, request, delta)
     }
 }

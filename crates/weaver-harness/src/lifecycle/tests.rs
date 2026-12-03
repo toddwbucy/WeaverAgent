@@ -301,7 +301,9 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
                 Kind::TurnStarted,
                 Subsystem::Harness,
                 Some(&key),
-                None,
+                Some(Payload::TurnStarted(weaver_trace::TurnStarted {
+                    request: "the request".into(),
+                })),
             )
             .expect("turn started");
     }
@@ -3062,7 +3064,9 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
                 Kind::TurnStarted,
                 Subsystem::Harness,
                 Some(&key),
-                None,
+                Some(Payload::TurnStarted(weaver_trace::TurnStarted {
+                    request: "the request".into(),
+                })),
             )
             .expect("authored");
     }
