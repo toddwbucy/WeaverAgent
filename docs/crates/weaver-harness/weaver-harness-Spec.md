@@ -2484,11 +2484,11 @@ of `weaver-harness-loop-contract` version 2 holds the bracket per pass:
   own flushes and the enter's `identity` recall. The recorder refuses a turned `recall`
   whose verb is not the relay port's; a flush's payload names no port, so only the
   relay's flush port authors a turned `flush` (`weaver-trace-Spec` section 3).
-- **Loop 0's wind-down stays its own turn**, run outside the loop as before, and is
-  never a pass.
-- **Loop 0's own turns are passes of one decode**, the seeding turn and the wind-down:
-  each opens the pass, decodes once under the load's sampling, and closes by the rule a
-  turn of version 1 closed by. The stop directive closes it stopped only where it cut
+- **Loop 0's wind-down stays its own turn**, run outside the loop as before: it opens
+  a pass of the seat, below, and never enters the relay's protocol.
+- **Loop 0's own turns are seat passes of one decode**, the seeding turn and the
+  wind-down: each opens the seat's pass, decodes once under the load's sampling, and
+  closes by the rule a turn of version 1 closed by, no loop speaking in it. The stop directive closes it stopped only where it cut
   the generation; a stop that lost the race to a completed generation closes it `Clean`
   and is answered at rest. In a loop's pass that stop halts the pass, the completed
   decode answering its generation and the close being the directive's.
