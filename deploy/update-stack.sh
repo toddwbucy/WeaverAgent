@@ -878,8 +878,8 @@ for agent in $AGENTS; do
   decl=$(declaration_of "$agent") || exit 1
   [ -f "$decl" ] || continue
   # The engine at `state-store.engine`, read by `declared` as the string
-  # admin decodes, and an absent election means the crate's own default
-  # rather than none.
+  # admin decodes, and an absent election means the crate's own default,
+  # sqlite.
   rc=0
   elected=$(declared_in "$decl" state-store.engine string) || rc=$?
   case $rc in

@@ -405,9 +405,9 @@ struct Run {
     /// **The prefix the next load would seat from this run's save point**, by
     /// the digest of each message (`crate::state::seated_digests`), for the
     /// save point's `prompt` (`weaver-admin-harness-contract` section 3): the
-    /// prefix the open seated, until the run enters a seeding of its own,
-    /// whose seedings then replace it, the identity answer carrying the
-    /// newest run's turnless `message.system` events alone.
+    /// prefix the open seated, or a `Seeding` run's the prompt it entered,
+    /// the identity answer carrying the newest run's turnless
+    /// `message.system` events alone.
     held_prompt: Vec<String>,
     /// **The run's turn-context election**, from the enter alone (#423,
     /// `weaver-harness-Spec` section 6's turn-context read): resolved by

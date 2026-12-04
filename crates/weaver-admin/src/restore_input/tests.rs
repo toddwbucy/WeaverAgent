@@ -7,7 +7,9 @@ use super::*;
 /// 255 bytes, a dot name, a slash, an escape and a control character each
 /// refuse `RestoreUnnamed`.
 ///
-/// Perturbations: drop the bound on the name and the 256-byte case is read;
+/// Perturbations: drop the bound on the name together with the input's,
+/// which backs it (each alone still refuses the 256-byte case), and it is
+/// read;
 /// drop the slash from the bare check and `a/b` is read; accept a second
 /// newline and the two-line case is read.
 #[test]

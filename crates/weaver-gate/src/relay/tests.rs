@@ -262,8 +262,9 @@ fn two_lines_frame_in_order_one_exchange_at_a_time() {
         "the frame carries the line's octets, unread"
     );
     // The dialer rides the frame, the uid the accept read, per
-    // `weaver-harness-gate-contract` section 2. Perturbation: carry the
-    // frame without it and this assert fails.
+    // `weaver-harness-gate-contract` section 2, carried for the record: no
+    // harness path judges it since the gate's seeding retired, so this
+    // assert pins the contract's carriage and no behaviour beyond it.
     assert_eq!(frame.dialer, Some(12345), "the frame names its dialer");
 
     // The cap: the second line stands in the residual and no second

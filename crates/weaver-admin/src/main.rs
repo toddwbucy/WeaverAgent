@@ -798,9 +798,8 @@ use name_rule::well_formed;
 /// number in the spawn path itself, and returns the harness's end for the
 /// enter directive to courier, speaking on neither, per `weaver-admin-PRD`
 /// section 2. The binary is discovered beside the worker's own. A `None`
-/// return is the leg not standing, which the load refuses where the
-/// declaration elects a member (Codex on #94), never running without a leg
-/// the declaration asked for.
+/// return is the leg not standing, which the load refuses (Codex on #94),
+/// every agent standing on its member.
 /// The save point's descriptor in the member, per `weaver-state-Spec`
 /// section 2: a fixed convention between this crate and the member.
 const SAVE_POINT_FD: std::os::fd::RawFd = 4;
@@ -1720,8 +1719,7 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
 /// and the save points, steps 3 to 5): the same order under the `Seeding`
 /// binding, the room recovered first as the load recovers it, then the copy
 /// laid in `prompts/` (`laid` set once it stands), no save point selected and
-/// no lineage carried, no gate door, no commands directory and no loop, and a
-/// declaration with no state member refused.
+/// no lineage carried, no gate door, no commands directory and no loop.
 fn run_load(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -2359,21 +2357,33 @@ fn restore(
     let named = restore_input::read(input)?;
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::Restore)?;
-    let _inventory = room_inventory(config, agent)?;
+    // The run lock before the declaration is read, as the load takes it, so a
+    // running agent answers `AgentRunning` whatever its declaration holds.
     let Some(_run_lock) = start::take_run_lock(&config.run_directory())? else {
         diag!(
             "weaver-admin: restore: a run holds the run lock; nothing changes on a live agent, and its own leave would publish over the name"
         );
         return Err(LifecycleRefusal::AgentRunning);
     };
+    let _inventory = room_inventory(config, agent)?;
+    name_recovering(config, agent, &named, save_points::ROOT)
+}
+
+/// **`restore` past its locks and its inventory**: the room's finished save
+/// points published as recovered, as a load from S0d publishes them, a
+/// publication left for later refusing as the load's would, and only then
+/// the name judged and made the manifest's latest, so no recovered line
+/// outranks it. `owner` is the manifest's, root's in production.
+fn name_recovering(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    named: &str,
+    owner: save_points::Owner,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let (_, deferred) = publish_from_room_noting(config, agent, &[])?;
     load_may_select_as(config, "restore", deferred)?;
-    let line = save_points::name_at_restore(
-        config.save_points_fd()?,
-        config.file_owner(),
-        &named,
-        save_points::ROOT,
-    )?;
+    let line =
+        save_points::name_at_restore(config.save_points_fd()?, config.file_owner(), named, owner)?;
     Ok(LifecycleAnswer::RestoreNamed {
         save_point: line.digest,
         name: line.name,

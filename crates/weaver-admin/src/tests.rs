@@ -3844,6 +3844,92 @@ fn territory_with_one_room_file(
     (config, report, base)
 }
 
+/// **`restore` reads its save point before any lock** (`weaver-admin-Spec`
+/// section 2, the operator's answer of 2026-12-02): an input that is empty,
+/// out of its one line's shape or past its bound refuses `RestoreUnnamed`,
+/// and no lock file is made. Perturbation: take the invocation lock before
+/// the read, and the run directory gains `admin.lock`.
+#[test]
+fn restores_name_is_read_before_any_lock() {
+    let agent = AgentName("alpha".into());
+    let (config, _report, base) = territory_with_one_room_file("restore-unnamed");
+    let listed = |config: &ServiceConfig| -> Vec<_> {
+        std::fs::read_dir(config.run_directory())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name())
+            .collect()
+    };
+    let before = listed(&config);
+    for input in [
+        &b""[..],
+        b"\n",
+        b"{\"save_point\":\"\"}\n",
+        b"{\"save_point\":\"a/b\"}\n",
+        b"{\"save_point\":\"x\"}\n{\"save_point\":\"y\"}\n",
+    ] {
+        assert_eq!(
+            restore(&config, &agent, input).err(),
+            Some(LifecycleRefusal::RestoreUnnamed),
+            "{}",
+            String::from_utf8_lossy(input)
+        );
+    }
+    assert_eq!(before, listed(&config), "no lock file is made");
+    assert!(manifest_lines(&config).is_empty(), "nothing is published");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **`restore` changes nothing on a live agent** (`weaver-admin-Spec`
+/// section 4): while a run holds the run lock it refuses `AgentRunning`,
+/// and the room's file stays unpublished. Perturbation: go on past a lock
+/// that is held, and the room's file publishes.
+#[test]
+fn restore_refuses_while_a_run_holds_the_run_lock() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-running");
+    let mut holder = stand_in_holder(&config);
+    let named = format!("{{\"save_point\":\"{}\"}}\n", report.save_point);
+    let answered = restore(&config, &agent, named.as_bytes());
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert_eq!(answered.err(), Some(LifecycleRefusal::AgentRunning));
+    assert!(manifest_lines(&config).is_empty(), "nothing is published");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **`restore` recovers the room before it names** (`weaver-admin-Spec`
+/// section 4, as a load from S0d recovers it): a finished save point left
+/// in the member's room publishes as recovered, and the name then finds it
+/// on the manifest. The inventory before it needs the member's account, which
+/// a test box does not carry, so this enters past it. Perturbation: skip the
+/// recovery, and the digest names nothing the manifest or `save-points/`
+/// holds.
+#[test]
+fn restore_recovers_the_room_before_it_names() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-recovers");
+    let mine = save_points::Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let answered = name_recovering(&config, &agent, &report.save_point, mine);
+    let lines = manifest_lines(&config);
+    assert_eq!(lines.len(), 1, "{answered:?}");
+    assert_eq!(
+        (lines[0].digest.as_str(), lines[0].arrived),
+        (report.save_point.as_str(), save_points::Arrival::Recovered)
+    );
+    assert_eq!(
+        answered,
+        Ok(LifecycleAnswer::RestoreNamed {
+            save_point: report.save_point.clone(),
+            name: lines[0].name.clone(),
+        })
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// The lines the scratch territory's manifest holds.
 fn manifest_lines(config: &ServiceConfig) -> Vec<save_points::ManifestLine> {
     let me = nix::unistd::getuid().as_raw();

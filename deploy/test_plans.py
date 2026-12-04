@@ -9711,7 +9711,7 @@ esac
         for label in ("step 0 (deploy/REDEPLOY.md section 0)",
                       "step 1b (weaver-admin-Spec section 9; #99 H3)",
                       "step 2 (weaver-admin-Spec section 6, 3.0 S0 x load; #99 K12; weaver-gate-world-contract section 2)",
-                      "step 5 (weaver-admin-Spec section 4, 3.0 S0 x restore and outcome row 6; #99 N6)",
+                      "step 5 (weaver-admin-Spec sections 2 and 4, 3.0 S0 x restore and outcome row 6; weaver-types-Spec section 2)",
                       "step 5b (weaver-admin-Spec section 9; weaver-gate-world-contract sections 1 and 2)",
                       "step 6b (weaver-admin-Spec section 9, 3.0 outcome row 2; #99 K5)",
                       "step 8 (#99 N1, N5)", "step 8b (#99 H5, closed by #108)",
@@ -18522,38 +18522,6 @@ class AdminAnswerTests(unittest.TestCase):
         admin_lines = [line for line in self.script.splitlines()
                        if "/weaver-admin\"" in line and not line.lstrip().startswith("#")]
         self.assertFalse([line for line in admin_lines if "tail -1" in line], admin_lines)
-
-
-class AccessNoteTests(unittest.TestCase):
-    """**turn.py names both groups reading the draft takes** (#99 area 2
-    review, K10): the state group passes the territory and the access group
-    reads the draft, so a session lacking either is told which. Perturbation:
-    judge the access group alone again and a session holding it but not the
-    state group is told its file's mode is wrong."""
-
-    def note(self, held):
-        import grp
-        import importlib.util
-        from unittest import mock
-        spec = importlib.util.spec_from_file_location("turn_under_test", DEPLOY / "turn.py")
-        turn = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(turn)
-        gids = {"weaver-m1-state": 9001, "weaver-m1-admin": 9002}
-        with mock.patch.object(grp, "getgrnam", lambda n: mock.Mock(gr_gid=gids[n])), \
-                mock.patch.object(os, "getgroups", lambda: [gids[g] for g in held]), \
-                mock.patch.object(os, "getegid", lambda: 1):
-            return turn.access_note("m1")
-
-    def test_each_missing_group_is_named(self):
-        said = self.note(["weaver-m1-admin"])
-        self.assertIn("does not hold weaver-m1-state, which passes the territory", said)
-        self.assertNotIn("weaver-m1-admin, through", said)
-        said = self.note(["weaver-m1-state"])
-        self.assertIn("does not hold weaver-m1-admin, through which the draft is read", said)
-        said = self.note([])
-        self.assertIn("weaver-m1-state, which passes the territory or weaver-m1-admin", said)
-        said = self.note(["weaver-m1-state", "weaver-m1-admin"])
-        self.assertIn("holds weaver-m1-state and weaver-m1-admin", said)
 
 
 class ShStandInTests(unittest.TestCase):

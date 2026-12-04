@@ -1417,7 +1417,7 @@ impl<'a> Ports<'a> {
         request: &str,
         delta: Vec<Message>,
     ) -> Result<TurnOutcome, TurnError> {
-        self.bracketed(request, delta, true)
+        self.bracketed(request, delta)
     }
 
     /// **Loop 0's own turns answer the turn-context election** (#423,
@@ -1466,24 +1466,18 @@ impl<'a> Ports<'a> {
         if let Err(refused) = self.flush_if_independent() {
             return (Err(refused), self.cut_by_leave);
         }
-        let ran = self.bracketed(WIND_DOWN_REQUEST, vec![request], true);
+        let ran = self.bracketed(WIND_DOWN_REQUEST, vec![request]);
         (ran, self.cut_by_leave)
     }
 
     /// One bracketed turn of loop 0's or version 1's: the pass opened, one
     /// decode, and the close version 1 always took, the delta authored as the
-    /// turn's messages where `author_delta` says so and carried unauthored
-    /// where the frame path already authored it turnless.
-    fn bracketed(
-        &mut self,
-        request: &str,
-        delta: Vec<Message>,
-        author_delta: bool,
-    ) -> Result<TurnOutcome, TurnError> {
+    /// turn's messages.
+    fn bracketed(&mut self, request: &str, delta: Vec<Message>) -> Result<TurnOutcome, TurnError> {
         // A failure to open the bracket leaves no bracket to close, so it
         // returns before there is anything to unwind.
         self.open_pass(request)?;
-        let _ = self.decode_inner(delta, None, None, author_delta);
+        let _ = self.decode_inner(delta, None, None, true);
         self.close_pass(PassEnd::Turn)
     }
 

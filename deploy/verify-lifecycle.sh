@@ -805,6 +805,8 @@ restore_group() { root chgrp -- "$2" "$1"; }
 restore_acl()   { root setfacl -b -- "$1"; }
 restore_key()   { printf '%s' "$1" | base64 -d | root tee -- "$R/territory" >/dev/null && root rm -f -- "$2"; }
 restore_absent() { root rm -f -- "$1"; }
+# restore_decl B64: the declaration put back byte for byte, and nothing else.
+restore_decl() { printf '%s' "$1" | base64 -d | root tee -- "$DECL" >/dev/null; }
 # key_through_link FOLDER LINK AGENT KEY: step 1b's H3 change, LINK made to
 # FOLDER and KEY written through it.
 key_through_link() { root ln -s -- "$1" "$2" && printf '%s\n' "$2/$3" | root tee -- "$4" >/dev/null; }
@@ -1227,13 +1229,13 @@ step_5() {
   expect_eq "the manifest holds five lines" 5 "$(manifest_count)"
   expect_eq "line 5 arrived at the leave" leave "$(manifest_field 5 2)"
   local orig; orig=$(root base64 -w0 -- "$DECL")
-  RESTORE=(restore_rule "$orig")
+  RESTORE=(restore_decl "$orig")
   { printf '%s' "$orig" | base64 -d; printf '\n[restore]\nsave-point = "%s"\n' "$SP_A_NAME"; } | root tee -- "$DECL" >/dev/null \
     || { restore_now || true; fail "[restore] is appended" "the declaration is written" "it failed"; }
   expect_lay "$DECL" "root:$AU-admin 640 regular file"
   ask validate; expect_kind "validate with the retired [restore]" config_invalid
   measured "admin's cause: ${ASKED_CAUSE:-nothing}"
-  restore_now || fail "the declaration is put back" "restore_rule succeeds" "it failed"
+  restore_now || fail "the declaration is put back" "restore_decl succeeds" "it failed"
   expect_eq "the declaration is back byte for byte" "$orig" "$(root base64 -w0 -- "$DECL")"
   expect_lay "$DECL" "root:$AU-admin 640 regular file"
   ask validate; expect_kind validate validated
