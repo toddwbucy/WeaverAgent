@@ -252,10 +252,10 @@ fn a_seeding_run_enters_the_prompt_and_leaves_with_it() {
 
 /// **A `Seeding` enter that does not judge refuses before `load`**, per
 /// `weaver-harness-Spec` section 6.1, the record left clean: an empty text, a
-/// text past 262144 bytes, one whose `identity` answer would pass the seam's
+/// text holding a NUL, a text past 262144 bytes, one whose `identity` answer would pass the seam's
 /// bound, one naming a lineage, and one with no member standing.
 ///
-/// Perturbations: drop the empty check, the byte bound, the answer bound, the
+/// Perturbations: drop the empty check, the NUL check, the byte bound, the answer bound, the
 /// lineage check or the member check, and that case authors `load`.
 #[test]
 fn a_seeding_enter_that_does_not_judge_refuses_before_load() {
@@ -269,6 +269,7 @@ fn a_seeding_enter_that_does_not_judge_refuses_before_load() {
         );
     };
     refuses(seeding_payload(""), true, "an empty prompt");
+    refuses(seeding_payload("a\0b"), true, "a prompt holding a NUL");
     // The bound is the Spec's number, written out.
     refuses(
         seeding_payload(&"a".repeat(262_145)),

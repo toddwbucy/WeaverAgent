@@ -2141,7 +2141,7 @@ impl Harness {
         }
         // **A `Seeding` run's prompt is judged before anything is
         // authored**, per `weaver-harness-Spec` section 6.1: the text not
-        // empty, within the frame's 262144 bytes, and its `identity` answer
+        // empty and holding no NUL (admin's frame refuses one), within the frame's 262144 bytes, and its `identity` answer
         // within the state seam's bound, so a prompt the next load cannot
         // seat never enters state. Admin judged it first; this is the
         // harness's own judgment of what it authors. It names no lineage,
@@ -2157,6 +2157,8 @@ impl Harness {
                 crate::state::identity_entry_cost(rendered, &payload.session.0, &payload.run.0);
             let why = if prompt.is_empty() {
                 Some("the prompt is empty".to_string())
+            } else if prompt.contains('\0') {
+                Some("the prompt holds a NUL".to_string())
             } else if prompt.len() > SEEDING_PROMPT_BOUND {
                 Some(format!(
                     "the prompt is {} bytes, past {SEEDING_PROMPT_BOUND}",

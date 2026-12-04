@@ -193,13 +193,18 @@ pub fn read_kept(
     Ok(Kept::Held(bytes))
 }
 
+/// The temporary name `prompts/` is made and shaped under before its
+/// rename, which a killed `seed` may leave and the next one removes.
+const PROMPTS_PARTIAL: &str = ".prompts.partial";
+
 /// The temporary name a copy is written under before its rename, which a
 /// killed `seed` may leave and the next one removes under the lock.
 const PARTIAL: &str = ".partial";
 
 /// **`seed`'s step 4, the copy laid**, per `weaver-admin-Spec` section 4,
 /// under the invocation lock its caller holds: `prompts/` made where it does
-/// not stand, `file_owner`'s uid and group, mode `0750`, and judged; a copy
+/// not stand, under a temporary name given `file_owner`'s uid and group and
+/// mode `0750` and then renamed into place, and judged; a copy
 /// of `sha256` already standing judged by its bytes and kept; otherwise the
 /// bytes written to a temporary file, given their owner, group and `0640`,
 /// synced, renamed into place and the directory synced, as `install-loop`
@@ -228,17 +233,31 @@ pub fn lay_copy(
     ) {
         Ok(fd) => fd,
         Err(nix::errno::Errno::ENOENT) => {
-            // **Made closed and given its shape through its own
-            // descriptor**, so it never stands open to another principal.
+            // **Made closed under a temporary name, shaped through its own
+            // descriptor, then renamed into place**, so a `seed` killed
+            // midway leaves no `prompts/` of the wrong shape, only a
+            // temporary one the next `seed` removes.
+            match nix::unistd::unlinkat(
+                territory,
+                PROMPTS_PARTIAL,
+                nix::unistd::UnlinkatFlags::RemoveDir,
+            ) {
+                Ok(()) | Err(nix::errno::Errno::ENOENT) => {}
+                Err(e) => {
+                    return Err(refuse(format!(
+                        "cannot be made: a stale {PROMPTS_PARTIAL} is not removed: {e}"
+                    )));
+                }
+            }
             nix::sys::stat::mkdirat(
                 territory,
-                PROMPTS,
+                PROMPTS_PARTIAL,
                 nix::sys::stat::Mode::from_bits_truncate(0o700),
             )
             .map_err(|e| refuse(format!("cannot be made: {e}")))?;
             let made = nix::fcntl::openat(
                 territory,
-                PROMPTS,
+                PROMPTS_PARTIAL,
                 directory_flags,
                 nix::sys::stat::Mode::empty(),
             )
@@ -251,6 +270,8 @@ pub fn lay_copy(
             )
             .set_permissions(std::fs::Permissions::from_mode(0o750))
             .map_err(|e| refuse(format!("cannot be given its mode: {e}")))?;
+            nix::fcntl::renameat(territory, PROMPTS_PARTIAL, territory, PROMPTS)
+                .map_err(|e| refuse(format!("is not renamed into place: {e}")))?;
             nix::unistd::fsync(territory)
                 .map_err(|e| refuse(format!("is not synced into the territory: {e}")))?;
             made

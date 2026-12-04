@@ -317,3 +317,29 @@ fn seeds_copy_is_laid_atomically_and_kept() {
         "a prompts/ at 0755"
     );
 }
+
+/// **`prompts/` is made under a temporary name and renamed into place**, so a
+/// `seed` killed while making it leaves no `prompts/` of the wrong shape: a
+/// stale `.prompts.partial` it left, of any mode, is removed, and the lay
+/// stands `prompts/` at `0750` with the copy in it.
+///
+/// Perturbation: drop the stale removal, and the lay refuses at the make.
+#[test]
+fn prompts_is_made_by_a_rename_and_a_stale_one_is_removed() {
+    let t = Territory::new("made");
+    let stale = t.root.join(".prompts.partial");
+    std::fs::create_dir(&stale).unwrap();
+    std::fs::set_permissions(&stale, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let prompt = b"You are Ada.";
+    assert_eq!(t.lay(prompt), Ok(()));
+    assert!(!stale.exists(), "the stale temporary is gone");
+    assert_eq!(
+        std::fs::metadata(t.root.join("prompts"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o750
+    );
+    assert_eq!(t.kept(&sha(prompt)), Ok(Kept::Held(prompt.to_vec())));
+}

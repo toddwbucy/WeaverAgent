@@ -138,12 +138,17 @@ pub(crate) fn seed(
         text: &text,
     };
     if let Err(refusal) = crate::run_load(config, agent, &mut standing, Some(&seeding), laid) {
-        let (account, contained) = crate::roll_back(config, &mut standing);
+        let (account, contained) = crate::roll_back_as(config, "seed", &mut standing);
         if !account.is_empty() {
             crate::record(config, "seed", &format!("rolled back: {account}"));
         }
         return Err(contained.err().unwrap_or(refusal));
     }
+    // **This invocation lets go of the run lock's description before the
+    // leave**, as a load does by exiting: the run's processes hold their own
+    // copies, and the leave's wait reads the lock free only once all of
+    // them, this one included, are closed.
+    drop(standing);
     // Steps 6 and 7: the clean leave, published, and the answer.
     let report = crate::seed_leave(config)?;
     answer_of(config, save_points::ROOT, &frame, report)
@@ -172,7 +177,7 @@ fn answer_of(
     };
     if report.prompt != weaver_types::HeldPrompt::One(frame.sha256.clone()) {
         diag!(
-            "weaver-admin: seed: the Seeding run's save point {} reports the prompt {:?}, not {}",
+            "weaver-admin: seed: the Seeding run's save point {} reports the prompt {:?}, not {}; it is published and is now the latest, so the next load seats what it holds",
             report.name,
             report.prompt,
             frame.sha256
@@ -181,7 +186,7 @@ fn answer_of(
             config,
             "seed",
             &format!(
-                "refused: the save point {} does not hold the seeded prompt",
+                "refused: the save point {} does not hold the seeded prompt, and is published as the latest",
                 report.name
             ),
         );

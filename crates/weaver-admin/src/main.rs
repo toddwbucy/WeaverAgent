@@ -2075,25 +2075,31 @@ struct Seeding<'a> {
 /// `Seeding` path: a graceful leave directed at once, the run having served
 /// no turn, within the leave's bound, then the conclusion as an unload's, so
 /// the save point is published. Answers the save point the `Left` reported
-/// where the conclusion published it.
+/// where the conclusion published it. The caller holds no copy of the run
+/// lock's description, so the lock frees when the run's processes end.
 ///
-/// **A run that does not leave cleanly publishes nothing new**: a refusal or
-/// silence ends the run by the escalation, the marker written `Forced`, and
-/// the leave's refusal is answered (`Unanswered` for silence). Where the
-/// `Left` reported a save point and its conclusion refused, the file stays in
-/// the member's room: the refusal says so on standard error, `admin.log`
-/// names the file, and the next `load`, `unload` or `seed` publishes it as
-/// recovered, so the prompt may still become the latest.
+/// **A run that does not leave cleanly publishes nothing new, and its
+/// failure is named as `unload` names it** (`leave_within`'s graceful arms):
+/// a refusal that follows the unwind waits for the run to end and leaves
+/// the marker open; a refusal met with the run standing, `SavePointNotTaken`
+/// above all, returns with the run left standing for the operator's
+/// `unload` or `force-unload`; a listener that is not the worker refuses
+/// `BoundaryUnverified`; silence ends the run by the escalation, the marker
+/// written `Forced`. Where the `Left` reported a save point and its
+/// conclusion refused, the file stays in the member's room: the refusal says
+/// so on standard error, `admin.log` names the file, and the next `load`,
+/// `unload` or `seed` publishes it as recovered, so the prompt may still
+/// become the latest.
 fn seed_leave(
     config: &ServiceConfig,
 ) -> Result<Option<weaver_types::SavePointReport>, LifecycleRefusal> {
     let run_directory = config.run_directory();
-    let refusal = match direct_leave_within(config, LEAVE_BOUND, LeaveDirected::Graceful) {
+    match direct_leave_within(config, LEAVE_BOUND, LeaveDirected::Graceful) {
         Ok(left) => {
             let concluded = end_after_left(&run_directory, UNLOAD_BOUNDS)
                 .and_then(|()| open_run(config))
                 .and_then(|run| conclude_answered_as(config, "seed", run.as_deref(), &left));
-            return match concluded {
+            match concluded {
                 Ok(_) => Ok(left.save_point),
                 Err(refusal) => {
                     if let Some(report) = left.save_point.as_ref() {
@@ -2112,21 +2118,43 @@ fn seed_leave(
                     }
                     Err(refusal)
                 }
-            };
+            }
         }
-        Err(LeaveFault::Refused(refusal)) => refusal,
-        Err(LeaveFault::WrongPeer) => LifecycleRefusal::BoundaryUnverified,
-        Err(LeaveFault::Unanswered) => LifecycleRefusal::Unanswered,
-    };
-    diag!(
-        "weaver-admin: seed: the Seeding run did not leave cleanly ({}); it is ended and nothing new is published",
-        surface::render_refusal(&refusal)
-    );
-    start::escalate_within(&run_directory, UNLOAD_BOUNDS.term, UNLOAD_BOUNDS.kill)?;
-    let run = open_run(config)?;
-    end_agent_cgroup(config, "seed", agent_cgroup::Concluding::Recorded)?;
-    write_by_rule(config, run.as_deref(), conclusion::MarkerWrite::Forced)?;
-    Err(refusal)
+        Err(LeaveFault::Refused(refusal)) if follows_the_unwind(&refusal) => {
+            diag!(
+                "weaver-admin: seed: the Seeding run's leave was refused as it unwound ({}); nothing new is published",
+                surface::render_refusal(&refusal)
+            );
+            end_after_left(&run_directory, UNLOAD_BOUNDS)?;
+            Err(refusal)
+        }
+        Err(LeaveFault::Refused(refusal)) => {
+            diag!(
+                "weaver-admin: seed: the Seeding run's leave was refused ({}) and the run stands; unload or force-unload it",
+                surface::render_refusal(&refusal)
+            );
+            record(
+                config,
+                "seed",
+                &format!(
+                    "refused: the leave {}; the run stands",
+                    surface::render_refusal(&refusal)
+                ),
+            );
+            Err(refusal)
+        }
+        Err(LeaveFault::WrongPeer) => Err(LifecycleRefusal::BoundaryUnverified),
+        Err(LeaveFault::Unanswered) => {
+            diag!(
+                "weaver-admin: seed: the Seeding run's leave went unanswered; it is ended and nothing new is published"
+            );
+            start::escalate_within(&run_directory, UNLOAD_BOUNDS.term, UNLOAD_BOUNDS.kill)?;
+            let run = open_run(config)?;
+            end_agent_cgroup(config, "seed", agent_cgroup::Concluding::Recorded)?;
+            write_by_rule(config, run.as_deref(), conclusion::MarkerWrite::Forced)?;
+            Err(LifecycleRefusal::Unanswered)
+        }
+    }
 }
 
 /// **Write the run's open marker once the run stands**, per Spec section 4
@@ -2468,6 +2496,15 @@ fn roll_back(
     config: &ServiceConfig,
     standing: &mut Standing,
 ) -> (String, Result<(), LifecycleRefusal>) {
+    roll_back_as(config, "load", standing)
+}
+
+/// [`roll_back`], `admin.log` naming `verb`, `seed`'s included.
+fn roll_back_as(
+    config: &ServiceConfig,
+    verb: &'static str,
+    standing: &mut Standing,
+) -> (String, Result<(), LifecycleRefusal>) {
     let mut account = Vec::new();
     let mut contained = Ok(());
     // **The run being undone leaves forced** (the #94 survey's S10): it
@@ -2543,7 +2580,7 @@ fn roll_back(
     // **The rollback always ends the cgroup its own load made** (6.1,
     // ownership is the record's), whatever the marker says.
     if let Some(run) = standing.cgroup_run.take() {
-        let (said, ended) = end_rolled_back_cgroup(config, &run, lock_free);
+        let (said, ended) = end_rolled_back_cgroup(config, verb, &run, lock_free);
         account.push(said);
         contained = ended;
     }
@@ -2560,6 +2597,7 @@ fn roll_back(
 /// does. The account names which.
 fn end_rolled_back_cgroup(
     config: &ServiceConfig,
+    verb: &'static str,
     run: &str,
     lock_free: bool,
 ) -> (String, Result<(), LifecycleRefusal>) {
@@ -2569,7 +2607,7 @@ fn end_rolled_back_cgroup(
             Err(LifecycleRefusal::WorkerWouldNotExit),
         );
     }
-    let contained = end_agent_cgroup(config, "load", agent_cgroup::Concluding::Run(run));
+    let contained = end_agent_cgroup(config, verb, agent_cgroup::Concluding::Run(run));
     let said = format!(
         "cgroup {}",
         match &contained {

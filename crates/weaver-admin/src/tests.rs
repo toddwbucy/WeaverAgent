@@ -5640,7 +5640,7 @@ fn containment_a_rollback_with_the_lock_held_ends_no_cgroup() {
     let (config, _report, base) = territory_with_one_room_file("cg-held");
     let (_scratch, agent) = agent_cgroup_for(&config, "cg-held", "r-1");
     let mut stray = containment::tests::escaper_in(&agent.child("worker/run").unwrap());
-    let (account, contained) = end_rolled_back_cgroup(&config, "r-1", false);
+    let (account, contained) = end_rolled_back_cgroup(&config, "load", "r-1", false);
     assert_eq!(
         contained,
         Err(LifecycleRefusal::WorkerWouldNotExit),
