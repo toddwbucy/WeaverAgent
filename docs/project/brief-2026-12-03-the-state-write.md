@@ -12,13 +12,12 @@ Adding a kind edits the trace charter's closed set, and the operator's merge rul
 It writes, in documents only, how a loop puts a value into state and reads it back on a
 later turn. A loop asks `write` with a key and a value. The harness authors one
 `state.write` event, and the tee carries it whole under every election, so the value
-reaches the state member whatever the operator elected. A later `read` with the key
-asks the member, which answers the newest held write for that key. A save point the
-member takes carries every held event, so a written value survives an unload and a
-restore. A session landed through the preload door carries a write only where its
-election names the kind, until that door's contract draws the new floor (below). The
-loop seam moves to version 3, `weaver-loop/3`, because both the runner and the relay
-gain asks.
+reaches the state member whatever the operator elected. A later `read` with the key asks
+the member, which answers the newest held write for that key. A save point the member
+takes carries every held event, so a written value survives an unload and a restore. A
+session landed through the preload door carries a write only where its election carries
+both of its pairs, until that door's contract draws the new floor (below). The loop seam
+moves to version 3, `weaver-loop/3`, because both the runner and the relay gain asks.
 
 ## The commits
 

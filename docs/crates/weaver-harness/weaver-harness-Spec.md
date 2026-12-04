@@ -2439,19 +2439,21 @@ the key and the value's spelling, inside the pass's turn (`weaver-trace-Spec` se
 3), and answers `true` only where a tee stands and the feed of this very `state.write`
 took it whole, and `false` where the load stood no tee, where the tee was lost before
 the write, or where this write's own feed lost it, the write then standing on the record
-and not in state. **The port sends the member nothing**: the value reaches state only
-off the tee, which carries a `state.write` whole under every election
-(`weaver-trace-Spec` section 11), so "nothing enters state except off the tee" stays
-true and the port needs no ask of its own. The recorder feeds the tee inside the submit,
-on the serving thread, before the line is queued for the disk, and keeps whether it has
-lost a tee (`tee_lost`), which reads `false` on a load that never stood one, so the code
-act adds the recorder's reading of whether a tee stands now, and the port reads it after
-the submit returns. The answer is the recorder's own knowledge and never a read of the
-member. A `state.write` the record refuses answers nothing, and the relay meets it as a
-record that cannot be authored (`weaver-harness-loop-contract` section 3.2). **The port
-is the loop seam's alone.** The relay runs only under the serving binding: a `Seeding`
-run forks no loop (section 6.1), and a diagnostic run composes no loop (section 2.5), so
-no write reaches either, and loop 0's own turns ask none.
+and not in state. `true` reports the tee's taking and not the member's landing, which a
+loop's schema may refuse (`weaver-harness-loop-contract` section 2.2). **The port sends
+the member nothing**: the value reaches state only off the tee, which carries a
+`state.write` whole under every election (`weaver-trace-Spec` section 11), so "nothing
+enters state except off the tee" stays true and the port needs no ask of its own. The
+recorder feeds the tee inside the submit, on the serving thread, before the line is
+queued for the disk, and keeps whether it has lost a tee (`tee_lost`), which reads
+`false` on a load that never stood one, so the code act adds the recorder's reading of
+whether a tee stands now, and the port reads it after the submit returns. The answer is
+the recorder's own knowledge and never a read of the member. A `state.write` the record
+refuses answers nothing, and the relay meets it as a record that cannot be authored
+(`weaver-harness-loop-contract` section 3.2). **The port is the loop seam's alone.** The
+relay runs only under the serving binding: a `Seeding` run forks no loop (section 6.1),
+and a diagnostic run composes no loop (section 2.5), so no write reaches either, and
+loop 0's own turns ask none.
 
 **The seat carries the keyed read, 2026-12-03, beside the write.** `Ports` grows one
 call, `read(key)`, the loop contract's row 9: the `read` ask of
@@ -2460,12 +2462,15 @@ key in the declared session, with whether one was found, or nothing where the le
 down, the answer malformed, or the bound expired, the same dead-peer conversion the
 shape port performs, which the loop receives as `null`. The ask is written on the
 serving thread, where the tee's feed runs, so a write the pass recorded before it is in
-its view. **It authors no event of its own**, as `seated` and `fullness` author none:
-the relay's `loop.ask` carries the answer whole, the bound on a written value keeping
-that line within its own. **The value is spliced, never re-rendered**: the port carries
-the member's `value` as the raw JSON it served, into the `loop.ask` and the `return`
-alike, since a parse into `serde_json`'s value sorts an object's members and the loop
-would read back other bytes than it wrote. Like the write, it is the loop seam's alone.
+its view where the tee took its feed and the member held its landing; a write that
+answered `false`, or whose landing a loop's schema refused, stands on the record and not
+in state, and no read finds it. **It authors no event of its own**, as `seated` and
+`fullness` author none: the relay's `loop.ask` carries the answer whole, the bound on a
+written value keeping that line within its own. **The value is spliced, never
+re-rendered**: the port carries the member's `value` as the raw JSON it served, into the
+`loop.ask` and the `return` alike, since a parse into `serde_json`'s value sorts an
+object's members and the loop would read back other bytes than it wrote. Like the write,
+it is the loop seam's alone.
 
 **The loop these ports serve is state management**, per the operator's rulings of
 2026-10-02 on issue #1 and `weaver-agent-PRD` section 5.5. **The loop is the wire file
@@ -2800,9 +2805,10 @@ lifecycle provenance the record keeps and no holding needs, and the next load re
 tail; the holdings restored at a load therefore never carry the prior run's `unload`
 event, and a rebuild through the preload door to the stamp stops before it too, so the
 member's restore-equals-rebuild instrument, `a_reloaded_store_equals_a_full_replay`,
-stays equal by construction, a `state.write` under an election that does not name it
-excepted until the preload door's contract draws its floor (`weaver-state-Spec` section
-4). **A save point has four legs**, per `weaver-harness-state-contract` section 2:
+stays equal by construction, a `state.write` under an election that does not carry
+both its `key` and its `value` excepted until the preload door's contract draws its
+floor (`weaver-state-Spec` section 4). **A save point has four legs**, per
+`weaver-harness-state-contract` section 2:
 the ask, carrying its ordinal, counted per residency from 1 (Codex on #94, round 10),
 the answer echoing it and naming the finished name and the digest, this crate's
 `acknowledge` of that ordinal and that digest, and the member's `finished` answer

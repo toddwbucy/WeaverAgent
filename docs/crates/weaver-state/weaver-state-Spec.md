@@ -592,12 +592,13 @@ through the preload door to the save point's stamp stops before it too, which is
 keeps the restore-equals-rebuild instrument, `a_reloaded_store_equals_a_full_replay`,
 equal by construction, for every event the door's rule carries as the tee does. **A
 `state.write` is the one exception until `weaver-analysis-state-contract` draws its
-floor**: the tee carries it whole under every election and the door only where the
-election names it (`weaver-harness-loop-contract` section 2.2), so a rebuild under an
-election that does not name it holds the write's envelope and not its value. It runs in
-stream order like every ask, so the save point covers
-exactly the distillates the stream carried before it, and a write that failed part way
-is what the load's check exists to catch.
+floor**: the tee carries it whole under every election and the door only the paths the
+election names (`weaver-harness-loop-contract` section 2.2), so a rebuild under an
+election that does not carry both its `key` and its `value`, one naming no paths of the
+kind among them, holds the write without what a read finds it by. It runs in stream
+order like every ask, so the save point covers exactly the distillates the stream
+carried before it, and a write that failed part way is what the load's check exists to
+catch.
 
 **Three protocol bounds are this crate's elections, each named with what its
 breach means, per the audit of 2026-08-26.** The answer ceiling is one

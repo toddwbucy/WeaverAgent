@@ -419,10 +419,11 @@ message kinds, and it leaves into the loop's schema with the act that writes it,
 section 7. **It answers within the declared session**, like every reading ask: a save
 point the member took carries the holdings across loads, so a value written in one load
 of the session is read in the next. A session the preload door landed holds a write only
-where its election names `state.write`, that door's contract drawing the turnless-system
-exception alone (`weaver-analysis-state-contract` section 3). It answers against the
-holdings the stream carried before it, like `shape`, so a write the harness recorded
-before the ask is in its view, parks never, and is awaited inside the harness's two
+where its election carries both of the write's pairs, `key` and `value`, that door's
+contract drawing the turnless-system exception alone (`weaver-analysis-state-contract`
+section 3). It answers against the holdings the stream carried before it, like `shape`,
+so a write the harness recorded before the ask, whose feed the tee took and whose
+landing it held, is in its view, parks never, and is awaited inside the harness's two
 seconds. A missed answer is the dead peer of section 5, which the harness converts into
 an absence. Its answer frame is bounded by the value's bound: a written value's spelling
 is at most 61440 bytes, so the frame is at most 61,484 octets with its newline
