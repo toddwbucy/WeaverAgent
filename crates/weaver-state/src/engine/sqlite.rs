@@ -347,6 +347,41 @@ impl Store for Sqlite {
     fn identity(&self, session: &str) -> Result<Vec<RecalledEvent>, CustodyFault> {
         identity_of(&self.connection, session)
     }
+
+    /// The `state.write` row of greatest `id` in the session whose `key` pair
+    /// holds the key's canonical JSON, the spelling the tee carried for it,
+    /// and which carries a `value` pair, per `weaver-state-Spec` section 4's
+    /// read ask. The value is read through `pairs_of`, the one reader every
+    /// answer uses. A row without its `value` pair, which a preload door's
+    /// election can land, is not a write this store holds.
+    fn read(&self, session: &str, key: &str) -> Result<Option<String>, CustodyFault> {
+        use rusqlite::OptionalExtension;
+        let fault = |e: rusqlite::Error| CustodyFault::StoreUnavailable(e.to_string());
+        let spelled = serde_json::to_string(key)
+            .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
+        let newest: Option<i64> = self
+            .connection
+            .prepare_cached(
+                "SELECT event.id FROM event
+                 JOIN field AS keyed ON keyed.event_id = event.id
+                  AND keyed.key = 'key' AND keyed.value = ?2
+                 JOIN field AS valued ON valued.event_id = event.id
+                  AND valued.key = 'value'
+                 WHERE event.session = ?1 AND event.kind = 'state.write'
+                 ORDER BY event.id DESC LIMIT 1",
+            )
+            .map_err(fault)?
+            .query_row(rusqlite::params![session, spelled], |row| row.get(0))
+            .optional()
+            .map_err(fault)?;
+        let Some(id) = newest else {
+            return Ok(None);
+        };
+        Ok(pairs_of(&self.connection, id)?
+            .into_iter()
+            .find(|(member, _)| member == "value")
+            .map(|(_, value)| value))
+    }
     /// The whole database through the engine's serialization interface,
     /// per `weaver-state-Spec` sections 1 and 3.
     fn image(&self) -> Result<Vec<u8>, CustodyFault> {
