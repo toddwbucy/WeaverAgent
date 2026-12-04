@@ -111,7 +111,8 @@ fn the_verb_and_its_agent_arrive_as_arguments() {
             Request::InstallLoop(AgentName("alpha".into())),
         ),
         ("read-loop", Request::ReadLoop(AgentName("alpha".into()))),
-        // The prompt act's two reads, of act 5.
+        // The prompt act's verb and two reads, of act 5.
+        ("seed", Request::Seed(AgentName("alpha".into()))),
         (
             "read-prompt",
             Request::ReadPrompt(AgentName("alpha".into())),

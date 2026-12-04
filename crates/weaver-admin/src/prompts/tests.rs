@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use sha2::Digest as _;
 use weaver_types::{LifecycleAnswer, LifecycleRefusal};
 
-use super::{Kept, PROMPT_BOUND, read_kept, read_prompt};
+use super::{Kept, PROMPT_BOUND, lay_copy, read_kept, read_prompt};
 use crate::save_points::{Owner, open_directory};
 
 /// A territory with `save-points/` in a scratch directory, under this test's
@@ -82,6 +82,11 @@ impl Territory {
             self.file_owner(),
             self.mine,
         )
+    }
+
+    fn lay(&self, bytes: &[u8]) -> Result<(), LifecycleRefusal> {
+        let territory = open_directory(&self.root).unwrap();
+        lay_copy(territory.as_fd(), self.file_owner(), &sha(bytes), bytes)
     }
 
     fn kept(&self, sha256: &str) -> Result<Kept, LifecycleRefusal> {
@@ -243,4 +248,72 @@ fn a_kept_copy_that_does_not_judge_refuses() {
             "{name:?} is no sha256"
         );
     }
+}
+
+/// **`seed`'s copy is laid atomically and kept**, per `weaver-admin-Spec`
+/// section 4, step 4: `prompts/` made where it does not stand, at `0750`; the
+/// copy at `0640`, its bytes digesting to its name, and read back `Held`; a
+/// second lay of the same digest keeps the copy standing (the same inode); a
+/// stale `.partial` a killed `seed` left is removed; and a `prompts/` or a
+/// copy that stands and does not judge refuses `BoundaryUnverified`, the
+/// copy left as it stood.
+///
+/// Perturbations: lay the copy at `0644`, and the read back refuses; replace
+/// a standing copy, and its inode changes; drop the stale removal, and the
+/// lay over a `.partial` refuses.
+#[test]
+fn seeds_copy_is_laid_atomically_and_kept() {
+    use std::os::unix::fs::MetadataExt;
+    let t = Territory::new("lay");
+    let prompt = b"You are Ada.";
+    let digest = sha(prompt);
+    assert_eq!(t.lay(prompt), Ok(()));
+    let directory = t.root.join("prompts");
+    let copy = directory.join(&digest);
+    assert_eq!(
+        std::fs::metadata(&directory).unwrap().permissions().mode() & 0o7777,
+        0o750
+    );
+    assert_eq!(
+        std::fs::metadata(&copy).unwrap().permissions().mode() & 0o7777,
+        0o640
+    );
+    assert_eq!(t.kept(&digest), Ok(Kept::Held(prompt.to_vec())));
+    let inode = std::fs::metadata(&copy).unwrap().ino();
+    assert_eq!(t.lay(prompt), Ok(()), "the same digest again");
+    assert_eq!(
+        std::fs::metadata(&copy).unwrap().ino(),
+        inode,
+        "kept, not replaced"
+    );
+
+    let other = b"You are Karl.";
+    std::fs::write(directory.join(".partial"), b"a killed seed's bytes").unwrap();
+    assert_eq!(t.lay(other), Ok(()), "a stale .partial is removed");
+    assert!(!directory.join(".partial").exists());
+    assert_eq!(t.kept(&sha(other)), Ok(Kept::Held(other.to_vec())));
+
+    let changed = b"You are Grace.";
+    std::fs::write(directory.join(sha(changed)), b"not those bytes").unwrap();
+    std::fs::set_permissions(
+        directory.join(sha(changed)),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    assert_eq!(
+        t.lay(changed),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "a standing copy that does not digest to its name"
+    );
+    assert_eq!(
+        std::fs::read(directory.join(sha(changed))).unwrap(),
+        b"not those bytes",
+        "and it is left as it stood"
+    );
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        t.lay(b"You are Lin."),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "a prompts/ at 0755"
+    );
 }

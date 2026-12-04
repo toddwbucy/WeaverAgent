@@ -4,8 +4,8 @@
 //!
 //! `prompts/` is `root:weaver-<agent>-admin 0750` and each copy in it,
 //! `prompts/<sha256>`, is `0640`, judged as `save-points/` and a published save
-//! point are. This crate alone writes it (`seed`, act 5 C3) and reads it
-//! (`read-prompt`). A read takes no lock and writes nothing.
+//! point are. This crate alone writes it (`seed`, under the invocation lock)
+//! and reads it (`read-prompt`). A read takes no lock and writes nothing.
 
 use std::io::Read as _;
 use std::os::fd::{AsFd, BorrowedFd};
@@ -191,6 +191,117 @@ pub fn read_kept(
         return Err(refuse(format!("{sha256} does not digest to its name")));
     }
     Ok(Kept::Held(bytes))
+}
+
+/// The temporary name a copy is written under before its rename, which a
+/// killed `seed` may leave and the next one removes under the lock.
+const PARTIAL: &str = ".partial";
+
+/// **`seed`'s step 4, the copy laid**, per `weaver-admin-Spec` section 4,
+/// under the invocation lock its caller holds: `prompts/` made where it does
+/// not stand, `file_owner`'s uid and group, mode `0750`, and judged; a copy
+/// of `sha256` already standing judged by its bytes and kept; otherwise the
+/// bytes written to a temporary file, given their owner, group and `0640`,
+/// synced, renamed into place and the directory synced, as `install-loop`
+/// lays the wire file; then the copy judged again by [`read_kept`]. A
+/// failure refuses `BoundaryUnverified`, naming why on standard error.
+pub fn lay_copy(
+    territory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    sha256: &str,
+    bytes: &[u8],
+) -> Result<(), LifecycleRefusal> {
+    use nix::fcntl::OFlag;
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    let refuse = |why: String| {
+        diag!("weaver-admin: the territory's {PROMPTS}/ {why}");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    let directory_flags =
+        OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let directory = match nix::fcntl::openat(
+        territory,
+        PROMPTS,
+        directory_flags,
+        nix::sys::stat::Mode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(nix::errno::Errno::ENOENT) => {
+            // **Made closed and given its shape through its own
+            // descriptor**, so it never stands open to another principal.
+            nix::sys::stat::mkdirat(
+                territory,
+                PROMPTS,
+                nix::sys::stat::Mode::from_bits_truncate(0o700),
+            )
+            .map_err(|e| refuse(format!("cannot be made: {e}")))?;
+            let made = nix::fcntl::openat(
+                territory,
+                PROMPTS,
+                directory_flags,
+                nix::sys::stat::Mode::empty(),
+            )
+            .map_err(|e| refuse(format!("does not open once made: {e}")))?;
+            std::os::unix::fs::fchown(&made, Some(file_owner.0), Some(file_owner.1))
+                .map_err(|e| refuse(format!("cannot be given its owner: {e}")))?;
+            std::fs::File::from(
+                made.try_clone()
+                    .map_err(|e| refuse(format!("does not duplicate: {e}")))?,
+            )
+            .set_permissions(std::fs::Permissions::from_mode(0o750))
+            .map_err(|e| refuse(format!("cannot be given its mode: {e}")))?;
+            nix::unistd::fsync(territory)
+                .map_err(|e| refuse(format!("is not synced into the territory: {e}")))?;
+            made
+        }
+        Err(e) => return Err(refuse(format!("does not open as a directory: {e}"))),
+    };
+    // **A copy of the same digest already standing is judged and kept**: its
+    // name is its digest, so bytes that judge are these bytes.
+    if let Kept::Held(_) = read_kept(territory, file_owner, sha256)? {
+        return Ok(());
+    }
+    match nix::unistd::unlinkat(
+        directory.as_fd(),
+        PARTIAL,
+        nix::unistd::UnlinkatFlags::NoRemoveDir,
+    ) {
+        Ok(()) | Err(nix::errno::Errno::ENOENT) => {}
+        Err(e) => {
+            return Err(refuse(format!(
+                "holds a stale {PARTIAL} that cannot be removed: {e}"
+            )));
+        }
+    }
+    let written = (|| -> std::io::Result<()> {
+        let fd = nix::fcntl::openat(
+            directory.as_fd(),
+            PARTIAL,
+            OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+            nix::sys::stat::Mode::from_bits_truncate(0o600),
+        )?;
+        let mut file = std::fs::File::from(fd);
+        file.write_all(bytes)?;
+        std::os::unix::fs::fchown(&file, Some(file_owner.0), Some(file_owner.1))?;
+        file.set_permissions(std::fs::Permissions::from_mode(0o640))?;
+        file.sync_all()
+    })();
+    if let Err(e) = written {
+        let _ = nix::unistd::unlinkat(
+            directory.as_fd(),
+            PARTIAL,
+            nix::unistd::UnlinkatFlags::NoRemoveDir,
+        );
+        return Err(refuse(format!("{PARTIAL} does not write: {e}")));
+    }
+    nix::fcntl::renameat(directory.as_fd(), PARTIAL, directory.as_fd(), sha256)
+        .map_err(|e| refuse(format!("{PARTIAL} is not renamed to {sha256}: {e}")))?;
+    nix::unistd::fsync(directory.as_fd()).map_err(|e| refuse(format!("is not synced: {e}")))?;
+    match read_kept(territory, file_owner, sha256)? {
+        Kept::Held(_) => Ok(()),
+        Kept::Unkept => Err(refuse(format!("{sha256} is not there once laid"))),
+    }
 }
 
 /// **No access-control entry beyond the mode**, looked at on the descriptor

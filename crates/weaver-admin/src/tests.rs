@@ -4437,7 +4437,13 @@ fn a_refused_observation_is_a_running_agent_to_a_load() {
     );
     let mut standing = Standing::default();
     assert_eq!(
-        run_load(&config, &AgentName("alpha".into()), &mut standing),
+        run_load(
+            &config,
+            &AgentName("alpha".into()),
+            &mut standing,
+            None,
+            &mut None
+        ),
         Err(LifecycleRefusal::AgentRunning)
     );
     assert!(holder.try_wait().unwrap().is_none(), "the run still stands");
@@ -4593,7 +4599,13 @@ fn a_load_never_ends_an_existing_run() {
     let mut holder = stand_in_holder(&config);
     let mut standing = Standing::default();
     assert_eq!(
-        run_load(&config, &AgentName("alpha".into()), &mut standing),
+        run_load(
+            &config,
+            &AgentName("alpha".into()),
+            &mut standing,
+            None,
+            &mut None
+        ),
         Err(LifecycleRefusal::AgentRunning)
     );
     assert!(holder.try_wait().unwrap().is_none(), "the run still stands");
@@ -4615,7 +4627,13 @@ fn a_silent_run_is_bounded_and_never_reaped() {
     let started = std::time::Instant::now();
     let mut standing = Standing::default();
     assert_eq!(
-        run_load(&config, &AgentName("alpha".into()), &mut standing),
+        run_load(
+            &config,
+            &AgentName("alpha".into()),
+            &mut standing,
+            None,
+            &mut None
+        ),
         Err(LifecycleRefusal::Unanswered)
     );
     assert_eq!(show(&config), Err(LifecycleRefusal::Unanswered));
@@ -6440,7 +6458,7 @@ fn a_gate_adopt_names_the_agents_socket_and_what_it_laid() {
 }
 
 /// A config whose territory is `territory`, admin.log's group the suite's own.
-fn log_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+pub(crate) fn log_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
     let (mut config, base) = scratch_config(tag);
     config.territory = base.join("territory");
     std::fs::create_dir_all(&config.territory).unwrap();
