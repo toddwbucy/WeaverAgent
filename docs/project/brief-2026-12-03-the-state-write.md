@@ -32,17 +32,17 @@ One draft pull request to `main`, subjects `docs:`.
 | the write's fixes, two commits | the self-check's write-side findings: the bound lowered to fit the tee's socket, the arithmetic on the frames the code renders, the write's `true` read after the submit, a burst's limit, the preload door's exception, the seed's prompt left to the planning seat |
 | the read's fixes, two commits | the self-check's read-side findings: the answer splices the value, the read port splices it on, the read's reach |
 
-The read and the read's fixes are their own commits, so a change from keyed to appended
-(below) replaces those three and nothing else.
+The read and the read's fixes are their own commits, kept apart while keyed or appended
+was open. The operator ruled keyed on 2026-12-04 (below).
 
 ## Decisions that stand
 
 | # | Decision | Whose |
 | --- | --- | --- |
 | 1 | Version 3, exact match: the runner and the relay are the pair the version checks, and an out-of-step pair refuses at the load rather than breaking mid-pass | the planning seat's, 2026-12-03 |
-| 2 | Keyed, the newest write wins, for now. Every write still stands in the record and in the store's rows. Appended or keyed is the operator's choice, asked | the planning seat's, pending the operator's |
+| 2 | Keyed, the newest write wins. Every write still stands in the record and in the store's rows | the operator's ruling, 2026-12-04 |
 | 3 | `state.write` is a kind of its own with a tee floor, rather than a floor on `loop.ask`, so no other ask's value reaches state | the planning seat's, on the trace Spec's sentence |
-| 4 | The value is bounded at 61440 bytes of its spelling, so its distillate stays under a third of the tee socket's default send buffer and the value is never digested. The plan's 262144 bytes would lose the tee on a healthy member (the loop contract's arithmetic) | the executor's change to the planning seat's 262144, from the self-check, for the planning seat's ruling |
+| 4 | The value is bounded at 61440 bytes of its spelling, so its distillate stays under a third of the tee socket's default send buffer and the value is never digested. The plan's 262144 bytes would lose the tee on a healthy member (the loop contract's arithmetic) | the executor's change to the planning seat's 262144, from the self-check, held by the planning seat on 2026-12-04 |
 | 5 | `write` and `read` are answered in a halted pass, since neither reaches the SPU | the planning seat's |
 | 6 | `read` answers within the declared session, as every reading ask does | the planning seat's |
 
@@ -51,7 +51,8 @@ The read and the read's fixes are their own commits, so a change from keyed to a
 - All code: the kind, the floor in `distill`, the two ports, the relay's rows, the
   member's ask, the board's methods and the version constants are one code act after
   this one.
-- A read of every write under a key (the appended form), unless the operator elects it.
+- A read of every write under a key (the appended form), which the operator's ruling of
+  2026-12-04 did not elect.
 - WeaverAnalysis's projection, which applies the tee's rule on its own side and needs
   the new floor, and `weaver-analysis-state-contract` section 3, which draws only the
   turnless-system exception for the preload door. That door crosses repositories, so it
