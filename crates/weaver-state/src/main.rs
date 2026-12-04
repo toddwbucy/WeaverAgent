@@ -672,7 +672,7 @@ fn drain_harness_lines(
             continue;
         };
         // **The parked ask steps out of the arrival order**, per the
-        // contract's stated exception: a shape or grants ask arriving
+        // contract's stated exception: a shape, grants or read ask arriving
         // while an ask parks is answered in its own arrival order, against
         // the holdings the stream carried before it, and the replay,
         // identity, and recall asks park where the door stands and no seal
@@ -855,8 +855,9 @@ impl ReplayParking {
     }
 
     /// An ask arrives: `true` says it parks and `false` says it answers
-    /// now. Only the replay, identity, and recall asks park, the shape and
-    /// grants asks answering against pre-ask holdings whatever stands.
+    /// now. Only the replay, identity, and recall asks park, the shape,
+    /// grants and read asks answering against pre-ask holdings whatever
+    /// stands.
     fn parks(&mut self, ask: &Ask) -> bool {
         let parkable = matches!(ask, Ask::Replay | Ask::Identity | Ask::Recall { .. });
         if !parkable || !self.door_stands || self.sealed {
