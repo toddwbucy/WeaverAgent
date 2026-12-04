@@ -1640,7 +1640,10 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   is out of its one-line shape.
 - **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
   or entered, null where it held none, which admin writes on the manifest line.
-  It is required on the wire, as the report's other members are.
+  It is required on the wire, as the report's other members are, except where the
+  save point holds more than one prompt message: there it is absent, since no one
+  sha256 names them, and admin writes no member (the planning seat's decision of
+  2026-12-04). The Rust type is `HeldPrompt`: `One(sha256)`, `None`, or `Several`.
 
 **`spu_instruction` is absent under the `Seeding` binding alone**: that run stands no
 SPU, so the enter carries no instruction for one, and a `Seeding` enter carrying one, or

@@ -1869,7 +1869,11 @@ lines are left out and `cut` names how many. A manifest that does not read refus
 taken from the `prompt` member of the harness's `SavePointTaken` or `Left`
 (`weaver-admin-harness-contract` section 3), `null` where the run held none. A line
 written before the member existed carries no member, which is not `null`: its prompt is
-unknown to admin, and `read-prompt` answers `PromptUnknown` over it.
+unknown to admin, and `read-prompt` answers `PromptUnknown` over it. **So does a line
+whose save point holds more than one prompt message** (the planning seat's decision of
+2026-12-04): an agent seeded by more than one seeding line before the prompt went
+through admin holds several turnless `message.system` events, which no one sha256
+names, so the harness's report leaves `prompt` out and admin writes no member.
 
 **Gate-con's enrollment.** On the operator's rulings of 2026-11-25, "Pairing is admincon
 only" and gate-con "is not started, enrolled or tested at pairing. It is created at loop
