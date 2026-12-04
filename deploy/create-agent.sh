@@ -72,13 +72,13 @@
 # both groups to read without sudo.
 #
 # **The system prompt is state and not a field** (operator's ruling of
-# 2026-10-06): the declaration carries no identity, admin reads no prompt, and
-# the prompt enters the agent through its gate. This script still writes the
-# draft, `system-prompt.md` beside the declaration, and never opens the gate.
-# An agent it lays has no seeding sender: its gate admits the box's gate-con
-# account alone, and the harness admits a seeding line from the operator's uid
-# alone, so how its prompt enters is deferred to its own act
-# (weaver-gate-world-contract section 2).
+# 2026-10-06): the declaration carries no identity, and the prompt enters
+# state through admin's `seed` verb alone, read on its standard input while
+# the agent is unloaded (the operator's ruling of 2026-12-02,
+# weaver-admin-Spec section 4); the gate refuses every `system` line. This
+# script writes the draft, `system-prompt.md` beside the declaration, which
+# the operator seeds from a root shell (deploy/HowToDeployANewAgent.md section
+# 4), and never opens the gate.
 #
 # **Two accounts and two groups beyond the agent's own**, per
 # weaver-admin-Spec sections 4, 6 and 9: the state member
@@ -366,15 +366,13 @@ fi
 
 
 # **An engine this script cannot provision is refused here rather than written
-# into a declaration.** `weaver-types` admits `none` and `sqlite` and refuses
-# any other engine at the parse, which would come after every account had been
-# made. No engine is refused by its own name (#86). `none` is a lawful election and not one this script
-# serves: an agent electing no store has no member and no room to verify.
-# Declare that one by hand.
+# into a declaration.** `weaver-types` admits `sqlite` alone and refuses any
+# other engine at the parse, `none` included since the operator's ruling of
+# 2026-12-02 (weaver-types-Spec section 2), which would come after every
+# account had been made. No engine is refused by its own name (#86).
 case "$ENGINE" in
   sqlite) ;;
-  none) die "none is a lawful election and not one this script makes: there is no member, no state room and no store to probe. Declare it by hand, per deploy/HowToDeployANewAgent.md section 3." ;;
-  *) die "$ENGINE is not an engine this build provides: weaver-types admits none and sqlite, and this script provisions sqlite, the default." ;;
+  *) die "$ENGINE is not an engine this build provides: weaver-types admits sqlite alone, the default." ;;
 esac
 
 if [ "$ROOT_OPERATOR" -eq 1 ]; then
@@ -843,8 +841,8 @@ tool-set = []
 binding-kind = "serving"$TURN_CONTEXT_LINE
 
 # **No identity here**, per weaver-types-Spec section 2 on the ruling of
-# 2026-10-06: the system prompt is state, seeded through the gate after the
-# first load from the draft beside this file.
+# 2026-10-06: the system prompt is state, entered through admin's seed verb
+# from the draft beside this file.
 [spu-instruction.decoder]
 residual-readout-election = false
 surprisal-election = true
@@ -879,7 +877,7 @@ engine = "$ENGINE"
 TOML
 }
 DECLARATION_TEXT=$(render_declaration)
-# **The draft's bytes are what the seeding turn sends**, so the file ends in
+# **The draft's bytes are what `seed` enters**, so the file ends in
 # the newline an editor would write, and the text is the one this script wrote
 # into every declaration before 2026-10-06.
 PROMPT_TEXT='You are a careful assistant. Answer from what you know, say
@@ -1139,7 +1137,7 @@ plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
 plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION, artifact $ARTIFACT; edited with sudoedit"
 plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, turn-context $TURN_CONTEXT_SHOWN"
 [ "$ADAPTER_GIVEN" -eq 0 ] || plan "adapter         $ADAPTER at scale $ADAPTER_SCALE, declared sha256 $ADAPTER_SHA256 over base blake3 $BASE_BLAKE3; checked by the SPU at admission"
-plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft: the agent has no seeding sender (weaver-gate-world-contract section 2)"
+plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft, entered by admin's seed verb while the agent is unloaded (weaver-admin-Spec section 4)"
 plan "logs            $HOME_DIR/admin.log and worker.log, made by admin at the first verb"
 plan "sudo rule       $SUDO_RULE      $ADMIN_USER, $CONNECTOR_ROLE: $VERBS, !pam_session"
 plan "store engine    $ENGINE         which the deployed member must carry"
@@ -1846,7 +1844,7 @@ elif [ -n "$GATE_CON_BINARY" ]; then
   printf '   %s is not enabled: systemd lists no %s, does not manage this box, or this is not the base the service serves\n' "$GATE_PATH_UNIT" "$GATE_PATH_TEMPLATE"
 fi
 printf '   validate it before loading, with the validate verb of %q for %s as root,\n' "$ADMIN_BINARY" "$NAME"
+printf '   then seed its prompt while it is unloaded, from the draft %s, with the seed verb of\n' "$PROMPT"
+printf '   that binary as root; the gate refuses every system line (deploy/HowToDeployANewAgent.md section 4),\n'
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'
-printf '   then send a turn as %s (deploy/HowToDeployANewAgent.md section 4). Its gate admits %s\n' "$GATECON_USER" "$GATECON_USER"
-printf '   alone, so it has no seeding sender: %s is a draft, and how its prompt enters is deferred\n' "$PROMPT"
-printf '   (weaver-gate-world-contract section 2)\n'
+printf '   then send a turn as %s (deploy/HowToDeployANewAgent.md section 4), whose gate admits it alone\n' "$GATECON_USER"

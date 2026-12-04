@@ -57,7 +57,7 @@ table.
 | State room (agents with a store) | `<territory>/state/`, where the member writes its save points | member 0700, unreachable by the agent's uid |
 | Trace sink | `<territory>/trace.ndjson` | made by create-agent before the first load, root:weaver-<name>-trace 0640, so the member cannot read it, and admin opens it append-only at load and leaves its owner and mode alone |
 | Declaration | `<territory>/agent.toml` | root:weaver-<name>-admin 0640, written by create-agent as root; you edit it with `sudoedit`, and admin refuses any other owner, group or mode |
-| Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; `deploy/turn.py <name> --system` reads it through the access group, for an agent with a seeding sender (section 4) |
+| Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; you read it through the access group and seed it from a root shell with admin's `seed`, while the agent is unloaded (section 4) |
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
 | Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `territory` (the territory's path), `operator` (the operator's uid, 0 where root is the operator) and `roles.toml` (`trace-reader = "weaver-admincon"`) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
@@ -201,8 +201,7 @@ refuses.
 
 The store is the embedded sqlite engine, `--engine sqlite` and the default, the one
 engine this build provides (#1, #86), and any other engine refuses as one this build
-does not provide. `--engine none` is refused too, and section 3 makes that agent by
-hand. `--session` names the session the declaration opens, default `<name>-001`. `--spu
+does not provide, `none` among them (section 3). `--session` names the session the declaration opens, default `<name>-001`. `--spu
 <path>` gives this agent its own SPU, written as its root's `spu-binary` in place of the
 stack record's (a separately installed Rust SPU, for instance), and without it the agent
 serves from the stack's. `--connector-role operator|observer` chooses which command
@@ -277,12 +276,9 @@ The declaration the script writes is a working default: the artifact, the device
 the context the options above name (`[0]` and 32768 tokens by default), an empty tool
 set (no tool is offered, #29), surprisal on, the sink in the territory, and the store's
 engine, and its `allowed-uids` names the gate-con account's uid alone. It carries no
-system prompt: the prompt is state, on the operator's ruling of 2026-10-06, and a
-seeding line is taken from the operator's uid alone, which this declaration's gate does
-not admit. **An agent laid this way has no seeding sender**
-(`weaver-gate-world-contract` section 2, the operator's ruling of 2026-11-10), and how
-its prompt enters is deferred to its own act, section 4. Beside the declaration the
-script still writes the draft, `<territory>/system-prompt.md`, a plain prompt that is
+system prompt: the prompt is state, on the operator's ruling of 2026-10-06, and enters
+state through admin's `seed` verb alone (section 4), the gate refusing every `system`
+line. Beside the declaration the script writes the draft, `<territory>/system-prompt.md`, a plain prompt that is
 yours to edit. To change a value later, edit `agent.toml` before validating. Both files
 are root:weaver-<name>-admin 0640: `sudoedit
 <agent-directory>/<name>/weaver-<name>/agent.toml` edits one, and you read either
@@ -291,7 +287,7 @@ through the access group. The fields are in
 shows an identity table, and `docs/crates/weaver-types/weaver-types-Spec.md` section 2
 is the authority. A required key absent, or any key misspelled, refuses the parse by
 name, and the optional keys (`tool-set`, `binding-kind`, `gate-instruction`,
-`state-election`, `state-store`, `restore`, `lifecycle`, `turn-context`) carry the
+`state-election`, `state-store`, `lifecycle`, `turn-context`) carry the
 absence their Spec rules. `turn-context = "independent"` (#423), a top-level key that
 `--turn-context independent` writes, answers every turn from the seated prompt and that
 turn's request alone, the decode context returned to the prompt before each turn and the
@@ -336,192 +332,24 @@ path is named; the SPU resolves and judges it at admission. The adapter is part 
 binding, so adding, changing or removing it is a declaration edit followed by a reload,
 like a change of base.
 
-## 3. An agent without a store
+## 3. No agent without a store
 
-Every agent has a store on the operator's ruling of 2026-12-02, and the store engine
-`none` retires: once the prompt code act removes it from the grammar this section goes.
-Until then the steps below make such an agent.
-
-`create-agent.sh` refuses `--engine none`, since a storeless agent has no member, no
-state room and no store to verify. The pieces are made by hand: the script's `accounts`
-and `territory` steps minus the member account and the state room, the relay account
-and the three groups, the box accounts joined to the agent's groups, the declaration and
-the draft in the territory, then the agent root from the stack record, with the root
-made last because it is the admission. **A storeless agent carries the state group
-`weaver-<name>-state` with no member account**: it is the territory's group, which the
-operator and the box's weaver-admin account pass by, and admin resolves it for every verb.
-**The box's three accounts must already stand in their shape** (section 0), since the
-block judges nothing: a `create-agent.sh` run lays and judges them, and its plan for any
-name prints what it found. Where root is the operator it joins no group, and its
-`operator` key is 0 (section 2). The block runs as the operator, one chain, so
-a step that fails stops the rest. It refuses an agent's folder, a stage or a root that
-already stands, since `install -d` would merge with it. The folder is the stack
-record's `agent-directory` made canonical, as `create-agent.sh` makes it, with the
-territory and the home inside it (#578), and the 5-digit modes clear a setgid bit the
-base would otherwise pass down. The block stages the root. Then
-install the sudo rule by the second block below, with `A=$N`, and only then move the
-root into place, which is the admission: `sudo mv -T --
-/etc/weaver/admin/.$N.partial /etc/weaver/admin/$N`.
-
-```sh
-N=<name>
-F=$(realpath -e -- "$(cat /etc/weaver/stack/agent-directory)")/$N \
-&& T=$F/weaver-$N \
-&& R=/etc/weaver/admin/.$N.partial \
-&& [ ! -e "$F" ] && [ ! -L "$F" ] && [ ! -e "$R" ] && [ ! -e /etc/weaver/admin/$N ] \
-&& getent passwd weaver-gatecon weaver-admincon weaver-admin >/dev/null \
-&& sudo install -d -o root -g root -m 00755 "$F" \
-&& sudo useradd --system --shell /usr/sbin/nologin --create-home --home-dir "$F/home" --user-group weaver-$N \
-&& sudo groupadd --system weaver-$N-state \
-&& sudo groupadd --system weaver-$N-trace \
-&& sudo groupadd --system weaver-$N-admin \
-&& sudo groupadd --system weaver-$N-gate \
-&& sudo useradd --system --shell /usr/sbin/nologin --no-create-home --no-user-group --gid weaver-$N-trace weaver-$N-relay \
-&& sudo usermod -aG weaver-$N-gate weaver-gatecon \
-&& sudo usermod -aG weaver-$N-state,weaver-$N-admin weaver-admin \
-&& { [ "$(id -u)" = 0 ] || sudo usermod -aG weaver-$N-trace,weaver-$N-state,weaver-$N-admin "$(id -un)"; } \
-&& sudo chmod 2750 "$F/home" \
-&& sudo install -d -o root -g weaver-$N-state -m 00710 "$T" \
-&& sudo install -o root -g weaver-$N-trace -m 0640 /dev/null "$T/trace.ndjson" \
-&& sudo install -d -o root -g weaver-$N-admin -m 00750 "$T/save-points" \
-&& sudo install -o root -g weaver-$N-admin -m 0640 $N.toml "$T/agent.toml" \
-&& sudo install -o root -g weaver-$N-admin -m 0640 $N-prompt.md "$T/system-prompt.md" \
-&& sudo install -d -o root -g root -m 0755 "$R" \
-&& { ok=1; for k in worker-binary spu-binary gate-binary coordination-root \
-                    library-path headroom-bytes load-bound-seconds shell-binary gate-con-binary; do
-       [ ! -f /etc/weaver/stack/$k ] || sudo cp -- /etc/weaver/stack/$k "$R/$k" || { ok=0; break; }
-     done; [ "$ok" = 1 ]; } \
-&& printf '%s\n' "$T" | sudo tee "$R/territory" >/dev/null \
-&& id -u | sudo tee "$R/operator" >/dev/null \
-&& printf 'trace-reader = "%s"\n' weaver-admin | sudo tee "$R/roles.toml" >/dev/null \
-&& { [ ! -f "$R/gate-con-binary" ] || {
-       printf '%s\n' /etc/weaver/$N/gate/gate-con.toml | sudo tee "$R/gate-con-config" >/dev/null \
-       && printf '%s\n' /etc/weaver/$N/gate/gate-con.key | sudo tee "$R/gate-con-key" >/dev/null; }; } \
-&& sudo chmod 0644 "$R"/* \
-&& echo "$N: staged at $R; install the sudo rule, then: sudo mv -T -- $R /etc/weaver/admin/$N"
-```
-
-**Install the agent's sudo rule for the box's weaver-admin account**, staged and checked
-as `create-agent.sh` stages it: under a dot-name inside `/etc/sudoers.d`, which sudo
-never reads and no other principal can claim, checked by `visudo`, then moved into
-place. Never stage it under `/tmp`, where any local user can make the name first.
-
-```sh
-A=<a>; ADMIN=$(realpath -e -- <prefix>/bin/weaver-admin); lines=""
-for verb in show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt; do
-  lines="$lines${lines:+, }$ADMIN $verb $A"
-done
-sudo grep -qE '^[#@]includedir[[:space:]]+/etc/sudoers\.d([[:space:]]|$)' /etc/sudoers \
-&& rule=$(sudo mktemp "/etc/sudoers.d/.weaver-$A.XXXXXX") \
-&& printf 'Defaults:%s !pam_session\n%s ALL=(root) NOPASSWD: %s\n' weaver-admin weaver-admin "$lines" \
-   | sudo tee "$rule" >/dev/null \
-&& sudo chmod 0440 "$rule" \
-&& { sudo visudo -cqf "$rule" || { sudo rm -f -- "$rule"; false; }; } \
-&& sudo mv -T -- "$rule" "/etc/sudoers.d/weaver-$A" \
-&& sudo -l -U weaver-admin
-```
-
-These are the operator role's twelve command lines, as `create-agent.sh` grants them.
-The observer role's rule grants the `show` and `read-loop` lines alone: run the loop
-over `show read-loop` only. The operator's grants `gate-request` and `gate-adopt` too,
-gate-con's enrollment (the operator contract section 8.11). A chain that stops after `mktemp` leaves the dot-named
-stage, which sudo ignores; remove it by hand.
-
-**Once the root is admitted, lay the agent's own folder, gate-con's part and its loop**,
-as `create-agent.sh` lays them: the folder root's; where the stack record names
-`gate-con-binary`, its part
-`root:weaver-gatecon 0750` with weaver-admin's one `r-x` access entry, refused by the
-gate lines where any other entry stands, or a default access list on it or above it
-(check `/etc/weaver` and above with `getfacl -d` first: each prints no default entry),
-and the agent's instance of Weaver Web's `.path` template enabled and started where the
-template stands, which waits for the config `gate-adopt` lays;
-and the product's default loop handed to `install-loop` in the operator contract's
-frame (a line naming its `length` and `sha256`, then the bytes), which answers
-`loop_installed` with the same sha256.
-
-```sh
-N=<name>; ADMIN=$(realpath -e -- <prefix>/bin/weaver-admin)
-D=<prefix>/lib/weaver-loop/default-wires.py
-sudo install -d -o root -g root -m 00755 /etc/weaver/$N \
-&& { [ ! -f /etc/weaver/stack/gate-con-binary ] || {
-       sudo install -d -o root -g weaver-gatecon -m 00750 /etc/weaver/$N/gate \
-       && sudo setfacl -m u:weaver-admin:r-x -- /etc/weaver/$N/gate \
-       && { [ -z "$(systemctl list-unit-files --no-legend 'weaver-web-gate-con@.path' 2>/dev/null)" ] \
-            || sudo systemctl enable --now weaver-web-gate-con@$N.path; }; }; } \
-&& python3 -c 'import hashlib, sys; b = open(sys.argv[1], "rb").read(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' "$D" \
-   | sudo "$ADMIN" install-loop $N
-```
-
-The declaration is written by hand. karl's, which loaded on 2026-09-30, is the shape,
-in the grammar of 2026-10-06, its prompt no longer in it, and its access rule moved
-from the operator's uid to the gate-con account's:
-
-```toml
-session = "s-karl-1"
-tool-set = []
-
-[spu-instruction.decoder]
-residual-readout-election = false
-surprisal-election = true
-tunable-values = { seed = 451234785645, context-capacity = 16384, max-tokens-per-turn = 1024, temperature = 0.7, top-k = 40, top-p = 0.95, repetition-penalty = 1.1, repetition-window = 64 }
-
-[spu-instruction.decoder.model-binding]
-artifact = "/opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf"
-devices = [0]
-
-[gate-instruction.access-rule]
-allowed-uids = [990]   # what id -u weaver-gatecon prints on this box
-allowed-gids = []
-denied-uids = []
-
-[trace-sink]
-kind = "file"
-path = "/var/lib/weaver-agent/karl/weaver-karl/trace.ndjson"
-create = true
-
-[state-store]
-engine = "none"
-```
+**Every agent stands on its state member** (`weaver-types-Spec` section 2, the operator's
+ruling of 2026-12-02). The store engine `none` is retired: a declaration electing it
+refuses `config_invalid` naming `state-store.engine`, and `create-agent.sh` refuses
+`--engine none` as an engine this build does not provide. An agent declared storeless
+under an earlier build is taken down (section 7) and made again with `create-agent.sh`.
 
 **`tunable-values` carries the six sampling defaults every generation sends**
 (`weaver-harness-Spec` section 6.1): `temperature`, `top-k`, `top-p`,
 `repetition-penalty`, `repetition-window` and `seed`, each required. A serving
 declaration missing one refuses every load, the refusal naming `tunable-values.<name>`,
-and `update-stack.sh` names each standing agent that lacks one before it builds. The
-values above are the ones the build before the sampling carrier compiled in, so writing
-them keeps the values an agent samples with.
+and `update-stack.sh` names each standing agent that lacks one before it builds.
 
-Top-level keys first, then each table, since TOML reads a bare key after a table header
-as that table's. The inline `[[spu-instruction.decoder.identity]]` table of a
-declaration written before 2026-10-06, and the `identity-file` key of the days between,
-each refuse by name, and an agent carrying either is recreated (section 7). **The sink's
-`path` is `$T/trace.ndjson`, with `$T` the canonical territory the block derives**,
-karl's being the default's: admin compares the sink's directory with the canonical
-territory, so a path through a link, or under another base, refuses every `validate`,
-`load` and `restore` `config_invalid` naming `trace-sink`. `allowed-uids` is who may
-dial the gate, the box's gate-con account alone (`weaver-gate-world-contract` section
-1). The harness takes a seeding line from the operator's uid alone, which this rule does
-not admit, so an agent declared this way has no seeding sender (section 4). Check it
-parses before installing it: `python3 -c 'import tomllib,sys;
-tomllib.load(open(sys.argv[1],"rb"))' <name>.toml`.
-
-Karl's prompt, the draft beside the declaration (`$N-prompt.md` above, installed as
-`<territory>/system-prompt.md`):
-
-```text
-You are Karl, a small local agent running on this laptop.
-You have no tools in this session. Answer plainly and
-briefly, and say so when you do not know something.
-```
-
-An agent carried between boxes keeps its declaration byte for byte, with only the paths
-and the access rule's uid changed, and where it has a seeding sender its prompt is
-seeded on the new box from the same draft: the determinism runs compare against both,
-and the load event records the declaration's sha256. **An agent without a store holds
-no state across loads, its prompt included**: with no member there is nothing to ask at
-the load and nothing carries the seeding to the next one, so a storeless agent with a
-seeding sender is seeded again in every residency, as its first turn, and one without a
-sender serves under the compiled loop's prompt.
+**An agent carried between boxes keeps its declaration byte for byte**, with only the
+paths and the access rule's uid changed, and its prompt is seeded on the new box from
+the same draft (section 4): the determinism runs compare against both, and the load
+event records the declaration's sha256.
 
 ## 4. Validate and prove the load
 
@@ -555,8 +383,8 @@ member and the relay in `constituents/`, the worker in `worker/run/`), and a rel
 stands among them for a file sink. It then unloads, and
 checks that every constituent is gone, the agent's cgroup is gone, and `show` reads
 unloaded. A healthy first load writes `load`,
-plus `recall` where a store member stands and the agent has been seeded; a load writes
-no `message.system`, the prompt being on the trace only at its seeding turn. The load event's
+plus `recall` where the agent has been seeded; a load writes no `message.system`, the
+prompt being on the trace only in the `Seeding` run that entered it. The load event's
 payload names the session, the run, the store, the declaration's hash, the composer
 (`worker`), and the `stack` hashes of the installed members. A load that answers `idle`
 and writes nothing is the failure this step exists to catch, and the worker's own words
@@ -595,10 +423,10 @@ Each line ends in one status word: `recorded`, `derivable`, `absent` or `FAULT`.
   split of the header's layer count over the declared devices, and every layer
   offloaded. A container without the GGUF magic is served by the native path, and both
   rows read `absent`, as they do where no container kind is known.
-- **The restore rows.** The declaration's `[restore]`, or none declared, and what the
-  load restored, from the load event's `lineage`. With no `[restore]` a reload restores
-  the manifest's latest save point. A declared save point the lineage does not name, by
-  digest or by published name, or a declared one with no lineage, is a `FAULT`.
+- **The restore rows.** That the declaration names no save point, and what the load
+  restored, from the load event's `lineage`: a reload restores the manifest's latest save
+  point, which `restore` sets (section 5). A declaration still carrying the retired
+  `[restore]`, which admin refuses, is a `FAULT`.
 
 - **The box side and the binding.** The box side is the stack record's `install-tuple`,
   written by each install. Its own sha256 is printed as the box's identity, the one value
@@ -634,10 +462,9 @@ failed check.
 
 `deploy/verify-lifecycle.sh --agent <throwaway>`, run as the operator, verifies a whole
 lifecycle end to end on a throwaway agent it creates: create with the box's accounts,
-load, an unseeded turn through the gate as gate-con, save points, restore, a measurement
+load, an unseeded turn through the gate as gate-con, save points, restore by name, a measurement
 with the throwaway agent's rule moved to the operator's uid and back, in which a turn as
-gate-con is refused and an ordinary turn as the operator is answered (in the operator's
-mode no seeding line is sent), force-unload, crash recovery, the refusal by name of a
+gate-con is refused and an ordinary turn as the operator is answered, force-unload, crash recovery, the refusal by name of a
 root of an older layout, the refusal of a load over an access entry on the trace, and
 take-down. It plans unless given `--apply`, and `--keep` stops it before the take-down
 so the checks it cannot make are made against the loaded agent.
@@ -650,9 +477,7 @@ The weaver-admin rule's listing still goes through root's sudo (`sudo -l -U`), a
 drop does (#590). Root reaches every file and the gate's socket by capability, and admin
 exempts uid 0 from the reach judgment, so the checks that capability voids are made
 another way. The groups check finds root in none of the agent's groups. The measurement
-moves the rule to uid 0, where root's ordinary turn and root's seeding line are both
-answered. The seed is in the save point published at the unload that follows, and the
-restore of an older save point right after leaves it behind. The perturbation moves the
+moves the rule to uid 0, where root's ordinary turn is answered. The perturbation moves the
 rule to the admin-con account's uid, which does not hold the gate group
 `weaver-<name>-gate`, and validate refuses. The final `show` is asked as gate-con, a caller
 that is not root. At step 0 the run says that `update-stack.sh`'s reads through the
@@ -675,97 +500,38 @@ checkout. It reads the agent's root under `/etc/weaver/admin`, dials the gate's 
 `<coordination-root>/weaver.run/<name>/gate/gate.sock` by the gate group, and prints the
 model's answer.
 
-**The seeding moves to admin, and this section describes the path until the code
-does.** On the operator's ruling of 2026-12-02 the system prompt enters state through
-admin's `seed` verb, which reads the prompt on standard input while the agent is
-unloaded, stands one run under the `Seeding` binding with no gate and no generation, and
-publishes the save point that holds it (`weaver-admin-Spec` section 4). Admin-con
-reaches it through the operator contract's `install_prompt` (section 8.12), and an
-operator at the box runs the same root line, `weaver-admin seed <name>`, from a root
-shell. The gate then refuses every `system` line, and `turn.py --system` retires. Until
-the code act that builds the verb lands, `seed` is not in admin's parser, and the steps
-below are how an agent is seeded.
-
-**An agent `create-agent.sh` lays has no seeding sender** (`weaver-gate-world-contract`
-section 2, the operator's ruling of 2026-11-10). The harness takes a seeding line from
-the operator's uid alone, and the gate refuses every uid its rule does not name before a
-byte is read, so with the rule naming gate-con alone no seeding line reaches the harness
-from anyone. How such an agent's prompt enters is deferred to its own act. It serves
-under the compiled loop's prompt until then, and its draft is a draft. What follows
-holds for an agent whose rule names the operator as well, which admin's validate admits
-only where the operator joins `weaver-<name>-gate`, as `deploy/verify-lifecycle.sh`
-joins it to measure the seeding line. An agent laid by an earlier `create-agent.sh` has
-no gate group, and is made again.
-
-**Then seed the prompt**, the last step, as yourself and with the agent loaded (so
-`verify-load.sh <name> --keep`, or a plain `load`, as above):
+**Seed the prompt through admin, with the agent unloaded** (`weaver-admin-Spec` section
+4, the operator's ruling of 2026-12-02). `seed` reads the prompt on standard input in
+the operator contract's frame (a line naming its `length` and `sha256`, then the bytes),
+stands one run under the `Seeding` binding with no gate, no SPU and no generation, enters
+the prompt into the state member as one turnless `message.system`, and publishes the
+save point that holds it. Admin-con reaches the same verb through the operator
+contract's `install_prompt` (section 8.12); at the box it is a root line:
 
 ```sh
-deploy/turn.py <name> --system
+N=<name>; ADMIN=$(realpath -e -- <prefix>/bin/weaver-admin)
+T=$(cat /etc/weaver/admin/$N/territory)
+sudo "$ADMIN" unload $N   # where it is loaded
+sudo cat -- "$T/system-prompt.md" \
+| python3 -c 'import hashlib, sys; b = sys.stdin.buffer.read(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' \
+| sudo "$ADMIN" seed $N
 ```
 
-This reads `<territory>/system-prompt.md`, the root's `territory` key naming the
-directory, the state group passing you through the territory and the access group
-letting you read the file, and sends it through the gate
-as the one line `{"role": "system", "text": ...}`. The harness takes a system line from
-the operator's uid alone, the one `allowed-uids` names and admin's `operator` key
-records: it writes the prompt into the record as the prefix the next load seats, the
-tee carries it to the state member, and the model answers it as a turn, so what prints
-is the model's first answer under its prompt and the seeding has exercised the whole
-loop (gate, harness, model, trace, tee, state). The prompt is state from here: every later
-load asks the member for it and seats what the member holds, and the draft on disk is
-only what the next seeding would send. Seeding again in a later residency replaces the
-prompt, and seeding twice in one residency seats both, in order.
+It answers `{"kind":"prompt_seeded","sha256":...,"bytes":...,"save_point":...}`: the
+prompt's digest and size and the save point now the manifest's latest. A frame that does
+not judge, a text that is not UTF-8, or a prompt whose identity answer would pass the
+state seam's bound refuses `prompt_refused` naming the cause before any lock is taken;
+an agent that stands refuses `agent_running`. Admin keeps the prompt's copy as
+`<territory>/prompts/<sha256>`. The prompt is state from here: every later load asks the
+member for it and seats what the member holds, and the draft on disk is only what the
+next `seed` would read. Seeding again replaces the prompt.
 
-**The seeding line has a bound: 49,041 octets before the delimiter**, the gate's line
-bound (`weaver-gate-Spec` section 4), measured on the JSON line `turn.py` writes. The
-line's wrapper takes 30 octets, so a draft of plain printable ASCII may run to 49,011
-octets. Each newline, carriage return, tab, backspace, form feed, quote and backslash in
-the draft counts two octets, any other character below U+0020 and DEL six, and each
-non-ASCII character six (twelve above U+FFFF). `turn.py` measures the line before it
-dials and refuses an oversize draft with its size; the gate itself would close the
-connection unanswered. The bound is an interim, on the operator's ruling of 2026-11-08:
-seeding moves off the gate to admin's seed verb at the state-management foundation
-cutover.
+**The gate refuses every `system` line**, from every dialer, root's and the operator's
+included: the line is answered `{"kind":"refused", ...}` naming the role, and the agent
+stands. `deploy/turn.py` sends `{"text": ...}` alone, and its retired `--system` refuses
+by name.
 
-**An agent without a store (section 3) is seeded in every residency instead**, as its
-first turn: with no member, nothing holds the prompt across loads, the load seats
-nothing, and a save point and unload would carry nothing, so the seeding is the first
-turn of each residency and the agent is otherwise unbounded. That is the storeless
-election's meaning and not a fault.
-
-**Create, load, seed, save-point, unload; production is the next load.** Within the
-seeding residency the prompt is appended context, not the decode session's prefix, so a
-flush there would drop it from the context. **Under `turn-context = "independent"` the
-shipped loop precedes every turn with such a flush** until the election retires with
-its code act, so a prompt seeded within a residency is in force
-for the seeding turn alone: it enters state as every seeding does and the next load
-seats it, but `turn.py --system` seeds under whatever the declaration elects, so seed a
-new agent under `continuous` or reload it before it serves. A storeless agent under
-`independent` has no seeded prompt in force past its seeding turn. Take the save point
-on demand once the seeding has answered, as root or through the agent's sudo rule:
-
-```sh
-sudo /opt/weaver/bin/weaver-admin save-point <name>   # answers {"kind":"save_point_taken",...}
-sudo /opt/weaver/bin/weaver-admin unload <name>
-```
-
-The first save point taken after the seeding is the agent's starting state. It holds the
-prompt whole under every election, and the model's first answer as the declaration's
-election admits it (`weaver-trace-Spec` section 11): its text under the
-`[state-election]` `create-agent.sh` writes, which names `message.assistant`'s
-`content`, its envelope without the text under an election that admits the kind and
-names no `content` path for it, the default election among them, and nothing under one
-with `all-kinds = false` that does not name the kind. `save-point` publishes it at once into
-`<territory>/save-points/` as `<YYYYMMDDTHHMMSSZ>-<digest>.save-point`, named on one
-line of `save-points.manifest` there, which is root's and which you do not edit
-(section 5). The unload takes one more at the leave, and every
-later load restores the latest the manifest names. A healthy seeding leaves a turnless
-`message.system` in the sink followed by the turn's bracket with no `message.user` in
-it. A seeding line from any other uid, or a frame the gate carried without its
-dialer, answers `{"kind":"refused", ...}` naming the role, and the agent stands.
-
-**A seeded agent's production turns carry no loop prompt.** The compiled worker loop's
+**A seeded agent's turns carry no loop prompt.** The compiled worker loop's
 `SYSTEM_PROMPT` (`crates/weaver-harness/src/bin/worker/dev_loop/mod.rs`) yields to a
 seated one, per ADP-4 and section 6 of
 `docs/crates/weaver-harness/Loops/basic-inference-loop.md`: where the member's identity
@@ -775,28 +541,18 @@ system message, the recall text alone. The compiled prompt rides only where noth
 seated: it leads a run's first turn where the loop drives that turn, with the continuity
 line beneath it only where the member's session shape reports an earlier run (none on a
 session's first run, none where the shape is unavailable), and opens each re-entry
-without the line. In a seeded agent's trace the prompt appears only as the turnless
-`message.system` at the seeding, and no production turn carries the loop's prompt. A
-seeding is appended context in its own residency, so a flush there drops it (#502): the
-re-entry opens with the compiled prompt after a first seeding, and keeps the prefix the
-load seated after a later one. The sequence above (load, seed, save point, unload)
-avoids that, and an agent without a store, seeded in every residency, cannot.
+without the line. In a seeded agent's record the prompt appears as the turnless
+`message.system` of the `Seeding` run, and no turn carries the loop's prompt.
 
 ## 5. Serving, stopping, unloading, and the agent's sudo rule
-
-**Restore moves to a name, and this section describes the path until the code does.**
-On the operator's ruling of 2026-12-02 the declaration's `[restore]` retires: admin's
-`restore` reads the save point's name on standard input, `list-save-points` lists the
-loadable save points, and admin-con reaches both through the operator contract's
-`save_points` and `restore_named` (section 8.12). Until the code act that builds them
-lands, the steps below, `[restore]` among them, are how a save point is restored.
 
 ```sh
 sudo /opt/weaver/bin/weaver-admin load <name>         # answers {"kind":"state","state":"idle"}
 sudo /opt/weaver/bin/weaver-admin show <name>         # the state and the run's constituent pids
 sudo /opt/weaver/bin/weaver-admin save-point <name>   # a save point now, published at once
 sudo /opt/weaver/bin/weaver-admin unload <name>       # answers {"kind":"state","state":"unloaded"}
-sudo /opt/weaver/bin/weaver-admin restore <name>      # make [restore]'s save point the latest, which the next load restores
+printf '{"save_point":"%s"}\n' <save point name> \
+  | sudo /opt/weaver/bin/weaver-admin restore <name>  # make the named save point the latest, which the next load restores
 sudo /opt/weaver/bin/weaver-admin force-unload <name> # stop the work at once, still taking the leave's save point
 ```
 
@@ -817,20 +573,20 @@ or mode:
 sudo install -o root -g weaver-<name>-admin -m 0640 <file> <territory>/save-points/<save point name>
 ```
 
-Then name it in `agent.toml` as `[restore] save-point = "<name or digest>"` with
-`sudoedit`, run `restore <name>`, which judges it and makes it the manifest's latest,
-then `load`. A save point the manifest already names is restored the same way, without
-the install. The manifest is root's; the one way a file enters it is the `restore`
+Then hand its name to `restore` on standard input, as above, which judges it and makes
+it the manifest's latest, then `load`. A save point the manifest already names is
+restored the same way, without the install. The manifest is root's; the one way a file enters it is the `restore`
 verb, and removing the manifest makes every published save point unloadable until a
 restore names one again.
 
-**`[restore]` is honoured only while the save point it names is the manifest's latest**
-(the operator's ruling of 2026-10-08 on #99), which the `restore` verb makes it. Once a
-later unload or `save-point` publishes a newer one, a load with `[restore]` still in the
-declaration refuses `config_invalid` naming `restore`, and admin's standard error names
-both save points, rather than restore the older state over the newer. Remove `[restore]` with
-`sudoedit` to continue from the latest, or run `restore <name>` again to continue from
-the named one.
+**`restore` reads one line, `{"save_point":"<name>"}`**, the name the published file
+carries or its digest, at most 255 bytes, within 30 seconds (`weaver-admin-Spec` section
+2). Anything else, nothing included, refuses `restore_unnamed` before any lock is taken.
+It refuses `agent_running` while the agent stands, recovers the room as a load does, and
+answers `{"kind":"restore_named",...}` naming the save point. The declaration names no
+save point: a `[restore]` table in it, from an earlier build, refuses every verb that
+reads the declaration, `validate` and `load` among them, `config_invalid` naming
+`restore` until it is removed with `sudoedit`.
 
 **An unload that cannot take its save point does not complete**, where the unload
 stayed graceful. It answers

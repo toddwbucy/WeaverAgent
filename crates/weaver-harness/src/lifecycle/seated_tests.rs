@@ -46,7 +46,7 @@ const SPU_CHILD: &str = "WEAVER_HARNESS_SEATED_SPU_CHILD";
 /// `family/llama.rs::render_identity`).
 const BOS: u32 = 128_000;
 
-/// The member's identity answer for an agent the seeding turn seeded.
+/// The member's identity answer for a seeded agent.
 const SEEDED: &str = concat!(
     r#"{"answer":{"identity":{"messages":[{"envelope":{"session":"s-0","#,
     r#""run":"r-0","kind":"message.system","sequence":"3"},"#,
@@ -66,7 +66,7 @@ const SEEDED_TWICE: &str = concat!(
     r#""text":"Answer briefly."}]}}]}}}"#
 );
 
-/// The member's identity answer for an agent before its seeding turn.
+/// The member's identity answer for an agent not yet seeded.
 const UNSEEDED: &str = r#"{"answer":{"identity":{"messages":[]}}}"#;
 
 /// One earlier run with two closed turns, so the unseated opening carries
@@ -519,7 +519,7 @@ fn a_seated_prefix_takes_no_loop_prompt_no_continuity_and_a_bare_reentry() {
 }
 
 /// **An unseeded open with a BOS prefix carries the loop's prompt**, per
-/// ADP-4: a llama-family agent before its seeding turn opens with one
+/// ADP-4: a llama-family agent not yet seeded opens with one
 /// token, the BOS, and nothing seated, so the seat reads unseated and the
 /// deployed loop leads with its own prompt and the continuity line, and
 /// re-enters with that prompt at the re-entry's head. The

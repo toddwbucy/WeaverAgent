@@ -1873,7 +1873,7 @@ pub fn name_at_restore(
             // **The named save point becomes the latest** (N6): a listed one
             // that a newer line outranks is named again under the next
             // ordinal, marked as named at a restore, so the load that follows
-            // continues from it and a `[restore]` naming it is honoured.
+            // continues from it.
             Ok(Some(_)) if lines.iter().all(|other| other.ordinal <= line.ordinal) => {
                 Ok(line.clone())
             }

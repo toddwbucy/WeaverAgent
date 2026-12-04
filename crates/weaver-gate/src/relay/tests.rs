@@ -263,8 +263,7 @@ fn two_lines_frame_in_order_one_exchange_at_a_time() {
     );
     // The dialer rides the frame, the uid the accept read, per
     // `weaver-harness-gate-contract` section 2. Perturbation: carry the
-    // frame without it and every seeding line refuses at the harness,
-    // whoever dialed.
+    // frame without it and this assert fails.
     assert_eq!(frame.dialer, Some(12345), "the frame names its dialer");
 
     // The cap: the second line stands in the residual and no second

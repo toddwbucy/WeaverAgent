@@ -887,11 +887,9 @@ for agent in $AGENTS; do
     3) elected=sqlite ;;
     *) die "$agent: the declaration's store election does not read, see above" ;;
   esac
-  # **`none` is an election and not an absence.** It is a lawful `StoreEngine`
-  # and admin starts no member for it, per `inventory.rs`, which does not even
-  # ask for the member binary in that case. There is no `weaver-state/none`
-  # feature to look for, so comparing would refuse every agent that elects it.
-  [ "$elected" = none ] && continue
+  # Every agent stands on its member (weaver-types-Spec section 2): `none`
+  # is no engine, admin refuses it at the parse, and no `weaver-state/none`
+  # feature exists, so it is refused here with the rest.
   case ",$FEATURES," in
     *",weaver-state/$elected,"*) ;;
     *) die "$agent elects the $elected store, which is not an engine this build provides (it carries $FEATURES), so the member would refuse it at load. $(recreate "$agent")" ;;

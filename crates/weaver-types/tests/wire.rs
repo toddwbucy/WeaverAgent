@@ -418,15 +418,15 @@ fn the_decode_refuses_the_noncanonical_forms() {
 /// `null` among them, and an array refuses, which serde alone would read by
 /// position. Perturbations: read the line as a `serde_json::Value` instead and
 /// the repeated role reads as its last spelling, `system`; drop the opening
-/// byte's check and `["x","system"]` reads as the seeding line.
+/// byte's check and `["x","system"]` reads as a system line.
 #[test]
 fn a_request_line_decodes_typed_with_each_member_once() {
     let parse = |line: &str| weaver_types::TurnRequest::parse(line.as_bytes());
     let bare = parse(r#"{"text":"hi"}"#).expect("a bare line");
     assert_eq!((bare.text.as_str(), bare.role), ("hi", None));
-    let seeding = parse(r#"{"role":"system","text":"You are Karl."}"#).expect("the seeding line");
+    let system = parse(r#"{"role":"system","text":"You are Karl."}"#).expect("a system line");
     assert_eq!(
-        seeding.role,
+        system.role,
         Some(serde_json::Value::String("system".into()))
     );
     let null = parse(r#"{"role":null,"text":"hi"}"#).expect("null crosses as written");

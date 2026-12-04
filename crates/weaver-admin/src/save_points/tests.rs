@@ -1650,11 +1650,9 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
     // **The latest gone or differing refuses, never passed over** (the
     // Planner's ruling of 2026-10-08 on #94): the third standing with
     // other sound bytes refuses, and gone it refuses, the next ordinal
-    // still four. **A `[restore]` naming an older line refuses too**
-    // (the operator's ruling of 2026-10-08 on #99, N6), naming both, and
-    // the `restore` verb is what makes the named one the latest: it is
-    // named again under the next ordinal, and the load then continues
-    // from it, by the key or by default. Perturbations: pass over to an
+    // still four. The `restore` verb is what makes a named older line the
+    // latest (the operator's ruling of 2026-10-08 on #99, N6): it is named
+    // again under the next ordinal, and the load then continues from it. Perturbations: pass over to an
     // older line again and the first two refusals answer; append nothing
     // for a listed name and the renamed one is not the latest.
     let third = dir.join(&lines[2].name);

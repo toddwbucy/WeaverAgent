@@ -1675,7 +1675,7 @@ class PlanTests(unittest.TestCase):
         (self.root / "agents").mkdir()
         self.existing_territory = self.root / "agents" / "weaver-existing"
         self.existing_territory.mkdir()
-        (self.existing_territory / "agent.toml").write_text("[state-store]\nengine = \"none\"\n" + SAMPLING)
+        (self.existing_territory / "agent.toml").write_text("[state-store]\nengine = \"sqlite\"\n" + SAMPLING)
         # Laid to the law admin judges (weaver-admin-Spec section 9), as
         # create-agent.sh lays it: the territory 0710, its save-points/ 0750,
         # the groups the stand-in stat answers by name.
@@ -2901,13 +2901,15 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assert_rule(["show", "validate", "load", "unload", "stop", "save-point", "restore", "force-unload",
                           "read-loop", "install-loop", "gate-request", "gate-adopt"])
         self.assertIn("validate it before loading, with the validate verb of", result.stdout)
-        # **The agent has no seeding sender** (weaver-gate-world-contract
-        # section 2): its rule names the box's gate-con account alone, so the
-        # closing lines name no seeding step and say why, and the script never
-        # dials the gate. Perturbations: print the seeding step again, or dial
-        # the gate from the script, and this fails.
-        self.assertIn("alone, so it has no seeding sender: " + str(self.decl / "system-prompt.md"), result.stdout)
-        self.assertIn("(weaver-gate-world-contract section 2)", result.stdout)
+        # **The prompt enters through admin's seed verb** (weaver-admin-Spec
+        # section 4, the operator's ruling of 2026-12-02): the closing lines
+        # name the seeding step, from the draft, while the agent is unloaded,
+        # and no gate seeding, and the script never dials the gate.
+        # Perturbations: print turn.py --system again, or drop the seed step,
+        # and this fails.
+        self.assertIn("then seed its prompt while it is unloaded, from the draft "
+                      + str(self.decl / "system-prompt.md") + ", with the seed verb of", result.stdout)
+        self.assertIn("the gate refuses every system line", result.stdout)
         self.assertNotIn("--system", result.stdout)
         # The access rule names the gate-con account's uid alone, the uid it
         # took when laid (990 in the fixture), and never the operator's.
@@ -5014,132 +5016,47 @@ esac
         self.assertIn("admin does not validate m1, so its root is not read: " + str(real / "weaver-admin"),
                       result.stderr)
 
-    def test_turn_system_reads_the_draft_and_measures_it_against_the_gates_bound(self):
-        # --system reads the draft from the territory the root's `territory`
-        # key names and sends it as the system role; a draft whose line would
-        # pass the gate's bound of 49,041 octets refuses before dialing, naming
-        # the size (Codex on #92, round 3), and an empty draft refuses too. A
-        # draft that fits reaches the dial, which finds no gate; a draft whose
-        # line is exactly the bound is the edge that fits. Perturbation: drop
-        # the measure and the oversize draft reaches the dial; read the bound
-        # exclusively and the bound-exact draft refuses.
+    def test_turn_system_retired_and_refused_by_name(self):
+        # **No system prompt passes the gate** (weaver-gate-world-contract
+        # section 2, the operator's ruling of 2026-12-02): --system, alone,
+        # with a text or beside --raw, refuses at exit 2 naming admin's seed
+        # verb, and dials nothing. Perturbation: drop the refusal and the
+        # flag reaches the dial or the usage line.
         root = self.config / "m1"
         root.mkdir()
         (root / "territory").write_text(str(self.decl) + "\n")
         (root / "coordination-root").write_text(str(self.root / "nowhere") + "\n")
-        self.decl.mkdir(parents=True)
-        draft = self.decl / "system-prompt.md"
-        turn = [sys.executable, str(self.repo / "deploy" / "turn.py"), "m1", "--system"]
-        # {"role": "system", "text": "..."} takes 30 octets around the text.
-        draft.write_text("x" * (49_041 - 30 + 1))
-        result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
+        turn = [sys.executable, str(self.repo / "deploy" / "turn.py"), "m1"]
+        for extra in (["--system"], ["--system", "--raw"], ["hello", "--system"]):
+            with self.subTest(extra=extra):
+                result = subprocess.run(turn + extra, env=self.env, text=True, capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("--system retired", result.stderr)
+                self.assertIn("seed verb", result.stderr)
+                self.assertNotIn("no gate at", result.stderr)
+
+    def test_turn_measures_the_request_line_against_the_gates_bound(self):
+        # A request whose line would pass the gate's bound of 49,041 octets
+        # refuses before dialing, naming its size (Codex on #92, round 3); a
+        # line of exactly the bound reaches the dial, which finds no gate.
+        # Perturbation: drop the measure and the oversize line reaches the
+        # dial; read the bound exclusively and the bound-exact line refuses.
+        root = self.config / "m1"
+        root.mkdir()
+        (root / "coordination-root").write_text(str(self.root / "nowhere") + "\n")
+        turn = [sys.executable, str(self.repo / "deploy" / "turn.py"), "m1"]
+        # {"text": "..."} takes 12 octets around the text.
+        result = subprocess.run(turn + ["x" * (49_041 - 12 + 1)], env=self.env, text=True,
+                                capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("the seeding line is 49042 octets, past the gate's bound of 49041 octets",
+        self.assertIn("the request line is 49042 octets, past the gate's bound of 49041 octets",
                       result.stderr)
         self.assertNotIn("no gate at", result.stderr)
-        draft.write_text("x" * (49_041 - 30))
-        result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
+        result = subprocess.run(turn + ["x" * (49_041 - 12)], env=self.env, text=True,
+                                capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 1)
         self.assertNotIn("past the gate's bound", result.stderr)
         self.assertIn("no gate at", result.stderr)
-        # The empty draft refuses by the identity door's own rule, and a
-        # draft of whitespace alone is a prompt the door admits, so it reaches
-        # the dial (Codex on #92, round 7). Perturbation: strip before the
-        # check and the blank draft refuses as empty.
-        draft.write_text("")
-        result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("is empty", result.stderr)
-        self.assertNotIn("no gate at", result.stderr)
-        draft.write_text("   \n")
-        result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("no gate at", result.stderr)
-        draft.write_text("You are Karl.\n")
-        result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("no gate at", result.stderr)
-        result = subprocess.run(turn + ["extra text"], env=self.env, text=True, capture_output=True, timeout=20)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("takes no text", result.stderr)
-        # A draft that is not UTF-8 refuses before the dial, naming the file
-        # (Codex on #92, round 4): the harness's identity door judges UTF-8
-        # and a replacement character would be a silent change of the bytes.
-        draft.write_bytes(b"You are \xff.\n")
-        result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("is not UTF-8", result.stderr)
-        self.assertIn(str(draft), result.stderr)
-        self.assertNotIn("no gate at", result.stderr)
-        # A draft this session cannot read names the access group it is read
-        # through, the draft being root:weaver-<agent>-admin 0640, here a
-        # group the test box does not hold. Perturbation: drop the note and
-        # the refusal names no group.
-        if os.geteuid() != 0:
-            draft.chmod(0o000)
-            try:
-                result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
-            finally:
-                draft.chmod(0o640)
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("weaver-m1-admin", result.stderr)
-            self.assertNotIn("no gate at", result.stderr)
-
-    def test_turn_system_sends_the_drafts_bytes_verbatim(self):
-        # The draft's line endings reach the gate as they stand: a CRLF draft
-        # and a lone-CR draft each arrive with their bytes, read binary and
-        # not through text mode's newline translation (Codex on #92, round
-        # 4). A stand-in gate accepts the dial, keeps the line, and answers.
-        # Perturbation: read the draft in text mode and the CRLF text arrives
-        # with LF alone.
-        import socket, threading
-        root = self.config / "m1"
-        root.mkdir()
-        (root / "territory").write_text(str(self.decl) + "\n")
-        coordination = self.root / "coordination"
-        (coordination / "weaver.run" / "m1" / "gate").mkdir(parents=True)
-        (root / "coordination-root").write_text(str(coordination) + "\n")
-        self.decl.mkdir(parents=True)
-        draft = self.decl / "system-prompt.md"
-        turn = [sys.executable, str(self.repo / "deploy" / "turn.py"), "m1", "--system", "--raw"]
-        for text in ("one\r\ntwo\r\n", "one\rtwo", "one\ntwo\n"):
-            with self.subTest(text=text):
-                draft.write_bytes(text.encode())
-                path = coordination / "weaver.run" / "m1" / "gate" / "gate.sock"
-                path.unlink(missing_ok=True)
-                gate = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                gate.bind(str(path))
-                gate.listen(1)
-                # The wait for the dial is bounded and the thread is a daemon, so
-                # a turn.py that dials elsewhere fails the test and never holds
-                # the run open.
-                gate.settimeout(20)
-                received = {}
-
-                def serve():
-                    try:
-                        conn, _ = gate.accept()
-                    except OSError:
-                        return
-                    with conn:
-                        line = b""
-                        while not line.endswith(b"\n"):
-                            chunk = conn.recv(65536)
-                            if not chunk:
-                                break
-                            line += chunk
-                        received["line"] = line
-                        conn.sendall(b'{"kind":"answered","run":"r-1","text":"ok","turn":"t-1"}\n')
-                server = threading.Thread(target=serve, daemon=True)
-                server.start()
-                try:
-                    result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
-                finally:
-                    server.join(timeout=10)
-                    gate.close()
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(json.loads(received["line"]), {"role": "system", "text": text})
-                self.assertIn('"kind":"answered"', result.stdout)
 
     def test_turn_names_a_coordination_root_it_cannot_read(self):
         # Codex on #45, round 12: an unreadable `coordination-root` fell back to
@@ -6153,7 +6070,7 @@ esac
         '[[spu-instruction.decoder.identity.content]]\ntype = "text"\ntext = """\n'
         'You are Karl, a small local agent.\nAnswer plainly."""\n\n'
         '[gate-instruction.access-rule]\nallowed-uids = [1000]\nallowed-gids = []\ndenied-uids = []\n\n'
-        '[state-store]\nengine = "none"\n'
+        '[state-store]\nengine = "sqlite"\n'
     )
 
     def test_stack_refuses_a_declaration_carrying_an_identity(self):
@@ -6256,7 +6173,7 @@ esac
         full = decl.read_text()
         self.assertIn("top-p = 0.95\n", full)
         partial = full.replace("top-p = 0.95\n", "").replace("repetition-window = 64\n", "")
-        bare = '[state-store]\nengine = "none"\n'
+        bare = '[state-store]\nengine = "sqlite"\n'
         six = "temperature, top-k, top-p, repetition-penalty, repetition-window, seed"
 
         def run(*args):
@@ -6308,7 +6225,7 @@ esac
         trace = self.existing_territory / "a trace $(id).ndjson"
         trace.write_text("")
         trace.chmod(0o640)
-        decl.write_text(f'[state-store]\nengine = "none"\n\n[trace-sink]\nkind = "file"\npath = "{trace}"\ncreate = true\n' + SAMPLING)
+        decl.write_text(f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "file"\npath = "{trace}"\ncreate = true\n' + SAMPLING)
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 1, result.stdout)
         # The facts and no command (the Planner's call on #82): what stands,
@@ -6478,7 +6395,7 @@ esac
         (old_root / "worker-binary").write_text(str(self.root / "installed" / "worker"))
         old_dir = self.operator_home / ".weaveragent" / "old"
         old_dir.mkdir(parents=True)
-        (old_dir / "agent.toml").write_text("[state-store]\nengine = \"none\"\n" + SAMPLING)
+        (old_dir / "agent.toml").write_text("[state-store]\nengine = \"sqlite\"\n" + SAMPLING)
         (old_root / "declaration-directory").write_text(str(old_dir) + "\n")
         (self.root / "installed").mkdir(exist_ok=True)
         for territory_key in (False, True):
@@ -7111,7 +7028,7 @@ esac
         link.symlink_to(self.root / "agents")
         for sink in (self.root / "elsewhere" / "trace.ndjson", link / "weaver-existing" / "trace.ndjson"):
             with self.subTest(sink=str(sink)):
-                decl.write_text(f'[state-store]\nengine = "none"\n\n[trace-sink]\nkind = "file"\npath = "{sink}"\n' + SAMPLING)
+                decl.write_text(f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "file"\npath = "{sink}"\n' + SAMPLING)
                 self.log.unlink(missing_ok=True)
                 result = self.run_script("update-stack.sh")
                 self.assertEqual(result.returncode, 1, result.stdout)
@@ -7119,7 +7036,7 @@ esac
                               result.stderr)
                 self.assertIn(f"with sudoedit {decl}", result.stderr)
                 self.assertFalse([c for c in self.calls() if c[:2] == ["cargo", "build"]], self.calls())
-        decl.write_text('[state-store]\nengine = "none"\n' + SAMPLING)
+        decl.write_text('[state-store]\nengine = "sqlite"\n' + SAMPLING)
         (territory / "save-points").rmdir()
         (territory / "save-points").symlink_to(self.root)
         result = self.run_script("update-stack.sh")
@@ -7144,7 +7061,7 @@ esac
         territory = self.existing_territory.resolve()
         sink = territory / "trace.ndjson"
         (territory / "agent.toml").write_text(
-            f'[state-store]\nengine = "none"\n\n[trace-sink]\nkind = "file"\npath = "{sink}"\n' + SAMPLING)
+            f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "file"\npath = "{sink}"\n' + SAMPLING)
         (self.root / "installed").mkdir(exist_ok=True)
         admin = self.root / "fixture-admin"
         for answer, verified in (('{"kind":"refused","reason":"no_residency"}', False),
@@ -7183,7 +7100,7 @@ esac
         fifo = territory / "trace.pipe"
         os.mkfifo(fifo)
         (territory / "agent.toml").write_text(
-            f'[state-store]\nengine = "none"\n\n[trace-sink]\nkind = "pipe"\npath = "{fifo}"\n' + SAMPLING)
+            f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "pipe"\npath = "{fifo}"\n' + SAMPLING)
         (self.root / "installed").mkdir(exist_ok=True)
         admin = self.root / "fixture-admin"
         admin.write_text("#!/bin/sh\n"
@@ -9595,7 +9512,7 @@ esac
         if not fifo.exists():
             os.mkfifo(fifo)
         (territory / "agent.toml").write_text(
-            f'[state-store]\nengine = "none"\n\n[trace-sink]\nkind = "pipe"\npath = "{fifo}"\n' + SAMPLING)
+            f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "pipe"\npath = "{fifo}"\n' + SAMPLING)
         (self.root / "installed").mkdir(exist_ok=True)
         rule.write_text("weaver-existing-admincon ALL=(root) NOPASSWD: /fixture\n")
         self.admin_calls = self.root / "admin-calls"
@@ -10010,8 +9927,8 @@ esac
         # **#576, B2**: with --root-operator, run as root, the plan passes the
         # flag to create-agent.sh, names root the operator, and plans each
         # check root's capability voids in its root-mode form: no group
-        # joined and none held, step 5b's rule half at uid 0 with root's
-        # seeding line and its socket half on the admin-con account's uid,
+        # joined and none held, step 5b's rule half at uid 0 and its socket
+        # half on the admin-con account's uid,
         # step 9's show as the box's gate-con account, and update-stack.sh's
         # group reads said to be unable to refuse. The take-down lines carry
         # the flag. Nothing is acted on, and the operator's plan carries none
@@ -10026,10 +9943,8 @@ esac
         for said in ("operator        root, by --root-operator (#576)",
                      "root holds none of weaver-m1, weaver-m1-trace, weaver-m1-state, weaver-m1-admin and weaver-m1-gate",
                      "allowed-uids = [0] in", "root joins no group (#576)",
-                     "deploy/turn.py m1 --system --raw as root: the seeding line, from uid 0 (#576)",
                      "allowed-uids = [<weaver-admincon's uid>] (the perturbation",
                      "validated, by admin's exemption of uid 0 from the reach judgment",
-                     "root's seeding line is answered, and the record carries one turnless message.system",
                      "weaver-admin show m1, as weaver-gatecon through runuser and as root",
                      "unauthorized as weaver-gatecon, a caller that is not root",
                      "as root (#576): its reads through the operator's groups pass by root's capability",
@@ -10037,6 +9952,7 @@ esac
             self.assertIn(said, out)
         self.assertNotIn("gpasswd", out)
         self.assertNotIn("holds weaver-m1-trace, weaver-m1-state and weaver-m1-admin and not", out)
+        self.assertNotIn("--system", out)
         self.assertFalse([c for c in self.calls() if c[0] in ("sudo", "runuser", "as-root")], self.calls())
         kept = self.lifecycle("--root-operator", "--keep")
         self.assertEqual(kept.returncode, 0, kept.stderr)
@@ -10432,12 +10348,7 @@ uids = {"root": 0, "weaver-gatecon": 111, "weaver-admincon": 222, "op": 12345}
 rule = re.search(r"^allowed-uids = \[(\d+)\]$", open(os.environ["DECL"]).read(), re.M)
 if not rule or int(rule.group(1)) != uids[who]:
     sys.exit(1)
-if "--system" in cmd:
-    admitted = uids[who] == int(os.environ["OPERATOR_KEY"])
-    print(json.dumps({"kind": "answered", "text": "seeded"} if admitted else
-                     {"kind": "refused", "reason": "a line of role system is admitted from the operator alone"}))
-else:
-    print("Red, yellow and blue.")
+print("Red, yellow and blue.")
 """.replace("@FIXTURE_ENVIRON@", FIXTURE_ENVIRON)
 
     def setUp(self):
@@ -10465,7 +10376,9 @@ else:
                                  'echo \'{"kind":"boundary_unverified"}\'; else echo \'{"kind":"validated"}\'; fi ;;\n'
                                  '  unload) echo \'{"kind":"state","state":"unloaded"}\' ;;\n'
                                  '  load) echo \'{"kind":"state","state":"idle"}\' ;;\n'
-                                 '  restore) echo \'{"kind":"restore_named","save_point":"DIGA"}\' ;;\n'
+                                 '  restore) read -r said || said=none; '
+                                 f'printf \'["stdin", "%s"]\\n\' "$(printf %s "$said" | tr \'"\' "\'")" >> {log}; '
+                                 'echo \'{"kind":"restore_named","save_point":"DIGA"}\' ;;\n'
                                  'esac\n')):
             stand_in = self.bin_dir / tool
             stand_in.write_text(body)
@@ -10477,10 +10390,10 @@ else:
         script = (DEPLOY / "verify-lifecycle.sh").read_text()
         self.functions = lifecycle_functions(
             script, "begin_step", "end_step", "fail", "pass", "measured", "json_at", "json_req", "expect_at",
-            "ask", "expect_kind", "answered_state", "holds_group", "restore_rule", "restore_now", "identity_recalls",
-            "turn_as", "turn", "step_5b")
+            "ask", "ask_named", "expect_kind", "answered_state", "holds_group", "restore_rule", "restore_now",
+            "identity_recalls", "turn_as", "turn", "step_5b")
 
-    def run_step(self, root_mode, operator_key=None):
+    def run_step(self, root_mode):
         self.decl.write_text(self.original)
         self.calls.unlink(missing_ok=True)
         q = lambda p: shlex.quote(str(p))
@@ -10498,8 +10411,7 @@ else:
                      "\"boundary\":\"b\",\"lineage\":{\"save_point\":\"x\",\"named_at_restore\":false}}}'; }\n"
                    + self.functions + "step_5b\necho FINISHED\n")
         env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"], "CALLS": str(self.calls),
-               "DECL": str(self.decl),
-               "OPERATOR_KEY": operator_key or ("0" if root_mode else "12345")}
+               "DECL": str(self.decl)}
         env.pop("BASH_ENV", None)
         run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=30)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -10510,16 +10422,12 @@ else:
         calls = self.run_step(root_mode=True)
         self.assertFalse([c for c in calls if c[0] == "gpasswd"], calls)
         self.assertEqual([c[1] for c in calls if c[0] == "tee"],
-                         ["allowed-uids = [0]", "allowed-uids = [0] +restore", "allowed-uids = [222]",
-                          "allowed-uids = [111]"])
+                         ["allowed-uids = [0]", "allowed-uids = [222]", "allowed-uids = [111]"])
         drops = [c[:2] + c[-2:] for c in calls if c[0] in ("runuser", "sudo")]
         self.assertEqual(drops, [["runuser", "weaver-gatecon", "m1", "Name three primary colours."],
                                  ["runuser", "root", "m1", "Name three primary colours."],
-                                 ["runuser", "root", "--system", "--raw"],
                                  ["runuser", "weaver-gatecon", "m1", "Name three primary colours."]])
         checks = {c[1]: c[2:] for c in calls if c[0] == "check"}
-        self.assertEqual(checks["root's seeding line is answered"], ["answered", "answered"])
-        self.assertEqual(checks["the record carries the seeding, one turnless message.system"], ["1", "1"])
         self.assertEqual(checks["the rule names weaver-admincon's uid alone for the perturbation"],
                          ["allowed-uids = [222]", "allowed-uids = [222]"])
         self.assertEqual(checks["a turn as weaver-gatecon is refused, the rule no longer naming it"], ["refused", "refused"])
@@ -10527,22 +10435,25 @@ else:
                          ["answered", "answered"])
         self.assertEqual(self.decl.read_text(), self.original, "the measurement is put back byte for byte")
 
-    def test_a_refused_seeding_close_is_not_taken_for_an_answer(self):
-        # turn.py exits 0 and prints the gate's close whatever it says, so
-        # the check reads the close's kind. Here the harness's operator is
-        # another uid than the rule's. Perturbation: judge the seeding by
-        # turn.py's exit alone, and this reads answered.
-        calls = self.run_step(root_mode=True, operator_key="12345")
-        checks = {c[1]: c[2:] for c in calls if c[0] == "check"}
-        self.assertEqual(checks["root's seeding line is answered"], ["answered", "refused"])
+    def test_the_restore_names_its_save_point_on_standard_input(self):
+        # **restore reads its save point on standard input** (weaver-admin-
+        # Spec section 2): the step writes no [restore] into the declaration
+        # and hands restore the one line {"save_point":"<name>"}, in both
+        # modes. Perturbation: append [restore] again, or ask restore with
+        # nothing on its input, and a read below fails.
+        for root_mode in (True, False):
+            with self.subTest(root_mode=root_mode):
+                calls = self.run_step(root_mode=root_mode)
+                self.assertFalse([c for c in calls if c[0] == "tee" and "+restore" in c[1]], calls)
+                self.assertEqual([c for c in calls if c[0] == "stdin"], [["stdin", "{'save_point':'spa'}"]])
+                self.assertFalse([c for c in calls if "--system" in c], calls)
 
     def test_the_operator_s_mode_is_as_before(self):
         calls = self.run_step(root_mode=False)
         self.assertEqual([c for c in calls if c[0] == "gpasswd"],
                          [["gpasswd", "-a", "op", "weaver-m1-gate"], ["gpasswd", "-d", "op", "weaver-m1-gate"]])
         self.assertEqual([c[1] for c in calls if c[0] == "tee"],
-                         ["allowed-uids = [12345]", "allowed-uids = [12345] +restore", "allowed-uids = [12345]",
-                          "allowed-uids = [111]"])
+                         ["allowed-uids = [12345]", "allowed-uids = [12345]", "allowed-uids = [111]"])
         self.assertFalse([c for c in calls if "--system" in c], calls)
         self.assertEqual(self.decl.read_text(), self.original)
 
@@ -20067,12 +19978,15 @@ class AgentTupleRowTests(unittest.TestCase):
         self.assertIn("sp\\x1b[2J", line)
 
     def test_restore_and_engine(self):
-        """Perturbation: print a declared save point as `none declared`."""
+        """A retired `[restore]` prints what it names and is a FAULT; a load
+        event naming another engine than the declaration's is a FAULT.
+        Perturbation: print a declared save point as `none`."""
         lines = self.tuple.state_rows(self.declaration(restore="sp-1"), {"state_store": {"engine": "sqlite"}})
         self.assertIn("sp-1", lines[1])
+        self.assertIn("[FAULT:", lines[1])
         lines = self.tuple.state_rows(self.declaration(), {"state_store": {"engine": "none"}})
         self.assertIn("[FAULT:", lines[0])
-        self.assertIn("none declared", lines[1])
+        self.assertIn("declared               none  [recorded:", lines[1])
 
 
     def test_rows_eight_and_nine_are_the_gguf_paths_alone(self):
@@ -20136,12 +20050,12 @@ class AgentTupleRowTests(unittest.TestCase):
 
     def test_the_restored_save_point_is_read_from_the_lineage(self):
         """**What the load restored is the load event's lineage** (Codex on
-        #514): with no [restore], admin restores the manifest's latest and
-        the harness names it in `lineage` (the shape the harness's lifecycle
-        tests assert). Perturbation: read the declaration alone and the
-        reload's digest is not printed."""
+        #514): the declaration names no save point, admin restores the
+        manifest's latest and the harness names it in `lineage` (the shape
+        the harness's lifecycle tests assert). Perturbation: read the
+        declaration alone and the reload's digest is not printed."""
         lines = self.tuple.restore_rows(self.declaration(), {"lineage": self.LINEAGE})
-        self.assertIn("[recorded: the declaration has no [restore]", lines[0])
+        self.assertIn("[recorded: the declaration names no save point", lines[0])
         restored = self.restored(lines)
         self.assertEqual(len(restored), 1, lines)
         self.assertIn("e" * 64 + " (run r-0, sequence 5, turn 1)", restored[0])
@@ -20150,30 +20064,18 @@ class AgentTupleRowTests(unittest.TestCase):
         self.assertIn("none  [recorded: the load event carries no lineage", self.restored(lines)[0])
         lines = self.tuple.restore_rows(self.declaration(), None)
         self.assertIn("[absent: no load event was read]", self.restored(lines)[0])
+        lines = self.tuple.restore_rows(self.declaration(), {"lineage": {"run": "r-0"}})
+        self.assertIn("[FAULT: the load event's lineage names no save point digest", self.restored(lines)[0])
 
-    def test_a_declared_save_point_the_load_did_not_restore_is_a_fault(self):
-        """**The declaration's [restore] and the lineage must name one save
-        point**, by digest or by published name, as admin's selection
-        matches them (save_points.rs). Perturbation: drop the comparison,
-        or the FAULT for a declared point with no lineage, and a case reads
-        recorded."""
-        digest = "e" * 64
-        for declared in (digest, f"20261109T120000Z-{digest}.save-point"):
-            with self.subTest(declared):
-                lines = self.tuple.restore_rows(self.declaration(restore=declared),
-                                                {"lineage": self.LINEAGE})
-                self.assertIn("[recorded:", self.restored(lines)[0])
-        cases = {
-            "another digest": ("f" * 64, {"lineage": self.LINEAGE}),
-            "another name": (f"20261109T120000Z-{'f' * 64}.save-point", {"lineage": self.LINEAGE}),
-            "a name around the digest": (f"x{digest}.save-point", {"lineage": self.LINEAGE}),
-            "no lineage": (digest, {"state_store": {}}),
-            "a lineage with no digest": (digest, {"lineage": {"run": "r-0"}}),
-        }
-        for said, (declared, event) in cases.items():
-            with self.subTest(said):
-                lines = self.tuple.restore_rows(self.declaration(restore=declared), event)
-                self.assertIn("[FAULT:", self.restored(lines)[0])
+    def test_a_declaration_carrying_restore_is_a_fault(self):
+        """**`[restore]` retired** (weaver-types-Spec section 2, the
+        operator's answer of 2026-12-02): a declaration still carrying it is
+        one admin refuses, so its row is a FAULT whatever the lineage.
+        Perturbation: read the table as before and the row reads recorded."""
+        for event in ({"lineage": self.LINEAGE}, {"state_store": {}}, None):
+            with self.subTest(event=event):
+                lines = self.tuple.restore_rows(self.declaration(restore="e" * 64), event)
+                self.assertIn("[FAULT: the declaration carries the retired [restore]", lines[0])
 
     def test_the_exit_reads_the_rows_flag_and_never_their_text(self):
         """**A FAULT is the flag `row` sets**, so a declared value that

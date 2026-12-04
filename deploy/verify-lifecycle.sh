@@ -2,9 +2,9 @@
 # Verify one agent's whole lifecycle on a live box, end to end: create it,
 # judge its layout, load it, send it a turn, take save points, reload,
 # restore, measure a moved access rule, force it down, crash it, stage a root
-# of an older form, and take it down again. The agent is not seeded: its gate
-# admits the box's gate-con account alone, so it has no seeding sender
-# (weaver-gate-world-contract section 2), and its turns run unseeded.
+# of an older form, and take it down again. The agent is not seeded: its
+# prompt would enter through admin's seed verb (weaver-admin-Spec section 4),
+# which this run does not ask, and its turns run unseeded.
 #
 #   ./deploy/verify-lifecycle.sh --agent vtest1                          plan only
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --artifact <gguf> \
@@ -52,8 +52,7 @@
 # nothing, the check is made another way or the run says so: step 1 checks
 # that root holds none of the agent's groups, step 5b measures the socket's
 # admission on the box's admin-con account, whose uid does not hold the
-# agent's gate group, in place of root leaving that group, and sends root's
-# seeding line while the rule names 0, step 9 asks `show` as the box's
+# agent's gate group, in place of root leaving that group, step 9 asks `show` as the box's
 # gate-con account, step 0 says that update-stack.sh's reads through the
 # operator's groups cannot refuse as root, and step 3 says its cause no longer
 # tells admin's sources apart. The admin-con rule's listing (step 1) stays
@@ -479,11 +478,24 @@ ask() {
   # **A load needs no scope of its own** (weaver-admin-Spec 6.1): admin's
   # start step asks PID1 for the agent's own scope and moves itself into it,
   # so a load from this script stands as one from any other invoker.
-  said=$(root WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN" "$1" "$A" 2>&1) || true
+  # Standard input is empty, so a verb that reads it (`restore`) is answered
+  # at once rather than waiting on the terminal.
+  said=$(root WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN" "$1" "$A" 2>&1 </dev/null) || true
   ASKED_CAUSE=$(printf '%s\n' "$said" | sed '$d')
   [ -z "$ASKED_CAUSE" ] || printf '%s\n' "$ASKED_CAUSE" | sed 's/^/     admin: /' >&2
   ANSWER=$(printf '%s\n' "$said" | sed -n '$p')
   printf '   admin %s: %s\n' "$1" "${ANSWER:-nothing}"
+}
+# ask_named NAME: `restore` with the save point NAME on its standard input,
+# the one line weaver-admin-Spec section 2 fixes.
+ask_named() {
+  local said
+  said=$(printf '{"save_point":"%s"}\n' "$1" \
+    | root WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN" restore "$A" 2>&1) || true
+  ASKED_CAUSE=$(printf '%s\n' "$said" | sed '$d')
+  [ -z "$ASKED_CAUSE" ] || printf '%s\n' "$ASKED_CAUSE" | sed 's/^/     admin: /' >&2
+  ANSWER=$(printf '%s\n' "$said" | sed -n '$p')
+  printf '   admin restore %s: %s\n' "$1" "${ANSWER:-nothing}"
 }
 expect_state() { # expect_state VERB STATE
   if answered_state "$ANSWER" "$2"; then pass "$1 answers the $2 state"
@@ -583,7 +595,7 @@ events_since() { local start=$1; shift; root python3 -c "$TRACE_PY" "$TRACE" "$s
 last_event() { events_since 0 "$1" | tail -n 1; }
 # **One unseeded turn, read from the record**, the events on stdin. A seeding is
 # the turnless message.system the identity door authors, the event carrying no
-# `turn` (weaver-harness-Spec section 6.1), and an agent with no seeding sender
+# `turn` (weaver-harness-Spec section 6.1), and an agent this run never seeds
 # holds none. Its first turn is led by the loop's own prompt, a
 # message.system inside the bracket carrying the turn, since nothing is seated
 # (Loops/basic-inference-loop.md section 6, ADP-4). The prompt's words are the
@@ -1061,7 +1073,7 @@ step_2() {
   run_line "deploy/turn.py $A \"Name three primary colours.\"   (as $GATECON, the source on stdin)"
   want "validated; verify-load prints validate validated, load idle, N > 0 new lines, a load event naming composer, state_member and stack, a $AU-relay constituent, left serving, == $A verified"
   want "the load event carries no lineage and no reset, and names declaration, boundary and cause"
-  want "no turnless message.system, the seeding's mark (weaver-harness-Spec section 6.1): the agent has no seeding sender"
+  want "no turnless message.system, the seeding's mark (weaver-harness-Spec section 6.1): the agent is not seeded"
   want "one bracket, led by the loop's compiled prompt as a message.system of the turn (nothing seated, ADP-4), with message.user and message.assistant"
   want "the run marker names the load's run, open"
   want "admin.log and worker.log root:$AU-admin 640; $COORD/weaver.run and $RUN_DIR root:root 755; run.lock and admin.lock root:root 600; trace.sock root:$AU-admin 660 socket"
@@ -1181,30 +1193,31 @@ step_4() {
 }
 
 step_5() {
-  begin_step 5 "weaver-admin-Spec section 4, 3.0 S0 x restore and outcome row 6; #99 N6" "restore an older save point, then load"
+  begin_step 5 "weaver-admin-Spec sections 2 and 4, 3.0 S0 x restore and outcome row 6; weaver-types-Spec section 2" "restore an older save point by name, then load"
   run_line "weaver-admin unload $A"
-  run_line "append [restore] save-point = \"<SP_A name>\" to $DECL (as sudoedit would; owner and mode kept)"
-  run_line "weaver-admin restore $A; weaver-admin load $A"
-  run_line "weaver-admin unload $A; weaver-admin load $A   ([restore] still present)"
-  run_line "put $DECL back byte for byte; weaver-admin load $A"
+  run_line "weaver-admin restore $A with nothing on its standard input"
+  run_line "weaver-admin restore $A with {\"save_point\":\"<SP_A name>\"} on its standard input; weaver-admin load $A"
+  run_line "weaver-admin unload $A; weaver-admin load $A"
+  run_line "append [restore] save-point = \"<SP_A name>\" to $DECL (as sudoedit would; owner and mode kept); weaver-admin validate $A"
+  run_line "put $DECL back byte for byte; weaver-admin validate $A"
   want "unloaded, a third line arrived leave; the declaration still root:$AU-admin 640"
-  want "restore_named naming SP_A's digest and name; the manifest gains a restore line at ordinal 4 (N6)"
+  want "restore with no name answers restore_unnamed and the manifest holds three lines"
+  want "restore_named naming SP_A's digest and name; the manifest gains a restore line at ordinal 4"
   want "load idle, its lineage SP_A with named_at_restore true"
-  want "unload (a fifth line, leave); load with [restore] left behind answers config_invalid, admin's cause naming both save points (N6)"
-  want "with [restore] removed the load is idle and continues from the newest line"
+  want "unload (a fifth line, leave); load idle, continuing from the newest line"
+  want "a declaration carrying the retired [restore] answers config_invalid naming restore; put back, validated"
   [ "$APPLY" -eq 1 ] || return 0
   ask unload; expect_state unload unloaded
   expect_eq "the manifest holds three lines" 3 "$(manifest_count)"
   expect_eq "line 3 arrived at the leave" leave "$(manifest_field 3 2)"
-  local orig; orig=$(root base64 -w0 -- "$DECL")
-  { printf '%s' "$orig" | base64 -d; printf '\n[restore]\nsave-point = "%s"\n' "$SP_A_NAME"; } | root tee -- "$DECL" >/dev/null
-  expect_lay "$DECL" "root:$AU-admin 640 regular file"
-  ask restore; expect_kind restore restore_named
+  ask restore; expect_kind "restore with nothing on its standard input" restore_unnamed
+  expect_eq "the manifest still holds three lines" 3 "$(manifest_count)"
+  ask_named "$SP_A_NAME"; expect_kind restore restore_named
   expect_at "restore names SP_A's digest" "$SP_A_DIG" "$ANSWER" save_point
   expect_at "restore names SP_A's name" "$SP_A_NAME" "$ANSWER" name
   expect_eq "the manifest holds four lines" 4 "$(manifest_count)"
   expect_eq "line 4 is ordinal 4" 4 "$(manifest_field 4 1)"
-  expect_eq "line 4 arrived at the restore (N6)" restore "$(manifest_field 4 2)"
+  expect_eq "line 4 arrived at the restore" restore "$(manifest_field 4 2)"
   expect_eq "line 4 names SP_A" "$SP_A_DIG" "$(manifest_field 4 4)"
   ask load; expect_state load idle
   local load; load=$(last_event load)
@@ -1213,13 +1226,17 @@ step_5() {
   ask unload; expect_state unload unloaded
   expect_eq "the manifest holds five lines" 5 "$(manifest_count)"
   expect_eq "line 5 arrived at the leave" leave "$(manifest_field 5 2)"
-  local spd; spd=$(manifest_field 5 3)
-  ask load; expect_kind "load with [restore] left behind" config_invalid
-  expect_eq "admin's cause names SP_A (N6)" yes "$(grep -qF "$SP_A_NAME" <<<"$ASKED_CAUSE" && echo yes || echo no)"
-  expect_eq "admin's cause names the newest save point (N6)" yes "$(grep -qF "$spd" <<<"$ASKED_CAUSE" && echo yes || echo no)"
-  printf '%s' "$orig" | base64 -d | root tee -- "$DECL" >/dev/null
+  local orig; orig=$(root base64 -w0 -- "$DECL")
+  RESTORE=(restore_rule "$orig")
+  { printf '%s' "$orig" | base64 -d; printf '\n[restore]\nsave-point = "%s"\n' "$SP_A_NAME"; } | root tee -- "$DECL" >/dev/null \
+    || { restore_now || true; fail "[restore] is appended" "the declaration is written" "it failed"; }
+  expect_lay "$DECL" "root:$AU-admin 640 regular file"
+  ask validate; expect_kind "validate with the retired [restore]" config_invalid
+  measured "admin's cause: ${ASKED_CAUSE:-nothing}"
+  restore_now || fail "the declaration is put back" "restore_rule succeeds" "it failed"
   expect_eq "the declaration is back byte for byte" "$orig" "$(root base64 -w0 -- "$DECL")"
   expect_lay "$DECL" "root:$AU-admin 640 regular file"
+  ask validate; expect_kind validate validated
   ask load; expect_state load idle
   load=$(last_event load)
   expect_at "the lineage names the newest line" "$(manifest_field last 4)" "$load" payload.lineage.save_point
@@ -1242,8 +1259,7 @@ step_5b() {
   run_line "weaver-admin validate $A; weaver-admin load $A"
   run_line "agent_tuple.py rows --declaration $DECL --sink $TRACE --from-line <the load's first line>   (as root)"
   run_line "deploy/turn.py as $GATECON, then as $OPERATOR"
-  [ "$ROOT_OPERATOR" -eq 0 ] || run_line "deploy/turn.py $A --system --raw as root: the seeding line, from uid 0 (#576)"
-  run_line "weaver-admin unload $A; [restore] save-point = \"<SP_A name>\" appended; weaver-admin restore $A; weaver-admin load $A; weaver-admin unload $A"
+  run_line "weaver-admin unload $A; weaver-admin restore $A naming <SP_A name> on its standard input; weaver-admin load $A; weaver-admin unload $A"
   if [ "$ROOT_OPERATOR" -eq 1 ]; then
     run_line "allowed-uids = [<$ADMINCON's uid>] (the perturbation, in place of root leaving $AU-gate, which root never joins); weaver-admin validate $A"
   else
@@ -1259,7 +1275,6 @@ step_5b() {
   want "the tuple's bind declaration row reads recorded"
   if [ "$ROOT_OPERATOR" -eq 1 ]; then
     want "a turn as $GATECON is refused (no answer); a turn as root is answered: root reaches the socket by capability, so the rule naming 0 is what admits it"
-    want "root's seeding line is answered, and the record carries one turnless message.system: a seeding from uid 0 is admitted end to end while the rule names 0"
   else
     want "a turn as $GATECON is refused (no answer); a turn as $OPERATOR is answered: a rule naming the operator is still admitted"
   fi
@@ -1329,25 +1344,8 @@ step_5b() {
   [ "$TURN_RC" -eq 0 ] || printf '%s\n' "$TURN_ERR" >&2
   expect_eq "a turn as $OPERATOR is answered: a rule naming the operator is admitted" answered \
     "$( [ "$TURN_RC" -eq 0 ] && [ -n "$TURN_SAID" ] && echo answered || echo "exit $TURN_RC")"
-  if [ "$ROOT_OPERATOR" -eq 1 ]; then
-    # **Root's seeding line, end to end** (#576's ask): the harness admits a
-    # system line from the operator's uid alone, the key is 0, and the rule
-    # names 0 here. The raw answer is the gate's close, judged by its kind,
-    # since turn.py prints a refusal's close too. The seed is state from here,
-    # and goes no further: the restore below reloads SP_A, taken before it,
-    # and every later load follows a line descended from that load.
-    local seed_start; seed_start=$(trace_lines)
-    turn_as "$OPERATOR" --system --raw
-    [ "$TURN_RC" -eq 0 ] || printf '%s\n' "$TURN_ERR" >&2
-    expect_at "root's seeding line is answered" answered "$TURN_SAID" kind
-    expect_eq "the record carries the seeding, one turnless message.system" 1 \
-      "$(events_since "$seed_start" message.system | python3 -c 'import json, sys
-print(sum(1 for l in sys.stdin if l.strip() and "turn" not in json.loads(l)))')"
-  fi
   ask unload; expect_state unload unloaded
-  { printf '%s' "$moved" | base64 -d; printf '\n[restore]\nsave-point = "%s"\n' "$SP_A_NAME"; } | root tee -- "$DECL" >/dev/null \
-    || fail "[restore] is appended under the moved rule" "the declaration is written" "it failed"
-  ask restore; expect_kind restore restore_named
+  ask_named "$SP_A_NAME"; expect_kind restore restore_named
   expect_at "restore names SP_A's digest" "$SP_A_DIG" "$ANSWER" save_point
   ask load; expect_state load idle
   load=$(last_event load)
@@ -1362,7 +1360,7 @@ print(sum(1 for l in sys.stdin if l.strip() and "turn" not in json.loads(l)))')"
     root gpasswd -d "$OPERATOR" "$AU-gate" >/dev/null || fail "$OPERATOR leaves $AU-gate for the perturbation" "gpasswd -d succeeds" "it failed"
   fi
   printf '%s' "$perturbed" | base64 -d | root tee -- "$DECL" >/dev/null \
-    || fail "the moved rule is written without [restore]" "the declaration is written" "it failed"
+    || fail "the perturbed rule is written" "the declaration is written" "it failed"
   [ "$ROOT_OPERATOR" -eq 0 ] || expect_eq "the rule names $ADMINCON's uid alone for the perturbation" \
     "allowed-uids = [$probe_uid]" "$(root grep -E '^allowed-uids = ' -- "$DECL" || true)"
   ask validate
