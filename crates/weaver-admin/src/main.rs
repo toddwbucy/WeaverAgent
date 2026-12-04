@@ -1209,8 +1209,35 @@ fn take_inventory(
     config: &ServiceConfig,
     agent: &AgentName,
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
+    take_inventory_seeding(config, agent, None)
+}
+
+/// `take_inventory`, with `seeding` the prompt of `seed`'s run where the
+/// verb is `seed` (Spec section 4, step 2).
+fn take_inventory_seeding(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    seeding: Option<&str>,
+) -> Result<inventory::Inventory, LifecycleRefusal> {
     judge_reader(&config.require_boundary()?.reader, agent)?;
-    let mut inventory = room_inventory(config, agent)?;
+    let inventory = room_inventory(config, agent)?;
+    judged_inventory(config, agent, inventory, seeding)
+}
+
+/// **The inventory's last judgments, the loop's among them**: where the verb
+/// is `seed`, the binding becomes `Seeding` first, so the loop is not judged
+/// (Spec section 4, step 2, the exception named for `seed`): the `Seeding`
+/// run stands no loop, and an agent with none laid seeds while its load still
+/// refuses naming `loop`. Every other judgment stands for both.
+fn judged_inventory(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    mut inventory: inventory::Inventory,
+    seeding: Option<&str>,
+) -> Result<inventory::Inventory, LifecycleRefusal> {
+    if let Some(prompt) = seeding {
+        prompt_seed::seeding_inventory(&mut inventory, prompt);
+    }
     judge_loop(config, agent, &mut inventory)?;
     Ok(inventory)
 }
@@ -1754,10 +1781,7 @@ fn run_load(
             },
         );
     };
-    let mut inventory = take_inventory(config, agent)?;
-    if let Some(seeding) = seeding {
-        prompt_seed::seeding_inventory(&mut inventory, seeding.text);
-    }
+    let mut inventory = take_inventory_seeding(config, agent, seeding.map(|seeding| seeding.text))?;
     // **The publication opens the validate step, under the run lock**, per
     // Spec sections 3 and 6: what an unclean stop left in the room is
     // published now and selectable below.
@@ -2064,6 +2088,20 @@ struct Seeding<'a> {
     text: &'a str,
 }
 
+/// **`seed` lets go of its run lock description, then leaves** (Spec
+/// section 4, step 6): the start step's `standing` holds a copy of the run
+/// lock, and the leave's wait reads the lock free only once every copy is
+/// closed, so it is dropped first, as a load lets go by exiting. Kept, the
+/// wait would pass its bound and every `seed` would refuse.
+fn leave_letting_go(
+    config: &ServiceConfig,
+    standing: Standing,
+    bounds: UnloadBounds,
+) -> Result<Option<weaver_types::SavePointReport>, LifecycleRefusal> {
+    drop(standing);
+    seed_leave_within(config, bounds)
+}
+
 /// **`seed`'s leave**, per Spec section 4, step 6, and section 3.0's
 /// `Seeding` path: a graceful leave directed at once, the run having served
 /// no turn, within the leave's bound, then the conclusion as an unload's, so
@@ -2083,13 +2121,14 @@ struct Seeding<'a> {
 /// so on standard error, `admin.log` names the file, and the next `load`,
 /// `unload` or `seed` publishes it as recovered, so the prompt may still
 /// become the latest.
-fn seed_leave(
+fn seed_leave_within(
     config: &ServiceConfig,
+    bounds: UnloadBounds,
 ) -> Result<Option<weaver_types::SavePointReport>, LifecycleRefusal> {
     let run_directory = config.run_directory();
-    match direct_leave_within(config, LEAVE_BOUND, LeaveDirected::Graceful) {
+    match direct_leave_within(config, bounds.leave, LeaveDirected::Graceful) {
         Ok(left) => {
-            let concluded = end_after_left(&run_directory, UNLOAD_BOUNDS)
+            let concluded = end_after_left(&run_directory, bounds)
                 .and_then(|()| open_run(config))
                 .and_then(|run| conclude_answered_as(config, "seed", run.as_deref(), &left));
             match concluded {
@@ -2118,7 +2157,7 @@ fn seed_leave(
                 "weaver-admin: seed: the Seeding run's leave was refused as it unwound ({}); nothing new is published",
                 surface::render_refusal(&refusal)
             );
-            end_after_left(&run_directory, UNLOAD_BOUNDS)?;
+            end_after_left(&run_directory, bounds)?;
             Err(refusal)
         }
         Err(LeaveFault::Refused(refusal)) => {
@@ -2141,7 +2180,7 @@ fn seed_leave(
             diag!(
                 "weaver-admin: seed: the Seeding run's leave went unanswered; it is ended and nothing new is published"
             );
-            start::escalate_within(&run_directory, UNLOAD_BOUNDS.term, UNLOAD_BOUNDS.kill)?;
+            start::escalate_within(&run_directory, bounds.term, bounds.kill)?;
             let run = open_run(config)?;
             end_agent_cgroup(config, "seed", agent_cgroup::Concluding::Recorded)?;
             write_by_rule(config, run.as_deref(), conclusion::MarkerWrite::Forced)?;

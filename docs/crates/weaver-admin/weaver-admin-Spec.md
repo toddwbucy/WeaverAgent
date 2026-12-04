@@ -1793,14 +1793,21 @@ integer from 1 to 262144, then exactly `N` bytes and the end of input, read as
 `install-loop` reads it, within 30 seconds of its start. Then, in order:
 
 1. **The input is judged**, each refusing `PromptRefused` naming its cause before any
-   lock is taken: `frame`, `digest`, `encoding` (not UTF-8, or holding a NUL), as
-   `install-loop`'s step 1, and `identity`, a prompt whose `identity` answer would pass
-   the state seam's 1 MiB answer bound (`weaver-harness-state-contract` section 3), so
-   no seeded prompt is one a load cannot seat.
+   lock is taken: `frame`, `digest` and `encoding` (not UTF-8, or holding a NUL), as
+   `install-loop`'s step 1.
 2. **The agent is judged** as the load's inventory judges it (this section), its
-   declaration, boundary files and territory included. A declaration that elects no
-   state member refuses `ConfigInvalid` naming the store, since a prompt held nowhere
-   is seated nowhere.
+   declaration, boundary files and territory included, with one exception named for
+   `seed`: the loop is not judged, since the `Seeding` run stands none, so an agent
+   with no loop laid seeds while its load still refuses `ConfigInvalid` naming `loop`
+   (the planning seat's answer of 2026-12-04). A declaration that elects no state
+   member refuses `ConfigInvalid` naming the store, since a prompt held nowhere is
+   seated nowhere. **Then `identity` is judged**, still before any lock: a prompt
+   whose `identity` answer would pass the state seam's 1 MiB answer bound
+   (`weaver-harness-state-contract` section 3) refuses `PromptRefused` naming
+   `identity`, so no seeded prompt is one a load cannot seat. Its cost needs the
+   declaration's session, so it follows the agent's judgment: an oversized prompt to
+   an agent with no member refuses `ConfigInvalid` first. Nothing is taken before
+   either check, so the order costs nothing.
 3. **The locks are taken** as a load takes them: the invocation lock, then the run lock.
    A held run lock refuses `AgentRunning` (section 3.0's `seed` column), and an invocation
    in flight `InvocationInFlight`. The recovery a load makes of an ended run (S0d) is
