@@ -28,8 +28,9 @@ mod member;
 use weaver_state::save_point::{Room, SavePoint, schema_digest};
 use weaver_state::{
     Ask, Election, Restored, SavePointAnswer, Store, parse_ask, parse_distillate,
-    render_finished_answer, render_grants_answer, render_identity_answer, render_recall_answer,
-    render_replay_answer, render_restored_answer, render_shape_answer, render_snapshot_answer,
+    render_finished_answer, render_grants_answer, render_identity_answer, render_read_answer,
+    render_recall_answer, render_replay_answer, render_restored_answer, render_shape_answer,
+    render_snapshot_answer,
 };
 
 /// The first door's end arrives at this descriptor number, the fixed
@@ -671,7 +672,7 @@ fn drain_harness_lines(
             continue;
         };
         // **The parked ask steps out of the arrival order**, per the
-        // contract's stated exception: a shape or grants ask arriving
+        // contract's stated exception: a shape, grants or read ask arriving
         // while an ask parks is answered in its own arrival order, against
         // the holdings the stream carried before it, and the replay,
         // identity, and recall asks park where the door stands and no seal
@@ -700,7 +701,7 @@ fn drain_harness_lines(
 }
 
 /// One ask's answer frame against the holdings as they stand, the one
-/// site the eight asks are answered from, so a parked ask answers at the
+/// site the eight asks and the acknowledgement are answered from, so a parked ask answers at the
 /// seal through the same path an immediate one does. An `Err` is silence:
 /// custody never invents an answer shape for a fault, and the harness's
 /// bound converts the silence into the missing answer.
@@ -815,6 +816,13 @@ fn answer_frame(
         // What the load restored, held since the opener, per the contract's
         // `restored` ask: answered immediately and parking never.
         Ask::Restored => Ok(render_restored_answer(&custody.restored)),
+        // **The newest write under the key**, per the contract's eighth ask:
+        // answered against the holdings the stream carried before it, like
+        // `shape`, and parking never.
+        Ask::Read { key } => custody
+            .store
+            .read(session, key)
+            .map(|value| render_read_answer(value.as_deref())),
     }
 }
 
@@ -847,8 +855,9 @@ impl ReplayParking {
     }
 
     /// An ask arrives: `true` says it parks and `false` says it answers
-    /// now. Only the replay, identity, and recall asks park, the shape and
-    /// grants asks answering against pre-ask holdings whatever stands.
+    /// now. Only the replay, identity, and recall asks park, the shape,
+    /// grants and read asks answering against pre-ask holdings whatever
+    /// stands.
     fn parks(&mut self, ask: &Ask) -> bool {
         let parkable = matches!(ask, Ask::Replay | Ask::Identity | Ask::Recall { .. });
         if !parkable || !self.door_stands || self.sealed {

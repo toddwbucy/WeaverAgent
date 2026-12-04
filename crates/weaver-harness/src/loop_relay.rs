@@ -1,4 +1,4 @@
-//! **The loop relay**, per `weaver-harness-loop-contract` version 2: the
+//! **The loop relay**, per `weaver-harness-loop-contract` version 3: the
 //! harness's function of the entry's type for a loop on the far end of one
 //! `SOCK_SEQPACKET` pair. It opens the pass's turn, sends the pass, and calls,
 //! for each ask the loop makes, the [`Seat`] method its row names, authoring
@@ -29,6 +29,7 @@ use nix::errno::Errno;
 use nix::poll::{PollFd, PollFlags, poll};
 use nix::sys::socket::{MsgFlags, recvmsg, sendmsg};
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use weaver_traits::{ContentBlock, Message, Role};
 use weaver_types::{LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, MAX_ENVELOPE_BYTES};
@@ -37,14 +38,22 @@ use crate::channel::{reassemble_if_series, send_segmented};
 use crate::engine::{Decoded, LoopWait, PassEnd, StepSampling, TurnError, TurnOutcome};
 use crate::failure::ChannelFault;
 use crate::seat::{Seat, wait_alone};
-use crate::state::{Recalled, SessionShape};
+use crate::state::{ReadAnswer, Recalled, SessionShape};
 
 /// The `hello`'s `version`, the contract's section 2.1.
-pub const LOOP_VERSION: &str = "weaver-loop/2";
+pub const LOOP_VERSION: &str = "weaver-loop/3";
 
 /// The longest adapter name a decode may carry, in bytes (the contract's
 /// section 2.2).
 const ADAPTER_BYTES: usize = 255;
+
+/// The longest key a `write` or a `read` may carry, in bytes (the contract's
+/// section 2.2).
+const KEY_BYTES: usize = 255;
+
+/// The deepest a written value's arrays and objects may nest (the contract's
+/// section 2.2).
+const WRITTEN_DEPTH: usize = 64;
 
 /// The relay's bounds: the `hello`'s own wait, the pass's summed waits, and
 /// the asks a pass may make (the contract's sections 3 and 5). Deployed, they
@@ -158,8 +167,9 @@ impl<W: Write> LoopRelay<W> {
         self.pass += 1;
         match self.run(seat, text) {
             Ok(Some(end)) => seat.close_pass(end),
-            // **The record did not take a `loop.ask`** (the contract's
-            // section 3.2): the loop was sent nothing more, the pass closes
+            // **The record did not take a `loop.ask`, or a `write`'s
+            // `state.write`** (the contract's section 3.2): the loop was sent
+            // nothing more, the pass closes
             // with the halt the failed record set, authoring nothing over a
             // latched record, and the relay answers as a lost pass does
             // (invariant 11). It is no break of the loop's, so no `fault`.
@@ -167,7 +177,7 @@ impl<W: Write> LoopRelay<W> {
                 self.broken = true;
                 let _ = writeln!(
                     self.reasons,
-                    "weaver-harness: the loop relay stopped: the record did not take a loop.ask"
+                    "weaver-harness: the loop relay stopped: the record did not take a loop.ask or a state.write"
                 );
                 let _ = seat.close_pass(PassEnd::Ended);
                 Err(TurnError::ChannelLost)
@@ -227,7 +237,14 @@ impl<W: Write> LoopRelay<W> {
                         return Err(Break::TagTwice(tag));
                     }
                     asked += 1;
-                    let (name, arguments, value) = match ask {
+                    // Each member is rendered once, as the record holds it and
+                    // the `return` carries it: a written value and a read's
+                    // value as the raw JSON spelled for them, every other
+                    // value by `serde_json`.
+                    let rendered = |member: &Value| {
+                        serde_json::value::to_raw_value(member).expect("a JSON value renders")
+                    };
+                    let (name, arguments, value): (&str, Box<RawValue>, Box<RawValue>) = match ask {
                         Ask::End(reply) => {
                             return match reply {
                                 Reply::Ended => Ok(PassEnd::Ended),
@@ -247,23 +264,31 @@ impl<W: Write> LoopRelay<W> {
                             }
                             .map(Some);
                         }
-                        Ask::Seated => ("seated", json!({}), json!(seat.seated())),
-                        Ask::FirstTurn => ("first_turn", json!({}), json!(seat.first_turn())),
+                        Ask::Seated => (
+                            "seated",
+                            rendered(&json!({})),
+                            rendered(&json!(seat.seated())),
+                        ),
+                        Ask::FirstTurn => (
+                            "first_turn",
+                            rendered(&json!({})),
+                            rendered(&json!(seat.first_turn())),
+                        ),
                         Ask::Fullness => (
                             "fullness",
-                            json!({}),
-                            match seat.fullness() {
+                            rendered(&json!({})),
+                            rendered(&match seat.fullness() {
                                 Some((resident, capacity)) => {
                                     json!({"resident": resident, "capacity": capacity})
                                 }
                                 None => Value::Null,
-                            },
+                            }),
                         ),
                         // A halted pass's flush asks the seat nothing.
                         Ask::Flush(keep) => (
                             "flush",
-                            json!({"keep": keep}),
-                            match seat.halted() {
+                            rendered(&json!({"keep": keep})),
+                            rendered(&match seat.halted() {
                                 true => Value::Null,
                                 false => match seat.flush(keep) {
                                     Some((before, after)) => {
@@ -271,20 +296,57 @@ impl<W: Write> LoopRelay<W> {
                                     }
                                     None => Value::Null,
                                 },
-                            },
+                            }),
                         ),
                         Ask::Recall(last_turns) => (
                             "recall",
-                            json!({"last_turns": last_turns}),
-                            seat.recall(last_turns)
-                                .map_or(Value::Null, |events| recalled(&events)),
+                            rendered(&json!({"last_turns": last_turns})),
+                            rendered(
+                                &seat
+                                    .recall(last_turns)
+                                    .map_or(Value::Null, |events| recalled(&events)),
+                            ),
                         ),
                         Ask::Shape => (
                             "shape",
-                            json!({}),
-                            seat.session_shape()
-                                .map_or(Value::Null, |shape| shaped(&shape)),
+                            rendered(&json!({})),
+                            rendered(
+                                &seat
+                                    .session_shape()
+                                    .map_or(Value::Null, |shape| shaped(&shape)),
+                            ),
                         ),
+                        // **A write authors its `state.write` and answers the
+                        // tee's taking** (the contract's row 8); a halted pass
+                        // writes as an open one does (section 3.2). A write the
+                        // record did not take sends the loop nothing more.
+                        Ask::Write { key, value } => {
+                            let arguments = spelled(format!(
+                                r#"{{"key":{},"value":{}}}"#,
+                                quoted(&key),
+                                value.get()
+                            ));
+                            match seat.write(&key, &value) {
+                                Some(took) => ("write", arguments, rendered(&json!(took))),
+                                None => return Ok(None),
+                            }
+                        }
+                        // **A read carries the member's value as it served it**
+                        // (row 9), spliced, never parsed, into the `loop.ask` and
+                        // the `return` alike.
+                        Ask::Read { key } => {
+                            let arguments = spelled(format!(r#"{{"key":{}}}"#, quoted(&key)));
+                            let value = match seat.read(&key) {
+                                None => spelled("null".to_string()),
+                                Some(ReadAnswer::Absent) => {
+                                    spelled(r#"{"found":false}"#.to_string())
+                                }
+                                Some(ReadAnswer::Found(value)) => {
+                                    spelled(format!(r#"{{"found":true,"value":{}}}"#, value.get()))
+                                }
+                            };
+                            ("read", arguments, value)
+                        }
                         Ask::Decode {
                             delta,
                             sampling,
@@ -298,7 +360,11 @@ impl<W: Write> LoopRelay<W> {
                             });
                             let decoded = seat.decode(delta, sampling, adapter.as_deref());
                             generated.push(matches!(decoded, Decoded::Generated(_)));
-                            ("decode", arguments, decoded_value(&decoded))
+                            (
+                                "decode",
+                                rendered(&arguments),
+                                rendered(&decoded_value(&decoded)),
+                            )
                         }
                     };
                     // One `loop.ask` per answered ask, after the port's own
@@ -307,11 +373,17 @@ impl<W: Write> LoopRelay<W> {
                     if !seat.record_ask(name, tag, &arguments, &value) {
                         return Ok(None);
                     }
-                    send_frame(
+                    // The `return`'s members in the order `serde_json` writes
+                    // an object, the value spliced as recorded.
+                    send_bytes(
                         end,
                         &mut budget,
                         &mut |e, f, u| seat.wait_loop(e, f, u),
-                        &json!({"kind": "return", "pass": open, "tag": tag, "value": value}),
+                        format!(
+                            r#"{{"kind":"return","pass":{open},"tag":{tag},"value":{}}}"#,
+                            value.get()
+                        )
+                        .as_bytes(),
                     )?;
                 }
             }
@@ -534,8 +606,18 @@ fn send_frame(
     frame: &Value,
 ) -> Result<(), Break> {
     let body = serde_json::to_vec(frame).map_err(|_| Break::OwnFrame)?;
+    send_bytes(end, budget, waiting, &body)
+}
+
+/// One frame's bytes onto the end, as one message or as a segment series.
+fn send_bytes(
+    end: BorrowedFd<'_>,
+    budget: &mut Budget,
+    waiting: &mut Waiting<'_>,
+    body: &[u8],
+) -> Result<(), Break> {
     let mut inner: Option<Break> = None;
-    send_segmented(&body, |bytes| {
+    send_segmented(body, |bytes| {
         send_one(end, budget, waiting, bytes).map_err(|cause| {
             inner = Some(cause);
             ChannelFault::Closed
@@ -560,15 +642,20 @@ fn standing(end: BorrowedFd<'_>) -> bool {
 // ---- The frames, read strictly (the contract's section 2).
 
 /// A JSON value as the contract reads it: an integer only where it was
-/// written as digits within 0 to 2^64 - 1, every other number kept apart, and
-/// every object's members in order, refused where one is named twice.
+/// written as digits within 0 to 2^64 - 1, a negative integer kept exact
+/// apart from it, every other number kept apart as a double, and every
+/// object's members in order, refused where one is named twice.
 #[derive(Debug, Clone, PartialEq)]
 enum Strict {
     Null,
     Bool(bool),
     Int(u64),
-    /// Every other number, as a double: a negative integer, `-0`, a
-    /// fraction, an exponent, or an integer past 2^64 - 1.
+    /// A negative integer, written with one minus and digits, from -2^63:
+    /// no integer where the frame names one, and exact in a written value
+    /// (the contract's section 2.2).
+    Neg(i64),
+    /// Every other number, as a double: `-0`, a fraction, an exponent, or an
+    /// integer past 2^64 - 1 or below -2^63.
     Number(f64),
     Str(String),
     List(Vec<Strict>),
@@ -601,13 +688,13 @@ impl<'de> Visitor<'de> for StrictVisitor {
         Ok(Strict::Bool(v))
     }
     // serde_json hands a literal of digits alone to `visit_u64`, a negative
-    // integer to `visit_i64`, and `-0`, a fraction, an exponent or a number
-    // past 2^64 - 1 to `visit_f64`.
+    // integer from -2^63 to `visit_i64`, and `-0`, a fraction, an exponent or
+    // a number past either end to `visit_f64`.
     fn visit_u64<E>(self, v: u64) -> Result<Strict, E> {
         Ok(Strict::Int(v))
     }
     fn visit_i64<E>(self, v: i64) -> Result<Strict, E> {
-        Ok(Strict::Number(v as f64))
+        Ok(Strict::Neg(v))
     }
     fn visit_f64<E>(self, v: f64) -> Result<Strict, E> {
         Ok(Strict::Number(v))
@@ -712,7 +799,7 @@ impl Frame {
     fn int(&self, name: &str) -> Result<u64, Break> {
         match self.get(name) {
             Strict::Int(n) => Ok(*n),
-            Strict::Number(_) => Err(Break::NotDigits {
+            Strict::Neg(_) | Strict::Number(_) => Err(Break::NotDigits {
                 kind: self.kind,
                 member: name.to_string(),
             }),
@@ -774,6 +861,14 @@ enum Ask {
         parsed: Value,
         adapter: Option<String>,
     },
+    /// A key and the written value in its spelling (the contract's row 8).
+    Write {
+        key: String,
+        value: Box<RawValue>,
+    },
+    Read {
+        key: String,
+    },
     End(Reply),
 }
 
@@ -830,6 +925,8 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                 "flush" => &["keep"],
                 "recall" => &["last_turns"],
                 "decode" => &["delta", "sampling", "adapter"],
+                "write" => &["key", "value"],
+                "read" => &["key"],
                 "end" => &["reply"],
                 _ => return Err(Break::NotListed(name)),
             };
@@ -850,6 +947,13 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                     _ => Ask::Recall(Some(frame.int("last_turns")?)),
                 },
                 "end" => Ask::End(reply(frame.get("reply"))?),
+                "write" => Ask::Write {
+                    key: key(frame.get("key"))?,
+                    value: written(frame.get("value"))?,
+                },
+                "read" => Ask::Read {
+                    key: key(frame.get("key"))?,
+                },
                 _ => Ask::Decode {
                     delta: delta(frame.get("delta"))?,
                     sampling: sampling(frame.get("sampling"))?,
@@ -883,7 +987,7 @@ fn sampling(value: &Strict) -> Result<Option<StepSampling>, Break> {
             "seed" => {
                 step.seed = Some(match value {
                     Strict::Int(n) => *n,
-                    Strict::Number(_) => {
+                    Strict::Neg(_) | Strict::Number(_) => {
                         return Err(Break::NotDigits {
                             kind: "ask",
                             member: "seed".to_string(),
@@ -928,6 +1032,7 @@ fn parsed(value: &Strict) -> Value {
         Strict::Null => Value::Null,
         Strict::Bool(b) => json!(b),
         Strict::Int(n) => json!(n),
+        Strict::Neg(n) => json!(n),
         Strict::Number(v) => json!(v),
         Strict::Str(s) => json!(s),
         Strict::List(items) => Value::Array(items.iter().map(parsed).collect()),
@@ -951,6 +1056,87 @@ fn adapter(value: &Strict) -> Result<Option<String>, Break> {
     }
 }
 
+/// A `write`'s or a `read`'s key: a string of 1 to 255 bytes.
+fn key(value: &Strict) -> Result<String, Break> {
+    match value {
+        Strict::Str(key) if !key.is_empty() && key.len() <= KEY_BYTES => Ok(key.clone()),
+        _ => Err(Break::KeyForm),
+    }
+}
+
+/// **A written value, checked and spelled** (the contract's section 2.2):
+/// objects, arrays, strings, integers from -2^63 to 2^64 - 1, `true`, `false`
+/// and `null`, `null` never the whole value, no number with a fraction or an
+/// exponent and no `-0`, nesting at most 64 levels, written compactly with an
+/// object's members in the order sent and each string as `serde_json` writes
+/// it, and at most `STATE_WRITE_VALUE_BOUND` bytes so spelled. A member named
+/// twice and a lone surrogate were refused by the frame's parse.
+fn written(value: &Strict) -> Result<Box<RawValue>, Break> {
+    // **The reason line names the bound in words**, as the frames file and the
+    // board name it, so the bound is pinned to the words at compile time.
+    const _: () = assert!(weaver_trace::STATE_WRITE_VALUE_BOUND == 61_440);
+    if *value == Strict::Null {
+        return Err(Break::WrittenNull);
+    }
+    let mut spelling = String::new();
+    spell(value, 0, &mut spelling)?;
+    if spelling.len() > weaver_trace::STATE_WRITE_VALUE_BOUND {
+        return Err(Break::WrittenBound);
+    }
+    Ok(spelled(spelling))
+}
+
+/// One written value's spelling onto `out`, `depth` the containers it sits in.
+fn spell(value: &Strict, depth: usize, out: &mut String) -> Result<(), Break> {
+    match value {
+        Strict::Null => out.push_str("null"),
+        Strict::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Strict::Int(n) => out.push_str(&n.to_string()),
+        Strict::Neg(n) => out.push_str(&n.to_string()),
+        Strict::Number(_) => return Err(Break::WrittenNumber),
+        Strict::Str(text) => out.push_str(&quoted(text)),
+        Strict::List(items) => {
+            if depth >= WRITTEN_DEPTH {
+                return Err(Break::WrittenDepth);
+            }
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                spell(item, depth + 1, out)?;
+            }
+            out.push(']');
+        }
+        Strict::Object(members) => {
+            if depth >= WRITTEN_DEPTH {
+                return Err(Break::WrittenDepth);
+            }
+            out.push('{');
+            for (i, (name, item)) in members.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&quoted(name));
+                out.push(':');
+                spell(item, depth + 1, out)?;
+            }
+            out.push('}');
+        }
+    }
+    Ok(())
+}
+
+/// A string as `serde_json` writes it, quotes and escapes included.
+fn quoted(text: &str) -> String {
+    serde_json::to_string(text).expect("a string renders")
+}
+
+/// A spelling the relay built as raw JSON.
+fn spelled(spelling: String) -> Box<RawValue> {
+    RawValue::from_string(spelling).expect("the relay spells JSON")
+}
+
 /// An `end`'s reply: `null`, `{"text": s}` or `{"decode": n}`, exactly.
 fn reply(value: &Strict) -> Result<Reply, Break> {
     let members = match value {
@@ -961,7 +1147,7 @@ fn reply(value: &Strict) -> Result<Reply, Break> {
     match &members[0] {
         (name, Strict::Str(text)) if name == "text" => Ok(Reply::Text(text.clone())),
         (name, Strict::Int(n)) if name == "decode" => Ok(Reply::Decode(*n)),
-        (name, Strict::Number(_)) if name == "decode" => Err(Break::NotDigits {
+        (name, Strict::Neg(_) | Strict::Number(_)) if name == "decode" => Err(Break::NotDigits {
             kind: "ask",
             member: "decode".to_string(),
         }),
@@ -1076,6 +1262,11 @@ enum Break {
     AdapterForm,
     ReplyForm,
     ReplyNamesNoGeneration(u64),
+    KeyForm,
+    WrittenNull,
+    WrittenNumber,
+    WrittenDepth,
+    WrittenBound,
     BoundInRead,
     BoundInSend,
     EndOfFile,
@@ -1136,6 +1327,17 @@ impl fmt::Display for Break {
             }
             Break::ReplyForm => {
                 f.write_str("a reply that is not null, exactly a text string, or exactly a decode")
+            }
+            Break::KeyForm => f.write_str("a key that is not a string of 1 to 255 bytes"),
+            Break::WrittenNull => f.write_str("a written value that is null as a whole"),
+            Break::WrittenNumber => f.write_str(
+                "a written value holding a number with a fraction or an exponent, -0, or an integer outside -2^63 to 2^64 - 1",
+            ),
+            Break::WrittenDepth => {
+                f.write_str("a written value whose arrays and objects nest past 64 levels")
+            }
+            Break::WrittenBound => {
+                f.write_str("a written value whose spelling is past 61,440 bytes")
             }
             Break::ReplyNamesNoGeneration(n) => {
                 write!(f, "a reply naming decode {n}, which is no generation of the pass")

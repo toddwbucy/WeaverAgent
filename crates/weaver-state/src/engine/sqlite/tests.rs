@@ -931,3 +931,159 @@ fn an_unattributable_frame_is_refused() {
         assert!(parse_distillate(missing).is_none(), "{missing} must refuse");
     }
 }
+
+/// Land one row of `kind` in `session` with the given pairs.
+fn land_pairs(
+    store: &mut Sqlite,
+    session: &str,
+    kind: &str,
+    sequence: i64,
+    pairs: &[(&str, &str)],
+) {
+    store
+        .land(&Distillate {
+            session: session.into(),
+            run: "r-1".into(),
+            turn: Some("t-1".into()),
+            kind: kind.into(),
+            sequence,
+            pairs: pairs
+                .iter()
+                .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+                .collect(),
+        })
+        .expect("lands");
+}
+
+/// **The read ask answers the newest write the session holds under its
+/// key**, per `weaver-state-Spec` sections 4 and 10: of two writes under one
+/// key the later landing wins; another key's newer write, another session's
+/// newer write under the same key, and a newer row of another kind carrying
+/// the same pairs are not in its view; a row without its `value` pair, which
+/// a preload door's narrowed election can land, is no write; and a key with
+/// a control character is found by its canonical JSON, the spelling the tee
+/// carried. The value is answered as it landed, byte for byte.
+///
+/// Perturbations, each watched to fail: order by ascending `id` (the oldest
+/// of two answers); drop the key predicate (another key's value answers);
+/// drop the session predicate (another session's answers); drop the kind
+/// predicate (the other kind's row answers); drop the `value` join (the
+/// valueless row is taken and the answer is none); compare the key
+/// unescaped (the control-character key is not found).
+#[test]
+fn the_read_ask_answers_the_newest_write_under_its_key() {
+    let mut store = Sqlite::stand().expect("opens");
+    let older = r#"{"z":1,"a":[true,null]}"#;
+    let newer = r#"{"zeta":-9223372036854775808,"alpha":"\u0001\"\\"}"#;
+    land_pairs(
+        &mut store,
+        "s",
+        "state.write",
+        1,
+        &[("key", r#""plan""#), ("value", older)],
+    );
+    land_pairs(
+        &mut store,
+        "s",
+        "state.write",
+        2,
+        &[("key", r#""plan""#), ("value", newer)],
+    );
+    land_pairs(
+        &mut store,
+        "s",
+        "state.write",
+        3,
+        &[("key", r#""other""#), ("value", "9")],
+    );
+    land_pairs(
+        &mut store,
+        "t",
+        "state.write",
+        4,
+        &[("key", r#""plan""#), ("value", "\"another session\"")],
+    );
+    land_pairs(
+        &mut store,
+        "s",
+        "loop.ask",
+        5,
+        &[("key", r#""plan""#), ("value", "\"another kind\"")],
+    );
+    land_pairs(&mut store, "s", "state.write", 6, &[("key", r#""plan""#)]);
+    assert_eq!(
+        store.read("s", "plan").expect("answers").as_deref(),
+        Some(newer),
+        "the newest write under the key, as it landed"
+    );
+    assert_eq!(
+        store.read("s", "other").expect("answers").as_deref(),
+        Some("9")
+    );
+    assert_eq!(
+        store.read("t", "plan").expect("answers").as_deref(),
+        Some("\"another session\"")
+    );
+    assert_eq!(
+        store.read("s", "absent").expect("answers"),
+        None,
+        "no write"
+    );
+    assert_eq!(
+        store.read("u", "plan").expect("answers"),
+        None,
+        "no session"
+    );
+    land_pairs(
+        &mut store,
+        "s",
+        "state.write",
+        7,
+        &[("key", r#""\u0001\u00e9""#), ("value", "1")],
+    );
+    assert_eq!(
+        store.read("s", "\u{1}\u{e9}").expect("answers"),
+        None,
+        "a key the tee never spelled that way is not found"
+    );
+    land_pairs(
+        &mut store,
+        "s",
+        "state.write",
+        8,
+        &[("key", "\"\\u0001\u{e9}\""), ("value", "2")],
+    );
+    assert_eq!(
+        store.read("s", "\u{1}\u{e9}").expect("answers").as_deref(),
+        Some("2"),
+        "found by its canonical JSON"
+    );
+}
+
+/// **A save point's image carries a write, so a restored load reads it
+/// back**, per `weaver-state-Spec` section 4: no table is added, the write is
+/// an event row and its pairs like any distillate, and the image holds them
+/// with every other row. A store standing fresh and adopting the image
+/// answers the read as the store that took it did.
+#[test]
+fn a_write_reads_back_after_a_restore() {
+    let mut taken = Sqlite::stand().expect("opens");
+    let value = r#"{"b":2,"a":1}"#;
+    land_pairs(
+        &mut taken,
+        "s",
+        "state.write",
+        1,
+        &[("key", r#""plan""#), ("value", value)],
+    );
+    let image = taken.image().expect("serializes");
+    let mut restored = Sqlite::stand().expect("opens");
+    assert_eq!(restored.read("s", "plan").expect("answers"), None);
+    restored
+        .adopt(&image, &Election::default())
+        .expect("adopts");
+    assert_eq!(
+        restored.read("s", "plan").expect("answers").as_deref(),
+        Some(value)
+    );
+}

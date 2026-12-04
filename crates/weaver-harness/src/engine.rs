@@ -1178,6 +1178,71 @@ impl<'a> Ports<'a> {
         self.state.as_mut()?.ask_shape()
     }
 
+    /// **The write port**, per `weaver-harness-Spec` section 6 and
+    /// `weaver-harness-loop-contract` section 2.2's row 8: authors the
+    /// record's `state.write`, the key and the value's spelling, inside the
+    /// open pass's turn, and answers whether a tee stood after this very
+    /// write's feed, read from the recorder once the submit returns, since
+    /// the recorder feeds the tee inside a submit that lands. `Some(true)`
+    /// reports the tee's taking and not the member's landing; `Some(false)`
+    /// is a load that stood no tee, a tee lost before the write, or one this
+    /// write's own feed lost, the write then standing on the record and not
+    /// in state. **The port sends the member nothing**: the value reaches
+    /// state off the tee alone. A pass is required. `None` is a `state.write`
+    /// the record did not take, which leaves the record latched and halts the
+    /// pass `"lost"`, the relay meeting it as a record that cannot be authored
+    /// (the contract's section 3.2), or a call with no pass, which authors
+    /// nothing.
+    pub fn write(&mut self, key: &str, value: &serde_json::value::RawValue) -> Option<bool> {
+        let turn = self.pass.as_ref().map(|pass| pass.turn.clone())?;
+        if self.recorder.failed()
+            || self
+                .author
+                .author(
+                    self.recorder,
+                    Kind::StateWrite,
+                    Subsystem::Harness,
+                    Some(&turn),
+                    Some(Payload::StateWrite(weaver_trace::StateWrite {
+                        key: key.to_owned(),
+                        value: value.to_owned(),
+                    })),
+                )
+                .is_err()
+        {
+            self.halt_lost();
+            return None;
+        }
+        Some(self.recorder.tee_standing())
+    }
+
+    /// **The read port**, per `weaver-harness-Spec` section 6 and
+    /// `weaver-harness-loop-contract` section 2.2's row 9: the state
+    /// contract's `read` ask, the newest value written under `key` in the
+    /// declared session, the value carried as the raw JSON the member served.
+    /// `None` where the leg is down, the answer malformed, or the bound
+    /// expired, the same dead-peer conversion the shape port performs. **It
+    /// authors no event of its own**: the relay's `loop.ask` carries the
+    /// answer whole. A pass is required, as for the write: with none it asks
+    /// nothing.
+    ///
+    /// **Once the tee is lost the leg is the dead member's** (the operator's
+    /// ruling of 2026-10-08 on #99, R1, which the save point already reads):
+    /// the holdings stopped growing at the detach, and a feed the tee gave up
+    /// part way can stand on the shared socket ahead of any ask. The port
+    /// answers `None` without asking.
+    pub fn read(&mut self, key: &str) -> Option<crate::state::ReadAnswer> {
+        self.pass.as_ref()?;
+        if self
+            .recorder
+            .serving()
+            .is_some_and(weaver_trace::Recorder::tee_lost)
+        {
+            return None;
+        }
+        self.state.as_mut()?.ask_read(key)
+    }
+
     /// The classify port, per `weaver-harness-Spec` section 6: content in,
     /// the artifact's scored labels back in the head's own order, or `None`
     /// where the leg is down, was never declared, refused typed, or
@@ -1487,8 +1552,8 @@ impl<'a> Ports<'a> {
         &mut self,
         ask: &str,
         tag: u64,
-        arguments: &serde_json::Value,
-        value: &serde_json::Value,
+        arguments: &serde_json::value::RawValue,
+        value: &serde_json::value::RawValue,
     ) -> bool {
         let Some(turn) = self.pass.as_ref().map(|pass| pass.turn.clone()) else {
             return false;

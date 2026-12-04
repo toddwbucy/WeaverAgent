@@ -163,8 +163,10 @@ fn a_replay_parks_at_an_open_preload_until_the_seal() {
 /// per `weaver-state-Spec` section 4 as of 2026-09-06 and the contract's
 /// parking clause of 2026-09-04: where the door stands and no seal has
 /// landed each parks, they answer at the seal in arrival order, the
-/// replay's replacement rule reaches the replay alone, and the shape
-/// and grants asks never park.
+/// replay's replacement rule reaches the replay alone, and the shape,
+/// grants and read asks never park (the read per the contract's eighth ask
+/// of 2026-12-03). Perturbation: add the read to the parkable asks and its
+/// assertion fails.
 ///
 /// Perturbation: park the replay alone, as the law did before this
 /// act, and the identity ask answers before the seal from empty
@@ -182,6 +184,10 @@ fn the_enters_asks_park_on_the_seal_in_arrival_order() {
     assert!(parking.parks(&Ask::Replay), "the replay replaces its own");
     assert!(!parking.parks(&Ask::Shape), "a shape ask answers now");
     assert!(!parking.parks(&Ask::Grants), "a grants ask answers now");
+    assert!(
+        !parking.parks(&Ask::Read { key: "plan".into() }),
+        "a read ask answers now, parking never"
+    );
     assert!(parking.take_ready().is_empty(), "nothing before the seal");
     parking.seal();
     assert_eq!(
@@ -373,6 +379,9 @@ impl weaver_state::Store for RefusingLand {
         s: &str,
     ) -> Result<Vec<weaver_state::RecalledEvent>, weaver_state::CustodyFault> {
         self.0.identity(s)
+    }
+    fn read(&self, s: &str, k: &str) -> Result<Option<String>, weaver_state::CustodyFault> {
+        self.0.read(s, k)
     }
     fn image(&self) -> Result<Vec<u8>, weaver_state::CustodyFault> {
         self.0.image()
@@ -763,5 +772,75 @@ fn a_distillate_crosses_from_tee_to_row() {
     assert_eq!(
         distillate.pairs,
         vec![("close".to_string(), "\"clean\"".to_string())]
+    );
+}
+
+/// **A loop's write crosses the tee, lands, and reads back byte for byte**,
+/// per `weaver-harness-state-contract` section 2's eighth ask: a
+/// `state.write` line distilled under an election that names no kind (the
+/// tee's floor), parsed and landed as any distillate, is answered by the
+/// member's `read` with its value spliced as the loop spelled it, an
+/// object's members in the order sent and a large negative integer exact,
+/// and the newer of two writes under the key wins. A key the session holds
+/// no write under answers `found: false`, and another session's member does
+/// not see the write.
+///
+/// Perturbation: render the answer's value through `serde_json::Value` and
+/// the members come out sorted.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_written_value_reads_back_through_the_member_byte_for_byte() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-read-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let naming_nothing = weaver_trace::Election {
+        all_kinds: false,
+        keys: Vec::new(),
+    };
+    let written = |sequence: u32, value: &str| {
+        let line = format!(
+            concat!(
+                r#"{{"session":"s-1","run":"r-1","turn":"t-1","kind":"state.write","#,
+                r#""sequence":"{}","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                r#""payload":{{"key":"plan","value":{}}}}}"#
+            ),
+            sequence, value
+        );
+        let frame = weaver_trace::distill(&line, &naming_nothing).expect("the floor carries it");
+        weaver_state::parse_distillate(&frame).expect("custody parses the frame")
+    };
+    let newer = r#"{"zeta":-9223372036854775808,"alpha":["\u0001",null]}"#;
+    store.land(&written(1, "1")).expect("lands");
+    store.land(&written(2, newer)).expect("lands");
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        restored: weaver_state::Restored::Empty,
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+    };
+    let read = |custody: &mut Custody<'_>, key: &str| {
+        answer_frame(&Ask::Read { key: key.into() }, custody).expect("answers")
+    };
+    assert_eq!(
+        read(&mut custody, "plan"),
+        format!("{{\"answer\":{{\"read\":{{\"found\":true,\"value\":{newer}}}}}}}\n")
+    );
+    assert_eq!(
+        read(&mut custody, "absent"),
+        "{\"answer\":{\"read\":{\"found\":false}}}\n"
+    );
+    custody.session = "s-2";
+    assert_eq!(
+        read(&mut custody, "plan"),
+        "{\"answer\":{\"read\":{\"found\":false}}}\n",
+        "another session's member does not see the write"
     );
 }

@@ -2460,7 +2460,11 @@ call, `read(key)`, the loop contract's row 9: the `read` ask of
 `weaver-harness-state-contract` section 2, answering the newest value written under the
 key in the declared session, with whether one was found, or nothing where the leg is
 down, the answer malformed, or the bound expired, the same dead-peer conversion the
-shape port performs, which the loop receives as `null`. The ask is written on the
+shape port performs, which the loop receives as `null`. **Once the tee is lost it asks
+nothing and answers nothing** (the planning seat's decision of 2026-12-04): part of the
+losing feed may stand on the socket the leg shares, so the leg is the dead member's by
+R1 (#99), as for the save point (`weaver-harness-loop-contract` section 2.2, #730).
+The ask is written on the
 serving thread, where the tee's feed runs, so a write the pass recorded before it is in
 its view where the tee took its feed and the member held its landing; a write that
 answered `false`, or whose landing a loop's schema refused, stands on the record and not

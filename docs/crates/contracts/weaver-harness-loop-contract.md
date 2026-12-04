@@ -290,7 +290,13 @@ write the member landed in its rows, and the rule chooses only what a read answe
 write the pass recorded before the read, whose feed the tee took and whose landing the
 member held, is in its view, since the tee's feed and the state ask both run on the
 harness's serving thread (`weaver-harness-Spec` section 6). A write that returned
-`false` never reached the member, so a read finds the value before it, or none. A read
+`false` stands on the record and not in state. Where no tee stood at the load, a read
+finds the value before it, or none. **Once the tee is lost, a read answers `null`
+without asking** (the planning seat's decision of 2026-12-04), and cannot answer the
+value before it: part of the losing write's feed may stand on the socket the state leg
+shares, where an ask would be glued to it. The member's leg is then the dead member's,
+by the operator's ruling of 2026-10-08 on #99 (R1), as the save point reads it. The one
+window in which a cut frame leaves the tee standing is #730. A read
 answers within the declared session, so a value written in an earlier load of the
 session reads back in a later one, carried by a save point the member took. A session
 landed through the preload door holds a write only where its election carries both of
