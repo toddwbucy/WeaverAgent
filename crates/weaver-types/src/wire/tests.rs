@@ -548,22 +548,14 @@ fn assert_refusal_rejected(json: &str) {
     );
 }
 
-/// **A save point report carries its seven members and no other** (#99,
+/// **A save point report carries its eight members and no other** (#99,
 /// K9): the report admin writes into a root-owned manifest round-trips,
 /// and the same report with one field more fails to deserialize.
 /// Perturbation: remove `deny_unknown_fields` from `SavePointReport` and
 /// the extended report reads.
 #[test]
 fn a_save_point_report_with_an_extra_field_is_refused() {
-    let report = SavePointReport {
-        save_point: "ab".into(),
-        name: "ab.save-point".into(),
-        run: RunId("r-0".into()),
-        sequence: 5,
-        turn: 1,
-        event_run: RunId("r-1".into()),
-        position: 7,
-    };
+    let report = report_holding(HeldPrompt::One(DIGEST.into()));
     let mut value = serde_json::to_value(&report).expect("serializes");
     assert_eq!(
         serde_json::from_value::<SavePointReport>(value.clone()).expect("round-trips"),
@@ -591,5 +583,193 @@ fn a_broken_pass_spells_loop_broken() {
     assert_eq!(
         serde_json::from_value::<FaultCase>(encoded).unwrap(),
         FaultCase::LoopBroken
+    );
+}
+
+const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn report_holding(prompt: HeldPrompt) -> SavePointReport {
+    SavePointReport {
+        save_point: "ab".into(),
+        name: "ab.save-point".into(),
+        run: RunId("r-0".into()),
+        sequence: 5,
+        turn: 1,
+        event_run: RunId("r-1".into()),
+        position: 7,
+        prompt,
+    }
+}
+
+/// **A report's `prompt` has three states on the wire** (the act's one
+/// exception, the planning seat's decision of 2026-12-04): a digest, `null`
+/// where the save point holds no prompt, and the member absent where it holds
+/// several. Each reads back as written, and a value that is no sha256 is
+/// refused.
+///
+/// Perturbations: serialize `None` by leaving the member out, or read an
+/// absent member as `None`; each fails here.
+#[test]
+fn a_reports_prompt_is_a_digest_null_or_absent() {
+    let one = serde_json::to_value(report_holding(HeldPrompt::One(DIGEST.into()))).unwrap();
+    assert_eq!(one["prompt"], serde_json::json!(DIGEST));
+    let none = serde_json::to_value(report_holding(HeldPrompt::None)).unwrap();
+    assert_eq!(none.get("prompt"), Some(&serde_json::Value::Null));
+    let several = serde_json::to_value(report_holding(HeldPrompt::Several)).unwrap();
+    assert_eq!(several.get("prompt"), None, "several leaves the member out");
+    for (value, held) in [
+        (one, HeldPrompt::One(DIGEST.into())),
+        (none, HeldPrompt::None),
+        (several, HeldPrompt::Several),
+    ] {
+        assert_eq!(
+            serde_json::from_value::<SavePointReport>(value)
+                .unwrap()
+                .prompt,
+            held
+        );
+    }
+    for bad in [
+        serde_json::json!("ab"),
+        serde_json::json!(DIGEST.to_uppercase()),
+        serde_json::json!(1),
+    ] {
+        let mut value = serde_json::to_value(report_holding(HeldPrompt::None)).unwrap();
+        value["prompt"] = bad.clone();
+        assert!(
+            serde_json::from_value::<SavePointReport>(value).is_err(),
+            "{bad} is no held prompt"
+        );
+    }
+}
+
+/// **A held prompt is read from the digests of the prefix**: none, one, or
+/// several messages.
+#[test]
+fn a_held_prompt_counts_the_prefix_messages() {
+    assert_eq!(HeldPrompt::of(&[]), HeldPrompt::None);
+    assert_eq!(
+        HeldPrompt::of(&[DIGEST.to_string()]),
+        HeldPrompt::One(DIGEST.into())
+    );
+    assert_eq!(
+        HeldPrompt::of(&[DIGEST.to_string(), DIGEST.to_string()]),
+        HeldPrompt::Several
+    );
+}
+
+/// **The prompt act's answers and refusals spell as Weaver Web reads them**
+/// (`weaver-types-Spec` section 4, `weaver-admin-operator-contract` section
+/// 8.12): each answer tagged by `kind` in snake case, `loadable` as `true` or
+/// the reason, `cut` absent where nothing is cut, and each line's `prompt`
+/// `null` rather than absent. Each reads back as written.
+///
+/// Perturbations: skip a line's `prompt` when it is `None`, or write
+/// `loadable` as an object; each fails here.
+#[test]
+fn the_prompt_acts_answers_spell_as_written() {
+    let cases: Vec<(LifecycleAnswer, serde_json::Value)> = vec![
+        (
+            LifecycleAnswer::PromptSeeded {
+                sha256: DIGEST.into(),
+                bytes: 12,
+                save_point: "s.save-point".into(),
+            },
+            serde_json::json!({"kind": "prompt_seeded", "sha256": DIGEST, "bytes": 12, "save_point": "s.save-point"}),
+        ),
+        (
+            LifecycleAnswer::PromptHeld {
+                sha256: DIGEST.into(),
+                bytes: 12,
+                save_point: "s.save-point".into(),
+            },
+            serde_json::json!({"kind": "prompt_held", "sha256": DIGEST, "bytes": 12, "save_point": "s.save-point"}),
+        ),
+        (
+            LifecycleAnswer::NoPrompt,
+            serde_json::json!({"kind": "no_prompt"}),
+        ),
+        (
+            LifecycleAnswer::PromptUnkept {
+                sha256: DIGEST.into(),
+                save_point: "s.save-point".into(),
+            },
+            serde_json::json!({"kind": "prompt_unkept", "sha256": DIGEST, "save_point": "s.save-point"}),
+        ),
+        (
+            LifecycleAnswer::PromptUnknown {
+                save_point: "s.save-point".into(),
+            },
+            serde_json::json!({"kind": "prompt_unknown", "save_point": "s.save-point"}),
+        ),
+        (
+            LifecycleAnswer::SavePoints {
+                lines: vec![
+                    SavePointLine {
+                        name: "a.save-point".into(),
+                        sha256: DIGEST.into(),
+                        ordinal: 1,
+                        taken: "2026-12-04T16:00:00Z".into(),
+                        how: SavePointHow::Published,
+                        prompt: None,
+                        loadable: Loadable::No {
+                            reason: "its file does not stand".into(),
+                        },
+                    },
+                    SavePointLine {
+                        name: "b.save-point".into(),
+                        sha256: DIGEST.into(),
+                        ordinal: 2,
+                        taken: "2026-12-04T16:01:00Z".into(),
+                        how: SavePointHow::Named,
+                        prompt: Some(DIGEST.into()),
+                        loadable: Loadable::Yes,
+                    },
+                ],
+                cut: None,
+            },
+            serde_json::json!({"kind": "save_points", "lines": [
+                {"name": "a.save-point", "sha256": DIGEST, "ordinal": 1, "taken": "2026-12-04T16:00:00Z",
+                 "how": "published", "prompt": null, "loadable": "its file does not stand"},
+                {"name": "b.save-point", "sha256": DIGEST, "ordinal": 2, "taken": "2026-12-04T16:01:00Z",
+                 "how": "named", "prompt": DIGEST, "loadable": true}]}),
+        ),
+        (
+            LifecycleAnswer::SavePoints {
+                lines: Vec::new(),
+                cut: Some(3),
+            },
+            serde_json::json!({"kind": "save_points", "lines": [], "cut": 3}),
+        ),
+    ];
+    for (answer, wire) in cases {
+        assert_eq!(serde_json::to_value(&answer).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<LifecycleAnswer>(wire).unwrap(),
+            answer
+        );
+    }
+    let refusals: Vec<(LifecycleRefusal, serde_json::Value)> = vec![
+        (
+            LifecycleRefusal::PromptRefused {
+                cause: PromptInput::Identity,
+            },
+            serde_json::json!({"kind": "prompt_refused", "cause": "identity"}),
+        ),
+        (
+            LifecycleRefusal::RestoreUnnamed,
+            serde_json::json!({"kind": "restore_unnamed"}),
+        ),
+    ];
+    for (refusal, wire) in refusals {
+        assert_eq!(serde_json::to_value(&refusal).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<LifecycleRefusal>(wire).unwrap(),
+            refusal
+        );
+    }
+    assert!(
+        serde_json::from_value::<Loadable>(serde_json::json!(false)).is_err(),
+        "a save point that is not loadable names why"
     );
 }

@@ -3138,6 +3138,7 @@ fn accept_within(
 
 fn report() -> weaver_types::SavePointReport {
     weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
         save_point: "ab".into(),
         name: "ab.save-point".into(),
         run: weaver_types::RunId("r-1".into()),
@@ -3819,6 +3820,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
     // The helper's own cases: a reported digest among the lines passes,
     // one missing or a refused publication names it, none reported passes.
     let line = save_points::ManifestLine {
+        prompt: crate::save_points::LinePrompt::Absent,
         ordinal: 1,
         digest: "ab".into(),
         name: "x".into(),

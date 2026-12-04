@@ -73,6 +73,12 @@
 //!         LifecycleAnswer::NoLoop => "no_loop",
 //!         LifecycleAnswer::GateRequest { .. } => "gate_request",
 //!         LifecycleAnswer::GateAdopted { .. } => "gate_adopted",
+//!         LifecycleAnswer::PromptSeeded { .. } => "prompt_seeded",
+//!         LifecycleAnswer::PromptHeld { .. } => "prompt_held",
+//!         LifecycleAnswer::NoPrompt => "no_prompt",
+//!         LifecycleAnswer::PromptUnkept { .. } => "prompt_unkept",
+//!         LifecycleAnswer::PromptUnknown { .. } => "prompt_unknown",
+//!         LifecycleAnswer::SavePoints { .. } => "save_points",
 //!     }
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
@@ -103,6 +109,8 @@
 //!         LifecycleRefusal::SavePointNotTaken { .. } => "save_point_not_taken",
 //!         LifecycleRefusal::Unloading => "unloading",
 //!         LifecycleRefusal::LoopRefused { .. } => "loop_refused",
+//!         LifecycleRefusal::PromptRefused { .. } => "prompt_refused",
+//!         LifecycleRefusal::RestoreUnnamed => "restore_unnamed",
 //!         LifecycleRefusal::GateEnrolled => "gate_enrolled",
 //!         LifecycleRefusal::GateNotRequested => "gate_not_requested",
 //!         LifecycleRefusal::GateRefused { .. } => "gate_refused",
@@ -134,13 +142,14 @@ pub use identity::{
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, DECODE_MESSAGE_BOUND,
     DIAGNOSTIC_CANCEL_BOUND_MS, ECHO_BOUND, EnterBinding, EnterPayload, ExchangeId, FaultCase,
-    FaultReport, Finish, GateCause, Generation, InputRefusal, InvalidUtf8, KillCause,
+    FaultReport, Finish, GateCause, Generation, HeldPrompt, InputRefusal, InvalidUtf8, KillCause,
     LEAVE_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS,
     LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
-    LifecycleRefusal, Lineage, LoadFacts, LoopInput, MAX_ENVELOPE_BYTES, Opened, Opener,
-    OrganEnvelope, Payload, Position, RefusalRecord, RefusingOrgan, Reset, ResetReason, RunId,
-    SAMPLING_COUNT_CEILING, Sampling, SamplingMember, SavePointLeg, SavePointReport, ScoredLabel,
-    SegmentPreamble, SessionId, TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution,
-    ToolOutcome, TurnFrame, TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason,
-    WiresElection, echoed, field_below_cutoff,
+    LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, Opened, Opener,
+    OrganEnvelope, Payload, Position, PromptInput, RefusalRecord, RefusingOrgan, Reset,
+    ResetReason, RunId, SAMPLING_COUNT_CEILING, Sampling, SamplingMember, SavePointHow,
+    SavePointLeg, SavePointLine, SavePointReport, ScoredLabel, SegmentPreamble, SessionId,
+    TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution, ToolOutcome, TurnFrame,
+    TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason, WiresElection, echoed,
+    field_below_cutoff, is_sha256_hex,
 };

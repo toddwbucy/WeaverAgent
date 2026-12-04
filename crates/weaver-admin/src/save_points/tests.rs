@@ -108,6 +108,7 @@ fn a_manifest_whose_creation_fails_is_unmade_and_the_next_append_succeeds() {
         gid: nix::unistd::getgid().as_raw(),
     };
     let line = ManifestLine {
+        prompt: crate::save_points::LinePrompt::Absent,
         ordinal: 1,
         digest: "ab".into(),
         name: "ab.save-point".into(),
@@ -165,6 +166,7 @@ fn a_new_manifest_takes_its_owner_and_group_explicitly() {
         gid: nix::unistd::getgid().as_raw(),
     };
     let line = ManifestLine {
+        prompt: crate::save_points::LinePrompt::Absent,
         ordinal: 1,
         digest: "ab".into(),
         name: "ab.save-point".into(),
@@ -561,6 +563,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
     std::fs::write(room.join(format!("{newer_digest}{SUFFIX}")), &newer).unwrap();
     std::fs::write(room.join(format!("{older_digest}{SUFFIX}")), &older).unwrap();
     let report = weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
         save_point: newer_digest.clone(),
         name: format!("{newer_digest}{SUFFIX}"),
         run: weaver_types::RunId("r-1".into()),
@@ -615,6 +618,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
     std::fs::write(room.join(format!("{ahead_digest}{SUFFIX}")), &ahead).unwrap();
     std::fs::write(room.join(format!("{behind_digest}{SUFFIX}")), &behind).unwrap();
     let report = weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
         save_point: behind_digest.clone(),
         name: format!("{behind_digest}{SUFFIX}"),
         run: weaver_types::RunId("r-1".into()),
@@ -671,6 +675,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
     )
     .unwrap();
     let report = weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
         save_point: counted_low_digest.clone(),
         name: format!("{counted_low_digest}{SUFFIX}"),
         run: weaver_types::RunId("r-1".into()),
@@ -1166,6 +1171,7 @@ fn recovered_save_points_order_by_the_members_count_and_two_processes_refuse() {
     let (room, dir, digests) = room_of("reported-other-process", &[recovered, reported]);
     let dir_fd = open_directory(&dir).unwrap();
     let report = weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
         save_point: digests[1].clone(),
         name: format!("{}{SUFFIX}", digests[1]),
         run: weaver_types::RunId("r-1".into()),
@@ -1368,6 +1374,7 @@ fn the_room_is_copied_from_bytes_judged_in_the_same_read() {
     let swapped = room.join(&names[0].0);
     let other = save_point("r-1", 9, 0, 9_000_000_000, b"other");
     let report = weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
         save_point: names[2].1.clone(),
         name: names[2].0.clone(),
         run: weaver_types::RunId("r-1".into()),
@@ -1614,6 +1621,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(dir.join(&name), std::fs::Permissions::from_mode(0o640)).unwrap();
         let line = ManifestLine {
+            prompt: crate::save_points::LinePrompt::Absent,
             ordinal: next_ordinal(&lines),
             digest: judged.digest,
             name,
@@ -1958,6 +1966,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         dir_fd.as_fd(),
         mine,
         &ManifestLine {
+            prompt: crate::save_points::LinePrompt::Absent,
             ordinal: 1,
             digest: elsewhere,
             name: sound_name.clone(),
@@ -2297,6 +2306,7 @@ fn a_fifo_at_the_manifest_is_refused_without_blocking() {
         gid: nix::unistd::getgid().as_raw(),
     };
     let line = ManifestLine {
+        prompt: crate::save_points::LinePrompt::Absent,
         ordinal: 1,
         digest: "ab".into(),
         name: "ab.save-point".into(),
@@ -2397,6 +2407,7 @@ fn a_published_copy_that_does_not_read_back_gets_no_line() {
     let room_name = format!("{digest}{SUFFIX}");
     std::fs::write(room.join(&room_name), &bytes).unwrap();
     let report = || weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
         save_point: digest.clone(),
         name: room_name.clone(),
         run: weaver_types::RunId("r-1".into()),
@@ -2655,4 +2666,182 @@ fn each_removal_of_a_copy_that_does_not_read_back_says_what_it_left() {
         assert!(!deferred, "{tag}: the next verb republishes");
         assert_eq!(lines.len(), 1, "{tag}: under its line");
     }
+}
+
+/// **A manifest line's `prompt` reads back in each of its three states**
+/// (`weaver-admin-Spec` section 4, the manifest line's `prompt`): a digest,
+/// `null`, and no member, each rendered so and parsed back, and a line whose
+/// `prompt` is no sha256 is a line out of shape.
+///
+/// Perturbation: render `Null` by leaving the member out, and the second
+/// state reads back as the third.
+#[test]
+fn a_manifest_lines_prompt_reads_back_in_three_states() {
+    let digest = "c".repeat(64);
+    for (prompt, member) in [
+        (
+            LinePrompt::Digest(digest.clone()),
+            Some(serde_json::json!(digest)),
+        ),
+        (LinePrompt::Null, Some(serde_json::Value::Null)),
+        (LinePrompt::Absent, None),
+    ] {
+        let line = ManifestLine {
+            ordinal: 3,
+            digest: "ab".into(),
+            name: "ab.save-point".into(),
+            stamp: Stamp {
+                run: "r-1".into(),
+                sequence: 1,
+                turn: 0,
+                schema: String::new(),
+                wall_ns: 0,
+            },
+            position: None,
+            arrived: Arrival::Leave,
+            prompt: prompt.clone(),
+        };
+        let text = render_line(&line);
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value.get("prompt").cloned(), member, "{text}");
+        assert_eq!(parse_line(&text), Some(line));
+    }
+    let shaped = |prompt: &str| {
+        format!(
+            r#"{{"ordinal":1,"digest":"ab","name":"ab.save-point","stamp":{{"run":"r","sequence":1,"turn":0,"schema":""}},"taken":{{"wall_ns":"0"}},"arrived":"leave","prompt":{prompt}}}"#
+        )
+    };
+    assert!(parse_line(&shaped("null")).is_some());
+    for bad in ["\"AB\"", "1", "{}", &format!("\"{}\"", "C".repeat(64))] {
+        assert_eq!(parse_line(&shaped(bad)), None, "{bad} is no prompt");
+    }
+}
+
+/// **A published line carries the prompt the harness reported, and a
+/// restore's line keeps its source's** (`weaver-admin-Spec` section 4): a
+/// reported digest, `null` and several each reach the line as a digest,
+/// `null` and no member; a file no report names (recovered) carries no
+/// member; the manifest reads each back; a listed line named again at a
+/// restore keeps its `prompt`, and an unlisted file named at a restore
+/// carries no member, never `null`.
+///
+/// Perturbations: write `null` for a recovered file, or drop the source's
+/// `prompt` from the restore's line; each fails here.
+#[test]
+fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-prompt-line-{}", std::process::id())),
+    );
+    let base = scratch.0.clone();
+    let room = base.join("room");
+    let dir = base.join("decl");
+    std::fs::create_dir_all(&room).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir_fd = open_directory(&dir).unwrap();
+    let me = nix::unistd::getuid().as_raw();
+    let mine = Owner {
+        uid: me,
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let owner = (me, mine.gid);
+    let digest = "d".repeat(64);
+    let mut published = Vec::new();
+    for (at, held) in [
+        weaver_types::HeldPrompt::One(digest.clone()),
+        weaver_types::HeldPrompt::None,
+        weaver_types::HeldPrompt::Several,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = at as u64;
+        let bytes = save_point(
+            "r-1",
+            10 + at,
+            1,
+            (10 + at) * 1_000_000_000,
+            format!("held {at}").as_bytes(),
+        );
+        let judged = judge(&bytes).unwrap().digest;
+        std::fs::write(room.join(format!("{judged}{SUFFIX}")), &bytes).unwrap();
+        let report = weaver_types::SavePointReport {
+            save_point: judged.clone(),
+            name: format!("{judged}{SUFFIX}"),
+            run: weaver_types::RunId("r-1".into()),
+            sequence: 10 + at,
+            turn: 1,
+            event_run: weaver_types::RunId("r-1".into()),
+            position: 10 + at,
+            prompt: held,
+        };
+        published.extend(
+            publish(
+                open_directory(&room).unwrap().as_fd(),
+                me,
+                dir_fd.as_fd(),
+                owner,
+                mine,
+                &[(report, Arrival::Demand)],
+            )
+            .unwrap(),
+        );
+    }
+    let recovered = save_point("r-1", 20, 2, 20_000_000_000, b"recovered");
+    let recovered_digest = judge(&recovered).unwrap().digest;
+    std::fs::write(room.join(format!("{recovered_digest}{SUFFIX}")), &recovered).unwrap();
+    published.extend(
+        publish(
+            open_directory(&room).unwrap().as_fd(),
+            me,
+            dir_fd.as_fd(),
+            owner,
+            mine,
+            &[],
+        )
+        .unwrap(),
+    );
+    let prompts: Vec<LinePrompt> = published.iter().map(|line| line.prompt.clone()).collect();
+    let expected = vec![
+        LinePrompt::Digest(digest.clone()),
+        LinePrompt::Null,
+        LinePrompt::Absent,
+        LinePrompt::Absent,
+    ];
+    assert_eq!(prompts, expected);
+    let read: Vec<LinePrompt> = read_manifest(dir_fd.as_fd(), mine)
+        .unwrap()
+        .into_iter()
+        .map(|line| line.prompt)
+        .collect();
+    assert_eq!(read, expected, "the manifest reads each back");
+    for (source, kept) in [
+        (&published[0], LinePrompt::Digest(digest.clone())),
+        (&published[1], LinePrompt::Null),
+    ] {
+        let again =
+            name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &source.name, mine).unwrap();
+        assert_eq!(again.arrived, Arrival::Restore);
+        assert_eq!(
+            again.prompt, kept,
+            "the restore's line keeps its source's prompt"
+        );
+    }
+    let unlisted = save_point("r-9", 1, 0, 30_000_000_000, b"arrived by no publication");
+    let unlisted_name = published_name(&judge(&unlisted).unwrap());
+    std::fs::write(dir.join(&unlisted_name), &unlisted).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            dir.join(&unlisted_name),
+            std::fs::Permissions::from_mode(0o640),
+        )
+        .unwrap();
+    }
+    let named =
+        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &unlisted_name, mine).unwrap();
+    assert_eq!(
+        named.prompt,
+        LinePrompt::Absent,
+        "an unlisted file's prompt is unknown"
+    );
 }

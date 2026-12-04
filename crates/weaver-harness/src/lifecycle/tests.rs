@@ -323,6 +323,8 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
             operator: 1000,
             seeded_bytes: 0,
             seated: false,
+            held_prompt: Vec::new(),
+            entered_prompt: false,
             run: weaver_types::RunId("r-1".into()),
             spu: Some(SpuChannels {
                 lifecycle,
@@ -2091,6 +2093,10 @@ fn enter_against_a_member_leaving(
     enter_against_a_member_seating(restore, diagnostic, restored_answer, KARL_IDENTITY, mode)
 }
 
+/// The sha256 of `You are Karl.`, the save point's `prompt` where
+/// [`KARL_IDENTITY`] was seated.
+const KARL_PROMPT_SHA256: &str = "842cbbf4ba2a862e35be161646cfa3fa6205aa3fe2c6fdc85aca181af44f9a7d";
+
 /// The member double's identity answer for every enter but the seated
 /// digests' tests: one seeded prompt, `You are Karl.`, one text block.
 const KARL_IDENTITY: &str = concat!(
@@ -2941,6 +2947,8 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
                 turn: 1,
                 event_run: weaver_types::RunId("r-1".into()),
                 position,
+                // The digest of `You are Karl.`, the one message seated.
+                prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
             }),
             forced: false,
             no_state: false,
@@ -3150,10 +3158,55 @@ fn a_save_point_on_demand_is_taken_at_rest_recorded_and_reported() {
                     turn: 1,
                     event_run: weaver_types::RunId("r-1".into()),
                     position,
+                    // The digest of `You are Karl.`, the one message seated.
+                    prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
                 },
             }
         ))
     );
+}
+
+/// **The save point's `prompt` is what its next load would seat**
+/// (`weaver-admin-harness-contract` section 3, and the act's one exception,
+/// the planning seat's decision of 2026-12-04): the sha256 of the one
+/// message seated, `null` where none was, and the member left out where
+/// several were, since no single value names them.
+///
+/// Perturbations: report the first digest of several, or report `null` for
+/// several; each fails here.
+#[test]
+fn a_save_points_prompt_follows_the_count_seated() {
+    const TWO: &str = concat!(
+        r#"{"answer":{"identity":{"messages":[{"envelope":{"session":"s-0","#,
+        r#""run":"r-0","kind":"message.system","sequence":"3"},"#,
+        r#""pairs":{"role":"system","content":[{"type":"text","#,
+        r#""text":"You are Karl."}]}},{"envelope":{"session":"s-0","#,
+        r#""run":"r-0","kind":"message.system","sequence":"9"},"#,
+        r#""pairs":{"role":"system","content":[{"type":"text","#,
+        r#""text":"Answer briefly."}]}}]}}}"#
+    );
+    const NONE: &str = r#"{"answer":{"identity":{"messages":[]}}}"#;
+    let held = |identity: &'static str| {
+        let (_, _, _, answer, _) = enter_against_a_member_seating(
+            None,
+            false,
+            EMPTY_RESTORED,
+            identity,
+            LeaveMode::SavePoint,
+        );
+        match answer {
+            Some(weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report })) => {
+                report.prompt
+            }
+            other => panic!("no save point taken: {other:?}"),
+        }
+    };
+    assert_eq!(
+        held(KARL_IDENTITY),
+        weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into())
+    );
+    assert_eq!(held(TWO), weaver_types::HeldPrompt::Several);
+    assert_eq!(held(NONE), weaver_types::HeldPrompt::None);
 }
 
 /// **A leave whose `finished` answer never comes does not complete**, per
@@ -8822,6 +8875,10 @@ fn a_seeding_past_the_answer_bound_refuses_and_one_that_fits_seats() {
     );
     // Room for exactly one more seeding of this cost and not two.
     run.seeded_bytes = crate::state::ANSWER_BOUND_BYTES - crate::state::ANSWER_FRAME_BYTES - cost;
+    // **The run's own seeding replaces the prefix it seated** in what its
+    // save point holds (`weaver-admin-harness-contract` section 3): two
+    // seated messages stand before it.
+    run.held_prompt = vec!["a".repeat(64), "b".repeat(64)];
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -8916,6 +8973,13 @@ fn a_seeding_past_the_answer_bound_refuses_and_one_that_fits_seats() {
     assert_eq!(
         run.seeded_bytes,
         crate::state::ANSWER_BOUND_BYTES - crate::state::ANSWER_FRAME_BYTES
+    );
+    // Perturbation: append the seeding to the seated prefix rather than
+    // replace it, and this reads three digests.
+    assert_eq!(
+        weaver_types::HeldPrompt::of(&run.held_prompt),
+        weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
+        "the seeding alone is what the save point holds"
     );
     // The n-th would pass the bound: refused naming it, nothing authored.
     let second = answer_of(2, &mut harness);

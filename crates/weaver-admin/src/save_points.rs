@@ -295,6 +295,33 @@ pub struct ManifestLine {
     /// and the sequence, where the harness reported it.
     pub position: Option<(String, u64)>,
     pub arrived: Arrival,
+    /// **The prompt the save point holds**, per `weaver-admin-Spec` section 4,
+    /// the manifest line's `prompt`.
+    pub prompt: LinePrompt,
+}
+
+/// **The manifest line's `prompt`**, per `weaver-admin-Spec` section 4: the
+/// sha256 the harness reported, `null` where it reported none, and no member
+/// where admin holds no digest. That is a line written before the member
+/// existed, a save point holding several prompt messages (the act's one
+/// exception), or a file published with no report of the harness's
+/// (recovered, or named at a restore with no line before it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinePrompt {
+    Digest(String),
+    Null,
+    Absent,
+}
+
+impl LinePrompt {
+    /// The line's prompt from the harness's report.
+    pub fn reported(held: &weaver_types::HeldPrompt) -> Self {
+        match held {
+            weaver_types::HeldPrompt::One(digest) => Self::Digest(digest.clone()),
+            weaver_types::HeldPrompt::None => Self::Null,
+            weaver_types::HeldPrompt::Several => Self::Absent,
+        }
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -510,6 +537,11 @@ fn render_line(line: &ManifestLine) -> String {
     if let Some((run, sequence)) = &line.position {
         object["position"] = serde_json::json!({"run": run, "sequence": sequence});
     }
+    match &line.prompt {
+        LinePrompt::Digest(digest) => object["prompt"] = serde_json::json!(digest),
+        LinePrompt::Null => object["prompt"] = serde_json::Value::Null,
+        LinePrompt::Absent => {}
+    }
     format!("{object}\n")
 }
 
@@ -535,6 +567,19 @@ fn parse_line(text: &str) -> Option<ManifestLine> {
             )),
         },
         arrived: Arrival::parse(value.get("arrived")?.as_str()?)?,
+        // **A line's `prompt` is a digest, `null`, or absent**: anything else
+        // is a line out of shape, refused as every such line is.
+        prompt: match value.get("prompt") {
+            None => LinePrompt::Absent,
+            Some(serde_json::Value::Null) => LinePrompt::Null,
+            Some(digest) => {
+                let digest = digest.as_str()?;
+                if !weaver_types::is_sha256_hex(digest) {
+                    return None;
+                }
+                LinePrompt::Digest(digest.to_string())
+            }
+        },
     })
 }
 
@@ -1244,7 +1289,7 @@ fn publish_with(
             );
             break;
         }
-        let (position, arrived) = reports
+        let (position, arrived, prompt) = reports
             .iter()
             .find(|(report, _)| report.save_point == entry.digest)
             .map(|(report, arrival)| {
@@ -1254,9 +1299,12 @@ fn publish_with(
                 (
                     Some((report.event_run.0.clone(), report.position)),
                     *arrival,
+                    LinePrompt::reported(&report.prompt),
                 )
             })
-            .unwrap_or((None, Arrival::Recovered));
+            // **A recovered file carries no `prompt`**: no report names it, so
+            // admin holds no digest of what it holds.
+            .unwrap_or((None, Arrival::Recovered, LinePrompt::Absent));
         let name = published_name(&Judged {
             stamp: entry.stamp.clone(),
             digest: entry.digest.clone(),
@@ -1490,6 +1538,7 @@ fn publish_with(
             stamp: entry.stamp.clone(),
             position,
             arrived,
+            prompt,
         };
         append_line(directory, owner, &line)?;
         lines.push(line.clone());
@@ -1891,6 +1940,10 @@ pub fn name_at_restore(
         },
         position: None,
         arrived: Arrival::Restore,
+        // **No line names the file, so its prompt is unknown to admin**: a
+        // line `restore` writes never carries `null` for a prompt it does not
+        // know (`weaver-admin-Spec` section 4).
+        prompt: LinePrompt::Absent,
     };
     // **A digest names the file that computes to it**: a name of the
     // published form is opened as written, and a bare digest finds the one

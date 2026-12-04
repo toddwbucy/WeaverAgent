@@ -383,6 +383,80 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
+    /// **The prompt the save point holds**, per `weaver-admin-harness-contract`
+    /// section 3 and the act's one exception (the planning seat's decision of
+    /// 2026-12-04): the sha256 of the one turnless message the next load
+    /// would seat from it, `null` where it would seat none, and absent where
+    /// it would seat several, so admin writes no `prompt` member on the
+    /// manifest line and `read-prompt` answers `PromptUnknown`.
+    #[serde(
+        default = "HeldPrompt::several",
+        skip_serializing_if = "HeldPrompt::is_several"
+    )]
+    pub prompt: HeldPrompt,
+}
+
+/// **What a save point holds of a prompt**: the sha256 of its one turnless
+/// `message.system`, the prompt a `Seeding` run entered or a load seated,
+/// none, or several (an agent seeded by more than one seeding line before
+/// the prompt went through admin). On the wire, a 64-hex string, `null`, or
+/// the member absent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeldPrompt {
+    None,
+    One(String),
+    Several,
+}
+
+impl HeldPrompt {
+    /// The held prompt of a prefix, from the digest of each of its messages
+    /// in seating order.
+    pub fn of(digests: &[String]) -> Self {
+        match digests {
+            [] => Self::None,
+            [one] => Self::One(one.clone()),
+            _ => Self::Several,
+        }
+    }
+
+    /// The member's absence on the wire.
+    pub fn several() -> Self {
+        Self::Several
+    }
+
+    /// Whether the wire leaves the member out.
+    pub fn is_several(&self) -> bool {
+        matches!(self, Self::Several)
+    }
+}
+
+/// **A sha256 as the floor spells one**: 64 lowercase hex digits.
+pub fn is_sha256_hex(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+impl Serialize for HeldPrompt {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::None => serializer.serialize_none(),
+            Self::One(digest) => serializer.serialize_str(digest),
+            Self::Several => Err(serde::ser::Error::custom(
+                "several prompts are written by leaving the member out",
+            )),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for HeldPrompt {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match Option::<String>::deserialize(deserializer)? {
+            None => Ok(Self::None),
+            Some(digest) if is_sha256_hex(&digest) => Ok(Self::One(digest)),
+            Some(_) => Err(serde::de::Error::custom(
+                "a held prompt is a sha256 of 64 lowercase hex digits, or null",
+            )),
+        }
+    }
 }
 
 /// Which leg of the state seam's four-leg save point missed, per
@@ -524,6 +598,109 @@ pub enum LifecycleAnswer {
         agent_id: String,
         sha256: String,
     },
+    /// **`seed`'s answer**, per `weaver-types-Spec` section 4 (the prompt act
+    /// of 2026-12-02): the prompt's sha256 and byte count, and the save point
+    /// its `Seeding` run published.
+    PromptSeeded {
+        sha256: String,
+        bytes: u64,
+        save_point: String,
+    },
+    /// **`read-prompt`'s answer where the manifest's latest line holds a
+    /// prompt whose copy is kept**: followed on standard output by exactly
+    /// `bytes` raw bytes after its line, as `LoopLaid` is.
+    PromptHeld {
+        sha256: String,
+        bytes: u64,
+        save_point: String,
+    },
+    /// `read-prompt`'s answer where no manifest stands or its latest line
+    /// holds no prompt.
+    NoPrompt,
+    /// `read-prompt`'s answer where the latest line names a prompt whose copy
+    /// is not kept.
+    PromptUnkept {
+        sha256: String,
+        save_point: String,
+    },
+    /// **`read-prompt`'s answer where admin holds no digest of the latest
+    /// line's prompt**: the line was written before its `prompt` member
+    /// existed, or its save point holds several prompt messages, and its state
+    /// may hold a prompt the next load seats.
+    PromptUnknown {
+        save_point: String,
+    },
+    /// **`list-save-points`' answer**: the manifest's lines in ordinal order,
+    /// newest last, and `cut`, the count of the oldest lines left out to keep
+    /// the object within the 64 KiB a verb's answer carries, absent where
+    /// none is.
+    SavePoints {
+        lines: Vec<SavePointLine>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cut: Option<u64>,
+    },
+}
+
+/// **One line of `list-save-points`**, per `weaver-types-Spec` section 4.
+/// `taken` is UTC, RFC 3339 to the second. `prompt` is the sha256 of the
+/// prompt the save point holds, or `null` where it holds none, its line
+/// predates the member, or it holds several, which `read-prompt` tells apart
+/// for the latest line alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavePointLine {
+    pub name: String,
+    pub sha256: String,
+    pub ordinal: u64,
+    pub taken: String,
+    pub how: SavePointHow,
+    pub prompt: Option<String>,
+    pub loadable: Loadable,
+}
+
+/// How a manifest line arrived: published at a save point, or named at a
+/// restore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavePointHow {
+    Published,
+    Named,
+}
+
+/// **Whether a load could restore the line's save point now**: on the wire
+/// `true`, or the reason it could not, a string (`weaver-admin-operator-contract`
+/// section 8.12, "`true` [...] else the reason it does not").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Loadable {
+    Yes,
+    No { reason: String },
+}
+
+impl Serialize for Loadable {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Yes => serializer.serialize_bool(true),
+            Self::No { reason } => serializer.serialize_str(reason),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Loadable {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Flag(bool),
+            Reason(String),
+        }
+        match Wire::deserialize(deserializer)? {
+            Wire::Flag(true) => Ok(Self::Yes),
+            Wire::Flag(false) => Err(serde::de::Error::custom(
+                "a save point that is not loadable names its reason",
+            )),
+            Wire::Reason(reason) => Ok(Self::No { reason }),
+        }
+    }
 }
 
 /// **What a standing run was built from**, per `weaver-types-Spec` section
@@ -666,6 +843,15 @@ pub enum LifecycleRefusal {
     LoopRefused {
         cause: LoopInput,
     },
+    /// **`seed`'s input refused before any lock**, per `weaver-types-Spec`
+    /// section 4 (the prompt act of 2026-12-02): `cause` names which part
+    /// failed.
+    PromptRefused {
+        cause: PromptInput,
+    },
+    /// **A `restore` whose standard input names no save point**, or is out of
+    /// its one-line shape.
+    RestoreUnnamed,
     /// **Gate-con's config already stands**, per `weaver-types-Spec` section
     /// 4.2: a second enrollment is not opened.
     GateEnrolled,
@@ -722,6 +908,19 @@ pub enum LoopInput {
     Digest,
     /// Bytes that are not UTF-8, or that hold a NUL.
     Encoding,
+}
+
+/// **What in `seed`'s input failed**, per `weaver-admin-Spec` section 4, the
+/// prompt and the save points: `frame`, `digest` and `encoding` as
+/// [`LoopInput`] names them, and `identity`, a prompt whose `identity` answer
+/// would pass the state seam's answer bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PromptInput {
+    Frame,
+    Digest,
+    Encoding,
+    Identity,
 }
 
 type StateManagementRefusalFields = (

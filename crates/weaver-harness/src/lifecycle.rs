@@ -431,6 +431,15 @@ struct Run {
     /// count, which a BOS-prefixing family makes non-zero with nothing
     /// seated.
     seated: bool,
+    /// **The prefix the next load would seat from this run's save point**, by
+    /// the digest of each message (`crate::state::seated_digests`), for the
+    /// save point's `prompt` (`weaver-admin-harness-contract` section 3): the
+    /// prefix the open seated, until the run enters a seeding of its own,
+    /// whose seedings then replace it, the identity answer carrying the
+    /// newest run's turnless `message.system` events alone.
+    held_prompt: Vec<String>,
+    /// Whether this run has entered a seeding of its own.
+    entered_prompt: bool,
     /// **The run's turn-context election**, from the enter alone (#423,
     /// `weaver-harness-Spec` section 6's turn-context read): resolved by
     /// admin, lent to every seat and named on the load event.
@@ -1138,7 +1147,20 @@ impl Harness {
                 }
                 if let Some(message) = seeding.as_ref() {
                     match run.author.author_identity(&mut run.recorder, message) {
-                        Ok(Ok(_)) => run.seeded_bytes += cost.unwrap_or(0),
+                        Ok(Ok(_)) => {
+                            run.seeded_bytes += cost.unwrap_or(0);
+                            // **This run's seedings replace the prefix it
+                            // seated** in what its save point holds: the
+                            // next load seats the newest run's turnless
+                            // `message.system` events alone.
+                            if !run.entered_prompt {
+                                run.entered_prompt = true;
+                                run.held_prompt.clear();
+                            }
+                            run.held_prompt.extend(crate::state::seated_digests(
+                                std::slice::from_ref(message),
+                            ));
+                        }
                         Err(unlicensed) => {
                             break 'turn render_close(
                                 "refused",
@@ -2435,6 +2457,8 @@ impl Harness {
             operator: payload.operator,
             seeded_bytes: 0,
             seated: false,
+            held_prompt: Vec::new(),
+            entered_prompt: false,
             turn_context: payload.turn_context,
             run: payload.run.clone(),
             spu: None,
@@ -2616,6 +2640,7 @@ impl Harness {
         // answer, an agent before its seeding turn, seats nothing, whatever
         // start marker the family's renderer puts in the prefix.
         run.seated = !identity.is_empty();
+        run.held_prompt = crate::state::seated_digests(&identity);
         let opening = identity.clone();
         if let Some(setup) = setup.as_deref_mut()
             && setup.checkpoint().is_err()
@@ -4753,6 +4778,7 @@ fn take_save_point(
         turn: taken.stamp.turn,
         event_run: run.run.clone(),
         position: position.0,
+        prompt: weaver_types::HeldPrompt::of(&run.held_prompt),
     }))
 }
 
