@@ -179,12 +179,16 @@ schema. The custodian needs the election before the first distillate, because it
 indexes are built from it and its schema stood from it at load, and a restarted member
 receives the identical election with its reopened channel, which is what keeps the
 selection deterministic across the processes of one load. After the opener,
-the harness sends a `distillate` per elected event, in sequence order, and
-is owed nothing back: the fact has one home, state's holdings, and a
-confirmation whose one reader would discard it is the retired receipt's
-error again. The harness does not wait, and a distillate is not a turn's
-work: nothing about a turn's completion depends on this seam accepting
-anything.
+the harness sends a `distillate` per elected event, in sequence order, and per event
+the tee carries whole whatever the election: a turnless `message.system`, a
+`message.restored` and, as of `weaver-harness-loop-contract` version 3, a
+`state.write`, the value a loop wrote, whose whole point is to reach the holdings
+(`weaver-trace-Spec` section 11). Each crosses as the distillate's own shape, one pair
+per top-level payload member, so nothing in this seam's vocabulary is added for it. The
+harness is owed nothing back: the fact has one home, state's holdings, and a
+confirmation whose one reader would discard it is the retired receipt's error again. The
+harness does not wait, and a distillate is not a turn's work: nothing about a turn's
+completion depends on this seam accepting anything.
 
 **Serve, flowing, the second direction, asked and answered on the one
 channel.** The cell that stood here closed 2026-08-19: the first asker
@@ -214,8 +218,8 @@ earlier session stay outside their view: that bound is each ask's own definition
 never the store's wall. An ask that reaches across sessions enters under section 7 like
 any further ask, with the loop act that writes the schema it reads.
 
-**The ask vocabulary is closed and enumerated here, and it holds seven names: `shape`,
-`recall`, `replay`, `grants`, `identity`, `snapshot`, and `restored`.** **The live
+**The ask vocabulary is closed and enumerated here, and it holds eight names: `shape`,
+`recall`, `replay`, `grants`, `identity`, `snapshot`, `restored` and `read`.** **The live
 `restore` ask is retired**, on the operator's ruling of 2026-10-08 on #99: a restore is a
 reload of state, made only at a load through the save point admin hands the member at
 spawn, and the live restore belongs to A5 with the decode seam's `Reopen`; a frame
@@ -349,9 +353,10 @@ one that lands while the harness awaits any other ask is dropped and the wait go
 inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
 ruling of 2026-10-08, since the custodian writes the image before it answers and 120
 seconds covers a 1 GiB image; the ask, the `finished` answer and the small asks
-(`shape`, `recall`, `grants`, a serving `identity`) are awaited inside the harness's two
-seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`, or `identity`
-under a diagnostic load) 600 seconds, per `weaver-harness-Spec` sections 6 and 6.1. The custodian writes the
+(`shape`, `recall`, `grants`, `read`, a serving `identity`) are awaited inside the
+harness's two seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`,
+or `identity` under a diagnostic load) 600 seconds, per `weaver-harness-Spec` sections 6
+and 6.1. The custodian writes the
 whole of its holdings with the schema they stand under as a part in its own room, the
 territory's `state/`, never overwriting one that stands, per `weaver-state-PRD` section
 4. The answer carries six members: `ask`, the ordinal echoed, `save-point`, the finished
@@ -397,6 +402,33 @@ does not convert it: an enter that cannot say what its state was restored from m
 author a `load` event that says it. The opener stays one-way, and the save point's bytes
 never reach this ask, admin having judged them at the inventory.
 
+**The `read` ask returns the newest value a loop wrote under a key**, added 2026-12-03
+with `weaver-harness-loop-contract` version 3, on the planning seat's acceptance of act
+4's plan, against the loop's need to read back on a later turn what it wrote on an
+earlier one. The ask carries one member, `key`, the loop's key, a string of 1 to 255
+bytes. The custodian finds the held `state.write` events of the declared session whose
+`key` pair is the key's canonical JSON, the string the tee carried for it, and answers
+the newest by landing order as `{"answer":{"read":{"found":true,"value":V}}}`, `V` that
+event's `value` pair spliced exactly as it crossed, as every answer serves a pair, or as
+`{"answer":{"read":{"found":false}}}` where it holds none. **Keyed, and the newest
+wins**, on the operator's ruling of 2026-12-04 between keyed and appended: every write
+the member landed stays held as its event row, and the record keeps every write, landed
+or not, so the rule chooses what this ask answers and discards nothing. **The
+newest-write rule is a loop opinion custody holds for now**, like the recall's choice of
+message kinds, and it leaves into the loop's schema with the act that writes it, under
+section 7. **It answers within the declared session**, like every reading ask: a save
+point the member took carries the holdings across loads, so a value written in one load
+of the session is read in the next. A session the preload door landed holds a write only
+where its election carries both of the write's pairs, `key` and `value`, that door's
+contract drawing the turnless-system exception alone (`weaver-analysis-state-contract`
+section 3). It answers against the holdings the stream carried before it, like `shape`,
+so a write the harness recorded before the ask, whose feed the tee took and whose
+landing it held, is in its view, parks never, and is awaited inside the harness's two
+seconds. A missed answer is the dead peer of section 5, which the harness converts into
+an absence. Its answer frame is bounded by the value's bound: a written value's spelling
+is at most 61440 bytes, so the frame is at most 61,484 octets with its newline
+(`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of section 3.
+
 A further ask name, or a further message such as `acknowledge`, is a change under
 section 7 and does not exist until it merges there.
 
@@ -404,7 +436,8 @@ section 7 and does not exist until it merges there.
 
 - **The election applied faithfully.** Every event matching the election
   crosses, whole per the election, in the order the record assigned. The
-  harness neither thins what was elected nor adds what was not. **The save-point
+  harness neither thins what was elected nor adds what was not, beyond the kinds the tee
+  carries whole whatever the election (section 2). **The save-point
   kinds are outside every election**, on the operator's rulings of 2026-10-02 on #58:
   taking, restoring and resetting a save point are provenance about the holdings,
   authored after the holdings they name, so no election matches them, `all_kinds`
@@ -440,8 +473,8 @@ section 7 and does not exist until it merges there.
   count, the variable members exact and the envelope's fixed text and the frame's own
   allowed for above (#93 holds the exact measure as a cost with no correctness bearing);
   the other asks are bounded by their
-  own definitions, `recall` by `last-turns`, and `shape`, `grants`, `snapshot`
-  and `restored` by their shapes.
+  own definitions, `recall` by `last-turns`, `read` by the bound on a written value,
+  and `shape`, `grants`, `snapshot` and `restored` by their shapes.
 
 ## 4. What state owes
 
@@ -454,7 +487,10 @@ section 7 and does not exist until it merges there.
   holdings the stream carried before its ask, stamped with the position they cover, and
   is never overwritten. A load from it holds exactly what it holds,
   and a rebuild from the trace through that position, honouring every reset the record
-  names, holds the same.
+  names, holds the same. A `state.write` is the one exception until
+  `weaver-analysis-state-contract` section 3 draws its floor: a rebuild under an election
+  that does not carry both its `key` and its `value` holds the write without what a read
+  finds it by.
 - **Transformation without judgment.** Derived shapes, aggregates, and
   indexes are custody's work and carry no opinion about what a turn should
   do, per the three-way division of `weaver-state-PRD` section 2.
@@ -568,4 +604,6 @@ load, real events landed, the snapshot ask answered with the position of the las
 distillate it carried before the ask and a name no earlier save point holds, a second
 load restoring it through the spawn descriptor holding what the first held at the ask,
 and a rebuild from the record through the stamped position holding the same, ask for
-ask. They land with the code act that stands the store primitive.
+ask, a `state.write` under an election that does not carry both its `key` and its
+`value` excepted as section 4 states. They land with the code act that stands the store
+primitive.

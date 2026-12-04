@@ -497,27 +497,25 @@ answered-against clause without a lock or an isolation level: the holdings at th
 ask's position are the holdings, because nothing lands between reading the
 ask and answering it.
 
-**Every standing serve query restricts to the opener's session, and the restriction
-is the query's rather than the caller's.** The contract's `election` carries
-the session the load declared, per its 2026-08-20 amendment, and this crate
-holds it for the channel's life and puts it in the `WHERE` of every read
-below. It is stated here as a shape rather than left to a reader because
-the defect it repairs was invisible: both queries once read the whole table,
-answering across every session a store file had ever held, and the answers
-looked perfectly well formed - a shape ask reporting a lifetime's runs as
-this session's, and a recall reaching a fact the operator believed a session
-cut had retired. Nothing surfaced it until a fresh session reported
-twenty-eight earlier runs it never had. **A store holding more than one
-session is the normal case rather than the broken one**, and since the operator's
-ruling of 2026-10-02 it is the design: state carries across sessions under custody,
-per `weaver-state-PRD` section 3, and the store holds one database for the agent with
-no boundary of its own between its sessions. **So the restriction is each standing
-ask's definition and not a wall of the store's**: the asks that read held events,
-`shape`, `recall`, `replay` and `identity`, each answer within the declared session
-because that is what each was elected to answer,
-and an ask the loop's schema brings may reach across sessions where its definition
-says so. Which sessions an answer reaches is a loop opinion like the typed tables of
-section 3, and it moves with them.
+**Every standing serve query restricts to the opener's session, and the restriction is
+the query's rather than the caller's.** The contract's `election` carries the session
+the load declared, per its 2026-08-20 amendment, and this crate holds it for the
+channel's life and puts it in the `WHERE` of every read below. It is stated here as a
+shape rather than left to a reader because the defect it repairs was invisible: both
+queries once read the whole table, answering across every session a store file had ever
+held, and the answers looked perfectly well formed - a shape ask reporting a lifetime's
+runs as this session's, and a recall reaching a fact the operator believed a session cut
+had retired. Nothing surfaced it until a fresh session reported twenty-eight earlier
+runs it never had. **A store holding more than one session is the normal case rather
+than the broken one**, and since the operator's ruling of 2026-10-02 it is the design:
+state carries across sessions under custody, per `weaver-state-PRD` section 3, and the
+store holds one database for the agent with no boundary of its own between its sessions.
+**So the restriction is each standing ask's definition and not a wall of the store's**:
+the asks that read held events, `shape`, `recall`, `replay`, `identity` and `read`, each
+answer within the declared session because that is what each was elected to answer, and
+an ask the loop's schema brings may reach across sessions where its definition says so.
+Which sessions an answer reaches is a loop opinion like the typed tables of section 3,
+and it moves with them.
 
 ```graph
 node: state-serve-restricts-to-the-session
@@ -552,24 +550,31 @@ ask of 2026-09-04. The `identity` ask reads the event rows of kind `message.syst
 whose turn is absent and whose run is the run of the newest such row, ordered by the
 `id` column, with their pairs, and answers them as
 `{"answer":{"identity":{"messages":[...]}}}`, each the distillate's own shape, an empty
-list where the session holds none, per the contract's fifth ask of 2026-09-04. A
+list where the session holds none, per the contract's fifth ask of 2026-09-04. The
+`read` ask reads the event rows of kind `state.write` in the declared session whose pair
+keyed `key` holds the asked key's canonical JSON, takes the one of greatest `id`, and
+answers `{"answer":{"read":{"found":true,"value":V}}}`, `V` that row's `value` pair
+spliced as it crossed through the one reader every answer uses, or
+`{"answer":{"read":{"found":false}}}` where there is none, per the contract's eighth ask
+of 2026-12-03. **No table is added**: a write lands as an event row and its two pairs
+like any distillate, the tee carrying both pairs whatever the election, and a save
+point's image holds it with every other row, so a restored load reads it back. A
 malformed ask is dropped whole the way a malformed distillate is, and the resulting
 silence is the harness's bound to convert into a missing answer. **The `restored` ask
-answers the load's outcome**, per the contract's `restored` ask of 2026-10-02: the member
-judges the descriptor's save point against the opener's schema when the opener lands,
-holds the outcome, and answers `{"answer":{"restored":{"lineage":{...}}}}` with the
-stamp it restored, its `lineage` carrying `digest`, `run`, `sequence` and `turn`,
+answers the load's outcome**, per the contract's `restored` ask of 2026-10-02: the
+member judges the descriptor's save point against the opener's schema when the opener
+lands, holds the outcome, and answers `{"answer":{"restored":{"lineage":{...}}}}` with
+the stamp it restored, its `lineage` carrying `digest`, `run`, `sequence` and `turn`,
 `{"answer":{"restored":{}}}` where it stood empty, or
-`{"answer":{"restored":{"refused":"<reason>"}}}`, the reason among them `schema-mismatch`
-where the save point's schema is not the opener's and `stamp disagrees with the image`
-where the image's own last landing is not the stamp's, immediately and parking never.
-**The `snapshot` ask
-writes a save point and answers its stamp, and the finished name follows the
-acknowledgement**, per the contract's sixth ask of 2026-10-02 as amended by the
-operator's ruling of 2026-10-06 on #1: the ask carries `ask`, the harness's ordinal for
-the exchange (Codex on #94, round 10), and the member serializes the whole database with
-its schema and its stamp, writes it as a part in its room, never over one that stands,
-and answers
+`{"answer":{"restored":{"refused":"<reason>"}}}`, the reason among them
+`schema-mismatch` where the save point's schema is not the opener's and `stamp disagrees
+with the image` where the image's own last landing is not the stamp's, immediately and
+parking never. **The `snapshot` ask writes a save point and answers its stamp, and the
+finished name follows the acknowledgement**, per the contract's sixth ask of 2026-10-02
+as amended by the operator's ruling of 2026-10-06 on #1: the ask carries `ask`, the
+harness's ordinal for the exchange (Codex on #94, round 10), and the member serializes
+the whole database with its schema and its stamp, writes it as a part in its room, never
+over one that stands, and answers
 `{"answer":{"snapshot":{"ask":N,"save-point":...,"run":...,"sequence":...,"turn":...,"digest":...}}}`
 echoing the ordinal and naming the finished name the file will take, the position it
 covers with the last turn that run's holdings carry, and the digest of its bytes, or
@@ -580,14 +585,20 @@ digest both it links the finished name and answers
 `{"answer":{"finished":{"ask":N,"save-point":...}}}`, and an acknowledgement naming no
 part it holds, or one whose ordinal or digest is not the part's, or a link that fails,
 is answered by nothing, the part removed. An ask without its ordinal is not this ask and
-answers nothing. **The leave's
-save point is taken before the `unload` event**, per `weaver-harness-Spec` section 6 as
-of A3.2, so the holdings a load restores never carry the prior run's `unload` event,
-lifecycle provenance the record keeps, and a rebuild through the preload door to the
-save point's stamp stops before it too, which is what keeps the restore-equals-rebuild
-instrument, `a_reloaded_store_equals_a_full_replay`, equal by construction. It runs in stream order like every ask, so the save point
-covers exactly the distillates the stream carried before it, and a write that failed
-part way is what the load's check exists to catch.
+answers nothing. **The leave's save point is taken before the `unload` event**, per
+`weaver-harness-Spec` section 6 as of A3.2, so the holdings a load restores never carry
+the prior run's `unload` event, lifecycle provenance the record keeps, and a rebuild
+through the preload door to the save point's stamp stops before it too, which is what
+keeps the restore-equals-rebuild instrument, `a_reloaded_store_equals_a_full_replay`,
+equal by construction, for every event the door's rule carries as the tee does. **A
+`state.write` is the one exception until `weaver-analysis-state-contract` draws its
+floor**: the tee carries it whole under every election and the door only the paths the
+election names (`weaver-harness-loop-contract` section 2.2), so a rebuild under an
+election that does not carry both its `key` and its `value`, one naming no paths of the
+kind among them, holds the write without what a read finds it by. It runs in stream
+order like every ask, so the save point covers exactly the distillates the stream
+carried before it, and a write that failed part way is what the load's check exists to
+catch.
 
 **Three protocol bounds are this crate's elections, each named with what its
 breach means, per the audit of 2026-08-26.** The answer ceiling is one
@@ -785,6 +796,9 @@ the `preload_door` suite beside the room's own unit tests.
   session's runs to a shape answer and an earlier session's rows to a recall. The
   claim is now each ask's definition rather than the store's boundary, per section
   4, and it moves with the asks when the loop's schema takes them.
+- The `read` ask answers the newest write under its key, watched by ordering the rows
+  by ascending `id`, which answers the oldest of two writes, and by dropping the key
+  predicate, which answers another key's value.
 - The indexes are built at load, watched by naming them positionally: a later
   load's differing election then falls under the earlier name through
   `CREATE INDEX IF NOT EXISTS` and one index stands where the election asks

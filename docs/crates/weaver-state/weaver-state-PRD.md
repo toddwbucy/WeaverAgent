@@ -266,18 +266,19 @@ The input is the inspected artifact's lineage: canonical event JSON as the trace
 it, selected per event by the tee's key-based filter, fixed at load. **The tee's rulings
 of 2026-08-18**: the envelope always rides and is not electable, session, run, turn,
 kind, and sequence crossing on every distilled event so no election can produce an
-unattributable row, and the election ranges over payload keys alone, with two exceptions
-in `weaver-trace-PRD` section 11: the identity prefix, ruled 2026-09-04 and stated
-below, and a restored message, ruled 2026-09-26. An elected kind with no payload keys is
-a meaningful election, because presence itself is state. **The default election is the
-envelope of every kind and nothing more**, the operator electing payload keys on top of
-it, so a deployment that elects nothing still holds the session's shape - what happened,
-in what order, in which turn - and pays for no payload it never asked to keep. An event
-the election does not match costs nothing and is dropped at the tee, the trace remaining
-complete regardless, because the tee reads the stream and never thins it. The run
-identifies itself in that stream since the ruling of 2026-08-14, admin's run reference
-having replaced the ordinal, so what state receives is attributable to the run that
-produced it without this crate minting any identity of its own.
+unattributable row, and the election ranges over payload keys alone, with three
+exceptions in `weaver-trace-PRD` section 11: the identity prefix, ruled 2026-09-04 and
+stated below, a restored message, ruled 2026-09-26, and a state write, a value a loop
+wrote, as of `weaver-harness-loop-contract` version 3. An elected kind with no payload
+keys is a meaningful election, because presence itself is state. **The default election
+is the envelope of every kind and nothing more**, the operator electing payload keys on
+top of it, so a deployment that elects nothing still holds the session's shape - what
+happened, in what order, in which turn - and pays for no payload it never asked to keep.
+An event the election does not match costs nothing and is dropped at the tee, the trace
+remaining complete regardless, because the tee reads the stream and never thins it. The
+run identifies itself in that stream since the ruling of 2026-08-14, admin's run
+reference having replaced the ordinal, so what state receives is attributable to the run
+that produced it without this crate minting any identity of its own.
 
 **The identity is held here and served from here at every load**, on the operator's
 ruling of 2026-10-06 (#1) that the system prompt is state, which supersedes the ruling
@@ -302,7 +303,7 @@ answer, since the seed's run generates nothing. What this crate holds under
 history of the identities entered and seated, and the newest run's is the one in force.
 It decides none of them. **The identity's kind cannot be elected out**: the seated
 prefix crosses the tee whole under every election, per `weaver-trace-PRD` section 11,
-one of the two exceptions to the key-based rule, so no election produces a load whose
+one of the three exceptions to the key-based rule, so no election produces a load whose
 identity this crate never held. Within a residency the prefix is permanent, the decode
 seam holding it from open to release, so a revised prompt takes effect at the next load,
 or at an SPU session reopened with the new prefix as a live restore that needs one does,
@@ -332,20 +333,20 @@ What organizing means at this charter's level: the holdings are queryable by
 the facts the record already carries, the run, the turn, the kind, and the
 keys the tee elected, and by whatever the loop's schema adds.
 
-**The schema is the loop's, and this crate holds a slot for it.** The loop provides
-its schema, the tables its state takes and how each distilled kind lands in them, and
-the store stands that schema at open and holds nothing it does not admit. That is
+**The schema is the loop's, and this crate holds a slot for it.** The loop provides its
+schema, the tables its state takes and how each distilled kind lands in them, and the
+store stands that schema at open and holds nothing it does not admit. That is
 enforcement by construction, per the operator's ruling of 2026-10-02: a distillate the
 schema has no place for has nowhere to land, and the trace still holds it whole. **The
 neutral substrate stays custody's**: the event row and its elected pairs, the envelope
-and the key paths the tee carried, are a shape with no opinion in it. **The typed
-tables and the selection rules this crate holds today are loop opinions and leave
-custody** into the loop and its schema: the message, part, measurement and series
-tables of `weaver-state-Spec` section 3, the recall's choice of message kinds, and the
-identity's newest-run rule. Each was elected here against a real ask, and each is a
-judgment about what a turn needs rather than a mechanic of keeping, so each moves with
-the act that writes the loop's schema, and until it lands the store serves them as it
-does.
+and the key paths the tee carried, are a shape with no opinion in it. **The typed tables
+and the selection rules this crate holds today are loop opinions and leave custody**
+into the loop and its schema: the message, part, measurement and series tables of
+`weaver-state-Spec` section 3, the recall's choice of message kinds, the identity's
+newest-run rule, and the read's newest-write rule. Each was elected here against a real
+ask, and each is a judgment about what a turn needs rather than a mechanic of keeping,
+so each moves with the act that writes the loop's schema, and until it lands the store
+serves them as it does.
 
 **Save points are custody's mechanics, and their timing is the harness's ask**, on the
 operator's rulings of 2026-10-02 on this act's second and third questions. A save point
