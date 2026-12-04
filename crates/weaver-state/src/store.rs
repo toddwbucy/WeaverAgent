@@ -99,6 +99,12 @@ pub trait Store {
     /// in landing order with their pairs, empty where the session holds
     /// none.
     fn identity(&self, session: &str) -> Result<Vec<RecalledEvent>, CustodyFault>;
+    /// **The newest write the session holds under `key`**, per the contract's
+    /// `read` ask of 2026-12-03 and `weaver-state-Spec` section 4: the
+    /// `value` pair, as it crossed, of the `state.write` row of greatest `id`
+    /// in the session whose `key` pair is the key's canonical JSON and which
+    /// carries a `value` pair, or `None` where the session holds none.
+    fn read(&self, session: &str, key: &str) -> Result<Option<String>, CustodyFault>;
     /// The whole database serialized, the save point's image, per
     /// `weaver-state-Spec` section 3.
     fn image(&self) -> Result<Vec<u8>, CustodyFault>;
@@ -147,7 +153,7 @@ pub struct RunShape {
     pub kinds: Vec<(String, i64)>,
 }
 
-/// An ask as the seam's closed vocabulary spells it: seven names, per the
+/// An ask as the seam's closed vocabulary spells it: eight names, per the
 /// contract's section 2, and a frame carrying any other ask name is
 /// malformed and answers nothing. **The live `restore` ask is retired** (the
 /// operator's ruling of 2026-10-08 on #99): a restore is a reload of state,
@@ -185,13 +191,18 @@ pub enum Ask {
     /// the digest it was answered, and the member gives the part its
     /// finished name where both match and answers `finished`.
     Acknowledge { ordinal: u64, digest: String },
+    /// **The newest value a loop wrote under a key**, per the contract's
+    /// eighth ask of 2026-12-03 (`weaver-harness-loop-contract` version 3):
+    /// carries `key`, the loop's key, a string of 1 to 255 bytes.
+    Read { key: String },
 }
 
 /// Parse a seam frame as an ask, or nothing where it is not one. **An ask
 /// frame is one recognized name and no other, and its body is exactly what
 /// the contract gives that ask**: an empty object for the five asks that
-/// carry no members, exactly `ask` as a count for `snapshot`, and at most
-/// `last-turns` as a count for `recall`. A frame naming two asks, or a
+/// carry no members, exactly `ask` as a count for `snapshot`, at most
+/// `last-turns` as a count for `recall`, and exactly `key` as a string of 1
+/// to 255 bytes for `read`. A frame naming two asks, or a
 /// body carrying anything else, is malformed and answers nothing, per the
 /// contract's silence rule, which matters most for `snapshot`, the one ask
 /// with a filesystem side effect: presence of its name is not an ask.
@@ -242,9 +253,25 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
             };
             Some(Ask::Recall { last_turns })
         }
+        "read" => {
+            if body.len() != 1 {
+                return None;
+            }
+            let key = body.get("key")?.as_str()?;
+            (1..=READ_KEY_BOUND)
+                .contains(&key.len())
+                .then(|| Ask::Read {
+                    key: key.to_string(),
+                })
+        }
         _ => None,
     }
 }
+
+/// The bound on a `read` ask's key, 255 bytes, per the contract's eighth ask:
+/// the key a loop writes under is a string of 1 to 255 bytes, so a longer one
+/// names no write and the frame is no ask.
+const READ_KEY_BOUND: usize = 255;
 
 /// Whether a seam frame is the shape ask, kept for the standing tests: the
 /// dispatch reads [`parse_ask`].
@@ -419,6 +446,21 @@ pub fn render_identity_answer(events: &[RecalledEvent]) -> String {
         r#"{{"answer":{{"identity":{{"messages":{}}}}}}}"#,
         rendered_events(events)
     ) + "\n"
+}
+
+/// The read answer, per the contract's eighth ask:
+/// `{"answer":{"read":{"found":true,"value":V}}}`, `V` the held `value` pair
+/// spliced exactly as it crossed and never re-rendered, so the loop reads back
+/// the bytes it wrote, or `{"answer":{"read":{"found":false}}}` where the
+/// session holds no write under the key. The answer carries no envelope, so at
+/// the value's bound of 61440 bytes the frame is 61,484 with its newline.
+pub fn render_read_answer(value: Option<&str>) -> String {
+    match value {
+        Some(value) => {
+            format!(r#"{{"answer":{{"read":{{"found":true,"value":{value}}}}}}}"#) + "\n"
+        }
+        None => "{\"answer\":{\"read\":{\"found\":false}}}\n".to_string(),
+    }
 }
 
 /// Render the shape answer as the contract's frame, one answer frame on

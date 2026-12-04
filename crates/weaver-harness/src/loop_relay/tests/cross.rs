@@ -99,9 +99,29 @@ fn the_relay_and_the_python_runner_cross_passes_a_refusal_and_series_both_ways()
     assert_eq!(text.len(), "received 200000 ".len() + 100_000);
     assert!(text.len() > MAX_ENVELOPE_BYTES);
 
-    // Pass 4: the relay still serves after all of it.
+    // Pass 4: the board writes a value with members out of order, integers at both
+    // ends of the range, a null inside and a control character, reads it back the same,
+    // its integers ints and its members in order, and reads a key never written. The
+    // relay hands the seat the spelling Python and serde_json both write.
     let mut seat = stand();
-    assert!(relay.pass(&mut seat, "four").is_ok());
+    let fourth = relay.pass(&mut seat, "state");
+    assert!(fourth.is_ok(), "{fourth:?} {}", lines.text());
+    assert_eq!(
+        seat.calls[1],
+        Call::Write(
+            "k".to_string(),
+            r#"{"b":-5,"a":[18446744073709551615,-9223372036854775808,null,"\u0001{E}"],"z":{"y":true}}"#
+                .replace("{E}", "\u{e9}")
+        )
+    );
+    assert_eq!(
+        turned(&seat),
+        "took True, same True, never {'found': False}"
+    );
+
+    // Pass 5: the relay still serves after all of it.
+    let mut seat = stand();
+    assert!(relay.pass(&mut seat, "five").is_ok());
     assert_eq!(lines.text(), "", "no break");
 
     drop(relay);
@@ -117,7 +137,7 @@ fn the_relay_and_the_python_runner_cross_passes_a_refusal_and_series_both_ways()
     let status = child.wait().unwrap();
     assert!(status.success(), "the runner's exit: {status:?} {said}");
     assert_eq!(
-        said, "{\"loop\": \"end\", \"passes\": 4, \"ended\": 3, \"refused\": 1}\n",
+        said, "{\"loop\": \"end\", \"passes\": 5, \"ended\": 4, \"refused\": 1}\n",
         "the runner refused no pass of its own and broke nothing: the wires refused pass 2"
     );
 }

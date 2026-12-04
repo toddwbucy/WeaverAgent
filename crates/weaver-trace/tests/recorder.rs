@@ -2362,3 +2362,321 @@ fn a_loop_ask_line_past_its_bound_is_refused_unsequenced() {
         .expect("the digested form fits");
     assert_eq!(next, Sequence(2), "the refused line took no sequence");
 }
+
+/// A `state.write` payload: the key and the value's spelling, spliced.
+fn state_write(key: &str, value: &str) -> Payload {
+    Payload::StateWrite(weaver_trace::StateWrite {
+        key: key.into(),
+        value: raw_payload(value).unwrap(),
+    })
+}
+
+/// **`state.write` is turned, pairs with its own payload, and holds the value
+/// as the loop spelled it**, per `weaver-trace-Spec` section 3: an object's
+/// members in the order sent, the integers 2^64 - 1 and -2^63 exact, and the
+/// escapes as they stand, byte for byte on the line.
+///
+/// Perturbations: drop `Kind::StateWrite` from `turn_required` and the
+/// turnless write is admitted; drop its pairing row and the well-formed one
+/// refuses; render the value through `serde_json::Value` instead of splicing
+/// it and the members come out sorted.
+#[test]
+fn a_state_write_is_turned_and_splices_its_value() {
+    let (mut r, _path) = recorder();
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
+        .unwrap();
+    let value = concat!(
+        r#"{"zeta":18446744073709551615,"alpha":-9223372036854775808,"#,
+        r#""mid":["a\"b\\c\n\u0001",null,true]}"#
+    );
+    r.submit(event(
+        Kind::StateWrite,
+        Some("t-1"),
+        Some(state_write("plan", value)),
+    ))
+    .expect("a turned write within its bounds");
+    let line = r
+        .structure()
+        .by_kind(Kind::StateWrite)
+        .next()
+        .unwrap()
+        .line
+        .to_string();
+    assert!(line.contains("\"kind\":\"state.write\""), "{line}");
+    assert!(
+        line.contains(&format!(
+            "\"payload\":{{\"key\":\"plan\",\"value\":{value}}}"
+        )),
+        "the value spliced byte for byte: {line}"
+    );
+    assert!(
+        matches!(
+            r.submit(event(
+                Kind::StateWrite,
+                None,
+                Some(state_write("plan", "1"))
+            )),
+            Err(Failure::RefusedOnSubmit {
+                reason: SubmitRefusal::RequiredFieldAbsent { .. }
+            })
+        ),
+        "a state.write outside a turn is refused"
+    );
+    assert!(
+        r.submit(event(Kind::StateWrite, Some("t-1"), started()))
+            .is_err(),
+        "another kind's payload is refused"
+    );
+    assert!(
+        r.submit(event(
+            Kind::LoopAsk,
+            Some("t-1"),
+            Some(state_write("plan", "1"))
+        ))
+        .is_err(),
+        "the payload under another kind is refused"
+    );
+}
+
+/// **A `state.write` past its bounds is refused before it is sequenced**, per
+/// `weaver-trace-Spec` section 3: a value of exactly
+/// `STATE_WRITE_VALUE_BOUND` bytes of spelling is taken and one byte more is
+/// refused, and a key of 255 bytes is taken while an empty key and a key of
+/// 256 bytes are refused. The keys are counted in bytes: 128 two-byte
+/// characters are 256 bytes.
+///
+/// Perturbations, each watched to fail: drop the value check, or set the
+/// bound at 61441, and the long value is admitted; drop the empty-key check
+/// and the empty key is admitted; drop the long-key check, or count the key
+/// in characters, and the 256-byte key is admitted.
+#[test]
+fn a_state_write_past_its_bounds_is_refused_unsequenced() {
+    let (mut r, _path) = recorder();
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
+        .unwrap();
+    let spelled = |bytes: usize| format!("\"{}\"", "x".repeat(bytes - 2));
+    assert_eq!(weaver_trace::STATE_WRITE_VALUE_BOUND, 61440);
+    let at = r
+        .submit(event(
+            Kind::StateWrite,
+            Some("t-1"),
+            Some(state_write("k", &spelled(61440))),
+        ))
+        .expect("a value at the bound is taken");
+    assert_eq!(at, Sequence(2));
+    let key_255 = format!("{}a", "\u{e9}".repeat(127));
+    assert_eq!(key_255.len(), 255);
+    r.submit(event(
+        Kind::StateWrite,
+        Some("t-1"),
+        Some(state_write(&key_255, "1")),
+    ))
+    .expect("a key of 255 bytes is taken");
+    let key_256 = "\u{e9}".repeat(128);
+    assert_eq!(key_256.len(), 256);
+    for (key, value, what) in [
+        ("k", spelled(61441), "a value one byte past the bound"),
+        ("", "1".to_string(), "an empty key"),
+        (key_256.as_str(), "1".to_string(), "a key of 256 bytes"),
+    ] {
+        assert!(
+            matches!(
+                r.submit(event(
+                    Kind::StateWrite,
+                    Some("t-1"),
+                    Some(state_write(key, &value)),
+                )),
+                Err(Failure::RefusedOnSubmit {
+                    reason: SubmitRefusal::PayloadMalformed
+                })
+            ),
+            "{what} is refused"
+        );
+    }
+    let next = r
+        .submit(event(
+            Kind::StateWrite,
+            Some("t-1"),
+            Some(state_write("k", "1")),
+        ))
+        .unwrap();
+    assert_eq!(next, Sequence(4), "the refused writes took no sequence");
+}
+
+/// A recorder for the empty session and run, the worst case's identifiers.
+fn empty_recorder() -> (Recorder, Scratch) {
+    let (fd, path) = sink();
+    let r =
+        Recorder::receive(fd, RunRef(String::new()), SessionRef(String::new())).expect("receives");
+    (r, path)
+}
+
+fn empty_event(kind: Kind, turn: Option<&str>, payload: Option<Payload>) -> Event {
+    let mut event = event(kind, turn, payload);
+    event.envelope.session = SessionRef(String::new());
+    event.envelope.run = RunRef(String::new());
+    event
+}
+
+/// An election that names nothing: no kind crosses but the floor's.
+fn electing_nothing() -> weaver_trace::Election {
+    weaver_trace::Election {
+        all_kinds: false,
+        keys: Vec::new(),
+    }
+}
+
+/// The worst `state.write`'s value and key, per `weaver-harness-loop-contract`
+/// section 2.2's arithmetic: a value of exactly `STATE_WRITE_VALUE_BOUND`
+/// bytes of spelling, and a key of 255 `U+0001` characters, each spelled
+/// `\u0001` on the line, so the key's spelling is 1,532 bytes.
+fn worst_write() -> (String, String) {
+    let integer = "18446744073709551615,";
+    let mut value = String::from("[");
+    while value.len() + integer.len() + 4 <= weaver_trace::STATE_WRITE_VALUE_BOUND {
+        value.push_str(integer);
+    }
+    let pad = weaver_trace::STATE_WRITE_VALUE_BOUND - value.len() - 3;
+    value.push('"');
+    value.push_str(&"x".repeat(pad));
+    value.push_str("\"]");
+    assert_eq!(value.len(), weaver_trace::STATE_WRITE_VALUE_BOUND);
+    ("\u{1}".repeat(255), value)
+}
+
+/// **Whether a tee stands now** (`Recorder::tee_standing`, per
+/// `weaver-harness-loop-contract` section 2.2): false with no tee attached,
+/// true once one is, and false after the tee is lost, while `tee_lost` reads
+/// false on the load that never stood one.
+///
+/// Perturbation: write `tee_standing` as `!tee_lost()` and the first
+/// assertion fails, a load with no tee reading as one standing.
+#[test]
+fn a_tee_stands_only_while_one_is_attached_and_not_lost() {
+    let (mut r, _path) = empty_recorder();
+    assert!(!r.tee_standing(), "no tee attached");
+    assert!(!r.tee_lost(), "nothing was lost");
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    r.attach_tee(weaver_trace::Tee::open(ours, String::new(), electing_nothing()).unwrap());
+    assert!(r.tee_standing(), "a tee attached");
+    drop(theirs);
+    r.submit(empty_event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    r.submit(empty_event(Kind::TurnStarted, Some(""), started()))
+        .unwrap();
+    r.submit(empty_event(
+        Kind::StateWrite,
+        Some(""),
+        Some(state_write("k", "1")),
+    ))
+    .unwrap();
+    assert!(!r.tee_standing(), "the closed peer lost the tee");
+    assert!(r.tee_lost());
+}
+
+/// **The worst `state.write` distills to 63,100 bytes and crosses an undrained
+/// socket whole**, per `weaver-harness-loop-contract` section 2.2 and
+/// `weaver-trace-Spec` section 3: the bound keeps the distillate under a third
+/// of the tee socket's default send buffer, 212,992 bytes. Measured on the
+/// worst inputs (the value at the bound, the key of 255 `U+0001`, the
+/// envelope's identifiers empty and the sequence at 2^64 - 1), the distillate
+/// is 63,100 bytes with its newline. On a nonblocking `AF_UNIX` stream pair
+/// whose peer reads nothing, the tee takes the first such write whole, and the
+/// peer reads that distillate whole after the opener. Where the host's default
+/// send buffer is the 212,992 bytes the arithmetic names, the tee takes three
+/// writes whole and a burst past the buffer loses it, which the recorder
+/// reports: the loop contract states that burst as a limit. A host whose
+/// default differs prints a SKIP line for the burst alone, since the count is
+/// the buffer's and not the code's.
+///
+/// Perturbations: raise the bound to 61441 and the worst value grows a byte
+/// with it, so the distillate measures 63,101 bytes and the length assertion
+/// fails; drop the floor, or read the election before it, and the election
+/// naming nothing distills no write, so the floor's `expect` fails.
+#[test]
+fn the_worst_state_write_crosses_an_undrained_tee_whole() {
+    let (key, value) = worst_write();
+    let (mut r, _path) = empty_recorder();
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    let opener = weaver_trace::opener("", &electing_nothing());
+    r.attach_tee(weaver_trace::Tee::open(ours, String::new(), electing_nothing()).unwrap());
+    r.submit(empty_event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    r.submit(empty_event(Kind::TurnStarted, Some(""), started()))
+        .unwrap();
+    r.submit(empty_event(
+        Kind::StateWrite,
+        Some(""),
+        Some(state_write(&key, &value)),
+    ))
+    .expect("the worst write is within the bounds");
+    assert!(r.tee_standing(), "the first write was taken whole");
+    let line = r
+        .structure()
+        .by_kind(Kind::StateWrite)
+        .next()
+        .unwrap()
+        .line
+        .to_string();
+    let worst_line = line.replace(
+        "\"sequence\":\"2\"",
+        "\"sequence\":\"18446744073709551615\"",
+    );
+    assert_ne!(worst_line, line, "the sequence was rewritten to its worst");
+    let worst =
+        weaver_trace::distill(&worst_line, &electing_nothing()).expect("the floor carries it");
+    assert_eq!(
+        worst.len(),
+        63_100,
+        "the worst distillate, newline included"
+    );
+    assert!(
+        worst.len() * 3 < 212_992,
+        "under a third of the default buffer"
+    );
+    let frame = weaver_trace::distill(&line, &electing_nothing()).unwrap();
+
+    let default = std::fs::read_to_string("/proc/sys/net/core/wmem_default")
+        .ok()
+        .and_then(|read| read.trim().parse::<usize>().ok());
+    let mut whole = 1;
+    while r.tee_standing() && whole < 10 {
+        r.submit(empty_event(
+            Kind::StateWrite,
+            Some(""),
+            Some(state_write(&key, &value)),
+        ))
+        .unwrap();
+        if r.tee_standing() {
+            whole += 1;
+        }
+    }
+    if default == Some(212_992) {
+        assert!(whole >= 3, "three worst writes cross whole, {whole} did");
+        assert!(
+            !r.tee_standing() && r.tee_lost(),
+            "a burst past the buffer loses the tee, and the recorder says so"
+        );
+    } else {
+        eprintln!("SKIP the burst: the host's default send buffer reads {default:?}, not 212992");
+    }
+
+    use std::io::Read;
+    theirs.set_nonblocking(true).unwrap();
+    let mut held = Vec::new();
+    let mut buffer = vec![0u8; 1 << 16];
+    loop {
+        match (&theirs).read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => held.extend_from_slice(&buffer[..n]),
+            Err(_) => break,
+        }
+    }
+    assert!(held.starts_with(opener.as_bytes()), "the opener first");
+    let first = &held[opener.len()..opener.len() + frame.len()];
+    assert_eq!(first, frame.as_bytes(), "the first distillate whole");
+}

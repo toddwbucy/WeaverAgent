@@ -41,3 +41,62 @@ fn the_numbered_snapshot_frames_parse_whole_or_not_at_all() {
             .starts_with(r#"{"answer":{"finished":{"ask":2,"save-point":"x.save-point"}}}"#)
     );
 }
+
+/// **The read ask's frame parses whole or not at all**, per the contract's
+/// eighth ask: exactly one member, `key`, a string of 1 to 255 bytes. An
+/// extra member, a missing key, a key that is no string, an empty key and a
+/// key of 256 bytes are no ask.
+///
+/// Perturbations: drop the member count and the extra member parses; drop
+/// the length range and the empty and long keys parse.
+#[test]
+fn the_read_frame_parses_whole_or_not_at_all() {
+    assert_eq!(
+        parse_ask(r#"{"ask":{"read":{"key":"plan"}}}"#),
+        Some(Ask::Read { key: "plan".into() })
+    );
+    let at_bound = format!(
+        r#"{{"ask":{{"read":{{"key":"{}a"}}}}}}"#,
+        "\u{e9}".repeat(127)
+    );
+    assert_eq!(
+        parse_ask(&at_bound),
+        Some(Ask::Read {
+            key: format!("{}a", "\u{e9}".repeat(127))
+        }),
+        "a key of 255 bytes"
+    );
+    let past_bound = format!(
+        r#"{{"ask":{{"read":{{"key":"{}"}}}}}}"#,
+        "\u{e9}".repeat(128)
+    );
+    for frame in [
+        r#"{"ask":{"read":{"key":"plan","extra":1}}}"#,
+        r#"{"ask":{"read":{}}}"#,
+        r#"{"ask":{"read":{"key":7}}}"#,
+        r#"{"ask":{"read":{"key":""}}}"#,
+        past_bound.as_str(),
+    ] {
+        assert_eq!(parse_ask(frame), None, "{frame}");
+    }
+}
+
+/// **The read answer splices the value as it crossed**, per the contract's
+/// eighth ask: an object's members stay in the order they landed and a large
+/// negative integer stays exact, and at the value's bound of 61440 bytes the
+/// frame is 61,484 with its newline. Perturbation: render the value through
+/// `serde_json::Value` and the members come out sorted.
+#[test]
+fn the_read_answer_splices_its_value() {
+    let value = r#"{"zeta":-9223372036854775808,"alpha":[1,"\u0001"]}"#;
+    assert_eq!(
+        render_read_answer(Some(value)),
+        format!("{{\"answer\":{{\"read\":{{\"found\":true,\"value\":{value}}}}}}}\n")
+    );
+    assert_eq!(
+        render_read_answer(None),
+        "{\"answer\":{\"read\":{\"found\":false}}}\n"
+    );
+    let worst = format!("\"{}\"", "x".repeat(61440 - 2));
+    assert_eq!(render_read_answer(Some(&worst)).len(), 61_484);
+}
