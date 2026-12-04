@@ -6307,12 +6307,15 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
 /// the planning seat's answer of 2026-12-04): the same declaration, its
 /// agent's folder standing with no `loop/`, refuses `ConfigInvalid` naming
 /// `loop` as a load's inventory, and passes as `seed`'s, which becomes the
-/// `Seeding` binding with the prompt and carries no loop. Skipped, naming why,
-/// where the scratch's own ancestors cannot be vouched for. Perturbation:
+/// `Seeding` binding with the prompt and carries no loop. It drives the
+/// inventory's last judgment, the one the two verbs differ in: the room's
+/// inventory before it needs the member's account, which a test box does not
+/// carry. Skipped, naming why, where the scratch's own ancestors cannot be
+/// vouched for. Perturbation:
 /// judge the loop before the binding becomes `Seeding`, and the seed case
 /// refuses naming `loop`.
 #[test]
-fn a_declaration_with_no_loop_seeds_and_still_refuses_load() {
+fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
     use std::os::unix::fs::PermissionsExt as _;
     let scratch = crate::scratch::Scratch(
         std::env::temp_dir().join(format!("weaver-admin-loop-seed-{}", std::process::id())),
@@ -6325,7 +6328,7 @@ fn a_declaration_with_no_loop_seeds_and_still_refuses_load() {
     }
     if judge_ancestors(&base, &[nix::unistd::geteuid().as_raw(), 0]).is_err() {
         eprintln!(
-            "SKIP a_declaration_with_no_loop_seeds_and_still_refuses_load: the scratch's own \
+            "SKIP a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses: the scratch's own \
              ancestors cannot be vouched for here"
         );
         return;

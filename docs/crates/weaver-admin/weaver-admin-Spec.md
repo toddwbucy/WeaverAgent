@@ -1797,9 +1797,10 @@ integer from 1 to 262144, then exactly `N` bytes and the end of input, read as
    `install-loop`'s step 1.
 2. **The agent is judged** as the load's inventory judges it (this section), its
    declaration, boundary files and territory included, with one exception named for
-   `seed`: the loop is not judged, since the `Seeding` run stands none, so an agent
-   with no loop laid seeds while its load still refuses `ConfigInvalid` naming `loop`
-   (the planning seat's answer of 2026-12-04). A declaration that elects no state
+   `seed`: the loop is not judged, neither the agent's folder beside the config base
+   and its ancestors nor `loop/`, since the `Seeding` run stands no loop and reads
+   none, so an agent with no loop laid seeds while its load still refuses
+   `ConfigInvalid` naming `loop` (the planning seat's answer of 2026-12-04 on #739). A declaration that elects no state
    member refuses `ConfigInvalid` naming the store, since a prompt held nowhere is
    seated nowhere. **Then `identity` is judged**, still before any lock: a prompt
    whose `identity` answer would pass the state seam's 1 MiB answer bound
