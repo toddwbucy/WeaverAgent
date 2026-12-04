@@ -1223,8 +1223,23 @@ impl<'a> Ports<'a> {
     /// `None` where the leg is down, the answer malformed, or the bound
     /// expired, the same dead-peer conversion the shape port performs. **It
     /// authors no event of its own**: the relay's `loop.ask` carries the
-    /// answer whole.
+    /// answer whole. A pass is required, as for the write: with none it asks
+    /// nothing.
+    ///
+    /// **Once the tee is lost the leg is the dead member's** (the operator's
+    /// ruling of 2026-10-08 on #99, R1, which the save point already reads):
+    /// the holdings stopped growing at the detach, and a feed the tee gave up
+    /// part way can stand on the shared socket ahead of any ask. The port
+    /// answers `None` without asking.
     pub fn read(&mut self, key: &str) -> Option<crate::state::ReadAnswer> {
+        self.pass.as_ref()?;
+        if self
+            .recorder
+            .serving()
+            .is_some_and(weaver_trace::Recorder::tee_lost)
+        {
+            return None;
+        }
         self.state.as_mut()?.ask_read(key)
     }
 

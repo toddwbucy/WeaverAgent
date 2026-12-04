@@ -895,8 +895,10 @@ fn prefix_message(event: &Recalled) -> Option<weaver_traits::Message> {
 /// Parse the read answer, per the contract's eighth ask:
 /// `{"answer":{"read":{"found":true,"value":V}}}` or
 /// `{"answer":{"read":{"found":false}}}`, and nothing else. `V` is kept as the
-/// raw JSON that crossed. A found answer without its value, a value beside
-/// `found: false`, or any further member is malformed and answers nothing.
+/// raw JSON that crossed. A found answer without its value or with a `null`
+/// one (a written value holds no top-level `null`), a value beside
+/// `found: false`, a `null` one included, or any further member is malformed
+/// and answers nothing.
 fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
     use serde_json::value::RawValue;
     #[derive(serde::Deserialize)]
@@ -913,12 +915,19 @@ fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
     #[serde(deny_unknown_fields)]
     struct Body {
         found: bool,
-        #[serde(default)]
+        // Present, a `null` included, is `Some`: serde's own `Option` would
+        // read a `null` as the member's absence.
+        #[serde(default, deserialize_with = "present")]
         value: Option<Box<RawValue>>,
+    }
+    fn present<'de, D: serde::Deserializer<'de>>(
+        member: D,
+    ) -> Result<Option<Box<RawValue>>, D::Error> {
+        <Box<RawValue> as serde::Deserialize>::deserialize(member).map(Some)
     }
     let frame: Frame = serde_json::from_str(line).ok()?;
     match (frame.answer.read.found, frame.answer.read.value) {
-        (true, Some(value)) => Some(ReadAnswer::Found(value)),
+        (true, Some(value)) if value.get() != "null" => Some(ReadAnswer::Found(value)),
         (false, None) => Some(ReadAnswer::Absent),
         _ => None,
     }

@@ -7635,7 +7635,10 @@ fn tee_pair() -> (
 /// over an empty socket. The stand-in member reads nothing until a read is
 /// about to be asked, as a member slow to drain would.
 ///
-/// Perturbation: answer every write `true`; the first half fails.
+/// After the write that lost the tee, a read answers `None` and asks nothing.
+///
+/// Perturbations: answer every write `true`, and the first part fails; let
+/// the read ask after the tee is lost, and the last part fails.
 #[test]
 fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
     use std::io::{BufRead, Write};
@@ -7710,6 +7713,39 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
     assert_eq!(written, vec![Some(true); 4]);
     assert_eq!(read, vec![true; 4], "each read answered");
     assert_eq!(member.join().expect("the member"), 4, "every write crossed");
+
+    // **After the write that lost the tee, a read asks nothing** and answers
+    // `None`: the leg is the dead member's, and the feed the tee gave up part
+    // way stands on the shared socket where an ask would be glued to it. The
+    // member drains the socket before the read, so an ask would find room.
+    let (ours, mut theirs) = tee_pair();
+    theirs.set_nonblocking(true).expect("nonblocking");
+    let leg = ours.try_clone().expect("the state leg's clone");
+    leg.set_nonblocking(true).expect("nonblocking");
+    let mut seam = crate::state::StateSeam::new(leg);
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let ((lost, after, crossed), _) =
+        with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
+            ports.recorder.attach_tee(tee);
+            ports.open_pass("write").expect("the pass opens");
+            let lost: Vec<_> = (0..4)
+                .map(|_| ports.write("k", &value_at_the_bound()))
+                .collect();
+            let mut drained = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut theirs, &mut drained);
+            let after = ports.read("k");
+            let mut crossed = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut theirs, &mut crossed);
+            let _ = ports.close_pass(PassEnd::Ended);
+            (lost, after, crossed)
+        });
+    assert_eq!(lost, vec![Some(true), Some(true), Some(true), Some(false)]);
+    assert!(after.is_none());
+    assert!(
+        crossed.is_empty(),
+        "no ask after the lost tee: {:?}",
+        String::from_utf8_lossy(&crossed)
+    );
 }
 
 /// **The read port carries the member's value as it crossed and authors
@@ -7717,22 +7753,24 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
 /// section 2.2, row 9): the ask is the state contract's `read` frame with
 /// the key spelled as JSON; a found value comes back as the raw JSON the
 /// member served, its members in the order they crossed; a not-found answer
-/// is the absence; and the record gains no event.
+/// is the absence; and the record gains no event. With no pass the port
+/// answers `None` and asks nothing.
 ///
-/// Perturbation: parse the found value into `serde_json::Value` and render it
-/// again in `parse_read_answer`; this fails.
+/// Perturbations: parse the found value into `serde_json::Value` and render
+/// it again in `parse_read_answer`, or ask with no pass; each fails here.
 #[test]
 fn the_read_port_carries_the_members_value_as_it_crossed() {
     use std::io::{Read, Write};
     let (ours, mut member) = std::os::unix::net::UnixStream::pair().expect("pair");
     ours.set_nonblocking(true).expect("nonblocking");
     let mut seam = crate::state::StateSeam::new(ours);
-    let ((found, absent, authored), _) = with_pass_seam(
+    let ((unopened, found, absent, authored), _) = with_pass_seam(
         vec![],
         vec![],
         false,
         Some(&mut seam),
         |ports| {
+            let unopened = ports.read("early");
             ports.open_pass("read").expect("the pass opens");
             let before = ports.recorder.structure().expect("serving").iter().count();
             member
@@ -7747,7 +7785,7 @@ fn the_read_port_carries_the_members_value_as_it_crossed() {
             let absent = ports.read("k \"quoted\"");
             let after = ports.recorder.structure().expect("serving").iter().count();
             let _ = ports.close_pass(PassEnd::Ended);
-            (found, absent, after - before)
+            (unopened, found, absent, after - before)
         },
     );
     match found {
@@ -7758,6 +7796,7 @@ fn the_read_port_carries_the_members_value_as_it_crossed() {
     }
     assert!(matches!(absent, Some(crate::state::ReadAnswer::Absent)));
     assert_eq!(authored, 0, "the read port authors no event");
+    assert!(unopened.is_none(), "with no pass the port asks nothing");
     member.set_nonblocking(true).expect("nonblocking");
     let mut asked = String::new();
     let _ = member.read_to_string(&mut asked);

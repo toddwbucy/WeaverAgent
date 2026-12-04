@@ -62,7 +62,7 @@ fn the_shape_answer_parses_whole_or_not_at_all() {
 /// section 2, the eighth ask): a found value is kept as the raw JSON that
 /// crossed, its members unsorted and its numbers as spelled, and the
 /// not-found frame is the absence. A found answer without its value, a value
-/// beside `found: false`, a value of `null` (a written value holds no
+/// beside `found: false` (a `null` one included), a value of `null` (a written value holds no
 /// top-level `null`), a `found` that is not a boolean, any further member at
 /// any level, or another ask's answer is malformed and answers nothing.
 ///
@@ -87,6 +87,7 @@ fn the_read_answer_parses_whole_or_not_at_all() {
     for malformed in [
         r#"{"answer":{"read":{"found":true}}}"#,
         r#"{"answer":{"read":{"found":false,"value":1}}}"#,
+        r#"{"answer":{"read":{"found":false,"value":null}}}"#,
         r#"{"answer":{"read":{"found":true,"value":null}}}"#,
         r#"{"answer":{"read":{"found":"true","value":1}}}"#,
         r#"{"answer":{"read":{"found":true,"value":1,"key":"k"}}}"#,
