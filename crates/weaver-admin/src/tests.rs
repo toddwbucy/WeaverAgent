@@ -3891,6 +3891,79 @@ fn territory_with_one_room_file(
     (config, report, base)
 }
 
+/// **`seed`'s leave lets go of the run lock first** (Spec section 4, step
+/// 6): the start step's standing holds the run lock, as it does once the
+/// `Seeding` run stands, and the stand-in worker reads whether the lock is
+/// still held when the leave reaches it, answering the graceful `Left` with
+/// the room's save point where it is free and a standing refusal where it is
+/// held, so a kept lock fails here without the escalation, which would find
+/// no holder but this process. Perturbation: keep the standing through the
+/// leave, and the worker finds the lock held and the leave refuses.
+#[test]
+fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
+    let (config, report, base) = territory_with_one_room_file("seed-leave-lets-go");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-1".into() }),
+    )
+    .unwrap();
+    let standing = Standing {
+        run_lock: start::take_run_lock(&config.run_directory()).unwrap(),
+        ..Standing::default()
+    };
+    assert!(
+        standing.run_lock.is_some(),
+        "the standing holds the run lock"
+    );
+    let listener = silent_worker(&config);
+    nix::fcntl::fcntl(
+        &listener,
+        nix::fcntl::FcntlArg::F_SETFL(nix::fcntl::OFlag::O_NONBLOCK),
+    )
+    .unwrap();
+    let run_directory = config.run_directory();
+    let reported = report.clone();
+    let worker = std::thread::spawn(move || {
+        let raw = accept_within(&listener, std::time::Duration::from_secs(5))?;
+        let fd = unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(raw) };
+        let peer = channel::Coordination::adopt(fd);
+        let request = peer.recv().ok()?;
+        let held = start::run_lock_held(&run_directory).ok()?;
+        let payload = if held {
+            weaver_types::Payload::Refusal(LifecycleRefusal::OutOfOrder)
+        } else {
+            weaver_types::Payload::Answer(LifecycleAnswer::Left {
+                save_point: Some(reported),
+                forced: false,
+                no_state: false,
+            })
+        };
+        let _ = peer.send(&weaver_types::OrganEnvelope {
+            exchange: request.exchange,
+            position: weaver_types::Position::Close,
+            payload,
+        });
+        Some(held)
+    });
+    let answered = leave_letting_go(&config, standing, TEST_UNLOAD_BOUNDS);
+    let held = worker.join().unwrap();
+    assert_eq!(
+        held,
+        Some(false),
+        "the run lock was free when the leave arrived"
+    );
+    assert_eq!(
+        answered.map(|left| left.map(|report| report.save_point)),
+        Ok(Some(report.save_point.clone()))
+    );
+    assert_eq!(
+        manifest_lines(&config).len(),
+        1,
+        "the leave's save point is published"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// The lines the scratch territory's manifest holds.
 fn manifest_lines(config: &ServiceConfig) -> Vec<save_points::ManifestLine> {
     let me = nix::unistd::getuid().as_raw();
@@ -6189,6 +6262,101 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into()),
         "the control carries the laid file's digest"
     );
+}
+
+/// **`seed` is the loop judgment's one exception** (Spec section 4, step 2,
+/// the planning seat's answer of 2026-12-04): the same declaration, its
+/// agent's folder standing with no `loop/`, refuses `ConfigInvalid` naming
+/// `loop` as a load's inventory, and passes as `seed`'s, which becomes the
+/// `Seeding` binding with the prompt and carries no loop. Skipped, naming why,
+/// where the scratch's own ancestors cannot be vouched for. Perturbation:
+/// judge the loop before the binding becomes `Seeding`, and the seed case
+/// refuses naming `loop`.
+#[test]
+fn a_declaration_with_no_loop_seeds_and_still_refuses_load() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-loop-seed-{}", std::process::id())),
+    );
+    let base = scratch.0.join("etc");
+    std::fs::create_dir_all(base.join("admin/alpha")).unwrap();
+    std::fs::create_dir_all(base.join("alpha")).unwrap();
+    for dir in [&scratch.0, &base, &base.join("admin"), &base.join("alpha")] {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    if judge_ancestors(&base, &[nix::unistd::geteuid().as_raw(), 0]).is_err() {
+        eprintln!(
+            "SKIP a_declaration_with_no_loop_seeds_and_still_refuses_load: the scratch's own \
+             ancestors cannot be vouched for here"
+        );
+        return;
+    }
+    let group = nix::unistd::Group::from_gid(nix::unistd::getegid())
+        .ok()
+        .flatten()
+        .expect("this uid's group resolves");
+    let declaration = weaver_types::parse(concat!(
+        "session = \"s-1\"\n",
+        "tool-set = []\n",
+        "\n",
+        "[spu-instruction.decoder]\n",
+        "residual-readout-election = false\n",
+        "tunable-values = {}\n",
+        "\n",
+        "[spu-instruction.decoder.model-binding]\n",
+        "artifact = \"qwen3-4b-instruct\"\n",
+        "devices = [0]\n",
+        "\n",
+        "[gate-instruction.access-rule]\n",
+        "allowed-uids = [0]\n",
+        "allowed-gids = []\n",
+        "denied-uids = [1701]\n",
+        "\n",
+        "[trace-sink]\n",
+        "kind = \"file\"\n",
+        "path = \"/nonexistent/territory/trace.ndjson\"\n",
+        "create = true\n",
+    ))
+    .expect("the declaration parses");
+    let gate_instruction = declaration
+        .gate_instruction
+        .clone()
+        .expect("a serving declaration");
+    let mut config = unread_config();
+    config.root = base.join("admin/alpha");
+    let fresh = || inventory::Inventory {
+        config: declaration.clone(),
+        identity: group.name.clone(),
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Serving {
+            gate_instruction: gate_instruction.clone(),
+            shell: None,
+        },
+        lineage: None,
+        member_account: Some(inventory::MemberAccount {
+            uid: 4242,
+            gid: 4242,
+        }),
+        shell: None,
+        wires: None,
+    };
+    let agent = AgentName("alpha".into());
+    assert_eq!(
+        judged_inventory(&config, &agent, fresh(), None).err(),
+        Some(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        }),
+        "the load's inventory refuses naming loop"
+    );
+    let seeded = judged_inventory(&config, &agent, fresh(), Some("You are Ada."))
+        .expect("seed's inventory passes with no loop laid");
+    assert_eq!(
+        seeded.binding,
+        weaver_types::EnterBinding::Seeding {
+            prompt: "You are Ada.".into()
+        }
+    );
+    assert_eq!(seeded.wires, None);
 }
 
 /// A scratch configuration whose agent's folder, `<base>/alpha`, sits beside

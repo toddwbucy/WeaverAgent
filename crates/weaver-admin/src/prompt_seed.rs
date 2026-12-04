@@ -44,7 +44,7 @@ fn rendered_name(name: &str) -> usize {
 }
 
 /// **Whether the prompt's `identity` answer stays within the seam's bound**
-/// (Spec section 4, step 1): the message's rendering, the session's and the
+/// (Spec section 4, step 2): the message's rendering, the session's and the
 /// run's names and the envelope, with the frame's own text. The run is named
 /// by a reference of the length every minted one has.
 pub(crate) fn identity_fits(text: &str, session: &str, run: &str) -> bool {
@@ -110,11 +110,11 @@ pub(crate) fn seed(
             cause: PromptInput::Encoding,
         })?
         .to_string();
-    // Step 2: the agent judged as the load's inventory judges it, still
-    // before any lock. The identity cost needs the declaration's session, so
-    // it is judged here, after the agent and before the locks.
-    let mut judged = crate::take_inventory(config, agent)?;
-    seeding_inventory(&mut judged, &text)?;
+    // Step 2: the agent judged as the load's inventory judges it, the loop
+    // excepted, still before any lock. The identity cost needs the
+    // declaration's session, so it is judged here, after the agent and before
+    // the locks.
+    let judged = crate::take_inventory_seeding(config, agent, Some(&text))?;
     let probe =
         crate::channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
     if !identity_fits(&text, &judged.config.session.0, &probe.0) {
@@ -144,13 +144,9 @@ pub(crate) fn seed(
         }
         return Err(contained.err().unwrap_or(refusal));
     }
-    // **This invocation lets go of the run lock's description before the
-    // leave**, as a load does by exiting: the run's processes hold their own
-    // copies, and the leave's wait reads the lock free only once all of
-    // them, this one included, are closed.
-    drop(standing);
-    // Steps 6 and 7: the clean leave, published, and the answer.
-    let report = crate::seed_leave(config)?;
+    // Steps 6 and 7: this invocation's copy of the run lock let go, the
+    // clean leave, published, and the answer.
+    let report = crate::leave_letting_go(config, standing, crate::UNLOAD_BOUNDS)?;
     answer_of(config, save_points::ROOT, &frame, report)
 }
 

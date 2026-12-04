@@ -92,7 +92,7 @@ fn seeds_input_is_judged_before_any_lock() {
 }
 
 /// **The identity cost is the harness's, to the octet**, per
-/// `weaver-admin-Spec` section 4, step 1 and `weaver-harness-state-contract`
+/// `weaver-admin-Spec` section 4, step 2 and `weaver-harness-state-contract`
 /// section 3: the message renders in the harness's shape (whose own test pins
 /// the same literal), and a prompt whose answer reaches the one-megabyte
 /// bound exactly fits while one octet more does not. The numbers are the
