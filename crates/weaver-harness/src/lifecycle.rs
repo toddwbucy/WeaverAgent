@@ -553,6 +553,11 @@ struct Run {
     /// 2.5), and a frame that reaches it before the rollback's leave is
     /// refused, never turned by the compiled loop in the elected one's place.
     enter_refused: bool,
+    /// **A `Seeding` run**, per `weaver-harness-Spec` section 6.1: it stands
+    /// no gate, no SPU and no loop by its binding, so their absence is no
+    /// death and its graceful leave stays graceful; it runs no wind-down, as a
+    /// diagnostic run does not.
+    seeding: bool,
 }
 
 impl Run {
@@ -566,7 +571,10 @@ impl Run {
         leave: Option<&crate::lifecycle_table::LeaveProgress>,
     ) -> crate::lifecycle_table::Position {
         use crate::lifecycle_table::{Binding, Leave, LeaveStep, Position, Spu};
-        let binding = if self.diagnostic.is_some() {
+        // A `Seeding` run is the table's diagnostic column for the gate and
+        // the wind-down (`weaver-admin-Spec` 3.0, the `Seeding` paragraph):
+        // no gate and no S5.
+        let binding = if self.diagnostic.is_some() || self.seeding {
             Binding::Diagnostic
         } else {
             Binding::Serving
@@ -664,7 +672,8 @@ struct GateChannel {
 /// `weaver-harness-Spec` sections 1 and 5): a serving binding raises with
 /// its instruction, this crate's socket, and the shell's grant carried
 /// uninterpreted from the enter, and the flag the run keeps is that grant's
-/// presence. A diagnostic binding raises no gate. The one place the enter
+/// presence. A diagnostic binding raises no gate, and neither does a
+/// `Seeding` one. The one place the enter
 /// builds either, so a test of it is a test of the carry.
 fn gate_raise(
     binding: &weaver_types::EnterBinding,
@@ -690,7 +699,22 @@ fn gate_raise(
             },
             shell.is_some(),
         )),
-        weaver_types::EnterBinding::Diagnostic => None,
+        weaver_types::EnterBinding::Diagnostic | weaver_types::EnterBinding::Seeding { .. } => None,
+    }
+}
+
+/// **A `Seeding` run's prompt bound**, the frame's (`weaver-types-Spec`
+/// section 4): at most 262144 bytes.
+const SEEDING_PROMPT_BOUND: usize = 262_144;
+
+/// The one `system` message a `Seeding` run enters, the prompt's text
+/// verbatim in one text block.
+fn seeding_message(prompt: &str) -> weaver_traits::Message {
+    weaver_traits::Message {
+        role: weaver_traits::Role::System,
+        content: vec![weaver_traits::ContentBlock::Text {
+            text: prompt.to_string(),
+        }],
     }
 }
 
@@ -1635,7 +1659,8 @@ impl Harness {
         // lowered, or no SPU, carries it out forced.
         if let ChannelState::Entered(run) = &self.state {
             let serving = run.diagnostic.is_none();
-            let dead = run.spu.is_none() || (serving && run.gate.is_none() && !run.gate_lowered);
+            let dead = !run.seeding
+                && (run.spu.is_none() || (serving && run.gate.is_none() && !run.gate_lowered));
             if dead && let Some(leave) = held.as_mut() {
                 leave.progress.leave = Leave::Forced;
             }
@@ -1949,8 +1974,9 @@ impl Harness {
                 // it stands, the graceful caller's cause kept.
                 use crate::lifecycle_table::{Leave, LeaveProgress, LeaveStep, leave_on_arrival};
                 let serving = run.diagnostic.is_none();
-                let dead =
-                    run.spu.is_none() || (serving && run.gate.is_none() && !run.gate_lowered);
+                // A `Seeding` run stands neither by its binding, and is not dead.
+                let dead = !run.seeding
+                    && (run.spu.is_none() || (serving && run.gate.is_none() && !run.gate_lowered));
                 let directed = if forced {
                     Leave::Forced
                 } else {
@@ -2107,6 +2133,55 @@ impl Harness {
         mut setup: Option<&mut diagnostic_setup::Setup<'_>>,
     ) -> Result<Run, EnterFailure> {
         let state_member = state_end.is_some();
+        // **The SPU instruction agrees with the binding**, per
+        // `weaver-types-Spec` section 4.2: absent under `Seeding` alone, and
+        // an enter where it does not is refused before anything is taken.
+        if !payload.well_formed() {
+            return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
+        }
+        // **A `Seeding` run's prompt is judged before anything is
+        // authored**, per `weaver-harness-Spec` section 6.1: the text not
+        // empty, within the frame's 262144 bytes, and its `identity` answer
+        // within the state seam's bound, so a prompt the next load cannot
+        // seat never enters state. Admin judged it first; this is the
+        // harness's own judgment of what it authors. It names no lineage,
+        // since the run restores no save point.
+        let seeding = match &payload.binding {
+            weaver_types::EnterBinding::Seeding { prompt } => Some(prompt.clone()),
+            _ => None,
+        };
+        if let Some(prompt) = seeding.as_ref() {
+            let message = seeding_message(prompt);
+            let rendered = serde_json::to_string(&message).map_or(usize::MAX, |json| json.len());
+            let cost =
+                crate::state::identity_entry_cost(rendered, &payload.session.0, &payload.run.0);
+            let why = if prompt.is_empty() {
+                Some("the prompt is empty".to_string())
+            } else if prompt.len() > SEEDING_PROMPT_BOUND {
+                Some(format!(
+                    "the prompt is {} bytes, past {SEEDING_PROMPT_BOUND}",
+                    prompt.len()
+                ))
+            } else if cost.saturating_add(crate::state::ANSWER_FRAME_BYTES)
+                > crate::state::ANSWER_BOUND_BYTES
+            {
+                Some(format!(
+                    "the prompt's identity answer would pass the state seam's bound of {} octets",
+                    crate::state::ANSWER_BOUND_BYTES
+                ))
+            } else if payload.restore.is_some() {
+                Some("a seeding run names a lineage".to_string())
+            } else {
+                None
+            };
+            if let Some(why) = why {
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"organ": "harness", "refusal": "seeding-prompt", "why": why})
+                );
+                return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
+            }
+        }
         // **A loop this worker cannot start, and a serving run with none,
         // are refused before the load**, per `weaver-harness-Spec` section
         // 2.5: an enter that names a wire file to a worker handed no
@@ -2166,14 +2241,15 @@ impl Harness {
         // binding a declaration that every generation would refuse refuses
         // the enter here, the stream still clean and no device work spent.
         // Under a diagnostic binding the reader requires none of the six.
-        let serving_defaults = if diagnostic {
-            None
-        } else {
-            match judge_sampling_defaults(&payload.spu_instruction.decoder, &mut std::io::stderr())
-            {
-                Ok(sampling) => Some(sampling),
-                Err(refusal) => return Err(EnterFailure::BeforeLoad(refusal)),
+        // A `Seeding` run makes no generation and judges none.
+        let serving_defaults = match payload.spu_instruction.as_ref() {
+            Some(instruction) if !diagnostic => {
+                match judge_sampling_defaults(&instruction.decoder, &mut std::io::stderr()) {
+                    Ok(sampling) => Some(sampling),
+                    Err(refusal) => return Err(EnterFailure::BeforeLoad(refusal)),
+                }
             }
+            _ => None,
         };
 
         // The state seam, per `weaver-harness-state-contract` as ruled
@@ -2330,14 +2406,22 @@ impl Harness {
                 .to_string(),
             },
             composer: composer.clone(),
-            residual_readout: payload.spu_instruction.decoder.residual_readout_election,
-            field: payload
+            // A `Seeding` run stands no SPU and elects none of the three.
+            residual_readout: payload
                 .spu_instruction
-                .decoder
-                .field_election
                 .as_ref()
-                .map(|election| election.depth),
-            surprisal: payload.spu_instruction.decoder.surprisal_election,
+                .is_some_and(|instruction| instruction.decoder.residual_readout_election),
+            field: payload.spu_instruction.as_ref().and_then(|instruction| {
+                instruction
+                    .decoder
+                    .field_election
+                    .as_ref()
+                    .map(|election| election.depth)
+            }),
+            surprisal: payload
+                .spu_instruction
+                .as_ref()
+                .is_some_and(|instruction| instruction.decoder.surprisal_election),
             tee: Some(tee_election),
             // **The turn-context election is the enter's**, per
             // `weaver-trace-Spec` section 3 (#423): posture, copied from what
@@ -2362,7 +2446,16 @@ impl Harness {
         // (#99, K8; survey S19): no member stands to have restored it, so
         // the `load` would name state nothing restored, and the arm that
         // skips the ask is the one where nothing is named.
-        if !diagnostic {
+        // **A `Seeding` run asks the member nothing before `load`**, per
+        // `weaver-harness-Spec` section 6.1: no save point is restored, so
+        // there is no `restored` to agree with. Its member must stand, since
+        // a prompt held nowhere is seated nowhere.
+        if seeding.is_some() && state_seam.is_none() {
+            return Err(EnterFailure::BeforeLoad(
+                LifecycleRefusal::DescriptorsUnusable,
+            ));
+        }
+        if !diagnostic && seeding.is_none() {
             let answered = match (state_member, state_seam.as_mut()) {
                 (false, None) if payload.restore.is_some() => {
                     return Err(EnterFailure::BeforeLoad(
@@ -2473,20 +2566,27 @@ impl Harness {
                 session: SessionId(payload.session.0.clone()),
                 run: payload.run.clone(),
                 declaration: payload.declaration.clone(),
+                // A `Seeding` run binds no model: its artifact is empty.
                 artifact: payload
                     .spu_instruction
-                    .decoder
-                    .model_binding
-                    .artifact
-                    .clone(),
-                residual_readout: payload.spu_instruction.decoder.residual_readout_election,
-                field: payload
-                    .spu_instruction
-                    .decoder
-                    .field_election
                     .as_ref()
-                    .map(|election| election.depth),
-                surprisal: payload.spu_instruction.decoder.surprisal_election,
+                    .map(|instruction| instruction.decoder.model_binding.artifact.clone())
+                    .unwrap_or_else(|| weaver_types::ArtifactRef(String::new())),
+                residual_readout: payload
+                    .spu_instruction
+                    .as_ref()
+                    .is_some_and(|instruction| instruction.decoder.residual_readout_election),
+                field: payload.spu_instruction.as_ref().and_then(|instruction| {
+                    instruction
+                        .decoder
+                        .field_election
+                        .as_ref()
+                        .map(|election| election.depth)
+                }),
+                surprisal: payload
+                    .spu_instruction
+                    .as_ref()
+                    .is_some_and(|instruction| instruction.decoder.surprisal_election),
                 state_election: payload.state_election.clone(),
                 state_store: payload.state_store.clone(),
                 state_member,
@@ -2523,18 +2623,15 @@ impl Harness {
             carried: None,
             loop_arm: None,
             enter_refused: false,
-            diagnostic: diagnostic.then(|| DiagnosticSeat {
-                reader_elected: payload.spu_instruction.decoder.residual_readout_election,
-                artifact: payload
-                    .spu_instruction
-                    .decoder
-                    .model_binding
-                    .artifact
-                    .0
-                    .clone(),
-                replayed: false,
-                admitted: false,
-            }),
+            seeding: seeding.is_some(),
+            diagnostic: payload.spu_instruction.as_ref().filter(|_| diagnostic).map(
+                |instruction| DiagnosticSeat {
+                    reader_elected: instruction.decoder.residual_readout_election,
+                    artifact: instruction.decoder.model_binding.artifact.0.clone(),
+                    replayed: false,
+                    admitted: false,
+                },
+            ),
         };
 
         macro_rules! after_load {
@@ -2551,6 +2648,42 @@ impl Harness {
                 after_load!(run, LifecycleRefusal::NoResidency);
             }
         }
+
+        // **The `Seeding` run enters the prompt and answers**, per
+        // `weaver-harness-Spec` section 6.1: one `system` message of the
+        // text verbatim, turnless through the identity door, so the record
+        // and the tee carry it; no gate, no SPU, no loop and no decode
+        // session. Its save point holds this prompt alone, so the leave's
+        // `prompt` is the text's sha256. The door's refusal is the enter's,
+        // naming the rule, and the run rolls back with nothing published.
+        if let Some(prompt) = seeding.as_ref() {
+            let message = seeding_message(prompt);
+            match run.author.author_identity(&mut run.recorder, &message) {
+                Ok(Ok(_)) => {}
+                Err(unlicensed) => {
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({
+                            "organ": "harness",
+                            "refusal": "seeding-door",
+                            "why": format!("{} {}", unlicensed.role, unlicensed.block),
+                        })
+                    );
+                    after_load!(run, LifecycleRefusal::Malformed);
+                }
+                Ok(Err(_)) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+            }
+            let rendered = serde_json::to_string(&message).map_or(0, |json| json.len());
+            run.seeded_bytes =
+                crate::state::identity_entry_cost(rendered, &run.session.0, &run.run.0);
+            run.entered_prompt = true;
+            run.held_prompt = crate::state::seated_digests(std::slice::from_ref(&message));
+            return Ok(run);
+        }
+        // Past the `Seeding` run, every enter carries its SPU instruction.
+        let Some(spu_instruction) = payload.spu_instruction.clone() else {
+            after_load!(run, LifecycleRefusal::Malformed);
+        };
 
         // **The identity's one source is the member, under both bindings**,
         // per `weaver-harness-Spec` section 6.1 on the operator's ruling of
@@ -2671,9 +2804,7 @@ impl Harness {
                 &self.organs.spu,
                 &[lifecycle_child.as_fd(), decode_child.as_fd()],
                 &self.parameters.spu_arguments(),
-                &crate::spawn::device_environment(
-                    &payload.spu_instruction.decoder.model_binding.devices,
-                ),
+                &crate::spawn::device_environment(&spu_instruction.decoder.model_binding.devices),
                 Some(std::os::fd::AsRawFd::as_raw_fd(&spu_stderr)),
             )
         } {
@@ -2699,7 +2830,7 @@ impl Harness {
         run.spu_ordinal += 1;
         let ordinal = run.spu_ordinal;
         let spu = run.spu.as_ref().expect("the arm just stood up");
-        let admitted = admitted_instruction(&payload.spu_instruction);
+        let admitted = admitted_instruction(&spu_instruction);
         let admit = if let Some(setup) = setup.as_deref_mut() {
             setup.admit(&spu.lifecycle, ordinal, admitted)
         } else {
@@ -2755,7 +2886,7 @@ impl Harness {
         // second arm.
         let column_ask = column_ask_for(
             run.diagnostic.is_some(),
-            payload.spu_instruction.decoder.residual_readout_election,
+            spu_instruction.decoder.residual_readout_election,
         );
         let opened = if let Some(setup) = setup.as_deref_mut() {
             setup.open(
@@ -2797,7 +2928,7 @@ impl Harness {
         // first so a device too small for both refuses deterministically at
         // this arm and names it. Absent binding, no process: the port then
         // serves the missing leg's absence.
-        if let Some(instruction) = payload.spu_instruction.classify.as_ref() {
+        if let Some(instruction) = spu_instruction.classify.as_ref() {
             let Some(binary) = self.organs.classify.as_ref() else {
                 // A binding with no binary provisioned is half an arm, and
                 // half an arm refuses rather than standing.

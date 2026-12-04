@@ -329,7 +329,7 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -344,7 +344,7 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {

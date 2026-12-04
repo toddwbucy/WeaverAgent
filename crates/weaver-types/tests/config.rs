@@ -1080,3 +1080,19 @@ fn the_forwarded_instruction_holds_no_sampling_name() {
         "nothing else moves"
     );
 }
+
+/// **`seeding` is no kind a declaration states** (`weaver-types-Spec` section
+/// 4): the `Seeding` binding is the run admin's `seed` stands, so
+/// `binding-kind = "seeding"` refuses `BadValue`, as any kind outside the
+/// two does, while `diagnostic` parses.
+///
+/// Perturbation: add a `Seeding` variant to `BindingKind`, and the parse
+/// stands.
+#[test]
+fn a_declaration_stating_seeding_refuses() {
+    let err =
+        parse(&format!("binding-kind = \"seeding\"\n{}", full_config())).expect_err("refuses");
+    assert_eq!(err.kind, ConfigErrorKind::BadValue);
+    parse(&format!("binding-kind = \"diagnostic\"\n{}", full_config()))
+        .expect("a stated kind of the two parses");
+}

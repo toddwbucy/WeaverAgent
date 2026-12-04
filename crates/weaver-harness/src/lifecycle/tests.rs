@@ -375,6 +375,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
             turn_context: weaver_types::TurnContext::Continuous,
             loop_arm: None,
             enter_refused: false,
+            seeding: false,
         },
         near,
         path,
@@ -528,7 +529,7 @@ fn the_declared_election_reaches_the_tee() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-election".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -543,7 +544,7 @@ fn the_declared_election_reaches_the_tee() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -630,7 +631,7 @@ fn loop_enter(
     weaver_types::EnterPayload {
         session: SessionId("s-loop".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -645,7 +646,7 @@ fn loop_enter(
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding,
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -1390,7 +1391,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-refused".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -1405,7 +1406,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -1558,7 +1559,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
         let payload = weaver_types::EnterPayload {
             session: SessionId("s-named".into()),
             run: weaver_types::RunId("r-1".into()),
-            spu_instruction: weaver_types::SpuInstruction {
+            spu_instruction: Some(weaver_types::SpuInstruction {
                 classify: None,
                 decoder: weaver_types::DecoderInstruction {
                     model_binding: weaver_types::ModelBinding {
@@ -1573,7 +1574,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                     column_permission: false,
                     tunable_values: crate::lifecycle::test_tunable_values(),
                 },
-            },
+            }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {
                     access_rule: weaver_types::AccessRule {
@@ -1694,7 +1695,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-lineage".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -1709,7 +1710,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -1930,10 +1931,10 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-sampling".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: sampling_decoder(values, None),
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -2153,7 +2154,7 @@ fn enter_against_a_member_seating(
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -2168,7 +2169,7 @@ fn enter_against_a_member_seating(
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: if diagnostic {
             weaver_types::EnterBinding::Diagnostic
         } else {
@@ -3527,7 +3528,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-identity".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -3542,7 +3543,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -3635,7 +3636,7 @@ fn the_declared_elections_reach_the_load_record() {
         let payload = weaver_types::EnterPayload {
             session: SessionId("s-elections".into()),
             run: weaver_types::RunId("r-1".into()),
-            spu_instruction: weaver_types::SpuInstruction {
+            spu_instruction: Some(weaver_types::SpuInstruction {
                 classify: None,
                 decoder: weaver_types::DecoderInstruction {
                     model_binding: weaver_types::ModelBinding {
@@ -3650,7 +3651,7 @@ fn the_declared_elections_reach_the_load_record() {
                     column_permission: false,
                     tunable_values: crate::lifecycle::test_tunable_values(),
                 },
-            },
+            }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {
                     access_rule: weaver_types::AccessRule {
@@ -3801,7 +3802,7 @@ fn the_diagnostic_enter_forks_no_gate() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("diagnostic".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -3822,7 +3823,7 @@ fn the_diagnostic_enter_forks_no_gate() {
                 .into_iter()
                 .collect(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Diagnostic,
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -3940,7 +3941,7 @@ fn the_turn_rehearses_on_the_device() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("rehearsal".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -3963,7 +3964,7 @@ fn the_turn_rehearses_on_the_device() {
                     values
                 },
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -10657,6 +10658,9 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
 
 #[path = "seated_tests.rs"]
 mod seated;
+
+#[path = "seeding_tests.rs"]
+mod seeding;
 
 /// **A full context is said plainly** (the operator's ruling of 2026-12-02,
 /// Loop Page v0.3 amendment 2, ruling 6): the stopped close an `Overflow`

@@ -1059,7 +1059,12 @@ fn deserialize_persistence_refusal<'de, D: serde::Deserializer<'de>>(
 pub struct EnterPayload {
     pub session: SessionId,
     pub run: RunId,
-    pub spu_instruction: SpuInstruction,
+    /// **Absent under the `Seeding` binding alone** (`weaver-types-Spec`
+    /// section 4.2): that run stands no SPU. [`EnterPayload::well_formed`]
+    /// says whether the pairing holds, and an enter where it does not is
+    /// refused `Malformed` before anything is authored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spu_instruction: Option<SpuInstruction>,
     /// The kind resolved, with what the kind requires riding inside it.
     pub binding: EnterBinding,
     /// The tee's election, resolved: admin fills the ruled default where
@@ -1206,9 +1211,11 @@ pub enum ResetReason {
 /// it decided, so the resolution point is visible in the types.
 ///
 /// **A directive disagreeing with its kind is unrepresentable rather than
-/// refused.** The gate instruction rides inside the serving case, so a
-/// diagnostic enter has no field for it and a serving enter cannot omit it -
-/// the wrong pairing is a struct that does not exist. The grouping is
+/// refused, for the gate.** The gate instruction rides inside the serving
+/// case, so a diagnostic enter has no field for it and a serving enter cannot
+/// omit it - the wrong pairing is a struct that does not exist. The SPU
+/// instruction sits beside the binding, absent under `Seeding` alone, and
+/// there the wrong pairing is refused (`EnterPayload::well_formed`). The grouping is
 /// representation rather than a term of its own: the vocabulary node stays
 /// `binding-kind` alone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1223,6 +1230,22 @@ pub enum EnterBinding {
         shell: Option<crate::config::ShellGrant>,
     },
     Diagnostic,
+    /// **The run `seed` stands to enter a prompt**, on the operator's ruling
+    /// of 2026-12-02 (`weaver-admin-harness-contract` section 3): it carries
+    /// the prompt's text, the bytes `seed` judged, and stands no gate, no SPU
+    /// and no loop. It is never a kind a declaration states.
+    Seeding {
+        prompt: String,
+    },
+}
+
+impl EnterPayload {
+    /// **The SPU instruction agrees with the binding** (`weaver-types-Spec`
+    /// section 4.2): absent under `Seeding`, present under `Serving` and
+    /// `Diagnostic`.
+    pub fn well_formed(&self) -> bool {
+        matches!(self.binding, EnterBinding::Seeding { .. }) == self.spu_instruction.is_none()
+    }
 }
 
 /// A session's identifier. An identifier choice with no cross-crate
