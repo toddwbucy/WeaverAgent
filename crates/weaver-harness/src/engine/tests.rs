@@ -7424,9 +7424,8 @@ fn ask_payloads(run: &PassRun) -> Vec<String> {
 /// authoring through `serde_json::Value` produced on 2026-12-04 at the base
 /// of this change, captured from the same calls.
 ///
-/// Perturbation: author the value with its members in the order the relay
-/// built them, and not the order its rendering spells; the `fullness` line
-/// fails here.
+/// Perturbation: splice the value in `author_loop_ask` as
+/// `serde_json::to_string_pretty` spells it; both lines fail here.
 #[test]
 fn an_existing_rows_loop_ask_keeps_its_bytes() {
     let (_, run) = with_pass(vec![], false, |ports| {

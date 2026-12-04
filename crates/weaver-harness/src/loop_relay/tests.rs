@@ -663,7 +663,8 @@ const RECALLED: &str = r#"[{"kind": "message.user", "run": "r-1", "turn": "t-2",
 /// record keeps the double the relay parsed. Perturbations: drop the
 /// `loop.ask`, record it for `end`, record a value other than the one
 /// returned, or record the carried temperature widened back; each fails
-/// here. The `fullness` row's rendering is pinned byte for byte.
+/// here. The `fullness` row's rendering is pinned byte for byte: render the
+/// members with `serde_json::to_string_pretty` and that pin fails.
 #[test]
 fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
     let (mut relay, far, lines) = made(wide());
