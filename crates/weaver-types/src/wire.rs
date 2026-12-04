@@ -400,7 +400,9 @@ pub struct SavePointReport {
 /// `message.system`, the prompt a `Seeding` run entered or a load seated,
 /// none, or several (an agent seeded by more than one seeding line before
 /// the prompt went through admin). On the wire, a 64-hex string, `null`, or
-/// the member absent.
+/// the member absent. **`Several` has no value of its own**: serializing it
+/// alone is an error, so a member of this type carries
+/// `skip_serializing_if = "HeldPrompt::is_several"`, as `SavePointReport`'s does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeldPrompt {
     None,
@@ -643,9 +645,9 @@ pub enum LifecycleAnswer {
 
 /// **One line of `list-save-points`**, per `weaver-types-Spec` section 4.
 /// `taken` is UTC, RFC 3339 to the second. `prompt` is the sha256 of the
-/// prompt the save point holds, or `null` where it holds none, its line
-/// predates the member, or it holds several, which `read-prompt` tells apart
-/// for the latest line alone.
+/// prompt the save point holds, or `null` where it holds none or its line
+/// carries no `prompt` member, which `read-prompt` tells apart for the latest
+/// line alone. **`prompt` is always on the wire**, `null` and never absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SavePointLine {
@@ -654,8 +656,23 @@ pub struct SavePointLine {
     pub ordinal: u64,
     pub taken: String,
     pub how: SavePointHow,
+    #[serde(deserialize_with = "line_prompt")]
     pub prompt: Option<String>,
     pub loadable: Loadable,
+}
+
+/// A listing line's `prompt`: required, a sha256 or `null`. A
+/// `deserialize_with` makes serde refuse the key's absence, which it fills
+/// with `None` for a bare `Option`.
+fn line_prompt<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    match Option::<String>::deserialize(deserializer)? {
+        Some(digest) if !is_sha256_hex(&digest) => Err(serde::de::Error::custom(
+            "a line's prompt is a sha256 of 64 lowercase hex digits, or null",
+        )),
+        prompt => Ok(prompt),
+    }
 }
 
 /// How a manifest line arrived: published at a save point, or named at a
@@ -696,6 +713,9 @@ impl<'de> Deserialize<'de> for Loadable {
         match Wire::deserialize(deserializer)? {
             Wire::Flag(true) => Ok(Self::Yes),
             Wire::Flag(false) => Err(serde::de::Error::custom(
+                "a save point that is not loadable names its reason",
+            )),
+            Wire::Reason(reason) if reason.is_empty() => Err(serde::de::Error::custom(
                 "a save point that is not loadable names its reason",
             )),
             Wire::Reason(reason) => Ok(Self::No { reason }),

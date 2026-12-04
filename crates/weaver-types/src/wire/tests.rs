@@ -772,4 +772,28 @@ fn the_prompt_acts_answers_spell_as_written() {
         serde_json::from_value::<Loadable>(serde_json::json!(false)).is_err(),
         "a save point that is not loadable names why"
     );
+    // Perturbation: admit an empty reason, and this parses.
+    assert!(
+        serde_json::from_value::<Loadable>(serde_json::json!("")).is_err(),
+        "and the reason is not empty"
+    );
+    // **A listing line's `prompt` is required, a sha256 or `null`**.
+    // Perturbation: drop the line's `deserialize_with`, and the absent key
+    // reads as `None`.
+    let line = |prompt: Option<serde_json::Value>| {
+        let mut value = serde_json::json!({"name": "n.save-point", "sha256": DIGEST,
+            "ordinal": 1, "taken": "2026-12-04T00:00:00Z", "how": "published",
+            "loadable": true});
+        if let Some(prompt) = prompt {
+            value["prompt"] = prompt;
+        }
+        serde_json::from_value::<SavePointLine>(value)
+    };
+    assert!(line(Some(serde_json::Value::Null)).is_ok());
+    assert!(line(Some(serde_json::json!(DIGEST))).is_ok());
+    assert!(line(None).is_err(), "a line without prompt refuses");
+    assert!(
+        line(Some(serde_json::json!("AB"))).is_err(),
+        "a prompt that is no sha256 refuses"
+    );
 }
