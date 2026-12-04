@@ -272,11 +272,11 @@ does not yet carry enters by section 7 with the loop act that makes it.
 it answers, on the operator's ruling of 2026-12-02 ("Each ask writes an event with its
 name and what it returned"), and one `state.write` for each `write`, before that ask's
 `loop.ask`, on the planning seat's acceptance of 2026-12-03 of act 4's plan. The write's
-value reaches state off the tee whole under every election, and no other ask's value
-does (`weaver-trace-Spec` sections 3 and 11). Adding the two kinds moves
-`weaver-trace-PRD` section 3.1 and this contract together, per section 7: `loop.ask`
-entered the charter on 2026-12-02 without this clause, and the act that adds
-`state.write` writes it for both.
+value crosses the tee whole under every election, so it reaches state wherever a tee
+stands and takes it, and no other ask's value does (`weaver-trace-Spec` sections 3 and
+11). Adding the two kinds moves `weaver-trace-PRD` section 3.1 and this contract
+together, per section 7: `loop.ask` entered the charter on 2026-12-02 without this
+clause, and the act that adds `state.write` writes it for both.
 
 **Faults as the floor's report.** A fault the worker survives is submitted as
 a `fault` event carrying `weaver-types`' `fault-report`, the same shape the

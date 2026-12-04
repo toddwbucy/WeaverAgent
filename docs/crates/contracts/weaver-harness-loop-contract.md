@@ -285,18 +285,18 @@ leg down, its answer malformed or late, as `recall` and `shape` answer `null`),
 `{"found": false}` where it holds no write under the key, and `{"found": true, "value":
 v}` otherwise, `v` the written value in the spelling the record holds, so the loop reads
 back the value it wrote. **The newest write wins**, keyed, on the operator's ruling of
-2026-12-04 between keyed and appended: every write still stands in the record and in the
-member's rows, and the rule chooses only what a read answers. A write the pass recorded
-before the read, whose feed the tee took and whose landing the member held, is in its
-view, since the tee's feed and the state ask both run on the harness's serving thread
-(`weaver-harness-Spec` section 6). A write that returned `false` never reached the
-member, so a read finds the value before it, or none. A read answers within the declared
-session, so a value written in an earlier load of the session reads back in a later one,
-carried by a save point the member took. A session landed through the preload door holds
-a write only where its election carries both of the write's pairs, `key` and `value`,
-since that door's contract draws the turnless-system exception alone
-(`weaver-analysis-state-contract` section 3). It authors no event of its own: its
-`loop.ask` carries the answer whole.
+2026-12-04 between keyed and appended: every write still stands in the record, and every
+write the member landed in its rows, and the rule chooses only what a read answers. A
+write the pass recorded before the read, whose feed the tee took and whose landing the
+member held, is in its view, since the tee's feed and the state ask both run on the
+harness's serving thread (`weaver-harness-Spec` section 6). A write that returned
+`false` never reached the member, so a read finds the value before it, or none. A read
+answers within the declared session, so a value written in an earlier load of the
+session reads back in a later one, carried by a save point the member took. A session
+landed through the preload door holds a write only where its election carries both of
+the write's pairs, `key` and `value`, since that door's contract draws the
+turnless-system exception alone (`weaver-analysis-state-contract` section 3). It authors
+no event of its own: its `loop.ask` carries the answer whole.
 
 **Why 61440 bytes: the value crosses every line whole, the tee's socket among them.**
 Every spelling on the path splices the value as written: the tee's distillate and the

@@ -1252,9 +1252,9 @@ past 255 bytes, before the line takes a sequence, so the record holds no write t
 member could not hold whole. **It has no digest form.** The event requires a turn: the
 recorder refuses one without. **It crosses the state tee whole under every election**
 (section 11): it is the one kind a loop's ask authors whose payload reaches state
-whatever the operator elected, so a loop's write reaches the store and no other ask's
-value does. The write's `loop.ask` names the same key and value in its arguments, whole
-by the same bound, and its value is the port's `true` or `false`.
+whatever the operator elected, so a loop's write reaches the store wherever a tee
+stands and takes it, and no other ask's value does. The write's `loop.ask` names the
+same key and value in its arguments, whole by the same bound, and its value is the port's `true` or `false`.
 
 **`flush` and `recall` carry a turn inside a pass.** A loop's flush or recall, asked in
 a pass, is authored with the pass's turn, since from version 2 of the loop seam on every
