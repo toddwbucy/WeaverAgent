@@ -243,11 +243,12 @@ fn diagnostic_spelling(event: &mut serde_json::Value) {
 /// section 3.2, which version 2 of the loop seam does not move: a
 /// `turn.started` carrying its request crosses payload-free, a clean close
 /// naming a reply crosses as `{"close":"clean"}`, a flush crosses without its
-/// `keep`, and a `loop.ask` is outside the vocabulary.
+/// `keep`, and a `loop.ask` is outside the vocabulary, as is a `state.write`
+/// (version 3: a diagnostic run composes no loop).
 ///
 /// Perturbations: let `convert` splice the structured payloads as they stand
-/// and the three spellings fail; drop `Kind::LoopAsk` from its refused arm and
-/// the build fails on the non-exhaustive match.
+/// and the three spellings fail; drop `Kind::LoopAsk` or `Kind::StateWrite`
+/// from its refused arm and the build fails on the non-exhaustive match.
 #[test]
 fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
     let mut fixture = Diagnostic::new();
@@ -304,6 +305,18 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
     );
     assert!(matches!(
         convert(asked),
+        Err(RecordFailure::OutsideDiagnosticVocabulary)
+    ));
+
+    let written = legacy(
+        Kind::StateWrite,
+        Some(t::Payload::StateWrite(t::StateWrite {
+            key: "k".into(),
+            value: serde_json::value::RawValue::from_string("1".into()).unwrap(),
+        })),
+    );
+    assert!(matches!(
+        convert(written),
         Err(RecordFailure::OutsideDiagnosticVocabulary)
     ));
 }

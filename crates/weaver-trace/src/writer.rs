@@ -366,6 +366,16 @@ impl Recorder {
         self.tee_lost
     }
 
+    /// **Whether a tee stands now**: one is attached and has not been lost,
+    /// per `weaver-harness-loop-contract` section 2.2. The write port reads
+    /// it after its `state.write`'s submit returns, since the recorder feeds
+    /// the tee inside the submit, so a tee standing then took that write
+    /// whole. It differs from `!tee_lost()` on a load that never stood one,
+    /// where nothing was lost and nothing is taken.
+    pub fn tee_standing(&self) -> bool {
+        self.tee.is_some()
+    }
+
     /// **The length `event` would render to if submitted next**, newline
     /// included, its sequence the next this recorder would give: the measure
     /// a `loop.ask`'s author picks its forms against [`LOOP_ASK_LINE_BOUND`]
@@ -566,6 +576,17 @@ fn admit(event: &Event, session: &SessionRef, run: &RunRef) -> Result<(), Failur
     {
         return refuse(SubmitRefusal::PayloadMalformed);
     }
+    // **A `state.write` holds a key of 1 to 255 bytes and a value within its
+    // bound**, per `weaver-trace-Spec` section 3, refused here before the line
+    // takes a sequence, so the record holds no write the member could not
+    // hold whole. The turn is the fourth refusal, `turn_required`'s above.
+    if let Some(Payload::StateWrite(written)) = &event.payload
+        && (written.key.is_empty()
+            || written.key.len() > crate::event::STATE_WRITE_KEY_BOUND
+            || written.value.get().len() > crate::STATE_WRITE_VALUE_BOUND)
+    {
+        return refuse(SubmitRefusal::PayloadMalformed);
+    }
     Ok(())
 }
 
@@ -642,8 +663,10 @@ fn turn_required(kind: Kind) -> bool {
         // An unrecovered call is in an emission, and every emission belongs
         // to the turn that drew it.
         | Kind::ModelUnrecoveredCall
-        // Every ask of a pass falls inside its turn.
-        | Kind::LoopAsk => true,
+        // Every ask of a pass falls inside its turn, and a write's record
+        // with it.
+        | Kind::LoopAsk
+        | Kind::StateWrite => true,
     }
 }
 
@@ -663,7 +686,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, twenty-seven kinds and twenty-two
+/// The total kind-to-payload mapping, twenty-eight kinds and twenty-three
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -671,8 +694,8 @@ pub struct Pressure {
 /// always carries `UnloadClose` as of 2026-10-03**, its cause and, where a
 /// member stood, the grant surface read back at the leave, so it left the
 /// payload-free set. **`turn.started` carries `TurnStarted` as of
-/// 2026-12-02**, the request the turn was handed, so it left the set too, and
-/// `loop.ask` carries `LoopAsk`.
+/// 2026-12-02**, the request the turn was handed, so it left the set too,
+/// `loop.ask` carries `LoopAsk`, and `state.write` carries `StateWrite`.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
@@ -681,6 +704,7 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
         (Kind::SessionClosed, None)
             | (Kind::TurnStarted, Some(Payload::TurnStarted(_)))
             | (Kind::LoopAsk, Some(Payload::LoopAsk(_)))
+            | (Kind::StateWrite, Some(Payload::StateWrite(_)))
             | (Kind::Unload, Some(Payload::Unload(_)))
             | (Kind::Load, Some(Payload::Elections(_)))
             | (

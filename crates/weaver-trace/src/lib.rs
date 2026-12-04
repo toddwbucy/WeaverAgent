@@ -61,6 +61,7 @@
 //!         Kind::SavePoint => "save_point",
 //!         Kind::ModelUnrecoveredCall => "model.unrecovered_call",
 //!         Kind::LoopAsk => "loop.ask",
+//!         Kind::StateWrite => "state.write",
 //!     }
 //! }
 //! ```
@@ -157,8 +158,9 @@ pub use event::{
     Finish, FlushCounts, GrantSurface, InvalidUtf8, Kind, LOOP_ASK_LINE_BOUND, Line, Lineage,
     LoopAsk, LoopIdentity, MemberRelease, ModelField, ModelOutput, Payload, RecallAccount,
     RecallAsk, RecallVerb, RecalledIdentity, Release, ReleaseOutcome, Reply, Reset, RunRef,
-    SavePointTaken, ScoreRatio, SessionRef, StopReason, StoreIdentity, Subsystem, TaskScore,
-    TurnClose, TurnContext, TurnRef, TurnStarted, UnloadClose, raw_payload,
+    STATE_WRITE_KEY_BOUND, STATE_WRITE_VALUE_BOUND, SavePointTaken, ScoreRatio, SessionRef,
+    StateWrite, StopReason, StoreIdentity, Subsystem, TaskScore, TurnClose, TurnContext, TurnRef,
+    TurnStarted, UnloadClose, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};

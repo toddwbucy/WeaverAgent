@@ -139,7 +139,13 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
     // `message.restored` line does too**, as of 2026-09-26 (#697): it is the
     // conversation a branch's run opened under, and a restore from that
     // branch rebuilds it from what custody holds, so no election may thin it.
-    if (event.kind == "message.system" && event.turn.is_none()) || event.kind == "message.restored"
+    // **A `state.write` line does too**, as of the loop contract's version 3
+    // (`weaver-trace-Spec` section 11): it is a value a loop put into state,
+    // and reaching the store is its whole point, so its `key` and `value`
+    // cross whatever the operator elected.
+    if (event.kind == "message.system" && event.turn.is_none())
+        || event.kind == "message.restored"
+        || event.kind == "state.write"
     {
         if let Some(payload) = event.payload {
             let members: BTreeMap<std::borrow::Cow<'_, str>, &RawValue> =

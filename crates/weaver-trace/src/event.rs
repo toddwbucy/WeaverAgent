@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The twenty-seven event kinds, exhaustive, matching the charter's section 3.1
+/// The twenty-eight event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of twenty-seven checked against an
+/// is pinned in `tests/kinds.rs`**, an array of twenty-eight checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -218,6 +218,15 @@ pub enum Kind {
     /// its turn (`weaver-harness-loop-contract` section 2.2).
     #[serde(rename = "loop.ask")]
     LoopAsk,
+    /// One value a loop wrote into state under a key, per charter section
+    /// 3.1's twenty-eighth kind, on the planning seat's acceptance of
+    /// 2026-12-03 of act 4's plan (`weaver-harness-loop-contract` version 3,
+    /// section 2.2): the key and the value whole, the value bounded by
+    /// [`STATE_WRITE_VALUE_BOUND`] so it is never digested, authored before
+    /// the write's `loop.ask`. Turned, and carried whole by the tee under
+    /// every election (`weaver-trace-Spec` section 11).
+    #[serde(rename = "state.write")]
+    StateWrite,
 }
 
 /// **The bound on a `loop.ask` line**, the whole rendered line with its
@@ -225,6 +234,19 @@ pub enum Kind {
 /// the forms against it, the value giving way first, and the recorder
 /// refuses a `loop.ask` line past it. It bounds this kind alone.
 pub const LOOP_ASK_LINE_BOUND: usize = 1024 * 1024;
+
+/// **The bound on a `state.write` value**, 61440 bytes of its spelling, per
+/// `weaver-trace-Spec` section 3: set so the value crosses every line on its
+/// path whole, the tee's nonblocking socket the tightest, its distillate kept
+/// under a third of the socket's default send buffer
+/// (`weaver-harness-loop-contract` section 2.2). The recorder refuses a value
+/// past it before the line takes a sequence.
+pub const STATE_WRITE_VALUE_BOUND: usize = 61440;
+
+/// **The bound on a `state.write` key**, 255 bytes, per `weaver-trace-Spec`
+/// section 3: a key is a string of 1 to 255 bytes, and the recorder refuses an
+/// empty one or a longer one before the line takes a sequence.
+pub const STATE_WRITE_KEY_BOUND: usize = 255;
 
 /// What an event carries beside its envelope. Untagged: the envelope's `kind`
 /// is the discriminant, because a tag would wrap the spliced message bytes in
@@ -236,7 +258,7 @@ pub const LOOP_ASK_LINE_BOUND: usize = 1024 * 1024;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, twenty-seven kinds and twenty-two
+/// The kind-to-payload mapping is total, twenty-eight kinds and twenty-three
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -252,7 +274,8 @@ pub const LOOP_ASK_LINE_BOUND: usize = 1024 * 1024;
 /// `Refusal`, the four model kinds carry their four own variants, the
 /// classify pair carries its two, `recall` carries `Recall`, `score` carries
 /// `Score`, `save_point` carries `SavePoint`, `loop.ask` carries `LoopAsk`,
-/// and the tool bracket's two carry `Deferred`.
+/// `state.write` carries `StateWrite`, and the tool bracket's two carry
+/// `Deferred`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
@@ -349,6 +372,8 @@ pub enum Payload {
     TurnStarted(TurnStarted),
     /// One answered ask of a pass, per `weaver-trace-Spec` section 3.
     LoopAsk(LoopAsk),
+    /// One value a loop wrote into state, per `weaver-trace-Spec` section 3.
+    StateWrite(StateWrite),
 }
 
 /// `turn.started`'s payload, per `weaver-trace-Spec` section 3: the text the
@@ -401,6 +426,18 @@ impl LoopAsk {
             self.value_bytes.is_some(),
         )
     }
+}
+
+/// `state.write`'s payload, per `weaver-trace-Spec` section 3: the loop's key,
+/// a string of 1 to 255 bytes, and the value written, **spliced as its
+/// spelling** (the loop contract's compact form, an object's members in the
+/// order the loop sent them) and never re-rendered, so the record holds the
+/// bytes the loop wrote and the tee carries them on. It has no digest form:
+/// the recorder refuses a value past [`STATE_WRITE_VALUE_BOUND`] instead.
+#[derive(Debug, Clone, Serialize)]
+pub struct StateWrite {
+    pub key: String,
+    pub value: Box<RawValue>,
 }
 
 /// How a turn closed. Internally tagged under the two floor Specs' shared
