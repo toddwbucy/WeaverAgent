@@ -1500,7 +1500,13 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
-    pub prompt: Option<String>,
+    pub prompt: HeldPrompt,
+}
+
+pub enum HeldPrompt {
+    None,
+    One(String),
+    Several,
 }
 ```
 
@@ -1626,13 +1632,14 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   `LoopLaid` is.
 - **`NoPrompt`** answers `read-prompt` where no manifest stands or its latest line holds
   no prompt, **`PromptUnkept`** where the line names a prompt whose copy is not kept,
-  and **`PromptUnknown`** where the line was written before its `prompt` member existed,
-  so its state may hold a prompt admin holds no digest of.
+  and **`PromptUnknown`** where the line carries no `prompt` member, written before the
+  member existed or holding more than one prompt message, so its
+  state may hold a prompt admin holds no digest of.
 - **`SavePoints`** answers `list-save-points`: the manifest's lines in ordinal order,
   newest last, and `cut`, the count of the oldest lines left out to keep the object
   within the 64 KiB a verb's answer carries, absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
   sha256 of the prompt the save point holds, or null where it holds none or its line
-  predates the member, which `PromptUnknown` tells apart for the latest line alone.
+  carries no `prompt` member, which `PromptUnknown` tells apart for the latest line alone.
 - **`PromptRefused`** refuses `seed`'s input before any lock. `cause` is `frame`,
   `digest` and `encoding` as `LoopRefused` names them, or `identity`, a prompt whose
   identity answer would pass the state seam's answer bound.

@@ -1434,8 +1434,8 @@ verb first publishes the room's finished save points as recovered** (section 6),
 `load` from there does and refusing as it refuses, and only then writes its line, so no
 recovered save point outranks the name (CodeRabbit on #715). **The line it writes keeps
 its source's `prompt` state**: the same digest where the source line names one, `null`
-where it holds none, and no member where the source predates the member or no line
-names the file, so `read-prompt` answers `PromptUnknown` over it. A line `restore`
+where it holds none, and no member where the source carries none or no line names the
+file, so `read-prompt` answers `PromptUnknown` over it. A line `restore`
 writes never carries `null` for a prompt it does not know. **The declaration's `[restore]` retires**, on the
 operator's answer of 2026-12-02: a declaration that carries it refuses `UnknownField`
 naming `restore` (`weaver-types-Spec` section 2), so the only way to load older
@@ -1849,8 +1849,10 @@ nothing, as `read-loop`. It reads the manifest's latest line (this section) and 
 digests to its name, it answers `PromptHeld` on one line, naming `sha256`, `bytes` and
 `save_point`, then exactly the bytes, at exit 0. Where the line holds no prompt, or no
 manifest stands, it answers `NoPrompt`, and where the copy is not kept, `PromptUnkept`
-naming `sha256` and `save_point`. Where the line was written before the member existed,
-it answers `PromptUnknown` naming `save_point` (the Planner's ruling of 2026-12-02 on
+naming `sha256` and `save_point`. Where the line carries no member, written before the
+member existed or holding more than one prompt message (this section, the manifest
+line's `prompt`), it answers
+`PromptUnknown` naming `save_point` (the Planner's ruling of 2026-12-02 on
 #715): its state may hold a prompt the former seeding turn entered, which the next load
 seats, and admin holds no digest of it. Each answers at exit 0. A copy that stands and does not
 digest to its name refuses `BoundaryUnverified` naming it.

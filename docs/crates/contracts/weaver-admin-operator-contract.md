@@ -1590,7 +1590,8 @@ territory and its `save-points/` are root's.
   `{"prompt":{"none":{}}}`. Where it holds one whose copy is not kept (a prompt entered
   before version 4), the answer names it without bytes,
   `{"prompt":{"unkept":{"sha256":"<64 hex>","save_point":"<published name>"}}}`. Where
-  the save point's manifest line was written before the `prompt` member existed, its
+  the save point's manifest line carries no `prompt` member, written before the member
+  existed or holding more than one prompt message, its
   prompt is unknown to admin though its state may hold one the next load seats, and the
   answer is `{"prompt":{"unknown":{"save_point":"<published name>"}}}`. A refusal is `ran`, and any other end `fault`, as for `loop`.
 - **The value is the one `seated` names.** The sha256 is over the same bytes as the
@@ -1609,8 +1610,8 @@ territory and its `save-points/` are root's.
 - **`ran` carries `SavePoints`**, the manifest's lines in ordinal order, newest last,
   each with `name`, `sha256`, `ordinal`, `taken` (UTC to the second), `how`
   (`published` or `named`), `prompt` (the sha256 of the prompt it holds, or `null`
-  where it holds none or its line predates the member; `prompt` tells them apart for the
-  latest line alone), and
+  where it holds none or its line carries no `prompt` member; `prompt` tells them apart
+  for the latest line alone), and
   `loadable`: `true` where its file stands under its name and digests to its line, as
   the load and `restore` judge it, else the reason it does not. The last line is the one
   the next load restores. The object stays within the root program's 64 KiB (section 3,
