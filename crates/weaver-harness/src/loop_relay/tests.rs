@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::engine::{Delivered, Generated, Halt};
-use crate::state::RunShape;
+use crate::state::{ReadAnswer, RunShape};
 use nix::sys::socket::{AddressFamily, Shutdown, SockFlag, SockType, shutdown, socketpair};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -207,6 +207,10 @@ enum Call {
     Flush(u64),
     Recall(Option<u64>),
     Shape,
+    /// A write's key and the value's spelling.
+    Write(String, String),
+    /// A read's key.
+    Read(String),
     /// The delta's messages, the step's sampling and its adapter.
     Decode(
         Vec<(String, Vec<String>)>,
@@ -230,6 +234,8 @@ struct Asked {
     tag: u64,
     arguments: Value,
     value: Value,
+    /// The arguments and the value as the relay rendered them, byte for byte.
+    rendered: (String, String),
 }
 
 /// The seat's reads take `&self`, so they are told apart by their answers;
@@ -373,6 +379,15 @@ impl Seat for Stand {
         self.calls.push(Call::Shape);
         self.shape.clone()
     }
+    fn write(&mut self, key: &str, value: &serde_json::value::RawValue) -> Option<bool> {
+        self.calls
+            .push(Call::Write(key.to_string(), value.get().to_string()));
+        Some(true)
+    }
+    fn read(&mut self, key: &str) -> Option<ReadAnswer> {
+        self.calls.push(Call::Read(key.to_string()));
+        Some(ReadAnswer::Absent)
+    }
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
         self.calls.push(Call::Open(request.to_string()));
         self.halt = None;
@@ -443,12 +458,19 @@ impl Seat for Stand {
     fn halted(&self) -> bool {
         self.halt.is_some()
     }
-    fn record_ask(&mut self, ask: &str, tag: u64, arguments: &Value, value: &Value) -> bool {
+    fn record_ask(
+        &mut self,
+        ask: &str,
+        tag: u64,
+        arguments: &serde_json::value::RawValue,
+        value: &serde_json::value::RawValue,
+    ) -> bool {
         self.asked.push(Asked {
             ask: ask.to_string(),
             tag,
-            arguments: arguments.clone(),
-            value: value.clone(),
+            arguments: serde_json::from_str(arguments.get()).expect("raw JSON parses"),
+            value: serde_json::from_str(value.get()).expect("raw JSON parses"),
+            rendered: (arguments.get().to_string(), value.get().to_string()),
         });
         // As `Ports` does: a `loop.ask` the record did not take halts the
         // pass lost.
@@ -641,7 +663,7 @@ const RECALLED: &str = r#"[{"kind": "message.user", "run": "r-1", "turn": "t-2",
 /// record keeps the double the relay parsed. Perturbations: drop the
 /// `loop.ask`, record it for `end`, record a value other than the one
 /// returned, or record the carried temperature widened back; each fails
-/// here.
+/// here. The `fullness` row's rendering is pinned byte for byte.
 #[test]
 fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
     let (mut relay, far, lines) = made(wide());
@@ -738,11 +760,22 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
             tag: tag as u64 + 10,
             arguments: arguments.clone(),
             value: value.clone(),
+            rendered: (arguments.to_string(), value.to_string()),
         })
         .collect();
     assert_eq!(
         seat.asked, recorded,
         "one loop.ask per answered ask, none for the end"
+    );
+    // **An existing row renders the bytes it rendered before** the record took
+    // raw JSON: the relay builds the `fullness` value as a `serde_json` value
+    // and renders it once, its members in that rendering's order.
+    assert_eq!(
+        seat.asked[2].rendered,
+        (
+            "{}".to_string(),
+            r#"{"capacity":100,"resident":7}"#.to_string()
+        )
     );
     assert!(matches!(&result, Ok(outcome) if outcome.delivered == Delivered::Answer));
     assert_eq!(lines.text(), "");

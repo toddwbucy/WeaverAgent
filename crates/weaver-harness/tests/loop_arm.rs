@@ -365,12 +365,18 @@ impl Seat for Recording {
     fn halted(&self) -> bool {
         self.halted
     }
+    fn write(&mut self, _key: &str, _value: &serde_json::value::RawValue) -> Option<bool> {
+        None
+    }
+    fn read(&mut self, _key: &str) -> Option<weaver_harness::ReadAnswer> {
+        None
+    }
     fn record_ask(
         &mut self,
         _ask: &str,
         _tag: u64,
-        _arguments: &serde_json::Value,
-        _value: &serde_json::Value,
+        _arguments: &serde_json::value::RawValue,
+        _value: &serde_json::value::RawValue,
     ) -> bool {
         true
     }

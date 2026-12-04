@@ -244,6 +244,17 @@ impl Record {
         }
     }
 
+    /// **Whether a tee stands now** on the serving arm
+    /// (`weaver_trace::Recorder::tee_standing`), which the write port reads
+    /// after its `state.write`'s submit returns: false on the diagnostic arm,
+    /// which holds no tee.
+    pub fn tee_standing(&self) -> bool {
+        match &self.arm {
+            Arm::Serving(recorder) => recorder.tee_standing(),
+            Arm::Diagnostic(_) => false,
+        }
+    }
+
     /// The serving recorder where that is the arm, read-only, for the tests
     /// that read the structure back.
     pub fn serving(&self) -> Option<&weaver_trace::Recorder> {

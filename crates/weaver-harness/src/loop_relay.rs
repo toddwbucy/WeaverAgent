@@ -304,7 +304,12 @@ impl<W: Write> LoopRelay<W> {
                     // One `loop.ask` per answered ask, after the port's own
                     // events and before the `return` (the contract's 2.2).
                     // A value the record did not take never reaches the loop.
-                    if !seat.record_ask(name, tag, &arguments, &value) {
+                    // Each member is rendered once here, as the record holds
+                    // it.
+                    let rendered = |member: &Value| {
+                        serde_json::value::to_raw_value(member).expect("a JSON value renders")
+                    };
+                    if !seat.record_ask(name, tag, &rendered(&arguments), &rendered(&value)) {
                         return Ok(None);
                     }
                     send_frame(

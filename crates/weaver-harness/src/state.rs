@@ -141,6 +141,17 @@ pub struct Recalled {
     pub pairs: Vec<(String, String)>,
 }
 
+/// **The `read` answer**, per the contract's eighth ask of 2026-12-03: the
+/// newest value the session holds under the key, **carried as the raw JSON the
+/// member served** and never parsed into `serde_json`'s value, which sorts an
+/// object's members, so the loop reads back the bytes it wrote
+/// (`weaver-harness-Spec` section 6); or that the session holds none.
+#[derive(Debug, Clone)]
+pub enum ReadAnswer {
+    Found(Box<serde_json::value::RawValue>),
+    Absent,
+}
+
 /// A save point's stamp as the member answers it, per
 /// `weaver-harness-state-contract` section 2: the save point's digest, and
 /// the trace position it covers, the run and sequence of the last distillate
@@ -342,6 +353,34 @@ impl StateSeam {
     /// mis-attribution reason.
     pub(crate) fn ask_recall(&mut self, last_turns: Option<u64>) -> Option<Vec<Recalled>> {
         self.ask_recall_within(last_turns, ANSWER_BOUND_MS)
+    }
+
+    /// **The `read` ask**, per the contract's eighth ask of 2026-12-03: the
+    /// newest value written under `key` in the declared session, awaited
+    /// inside the harness's two seconds. `None` is the contract's dead peer,
+    /// the leg down, the write refused, the bound expired or the answer
+    /// malformed, converted into the absence the shape ask serves, and the
+    /// serve direction retires on it as on every small ask. Written on the
+    /// serving thread, behind every distillate the tee fed before it, so a
+    /// write the member landed before the ask is in its view.
+    pub(crate) fn ask_read(&mut self, key: &str) -> Option<ReadAnswer> {
+        if self.dead {
+            return None;
+        }
+        let answered = self.read_exchange(key);
+        if answered.is_none() {
+            self.dead = true;
+        }
+        answered
+    }
+
+    fn read_exchange(&mut self, key: &str) -> Option<ReadAnswer> {
+        let mut frame = serde_json::json!({"ask": {"read": {"key": key}}}).to_string();
+        frame.push('\n');
+        if !self.send(frame.as_bytes()) {
+            return None;
+        }
+        self.await_answer(ANSWER_BOUND_MS, parse_read_answer)
     }
 
     /// The `restored` ask, per the contract's `restored` ask of 2026-10-02: what
@@ -851,6 +890,38 @@ fn prefix_message(event: &Recalled) -> Option<weaver_traits::Message> {
         .1
         .as_str();
     serde_json::from_str(&format!("{{\"role\":{role},\"content\":{content}}}")).ok()
+}
+
+/// Parse the read answer, per the contract's eighth ask:
+/// `{"answer":{"read":{"found":true,"value":V}}}` or
+/// `{"answer":{"read":{"found":false}}}`, and nothing else. `V` is kept as the
+/// raw JSON that crossed. A found answer without its value, a value beside
+/// `found: false`, or any further member is malformed and answers nothing.
+fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
+    use serde_json::value::RawValue;
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Frame {
+        answer: Answer,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Answer {
+        read: Body,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        found: bool,
+        #[serde(default)]
+        value: Option<Box<RawValue>>,
+    }
+    let frame: Frame = serde_json::from_str(line).ok()?;
+    match (frame.answer.read.found, frame.answer.read.value) {
+        (true, Some(value)) => Some(ReadAnswer::Found(value)),
+        (false, None) => Some(ReadAnswer::Absent),
+        _ => None,
+    }
 }
 
 /// The grants answer's surface, or nothing where the frame is not one:
