@@ -117,10 +117,11 @@
 # leaving any session's containment, so a session would no longer break the
 # agent's lifetime. It stays off because none is needed and the granted rule
 # does not change (the operator contract section 2). The
-# observer role grants `show` and `read-loop`, and the operator role adds
-# `validate`, `load`, `unload`, `stop`, `save-point`, `restore`,
-# `force-unload`, `install-loop`, `gate-request` and `gate-adopt`, the twelve
-# lines `VERBS` below names (the operator contract sections 2 and 8.11). The rule is checked with
+# observer role grants `show`, `read-loop`, `read-prompt` and
+# `list-save-points`, and the operator role adds `validate`, `load`,
+# `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
+# `gate-request`, `gate-adopt` and `seed`, the fifteen lines `VERBS` below
+# names (the operator contract sections 2, 8.11 and 8.12). The rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
@@ -286,8 +287,8 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt" ;;
-  observer) VERBS="show read-loop" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points" ;;
+  observer) VERBS="show read-loop read-prompt list-save-points" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac
 # **The decoder's three values refuse here what a load refuses without the
