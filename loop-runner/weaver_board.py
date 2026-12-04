@@ -31,10 +31,14 @@ keeps the first it meets as board.broken, and after it sends and waits for nothi
 runner reads board.broken, not what on_turn raised, so a wire file can neither break the
 seam by raising Refused nor keep it by catching one.
 
-The frames are read strictly (the contract's section 2): a member named twice, an
-integer written with a sign, a fraction or an exponent, NaN and Infinity, and a lone
-surrogate are refused, by this module's own code, since Python's json takes each of
-them. A frame over 64 KiB crosses as the segment series of section 2.4."""
+The frames are read strictly (the contract's section 2): a member named twice, NaN and
+Infinity, and a lone surrogate are refused, by this module's own code, since Python's
+json takes each of them. A number that is no integer of 0 to 2^64 - 1 written as digits
+(a sign, a fraction or an exponent) is read as a Number, which no member naming an
+integer takes. A written value may hold a negative integer: board.read gives each back
+as an int, so a loop reads back what it wrote, while ask and wait give the frame as
+read, its negative integers Numbers, which a write takes as they are. A frame over
+64 KiB crosses as the segment series of section 2.4."""
 
 import json
 import math
@@ -277,12 +281,16 @@ def check_written(value):
     if value is None:
         raise Refused("a written value that is null as a whole")
     # A walk with its own stack, as _no_surrogates: (item, the containers it sits in).
+    # Children are pushed reversed, so the walk meets them in the order written and
+    # names the first break the relay's walk names.
     stack = [(value, 0)]
     while stack:
         item, depth = stack.pop()
         if item is None or type(item) is bool or isinstance(item, str):
             continue
-        if type(item) is int or isinstance(item, Number):
+        if type(item) is int or type(item) is float or isinstance(item, Number):
+            # A float is the number the relay would read in its spelling, and is named
+            # as the relay names that number.
             integer = _written_integer(item)
             if integer is None or not WRITTEN_MIN <= integer <= INT_MAX:
                 raise Refused("a written value holding a number with a fraction or an exponent, -0,"
@@ -294,27 +302,40 @@ def check_written(value):
             if type(item) is dict:
                 if not all(isinstance(k, str) for k in item):
                     raise Refused("a written value with an object key that is no string")
-                stack.extend((v, depth + 1) for v in item.values())
+                stack.extend((v, depth + 1) for v in reversed(list(item.values())))
             else:
-                stack.extend((v, depth + 1) for v in item)
+                stack.extend((v, depth + 1) for v in reversed(item))
             continue
         raise Refused("a written value holding %s, which is no JSON value of the contract's"
                       % type(item).__name__)
+    # A lone surrogate is named before the spelling is measured, since encode refuses it.
+    _no_surrogates(value)
     if len(encode(exact(value))) > WRITTEN_BOUND:
         raise Refused("a written value whose spelling is past 61,440 bytes")
 
 
 def exact(value):
     """value with every negative integer read off the wire as a Number given back as its
-    int, so a read gives the loop the value it wrote. Nothing else is changed."""
-    if isinstance(value, Number):
-        integer = _written_integer(value)
-        return value if integer is None else integer
-    if type(value) is list:
-        return [exact(v) for v in value]
-    if type(value) is dict:
-        return {k: exact(v) for k, v in value.items()}
-    return value
+    int, so a read gives the loop the value it wrote. Nothing else is changed. A walk with
+    its own stack, as _no_surrogates, rebuilding each list and object it meets in place."""
+    root = [value]
+    stack = [(root, 0)]
+    while stack:
+        container, at = stack.pop()
+        item = container[at]
+        if isinstance(item, Number):
+            integer = _written_integer(item)
+            if integer is not None:
+                container[at] = integer
+        elif type(item) is list:
+            copy = list(item)
+            container[at] = copy
+            stack.extend((copy, i) for i in range(len(copy)))
+        elif type(item) is dict:
+            copy = dict(item)
+            container[at] = copy
+            stack.extend((copy, k) for k in copy)
+    return root[0]
 
 
 def check_hello(frame, wires_sha256):
@@ -513,6 +534,10 @@ class Board:
             _no_surrogates(frame)
         except Refused as e:
             raise Mistake(str(e)) from None
+        if frame.get("ask") == "write":
+            # A value read back through ask and wait holds its negative integers as
+            # Numbers, which json cannot write: they are sent as the ints they stand for.
+            frame = dict(frame, value=exact(frame["value"]))
         try:
             send_frame(self._sock, encode(frame))
         except Closed as e:
@@ -624,7 +649,7 @@ class Board:
     def write(self, key, value):
         """Put value into state under key: True where the harness's tee took it, False
         otherwise (the contract's row 8)."""
-        return self.wait(self.ask("write", key=key, value=exact(value)))
+        return self.wait(self.ask("write", key=key, value=value))
 
     def read(self, key):
         """The newest value written under key: None where the state member did not

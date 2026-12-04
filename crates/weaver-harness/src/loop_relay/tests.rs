@@ -1703,7 +1703,10 @@ fn a_member_named_twice_among_many_is_found_in_linear_time() {
 fn the_write_and_the_read_reach_their_seat_calls_and_splice_their_values() {
     let (mut relay, far, lines) = made(wide());
     let mut seat = stand();
-    let spelled = r#"{"b":1,"a":[-9223372036854775808,{"d":3,"c":"\u0001é"}],"n":[null,-1]}"#;
+    // The source stays ASCII: `{E}` stands for an e-acute, which crosses unescaped.
+    let spelled: &str =
+        &r#"{"b":1,"a":[-9223372036854775808,{"d":3,"c":"\u0001{E}"}],"n":[null,-1]}"#
+            .replace("{E}", "\u{e9}");
     let (result, raws) = drive(&mut relay, &far, &mut seat, "x", |far| {
         far.frame().expect("the pass");
         far.ask(1, 9, "seated", "");
@@ -1712,7 +1715,8 @@ fn the_write_and_the_read_reach_their_seat_calls_and_splice_their_values() {
             1,
             10,
             "write",
-            r#","key":"k","value": { "b" : 1, "a":[ -9223372036854775808 ,{"d":3,"c":"\u0001é"}],"n":[null,-1]}"#,
+            &r#","key":"k","value": { "b" : 1, "a":[ -9223372036854775808 ,{"d":3,"c":"\u0001{E}"}],"n":[null,-1]}"#
+                .replace("{E}", "\u{e9}"),
         );
         let wrote = far.raw(3000).expect("the write's return");
         far.ask(1, 11, "read", r#","key":"k""#);

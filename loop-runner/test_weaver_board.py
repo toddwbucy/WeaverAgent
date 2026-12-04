@@ -551,5 +551,37 @@ check("nesting 64 levels, a key of 255 bytes and a value of 61,440 bytes are eac
       board.ask("write", key="k" * 255, value=deep) == 0 and board.ask("write", key="k", value="x" * 61438) == 1
       and len(recv_all(harness)) == 2)
 
+board, harness = opened()
+harness.sendmsg([b'{"kind":"return","pass":1,"tag":0,"value":{"found":true,"value":{"n":[-5,-9223372036854775808]}}}'])
+asked = board.wait(board.ask("read", key="k"))["value"]
+check("a value read back through ask and wait writes again as it was read, its Numbers sent as ints",
+      isinstance(asked["n"][0], wb.Number) and recv_all(harness) and board.ask("write", key="k", value=asked) == 1
+      and recv_all(harness) == [b'{"kind":"ask","pass":1,"tag":1,"ask":"write","key":"k","value":{"n":[-5,-9223372036854775808]}}'])
+answer(harness, 1, True)
+board.wait(1)
+check("a written value holding a lone surrogate is the board's Mistake naming it",
+      raises(wb.Mistake, board.write, "k", ["\ud800"]) and recv_all(harness) == [])
+try:
+    board.write("k", ["\ud800"])
+except wb.Mistake as e:
+    named = str(e)
+check("its reason is the surrogate's", named == "a string holding a lone surrogate")
+very = 1
+for _ in range(5000):
+    very = [very]
+check("a written value nested 5,000 deep is a Mistake naming the nesting, not a RecursionError",
+      raises(wb.Mistake, board.write, "k", very) and recv_all(harness) == [])
+try:
+    wb.check_written([1.5, [very]])
+except wb.Refused as e:
+    first = str(e)
+check("of two breaks in one written value, the board names the first in the order written, as the relay does",
+      first.startswith("a written value holding a number"))
+try:
+    wb.check_written({"a": [very], "b": 1.5})
+except wb.Refused as e:
+    first = str(e)
+check("and in an object as well", first.startswith("a written value whose arrays and objects nest"))
+
 print("== %d passed, %d failed" % (passed, len(failed)))
 sys.exit(1 if failed else 0)

@@ -110,8 +110,8 @@ fn the_relay_and_the_python_runner_cross_passes_a_refusal_and_series_both_ways()
         seat.calls[1],
         Call::Write(
             "k".to_string(),
-            r#"{"b":-5,"a":[18446744073709551615,-9223372036854775808,null,"\u0001é"],"z":{"y":true}}"#
-                .to_string()
+            r#"{"b":-5,"a":[18446744073709551615,-9223372036854775808,null,"\u0001{E}"],"z":{"y":true}}"#
+                .replace("{E}", "\u{e9}")
         )
     );
     assert_eq!(

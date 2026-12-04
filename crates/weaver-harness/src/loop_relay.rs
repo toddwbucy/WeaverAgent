@@ -1072,6 +1072,9 @@ fn key(value: &Strict) -> Result<String, Break> {
 /// it, and at most `STATE_WRITE_VALUE_BOUND` bytes so spelled. A member named
 /// twice and a lone surrogate were refused by the frame's parse.
 fn written(value: &Strict) -> Result<Box<RawValue>, Break> {
+    // **The reason line names the bound in words**, as the frames file and the
+    // board name it, so the bound is pinned to the words at compile time.
+    const _: () = assert!(weaver_trace::STATE_WRITE_VALUE_BOUND == 61_440);
     if *value == Strict::Null {
         return Err(Break::WrittenNull);
     }
