@@ -58,7 +58,7 @@ sys.stderr.write(json.dumps(r) + "\n")
 sys.stderr.flush()
 digest = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/2", "wires_sha256": digest},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/3", "wires_sha256": digest},
                   separators=(",", ":")).encode())
 while s.recv(65536):
     pass
@@ -71,7 +71,7 @@ import json, socket, sys, time
 sys.stderr.write(json.dumps({"loop": "start", "reason": "the stuck probe"}) + "\n")
 sys.stderr.flush()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/2", "wires_sha256": "0" * 64},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/3", "wires_sha256": "0" * 64},
                   separators=(",", ":")).encode())
 time.sleep(3600)
 "#;
@@ -82,7 +82,7 @@ const DEAF: &str = r#"
 import hashlib, json, socket, sys, time
 digest = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/2", "wires_sha256": digest},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/3", "wires_sha256": digest},
                   separators=(",", ":")).encode())
 time.sleep(3600)
 "#;

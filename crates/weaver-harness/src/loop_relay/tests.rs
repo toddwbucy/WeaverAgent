@@ -137,7 +137,7 @@ impl Far {
 }
 
 fn hello_text() -> String {
-    format!(r#"{{"kind":"hello","version":"weaver-loop/2","wires_sha256":"{DIGEST}"}}"#)
+    format!(r#"{{"kind":"hello","version":"weaver-loop/3","wires_sha256":"{DIGEST}"}}"#)
 }
 
 fn quick() -> Bounds {
@@ -271,6 +271,11 @@ struct Stand {
     heard_for: Duration,
     /// Whether the record refuses every `loop.ask`, as a latched one does.
     refuse_record: bool,
+    /// Whether a `write`'s `state.write` is refused by the record, as a
+    /// latched one refuses it.
+    refuse_write: bool,
+    /// Whether a `read` finds the member silent.
+    silent_member: bool,
 }
 
 fn stand() -> Stand {
@@ -307,6 +312,8 @@ fn stand() -> Stand {
         cut: false,
         heard_for: Duration::ZERO,
         refuse_record: false,
+        refuse_write: false,
+        silent_member: false,
     }
 }
 
@@ -379,14 +386,32 @@ impl Seat for Stand {
         self.calls.push(Call::Shape);
         self.shape.clone()
     }
+    // **The stand-in holds what it was written**: a read answers the newest
+    // write of its key among the seat's calls, spliced, as the member does.
     fn write(&mut self, key: &str, value: &serde_json::value::RawValue) -> Option<bool> {
         self.calls
             .push(Call::Write(key.to_string(), value.get().to_string()));
+        if self.refuse_write {
+            self.halt.get_or_insert(Halt::Lost);
+            return None;
+        }
         Some(true)
     }
     fn read(&mut self, key: &str) -> Option<ReadAnswer> {
+        let newest = self.calls.iter().rev().find_map(|call| match call {
+            Call::Write(k, v) if k == key => Some(v.clone()),
+            _ => None,
+        });
         self.calls.push(Call::Read(key.to_string()));
-        Some(ReadAnswer::Absent)
+        if self.silent_member {
+            return None;
+        }
+        Some(match newest {
+            Some(value) => ReadAnswer::Found(
+                serde_json::value::RawValue::from_string(value).expect("a written value"),
+            ),
+            None => ReadAnswer::Absent,
+        })
     }
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
         self.calls.push(Call::Open(request.to_string()));
@@ -1139,7 +1164,7 @@ fn a_loop_ask_the_record_refuses_sends_the_loop_nothing() {
     );
     assert_eq!(
         lines.text(),
-        "weaver-harness: the loop relay stopped: the record did not take a loop.ask\n"
+        "weaver-harness: the loop relay stopped: the record did not take a loop.ask or a state.write\n"
     );
     let opened = seat.calls.len();
     let (again, _) = drive(&mut relay, &far, &mut seat, "y", |_| ());
@@ -1658,4 +1683,166 @@ fn a_member_named_twice_among_many_is_found_in_linear_time() {
         took < Duration::from_secs(1),
         "the check took {took:?} over 40,000 members"
     );
+}
+
+// ---- Rows 8 and 9: the write and the read (the contract's section 2.2).
+
+/// **A write and a read reach their seat calls, and each value crosses as
+/// spelled** (the contract's rows 8 and 9, sections 2.2 and 3.2): the write
+/// hands the seat its key and the value's compact spelling, members in the
+/// order sent and a negative integer exact, though the loop wrote it with
+/// white space; the read returns `{"found":true,"value":v}` with `v` spliced
+/// byte for byte, a key never written returns `{"found":false}`, and each
+/// `loop.ask` carries the arguments and the value the `return` carries. An
+/// existing row's `return` keeps its bytes.
+///
+/// Perturbations: hold a negative integer as a double in `Strict`, render
+/// the written value through `serde_json::Value`, or build the `return`
+/// through `serde_json::Value`; each fails here.
+#[test]
+fn the_write_and_the_read_reach_their_seat_calls_and_splice_their_values() {
+    let (mut relay, far, lines) = made(wide());
+    let mut seat = stand();
+    // The source stays ASCII: `{E}` stands for an e-acute, which crosses unescaped.
+    let spelled: &str =
+        &r#"{"b":1,"a":[-9223372036854775808,{"d":3,"c":"\u0001{E}"}],"n":[null,-1]}"#
+            .replace("{E}", "\u{e9}");
+    let (result, raws) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 9, "seated", "");
+        let seated = far.raw(3000).expect("the seated return");
+        far.ask(
+            1,
+            10,
+            "write",
+            &r#","key":"k","value": { "b" : 1, "a":[ -9223372036854775808 ,{"d":3,"c":"\u0001{E}"}],"n":[null,-1]}"#
+                .replace("{E}", "\u{e9}"),
+        );
+        let wrote = far.raw(3000).expect("the write's return");
+        far.ask(1, 11, "read", r#","key":"k""#);
+        let read = far.raw(3000).expect("the read's return");
+        far.ask(1, 12, "read", r#","key":"never""#);
+        let absent = far.raw(3000).expect("the read's return");
+        far.end(1, 13, "null");
+        [seated, wrote, read, absent].map(|r| String::from_utf8(r).expect("UTF-8"))
+    });
+    assert!(result.is_ok(), "{result:?} {}", lines.text());
+    assert_eq!(
+        raws,
+        [
+            r#"{"kind":"return","pass":1,"tag":9,"value":true}"#.to_string(),
+            r#"{"kind":"return","pass":1,"tag":10,"value":true}"#.to_string(),
+            format!(
+                r#"{{"kind":"return","pass":1,"tag":11,"value":{{"found":true,"value":{spelled}}}}}"#
+            ),
+            r#"{"kind":"return","pass":1,"tag":12,"value":{"found":false}}"#.to_string(),
+        ]
+    );
+    assert_eq!(
+        seat.calls[1..4],
+        [
+            Call::Write("k".to_string(), spelled.to_string()),
+            Call::Read("k".to_string()),
+            Call::Read("never".to_string()),
+        ]
+    );
+    let rendered: Vec<(&str, &str, &str)> = seat
+        .asked
+        .iter()
+        .map(|a| (a.ask.as_str(), a.rendered.0.as_str(), a.rendered.1.as_str()))
+        .collect();
+    let read_value = format!(r#"{{"found":true,"value":{spelled}}}"#);
+    let write_arguments = format!(r#"{{"key":"k","value":{spelled}}}"#);
+    assert_eq!(
+        rendered,
+        vec![
+            ("seated", "{}", "true"),
+            ("write", write_arguments.as_str(), "true"),
+            ("read", r#"{"key":"k"}"#, read_value.as_str()),
+            ("read", r#"{"key":"never"}"#, r#"{"found":false}"#),
+        ]
+    );
+}
+
+/// **A halted pass still writes and reads** (the contract's section 3.2): a
+/// stop heard while the relay waits halts the pass, and the write and the
+/// read that follow reach the seat and return as in an open pass.
+///
+/// Perturbation: answer a halted pass's write `null` without the seat, as the
+/// flush does; this fails.
+#[test]
+fn a_halted_pass_still_writes_and_reads() {
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.halt_on_wait = Some(Halt::Directive);
+    let (_, values) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 0, "write", r#","key":"why","value":"stopped""#);
+        let wrote = far.frame().expect("a return");
+        far.ask(1, 1, "read", r#","key":"why""#);
+        let read = far.frame().expect("a return");
+        far.end(1, 2, "null");
+        (wrote, read)
+    });
+    assert!(seat.halt.is_some(), "the pass halted");
+    assert_eq!(values.0["value"], json!(true));
+    assert_eq!(
+        values.1["value"],
+        json!({"found": true, "value": "stopped"})
+    );
+    assert!(
+        seat.calls
+            .contains(&Call::Write("why".to_string(), r#""stopped""#.to_string()))
+    );
+}
+
+/// **A write whose `state.write` the record refuses sends the loop nothing
+/// more** (the contract's section 3.2): no `return`, no `loop.ask`, the pass
+/// closed with its halt, no `fault`, and the relay broken for the load.
+///
+/// Perturbation: answer the refused write `false`, as a lost tee; this fails.
+#[test]
+fn a_write_the_record_refuses_sends_the_loop_nothing() {
+    let (mut relay, far, lines) = made(wide());
+    let mut seat = stand();
+    seat.refuse_write = true;
+    let (result, after) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 0, "write", r#","key":"k","value":1"#);
+        far.frame()
+    });
+    assert_eq!(after, None, "no return reached the loop");
+    assert!(lost(&result), "{result:?}");
+    assert!(seat.asked.is_empty(), "no loop.ask");
+    assert!(
+        matches!(seat.calls.last(), Some(Call::Close(PassEnd::Ended))),
+        "closed with the halt, no break: {:?}",
+        seat.calls
+    );
+    assert_eq!(
+        lines.text(),
+        "weaver-harness: the loop relay stopped: the record did not take a loop.ask or a state.write\n"
+    );
+    let (again, _) = drive(&mut relay, &far, &mut seat, "y", |_| ());
+    assert!(lost(&again), "{again:?}");
+}
+
+/// **A read the member does not answer returns `null`** (the contract's row
+/// 9): the seat's `None` crosses as the value `null`, recorded so.
+///
+/// Perturbation: answer the silent read `{"found":false}`; this fails.
+#[test]
+fn a_read_the_member_does_not_answer_returns_null() {
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.silent_member = true;
+    let (_, raw) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 0, "read", r#","key":"k""#);
+        let raw = far.raw(3000).expect("a return");
+        far.end(1, 1, "null");
+        raw
+    });
+    assert_eq!(raw, br#"{"kind":"return","pass":1,"tag":0,"value":null}"#);
+    assert_eq!(seat.asked[0].rendered.1, "null");
 }
