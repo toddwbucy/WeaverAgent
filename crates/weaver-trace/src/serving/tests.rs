@@ -179,6 +179,7 @@ fn registry_is_closed_and_covers_every_merged_kind() {
         "state.store.measurement",
         "ste100.result",
         "loop.ask",
+        "state.write",
     ];
     assert_eq!(REGISTRY_ID, "state-copy/1");
     assert_eq!(Kind::ALL.len(), expected.len());

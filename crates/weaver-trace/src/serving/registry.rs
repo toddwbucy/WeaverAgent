@@ -54,7 +54,7 @@ vocabulary!(Kind {
     StateMarkPosition => "state.mark.position", StatePlacement => "state.placement",
     InputOffered => "input.offered", StateFlow => "state.flow",
     StateStoreMeasurement => "state.store.measurement", Ste100Result => "ste100.result",
-    LoopAsk => "loop.ask",
+    LoopAsk => "loop.ask", StateWrite => "state.write",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -110,7 +110,8 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::StateFlow
         | K::StateStoreMeasurement
         | K::Ste100Result
-        | K::LoopAsk => S::None,
+        | K::LoopAsk
+        | K::StateWrite => S::None,
     }
 }
 
@@ -141,7 +142,8 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::ModelUnrecoveredCall
         | K::StepOutcome
         | K::StateMark
-        | K::LoopAsk => T::Required,
+        | K::LoopAsk
+        | K::StateWrite => T::Required,
         K::Load
         | K::Unload
         | K::SessionClosed

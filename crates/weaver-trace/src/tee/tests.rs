@@ -182,3 +182,67 @@ fn a_turnless_event_stays_turnless() {
     let frame = distill(line, &Election::default()).expect("distills");
     assert!(!frame.contains("turn"), "{frame}");
 }
+
+/// A `state.write` line as the recorder renders it: the value's members out
+/// of sorted order and a large negative integer, so a re-rendering shows.
+const WRITE: &str = concat!(
+    r#"{"session":"alpha-1","run":"r-1","turn":"t-2","kind":"state.write","#,
+    r#""sequence":"11","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+    r#""payload":{"key":"plan","value":{"z":1,"a":-9223372036854775808,"s":"\u0001"}}}"#
+);
+
+/// The frame every election gives the write above: the envelope whole and
+/// both pairs, each the member's canonical JSON as it stands.
+const WRITE_FRAME: &str = concat!(
+    r#"{"envelope":{"session":"alpha-1","run":"r-1","turn":"t-2","#,
+    r#""kind":"state.write","sequence":"11"},"pairs":{"key":"plan","#,
+    r#""value":{"z":1,"a":-9223372036854775808,"s":"\u0001"}}}"#,
+    "\n"
+);
+
+/// **A `state.write` line distills whole under every election**, per
+/// `weaver-trace-Spec` section 11 as of the loop contract's version 3: under
+/// an election that names no kind (`all_kinds` false, `keys` empty), under
+/// one that names the kind with no paths, under one that names other kinds
+/// only, and under the default, the frame carries `key` and `value` verbatim.
+///
+/// Perturbations: drop `state.write` from the whole-distill arm, or consult
+/// the election before it, and the election naming nothing refuses the line
+/// and the kind named with no paths carries no pairs.
+#[test]
+fn a_state_write_distills_whole_under_every_election() {
+    let naming_nothing = Election {
+        all_kinds: false,
+        keys: Vec::new(),
+    };
+    let naming_it_bare = Election {
+        all_kinds: false,
+        keys: vec![ElectedKind {
+            kind: "state.write".into(),
+            paths: Vec::new(),
+        }],
+    };
+    let naming_others = Election {
+        all_kinds: false,
+        keys: vec![ElectedKind {
+            kind: "turn.closed".into(),
+            paths: vec!["close".into()],
+        }],
+    };
+    for (election, what) in [
+        (&naming_nothing, "an election naming no kind"),
+        (&naming_it_bare, "the kind named with no paths"),
+        (&naming_others, "other kinds named only"),
+        (&Election::default(), "the default"),
+    ] {
+        assert_eq!(
+            distill(WRITE, election).as_deref(),
+            Some(WRITE_FRAME),
+            "{what}"
+        );
+    }
+    assert!(
+        distill(LINE, &naming_nothing).is_none(),
+        "the floor is the write's alone"
+    );
+}

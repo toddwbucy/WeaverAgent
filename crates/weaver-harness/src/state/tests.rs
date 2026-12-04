@@ -58,6 +58,49 @@ fn the_shape_answer_parses_whole_or_not_at_all() {
     }
 }
 
+/// **The read answer parses whole or not at all** (`weaver-harness-state-contract`
+/// section 2, the eighth ask): a found value is kept as the raw JSON that
+/// crossed, its members unsorted and its numbers as spelled, and the
+/// not-found frame is the absence. A found answer without its value, a value
+/// beside `found: false` (a `null` one included), a value of `null` (a written value holds no
+/// top-level `null`), a `found` that is not a boolean, any further member at
+/// any level, or another ask's answer is malformed and answers nothing.
+///
+/// Perturbations: accept a further member (drop `deny_unknown_fields` from
+/// the body), or answer the absence for a found answer without its value;
+/// each fails here.
+#[test]
+fn the_read_answer_parses_whole_or_not_at_all() {
+    let found = parse_read_answer(
+        r#"{"answer":{"read":{"found":true,"value":{"b":1.50,"a":[-0,{"d":3,"c":4}]}}}}"#,
+    );
+    match found {
+        Some(ReadAnswer::Found(value)) => {
+            assert_eq!(value.get(), r#"{"b":1.50,"a":[-0,{"d":3,"c":4}]}"#)
+        }
+        other => panic!("found: {other:?}"),
+    }
+    assert!(matches!(
+        parse_read_answer(r#"{"answer":{"read":{"found":false}}}"#),
+        Some(ReadAnswer::Absent)
+    ));
+    for malformed in [
+        r#"{"answer":{"read":{"found":true}}}"#,
+        r#"{"answer":{"read":{"found":false,"value":1}}}"#,
+        r#"{"answer":{"read":{"found":false,"value":null}}}"#,
+        r#"{"answer":{"read":{"found":true,"value":null}}}"#,
+        r#"{"answer":{"read":{"found":"true","value":1}}}"#,
+        r#"{"answer":{"read":{"found":true,"value":1,"key":"k"}}}"#,
+        r#"{"answer":{"read":{"found":false},"shape":{}}}"#,
+        r#"{"answer":{"read":{"found":false}},"more":1}"#,
+        r#"{"answer":{"read":{}}}"#,
+        r#"{"answer":{"shape":{"runs":[]}}}"#,
+        "not json",
+    ] {
+        assert!(parse_read_answer(malformed).is_none(), "{malformed}");
+    }
+}
+
 /// The bounded wait converts a silent peer into a missing answer: a
 /// member that never speaks costs the answer inside the bound, never a
 /// hang. The bound is the constant's, so the test waits it out once.

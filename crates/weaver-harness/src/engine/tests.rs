@@ -6004,6 +6004,8 @@ fn pass_generation(emission: &str, finish: Finish, resident: u64) -> Generation 
 /// every directive the peer read, and the stop's answer where one was
 /// dialed.
 struct PassRun {
+    /// Each record line as the recorder holds it, byte for byte.
+    raw: Vec<String>,
     lines: Vec<serde_json::Value>,
     directives: Vec<weaver_types::TokenDirective>,
     stop_answer: Option<weaver_types::LifecycleAnswer>,
@@ -6063,6 +6065,18 @@ fn with_pass_heard<R>(
     script: Vec<PeerStep>,
     heard: Vec<weaver_types::Payload>,
     hold: bool,
+    body: impl FnOnce(&mut Ports<'_>) -> R,
+) -> (R, PassRun) {
+    with_pass_seam(script, heard, hold, None, body)
+}
+
+/// [`with_pass_heard`] with the run's state leg standing on `state`, where
+/// one is given, as a serving run's seat holds it.
+fn with_pass_seam<R>(
+    script: Vec<PeerStep>,
+    heard: Vec<weaver_types::Payload>,
+    hold: bool,
+    state: Option<&mut crate::state::StateSeam>,
     body: impl FnOnce(&mut Ports<'_>) -> R,
 ) -> (R, PassRun) {
     let stop = !heard.is_empty();
@@ -6226,7 +6240,7 @@ fn with_pass_heard<R>(
             &listener,
             Some(&mut slot),
             None,
-            None,
+            state,
             None,
             &mut fullness,
             &mut pressure_reported,
@@ -6255,15 +6269,20 @@ fn with_pass_heard<R>(
     } else {
         None
     };
-    let lines = recorder
+    let raw: Vec<String> = recorder
         .structure()
         .expect("the serving record")
         .iter()
-        .map(|r| serde_json::from_str(r.line.as_ref()).expect("one value"))
+        .map(|r| r.line.to_string())
+        .collect();
+    let lines = raw
+        .iter()
+        .map(|line| serde_json::from_str(line).expect("one value"))
         .collect();
     (
         answered,
         PassRun {
+            raw,
             lines,
             directives,
             stop_answer,
@@ -7235,6 +7254,11 @@ fn a_break_in_a_halted_pass_closes_with_the_halts_close() {
     );
 }
 
+/// A value as the raw JSON the relay renders for `record_ask`.
+fn raw(value: serde_json::Value) -> Box<serde_json::value::RawValue> {
+    serde_json::value::to_raw_value(&value).expect("a JSON value renders")
+}
+
 /// **`Ports::record_ask` answers whether the record took the ask**, which
 /// the relay reads before it sends the `return`
 /// (`weaver-harness-loop-contract` section 3.2): `true` for a pass's ask over
@@ -7247,22 +7271,22 @@ fn a_loop_ask_answers_whether_the_record_took_it() {
         let none = ports.record_ask(
             "seated",
             0,
-            &serde_json::json!({}),
-            &serde_json::json!(true),
+            &raw(serde_json::json!({})),
+            &raw(serde_json::json!(true)),
         );
         ports.open_pass("ask me").expect("the pass opens");
         let took = ports.record_ask(
             "seated",
             0,
-            &serde_json::json!({}),
-            &serde_json::json!(true),
+            &raw(serde_json::json!({})),
+            &raw(serde_json::json!(true)),
         );
         ports.latch_record();
         let latched = ports.record_ask(
             "seated",
             1,
-            &serde_json::json!({}),
-            &serde_json::json!(true),
+            &raw(serde_json::json!({})),
+            &raw(serde_json::json!(true)),
         );
         let halted = ports.pass_halted();
         let _ = ports.close_pass(PassEnd::Ended);
@@ -7285,20 +7309,20 @@ fn a_loop_ask_gives_way_value_first() {
         ports.record_ask(
             "seated",
             0,
-            &serde_json::json!({}),
-            &serde_json::json!(true),
+            &raw(serde_json::json!({})),
+            &raw(serde_json::json!(true)),
         );
         ports.record_ask(
             "recall",
             1,
-            &serde_json::json!({"last_turns": 4}),
-            &serde_json::json!(big),
+            &raw(serde_json::json!({"last_turns": 4})),
+            &raw(serde_json::json!(big)),
         );
         ports.record_ask(
             "decode",
             2,
-            &serde_json::json!({"delta": big}),
-            &serde_json::json!(big),
+            &raw(serde_json::json!({"delta": big})),
+            &raw(serde_json::json!(big)),
         );
         ports.close_pass(PassEnd::Ended)
     });
@@ -7372,4 +7396,455 @@ fn a_failure_heard_in_the_wait_halts_lost_and_the_wait_then_watches_the_loop_alo
     );
     assert_eq!(third, LoopWait::Ready, "the loop's end is watched alone");
     assert!(matches!(closed, Err(TurnError::ChannelLost)), "{closed:?}");
+}
+
+/// A raw JSON text as a loop sent it, spelled as given.
+fn raw_text(text: &str) -> Box<serde_json::value::RawValue> {
+    serde_json::value::RawValue::from_string(text.to_string()).expect("a JSON text")
+}
+
+/// The record's `loop.ask` lines from `"payload":` to their end, byte for
+/// byte without the newline; the part before carries the clocks.
+fn ask_payloads(run: &PassRun) -> Vec<String> {
+    run.raw
+        .iter()
+        .filter(|line| line.contains(r#""kind":"loop.ask""#))
+        .map(|line| {
+            let payload = &line[line.find(r#""payload":"#).expect("a payload")..];
+            payload.strip_suffix('\n').expect("one line").to_string()
+        })
+        .collect()
+}
+
+/// **An existing row's `loop.ask` keeps its bytes** under the raw authoring
+/// (`weaver-harness-loop-contract` section 2.2): the relay renders each
+/// member once and the record splices it, so the `fullness` and `recall`
+/// rows, whose values the relay builds as `serde_json` values, author the
+/// line they authored before. The two payloads below are the lines the
+/// authoring through `serde_json::Value` produced on 2026-12-04 at the base
+/// of this change, captured from the same calls.
+///
+/// Perturbation: splice the value in `author_loop_ask` as
+/// `serde_json::to_string_pretty` spells it; both lines fail here.
+#[test]
+fn an_existing_rows_loop_ask_keeps_its_bytes() {
+    let (_, run) = with_pass(vec![], false, |ports| {
+        ports.open_pass("ask me").expect("the pass opens");
+        ports.record_ask(
+            "fullness",
+            3,
+            &raw(serde_json::json!({})),
+            &raw(serde_json::json!({"resident": 7, "capacity": 100})),
+        );
+        ports.record_ask(
+            "recall",
+            4,
+            &raw(serde_json::json!({"last_turns": 4})),
+            &raw(serde_json::json!([{"kind": "message.user", "run": "r-1",
+                "turn": "t-2", "sequence": "9",
+                "pairs": {"content": "[{\"type\":\"text\",\"text\":\"hi\"}]"}}])),
+        );
+        ports.close_pass(PassEnd::Ended)
+    });
+    assert_eq!(
+        ask_payloads(&run),
+        vec![
+            r#""payload":{"ask":"fullness","tag":3,"arguments":{},"value":{"capacity":100,"resident":7}}}"#,
+            r#""payload":{"ask":"recall","tag":4,"arguments":{"last_turns":4},"value":[{"kind":"message.user","pairs":{"content":"[{\"type\":\"text\",\"text\":\"hi\"}]"},"run":"r-1","sequence":"9","turn":"t-2"}]}}"#,
+        ]
+    );
+}
+
+/// **A value's members keep the order the loop sent them** in its
+/// `loop.ask` (`weaver-harness-loop-contract` section 2.2): the record holds
+/// the raw JSON as it was handed over, at every depth.
+///
+/// Perturbation: parse the value into `serde_json::Value` and render it
+/// again in `author_loop_ask`, which sorts an object's members; this fails.
+#[test]
+fn a_loop_ask_value_keeps_its_members_in_the_order_sent() {
+    let (_, run) = with_pass(vec![], false, |ports| {
+        ports.open_pass("ask me").expect("the pass opens");
+        ports.record_ask(
+            "read",
+            5,
+            &raw_text(r#"{"key":"k"}"#),
+            &raw_text(r#"{"found":true,"value":{"b":1,"a":[2,{"d":3,"c":4}]}}"#),
+        );
+        ports.close_pass(PassEnd::Ended)
+    });
+    assert_eq!(
+        ask_payloads(&run),
+        vec![
+            r#""payload":{"ask":"read","tag":5,"arguments":{"key":"k"},"value":{"found":true,"value":{"b":1,"a":[2,{"d":3,"c":4}]}}}}"#
+        ]
+    );
+}
+
+/// **The write port authors its `state.write` and answers the tee's taking**
+/// (`weaver-harness-Spec` section 6, `weaver-harness-loop-contract` section
+/// 2.2, row 8): with no pass it authors nothing and answers `None`; inside
+/// the pass, `false` where no tee stands, `true` where the tee took this
+/// write's feed, `false` where this write's own feed lost it, and `false`
+/// after. Every write stands on the record inside the pass's turn, after
+/// `turn.started` and before `turn.closed`, its key and its value spelled as
+/// the loop sent them, and the tee's peer reads the taken one whole.
+///
+/// Perturbations: answer `true` with no tee standing (read `!tee_lost`), or
+/// answer before the submit returns (read the tee before the feed); each
+/// fails here.
+#[test]
+fn the_write_port_authors_its_write_and_answers_the_tees_taking() {
+    use std::io::Read;
+    let (ours, mut theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
+    let election = weaver_trace::Election {
+        all_kinds: false,
+        keys: Vec::new(),
+    };
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election).expect("the tee");
+    let ((answers, fed), run) = with_pass(vec![], false, |ports| {
+        let unopened = ports.write("k", &raw_text("0"));
+        ports.open_pass("write").expect("the pass opens");
+        let no_tee = ports.write("k", &raw_text(r#"{"b":1,"a":2}"#));
+        assert!(ports.recorder.attach_tee(tee), "the serving arm");
+        let taken = ports.write("k", &raw_text("2"));
+        theirs.set_nonblocking(true).expect("nonblocking");
+        let mut fed = String::new();
+        let _ = theirs.read_to_string(&mut fed);
+        drop(theirs);
+        let lost = ports.write("k", &raw_text("3"));
+        let after = ports.write("k", &raw_text("4"));
+        let halted = ports.pass_halted();
+        let _ = ports.close_pass(PassEnd::Ended);
+        ((unopened, no_tee, taken, lost, after, halted), fed)
+    });
+    assert_eq!(
+        answers,
+        (
+            None,
+            Some(false),
+            Some(true),
+            Some(false),
+            Some(false),
+            false
+        )
+    );
+    let writes = run.of("state.write");
+    assert_eq!(
+        writes.len(),
+        4,
+        "every write in the pass stands on the record"
+    );
+    let turn = &run.of("turn.started")[0]["turn"];
+    assert!(
+        writes
+            .iter()
+            .all(|w| &w["turn"] == turn && w["payload"]["key"] == "k")
+    );
+    let kinds = run.kinds();
+    let first = kinds.iter().position(|k| *k == "state.write").unwrap();
+    let last = kinds.iter().rposition(|k| *k == "state.write").unwrap();
+    assert!(kinds.iter().position(|k| *k == "turn.started").unwrap() < first);
+    assert!(last < kinds.iter().position(|k| *k == "turn.closed").unwrap());
+    assert!(
+        run.raw
+            .iter()
+            .any(|line| line.contains(r#""payload":{"key":"k","value":{"b":1,"a":2}}"#)),
+        "the value as the loop spelled it: {:?}",
+        run.raw
+    );
+    let distillates: Vec<&str> = fed.lines().filter(|l| l.contains("state.write")).collect();
+    assert_eq!(
+        distillates.len(),
+        1,
+        "the taken write crossed whole: {fed:?}"
+    );
+    assert!(distillates[0].contains(r#""value":2"#), "{fed:?}");
+}
+
+/// **A `state.write` the record refuses answers nothing and halts the pass
+/// `"lost"`** (`weaver-harness-loop-contract` section 3.2, `weaver-trace-Spec`
+/// section 3): an empty key and a value one byte past
+/// `STATE_WRITE_VALUE_BOUND` are each refused before a sequence is taken, and
+/// a latched record authors no write.
+///
+/// Perturbation: answer `Some(false)` for a refused write, as for a lost tee;
+/// this fails.
+#[test]
+fn a_write_the_record_refuses_answers_nothing_and_halts_the_pass_lost() {
+    let past = format!(
+        "\"{}\"",
+        "x".repeat(weaver_trace::STATE_WRITE_VALUE_BOUND - 1)
+    );
+    for (key, value) in [("", "1".to_string()), ("k", past)] {
+        let (answers, run) = with_pass(vec![], false, |ports| {
+            ports.open_pass("write").expect("the pass opens");
+            let refused = ports.write(key, &raw_text(&value));
+            let halted = ports.pass_halted();
+            let _ = ports.close_pass(PassEnd::Ended);
+            (refused, halted)
+        });
+        assert_eq!(answers, (None, true), "key {key:?}");
+        assert!(run.of("state.write").is_empty());
+    }
+    let (answers, run) = with_pass(vec![], false, |ports| {
+        ports.open_pass("write").expect("the pass opens");
+        ports.latch_record();
+        let latched = ports.write("k", &raw_text("1"));
+        let halted = ports.pass_halted();
+        let _ = ports.close_pass(PassEnd::Ended);
+        (latched, halted)
+    });
+    assert_eq!(answers, (None, true));
+    assert!(run.of("state.write").is_empty());
+}
+
+/// A value of exactly `STATE_WRITE_VALUE_BOUND` bytes of spelling.
+fn value_at_the_bound() -> Box<serde_json::value::RawValue> {
+    raw_text(&format!(
+        "\"{}\"",
+        "x".repeat(weaver_trace::STATE_WRITE_VALUE_BOUND - 2)
+    ))
+}
+
+/// The tee's socket pair with the send buffer set to the 212,992 bytes the
+/// loop contract's arithmetic names (the kernel doubles the value set), so
+/// the count of writes it takes is the code's and not the host's default.
+fn tee_pair() -> (
+    std::os::unix::net::UnixStream,
+    std::os::unix::net::UnixStream,
+) {
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
+    nix::sys::socket::setsockopt(&ours, nix::sys::socket::sockopt::SndBuf, &106_496)
+        .expect("the send buffer");
+    assert_eq!(
+        nix::sys::socket::getsockopt(&ours, nix::sys::socket::sockopt::SndBuf).unwrap(),
+        212_992
+    );
+    (ours, theirs)
+}
+
+/// **A burst of writes past the tee's buffer answers `false` at the write
+/// that meets it, and a read between writes drains it** (the brief's
+/// decision 3, `weaver-harness-loop-contract` section 2.2's limit): four
+/// writes at the bound into a socket nobody reads answer `true` three times
+/// and `false` at the fourth, every one standing on the record. The same four
+/// with a `read` after each, over a state leg that is a clone of the tee's
+/// socket as a serving run's is, all answer `true`: the member answers the
+/// read only after reading every distillate before it, so the read returns
+/// over an empty socket. The stand-in member reads nothing until a read is
+/// about to be asked, as a member slow to drain would.
+///
+/// After the write that lost the tee, a read answers `None` and asks nothing.
+///
+/// Perturbations: answer every write `true`, and the first part fails; let
+/// the read ask after the tee is lost, and the last part fails.
+#[test]
+fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
+    use std::io::{BufRead, Write};
+    let election = || weaver_trace::Election {
+        all_kinds: false,
+        keys: Vec::new(),
+    };
+    let (ours, theirs) = tee_pair();
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let (undrained, run) = with_pass(vec![], false, |ports| {
+        ports.recorder.attach_tee(tee);
+        ports.open_pass("write").expect("the pass opens");
+        let answers: Vec<_> = (0..4)
+            .map(|_| ports.write("k", &value_at_the_bound()))
+            .collect();
+        let _ = ports.close_pass(PassEnd::Ended);
+        answers
+    });
+    drop(theirs);
+    assert_eq!(
+        undrained,
+        vec![Some(true), Some(true), Some(true), Some(false)]
+    );
+    assert_eq!(run.of("state.write").len(), 4);
+
+    let (ours, theirs) = tee_pair();
+    let leg = ours.try_clone().expect("the state leg's clone");
+    leg.set_nonblocking(true).expect("nonblocking");
+    let mut seam = crate::state::StateSeam::new(leg);
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let (go, gate) = std::sync::mpsc::channel::<()>();
+    let member = std::thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(theirs.try_clone().expect("clone"));
+        let mut answer = theirs;
+        let mut writes = 0;
+        for () in gate {
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).expect("a line") == 0 {
+                    return writes;
+                }
+                if line.contains(r#""kind":"state.write""#) {
+                    writes += 1;
+                }
+                if line.starts_with(r#"{"ask":{"read":"#) {
+                    answer
+                        .write_all(b"{\"answer\":{\"read\":{\"found\":false}}}\n")
+                        .expect("the answer");
+                    break;
+                }
+            }
+        }
+        writes
+    });
+    let ((written, read), _) = with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
+        ports.recorder.attach_tee(tee);
+        ports.open_pass("write").expect("the pass opens");
+        let mut written = Vec::new();
+        let mut read = Vec::new();
+        for _ in 0..4 {
+            written.push(ports.write("k", &value_at_the_bound()));
+            go.send(()).expect("the member waits");
+            read.push(matches!(
+                ports.read("k"),
+                Some(crate::state::ReadAnswer::Absent)
+            ));
+        }
+        drop(go);
+        let _ = ports.close_pass(PassEnd::Ended);
+        (written, read)
+    });
+    assert_eq!(written, vec![Some(true); 4]);
+    assert_eq!(read, vec![true; 4], "each read answered");
+    assert_eq!(member.join().expect("the member"), 4, "every write crossed");
+
+    // **After the write that lost the tee, a read asks nothing** and answers
+    // `None`: the leg is the dead member's, and the feed the tee gave up part
+    // way stands on the shared socket where an ask would be glued to it. The
+    // member drains the socket before the read, so an ask would find room.
+    let (ours, mut theirs) = tee_pair();
+    theirs.set_nonblocking(true).expect("nonblocking");
+    let leg = ours.try_clone().expect("the state leg's clone");
+    leg.set_nonblocking(true).expect("nonblocking");
+    let mut seam = crate::state::StateSeam::new(leg);
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let ((lost, after, crossed), _) =
+        with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
+            ports.recorder.attach_tee(tee);
+            ports.open_pass("write").expect("the pass opens");
+            let lost: Vec<_> = (0..4)
+                .map(|_| ports.write("k", &value_at_the_bound()))
+                .collect();
+            let mut drained = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut theirs, &mut drained);
+            let after = ports.read("k");
+            let mut crossed = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut theirs, &mut crossed);
+            let _ = ports.close_pass(PassEnd::Ended);
+            (lost, after, crossed)
+        });
+    assert_eq!(lost, vec![Some(true), Some(true), Some(true), Some(false)]);
+    assert!(after.is_none());
+    assert!(
+        crossed.is_empty(),
+        "no ask after the lost tee: {:?}",
+        String::from_utf8_lossy(&crossed)
+    );
+}
+
+/// **The read port carries the member's value as it crossed and authors
+/// nothing** (`weaver-harness-Spec` section 6, `weaver-harness-loop-contract`
+/// section 2.2, row 9): the ask is the state contract's `read` frame with
+/// the key spelled as JSON; a found value comes back as the raw JSON the
+/// member served, its members in the order they crossed; a not-found answer
+/// is the absence; and the record gains no event. With no pass the port
+/// answers `None` and asks nothing.
+///
+/// Perturbations: parse the found value into `serde_json::Value` and render
+/// it again in `parse_read_answer`, or ask with no pass; each fails here.
+#[test]
+fn the_read_port_carries_the_members_value_as_it_crossed() {
+    use std::io::{Read, Write};
+    let (ours, mut member) = std::os::unix::net::UnixStream::pair().expect("pair");
+    ours.set_nonblocking(true).expect("nonblocking");
+    let mut seam = crate::state::StateSeam::new(ours);
+    let ((unopened, found, absent, authored), _) = with_pass_seam(
+        vec![],
+        vec![],
+        false,
+        Some(&mut seam),
+        |ports| {
+            let unopened = ports.read("early");
+            ports.open_pass("read").expect("the pass opens");
+            let before = ports.recorder.structure().expect("serving").iter().count();
+            member
+                .write_all(
+                    b"{\"answer\":{\"read\":{\"found\":true,\"value\":{\"b\":1,\"a\":[2,{\"d\":3,\"c\":4}]}}}}\n",
+                )
+                .expect("the member answers");
+            let found = ports.read("k");
+            member
+                .write_all(b"{\"answer\":{\"read\":{\"found\":false}}}\n")
+                .expect("the member answers");
+            let absent = ports.read("k \"quoted\"");
+            let after = ports.recorder.structure().expect("serving").iter().count();
+            let _ = ports.close_pass(PassEnd::Ended);
+            (unopened, found, absent, after - before)
+        },
+    );
+    match found {
+        Some(crate::state::ReadAnswer::Found(value)) => {
+            assert_eq!(value.get(), r#"{"b":1,"a":[2,{"d":3,"c":4}]}"#)
+        }
+        other => panic!("found: {other:?}"),
+    }
+    assert!(matches!(absent, Some(crate::state::ReadAnswer::Absent)));
+    assert_eq!(authored, 0, "the read port authors no event");
+    assert!(unopened.is_none(), "with no pass the port asks nothing");
+    member.set_nonblocking(true).expect("nonblocking");
+    let mut asked = String::new();
+    let _ = member.read_to_string(&mut asked);
+    assert_eq!(
+        asked,
+        concat!(
+            r#"{"ask":{"read":{"key":"k"}}}"#,
+            "\n",
+            r#"{"ask":{"read":{"key":"k \"quoted\""}}}"#,
+            "\n"
+        )
+    );
+}
+
+/// **A read the member does not answer is the absence, and retires the
+/// leg** (`weaver-harness-Spec` section 6, the dead-peer conversion the
+/// shape port performs): a found answer without its value is malformed and
+/// answers `None`, the next read asks nothing and answers `None`, and with
+/// no state leg the port answers `None`.
+///
+/// Perturbation: leave the leg standing after the malformed answer; the
+/// member then reads a second ask and this fails.
+#[test]
+fn a_read_the_member_does_not_answer_is_none_and_retires_the_leg() {
+    use std::io::{Read, Write};
+    let (ours, mut member) = std::os::unix::net::UnixStream::pair().expect("pair");
+    ours.set_nonblocking(true).expect("nonblocking");
+    let mut seam = crate::state::StateSeam::new(ours);
+    member
+        .write_all(b"{\"answer\":{\"read\":{\"found\":true}}}\n")
+        .expect("the member answers");
+    let ((first, second), _) = with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
+        ports.open_pass("read").expect("the pass opens");
+        let first = ports.read("k");
+        let second = ports.read("k");
+        let _ = ports.close_pass(PassEnd::Ended);
+        (first, second)
+    });
+    assert!(first.is_none() && second.is_none());
+    member.set_nonblocking(true).expect("nonblocking");
+    let mut asked = String::new();
+    let _ = member.read_to_string(&mut asked);
+    assert_eq!(asked.lines().count(), 1, "one ask, then none: {asked:?}");
+    let (legless, _) = with_pass(vec![], false, |ports| {
+        ports.open_pass("read").expect("the pass opens");
+        let answered = ports.read("k");
+        let _ = ports.close_pass(PassEnd::Ended);
+        answered
+    });
+    assert!(legless.is_none());
 }

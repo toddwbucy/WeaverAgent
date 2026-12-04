@@ -11,7 +11,7 @@ use weaver_traits::Message;
 use weaver_types::TurnKey;
 
 use crate::engine::{Decoded, LoopWait, PassEnd, Ports, StepSampling, TurnError, TurnOutcome};
-use crate::state::{Recalled, SessionShape};
+use crate::state::{ReadAnswer, Recalled, SessionShape};
 
 /// **The seat as a loop composes it**: the reads and asks a loop makes, and
 /// the pass that brackets them, named once so a loop's own suite can drive it
@@ -28,6 +28,13 @@ pub trait Seat {
     fn flush(&mut self, keep: u64) -> Option<(u64, u64)>;
     fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<Recalled>>;
     fn session_shape(&mut self) -> Option<SessionShape>;
+    /// The write port: authors the `state.write` inside the pass's turn and
+    /// answers whether a tee stood after its feed, or `None` where the record
+    /// did not take it (`weaver-harness-loop-contract` section 2.2, row 8).
+    fn write(&mut self, key: &str, value: &serde_json::value::RawValue) -> Option<bool>;
+    /// The read port: the newest value written under `key`, or `None` where
+    /// the member did not answer (row 9).
+    fn read(&mut self, key: &str) -> Option<ReadAnswer>;
     /// Opens the pass's turn: `request` is the text the relay received, which
     /// opens the bracket as `turn.started`'s payload.
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError>;
@@ -40,15 +47,16 @@ pub trait Seat {
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError>;
     /// Whether the open pass has halted.
     fn halted(&self) -> bool;
-    /// One answered ask's `loop.ask`, each member as the relay rendered it.
-    /// Answers whether the record took it: where it did not, the relay sends
-    /// the loop nothing more (`weaver-harness-loop-contract` section 3.2).
+    /// One answered ask's `loop.ask`, each member the raw JSON the relay
+    /// rendered, spliced as it stands. Answers whether the record took it:
+    /// where it did not, the relay sends the loop nothing more
+    /// (`weaver-harness-loop-contract` section 3.2).
     fn record_ask(
         &mut self,
         ask: &str,
         tag: u64,
-        arguments: &serde_json::Value,
-        value: &serde_json::Value,
+        arguments: &serde_json::value::RawValue,
+        value: &serde_json::value::RawValue,
     ) -> bool;
     /// **The relay's wait on the loop's end**, until `until`. A stand-in
     /// waits on the end alone; [`Ports`] keeps the harness's ear open beside
@@ -97,6 +105,12 @@ impl Seat for Ports<'_> {
     fn session_shape(&mut self) -> Option<SessionShape> {
         Ports::session_shape(self)
     }
+    fn write(&mut self, key: &str, value: &serde_json::value::RawValue) -> Option<bool> {
+        Ports::write(self, key, value)
+    }
+    fn read(&mut self, key: &str) -> Option<ReadAnswer> {
+        Ports::read(self, key)
+    }
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
         Ports::open_pass(self, request)
     }
@@ -118,8 +132,8 @@ impl Seat for Ports<'_> {
         &mut self,
         ask: &str,
         tag: u64,
-        arguments: &serde_json::Value,
-        value: &serde_json::Value,
+        arguments: &serde_json::value::RawValue,
+        value: &serde_json::value::RawValue,
     ) -> bool {
         Ports::record_ask(self, ask, tag, arguments, value)
     }

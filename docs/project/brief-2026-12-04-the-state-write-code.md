@@ -16,7 +16,10 @@ and takes it. A later `read` with the key asks the member for the newest held wr
 under it. The runner and the relay move to `weaver-loop/3` together.
 
 Every sentence the code makes true is already merged. No child changes a Spec: where the
-code falls short of what version 3 says, the child fixes the code.
+code falls short of what version 3 says, the child fixes the code. **One exception**, the
+planning seat's decision of 2026-12-04: C3 corrects the loop contract's sentence on a
+read after a write that returned `false` (section 2.2, with the read port's clause in
+`weaver-harness-Spec` section 6), since part of a lost tee's feed can stand on the socket.
 
 ## The children
 

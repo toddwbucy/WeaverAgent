@@ -244,6 +244,17 @@ impl Record {
         }
     }
 
+    /// **Whether a tee stands now** on the serving arm
+    /// (`weaver_trace::Recorder::tee_standing`), which the write port reads
+    /// after its `state.write`'s submit returns: false on the diagnostic arm,
+    /// which holds no tee.
+    pub fn tee_standing(&self) -> bool {
+        match &self.arm {
+            Arm::Serving(recorder) => recorder.tee_standing(),
+            Arm::Diagnostic(_) => false,
+        }
+    }
+
     /// The serving recorder where that is the arm, read-only, for the tests
     /// that read the structure back.
     pub fn serving(&self) -> Option<&weaver_trace::Recorder> {
@@ -330,8 +341,11 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::ClassifyRequest
         | Kind::ClassifyOutput
         // A loop's ask is the serving record's, version 2 of the loop seam,
-        // and the diagnostic vocabulary holds no such kind.
-        | Kind::LoopAsk => {
+        // and the diagnostic vocabulary holds no such kind. A loop's write is
+        // the serving record's too (version 3), and a diagnostic run
+        // composes no loop.
+        | Kind::LoopAsk
+        | Kind::StateWrite => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -484,7 +498,8 @@ fn convert_shared(
         | K::StateFlow
         | K::StateStoreMeasurement
         | K::Ste100Result
-        | K::LoopAsk => return Err(RecordFailure::OutsideDiagnosticVocabulary),
+        | K::LoopAsk
+        | K::StateWrite => return Err(RecordFailure::OutsideDiagnosticVocabulary),
     };
     let payload = match event.payload {
         None => None,
