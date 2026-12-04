@@ -303,22 +303,17 @@ fn a_published_file_under_another_group_is_refused() {
         name_at_restore(dir_fd.as_fd(), wrong, &name, mine).is_err(),
         "restore refuses a file under another group"
     );
-    let named = name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &name, mine)
+    name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &name, mine)
         .expect("its own group reads");
     assert!(
-        select(dir_fd.as_fd(), wrong, Some(&named.name), mine).is_err(),
+        select(dir_fd.as_fd(), wrong, mine).is_err(),
         "a load refuses it under another group"
     );
     assert!(
-        select(
-            dir_fd.as_fd(),
-            (mine.uid, mine.gid),
-            Some(&named.name),
-            mine
-        )
-        .unwrap()
-        .is_some(),
-        "and selects it under its own"
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
+            .unwrap()
+            .is_some(),
+        "and selects it, the latest, under its own"
     );
 }
 
@@ -593,7 +588,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         ],
         "ordinals follow the sequence, the reported one last"
     );
-    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine)
+    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
         .unwrap()
         .expect("a latest");
     assert_eq!(latest.line.digest, newer_digest);
@@ -645,7 +640,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         vec![(1, ahead_digest.as_str()), (2, behind_digest.as_str())],
         "the reported one is last though its clock is behind"
     );
-    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine)
+    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
         .unwrap()
         .expect("a latest");
     assert_eq!(latest.line.digest, behind_digest);
@@ -705,7 +700,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         ],
         "the reported one is last though its count is lower"
     );
-    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine)
+    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
         .unwrap()
         .expect("a latest");
     assert_eq!(latest.line.digest, counted_low_digest);
@@ -827,18 +822,9 @@ fn a_listing_that_fails_refuses_the_selection() {
     };
     let mut failing =
         |_: BorrowedFd<'_>| -> nix::Result<Vec<String>> { Err(nix::errno::Errno::EIO) };
-    assert!(
-        select_with(
-            dir_fd.as_fd(),
-            (mine.uid, mine.gid),
-            None,
-            mine,
-            &mut failing
-        )
-        .is_err()
-    );
+    assert!(select_with(dir_fd.as_fd(), (mine.uid, mine.gid), mine, &mut failing).is_err());
     assert!(matches!(
-        select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine),
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine),
         Ok(None)
     ));
 }
@@ -1145,7 +1131,7 @@ fn recovered_save_points_order_by_the_members_count_and_two_processes_refuse() {
     let lines = publish_room(&room, dir_fd.as_fd()).expect("one process publishes");
     let minted: Vec<&str> = lines.iter().map(|line| line.digest.as_str()).collect();
     assert_eq!(minted, [digests[0].as_str(), digests[1].as_str()]);
-    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine)
+    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
         .unwrap()
         .expect("a latest");
     assert_eq!(
@@ -1641,7 +1627,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         lines,
         "the lines round-trip"
     );
-    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine)
+    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
         .unwrap()
         .expect("a latest");
     assert_eq!(latest.line.ordinal, 3);
@@ -1656,7 +1642,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         let third = dir.join(&lines[2].name);
         std::fs::set_permissions(&third, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert_eq!(
-            select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine).err(),
+            select(dir_fd.as_fd(), (mine.uid, mine.gid), mine).err(),
             Some(LifecycleRefusal::BoundaryUnverified)
         );
         std::fs::set_permissions(&third, std::fs::Permissions::from_mode(0o640)).unwrap();
@@ -1669,9 +1655,8 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
     // the `restore` verb is what makes the named one the latest: it is
     // named again under the next ordinal, and the load then continues
     // from it, by the key or by default. Perturbations: pass over to an
-    // older line again and the first two refusals answer; honour a
-    // `[restore]` that is not the latest and the third answers; append
-    // nothing for a listed name and the fourth refuses.
+    // older line again and the first two refusals answer; append nothing
+    // for a listed name and the renamed one is not the latest.
     let third = dir.join(&lines[2].name);
     std::fs::write(
         &third,
@@ -1683,31 +1668,19 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         std::fs::set_permissions(&third, std::fs::Permissions::from_mode(0o640)).unwrap();
     }
     assert_eq!(
-        select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine).err(),
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine).err(),
         Some(LifecycleRefusal::BoundaryUnverified),
         "a latest that differs refuses"
     );
     std::fs::remove_file(&third).unwrap();
     assert_eq!(
-        select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine).err(),
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine).err(),
         Some(LifecycleRefusal::BoundaryUnverified),
         "a latest gone refuses"
     );
     assert_eq!(
         next_ordinal(&read_manifest(dir_fd.as_fd(), mine).unwrap()),
         4
-    );
-    assert!(
-        matches!(
-            select(
-                dir_fd.as_fd(),
-                (mine.uid, mine.gid),
-                Some(&lines[1].name),
-                mine,
-            ),
-            Err(LifecycleRefusal::ConfigInvalid { .. })
-        ),
-        "a [restore] naming an older line than the latest refuses"
     );
     let again =
         name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &lines[1].name, mine).unwrap();
@@ -1716,26 +1689,19 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         (4, Arrival::Restore, lines[1].digest.as_str()),
         "the restore verb names the older one again as the latest"
     );
-    for restore in [None, Some(lines[1].name.as_str())] {
-        let named = select(dir_fd.as_fd(), (mine.uid, mine.gid), restore, mine)
-            .unwrap()
-            .expect("the renamed one");
-        assert_eq!(named.line.ordinal, 4);
-        assert!(named.lineage.named_at_restore);
-    }
+    let named = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
+        .unwrap()
+        .expect("the renamed one");
+    assert_eq!(named.line.ordinal, 4);
+    assert!(named.lineage.named_at_restore);
     let first =
         name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &lines[0].digest, mine).unwrap();
     assert_eq!(first.ordinal, 5);
-    let named = select(
-        dir_fd.as_fd(),
-        (mine.uid, mine.gid),
-        Some(&lines[0].digest),
-        mine,
-    )
-    .unwrap()
-    .expect("the named one");
+    let named = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
+        .unwrap()
+        .expect("the named one, now the latest");
     assert_eq!(named.line.ordinal, 5);
-    // A file no line names is not loadable by name.
+    // A file no line names is not loaded: the latest stays the selection.
     let stray = save_point("r-9", 9, 0, 9_000_000_000, b"stray");
     let stray_name = published_name(&judge(&stray).unwrap());
     std::fs::write(dir.join(&stray_name), &stray).unwrap();
@@ -1747,43 +1713,30 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         )
         .unwrap();
     }
-    assert!(matches!(
-        select(
-            dir_fd.as_fd(),
-            (mine.uid, mine.gid),
-            Some(&stray_name),
-            mine
-        ),
-        Err(LifecycleRefusal::ConfigInvalid { .. })
-    ));
+    assert_eq!(
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
+            .unwrap()
+            .expect("the latest")
+            .line
+            .ordinal,
+        5
+    );
     // Named at a restore by its bare digest, the unlisted file is found
     // under its published name (Codex on #94, round 2), enters with the
-    // next ordinal and is then loadable by name and by digest; a digest
-    // no file carries refuses. Perturbation: open the digest as a name
+    // next ordinal and is then the latest the load selects; a digest no
+    // file carries refuses. Perturbation: open the digest as a name
     // and the first call refuses.
     let stray_digest = judge(&stray).unwrap().digest;
     assert!(name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &"0".repeat(64), mine).is_err());
     let named = name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &stray_digest, mine).unwrap();
     assert_eq!(named.name, stray_name);
     assert_eq!((named.ordinal, named.arrived), (6, Arrival::Restore));
-    let by_name = select(
-        dir_fd.as_fd(),
-        (mine.uid, mine.gid),
-        Some(&stray_name),
-        mine,
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(by_name.line.ordinal, 6);
-    let by_digest = select(
-        dir_fd.as_fd(),
-        (mine.uid, mine.gid),
-        Some(&named.digest),
-        mine,
-    )
-    .unwrap()
-    .unwrap();
-    assert!(by_digest.lineage.named_at_restore);
+    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
+        .unwrap()
+        .unwrap();
+    assert_eq!(latest.line.ordinal, 6);
+    assert_eq!(latest.line.digest, named.digest);
+    assert!(latest.lineage.named_at_restore);
     // **A listed name is judged at the verb** (Codex on #94, round 4):
     // the file holding other sound bytes refuses as the load would, gone
     // it refuses the boundary, and standing again it answers its line.
@@ -1847,7 +1800,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         Err(LifecycleRefusal::BoundaryUnverified)
     ));
     assert!(matches!(
-        select(dir_fd.as_fd(), (mine.uid, mine.gid), None, other),
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), other),
         Err(LifecycleRefusal::BoundaryUnverified)
     ));
     assert!(matches!(
@@ -1888,7 +1841,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
     let read = read_manifest(dir_fd.as_fd(), mine).unwrap();
     assert_eq!(read.len(), 6, "the torn line is dropped: {read:?}");
     assert!(
-        select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine)
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
             .unwrap()
             .is_some()
     );
@@ -1909,12 +1862,12 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
             .unwrap();
     }
     assert!(matches!(
-        select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine),
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine),
         Err(LifecycleRefusal::BoundaryUnverified)
     ));
     std::fs::remove_file(dir.join(MANIFEST)).unwrap();
     assert!(matches!(
-        select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine),
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine),
         Err(LifecycleRefusal::BoundaryUnverified)
     ));
     // A manifest of another mode is not this crate's and refuses, read
@@ -1938,7 +1891,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         std::fs::remove_file(entry.path()).unwrap();
     }
     assert!(
-        select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine)
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
             .unwrap()
             .is_none(),
         "nothing at all is the first load"
@@ -1977,7 +1930,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
     )
     .unwrap();
     assert_eq!(
-        select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine).err(),
+        select(dir_fd.as_fd(), (mine.uid, mine.gid), mine).err(),
         Some(LifecycleRefusal::BoundaryUnverified),
         "a file of its name and not its line's digest refuses"
     );
@@ -2269,7 +2222,7 @@ fn the_publication_lands_in_the_judged_directory_whatever_the_path_does() {
         std::fs::read_dir(&dir).unwrap().next().is_none(),
         "the directory at the path gets nothing"
     );
-    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), None, mine)
+    let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
         .unwrap()
         .expect("a latest");
     assert_eq!(latest.line.digest, judged.digest);
@@ -2277,7 +2230,7 @@ fn the_publication_lands_in_the_judged_directory_whatever_the_path_does() {
     // holds no manifest and no file: the first load's answer.
     let replacement = open_directory(&dir).unwrap();
     assert!(
-        select(replacement.as_fd(), (mine.uid, mine.gid), None, mine)
+        select(replacement.as_fd(), (mine.uid, mine.gid), mine)
             .unwrap()
             .is_none()
     );

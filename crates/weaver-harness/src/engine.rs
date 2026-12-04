@@ -103,19 +103,6 @@ impl PendingLeave {
     }
 }
 
-/// A message's text, its text blocks joined in order: what loop 0's seeding
-/// turn records as its request (`weaver-trace-Spec` section 3).
-fn text_of(message: &Message) -> String {
-    message
-        .content
-        .iter()
-        .filter_map(|block| match block {
-            ContentBlock::Text { text } => Some(text.as_str()),
-            _ => None,
-        })
-        .collect()
-}
-
 /// The loop's own reply text as a clean close names it: the lowercase hex
 /// sha256 of its UTF-8 bytes (`weaver-trace-Spec` section 3).
 fn text_sha256(text: &str) -> String {
@@ -526,8 +513,8 @@ pub enum LoopWait {
 /// defaults, read once at the enter, and the session's ceiling as the Open
 /// answer stated it in `generation_limit`.
 ///
-/// **One value for the residency.** The seeding turn, every loop turn and
-/// every tool round of a turn send this same set, so two generations of one
+/// **One value for the residency.** The wind-down, every loop turn and every
+/// tool round of a turn send this same set, so two generations of one
 /// turn differ only in the seed the SPU derives for each.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Carried {
@@ -1408,8 +1395,8 @@ impl<'a> Ports<'a> {
 
     /// **Run one turn of one decode**, per `weaver-harness-Spec` section 6.1:
     /// version 1's turn, which no production path calls since the relay
-    /// speaks version 2. Loop 0's own turns, the seeding turn and the
-    /// wind-down, run the same bracket, and the engine's suite drives it as
+    /// speaks version 2. Loop 0's own turn, the wind-down, runs the same
+    /// bracket, and the engine's suite drives it as
     /// the scripted turn. The caller supplies the delta as canonical
     /// messages, and loop 0 drives the exchange and authors the record: the
     /// turn bracket, the delta as message events, the three model events
@@ -1433,27 +1420,9 @@ impl<'a> Ports<'a> {
         self.bracketed(request, delta, true)
     }
 
-    /// **The seeding turn**, per `weaver-harness-Spec` section 6.1 on the
-    /// operator's ruling of 2026-10-06 that the system prompt is state: the
-    /// operator's prompt, already authored turnless through the identity
-    /// door by the frame path, is appended as the session's context,
-    /// `AppendAndGenerate` with that one `system` message and no user
-    /// message, and the model's answer closes the turn. The bracket, the
-    /// three model events and the assistant's message author as in every
-    /// turn; the delta does not, the record holding the prompt once, as the
-    /// prefix the next load seats.
-    ///
-    /// **Its request is the prompt**, loop 0's own turn recording its own
-    /// user text (`weaver-trace-Spec` section 3).
-    pub fn seed(&mut self, prompt: Message) -> Result<TurnOutcome, TurnError> {
-        self.flush_if_independent()?;
-        let request = text_of(&prompt);
-        self.bracketed(&request, vec![prompt], false)
-    }
-
     /// **Loop 0's own turns answer the turn-context election** (#423,
-    /// `weaver-harness-Spec` section 6's turn-context read): the seeding turn
-    /// and the wind-down turn cross the dev boundary nowhere, so where the run
+    /// `weaver-harness-Spec` section 6's turn-context read): the wind-down
+    /// turn crosses the dev boundary nowhere, so where the run
     /// elects `independent` loop 0 makes the cut loop 1 makes before every turn
     /// it drives, zero, which the seam bounds at the identity prefix, directly
     /// before the bracket opens. **Its confirmation gates the turn**, as loop
@@ -2108,9 +2077,7 @@ impl<'a> Ports<'a> {
         }
 
         // The delta is authored as the turn's user messages, before the
-        // exchange so the record reads the ask before the answer. The
-        // seeding turn's delta was authored turnless at the identity door,
-        // per `weaver-harness-Spec` section 6.1, and is not authored again.
+        // exchange so the record reads the ask before the answer.
         if author_delta {
             for message in &delta {
                 self.author

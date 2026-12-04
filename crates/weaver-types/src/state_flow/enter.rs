@@ -55,8 +55,9 @@ pub struct EnterPayload {
     pub cause: crate::Cause,
     /// The operator's uid, the value the agent root's `operator` key names,
     /// per `weaver-types-Spec` section 4 on the operator's ruling of
-    /// 2026-10-06: what the harness admits the seeding line from, and the
-    /// only uid it does.
+    /// 2026-10-06: admin's fact, copied from the root, which the harness
+    /// reads for no judgment since every `system` line is refused from every
+    /// dialer (the operator's ruling of 2026-12-02).
     pub operator: u32,
     /// The engine libraries' directory where the agent's root names one,
     /// judged by admin and recorded on the load event beside the stack.

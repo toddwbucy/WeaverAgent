@@ -1035,58 +1035,8 @@ fn a_load_with_save_points_waiting_in_the_room_refuses() {
     let last = bytes.len() - 1;
     bytes[last] ^= 0xff;
     std::fs::write(&room, &bytes).unwrap();
-    let declaration = weaver_types::parse(&format!(
-        concat!(
-            "session = \"s-1\"\n",
-            "tool-set = []\n",
-            "\n",
-            "[spu-instruction.decoder]\n",
-            "residual-readout-election = false\n",
-            "tunable-values = {{}}\n",
-            "\n",
-            "[spu-instruction.decoder.model-binding]\n",
-            "artifact = \"qwen3-4b-instruct\"\n",
-            "devices = [0]\n",
-            "\n",
-            "[gate-instruction.access-rule]\n",
-            "allowed-uids = [0]\n",
-            "allowed-gids = []\n",
-            "denied-uids = [1701]\n",
-            "\n",
-            "[trace-sink]\n",
-            "kind = \"file\"\n",
-            "path = \"{}/trace.ndjson\"\n",
-            "create = true\n",
-            "\n",
-            "[state-store]\n",
-            "engine = \"sqlite\"\n",
-        ),
-        config.territory.display()
-    ))
-    .expect("the declaration parses");
-    let gate_instruction = declaration
-        .gate_instruction
-        .clone()
-        .expect("a serving declaration");
-    let me = nix::unistd::getuid().as_raw();
-    let inventory = inventory::Inventory {
-        config: declaration,
-        identity: "weaver-alpha".into(),
-        declaration: String::new(),
-        binding: weaver_types::EnterBinding::Serving {
-            gate_instruction,
-            shell: None,
-        },
-        lineage: None,
-        member_account: Some(inventory::MemberAccount {
-            uid: me,
-            gid: nix::unistd::getgid().as_raw(),
-        }),
-        shell: None,
-        wires: None,
-    };
     assert_eq!(
-        publish_then_select(&config, &AgentName("alpha".into()), &inventory).err(),
+        publish_then_select(&config, &AgentName("alpha".into())).err(),
         Some(LifecycleRefusal::BoundaryUnverified),
         "the deferred load refuses before it selects"
     );
@@ -1134,7 +1084,10 @@ fn the_publication_does_not_ask_the_boundary_file() {
         Some(boundary.clone()),
         "the publication never refuses for the boundary"
     );
-    assert_ne!(restore(&config, &agent).err(), Some(boundary));
+    assert_ne!(
+        restore(&config, &agent, &b"{\"save_point\":\"x\"}\n"[..]).err(),
+        Some(boundary)
+    );
     let _ = std::fs::remove_dir_all(&base);
     let _ = std::fs::remove_dir_all(root.with_extension("territory"));
 }
@@ -4919,7 +4872,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
             shell: None,
         },
         lineage: None,
-        member_account: Some(member),
+        member_account: member,
         shell: None,
         wires: None,
     };
@@ -5963,7 +5916,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         declaration: String::new(),
         binding,
         lineage: None,
-        member_account: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
     };
@@ -6054,7 +6007,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
             shell: None,
         },
         lineage: None,
-        member_account: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
     };
@@ -6143,7 +6096,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
             shell: None,
         },
         lineage: None,
-        member_account: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
     };
