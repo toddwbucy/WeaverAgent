@@ -1860,7 +1860,7 @@ digest to its name refuses `BoundaryUnverified` naming it.
 **`list-save-points` lists what a load can restore.** It takes no lock and writes
 nothing. It answers `SavePoints` at exit 0: every manifest line in ordinal order,
 newest last, each with `name`, `sha256`, `ordinal`, `taken`, `how` (`published` or
-`named`), `prompt` (`null` both where the line holds none and where it predates the
+`named`), `prompt` (`null` both where the line holds none and where it carries no
 member; `read-prompt` tells them apart for the latest line alone), and `loadable`, `true` where the line's file stands and judges as
 the load judges the latest, or the reason it does not. Where the object would pass the
 64 KiB a verb's answer carries (`weaver-admin-operator-contract` section 3), the oldest
