@@ -290,24 +290,34 @@ impl Author {
 
     /// **Authors the `loop.ask` of one answered ask**, per `weaver-trace-Spec`
     /// section 3 and `weaver-harness-loop-contract` section 2.2: the ask, its
-    /// tag, its arguments and the value returned, each rendered canonically,
-    /// in whichever of their two forms keeps the line within
+    /// tag, its arguments and the value returned, each spliced as the caller
+    /// rendered it, in whichever of their two forms keeps the line within
     /// [`weaver_trace::LOOP_ASK_LINE_BOUND`]. **The value gives way first**:
     /// both whole where the line fits, else the value as its digest and
     /// length, else both so. The measure is the recorder's own render of the
     /// event it would submit next, taken before the submission, because a
     /// refused submission latches the record and is never tried twice.
+    ///
+    /// **The arguments and the value arrive as the raw JSON the relay
+    /// rendered** and are spliced as they stand, never parsed into
+    /// `serde_json`'s value, which sorts an object's members: a written value
+    /// keeps the order the loop sent its members in, as the loop contract's
+    /// section 2.2 spells it, and the record holds that spelling. **The
+    /// caller owes the compact spelling**, which the digest forms are taken
+    /// over: the relay renders its own values with `serde_json`, and a
+    /// written value reaches here only after the relay has checked it against
+    /// the contract's fixed spelling.
     pub fn author_loop_ask(
         &self,
         recorder: &mut Record,
         turn: &TurnKey,
         ask: &str,
         tag: u64,
-        arguments: &serde_json::Value,
-        value: &serde_json::Value,
+        arguments: &serde_json::value::RawValue,
+        value: &serde_json::value::RawValue,
     ) -> Result<Sequence, RecordFailure> {
-        let arguments = serde_json::to_string(arguments).expect("a JSON value renders");
-        let value = serde_json::to_string(value).expect("a JSON value renders");
+        let arguments = arguments.get();
+        let value = value.get();
         let whole = |text: &str| {
             Some(serde_json::value::RawValue::from_string(text.to_owned()).expect("rendered JSON"))
         };
@@ -318,23 +328,23 @@ impl Author {
                 text.len() as u64,
             )
         };
-        let (value_sha256, value_bytes) = digest(&value);
-        let (arguments_sha256, arguments_bytes) = digest(&arguments);
+        let (value_sha256, value_bytes) = digest(value);
+        let (arguments_sha256, arguments_bytes) = digest(arguments);
         let forms = [
             weaver_trace::LoopAsk {
                 ask: ask.to_owned(),
                 tag,
-                arguments: whole(&arguments),
+                arguments: whole(arguments),
                 arguments_sha256: None,
                 arguments_bytes: None,
-                value: whole(&value),
+                value: whole(value),
                 value_sha256: None,
                 value_bytes: None,
             },
             weaver_trace::LoopAsk {
                 ask: ask.to_owned(),
                 tag,
-                arguments: whole(&arguments),
+                arguments: whole(arguments),
                 arguments_sha256: None,
                 arguments_bytes: None,
                 value: None,
