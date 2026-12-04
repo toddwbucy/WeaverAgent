@@ -578,10 +578,9 @@ rules what absence means, the embedded engine with the state member standing. Pr
 `engine` names which port the deployment elects, as of 2026-09-04: `sqlite` the embedded
 engine. **Every agent has a state member, and `none` retires** (the operator's ruling of
 2026-12-02): an agent's system prompt is state, state is never a flat file, so every
-agent stands a member, however little of its schema the loop uses. The prompt code act
-removes `none` from the grammar, so a declaration electing it refuses `BadValue` naming
-`state-store.engine`, as `[restore]` refuses by name (section 2), and until that act
-lands `none` still parses and declares that no member stands. **An engine
+agent stands a member, however little of its schema the loop uses. `none` is not in the
+grammar, so a declaration electing it refuses `BadValue` naming `state-store.engine`, as
+`[restore]` refuses by name (section 2). **An engine
 this build does not provide refuses at the parse**, `BadValue` naming
 `state-store.engine`, which admin answers `ConfigInvalid`, so a declaration electing one
 fails naming the field rather than as an unnamed unknown value. No engine is refused by
