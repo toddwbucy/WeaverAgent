@@ -7,6 +7,7 @@ wire at a time or up to four outstanding:
     board.seated()          board.first_turn()       board.fullness()
     board.flush(keep)       board.recall(last_turns) board.shape()
     board.decode(delta, sampling=None, adapter=None)
+    board.write(key, value) board.read(key)
     board.end(reply=None)   board.refuse()
     board.turn(delta, sampling=None, adapter=None)
 
@@ -17,7 +18,10 @@ refuse end the pass, and each is sent only with no other ask outstanding (the co
 section 3). end's reply is None (the dialer receives the ended close), {"text": s}, or
 {"decode": n} naming a decode of the pass that gave a generation. turn is the loop of one
 decode: it decodes, then ends the pass with that decode as its reply, or with none where
-the decode halted.
+the decode halted. write puts a value into state under a key and gives True where the
+harness's tee took it, False otherwise; read gives None where the state member did not
+answer, {"found": False}, or {"found": True, "value": v}, v the newest value written under
+the key, its integers ints and its members in the order they were written.
 
 The board checks each frame before it sends it, with the relay's own rules. A frame that
 breaks them raises Mistake and is not sent: the runner refuses that pass, and the seam
@@ -34,21 +38,29 @@ them. A frame over 64 KiB crosses as the segment series of section 2.4."""
 
 import json
 import math
+import re
 import socket
 import struct
 import types
 
-VERSION = "weaver-loop/2"
+VERSION = "weaver-loop/3"
 ENVELOPE = 64 * 1024
 TOTAL = 8 * 1024 * 1024
 OUTSTANDING = 4
 ASKS_PER_PASS = 64
 INT_MAX = (1 << 64) - 1
 ADAPTER_BYTES = 255
-ASKS = ("seated", "first_turn", "fullness", "flush", "recall", "shape", "decode", "end")
+KEY_BYTES = 255
+WRITTEN_MIN = -(1 << 63)
+WRITTEN_DEPTH = 64
+WRITTEN_BOUND = 61440
+ASKS = ("seated", "first_turn", "fullness", "flush", "recall", "shape", "decode", "write", "read",
+        "end")
 # Read only, so no wire file can loosen the board's own checks between passes.
 ARGUMENTS = types.MappingProxyType({"flush": ("keep",), "recall": ("last_turns",),
-                                    "decode": ("delta", "sampling", "adapter"), "end": ("reply",)})
+                                    "decode": ("delta", "sampling", "adapter"),
+                                    "write": ("key", "value"), "read": ("key",), "end": ("reply",)})
+_NEGATIVE = re.compile(r"-[1-9][0-9]*\Z")
 
 
 class Refused(Exception):
@@ -238,6 +250,73 @@ def check_reply(reply):
     raise Refused("a reply that is not null, exactly a text string, or exactly a decode")
 
 
+def check_key(key):
+    """A write's or a read's key: a string of 1 to 255 bytes (section 2.2)."""
+    if not isinstance(key, str) or not 1 <= len(key.encode("utf-8", "surrogatepass")) <= KEY_BYTES:
+        raise Refused("a key that is not a string of 1 to 255 bytes")
+
+
+def _written_integer(item):
+    """The int an integer of a written value stands for, or None where it is none. Read
+    off the wire, a negative integer is a Number holding its literal text; built by the
+    wires, it is an int."""
+    if type(item) is int:
+        return item
+    if isinstance(item, Number) and _NEGATIVE.match(item.written):
+        return int(item.written)
+    return None
+
+
+def check_written(value):
+    """A written value (section 2.2): objects, arrays, strings, integers from -2^63 to
+    2^64 - 1, true, false and null, null never the whole value, no number with a fraction
+    or an exponent and no -0, nesting at most 64 levels, and at most 61,440 bytes in its
+    spelling, the compact one encode writes. An object's keys are strings, and a tuple is
+    no array, since json would write either as something else and the loop would not read
+    back what it wrote."""
+    if value is None:
+        raise Refused("a written value that is null as a whole")
+    # A walk with its own stack, as _no_surrogates: (item, the containers it sits in).
+    stack = [(value, 0)]
+    while stack:
+        item, depth = stack.pop()
+        if item is None or type(item) is bool or isinstance(item, str):
+            continue
+        if type(item) is int or isinstance(item, Number):
+            integer = _written_integer(item)
+            if integer is None or not WRITTEN_MIN <= integer <= INT_MAX:
+                raise Refused("a written value holding a number with a fraction or an exponent, -0,"
+                              " or an integer outside -2^63 to 2^64 - 1")
+            continue
+        if type(item) is list or type(item) is dict:
+            if depth >= WRITTEN_DEPTH:
+                raise Refused("a written value whose arrays and objects nest past 64 levels")
+            if type(item) is dict:
+                if not all(isinstance(k, str) for k in item):
+                    raise Refused("a written value with an object key that is no string")
+                stack.extend((v, depth + 1) for v in item.values())
+            else:
+                stack.extend((v, depth + 1) for v in item)
+            continue
+        raise Refused("a written value holding %s, which is no JSON value of the contract's"
+                      % type(item).__name__)
+    if len(encode(exact(value))) > WRITTEN_BOUND:
+        raise Refused("a written value whose spelling is past 61,440 bytes")
+
+
+def exact(value):
+    """value with every negative integer read off the wire as a Number given back as its
+    int, so a read gives the loop the value it wrote. Nothing else is changed."""
+    if isinstance(value, Number):
+        integer = _written_integer(value)
+        return value if integer is None else integer
+    if type(value) is list:
+        return [exact(v) for v in value]
+    if type(value) is dict:
+        return {k: exact(v) for k, v in value.items()}
+    return value
+
+
 def check_hello(frame, wires_sha256):
     """The loop's first frame, as the relay reads it."""
     if not isinstance(frame.get("kind"), str):
@@ -278,6 +357,11 @@ def check_loop_frame(frame, open_pass):
             check_delta(frame["delta"])
             check_sampling(frame["sampling"])
             check_adapter(frame["adapter"])
+        elif name == "write":
+            check_key(frame["key"])
+            check_written(frame["value"])
+        elif name == "read":
+            check_key(frame["key"])
         elif name == "end":
             check_reply(frame["reply"])
     elif kind == "hello":
@@ -536,6 +620,16 @@ class Board:
     def decode(self, delta, sampling=None, adapter=None):
         """One decode: a generation, or a halt."""
         return self.wait(self.ask("decode", delta=delta, sampling=sampling, adapter=adapter))
+
+    def write(self, key, value):
+        """Put value into state under key: True where the harness's tee took it, False
+        otherwise (the contract's row 8)."""
+        return self.wait(self.ask("write", key=key, value=exact(value)))
+
+    def read(self, key):
+        """The newest value written under key: None where the state member did not
+        answer, {"found": False}, or {"found": True, "value": v} (row 9)."""
+        return exact(self.wait(self.ask("read", key=key)))
 
     def end(self, reply=None):
         """End the pass with its reply, which the harness answers with no return."""

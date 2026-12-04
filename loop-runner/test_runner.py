@@ -343,7 +343,7 @@ def two_passes(harness):
 
 
 seen, rc, err = served(on_turn, two_passes)
-check("the hello carries the version and the digest", seen[0] == {"kind": "hello", "version": "weaver-loop/2", "wires_sha256": "d" * 64})
+check("the hello carries the version and the digest", seen[0] == {"kind": "hello", "version": "weaver-loop/3", "wires_sha256": "d" * 64})
 check("pass 1: the wires ask seated, then decode the text, then end naming that decode",
       seen[1] == {"kind": "ask", "pass": 1, "tag": 0, "ask": "seated"}
       and seen[2] == {"kind": "ask", "pass": 1, "tag": 1, "ask": "decode",

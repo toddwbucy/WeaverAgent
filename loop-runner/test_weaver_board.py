@@ -503,5 +503,53 @@ check("a decode past the envelope crosses to the harness as a series, whole",
 check("clamp saturates at 2^64 - 1 as Rust's saturating_mul does",
       wb.clamp((1 << 62) * 5) == (1 << 64) - 1 and wb.clamp(12) == 12)
 
+# 5. The write and the read (the contract's rows 8 and 9).
+board, harness = opened()
+value = {"b": -5, "a": [(1 << 64) - 1, -(1 << 63), None, "\u0001\u00e9"], "z": {"y": True}}
+tag = board.ask("write", key="k", value=value)
+sent = recv_all(harness)
+check("a write is sent compactly, its members in the order written and its integers exact",
+      sent == ['{"kind":"ask","pass":1,"tag":0,"ask":"write","key":"k","value":{"b":-5,"a":[18446744073709551615,-9223372036854775808,null,"\\u0001\u00e9"],"z":{"y":true}}}'.encode()])
+answer(harness, tag, True)
+check("a write gives what the harness returned", board.wait(tag) is True)
+harness.sendmsg([b'{"kind":"return","pass":1,"tag":1,"value":{"found":true,"value":{"z":1,"a":[-5,-9223372036854775808,18446744073709551615]}}}'])
+got = board.read("k")
+check("a read gives the value with its integers ints and its members in the order written",
+      got == {"found": True, "value": {"z": 1, "a": [-5, -(1 << 63), (1 << 64) - 1]}}
+      and list(got["value"]) == ["z", "a"] and all(type(n) is int for n in got["value"]["a"]))
+check("the read was sent with its key alone",
+      [json.loads(m) for m in recv_all(harness)] == [{"kind": "ask", "pass": 1, "tag": 1, "ask": "read", "key": "k"}])
+answer(harness, 2, None)
+check("a read the member did not answer gives None", board.read("k") is None)
+recv_all(harness)
+answer(harness, 3, {"found": False})
+check("a read of a key never written gives found False", board.read("never") == {"found": False})
+recv_all(harness)
+check("a value read back writes again as it was read",
+      board.ask("write", key="k", value=got["value"]) == 4
+      and recv_all(harness) == [b'{"kind":"ask","pass":1,"tag":4,"ask":"write","key":"k","value":{"z":1,"a":[-5,-9223372036854775808,18446744073709551615]}}'])
+answer(harness, 4, False)
+board.wait(4)
+
+board, harness = opened()
+deep = 1
+for _ in range(64):
+    deep = [deep]
+for name, key, value in [
+        ("an empty key", "", 1), ("a key of 256 bytes", "k" * 256, 1), ("a key of 128 two-byte characters", "\u00e9" * 128, 1),
+        ("a key that is no string", 1, 1), ("None as the whole value", "k", None), ("a float", "k", 1.0),
+        ("a float inside", "k", [1, 2.5]), ("-0.0", "k", -0.0), ("2^64", "k", 1 << 64), ("-2^63 - 1", "k", -(1 << 63) - 1),
+        ("a tuple", "k", (1, 2)), ("an object key that is no string", "k", {1: "a"}), ("a set", "k", {1}),
+        ("nesting 65 levels", "k", [deep]), ("a value of 61,441 bytes", "k", "x" * 61439),
+        ("a Number read as -0", "k", wb.Number("-0")), ("a Number read as 1e2", "k", [wb.Number("1e2")])]:
+    check("a write with %s is a Mistake, not sent" % name,
+          raises(wb.Mistake, board.ask, "write", key=key, value=value) and recv_all(harness) == [])
+check("a read with an empty key is a Mistake, not sent", raises(wb.Mistake, board.ask, "read", key="") and recv_all(harness) == [])
+check("a read with a value beside its key is a Mistake, not sent",
+      raises(wb.Mistake, board.ask, "read", key="k", value=1) and recv_all(harness) == [])
+check("nesting 64 levels, a key of 255 bytes and a value of 61,440 bytes are each sent",
+      board.ask("write", key="k" * 255, value=deep) == 0 and board.ask("write", key="k", value="x" * 61438) == 1
+      and len(recv_all(harness)) == 2)
+
 print("== %d passed, %d failed" % (passed, len(failed)))
 sys.exit(1 if failed else 0)
