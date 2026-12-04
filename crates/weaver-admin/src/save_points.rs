@@ -1763,21 +1763,17 @@ pub fn select(
     select_with(directory, file_owner, restore, owner, &mut list_directory)
 }
 
-/// `select` with the directory's listing a parameter, so a test can make it
-/// fail.
-fn select_with(
+/// **A manifest absent beside published files refuses**, per Spec
+/// section 4: what is loadable cannot be said, and the files are not
+/// loadable without it; no manifest and no file is the first load. A
+/// listing that fails refuses as well (the custody audit's G9), never
+/// read as an empty directory and so a first load. The load and
+/// `list-save-points` each ask it, so the listing refuses as the load would.
+fn refuse_unlisted_files(
     directory: BorrowedFd<'_>,
-    file_owner: (u32, u32),
-    restore: Option<&str>,
-    owner: Owner,
+    lines: &[ManifestLine],
     list: &mut dyn FnMut(BorrowedFd<'_>) -> nix::Result<Vec<String>>,
-) -> Result<Option<Selected>, LifecycleRefusal> {
-    let lines = read_manifest(directory, owner)?;
-    // **A manifest absent beside published files refuses**, per Spec
-    // section 4: what is loadable cannot be said, and the files are not
-    // loadable without it; no manifest and no file is the first load. A
-    // listing that fails refuses as well (the custody audit's G9), never
-    // read as an empty directory and so a first load.
+) -> Result<(), LifecycleRefusal> {
     if lines.is_empty()
         && !entry_stands(directory, MANIFEST)
         && list(directory)
@@ -1793,6 +1789,20 @@ fn select_with(
         );
         return Err(LifecycleRefusal::BoundaryUnverified);
     }
+    Ok(())
+}
+
+/// `select` with the directory's listing a parameter, so a test can make it
+/// fail.
+fn select_with(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    restore: Option<&str>,
+    owner: Owner,
+    list: &mut dyn FnMut(BorrowedFd<'_>) -> nix::Result<Vec<String>>,
+) -> Result<Option<Selected>, LifecycleRefusal> {
+    let lines = read_manifest(directory, owner)?;
+    refuse_unlisted_files(directory, &lines, list)?;
     let refuse_config = || LifecycleRefusal::ConfigInvalid {
         field: Some(weaver_types::FieldName("restore".into())),
     };
@@ -2197,18 +2207,21 @@ pub const ANSWER_BOUND: usize = 65_536;
 /// line in ordinal order, newest last, each judged `loadable` as the load
 /// judges the latest. Where the answer would pass [`ANSWER_BOUND`], the oldest
 /// lines are left out and `cut` names how many. It takes no lock and writes
-/// nothing; a manifest that does not read refuses `BoundaryUnverified` as the
-/// load would.
+/// nothing; a manifest that does not read, or a manifest absent beside
+/// published files, refuses `BoundaryUnverified` as the load would.
 ///
 /// **Lines are judged newest first and the judging stops where the answer is
-/// full**, so a file the answer leaves out is never read: judging a line reads
-/// and digests its whole file.
+/// full**: judging a line reads and digests its whole file, so a line is
+/// judged only where it would fit at its shortest, `loadable` being `true`.
+/// The one line read and then left out is the first whose reason makes it
+/// too long.
 pub fn list(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
     owner: Owner,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let mut lines = read_manifest(directory, owner)?;
+    refuse_unlisted_files(directory, &lines, &mut list_directory)?;
     lines.sort_by_key(|line| line.ordinal);
     list_within(directory, file_owner, &lines, ANSWER_BOUND)
 }
@@ -2236,13 +2249,21 @@ fn list_within(
     let mut kept: Vec<weaver_types::SavePointLine> = Vec::new();
     let mut kept_bytes = 0usize;
     for line in lines.iter().rev() {
-        let listed = listed(directory, file_owner, line);
-        let bytes = serde_json::to_string(&listed).map_err(refuse)?.len();
         let count = kept.len() + 1;
         // The lines, the commas between them, the frame, and the newline.
-        let total =
-            frame(lines.len() - count).map_err(refuse)? + kept_bytes + bytes + (count - 1) + 1;
-        if total > bound {
+        let total = |bytes: usize| {
+            frame(lines.len() - count).map(|frame| frame + kept_bytes + bytes + (count - 1) + 1)
+        };
+        // At its shortest, `loadable: true`, before its file is read.
+        let shortest = serde_json::to_string(&unjudged(line))
+            .map_err(refuse)?
+            .len();
+        if total(shortest).map_err(refuse)? > bound {
+            break;
+        }
+        let listed = listed(directory, file_owner, line);
+        let bytes = serde_json::to_string(&listed).map_err(refuse)?.len();
+        if total(bytes).map_err(refuse)? > bound {
             break;
         }
         kept.push(listed);
@@ -2275,6 +2296,15 @@ fn listed(
         },
     };
     weaver_types::SavePointLine {
+        loadable,
+        ..unjudged(line)
+    }
+}
+
+/// One manifest line as listed before its file is judged, `loadable: true`,
+/// its shortest rendering.
+fn unjudged(line: &ManifestLine) -> weaver_types::SavePointLine {
+    weaver_types::SavePointLine {
         name: line.name.clone(),
         sha256: line.digest.clone(),
         ordinal: line.ordinal,
@@ -2289,7 +2319,7 @@ fn listed(
             LinePrompt::Digest(digest) => Some(digest.clone()),
             LinePrompt::Null | LinePrompt::Absent => None,
         },
-        loadable,
+        loadable: weaver_types::Loadable::Yes,
     }
 }
 

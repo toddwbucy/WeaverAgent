@@ -218,14 +218,17 @@ fn a_kept_copy_that_does_not_judge_refuses() {
     std::fs::remove_file(&directory).unwrap();
     std::fs::rename(&elsewhere, &directory).unwrap();
 
-    let large = vec![b'a'; PROMPT_BOUND as usize + 1];
+    // The bound is the Spec's number, written out, so a test built from
+    // the constant cannot move with it.
+    assert_eq!(PROMPT_BOUND, 262_144);
+    let large = vec![b'a'; 262_145];
     let large_digest = t.keep(&large, 0o750, 0o640);
     assert_eq!(
         t.kept(&large_digest),
         Err(LifecycleRefusal::BoundaryUnverified),
         "a copy past the bound"
     );
-    let at_bound = vec![b'b'; PROMPT_BOUND as usize];
+    let at_bound = vec![b'b'; 262_144];
     let at_digest = t.keep(&at_bound, 0o750, 0o640);
     assert_eq!(
         t.kept(&at_digest),

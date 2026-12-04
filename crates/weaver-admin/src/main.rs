@@ -482,13 +482,27 @@ fn dispatch_said(
         config,
         verb,
         &match &outcome {
-            Ok(said) => surface::render_answer(&said.answer),
+            Ok(said) => logged_answer(&said.answer),
             Err(refusal) => surface::render_refusal(refusal),
         },
         laid,
         after,
     );
     outcome
+}
+
+/// **The answer as admin.log records it**: the answer's own rendering, but
+/// for `SavePoints`, whose lines are counted rather than copied, so a caller
+/// that lists often does not grow the log by up to 64 KiB a call.
+fn logged_answer(answer: &LifecycleAnswer) -> String {
+    match answer {
+        LifecycleAnswer::SavePoints { lines, cut } => format!(
+            "{{\"kind\":\"save_points\",\"listed\":{},\"cut\":{}}}",
+            lines.len(),
+            cut.unwrap_or(0)
+        ),
+        other => surface::render_answer(other),
+    }
 }
 
 /// The verbs whose answer is their whole output.

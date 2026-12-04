@@ -2874,7 +2874,7 @@ fn taken_is_rfc3339_in_utc() {
 #[test]
 fn list_save_points_names_every_line_and_judges_each() {
     let scratch = crate::scratch::Scratch(
-        std::env::temp_dir().join(format!("weaver-admin-list-{}", std::process::id())),
+        std::env::temp_dir().join(format!("weaver-admin-list-lines-{}", std::process::id())),
     );
     let base = scratch.0.clone();
     let room = base.join("room");
@@ -3052,5 +3052,42 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
         list_within(dir_fd.as_fd(), owner, &lines, whole_bytes).unwrap(),
         whole,
         "a bound the whole answer meets exactly cuts nothing"
+    );
+}
+
+/// **A manifest absent beside published files refuses the listing as it
+/// refuses the load** (`weaver-admin-Spec` section 4): the listing does not
+/// answer an empty `SavePoints` for a directory no load accepts; an empty
+/// directory with no manifest is an empty listing, the first load's state.
+///
+/// Perturbation: drop the check from `list`, and the first case answers an
+/// empty listing.
+#[test]
+fn a_listing_refuses_a_manifest_absent_beside_published_files() {
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-list-unlisted-{}", std::process::id())),
+    );
+    let dir = scratch.0.clone();
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir_fd = open_directory(&dir).unwrap();
+    let mine = Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let owner = (mine.uid, mine.gid);
+    assert_eq!(
+        list(dir_fd.as_fd(), owner, mine),
+        Ok(LifecycleAnswer::SavePoints {
+            lines: Vec::new(),
+            cut: None
+        }),
+        "an empty directory lists nothing"
+    );
+    let bytes = save_point("r-1", 1, 0, 1_000_000_000, b"unlisted");
+    std::fs::write(dir.join(published_name(&judge(&bytes).unwrap())), &bytes).unwrap();
+    assert_eq!(
+        list(dir_fd.as_fd(), owner, mine),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "a published file and no manifest"
     );
 }

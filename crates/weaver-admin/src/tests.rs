@@ -6524,7 +6524,7 @@ fn the_after_lines_outlive_a_log_that_does_not_take_the_line() {
 /// this suite's uid owns, which `prepare_run_directory` refuses as not
 /// root's, each answers from the judged territory, no manifest standing,
 /// and no run directory is made. Each is recorded in admin.log as every verb
-/// is.
+/// is, the listing by its count alone.
 ///
 /// Perturbation: drop either verb from the no-lock arm in `dispatch_said`,
 /// and it refuses `BoundaryUnverified` at the coordination root.
@@ -6557,4 +6557,41 @@ fn the_two_reads_take_no_lock_and_make_nothing() {
     let log = std::fs::read_to_string(config.admin_log()).unwrap();
     assert!(log.contains("read-prompt"), "{log}");
     assert!(log.contains("list-save-points"), "{log}");
+    // Perturbation: record the listing as rendered, and its `lines` member
+    // lands in the log.
+    assert!(log.contains("listed"), "the listing is counted: {log}");
+    assert!(
+        !log.contains("lines"),
+        "and its lines are not copied: {log}"
+    );
+}
+
+/// **admin.log counts a listing's lines and copies none** (Spec section 4,
+/// `list-save-points` writes nothing), so a caller listing often grows the
+/// log by one short line a call. Every other answer is recorded as rendered.
+///
+/// Perturbation: record `SavePoints` as rendered, and the line names appear.
+#[test]
+fn admin_log_counts_a_listing_and_copies_no_line() {
+    let line = weaver_types::SavePointLine {
+        name: "20261204T010203Z-ab.save-point".into(),
+        sha256: "a".repeat(64),
+        ordinal: 7,
+        taken: "2026-12-04T01:02:03Z".into(),
+        how: weaver_types::SavePointHow::Published,
+        prompt: None,
+        loadable: weaver_types::Loadable::Yes,
+    };
+    let listed = LifecycleAnswer::SavePoints {
+        lines: vec![line.clone(), line],
+        cut: Some(3),
+    };
+    assert_eq!(
+        logged_answer(&listed),
+        r#"{"kind":"save_points","listed":2,"cut":3}"#
+    );
+    assert_eq!(
+        logged_answer(&LifecycleAnswer::NoPrompt),
+        surface::render_answer(&LifecycleAnswer::NoPrompt)
+    );
 }
