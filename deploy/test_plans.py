@@ -6868,6 +6868,19 @@ esac
         self.assertNotIn("REDEPLOY.md", result.stderr)
         self.assertNotIn("Name weaver-state/postgres", result.stderr)
 
+    def test_stack_refuses_a_declaration_electing_none(self):
+        # **`none` is no engine** (weaver-types-Spec section 2, the operator's
+        # ruling of 2026-12-02): a standing agent electing it refuses before
+        # the build as one this build does not provide, and is recreated.
+        # Perturbation: skip `none` at the store check again, and the plan
+        # passes it.
+        decl = self.existing_territory / "agent.toml"
+        decl.write_text('[state-store]\nengine = "none"\n' + SAMPLING)
+        result = self.run_script("update-stack.sh")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("none store, which is not an engine this build provides", result.stderr)
+        self.assertIn("Recreate existing with deploy/create-agent.sh", result.stderr)
+
     def test_stack_agents_are_the_roots_under_the_base(self):
         # A staged root under a dot-name and a plain file are not agents.
         # Perturbation: drop the name check and `.m2.partial` refuses.
