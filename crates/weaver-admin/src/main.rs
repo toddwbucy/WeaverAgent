@@ -1227,11 +1227,13 @@ fn take_inventory_seeding(
     judged_inventory(config, agent, inventory, seeding)
 }
 
-/// **The inventory's last judgments, the loop's among them**: where the verb
-/// is `seed`, the binding becomes `Seeding` first, so the loop is not judged
-/// (Spec section 4, step 2, the exception named for `seed`): the `Seeding`
-/// run stands no loop, and an agent with none laid seeds while its load still
-/// refuses naming `loop`. Every other judgment stands for both.
+/// **The inventory's last judgment, the loop's**: the reader and the room's
+/// inventory are judged before it, for every verb alike. Where the verb is
+/// `seed`, the binding becomes `Seeding` first, so `judge_loop` passes it and
+/// nothing of the loop folder is judged, the agent's folder beside the base,
+/// its ancestors and `loop/` included (Spec section 4, step 2, the exception
+/// named for `seed`): the `Seeding` run stands no loop and reads none, and an
+/// agent with none laid seeds while its load still refuses naming `loop`.
 fn judged_inventory(
     config: &ServiceConfig,
     agent: &AgentName,
