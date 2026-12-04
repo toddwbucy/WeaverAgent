@@ -2585,13 +2585,18 @@ fn a_tee_stands_only_while_one_is_attached_and_not_lost() {
 /// worst inputs (the value at the bound, the key of 255 `U+0001`, the
 /// envelope's identifiers empty and the sequence at 2^64 - 1), the distillate
 /// is 63,100 bytes with its newline. On a nonblocking `AF_UNIX` stream pair
-/// whose peer reads nothing, the tee takes three such writes whole, each
-/// leaving the tee standing, and a burst past the buffer loses it, which the
-/// recorder reports: the loop contract states that burst as a limit.
+/// whose peer reads nothing, the tee takes the first such write whole, and the
+/// peer reads that distillate whole after the opener. Where the host's default
+/// send buffer is the 212,992 bytes the arithmetic names, the tee takes three
+/// writes whole and a burst past the buffer loses it, which the recorder
+/// reports: the loop contract states that burst as a limit. A host whose
+/// default differs prints a SKIP line for the burst alone, since the count is
+/// the buffer's and not the code's.
 ///
-/// Perturbations: raise the bound to 61441 and the worst value is refused, no
-/// longer the bound's; drop the floor and the election naming nothing sends
-/// no distillate, so the peer reads the opener alone.
+/// Perturbations: raise the bound to 61441 and the worst value grows a byte
+/// with it, so the distillate measures 63,101 bytes and the length assertion
+/// fails; drop the floor, or read the election before it, and the election
+/// naming nothing distills no write, so the floor's `expect` fails.
 #[test]
 fn the_worst_state_write_crosses_an_undrained_tee_whole() {
     let (key, value) = worst_write();
@@ -2635,6 +2640,9 @@ fn the_worst_state_write_crosses_an_undrained_tee_whole() {
     );
     let frame = weaver_trace::distill(&line, &electing_nothing()).unwrap();
 
+    let default = std::fs::read_to_string("/proc/sys/net/core/wmem_default")
+        .ok()
+        .and_then(|read| read.trim().parse::<usize>().ok());
     let mut whole = 1;
     while r.tee_standing() && whole < 10 {
         r.submit(empty_event(
@@ -2647,11 +2655,15 @@ fn the_worst_state_write_crosses_an_undrained_tee_whole() {
             whole += 1;
         }
     }
-    assert!(whole >= 3, "three worst writes cross whole, {whole} did");
-    assert!(
-        !r.tee_standing() && r.tee_lost(),
-        "a burst past the buffer loses the tee, and the recorder says so"
-    );
+    if default == Some(212_992) {
+        assert!(whole >= 3, "three worst writes cross whole, {whole} did");
+        assert!(
+            !r.tee_standing() && r.tee_lost(),
+            "a burst past the buffer loses the tee, and the recorder says so"
+        );
+    } else {
+        eprintln!("SKIP the burst: the host's default send buffer reads {default:?}, not 212992");
+    }
 
     use std::io::Read;
     theirs.set_nonblocking(true).unwrap();

@@ -245,8 +245,9 @@ pub const STATE_WRITE_VALUE_BOUND: usize = 61440;
 
 /// **The bound on a `state.write` key**, 255 bytes, per `weaver-trace-Spec`
 /// section 3: a key is a string of 1 to 255 bytes, and the recorder refuses an
-/// empty one or a longer one before the line takes a sequence.
-pub const STATE_WRITE_KEY_BOUND: usize = 255;
+/// empty one or a longer one before the line takes a sequence. The crate's own,
+/// since the Spec names the number and no constant.
+pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 
 /// What an event carries beside its envelope. Untagged: the envelope's `kind`
 /// is the discriminant, because a tag would wrap the spliced message bytes in

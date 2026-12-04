@@ -366,12 +366,13 @@ impl Recorder {
         self.tee_lost
     }
 
-    /// **Whether a tee stands now**: one is attached and has not been lost,
+    /// **Whether a tee stands now**: the tee attached last has not detached,
     /// per `weaver-harness-loop-contract` section 2.2. The write port reads
-    /// it after its `state.write`'s submit returns, since the recorder feeds
-    /// the tee inside the submit, so a tee standing then took that write
-    /// whole. It differs from `!tee_lost()` on a load that never stood one,
-    /// where nothing was lost and nothing is taken.
+    /// it after its `state.write`'s submit returns `Ok`, since the recorder
+    /// feeds the tee inside a submit that lands, so a tee standing then took
+    /// that write whole. A refused submit feeds nothing, so its reading says
+    /// nothing of the write. It differs from `!tee_lost()` on a load that
+    /// never stood one, where nothing was lost and nothing is taken.
     pub fn tee_standing(&self) -> bool {
         self.tee.is_some()
     }
@@ -583,7 +584,7 @@ fn admit(event: &Event, session: &SessionRef, run: &RunRef) -> Result<(), Failur
     if let Some(Payload::StateWrite(written)) = &event.payload
         && (written.key.is_empty()
             || written.key.len() > crate::event::STATE_WRITE_KEY_BOUND
-            || written.value.get().len() > crate::STATE_WRITE_VALUE_BOUND)
+            || written.value.get().len() > crate::event::STATE_WRITE_VALUE_BOUND)
     {
         return refuse(SubmitRefusal::PayloadMalformed);
     }
