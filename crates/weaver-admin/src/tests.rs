@@ -6518,3 +6518,43 @@ fn the_after_lines_outlive_a_log_that_does_not_take_the_line() {
     );
     assert!(AFTER.iter().all(|line| lost.contains(line)), "{lost}");
 }
+
+/// **`read-prompt` and `list-save-points` take no lock and make nothing**
+/// (Spec section 4, as `read-loop`): dispatched against a coordination root
+/// this suite's uid owns, which `prepare_run_directory` refuses as not
+/// root's, each answers from the judged territory, no manifest standing,
+/// and no run directory is made. Each is recorded in admin.log as every verb
+/// is.
+///
+/// Perturbation: drop either verb from the no-lock arm in `dispatch_said`,
+/// and it refuses `BoundaryUnverified` at the coordination root.
+#[test]
+fn the_two_reads_take_no_lock_and_make_nothing() {
+    let (mut config, _base) = log_config("two-reads");
+    std::fs::remove_dir_all(config.run_directory()).unwrap();
+    std::fs::create_dir_all(config.territory.join("save-points")).unwrap();
+    config.territory_fd = Some(save_points::open_directory(&config.territory).unwrap());
+    config.save_points =
+        Some(save_points::open_directory(&config.territory.join("save-points")).unwrap());
+    let agent = AgentName("alpha".into());
+    assert_eq!(
+        dispatch_said(
+            &config,
+            surface::Request::ReadPrompt(agent.clone()),
+            serving_plan::update,
+            std::io::empty(),
+        ),
+        Ok(Said::from(LifecycleAnswer::NoPrompt))
+    );
+    assert_eq!(
+        dispatch(&config, surface::Request::ListSavePoints(agent)),
+        Ok(LifecycleAnswer::SavePoints {
+            lines: Vec::new(),
+            cut: None
+        })
+    );
+    assert!(!config.run_directory().exists(), "no run directory is made");
+    let log = std::fs::read_to_string(config.admin_log()).unwrap();
+    assert!(log.contains("read-prompt"), "{log}");
+    assert!(log.contains("list-save-points"), "{log}");
+}

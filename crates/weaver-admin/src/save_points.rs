@@ -17,7 +17,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
 
 use sha2::Digest;
-use weaver_types::{LifecycleRefusal, SavePointReport};
+use weaver_types::{LifecycleAnswer, LifecycleRefusal, SavePointReport};
 
 // The replacement artifact primitive is isolated until the coupled serving
 // cutover. The existing admin verbs above that boundary retain their protocol.
@@ -486,6 +486,20 @@ pub fn published_name(judged: &Judged) -> String {
 /// `YYYYMMDDTHHMMSSZ` for a count of seconds since the epoch, the civil
 /// date by the proleptic Gregorian calendar, with no library.
 fn utc_stamp(seconds: i64) -> String {
+    let (y, m, d, hh, mm, ss) = civil(seconds);
+    format!("{y:04}{m:02}{d:02}T{hh:02}{mm:02}{ss:02}Z")
+}
+
+/// **`YYYY-MM-DDTHH:MM:SSZ`**, RFC 3339 in UTC to the second, the listing's
+/// `taken` (`weaver-types-Spec` section 4.2).
+pub fn rfc3339(seconds: i64) -> String {
+    let (y, m, d, hh, mm, ss) = civil(seconds);
+    format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
+}
+
+/// The civil date and time in UTC of a count of seconds since the epoch:
+/// year, month, day, hour, minute, second.
+fn civil(seconds: i64) -> (i64, i64, i64, i64, i64, i64) {
     let days = seconds.div_euclid(86_400);
     let rem = seconds.rem_euclid(86_400);
     let (hh, mm, ss) = (rem / 3600, (rem % 3600) / 60, rem % 60);
@@ -500,7 +514,7 @@ fn utc_stamp(seconds: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}{m:02}{d:02}T{hh:02}{mm:02}{ss:02}Z")
+    (y, m, d, hh, mm, ss)
 }
 
 /// Whether a name is the room's finished form, `<digest>.save-point` with a
@@ -2169,6 +2183,113 @@ pub fn reset_from(marker: Option<&Marker>) -> Option<weaver_types::Reset> {
             reason: weaver_types::ResetReason::ForcedUnload,
         }),
         Some(Marker::Closed { .. }) | None => None,
+    }
+}
+
+// ---------------------------------------------------------------- listing
+
+/// **What a verb's answer may carry on standard output**: the object and its
+/// newline within 64 KiB (`weaver-admin-operator-contract` section 3), as the
+/// service reads it.
+pub const ANSWER_BOUND: usize = 65_536;
+
+/// **`list-save-points`**, per `weaver-admin-Spec` section 4: every manifest
+/// line in ordinal order, newest last, each judged `loadable` as the load
+/// judges the latest. Where the answer would pass [`ANSWER_BOUND`], the oldest
+/// lines are left out and `cut` names how many. It takes no lock and writes
+/// nothing; a manifest that does not read refuses `BoundaryUnverified` as the
+/// load would.
+///
+/// **Lines are judged newest first and the judging stops where the answer is
+/// full**, so a file the answer leaves out is never read: judging a line reads
+/// and digests its whole file.
+pub fn list(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    owner: Owner,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let mut lines = read_manifest(directory, owner)?;
+    lines.sort_by_key(|line| line.ordinal);
+    list_within(directory, file_owner, &lines, ANSWER_BOUND)
+}
+
+/// [`list`] over lines already read, within `bound` bytes, so a test can
+/// reach the cut with a few lines.
+fn list_within(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    lines: &[ManifestLine],
+    bound: usize,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let render = |answer: &LifecycleAnswer| serde_json::to_string(answer).map(|text| text.len());
+    let refuse = |e: serde_json::Error| {
+        diag!("weaver-admin: the save points do not render: {e}");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    // The object with no line and a given cut, whose bytes every line adds to.
+    let frame = |cut: usize| {
+        render(&LifecycleAnswer::SavePoints {
+            lines: Vec::new(),
+            cut: (cut > 0).then_some(cut as u64),
+        })
+    };
+    let mut kept: Vec<weaver_types::SavePointLine> = Vec::new();
+    let mut kept_bytes = 0usize;
+    for line in lines.iter().rev() {
+        let listed = listed(directory, file_owner, line);
+        let bytes = serde_json::to_string(&listed).map_err(refuse)?.len();
+        let count = kept.len() + 1;
+        // The lines, the commas between them, the frame, and the newline.
+        let total =
+            frame(lines.len() - count).map_err(refuse)? + kept_bytes + bytes + (count - 1) + 1;
+        if total > bound {
+            break;
+        }
+        kept.push(listed);
+        kept_bytes += bytes;
+    }
+    let cut = lines.len() - kept.len();
+    kept.reverse();
+    Ok(LifecycleAnswer::SavePoints {
+        lines: kept,
+        cut: (cut > 0).then_some(cut as u64),
+    })
+}
+
+/// One manifest line as `list-save-points` names it: its file judged as the
+/// load judges the latest, `true` where it opens and digests to its line,
+/// else the reason it does not; `how` from its arrival; and `prompt` the
+/// line's digest, `null` where it holds none or carries no member.
+fn listed(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    line: &ManifestLine,
+) -> weaver_types::SavePointLine {
+    let loadable = match open_published(directory, line, file_owner) {
+        Ok(Some(_)) => weaver_types::Loadable::Yes,
+        Ok(None) => weaver_types::Loadable::No {
+            reason: format!("{} does not stand", line.name),
+        },
+        Err(why) => weaver_types::Loadable::No {
+            reason: why.to_string(),
+        },
+    };
+    weaver_types::SavePointLine {
+        name: line.name.clone(),
+        sha256: line.digest.clone(),
+        ordinal: line.ordinal,
+        taken: rfc3339((line.stamp.wall_ns / 1_000_000_000) as i64),
+        how: match line.arrived {
+            Arrival::Restore => weaver_types::SavePointHow::Named,
+            Arrival::Leave | Arrival::Demand | Arrival::Recovered => {
+                weaver_types::SavePointHow::Published
+            }
+        },
+        prompt: match &line.prompt {
+            LinePrompt::Digest(digest) => Some(digest.clone()),
+            LinePrompt::Null | LinePrompt::Absent => None,
+        },
+        loadable,
     }
 }
 

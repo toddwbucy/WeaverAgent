@@ -2845,3 +2845,212 @@ fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
         "an unlisted file's prompt is unknown"
     );
 }
+
+/// **`taken` is RFC 3339 in UTC to the second** (`weaver-types-Spec`
+/// section 4.2), by the same civil arithmetic as the published name's stamp:
+/// the epoch, a leap day, a time of day, and the last second of a century.
+#[test]
+fn taken_is_rfc3339_in_utc() {
+    for (seconds, text) in [
+        (0, "1970-01-01T00:00:00Z"),
+        (951_782_400, "2000-02-29T00:00:00Z"),
+        (1_796_346_123, "2026-12-04T01:02:03Z"),
+        (4_102_444_799, "2099-12-31T23:59:59Z"),
+    ] {
+        assert_eq!(rfc3339(seconds), text);
+    }
+    assert_eq!(utc_stamp(1_796_346_123), "20261204T010203Z");
+}
+
+/// **`list-save-points` lists every manifest line, newest last, each judged
+/// as the load judges the latest** (`weaver-admin-Spec` section 4): `how` is
+/// `named` for a line a restore wrote and `published` otherwise; `prompt` is
+/// the line's digest, `null` for a line holding none and for one carrying no
+/// member; `loadable` is `true` where the file stands and digests to its
+/// line, else the reason; and no `cut` where every line fits.
+///
+/// Perturbations: list a line with no member as anything but `null`, or
+/// answer `true` for a file that does not stand; each fails here.
+#[test]
+fn list_save_points_names_every_line_and_judges_each() {
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-list-{}", std::process::id())),
+    );
+    let base = scratch.0.clone();
+    let room = base.join("room");
+    let dir = base.join("decl");
+    std::fs::create_dir_all(&room).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir_fd = open_directory(&dir).unwrap();
+    let me = nix::unistd::getuid().as_raw();
+    let mine = Owner {
+        uid: me,
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let owner = (me, mine.gid);
+    let digest = "e".repeat(64);
+    for (at, held) in [
+        weaver_types::HeldPrompt::One(digest.clone()),
+        weaver_types::HeldPrompt::None,
+        weaver_types::HeldPrompt::Several,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = at as u64;
+        let bytes = save_point(
+            "r-1",
+            10 + at,
+            1,
+            1_796_346_123_000_000_000 + at * 1_000_000_000,
+            format!("listed {at}").as_bytes(),
+        );
+        let judged = judge(&bytes).unwrap().digest;
+        std::fs::write(room.join(format!("{judged}{SUFFIX}")), &bytes).unwrap();
+        let report = weaver_types::SavePointReport {
+            save_point: judged.clone(),
+            name: format!("{judged}{SUFFIX}"),
+            run: weaver_types::RunId("r-1".into()),
+            sequence: 10 + at,
+            turn: 1,
+            event_run: weaver_types::RunId("r-1".into()),
+            position: 10 + at,
+            prompt: held,
+        };
+        publish(
+            open_directory(&room).unwrap().as_fd(),
+            me,
+            dir_fd.as_fd(),
+            owner,
+            mine,
+            &[(report, Arrival::Demand)],
+        )
+        .unwrap();
+    }
+    let lines = read_manifest(dir_fd.as_fd(), mine).unwrap();
+    // The first, named again at a restore, becomes the fourth line.
+    name_at_restore(dir_fd.as_fd(), owner, &lines[0].name, mine).unwrap();
+    // The second's file goes.
+    std::fs::remove_file(dir.join(&lines[1].name)).unwrap();
+    let LifecycleAnswer::SavePoints { lines: listed, cut } =
+        list(dir_fd.as_fd(), owner, mine).unwrap()
+    else {
+        panic!("list answers SavePoints");
+    };
+    assert_eq!(cut, None, "every line fits");
+    let seen: Vec<(u64, weaver_types::SavePointHow, Option<String>, bool)> = listed
+        .iter()
+        .map(|line| {
+            (
+                line.ordinal,
+                line.how,
+                line.prompt.clone(),
+                line.loadable == weaver_types::Loadable::Yes,
+            )
+        })
+        .collect();
+    use weaver_types::SavePointHow::{Named, Published};
+    assert_eq!(
+        seen,
+        vec![
+            (1, Published, Some(digest.clone()), true),
+            (2, Published, None, false),
+            (3, Published, None, true),
+            (4, Named, Some(digest.clone()), true),
+        ]
+    );
+    assert_eq!(listed[0].taken, "2026-12-04T01:02:03Z");
+    assert_eq!(listed[0].name, lines[0].name);
+    assert_eq!(listed[0].sha256, lines[0].digest);
+    match &listed[1].loadable {
+        weaver_types::Loadable::No { reason } => {
+            assert!(reason.contains("does not stand"), "{reason}");
+        }
+        other => panic!("a file gone is not loadable: {other:?}"),
+    }
+}
+
+/// **Where the answer would pass the bound, the oldest lines are left out and
+/// `cut` names how many** (`weaver-admin-Spec` section 4): the answer and its
+/// newline stay within the bound, every line kept is newer than every line
+/// cut, and one more line would have passed it.
+///
+/// Perturbations: cut the newest rather than the oldest, or leave the newline
+/// out of the count; each fails here.
+#[test]
+fn a_listing_past_the_bound_cuts_the_oldest() {
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-list-cut-{}", std::process::id())),
+    );
+    let dir = scratch.0.clone();
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir_fd = open_directory(&dir).unwrap();
+    let me = nix::unistd::getuid().as_raw();
+    let owner = (me, nix::unistd::getgid().as_raw());
+    // Lines whose files never stood: each lists, not loadable.
+    let lines: Vec<ManifestLine> = (1..=10u64)
+        .map(|ordinal| ManifestLine {
+            ordinal,
+            digest: format!("{ordinal:064x}"),
+            name: format!("{ordinal:064x}{SUFFIX}"),
+            stamp: Stamp {
+                run: "r-1".into(),
+                sequence: ordinal,
+                turn: 0,
+                schema: String::new(),
+                wall_ns: 0,
+            },
+            position: None,
+            arrived: Arrival::Leave,
+            prompt: LinePrompt::Null,
+        })
+        .collect();
+    let whole = list_within(dir_fd.as_fd(), owner, &lines, ANSWER_BOUND).unwrap();
+    let whole_bytes = serde_json::to_string(&whole).unwrap().len() + 1;
+    assert!(matches!(
+        whole,
+        LifecycleAnswer::SavePoints { cut: None, .. }
+    ));
+    for bound in [whole_bytes, whole_bytes - 1, whole_bytes / 2, 60] {
+        let answer = list_within(dir_fd.as_fd(), owner, &lines, bound).unwrap();
+        let bytes = serde_json::to_string(&answer).unwrap().len() + 1;
+        assert!(bytes <= bound, "{bytes} within {bound}");
+        let LifecycleAnswer::SavePoints { lines: kept, cut } = answer else {
+            panic!("SavePoints");
+        };
+        let cut = cut.unwrap_or(0) as usize;
+        assert_eq!(kept.len() + cut, lines.len());
+        let ordinals: Vec<u64> = kept.iter().map(|line| line.ordinal).collect();
+        let expected: Vec<u64> = ((cut as u64 + 1)..=10).collect();
+        assert_eq!(ordinals, expected, "the newest are kept, oldest first");
+        if cut > 0 {
+            // One more line, with the cut one smaller, would pass the bound.
+            let mut more = kept.clone();
+            more.insert(
+                0,
+                weaver_types::SavePointLine {
+                    ordinal: cut as u64,
+                    name: lines[cut - 1].name.clone(),
+                    sha256: lines[cut - 1].digest.clone(),
+                    ..kept
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| listed(dir_fd.as_fd(), owner, &lines[cut - 1]))
+                },
+            );
+            let fuller = LifecycleAnswer::SavePoints {
+                lines: more,
+                cut: (cut > 1).then_some(cut as u64 - 1),
+            };
+            assert!(
+                serde_json::to_string(&fuller).unwrap().len() + 1 > bound,
+                "one more line passes {bound}"
+            );
+        }
+    }
+    assert_eq!(
+        list_within(dir_fd.as_fd(), owner, &lines, whole_bytes).unwrap(),
+        whole,
+        "a bound the whole answer meets exactly cuts nothing"
+    );
+}

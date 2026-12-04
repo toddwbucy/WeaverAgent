@@ -39,6 +39,11 @@ pub enum Request {
     InstallLoop(AgentName),
     /// Read the agent's loop wire file back, taking no lock.
     ReadLoop(AgentName),
+    /// Read back the prompt the next load seats, taking no lock, per
+    /// `weaver-admin-Spec` section 4.
+    ReadPrompt(AgentName),
+    /// List the save points a load can restore, taking no lock.
+    ListSavePoints(AgentName),
     /// The `gate-request` line: make gate-con's key and its certificate
     /// request, per `weaver-admin-Spec` section 4, gate-con's enrollment.
     GateKey(AgentName),
@@ -63,6 +68,8 @@ impl Request {
             | Request::ForceUnload(agent)
             | Request::InstallLoop(agent)
             | Request::ReadLoop(agent)
+            | Request::ReadPrompt(agent)
+            | Request::ListSavePoints(agent)
             | Request::GateKey(agent)
             | Request::GateAdopt(agent)
             | Request::PlanUpdate(agent) => agent,
@@ -124,6 +131,8 @@ where
         "force-unload" => Ok(Request::ForceUnload(named(rest)?)),
         "install-loop" => Ok(Request::InstallLoop(named(rest)?)),
         "read-loop" => Ok(Request::ReadLoop(named(rest)?)),
+        "read-prompt" => Ok(Request::ReadPrompt(named(rest)?)),
+        "list-save-points" => Ok(Request::ListSavePoints(named(rest)?)),
         "gate-request" => Ok(Request::GateKey(named(rest)?)),
         "gate-adopt" => Ok(Request::GateAdopt(named(rest)?)),
         "plan-update" if foundation => Ok(Request::PlanUpdate(named(rest)?)),

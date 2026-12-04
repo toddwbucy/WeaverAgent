@@ -46,6 +46,7 @@ mod inventory;
 mod log;
 mod loop_folder;
 mod name_rule;
+mod prompts;
 mod random;
 mod save_points;
 mod scope;
@@ -444,11 +445,14 @@ fn dispatch_said(
     admissible(config, request.agent())?;
     // **The run directory is made before either lock is taken**, every verb's
     // first act after the root's admission, per Spec section 3, under a
-    // coordination root judged closed first. `read-loop` takes no lock and
-    // makes nothing.
+    // coordination root judged closed first. `read-loop`, `read-prompt` and
+    // `list-save-points` take no lock and make nothing.
     if !matches!(
         request,
-        surface::Request::PlanUpdate(_) | surface::Request::ReadLoop(_)
+        surface::Request::PlanUpdate(_)
+            | surface::Request::ReadLoop(_)
+            | surface::Request::ReadPrompt(_)
+            | surface::Request::ListSavePoints(_)
     ) {
         prepare_run_directory(config, 0)?;
     }
@@ -465,6 +469,10 @@ fn dispatch_said(
             gate_adopt(config, input, &mut laid, &mut after).map(Said::from),
         ),
         surface::Request::ReadLoop(agent) => ("read-loop", read_loop(config, &agent)),
+        surface::Request::ReadPrompt(_) => ("read-prompt", read_prompt(config)),
+        surface::Request::ListSavePoints(_) => {
+            ("list-save-points", list_save_points(config).map(Said::from))
+        }
         other => {
             let (verb, outcome) = dispatch_answer(config, other, plan);
             (verb, outcome.map(Said::from))
@@ -501,6 +509,8 @@ fn dispatch_answer(
         surface::Request::PlanUpdate(agent) => ("plan-update", plan(config, &agent)),
         surface::Request::InstallLoop(_)
         | surface::Request::ReadLoop(_)
+        | surface::Request::ReadPrompt(_)
+        | surface::Request::ListSavePoints(_)
         | surface::Request::GateKey(_)
         | surface::Request::GateAdopt(_) => {
             unreachable!("dispatch_said answers the loop's and gate-con's lines")
@@ -665,6 +675,29 @@ fn read_loop(config: &ServiceConfig, agent: &AgentName) -> Result<Said, Lifecycl
             Err(LifecycleRefusal::BoundaryUnverified)
         }
     }
+}
+
+/// **`read-prompt`**, per Spec section 4: no lock and nothing written, the
+/// manifest's latest line read through the judged `save-points/` and its copy
+/// through the judged territory, the copy's bytes after the answer's line.
+fn read_prompt(config: &ServiceConfig) -> Result<Said, LifecycleRefusal> {
+    let (answer, after) = prompts::read_prompt(
+        config.save_points_fd()?,
+        config.territory_fd()?,
+        config.file_owner(),
+        save_points::ROOT,
+    )?;
+    Ok(Said { answer, after })
+}
+
+/// **`list-save-points`**, per Spec section 4: no lock and nothing written,
+/// every manifest line judged as the load judges the latest.
+fn list_save_points(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    save_points::list(
+        config.save_points_fd()?,
+        config.file_owner(),
+        save_points::ROOT,
+    )
 }
 
 /// **The coordination root is held closed before the run directory is made in
