@@ -1,6 +1,6 @@
 use weaver_types::{AgentName, LifecycleRefusal, PromptInput};
 
-use super::{identity_fits, rendered_message, seed, seeding_inventory};
+use super::{answer_of, identity_fits, rendered_message, seed, seeding_inventory};
 use crate::tests::log_config;
 
 fn sha(bytes: &[u8]) -> String {
@@ -186,4 +186,89 @@ fn a_seeding_run_stands_on_a_state_member() {
     assert_eq!(inventory.wires, None);
     assert!(inventory.shell.is_none());
     assert_eq!(inventory.lineage, None);
+}
+
+/// **`PromptSeeded` names a save point the manifest holds with this
+/// prompt**, per `weaver-admin-Spec` section 4, steps 6 and 7: a `Left` with
+/// no save point refuses `SavePointNotTaken` naming `published`; a report
+/// whose prompt is another refuses `Malformed`; a report the manifest does
+/// not hold, or holds with another prompt, refuses `published`; and one it
+/// holds with this prompt answers `PromptSeeded` with the frame's sha256 and
+/// bytes and the member's name for it.
+///
+/// Perturbations: answer without reading the manifest, and the third case
+/// answers `PromptSeeded`; drop the report's prompt check, and the second
+/// case reads the manifest instead.
+#[test]
+fn prompt_seeded_names_a_save_point_the_manifest_holds() {
+    use std::os::unix::fs::PermissionsExt;
+    let (mut config, _base) = log_config("seed-answer");
+    let points = config.territory.join("save-points");
+    std::fs::create_dir_all(&points).unwrap();
+    config.save_points = Some(crate::save_points::open_directory(&points).unwrap());
+    let owner = crate::save_points::Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let text = b"You are Ada.";
+    let frame = crate::loop_folder::Frame {
+        sha256: sha(text),
+        bytes: text.to_vec(),
+    };
+    let report = |prompt: weaver_types::HeldPrompt| weaver_types::SavePointReport {
+        save_point: "ab".into(),
+        name: "n1.save-point".into(),
+        run: weaver_types::RunId("r".into()),
+        sequence: 1,
+        turn: 0,
+        event_run: weaver_types::RunId("r".into()),
+        position: 4,
+        prompt,
+    };
+    let manifest = |prompt: serde_json::Value| {
+        let line = serde_json::json!({
+            "ordinal": 1,
+            "digest": "ab",
+            "name": "n1.save-point",
+            "stamp": {"run": "r", "sequence": 1, "turn": 0, "schema": ""},
+            "taken": {"wall_ns": "0"},
+            "arrived": "leave",
+            "prompt": prompt,
+        });
+        let path = points.join("save-points.manifest");
+        std::fs::write(&path, format!("{line}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    };
+    let published = LifecycleRefusal::SavePointNotTaken {
+        missed: weaver_types::SavePointLeg::Published,
+    };
+    let held = weaver_types::HeldPrompt::One(frame.sha256.clone());
+    assert_eq!(
+        answer_of(&config, owner, &frame, None),
+        Err(published.clone())
+    );
+    assert_eq!(
+        answer_of(
+            &config,
+            owner,
+            &frame,
+            Some(report(weaver_types::HeldPrompt::One(sha(b"other"))))
+        ),
+        Err(LifecycleRefusal::Malformed)
+    );
+    manifest(serde_json::json!(sha(b"other")));
+    assert_eq!(
+        answer_of(&config, owner, &frame, Some(report(held.clone()))),
+        Err(published.clone()),
+        "the manifest holds the name with another prompt"
+    );
+    manifest(serde_json::json!(frame.sha256));
+    assert_eq!(
+        answer_of(&config, owner, &frame, Some(report(held))),
+        Ok(weaver_types::LifecycleAnswer::PromptSeeded {
+            sha256: frame.sha256.clone(),
+            bytes: text.len() as u64,
+            save_point: "n1.save-point".into(),
+        })
+    );
 }

@@ -146,15 +146,17 @@ pub(crate) fn seed(
     }
     // Steps 6 and 7: the clean leave, published, and the answer.
     let report = crate::seed_leave(config)?;
-    answer_of(config, &frame, report)
+    answer_of(config, save_points::ROOT, &frame, report)
 }
 
 /// **The answer once the leave concluded**: the `Seeding` run's save point
 /// stands in the manifest under the name the member gave it, holding this
 /// prompt, and `PromptSeeded` names it. A `Left` with no save point, or one
-/// whose prompt is not this one, is no seed.
+/// whose prompt is not this one, is no seed. `owner` is the manifest's,
+/// root's in production.
 fn answer_of(
     config: &ServiceConfig,
+    owner: save_points::Owner,
     frame: &loop_folder::Frame,
     report: Option<weaver_types::SavePointReport>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
@@ -185,7 +187,7 @@ fn answer_of(
         );
         return Err(LifecycleRefusal::Malformed);
     }
-    let lines = save_points::read_manifest(config.save_points_fd()?, save_points::ROOT)?;
+    let lines = save_points::read_manifest(config.save_points_fd()?, owner)?;
     if !lines.iter().any(|line| {
         line.name == report.name
             && line.prompt == save_points::LinePrompt::Digest(frame.sha256.clone())
