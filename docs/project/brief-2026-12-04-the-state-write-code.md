@@ -56,7 +56,7 @@ Both were read in the code, not run, when the plan was written:
 | --- | --- | --- |
 | 1 | Keyed, the newest write wins: a read answers the newest held write under its key. Every write still stands in the record | the operator's ruling, 2026-12-04 |
 | 2 | The raw-JSON `loop.ask` authoring is carried inside C3, with a byte-for-byte pin of an existing row's line | the planning seat's, 2026-12-04 |
-| 3 | The port does not wait for the member. A write that meets a full socket answers `false`, and a `read` drains the socket, as version 3 states. C3 pins both | the planning seat's, 2026-12-04 |
+| 3 | The port does not wait for the member. A write that meets a full socket answers `false`, and a `read` drains the socket while the tee stands, as version 3 states. After a lost tee a read asks nothing and answers `null`, the one exception above. C3 pins all three | the planning seat's, 2026-12-04 |
 | 4 | Each child's body says the Spec already requires its fix | the planning seat's, 2026-12-04 |
 | 5 | C1 is graded before C2 goes far, since WeaverAnalysis waits on the twenty-eighth kind | the planning seat's, 2026-12-04 |
 
