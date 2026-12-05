@@ -526,6 +526,14 @@ an agent that stands refuses `agent_running`. Admin keeps the prompt's copy as
 member for it and seats what the member holds, and the draft on disk is only what the
 next `seed` would read. Seeding again replaces the prompt.
 
+Admin-con reaches the same line through the service's version 4
+(`weaver-admin-operator-contract` section 8.12): `install_prompt` runs `seed`, `prompt`
+reads back the prompt the next load seats, `save_points` lists what a load can restore,
+and `restore_named` names one. An agent made before version 4 has no `seed`,
+`read-prompt` or `list-save-points` line in its sudo rule, and is recreated. `deploy/prompt-trial.py` drives those four
+asks against the standing service as the connector's account, then reads the next
+load's `seated` from the trace; its header gives both command lines.
+
 **The gate refuses every `system` line**, from every dialer, root's and the operator's
 included: the line is answered `{"kind":"refused", ...}` naming the role, and the agent
 stands. `deploy/turn.py` sends `{"text": ...}` alone, and its retired `--system` refuses

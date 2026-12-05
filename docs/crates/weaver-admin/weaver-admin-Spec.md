@@ -590,7 +590,7 @@ binding, S1, S2, S4, S6, S7, S8a and S0 with no gate raised and no turn served (
 `Seeding` paragraph above, and section 4), the state left at S0 with the new save point
 the latest.
 
-**A worker that accepts and does not answer** (section 10, wedged) is S2, S3 or S9 to the verbs, which cannot tell which: `load` refuses `Unanswered`; `unload` and `force-unload` direct their leave and escalate past its bound (I3); `save-point` directs its directive and refuses `Unanswered` past its bound; `restore` names the save point; `show` answers `Unanswered` (the ladder's (ii)).
+**A worker that accepts and does not answer** (section 10, wedged) is S2, S3 or S9 to the verbs, which cannot tell which: `load` refuses `Unanswered`; `unload` and `force-unload` direct their leave and escalate past its bound (I3); `save-point` directs its directive and refuses `Unanswered` past its bound; `restore` refuses `AgentRunning`, the run lock being held (S2, S3 and S9 in the `restore` column above); `show` answers `Unanswered` (the ladder's (ii)).
 
 **Transitions: events inside a run.**
 
@@ -1399,9 +1399,8 @@ to: admin-member-account-required-at-inventory
 **A restore is judged here too, and it names a save point**, on the operator's ruling of
 2026-10-02 on #58, which retires the record restore of 2026-09-04 (issue #432), and on
 the operator's rulings of 2026-10-06 on #1 (the A3.0 items) (items 1, 3 and 5), which shape the selection. **It is judged wherever a
-state member stands**, which is every serving agent once `none` retires (the operator's
-ruling of 2026-12-02); until then the `none` store engine selects no save point and
-resolves no lineage. **The manifest of
+state member stands**, which is every serving agent, `none` having retired (the
+operator's ruling of 2026-12-02, `weaver-types-Spec` section 2). **The manifest of
 section 6 is the record of what is loadable**: the inventory reads it, root-owned in
 the territory's `save-points/` of section 9, one line per published or named save point, and
 selects the latest, the line of highest ordinal, whose file must stand under
@@ -1800,14 +1799,16 @@ integer from 1 to 262144, then exactly `N` bytes and the end of input, read as
    `seed`: the loop is not judged, neither the agent's folder beside the config base
    and its ancestors nor `loop/`, since the `Seeding` run stands no loop and reads
    none, so an agent with no loop laid seeds while its load still refuses
-   `ConfigInvalid` naming `loop` (the planning seat's answer of 2026-12-04 on #739). A declaration that elects no state
-   member refuses `ConfigInvalid` naming the store, since a prompt held nowhere is
-   seated nowhere. **Then `identity` is judged**, still before any lock: a prompt
+   `ConfigInvalid` naming `loop` (the planning seat's answer of 2026-12-04 on #739). Every
+   agent stands a state member, since a prompt held nowhere is seated nowhere: a
+   declaration electing `none` refuses at the parse, which admin answers
+   `ConfigInvalid` naming `state-store.engine` (`weaver-types-Spec` section 2).
+   **Then `identity` is judged**, still before any lock: a prompt
    whose `identity` answer would pass the state seam's 1 MiB answer bound
    (`weaver-harness-state-contract` section 3) refuses `PromptRefused` naming
    `identity`, so no seeded prompt is one a load cannot seat. Its cost needs the
    declaration's session, so it follows the agent's judgment: an oversized prompt to
-   an agent with no member refuses `ConfigInvalid` first. Nothing is taken before
+   an agent whose declaration does not parse refuses `ConfigInvalid` first. Nothing is taken before
    either check, so the order costs nothing.
 3. **The locks are taken** as a load takes them: the invocation lock, then the run lock.
    A held run lock refuses `AgentRunning` (section 3.0's `seed` column), and an invocation

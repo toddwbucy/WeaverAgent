@@ -1,5 +1,5 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":4,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 3\",\"versions\":[1,2,3]}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":5,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 4\",\"versions\":[1,2,3,4]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -62,3 +62,20 @@
 {"case":"gate adopt not granted","from":"service","line":"{\"refused\":{\"word\":\"not_granted\",\"detail\":\"the grant read of the root line gate-adopt answers not granted\"}}"}
 {"case":"length outside install_loop and gate_adopt","from":"connector","line":"{\"gate_request\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"length outside install_loop and gate_adopt","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop or a gate_adopt alone\"}}"}
+{"case":"control at version 4","from":"connector","line":"{\"weaver_admin\":{\"version\":4,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 4","from":"service","line":"{\"open\":{\"version\":4,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"grants at version 4","from":"connector","line":"{\"grants\":{}}"}
+{"case":"grants at version 4","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"restore\",\"read-prompt\",\"list-save-points\"]}}"}
+{"case":"prompt none","from":"connector","line":"{\"prompt\":{\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"prompt none","from":"service","line":"{\"started\":{\"run\":\"0000000000000005\"}}"}
+{"case":"prompt none","from":"service","line":"{\"prompt\":{\"none\":{}}}"}
+{"case":"save points","from":"connector","line":"{\"save_points\":{\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"save points","from":"service","line":"{\"started\":{\"run\":\"0000000000000006\"}}"}
+{"case":"save points","from":"service","line":"{\"ran\":{\"run\":\"0000000000000006\",\"verb\":\"list-save-points\",\"exit_code\":0,\"answer\":{\"kind\":\"save_points\",\"lines\":[]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"restore named","from":"connector","line":"{\"restore_named\":{\"save_point\":\"0003-20261204T231500Z.save-point\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"restore named","from":"service","line":"{\"started\":{\"run\":\"0000000000000007\"}}"}
+{"case":"restore named","from":"service","line":"{\"ran\":{\"run\":\"0000000000000007\",\"verb\":\"restore\",\"exit_code\":1,\"answer\":{\"kind\":\"restore_unnamed\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"install prompt not granted","from":"connector","line":"{\"install_prompt\":{\"length\":43,\"sha256\":\"b5b3681f91e0291950b5f2f9c82fe28b85bc1aec02e7b8e1c6ed35ad1c65fcfb\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"install prompt not granted","from":"service","line":"{\"refused\":{\"word\":\"not_granted\",\"detail\":\"the grant read of the root line seed answers not granted\"}}"}
+{"case":"length outside the three framed asks","from":"connector","line":"{\"prompt\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"length outside the three framed asks","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop, a gate_adopt or an install_prompt alone\"}}"}
