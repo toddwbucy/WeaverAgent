@@ -6,14 +6,17 @@ against the standing service, then the load's record of what it seated.
     sudo python3 -I deploy/prompt-trial.py seated TRACE SHA256
 
 `service` runs as the connector's account, the one uid the service admits
-(weaver-admin-operator-contract section 8.1), with the agent unloaded. It reads
+(weaver-admin-operator-contract section 8.1), with the agent unloaded and its
+loop laid, under an operator's rule. It reads
 the prompt on standard input, and the script passes as `-c` text, since the
 connector's account need not read the checkout. In order, each step stopping
 the trial where it fails:
 
-  1. the grants name `seed`, `read-prompt`, `list-save-points` and `restore`
-     (section 8.12: an agent made before this act holds the twelve lines and
-     is recreated);
+  1. the grants name the six lines it runs, and `loop` finds a loop laid,
+     before anything changes: an agent made before version 4 holds no
+     `seed`, `read-prompt` or `list-save-points` line and is recreated, an
+     observer's rule holds no `seed`, and a seed on an agent with no loop
+     would publish a save point its load then refuses;
   2. `install_prompt` runs `seed`, answered `prompt_seeded` naming this
      prompt's sha256 and byte count: **the first check**, that `seed` lets go
      of its run lock before the leave waits for it (weaver-admin-Spec section
@@ -39,7 +42,7 @@ import time
 SOCKET = "/run/weaver-admin.sock"
 WAIT = 600.0
 PRINCIPAL = {"kind": "server"}
-NEEDED = ("seed", "read-prompt", "list-save-points", "restore")
+NEEDED = ("seed", "read-prompt", "list-save-points", "restore", "read-loop", "load")
 
 
 class Failed(Exception):
@@ -101,7 +104,7 @@ class Control:
 
 def ran_answer(final, verb):
     ran = final.get("ran")
-    if ran is None or ran.get("verb") != verb:
+    if not isinstance(ran, dict) or ran.get("verb") != verb or not isinstance(ran.get("answer"), dict):
         raise Failed(f"{verb} did not end in ran: {final}")
     if ran.get("exit_code") != 0:
         raise Failed(f"{verb} refused at exit {ran.get('exit_code')}: {ran.get('answer')}; "
@@ -112,7 +115,7 @@ def ran_answer(final, verb):
 def read_prompt(c, sha, save_point, step):
     final, _ = c.run({"prompt": {"principal": PRINCIPAL}})
     frame = final.get("prompt")
-    if not isinstance(frame, dict) or "length" not in frame:
+    if not isinstance(frame, dict) or not isinstance(frame.get("length"), int):
         raise Failed(f"{step}: prompt sent no frame: {final}")
     body = c.bytes(frame["length"])
     if frame.get("sha256") != sha or hashlib.sha256(body).hexdigest() != sha:
@@ -127,17 +130,28 @@ def service(agent, prompt, path):
     say(f"trial: agent {agent}, prompt of {len(prompt)} bytes, sha256 {sha}")
     c = Control(path, agent)
     c.send({"grants": {}})
-    granted = c.value().get("grants", {}).get("verbs", [])
+    answered = c.value()
+    if "grants" not in answered:
+        raise Failed(f"1: the grants were not read: {answered}")
+    granted = answered["grants"].get("verbs", [])
     missing = [line for line in NEEDED if line not in granted]
     if missing:
-        raise Failed(f"1: the grants lack {', '.join(missing)} ({granted}); an agent made "
-                     "before version 4 holds twelve lines, and is recreated")
-    say(f"PASS 1: the grants name {', '.join(NEEDED)}")
+        why = "an agent made before version 4 holds no seed, read-prompt or list-save-points " \
+              "line, and is recreated"
+        if "read-prompt" in granted and "seed" not in granted:
+            why = "an observer's rule never grants seed: the trial needs an operator's rule"
+        raise Failed(f"1: the grants lack {', '.join(missing)} ({granted}); {why}")
+    final, _ = c.run({"loop": {"principal": PRINCIPAL}})
+    laid = final.get("loop")
+    if not isinstance(laid, dict) or not isinstance(laid.get("length"), int):
+        raise Failed(f"1: no loop is laid, so the load would refuse after the seed: {final}")
+    c.bytes(laid["length"])
+    say(f"PASS 1: the grants name {', '.join(NEEDED)}, and a loop is laid")
     final, took = c.run({"install_prompt": {"length": len(prompt), "sha256": sha,
                                             "principal": PRINCIPAL}}, prompt)
     seeded = ran_answer(final, "seed")
     if seeded.get("kind") != "prompt_seeded" or seeded.get("sha256") != sha \
-            or seeded.get("bytes") != len(prompt):
+            or seeded.get("bytes") != len(prompt) or not isinstance(seeded.get("save_point"), str):
         raise Failed(f"2: seed answered {seeded}")
     save_point = seeded["save_point"]
     say(f"PASS 2: seed answered prompt_seeded in {took:.1f} s, its run lock let go before "
@@ -145,7 +159,7 @@ def service(agent, prompt, path):
     read_prompt(c, sha, save_point, "3")
     listing = ran_answer(c.run({"save_points": {"principal": PRINCIPAL}})[0], "list-save-points")
     lines = listing.get("lines") or []
-    last = lines[-1] if lines else {}
+    last = lines[-1] if isinstance(lines, list) and lines and isinstance(lines[-1], dict) else {}
     if last.get("name") != save_point or last.get("prompt") != sha or last.get("loadable") is not True:
         raise Failed(f"4: the listing's last line is {last}")
     say(f"PASS 4: save_points lists {save_point} last of {len(lines)}, holding the prompt, loadable")
@@ -161,28 +175,32 @@ def service(agent, prompt, path):
 
 
 def seated(trace, sha):
-    events = []
+    """The trace read once, a line at a time, holding only what the latest
+    load's first identity recall seated, so a long trace costs no memory."""
+    loaded, found = False, None
     with open(trace, "rb") as f:
         for raw in f:
             try:
-                events.append(json.loads(raw))
+                e = json.loads(raw)
             except ValueError:
                 continue
-    loads = [i for i, e in enumerate(events) if isinstance(e, dict) and e.get("kind") == "load"]
-    if not loads:
+            if not isinstance(e, dict):
+                continue
+            if e.get("kind") == "load":
+                loaded, found = True, None
+                continue
+            payload = e.get("payload")
+            ask = payload.get("ask") if isinstance(payload, dict) else None
+            if loaded and found is None and e.get("kind") == "recall" \
+                    and isinstance(ask, dict) and ask.get("verb") == "identity":
+                found = [payload.get("seated")]
+    if not loaded:
         raise Failed("the trace holds no load event")
-    for e in events[loads[-1]:]:
-        if not isinstance(e, dict) or e.get("kind") != "recall":
-            continue
-        payload = e.get("payload")
-        ask = payload.get("ask") if isinstance(payload, dict) else None
-        if isinstance(ask, dict) and ask.get("verb") == "identity":
-            if payload.get("seated") != [sha]:
-                raise Failed(f"the latest load's identity recall seated {payload.get('seated')}, "
-                             f"not [{sha}]")
-            say(f"PASS seated: the latest load's identity recall seated {sha} alone")
-            return
-    raise Failed("the latest load has no identity recall in the trace")
+    if found is None:
+        raise Failed("the latest load has no identity recall in the trace")
+    if found[0] != [sha]:
+        raise Failed(f"the latest load's identity recall seated {found[0]}, not [{sha}]")
+    say(f"PASS seated: the latest load's identity recall seated {sha} alone")
 
 
 def main(argv):
@@ -199,7 +217,7 @@ def main(argv):
             say(__doc__.strip().splitlines()[3].strip())
             say(__doc__.strip().splitlines()[4].strip())
             return 2
-    except (Failed, OSError, ValueError) as e:
+    except (Failed, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         say(f"FAIL {e}")
         return 1
     return 0

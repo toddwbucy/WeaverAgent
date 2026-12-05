@@ -20847,7 +20847,10 @@ class PromptTrialTests(unittest.TestCase):
         self.sha = hashlib.sha256(self.PROMPT).hexdigest()
         self.save_point = "0004-20261205T000000Z.save-point"
         self.named = "0005-20261205T000001Z.save-point"
-        self.grants = ["show", "load", "restore", "seed", "read-prompt", "list-save-points"]
+        self.grants = ["show", "load", "restore", "read-loop", "seed", "read-prompt",
+                       "list-save-points"]
+        self.loop_laid = True
+        self.grants_answer = None
         self.seed_answer = {"kind": "prompt_seeded", "sha256": self.sha,
                             "bytes": len(self.PROMPT), "save_point": self.save_point}
         self.seed_exit = 0
@@ -20883,10 +20886,17 @@ class PromptTrialTests(unittest.TestCase):
                     send = lambda v, after=b"": conn.sendall(
                         json.dumps(v, separators=(",", ":")).encode() + b"\n" + after)
                     if tag == "grants":
-                        send({"grants": {"verbs": self.grants}})
+                        send(self.grants_answer or {"grants": {"verbs": self.grants}})
                         continue
                     send({"started": {"run": "0000000000000001"}})
-                    if tag == "install_prompt":
+                    if tag == "loop":
+                        wires = b"RECALL_TURNS = 4\n"
+                        if self.loop_laid:
+                            send({"loop": {"length": len(wires), "sha256": "0" * 64,
+                                           "laid": "2026-12-04T00:00:00Z"}}, wires)
+                        else:
+                            send({"loop": {"none": {}}})
+                    elif tag == "install_prompt":
                         self.fed = reader.read(ask[tag]["length"])
                         send({"ran": {"verb": "seed", "exit_code": self.seed_exit,
                                       "answer": self.seed_answer, "stderr": ""}})
@@ -20938,13 +20948,13 @@ class PromptTrialTests(unittest.TestCase):
         self.assertEqual(self.asks[0], {"weaver_admin": {"version": 4, "purpose": "control",
                                                          "agent": "a1"}})
         self.assertEqual([next(iter(a)) for a in self.asks[1:]],
-                         ["grants", "install_prompt", "prompt", "save_points", "restore_named",
-                          "prompt", "verb"])
-        install = self.asks[2]["install_prompt"]
+                         ["grants", "loop", "install_prompt", "prompt", "save_points",
+                          "restore_named", "prompt", "verb"])
+        install = self.asks[3]["install_prompt"]
         self.assertEqual((install["length"], install["sha256"]), (len(self.PROMPT), self.sha))
         self.assertEqual(self.fed, self.PROMPT)
-        self.assertEqual(self.asks[5]["restore_named"]["save_point"], self.save_point)
-        self.assertEqual(self.asks[7]["verb"]["verb"], "load")
+        self.assertEqual(self.asks[6]["restore_named"]["save_point"], self.save_point)
+        self.assertEqual(self.asks[8]["verb"]["verb"], "load")
         self.assertIn(f"seated <trace> {self.sha}", out)
 
     def test_a_seed_that_refuses_fails_the_first_check(self):
@@ -20958,7 +20968,8 @@ class PromptTrialTests(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("FAIL seed refused at exit 1", out)
         self.assertNotIn("PASS 2", out)
-        self.assertEqual([next(iter(a)) for a in self.asks[1:]], ["grants", "install_prompt"])
+        self.assertEqual([next(iter(a)) for a in self.asks[1:]],
+                         ["grants", "loop", "install_prompt"])
 
     def test_twelve_grants_stop_the_trial_naming_the_recreation(self):
         # An agent made before version 4 holds no seed, read-prompt or
@@ -20969,6 +20980,42 @@ class PromptTrialTests(unittest.TestCase):
         self.assertIn("FAIL 1: the grants lack seed, read-prompt, list-save-points", out)
         self.assertIn("is recreated", out)
         self.assertEqual([next(iter(a)) for a in self.asks[1:]], ["grants"])
+
+    def test_the_trial_changes_nothing_it_cannot_finish(self):
+        # Before the seed: an observer's rule is named as such, a grants read
+        # the service refused is said as refused, and an agent with no loop
+        # laid stops the trial, so no save point is published that the load
+        # then refuses. Perturbations: drop the loop read, and the no-loop
+        # row seeds; read a refused grants answer as an empty list, and its
+        # row says to recreate.
+        rows = [
+            (lambda: setattr(self, "grants", ["show", "read-loop", "read-prompt",
+                                               "list-save-points"]),
+             "an observer's rule never grants seed", ["grants"], True),
+            (lambda: setattr(self, "grants_answer",
+                             {"refused": {"word": "grants_unread", "detail": "late"}}),
+             "the grants were not read", ["grants"], True),
+            (lambda: setattr(self, "loop_laid", False),
+             "no loop is laid", ["grants", "loop"], False),
+        ]
+        for arrange, said, asked, granted_shortfall in rows:
+            self.setUp()
+            arrange()
+            rc, out = self.service_trial()
+            self.assertEqual(rc, 1, out)
+            self.assertIn(said, out)
+            if granted_shortfall:
+                self.assertNotIn("recreated", out)
+            self.assertEqual([next(iter(a)) for a in self.asks[1:]], asked, out)
+
+    def test_an_answer_of_another_shape_is_a_fail_line(self):
+        # A prompt_seeded with no save point stops the trial on a FAIL line
+        # on standard output, never a traceback. Perturbation: read the save
+        # point by index, and the trial exits with a traceback.
+        del self.seed_answer["save_point"]
+        rc, out = self.service_trial()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("FAIL 2: seed answered", out)
 
     def test_a_frame_of_other_bytes_fails_the_read_back(self):
         # A prompt frame whose bytes do not digest to the seed's sha256 fails
@@ -20994,6 +21041,7 @@ class PromptTrialTests(unittest.TestCase):
             ([{"kind": "load"}, recall([other, self.sha])], 1),
             ([{"kind": "load"}, {"kind": "recall", "payload": {"ask": {"verb": "recall"}}}], 1),
             ([recall([self.sha])], 1),
+            ([{"kind": "load"}, recall([self.sha]), recall([other])], 0),
         ]
         for events, want in rows:
             trace = self.dir / "trace.ndjson"

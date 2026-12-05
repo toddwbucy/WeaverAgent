@@ -529,8 +529,8 @@ next `seed` would read. Seeding again replaces the prompt.
 Admin-con reaches the same line through the service's version 4
 (`weaver-admin-operator-contract` section 8.12): `install_prompt` runs `seed`, `prompt`
 reads back the prompt the next load seats, `save_points` lists what a load can restore,
-and `restore_named` names one. An agent made before version 4 holds twelve lines in its
-sudo rule, not fifteen, and is recreated. `deploy/prompt-trial.py` drives those four
+and `restore_named` names one. An agent made before version 4 has no `seed`,
+`read-prompt` or `list-save-points` line in its sudo rule, and is recreated. `deploy/prompt-trial.py` drives those four
 asks against the standing service as the connector's account, then reads the next
 load's `seated` from the trace; its header gives both command lines.
 

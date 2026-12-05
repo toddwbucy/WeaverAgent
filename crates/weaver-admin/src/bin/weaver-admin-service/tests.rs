@@ -3299,6 +3299,24 @@ fn a_prompt_read_that_is_no_frame_is_none_unkept_unknown_ran_or_fault() {
             "head -c 5000 /dev/zero | tr '\\0' a; exit 0".into(),
             Value::from("fault"),
         ),
+        (
+            with(
+                format!(r#"{{"kind":"prompt_unknown","save_point":"{PUBLISHED}","agent":"a1"}}"#),
+                "true",
+                0,
+            ),
+            Value::from("fault"),
+        ),
+        (
+            with(
+                format!(
+                    r#"{{"kind":"prompt_unkept","sha256":"{good}","save_point":"{PUBLISHED}","agent":"a1"}}"#
+                ),
+                "true",
+                0,
+            ),
+            Value::from("fault"),
+        ),
     ];
     for (script, expect) in cases {
         fx.put("run-read-prompt", &format!("{script}\n"));

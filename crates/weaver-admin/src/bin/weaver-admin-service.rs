@@ -887,8 +887,9 @@ enum Ask {
         principal: String,
     },
     Run,
-    /// Version 2's `install_loop` or version 3's `gate_adopt`: the frame's
-    /// line judged, its bytes to come, for the root line `line`.
+    /// Version 2's `install_loop`, version 3's `gate_adopt` or version 4's
+    /// `install_prompt`: the frame's line judged, its bytes to come, for the
+    /// root line `line`.
     Framed {
         line: &'static str,
         length: usize,
@@ -1224,8 +1225,9 @@ fn control(
                 asked,
                 Some(format!("{}\n", object(&[("save_point", js(&save_point))])).into_bytes()),
             ),
-            // **The ask arrives with its last byte** (sections 8.9 and 8.11,
-            // K10), an `install_loop`'s or a `gate_adopt`'s: every
+            // **The ask arrives with its last byte** (sections 8.9, 8.11 and
+            // 8.12, K10), an `install_loop`'s, a `gate_adopt`'s or an
+            // `install_prompt`'s: every
             // byte up to the frame's length is the frame's and none is a
             // line, and the grant's 10 seconds run from the last byte. The
             // root program is handed exactly the frame's two values and the
@@ -1291,9 +1293,10 @@ enum Flow {
     Outstanding,
 }
 
-/// **A run asked on a control connection** (sections 8.4, 8.9 and 8.11): a
-/// verb, or the root line of an `install_loop`, a `loop`, a `gate_request`
-/// or a `gate_adopt`, its grant read and its
+/// **A run asked on a control connection** (sections 8.4, 8.9, 8.11 and
+/// 8.12): a verb, or the root line of an `install_loop`, a `loop`, a
+/// `gate_request`, a `gate_adopt`, an `install_prompt`, a `prompt`, a
+/// `save_points` or a `restore_named`, its grant read and its
 /// run carried in a thread of its own while the connection is watched.
 /// `input`, where given, is the root program's whole standard input.
 #[allow(clippy::too_many_arguments)]
@@ -1368,8 +1371,9 @@ enum FrameError {
     Closed,
 }
 
-/// **An `install_loop`'s bytes**, exactly `length` of them, from `pending`
-/// and then the stream, by `deadline` (section 8.9). Bytes past them stay in
+/// **A frame's bytes**, an `install_loop`'s, a `gate_adopt`'s or an
+/// `install_prompt`'s, exactly `length` of them, from `pending` and then the
+/// stream, by `deadline` (sections 8.9, 8.11 and 8.12). Bytes past them stay in
 /// `pending`, where they are a line sent while the ask is outstanding.
 fn read_frame(
     stream: &mut UnixStream,
