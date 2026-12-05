@@ -279,8 +279,14 @@ pub fn lay_copy(
         Err(e) => return Err(refuse(format!("does not open as a directory: {e}"))),
     };
     // **A copy of the same digest already standing is judged and kept**: its
-    // name is its digest, so bytes that judge are these bytes.
+    // name is its digest, so bytes that judge are these bytes. A name that
+    // stands is no proof its entry survives a crash, as an earlier `seed`
+    // may have refused between its rename and its sync, so `prompts/` and
+    // the territory are synced before the copy is taken as laid.
     if let Kept::Held(_) = read_kept(territory, file_owner, sha256)? {
+        nix::unistd::fsync(directory.as_fd()).map_err(|e| refuse(format!("is not synced: {e}")))?;
+        nix::unistd::fsync(territory)
+            .map_err(|e| refuse(format!("is not synced into the territory: {e}")))?;
         return Ok(());
     }
     match nix::unistd::unlinkat(
@@ -319,6 +325,8 @@ pub fn lay_copy(
     nix::fcntl::renameat(directory.as_fd(), PARTIAL, directory.as_fd(), sha256)
         .map_err(|e| refuse(format!("{PARTIAL} is not renamed to {sha256}: {e}")))?;
     nix::unistd::fsync(directory.as_fd()).map_err(|e| refuse(format!("is not synced: {e}")))?;
+    nix::unistd::fsync(territory)
+        .map_err(|e| refuse(format!("is not synced into the territory: {e}")))?;
     match read_kept(territory, file_owner, sha256)? {
         Kept::Held(_) => Ok(()),
         Kept::Unkept => Err(refuse(format!("{sha256} is not there once laid"))),

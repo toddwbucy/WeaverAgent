@@ -2119,10 +2119,11 @@ fn leave_letting_go(
 /// `unload` or `force-unload`; a listener that is not the worker refuses
 /// `BoundaryUnverified`; silence ends the run by the escalation, the marker
 /// written `Forced`. Where the `Left` reported a save point and its
-/// conclusion refused, the file stays in the member's room: the refusal says
-/// so on standard error, `admin.log` names the file, and the next `load`,
-/// `unload` or `seed` publishes it as recovered, so the prompt may still
-/// become the latest.
+/// conclusion refused, the refusal stands and the manifest says where the
+/// save point is ([`seed_unconcluded`]): published already, and so the
+/// latest, where the conclusion refused after its publication; else in the
+/// member's room, which the next `load`, `unload` or `seed` publishes as
+/// recovered, so the prompt may still become the latest.
 fn seed_leave_within(
     config: &ServiceConfig,
     bounds: UnloadBounds,
@@ -2137,18 +2138,14 @@ fn seed_leave_within(
                 Ok(_) => Ok(left.save_point),
                 Err(refusal) => {
                     if let Some(report) = left.save_point.as_ref() {
-                        diag!(
-                            "weaver-admin: seed: the Seeding run took its save point {} and it did not publish; it stays in the member's room, and the next load, unload or seed publishes it as recovered, so the prompt may still become the latest",
-                            report.name
-                        );
-                        record(
-                            config,
-                            "seed",
-                            &format!(
-                                "the save point {} stays in the member's room, unpublished",
-                                report.name
-                            ),
-                        );
+                        let published = config.save_points_fd().ok().and_then(|fd| {
+                            save_points::read_manifest(fd, save_points::ROOT)
+                                .ok()
+                                .map(|lines| lines.iter().any(|line| line.name == report.name))
+                        });
+                        let (said, logged) = seed_unconcluded(&report.name, published);
+                        diag!("weaver-admin: seed: {said}");
+                        record(config, "seed", &logged);
                     }
                     Err(refusal)
                 }
@@ -2429,6 +2426,35 @@ fn name_recovering(
         save_point: line.digest,
         name: line.name,
     })
+}
+
+/// **What a refused conclusion of `seed` says of its save point**, by what
+/// the manifest showed after it: `Some(true)` where the name is on it, the
+/// conclusion having refused after the publication; `Some(false)` where it
+/// is not; `None` where the manifest did not read, so nothing is claimed of
+/// where it stands. Answers the standard-error line and the `admin.log`
+/// line.
+fn seed_unconcluded(name: &str, published: Option<bool>) -> (String, String) {
+    match published {
+        Some(true) => (
+            format!(
+                "the Seeding run's save point {name} is published and is the latest, so the next load seats the prompt, but the conclusion after it refused"
+            ),
+            format!("the save point {name} is published; the conclusion after it refused"),
+        ),
+        Some(false) => (
+            format!(
+                "the Seeding run took its save point {name} and it did not publish; it stays in the member's room, and the next load, unload or seed publishes it as recovered, so the prompt may still become the latest"
+            ),
+            format!("the save point {name} stays in the member's room, unpublished"),
+        ),
+        None => (
+            format!(
+                "the Seeding run took its save point {name} and its conclusion refused; the manifest does not read, so where the save point stands is not known"
+            ),
+            format!("the save point {name}'s conclusion refused; the manifest does not read"),
+        ),
+    }
 }
 
 /// **Stands the trace relay for a file sink**, per Spec section 6: the relay

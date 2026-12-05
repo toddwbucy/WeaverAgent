@@ -12,7 +12,8 @@
 //! engine; the no-engine gate overwrites that binary), and a root dialer,
 //! which it gets by re-executing itself inside `unshare --map-root-user`. Run
 //! with `cargo test -p weaver-harness --test seeding_composition --locked --
-//! --ignored`.
+//! --ignored`. A watchdog bounds it at [`DEADLINE`]: past it, the members
+//! are killed and the instrument exits failed, as root or in the namespace.
 #![cfg(target_os = "linux")]
 
 use std::io::{BufRead, BufReader, Write};
@@ -27,6 +28,45 @@ use weaver_types::{
 };
 
 const PROMPT: &str = "You are Ada, and you answer in one sentence.";
+
+/// The instrument's bound: a harness or member that keeps its socket open
+/// without answering would otherwise hold a read, and the caller's wait on
+/// it, forever.
+const DEADLINE: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The members standing, killed by the watchdog at the deadline, since they
+/// inherit the instrument's standard error and would hold its caller's
+/// capture open past its exit.
+static MEMBERS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+/// **The watchdog**: past [`DEADLINE`] it kills every member standing and
+/// exits the instrument failed, so neither a silent socket nor a member
+/// left behind can hold the run.
+fn watchdog() {
+    std::thread::spawn(|| {
+        std::thread::sleep(DEADLINE);
+        for pid in MEMBERS.lock().map(|m| m.clone()).unwrap_or_default() {
+            let _ = nix::sys::signal::kill(
+                nix::unistd::Pid::from_raw(pid as i32),
+                nix::sys::signal::Signal::SIGKILL,
+            );
+        }
+        eprintln!(
+            "the composition instrument passed its deadline of {} s; its members are killed",
+            DEADLINE.as_secs()
+        );
+        std::process::exit(101);
+    });
+}
+
+/// Waits for a member and takes it off the watchdog's list.
+fn reap(mut member: std::process::Child) {
+    let pid = member.id();
+    let _ = member.wait();
+    if let Ok(mut members) = MEMBERS.lock() {
+        members.retain(|&p| p != pid);
+    }
+}
 
 /// The member's binary, beside this test's own target directory.
 fn member_binary() -> PathBuf {
@@ -93,6 +133,9 @@ fn start_member(territory: &Path, end: &OwnedFd, image: Option<&OwnedFd>) -> std
         });
     }
     let child = command.spawn().expect("the member starts");
+    if let Ok(mut members) = MEMBERS.lock() {
+        members.push(child.id());
+    }
     drop(end);
     drop(image);
     child
@@ -197,6 +240,7 @@ fn find(root: &Path, name: &str) -> Option<PathBuf> {
 
 /// The instrument, in place: the caller is root (inside the namespace).
 fn compose() {
+    watchdog();
     let scratch = Scratch(
         std::env::temp_dir().join(format!("weaver-seeding-composition-{}", std::process::id())),
     );
@@ -225,7 +269,7 @@ fn compose() {
     // The first member: an empty one, as a `Seeding` run stands it.
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     let far = OwnedFd::from(far);
-    let mut member = start_member(&territory, &far, None);
+    let member = start_member(&territory, &far, None);
     drop(far);
     let sink_path = scratch.0.join("trace.ndjson");
     let sink = OwnedFd::from(std::fs::File::create(&sink_path).expect("sink"));
@@ -268,7 +312,7 @@ fn compose() {
     assert_eq!(report.prompt, weaver_types::HeldPrompt::One(sha));
     let outcome = serving.join().expect("service did not panic");
     assert!(matches!(outcome, Ok(Outcome::Left)), "{outcome:?}");
-    let _ = member.wait();
+    reap(member);
     drop(peer);
 
     let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
@@ -296,7 +340,7 @@ fn compose() {
     let image = OwnedFd::from(std::fs::File::open(&file).expect("the save point opens"));
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     let far = OwnedFd::from(far);
-    let mut member = start_member(&territory, &far, Some(&image));
+    let member = start_member(&territory, &far, Some(&image));
     drop(far);
     drop(image);
     let mut asking = near.try_clone().expect("clone");
@@ -314,7 +358,7 @@ fn compose() {
         .expect("the member answers");
     drop(asking);
     drop(near);
-    let _ = member.wait();
+    reap(member);
     assert!(
         answer.contains(r#""kind":"message.system""#) && answer.contains(PROMPT),
         "the restored member's identity carries the prompt: {answer}"
@@ -322,8 +366,8 @@ fn compose() {
 }
 
 /// **The instrument.** Inside a user namespace (or as root) it runs in place;
-/// otherwise it re-executes itself under `unshare --map-root-user`, bounded,
-/// and fails with what the inner run said.
+/// otherwise it re-executes itself under `unshare --map-root-user` and fails
+/// with what the inner run said. Either way `compose`'s watchdog bounds it.
 #[test]
 #[ignore = "an instrument: needs the weaver-state binary built beside it and a user namespace"]
 fn a_seeding_run_composes_with_the_real_member() {

@@ -1084,6 +1084,9 @@ fn the_publication_does_not_ask_the_boundary_file() {
         Some(boundary.clone()),
         "the publication never refuses for the boundary"
     );
+    // `restore` asks the room's inventory and not the load's; this box stops
+    // it at the account lookup, so the path past it is pinned by
+    // `restore_recovers_the_room_before_it_names`, without `roles.toml`.
     assert_ne!(
         restore(&config, &agent, &b"{\"save_point\":\"x\"}\n"[..]).err(),
         Some(boundary)
@@ -3909,6 +3912,11 @@ fn restore_refuses_while_a_run_holds_the_run_lock() {
 fn restore_recovers_the_room_before_it_names() {
     let agent = AgentName("alpha".into());
     let (config, report, base) = territory_with_one_room_file("restore-recovers");
+    // **Past the inventory, `restore` never asks the boundary file**: the
+    // recovery and the naming derive the room without it, as the
+    // publication does (`the_publication_does_not_ask_the_boundary_file`,
+    // whose box stops at the account lookup before this point).
+    std::fs::remove_file(base.join("alpha").join("roles.toml")).expect("the root holds roles.toml");
     let mine = save_points::Owner {
         uid: nix::unistd::getuid().as_raw(),
         gid: nix::unistd::getgid().as_raw(),
@@ -3928,6 +3936,32 @@ fn restore_recovers_the_room_before_it_names() {
         })
     );
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A refused conclusion of `seed` says where its save point stands**
+/// (Spec section 4, step 7): published and the latest where the manifest
+/// holds its name, the room where it does not, and nothing claimed where the
+/// manifest does not read. Perturbation: answer the room's sentence for every
+/// arm, and the published arm claims a save point unpublished that the next
+/// load seats.
+#[test]
+fn a_refused_seed_conclusion_says_where_its_save_point_stands() {
+    let name = "0003-20261205T000000Z.save-point";
+    let (published, _) = seed_unconcluded(name, Some(true));
+    assert!(
+        published.contains("is published and is the latest"),
+        "{published}"
+    );
+    assert!(!published.contains("did not publish"), "{published}");
+    let (room, logged) = seed_unconcluded(name, Some(false));
+    assert!(room.contains("stays in the member's room"), "{room}");
+    assert!(logged.contains("unpublished"), "{logged}");
+    let (unread, _) = seed_unconcluded(name, None);
+    assert!(unread.contains("not known"), "{unread}");
+    assert!(
+        !unread.contains("did not publish") && !unread.contains("is published"),
+        "{unread}"
+    );
 }
 
 /// **`seed`'s leave lets go of the run lock first** (Spec section 4, step

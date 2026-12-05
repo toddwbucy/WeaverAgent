@@ -3042,7 +3042,9 @@ fn an_install_prompt_that_frames_nothing_closes_the_connection() {
         assert!(c.closed(), "{line}");
     }
     assert!(fx.argv().is_empty());
-    for length in [1, FRAME_BOUND] {
+    // The contract's number, not the constant's: a bound that shrank would
+    // still refuse 262145 and accept its own largest frame.
+    for length in [1, 262_144] {
         let bytes = vec![b'#'; length];
         let mut c = fx.opened_v4();
         send_install_prompt(&mut c, &bytes);
@@ -3181,6 +3183,11 @@ fn a_prompt_read_sends_the_frame_beside_any_run() {
     assert_eq!(c.bytes(PROMPT.len()), PROMPT);
     c.send(RUN_ASK);
     let run = c.value();
+    assert_eq!(
+        run["run"]["ended"],
+        Value::Null,
+        "the read is never kept as ended"
+    );
     assert_eq!(run["run"]["standing"].as_array().unwrap().len(), 1);
     assert_eq!(run["run"]["standing"][0]["run"], unload.as_str());
     fx.put("release", "");
@@ -3330,10 +3337,10 @@ fn a_prompt_read_that_is_no_frame_is_none_unkept_unknown_ran_or_fault() {
             None => assert_eq!(answer, expect, "{script}"),
         }
         c.send(RUN_ASK);
-        assert!(
-            c.value().get("run").is_some(),
-            "the connection stands: {script}"
-        );
+        let run = c.value();
+        assert!(run.get("run").is_some(), "the connection stands: {script}");
+        // A prompt read is never kept as ended, its final line included.
+        assert_eq!(run["run"]["ended"], Value::Null, "{script}");
     }
 }
 
@@ -3433,6 +3440,11 @@ fn a_save_points_read_carries_the_listing_beside_any_run() {
     assert_eq!(ran["ran"]["answer"]["lines"][0]["name"], PUBLISHED);
     c.send(RUN_ASK);
     let run = c.value();
+    assert_eq!(
+        run["run"]["ended"],
+        Value::Null,
+        "the listing is never kept as ended"
+    );
     assert_eq!(run["run"]["standing"].as_array().unwrap().len(), 1);
     assert_eq!(run["run"]["standing"][0]["run"], unload.as_str());
     assert_eq!(
