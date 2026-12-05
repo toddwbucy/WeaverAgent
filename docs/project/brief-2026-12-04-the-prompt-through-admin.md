@@ -27,10 +27,12 @@ system prompt, and this act closes that window:
 
 Every sentence the code makes true is already merged. No child changes a Spec: where the
 code falls short of what #715 says, the child fixes the code. **One exception**, the
-planning seat's decision of 2026-12-04: C1 adds one sentence to `weaver-admin-Spec`
-section 4, beside "a line written before the member existed". It says that where a load
-seated more than one message, the save point's manifest line carries no `prompt` member,
-so `read-prompt` answers `PromptUnknown`. An agent seeded by more than one seeding turn
+planning seat's decision of 2026-12-04: C1 adds one sentence each to `weaver-admin-Spec`
+section 4 (beside "a line written before the member existed"), `weaver-types-Spec`
+section 4 (`SavePointReport.prompt`) and `weaver-admin-harness-contract` section 3 (the
+report's `prompt`). They say that where a save point holds more than one prompt message,
+the harness's report leaves `prompt` out, the manifest line carries no `prompt` member,
+and `read-prompt` answers `PromptUnknown`. An agent seeded by more than one seeding turn
 before this act seats several turnless messages, and "the sha256 of the prompt the run
 seated" has no single value there. Nothing is refused and nothing is lost.
 
@@ -42,7 +44,7 @@ point 11).
 
 | Child | What it does | Stands alone |
 | --- | --- | --- |
-| C1 | The floor and the save point's `prompt`: `SavePointReport.prompt` on the wire, the five answers (`PromptSeeded`, `PromptHeld`, `NoPrompt`, `PromptUnkept`, `PromptUnknown`), `SavePoints` with its line types, and the two refusals (`PromptRefused`, `RestoreUnnamed`). The harness reports the digest of the one message a load seated, `null` where it seated none, and no member where it seated several. Admin writes `prompt` on each manifest line and reads its three states back. A restore's line keeps its source's state. | yes: no verb answers the new answers yet |
+| C1 | The floor and the save point's `prompt`: `SavePointReport.prompt` on the wire, the five answers (`PromptSeeded`, `PromptHeld`, `NoPrompt`, `PromptUnkept`, `PromptUnknown`), `SavePoints` with its line types, and the two refusals (`PromptRefused`, `RestoreUnnamed`). The harness reports the digest of the one prompt message the save point holds (this run's own seedings where it entered any, else what it seated), `null` where it holds none, and no member where it holds several. Admin writes `prompt` on each manifest line and reads its three states back. A restore's line keeps its source's state. | yes: no verb answers the new answers yet |
 | C2 | Admin's two reads: `read-prompt` (`PromptHeld` and the bytes, `NoPrompt`, `PromptUnkept`, `PromptUnknown`) and `list-save-points` (`SavePoints`, `loadable`, `cut` at 64 KiB). Neither takes a lock or writes. | yes: nothing calls them but a root shell |
 | C3 | The `Seeding` run and `seed`: `EnterBinding::Seeding { prompt }`, the harness's seeding enter and leave, and admin's verb in a new `prompt_seed.rs` (the frame on standard input, the judge, the locks, the kept copy `prompts/<sha256>`, the start step with no gate and no SPU, the clean leave, `PromptSeeded`). | yes: the gate path still stands beside it |
 | C4 | The retirements and the restore by name: every `system` line refused, `[restore]` and `none` refused by name, admin's no-member paths removed, `restore` reading its name on standard input and recovering the room first, `deploy/turn.py --system` retired, and the deploy scripts swept. | no: it closes the path C3 replaces |
@@ -72,7 +74,7 @@ These were read in the code at `cffb87ef`, not run, when the plan was written:
 | # | Decision | Whose |
 | --- | --- | --- |
 | 1 | #715's `seed` is built in a new `prompt_seed.rs` on today's worker path. The dormant foundation module stays untouched, and `HolderVerb::Seed` is shared, one active at a time. One issue records that ADMIN-SEED's "refuse active or previously seeded chains" disagrees with "a new prompt replaces the old", for the cutover act to reconcile | the planning seat's, 2026-12-04 |
-| 2 | Where a load seated more than one message, no `prompt` member is written, and `read-prompt` answers `PromptUnknown`. One sentence in admin Spec 4 says so: the act's one exception | the planning seat's, 2026-12-04 |
+| 2 | Where a save point holds more than one prompt message, the harness's report leaves `prompt` out, no `prompt` member is written on the manifest line, and `read-prompt` answers `PromptUnknown`. One sentence each in admin Spec 4, types Spec 4 and admin-harness contract 3 says so: the act's one exception | the planning seat's, 2026-12-04 |
 | 3 | The composition of a `Seeding` run (worker and member, no SPU) is an `#[ignore]` instrument under `unshare --map-root-user`. C3 reports it run or not run | the planning seat's, 2026-12-04 |
 | 4 | `CLAUDE.md`'s "Until that code lands" sentences are listed in C4's body, and the planning seat takes them to the operator after the act merges | the planning seat's, 2026-12-04 |
 | 5 | C4 splits into two children only past 100 files, said at C3's report | the planning seat's, 2026-12-04 |

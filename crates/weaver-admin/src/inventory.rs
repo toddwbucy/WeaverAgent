@@ -16,7 +16,7 @@ use std::path::Path;
 
 use weaver_types::{
     AgentConfig, AgentName, BindingKind, ConfigErrorKind, EnterBinding, FieldName,
-    LifecycleRefusal, StoreEngine, TraceSink,
+    LifecycleRefusal, TraceSink,
 };
 
 /// What the boundary check needs to know about the host, supplied by the
@@ -34,12 +34,12 @@ pub struct Boundary {
     pub home: std::path::PathBuf,
     /// The state member's binary where the box carries one beside the
     /// worker's, per `weaver-admin-Spec` section 4 as of 2026-09-04: every
-    /// election but `none` requires it, so its absence is the box's fault
+    /// agent requires it, so its absence is the box's fault
     /// and never an absent member.
     pub member_binary: Option<std::path::PathBuf>,
     /// The state member's own account where the box carries one, per
     /// `weaver-state-PRD` section 4: the member holds its territory by
-    /// owning it, so every election but `none` requires the account the
+    /// owning it, so every agent requires the account the
     /// spawn drops to and the store admits. `None` is an unprovisioned box
     /// and never an absent member, the same reading `member_binary` takes.
     pub member_account: Option<MemberAccount>,
@@ -114,8 +114,10 @@ pub struct Inventory {
     pub lineage: Option<weaver_types::Lineage>,
     /// The state member's account, carried from the boundary the walk
     /// verified so the spawn takes the account the store was asked about
-    /// rather than resolving it a second time.
-    pub member_account: Option<MemberAccount>,
+    /// rather than resolving it a second time. **Every agent stands a
+    /// member** (the operator's ruling of 2026-12-02, `weaver-admin-Spec`
+    /// section 4), so an inventory without one does not exist.
+    pub member_account: MemberAccount,
     /// The shell's busybox as judged and its listed applets, where the
     /// declaration elects `sh` (#29): filled by the caller that reads the
     /// root's `shell-binary`, read by the start step to build `commands/`.
@@ -276,24 +278,6 @@ fn judge_config(
         }
     };
 
-    // **The store election is judged here**, per `weaver-admin-Spec` section
-    // 4 as of 2026-09-04, the declaration's half first, before any look at
-    // the box. The parse checks each field alone, so the cross-field rules
-    // land here: `none` declines the member and so refuses a state election
-    // beside it, an election with no member to receive it being malformed
-    // rather than surplus. The service engine's `database` and `role` are no
-    // longer in the grammar and refuse at the parse as unknown fields.
-    let store = config.state_store.clone().unwrap_or_default();
-    let store_invalid = |field: &str| LifecycleRefusal::ConfigInvalid {
-        field: Some(FieldName(field.into())),
-    };
-    match store.engine {
-        StoreEngine::None if config.state_election.is_some() => {
-            return Err(store_invalid("state-election"));
-        }
-        StoreEngine::None | StoreEngine::Sqlite => {}
-    }
-
     // A granted permission member is refused, per `weaver-admin-Spec`
     // section 7: the member is this crate's to set from the resolved kind at
     // the construction, and it parses with `default` because one type
@@ -388,14 +372,13 @@ fn judge_config(
     }
 
     // **The store's box half**, per `weaver-admin-Spec` section 4 as of
-    // 2026-09-04. Every election but `none` stands a member and so requires
-    // the member's binary: the leg's standing is the declaration's fact and
-    // not the directory's, per `weaver-state-PRD` section 4 and issue #381,
-    // so a box lacking the binary refuses rather than running without a leg
-    // the declaration never declined. The refusal is `BoundaryUnverified` and
+    // 2026-09-04. Every agent stands a member (the operator's ruling of
+    // 2026-12-02) and so requires the member's binary, per `weaver-state-PRD`
+    // section 4 and issue #381, so a box lacking the binary refuses rather
+    // than running without a leg. The refusal is `BoundaryUnverified` and
     // never `ConfigInvalid`, for the reason the group case below gives: the
     // declaration is well formed and the fault is the provisioning's.
-    if store.engine != StoreEngine::None && boundary.member_binary.is_none() {
+    if boundary.member_binary.is_none() {
         diag!("boundary unverified: no weaver-state binary beside the worker's");
         return Err(LifecycleRefusal::BoundaryUnverified);
     }
@@ -406,7 +389,7 @@ fn judge_config(
     // the provisioning being what is missing.
     //
     // conforms: admin-member-account-required-at-inventory
-    if store.engine != StoreEngine::None && boundary.member_account.is_none() {
+    let Some(member_account) = boundary.member_account else {
         diag!(
             "boundary unverified: no {} account for the state member to run as. \
              Run deploy/create-agent.sh, or useradd --system --no-create-home \
@@ -414,19 +397,16 @@ fn judge_config(
             member_identity_for(name)
         );
         return Err(LifecycleRefusal::BoundaryUnverified);
-    }
+    };
     // **And its primary group is the state group, and not root's** (#99
     // area 2, K1): the territory is judged against the state group by name
     // and the member passes it by its primary group, so a box where the two
     // differ would validate and fail every load with nothing naming why.
-    if store.engine != StoreEngine::None
-        && let Some(account) = boundary.member_account
-        && (boundary.member_group != Some(account.gid) || account.gid == 0)
-    {
+    if boundary.member_group != Some(member_account.gid) || member_account.gid == 0 {
         diag!(
             "boundary unverified: the state member's primary group (gid {}) is not the \
              group {} resolves to ({:?}), or is gid 0",
-            account.gid,
+            member_account.gid,
             member_identity_for(name),
             boundary.member_group
         );
@@ -532,14 +512,7 @@ fn judge_config(
         declaration: declaration_digest(source),
         binding,
         lineage,
-        // **The member is the election's, not the box's** (the #94 survey's
-        // S2): a box carries the member's account whatever the engine, and
-        // every consumer reads this as "a member stands", so a `none` agent
-        // answers none and never waits on, restores to or publishes for a
-        // member it does not stand.
-        member_account: (store.engine != StoreEngine::None)
-            .then_some(boundary.member_account)
-            .flatten(),
+        member_account,
         shell: None,
         wires: None,
     })

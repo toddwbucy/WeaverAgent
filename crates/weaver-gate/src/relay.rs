@@ -224,9 +224,8 @@ pub struct Served {
     exchange: Option<u64>,
     /// The dialer's uid, read at accept from the kernel's `SO_PEERCRED`
     /// answer and carried on every frame this connection sends inward, per
-    /// `weaver-harness-gate-contract` section 2: the harness admits a
-    /// `system` line from the operator alone, and the gate is the one
-    /// process that knows who dialed.
+    /// `weaver-harness-gate-contract` section 2: the gate is the one process
+    /// that knows who dialed.
     dialer: u32,
     /// The peer closed its writing half. A half-closed connection is a
     /// client that said its piece and awaits the answer, so the read side

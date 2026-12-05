@@ -1035,58 +1035,8 @@ fn a_load_with_save_points_waiting_in_the_room_refuses() {
     let last = bytes.len() - 1;
     bytes[last] ^= 0xff;
     std::fs::write(&room, &bytes).unwrap();
-    let declaration = weaver_types::parse(&format!(
-        concat!(
-            "session = \"s-1\"\n",
-            "tool-set = []\n",
-            "\n",
-            "[spu-instruction.decoder]\n",
-            "residual-readout-election = false\n",
-            "tunable-values = {{}}\n",
-            "\n",
-            "[spu-instruction.decoder.model-binding]\n",
-            "artifact = \"qwen3-4b-instruct\"\n",
-            "devices = [0]\n",
-            "\n",
-            "[gate-instruction.access-rule]\n",
-            "allowed-uids = [0]\n",
-            "allowed-gids = []\n",
-            "denied-uids = [1701]\n",
-            "\n",
-            "[trace-sink]\n",
-            "kind = \"file\"\n",
-            "path = \"{}/trace.ndjson\"\n",
-            "create = true\n",
-            "\n",
-            "[state-store]\n",
-            "engine = \"sqlite\"\n",
-        ),
-        config.territory.display()
-    ))
-    .expect("the declaration parses");
-    let gate_instruction = declaration
-        .gate_instruction
-        .clone()
-        .expect("a serving declaration");
-    let me = nix::unistd::getuid().as_raw();
-    let inventory = inventory::Inventory {
-        config: declaration,
-        identity: "weaver-alpha".into(),
-        declaration: String::new(),
-        binding: weaver_types::EnterBinding::Serving {
-            gate_instruction,
-            shell: None,
-        },
-        lineage: None,
-        member_account: Some(inventory::MemberAccount {
-            uid: me,
-            gid: nix::unistd::getgid().as_raw(),
-        }),
-        shell: None,
-        wires: None,
-    };
     assert_eq!(
-        publish_then_select(&config, &AgentName("alpha".into()), &inventory).err(),
+        publish_then_select(&config, &AgentName("alpha".into())).err(),
         Some(LifecycleRefusal::BoundaryUnverified),
         "the deferred load refuses before it selects"
     );
@@ -1134,7 +1084,10 @@ fn the_publication_does_not_ask_the_boundary_file() {
         Some(boundary.clone()),
         "the publication never refuses for the boundary"
     );
-    assert_ne!(restore(&config, &agent).err(), Some(boundary));
+    assert_ne!(
+        restore(&config, &agent, &b"{\"save_point\":\"x\"}\n"[..]).err(),
+        Some(boundary)
+    );
     let _ = std::fs::remove_dir_all(&base);
     let _ = std::fs::remove_dir_all(root.with_extension("territory"));
 }
@@ -3138,6 +3091,7 @@ fn accept_within(
 
 fn report() -> weaver_types::SavePointReport {
     weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
         save_point: "ab".into(),
         name: "ab.save-point".into(),
         run: weaver_types::RunId("r-1".into()),
@@ -3819,6 +3773,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
     // The helper's own cases: a reported digest among the lines passes,
     // one missing or a refused publication names it, none reported passes.
     let line = save_points::ManifestLine {
+        prompt: crate::save_points::LinePrompt::Absent,
         ordinal: 1,
         digest: "ab".into(),
         name: "x".into(),
@@ -3887,6 +3842,165 @@ fn territory_with_one_room_file(
         ..report()
     };
     (config, report, base)
+}
+
+/// **`restore` reads its save point before any lock** (`weaver-admin-Spec`
+/// section 2, the operator's answer of 2026-12-02): an input that is empty,
+/// out of its one line's shape or past its bound refuses `RestoreUnnamed`,
+/// and no lock file is made. Perturbation: take the invocation lock before
+/// the read, and the run directory gains `admin.lock`.
+#[test]
+fn restores_name_is_read_before_any_lock() {
+    let agent = AgentName("alpha".into());
+    let (config, _report, base) = territory_with_one_room_file("restore-unnamed");
+    let listed = |config: &ServiceConfig| -> Vec<_> {
+        std::fs::read_dir(config.run_directory())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name())
+            .collect()
+    };
+    let before = listed(&config);
+    for input in [
+        &b""[..],
+        b"\n",
+        b"{\"save_point\":\"\"}\n",
+        b"{\"save_point\":\"a/b\"}\n",
+        b"{\"save_point\":\"x\"}\n{\"save_point\":\"y\"}\n",
+    ] {
+        assert_eq!(
+            restore(&config, &agent, input).err(),
+            Some(LifecycleRefusal::RestoreUnnamed),
+            "{}",
+            String::from_utf8_lossy(input)
+        );
+    }
+    assert_eq!(before, listed(&config), "no lock file is made");
+    assert!(manifest_lines(&config).is_empty(), "nothing is published");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **`restore` changes nothing on a live agent** (`weaver-admin-Spec`
+/// section 4): while a run holds the run lock it refuses `AgentRunning`,
+/// and the room's file stays unpublished. Perturbation: go on past a lock
+/// that is held, and the room's file publishes.
+#[test]
+fn restore_refuses_while_a_run_holds_the_run_lock() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-running");
+    let mut holder = stand_in_holder(&config);
+    let named = format!("{{\"save_point\":\"{}\"}}\n", report.save_point);
+    let answered = restore(&config, &agent, named.as_bytes());
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert_eq!(answered.err(), Some(LifecycleRefusal::AgentRunning));
+    assert!(manifest_lines(&config).is_empty(), "nothing is published");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **`restore` recovers the room before it names** (`weaver-admin-Spec`
+/// section 4, as a load from S0d recovers it): a finished save point left
+/// in the member's room publishes as recovered, and the name then finds it
+/// on the manifest. The inventory before it needs the member's account, which
+/// a test box does not carry, so this enters past it. Perturbation: skip the
+/// recovery, and the digest names nothing the manifest or `save-points/`
+/// holds.
+#[test]
+fn restore_recovers_the_room_before_it_names() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-recovers");
+    let mine = save_points::Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let answered = name_recovering(&config, &agent, &report.save_point, mine);
+    let lines = manifest_lines(&config);
+    assert_eq!(lines.len(), 1, "{answered:?}");
+    assert_eq!(
+        (lines[0].digest.as_str(), lines[0].arrived),
+        (report.save_point.as_str(), save_points::Arrival::Recovered)
+    );
+    assert_eq!(
+        answered,
+        Ok(LifecycleAnswer::RestoreNamed {
+            save_point: report.save_point.clone(),
+            name: lines[0].name.clone(),
+        })
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **`seed`'s leave lets go of the run lock first** (Spec section 4, step
+/// 6): the start step's standing holds the run lock, as it does once the
+/// `Seeding` run stands, and the stand-in worker reads whether the lock is
+/// still held when the leave reaches it, answering the graceful `Left` with
+/// the room's save point where it is free and a standing refusal where it is
+/// held, so a kept lock fails here without the escalation, which would find
+/// no holder but this process. Perturbation: keep the standing through the
+/// leave, and the worker finds the lock held and the leave refuses.
+#[test]
+fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
+    let (config, report, base) = territory_with_one_room_file("seed-leave-lets-go");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-1".into() }),
+    )
+    .unwrap();
+    let standing = Standing {
+        run_lock: start::take_run_lock(&config.run_directory()).unwrap(),
+        ..Standing::default()
+    };
+    assert!(
+        standing.run_lock.is_some(),
+        "the standing holds the run lock"
+    );
+    let listener = silent_worker(&config);
+    nix::fcntl::fcntl(
+        &listener,
+        nix::fcntl::FcntlArg::F_SETFL(nix::fcntl::OFlag::O_NONBLOCK),
+    )
+    .unwrap();
+    let run_directory = config.run_directory();
+    let reported = report.clone();
+    let worker = std::thread::spawn(move || {
+        let raw = accept_within(&listener, std::time::Duration::from_secs(5))?;
+        let fd = unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(raw) };
+        let peer = channel::Coordination::adopt(fd);
+        let request = peer.recv().ok()?;
+        let held = start::run_lock_held(&run_directory).ok()?;
+        let payload = if held {
+            weaver_types::Payload::Refusal(LifecycleRefusal::OutOfOrder)
+        } else {
+            weaver_types::Payload::Answer(LifecycleAnswer::Left {
+                save_point: Some(reported),
+                forced: false,
+                no_state: false,
+            })
+        };
+        let _ = peer.send(&weaver_types::OrganEnvelope {
+            exchange: request.exchange,
+            position: weaver_types::Position::Close,
+            payload,
+        });
+        Some(held)
+    });
+    let answered = leave_letting_go(&config, standing, TEST_UNLOAD_BOUNDS);
+    let held = worker.join().unwrap();
+    assert_eq!(
+        held,
+        Some(false),
+        "the run lock was free when the leave arrived"
+    );
+    assert_eq!(
+        answered.map(|left| left.map(|report| report.save_point)),
+        Ok(Some(report.save_point.clone()))
+    );
+    assert_eq!(
+        manifest_lines(&config).len(),
+        1,
+        "the leave's save point is published"
+    );
+    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// The lines the scratch territory's manifest holds.
@@ -4435,7 +4549,13 @@ fn a_refused_observation_is_a_running_agent_to_a_load() {
     );
     let mut standing = Standing::default();
     assert_eq!(
-        run_load(&config, &AgentName("alpha".into()), &mut standing),
+        run_load(
+            &config,
+            &AgentName("alpha".into()),
+            &mut standing,
+            None,
+            &mut None
+        ),
         Err(LifecycleRefusal::AgentRunning)
     );
     assert!(holder.try_wait().unwrap().is_none(), "the run still stands");
@@ -4591,7 +4711,13 @@ fn a_load_never_ends_an_existing_run() {
     let mut holder = stand_in_holder(&config);
     let mut standing = Standing::default();
     assert_eq!(
-        run_load(&config, &AgentName("alpha".into()), &mut standing),
+        run_load(
+            &config,
+            &AgentName("alpha".into()),
+            &mut standing,
+            None,
+            &mut None
+        ),
         Err(LifecycleRefusal::AgentRunning)
     );
     assert!(holder.try_wait().unwrap().is_none(), "the run still stands");
@@ -4613,7 +4739,13 @@ fn a_silent_run_is_bounded_and_never_reaped() {
     let started = std::time::Instant::now();
     let mut standing = Standing::default();
     assert_eq!(
-        run_load(&config, &AgentName("alpha".into()), &mut standing),
+        run_load(
+            &config,
+            &AgentName("alpha".into()),
+            &mut standing,
+            None,
+            &mut None
+        ),
         Err(LifecycleRefusal::Unanswered)
     );
     assert_eq!(show(&config), Err(LifecycleRefusal::Unanswered));
@@ -4899,7 +5031,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
             shell: None,
         },
         lineage: None,
-        member_account: Some(member),
+        member_account: member,
         shell: None,
         wires: None,
     };
@@ -5620,7 +5752,7 @@ fn containment_a_rollback_with_the_lock_held_ends_no_cgroup() {
     let (config, _report, base) = territory_with_one_room_file("cg-held");
     let (_scratch, agent) = agent_cgroup_for(&config, "cg-held", "r-1");
     let mut stray = containment::tests::escaper_in(&agent.child("worker/run").unwrap());
-    let (account, contained) = end_rolled_back_cgroup(&config, "r-1", false);
+    let (account, contained) = end_rolled_back_cgroup(&config, "load", "r-1", false);
     assert_eq!(
         contained,
         Err(LifecycleRefusal::WorkerWouldNotExit),
@@ -5943,7 +6075,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         declaration: String::new(),
         binding,
         lineage: None,
-        member_account: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
     };
@@ -6034,7 +6166,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
             shell: None,
         },
         lineage: None,
-        member_account: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
     };
@@ -6123,7 +6255,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
             shell: None,
         },
         lineage: None,
-        member_account: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
     };
@@ -6169,6 +6301,104 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into()),
         "the control carries the laid file's digest"
     );
+}
+
+/// **`seed` is the loop judgment's one exception** (Spec section 4, step 2,
+/// the planning seat's answer of 2026-12-04): the same declaration, its
+/// agent's folder standing with no `loop/`, refuses `ConfigInvalid` naming
+/// `loop` as a load's inventory, and passes as `seed`'s, which becomes the
+/// `Seeding` binding with the prompt and carries no loop. It drives the
+/// inventory's last judgment, the one the two verbs differ in: the room's
+/// inventory before it needs the member's account, which a test box does not
+/// carry. Skipped, naming why, where the scratch's own ancestors cannot be
+/// vouched for. Perturbation:
+/// judge the loop before the binding becomes `Seeding`, and the seed case
+/// refuses naming `loop`.
+#[test]
+fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-loop-seed-{}", std::process::id())),
+    );
+    let base = scratch.0.join("etc");
+    std::fs::create_dir_all(base.join("admin/alpha")).unwrap();
+    std::fs::create_dir_all(base.join("alpha")).unwrap();
+    for dir in [&scratch.0, &base, &base.join("admin"), &base.join("alpha")] {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    if judge_ancestors(&base, &[nix::unistd::geteuid().as_raw(), 0]).is_err() {
+        eprintln!(
+            "SKIP a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses: the scratch's own \
+             ancestors cannot be vouched for here"
+        );
+        return;
+    }
+    let group = nix::unistd::Group::from_gid(nix::unistd::getegid())
+        .ok()
+        .flatten()
+        .expect("this uid's group resolves");
+    let declaration = weaver_types::parse(concat!(
+        "session = \"s-1\"\n",
+        "tool-set = []\n",
+        "\n",
+        "[spu-instruction.decoder]\n",
+        "residual-readout-election = false\n",
+        "tunable-values = {}\n",
+        "\n",
+        "[spu-instruction.decoder.model-binding]\n",
+        "artifact = \"qwen3-4b-instruct\"\n",
+        "devices = [0]\n",
+        "\n",
+        "[gate-instruction.access-rule]\n",
+        "allowed-uids = [0]\n",
+        "allowed-gids = []\n",
+        "denied-uids = [1701]\n",
+        "\n",
+        "[trace-sink]\n",
+        "kind = \"file\"\n",
+        "path = \"/nonexistent/territory/trace.ndjson\"\n",
+        "create = true\n",
+    ))
+    .expect("the declaration parses");
+    let gate_instruction = declaration
+        .gate_instruction
+        .clone()
+        .expect("a serving declaration");
+    let mut config = unread_config();
+    config.root = base.join("admin/alpha");
+    let fresh = || inventory::Inventory {
+        config: declaration.clone(),
+        identity: group.name.clone(),
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Serving {
+            gate_instruction: gate_instruction.clone(),
+            shell: None,
+        },
+        lineage: None,
+        member_account: inventory::MemberAccount {
+            uid: 4242,
+            gid: 4242,
+        },
+        shell: None,
+        wires: None,
+    };
+    let agent = AgentName("alpha".into());
+    assert_eq!(
+        judged_inventory(&config, &agent, fresh(), None).err(),
+        Some(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        }),
+        "the load's inventory refuses naming loop"
+    );
+    let seeded = judged_inventory(&config, &agent, fresh(), Some("You are Ada."))
+        .expect("seed's inventory passes with no loop laid");
+    assert_eq!(
+        seeded.binding,
+        weaver_types::EnterBinding::Seeding {
+            prompt: "You are Ada.".into()
+        }
+    );
+    assert_eq!(seeded.wires, None);
 }
 
 /// A scratch configuration whose agent's folder, `<base>/alpha`, sits beside
@@ -6438,7 +6668,7 @@ fn a_gate_adopt_names_the_agents_socket_and_what_it_laid() {
 }
 
 /// A config whose territory is `territory`, admin.log's group the suite's own.
-fn log_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+pub(crate) fn log_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
     let (mut config, base) = scratch_config(tag);
     config.territory = base.join("territory");
     std::fs::create_dir_all(&config.territory).unwrap();
@@ -6515,4 +6745,81 @@ fn the_after_lines_outlive_a_log_that_does_not_take_the_line() {
         "{lost}"
     );
     assert!(AFTER.iter().all(|line| lost.contains(line)), "{lost}");
+}
+
+/// **`read-prompt` and `list-save-points` take no lock and make nothing**
+/// (Spec section 4, as `read-loop`): dispatched against a coordination root
+/// this suite's uid owns, which `prepare_run_directory` refuses as not
+/// root's, each answers from the judged territory, no manifest standing,
+/// and no run directory is made. Each is recorded in admin.log as every verb
+/// is, the listing by its count alone.
+///
+/// Perturbation: drop either verb from the no-lock arm in `dispatch_said`,
+/// and it refuses `BoundaryUnverified` at the coordination root.
+#[test]
+fn the_two_reads_take_no_lock_and_make_nothing() {
+    let (mut config, _base) = log_config("two-reads");
+    std::fs::remove_dir_all(config.run_directory()).unwrap();
+    std::fs::create_dir_all(config.territory.join("save-points")).unwrap();
+    config.territory_fd = Some(save_points::open_directory(&config.territory).unwrap());
+    config.save_points =
+        Some(save_points::open_directory(&config.territory.join("save-points")).unwrap());
+    let agent = AgentName("alpha".into());
+    assert_eq!(
+        dispatch_said(
+            &config,
+            surface::Request::ReadPrompt(agent.clone()),
+            serving_plan::update,
+            std::io::empty(),
+        ),
+        Ok(Said::from(LifecycleAnswer::NoPrompt))
+    );
+    assert_eq!(
+        dispatch(&config, surface::Request::ListSavePoints(agent)),
+        Ok(LifecycleAnswer::SavePoints {
+            lines: Vec::new(),
+            cut: None
+        })
+    );
+    assert!(!config.run_directory().exists(), "no run directory is made");
+    let log = std::fs::read_to_string(config.admin_log()).unwrap();
+    assert!(log.contains("read-prompt"), "{log}");
+    assert!(log.contains("list-save-points"), "{log}");
+    // Perturbation: record the listing as rendered, and its `lines` member
+    // lands in the log.
+    assert!(log.contains("listed"), "the listing is counted: {log}");
+    assert!(
+        !log.contains("lines"),
+        "and its lines are not copied: {log}"
+    );
+}
+
+/// **admin.log counts a listing's lines and copies none** (Spec section 4,
+/// `list-save-points` writes nothing), so a caller listing often grows the
+/// log by one short line a call. Every other answer is recorded as rendered.
+///
+/// Perturbation: record `SavePoints` as rendered, and the line names appear.
+#[test]
+fn admin_log_counts_a_listing_and_copies_no_line() {
+    let line = weaver_types::SavePointLine {
+        name: "20261204T010203Z-ab.save-point".into(),
+        sha256: "a".repeat(64),
+        ordinal: 7,
+        taken: "2026-12-04T01:02:03Z".into(),
+        how: weaver_types::SavePointHow::Published,
+        prompt: None,
+        loadable: weaver_types::Loadable::Yes,
+    };
+    let listed = LifecycleAnswer::SavePoints {
+        lines: vec![line.clone(), line],
+        cut: Some(3),
+    };
+    assert_eq!(
+        logged_answer(&listed),
+        r#"{"kind":"save_points","listed":2,"cut":3}"#
+    );
+    assert_eq!(
+        logged_answer(&LifecycleAnswer::NoPrompt),
+        surface::render_answer(&LifecycleAnswer::NoPrompt)
+    );
 }

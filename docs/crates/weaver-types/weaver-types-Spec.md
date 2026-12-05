@@ -578,10 +578,9 @@ rules what absence means, the embedded engine with the state member standing. Pr
 `engine` names which port the deployment elects, as of 2026-09-04: `sqlite` the embedded
 engine. **Every agent has a state member, and `none` retires** (the operator's ruling of
 2026-12-02): an agent's system prompt is state, state is never a flat file, so every
-agent stands a member, however little of its schema the loop uses. The prompt code act
-removes `none` from the grammar, so a declaration electing it refuses `BadValue` naming
-`state-store.engine`, as `[restore]` refuses by name (section 2), and until that act
-lands `none` still parses and declares that no member stands. **An engine
+agent stands a member, however little of its schema the loop uses. `none` is not in the
+grammar, so a declaration electing it refuses `BadValue` naming `state-store.engine`, as
+`[restore]` refuses by name (section 2). **An engine
 this build does not provide refuses at the parse**, `BadValue` naming
 `state-store.engine`, which admin answers `ConfigInvalid`, so a declaration electing one
 fails naming the field rather than as an unnamed unknown value. No engine is refused by
@@ -1500,7 +1499,13 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
-    pub prompt: Option<String>,
+    pub prompt: HeldPrompt,
+}
+
+pub enum HeldPrompt {
+    None,
+    One(String),
+    Several,
 }
 ```
 
@@ -1626,13 +1631,14 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   `LoopLaid` is.
 - **`NoPrompt`** answers `read-prompt` where no manifest stands or its latest line holds
   no prompt, **`PromptUnkept`** where the line names a prompt whose copy is not kept,
-  and **`PromptUnknown`** where the line was written before its `prompt` member existed,
-  so its state may hold a prompt admin holds no digest of.
+  and **`PromptUnknown`** where the line carries no `prompt` member, written before the
+  member existed or holding more than one prompt message, so its
+  state may hold a prompt admin holds no digest of.
 - **`SavePoints`** answers `list-save-points`: the manifest's lines in ordinal order,
   newest last, and `cut`, the count of the oldest lines left out to keep the object
   within the 64 KiB a verb's answer carries, absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
   sha256 of the prompt the save point holds, or null where it holds none or its line
-  predates the member, which `PromptUnknown` tells apart for the latest line alone.
+  carries no `prompt` member, which `PromptUnknown` tells apart for the latest line alone.
 - **`PromptRefused`** refuses `seed`'s input before any lock. `cause` is `frame`,
   `digest` and `encoding` as `LoopRefused` names them, or `identity`, a prompt whose
   identity answer would pass the state seam's answer bound.
@@ -1640,7 +1646,10 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   is out of its one-line shape.
 - **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
   or entered, null where it held none, which admin writes on the manifest line.
-  It is required on the wire, as the report's other members are.
+  It is required on the wire, as the report's other members are, except where the
+  save point holds more than one prompt message: there it is absent, since no one
+  sha256 names them, and admin writes no member (the planning seat's decision of
+  2026-12-04). The Rust type is `HeldPrompt`: `One(sha256)`, `None`, or `Several`.
 
 **`spu_instruction` is absent under the `Seeding` binding alone**: that run stands no
 SPU, so the enter carries no instruction for one, and a `Seeding` enter carrying one, or

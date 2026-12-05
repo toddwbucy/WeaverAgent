@@ -320,9 +320,8 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
             recorder,
             author,
             session,
-            operator: 1000,
-            seeded_bytes: 0,
             seated: false,
+            held_prompt: Vec::new(),
             run: weaver_types::RunId("r-1".into()),
             spu: Some(SpuChannels {
                 lifecycle,
@@ -373,6 +372,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
             turn_context: weaver_types::TurnContext::Continuous,
             loop_arm: None,
             enter_refused: false,
+            seeding: false,
         },
         near,
         path,
@@ -526,7 +526,7 @@ fn the_declared_election_reaches_the_tee() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-election".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -541,7 +541,7 @@ fn the_declared_election_reaches_the_tee() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -628,7 +628,7 @@ fn loop_enter(
     weaver_types::EnterPayload {
         session: SessionId("s-loop".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -643,7 +643,7 @@ fn loop_enter(
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding,
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -1388,7 +1388,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-refused".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -1403,7 +1403,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -1556,7 +1556,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
         let payload = weaver_types::EnterPayload {
             session: SessionId("s-named".into()),
             run: weaver_types::RunId("r-1".into()),
-            spu_instruction: weaver_types::SpuInstruction {
+            spu_instruction: Some(weaver_types::SpuInstruction {
                 classify: None,
                 decoder: weaver_types::DecoderInstruction {
                     model_binding: weaver_types::ModelBinding {
@@ -1571,7 +1571,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                     column_permission: false,
                     tunable_values: crate::lifecycle::test_tunable_values(),
                 },
-            },
+            }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {
                     access_rule: weaver_types::AccessRule {
@@ -1692,7 +1692,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-lineage".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -1707,7 +1707,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -1928,10 +1928,10 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-sampling".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: sampling_decoder(values, None),
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -2091,6 +2091,10 @@ fn enter_against_a_member_leaving(
     enter_against_a_member_seating(restore, diagnostic, restored_answer, KARL_IDENTITY, mode)
 }
 
+/// The sha256 of `You are Karl.`, the save point's `prompt` where
+/// [`KARL_IDENTITY`] was seated.
+const KARL_PROMPT_SHA256: &str = "842cbbf4ba2a862e35be161646cfa3fa6205aa3fe2c6fdc85aca181af44f9a7d";
+
 /// The member double's identity answer for every enter but the seated
 /// digests' tests: one seeded prompt, `You are Karl.`, one text block.
 const KARL_IDENTITY: &str = concat!(
@@ -2147,7 +2151,7 @@ fn enter_against_a_member_seating(
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -2162,7 +2166,7 @@ fn enter_against_a_member_seating(
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: if diagnostic {
             weaver_types::EnterBinding::Diagnostic
         } else {
@@ -2941,6 +2945,8 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
                 turn: 1,
                 event_run: weaver_types::RunId("r-1".into()),
                 position,
+                // The digest of `You are Karl.`, the one message seated.
+                prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
             }),
             forced: false,
             no_state: false,
@@ -3150,10 +3156,55 @@ fn a_save_point_on_demand_is_taken_at_rest_recorded_and_reported() {
                     turn: 1,
                     event_run: weaver_types::RunId("r-1".into()),
                     position,
+                    // The digest of `You are Karl.`, the one message seated.
+                    prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
                 },
             }
         ))
     );
+}
+
+/// **The save point's `prompt` is what its next load would seat**
+/// (`weaver-admin-harness-contract` section 3, and the act's one exception,
+/// the planning seat's decision of 2026-12-04): the sha256 of the one
+/// message seated, `null` where none was, and the member left out where
+/// several were, since no single value names them.
+///
+/// Perturbations: report the first digest of several, or report `null` for
+/// several; each fails here.
+#[test]
+fn a_save_points_prompt_follows_the_count_seated() {
+    const TWO: &str = concat!(
+        r#"{"answer":{"identity":{"messages":[{"envelope":{"session":"s-0","#,
+        r#""run":"r-0","kind":"message.system","sequence":"3"},"#,
+        r#""pairs":{"role":"system","content":[{"type":"text","#,
+        r#""text":"You are Karl."}]}},{"envelope":{"session":"s-0","#,
+        r#""run":"r-0","kind":"message.system","sequence":"9"},"#,
+        r#""pairs":{"role":"system","content":[{"type":"text","#,
+        r#""text":"Answer briefly."}]}}]}}}"#
+    );
+    const NONE: &str = r#"{"answer":{"identity":{"messages":[]}}}"#;
+    let held = |identity: &'static str| {
+        let (_, _, _, answer, _) = enter_against_a_member_seating(
+            None,
+            false,
+            EMPTY_RESTORED,
+            identity,
+            LeaveMode::SavePoint,
+        );
+        match answer {
+            Some(weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report })) => {
+                report.prompt
+            }
+            other => panic!("no save point taken: {other:?}"),
+        }
+    };
+    assert_eq!(
+        held(KARL_IDENTITY),
+        weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into())
+    );
+    assert_eq!(held(TWO), weaver_types::HeldPrompt::Several);
+    assert_eq!(held(NONE), weaver_types::HeldPrompt::None);
 }
 
 /// **A leave whose `finished` answer never comes does not complete**, per
@@ -3474,7 +3525,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("s-identity".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -3489,7 +3540,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -3582,7 +3633,7 @@ fn the_declared_elections_reach_the_load_record() {
         let payload = weaver_types::EnterPayload {
             session: SessionId("s-elections".into()),
             run: weaver_types::RunId("r-1".into()),
-            spu_instruction: weaver_types::SpuInstruction {
+            spu_instruction: Some(weaver_types::SpuInstruction {
                 classify: None,
                 decoder: weaver_types::DecoderInstruction {
                     model_binding: weaver_types::ModelBinding {
@@ -3597,7 +3648,7 @@ fn the_declared_elections_reach_the_load_record() {
                     column_permission: false,
                     tunable_values: crate::lifecycle::test_tunable_values(),
                 },
-            },
+            }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {
                     access_rule: weaver_types::AccessRule {
@@ -3748,7 +3799,7 @@ fn the_diagnostic_enter_forks_no_gate() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("diagnostic".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -3769,7 +3820,7 @@ fn the_diagnostic_enter_forks_no_gate() {
                 .into_iter()
                 .collect(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Diagnostic,
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -3887,7 +3938,7 @@ fn the_turn_rehearses_on_the_device() {
     let payload = weaver_types::EnterPayload {
         session: SessionId("rehearsal".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -3910,7 +3961,7 @@ fn the_turn_rehearses_on_the_device() {
                     values
                 },
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -8653,40 +8704,47 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
     );
 }
 
-/// **The request parse admits `role` with the one value `system` and
-/// nothing else beside `text`, each member once**, per `weaver-gate-Spec`
-/// section 4 and the seeding clause of `weaver-harness-Spec` section 6.1:
-/// a bare line is the user's, the seeding line is marked, any other role
-/// refuses naming it, `null` among them, an unknown member refuses as
-/// before, and a repeated member refuses, since a value's map would read
-/// the last spelling and admit `{"role":"user","role":"system"}` as the
-/// seeding line. Perturbations: admit any string under `role` and the
-/// third case parses; read the line as a `serde_json::Value` again and
-/// the repeated-role case parses as the seeding line.
+/// **The request parse refuses every `role`**, per `weaver-gate-Spec`
+/// section 4 and `weaver-harness-Spec` section 6.1 on the operator's ruling
+/// of 2026-12-02: a bare line is the user's text; a line carrying `role`, of
+/// any value, `system` and `null` among them, refuses naming the role, quoted
+/// within the echo bound; an unknown member, a repeated member, a missing
+/// `text` and an array refuse as before. Perturbations: admit the `system`
+/// role again and its case parses; quote the role whole and the long case
+/// passes the bound.
 #[test]
-fn the_request_parse_admits_the_system_role_alone() {
+fn the_request_parse_refuses_every_role() {
     let parsed = |line: &[u8]| parse_request(&weaver_types::TurnFrame::carry(line));
-    let bare = parsed(b"{\"text\":\"hi\"}").expect("a bare line parses");
-    assert!(!bare.system && bare.text == "hi");
-    let seeding = parsed(b"{\"role\":\"system\",\"text\":\"You are Karl.\"}")
-        .expect("the seeding line parses");
-    assert!(seeding.system && seeding.text == "You are Karl.");
-    let other =
-        parsed(b"{\"role\":\"assistant\",\"text\":\"hi\"}").expect_err("another role refuses");
-    assert!(other.contains("\"assistant\""), "names the role: {other}");
+    assert_eq!(parsed(b"{\"text\":\"hi\"}").as_deref(), Ok("hi"));
+    for (line, named) in [
+        (
+            &b"{\"role\":\"system\",\"text\":\"You are Karl.\"}"[..],
+            "\"system\"",
+        ),
+        (b"{\"role\":\"user\",\"text\":\"hi\"}", "\"user\""),
+        (b"{\"role\":\"assistant\",\"text\":\"hi\"}", "\"assistant\""),
+        (b"{\"role\":null,\"text\":\"hi\"}", "null"),
+    ] {
+        let refused = parsed(line).expect_err("a role refuses");
+        assert!(refused.contains(named), "names the role: {refused}");
+    }
+    let long = format!("{{\"role\":\"{}\",\"text\":\"hi\"}}", "s".repeat(4096));
+    let refused = parsed(long.as_bytes()).expect_err("a long role refuses");
     assert!(
-        parsed(b"{\"role\":\"system\",\"text\":\"hi\",\"kind\":\"x\"}").is_err(),
+        refused.len() < weaver_types::ECHO_BOUND + 512,
+        "the role is quoted within the echo bound: {} octets",
+        refused.len()
+    );
+    assert!(
+        parsed(b"{\"text\":\"hi\",\"kind\":\"x\"}").is_err(),
         "an unknown member still refuses"
     );
     assert!(
         parsed(b"{\"role\":\"system\"}").is_err(),
         "the text is owed"
     );
-    let null = parsed(b"{\"role\":null,\"text\":\"hi\"}").expect_err("null is not absent");
-    assert!(null.contains("null"), "names the role: {null}");
     for line in [
         &b"{\"text\":\"x\",\"role\":\"user\",\"role\":\"system\"}"[..],
-        b"{\"text\":\"x\",\"role\":\"system\",\"role\":\"system\"}",
         b"{\"text\":\"a\",\"text\":\"b\"}",
     ] {
         let repeated = parsed(line).expect_err("a repeated member refuses");
@@ -8698,22 +8756,16 @@ fn the_request_parse_admits_the_system_role_alone() {
     );
 }
 
-/// **A `system` line from any dialer but the operator refuses, and so
-/// does the operator's line carrying no text, and the channel stands**,
-/// per `weaver-harness-Spec` section 6.1's seeding clause and
-/// `weaver-types-Spec` section 5: a frame carrying no dialer, a frame
-/// carrying another uid, the box's gate-con account's say among them, and
-/// the operator's frame whose text is empty each answer `refused`, the
-/// first two naming the role and the third the door's rule, no seat is
-/// granted, nothing is authored, and the next frame is served.
-/// Perturbations: carry the frame without its dialer at the gate and
-/// every seeding line is the first case; skip the dialer's comparison
-/// here and the second case seats a prefix from the other uid, the
-/// seat granted and the record carrying a `message.system`; drop the
-/// empty-text rule from `author_identity` and the third case authors an
-/// empty prefix and turns on it.
+/// **A `system` line from every dialer refuses, and the channel stands**,
+/// per `weaver-harness-Spec` section 6.1 on the operator's ruling of
+/// 2026-12-02: a frame carrying no dialer, a frame carrying another uid, and
+/// a frame carrying the operator's own uid, the enter's `operator`, each
+/// answer `refused` naming the role, no seat is granted, nothing is
+/// authored, and the next frame is served. Perturbation: admit the
+/// operator's `system` line again and the third case seats a prefix, the
+/// record carrying a `message.system`.
 #[test]
-fn a_system_line_from_any_other_dialer_refuses_and_the_channel_stands() {
+fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
     let (mut run, _spare, _sink) = entered_run(None);
     let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
     run.gate = Some(GateChannel {
@@ -8737,20 +8789,11 @@ fn a_system_line_from_any_other_dialer_refuses_and_the_channel_stands() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let line = b"{\"role\":\"system\",\"text\":\"You are Karl.\"}";
-    let empty = b"{\"role\":\"system\",\"text\":\"\"}";
     let mut verb_slot = None;
-    for (ordinal, frame, names) in [
-        (1, weaver_types::TurnFrame::carry(line), "role system"),
-        (
-            2,
-            weaver_types::TurnFrame::carry_from(line, 1001),
-            "role system",
-        ),
-        (
-            3,
-            weaver_types::TurnFrame::carry_from(empty, 1000),
-            "identity-door-empty-text",
-        ),
+    for (ordinal, frame) in [
+        (1, weaver_types::TurnFrame::carry(line)),
+        (2, weaver_types::TurnFrame::carry_from(line, 1001)),
+        (3, weaver_types::TurnFrame::carry_from(line, 1000)),
     ] {
         gate_peer
             .send(&OrganEnvelope {
@@ -8772,7 +8815,10 @@ fn a_system_line_from_any_other_dialer_refuses_and_the_channel_stands() {
         };
         let line = String::from_utf8(frame.octets().expect("canonical")).expect("utf8");
         assert!(line.contains(r#""kind":"refused""#), "{line}");
-        assert!(line.contains(names), "names its reason: {line}");
+        assert!(
+            line.contains("carries \\\"system\\\""),
+            "names the role: {line}"
+        );
     }
     let ChannelState::Entered(run) = &harness.state else {
         panic!("the position stays entered");
@@ -8785,323 +8831,6 @@ fn a_system_line_from_any_other_dialer_refuses_and_the_channel_stands() {
         .map(|r| r.kind)
         .collect();
     assert_eq!(kinds, vec![Kind::Load], "nothing was authored: {kinds:?}");
-}
-
-/// **A seeding that would carry the residency's prefix past the state
-/// seam's answer bound refuses, and one that fits seats**, per
-/// `weaver-harness-Spec` section 6.1 and `weaver-harness-state-contract`
-/// section 3: the run's count stands just under the bound, the n-th
-/// seeding, whose cost would pass it, answers `refused` naming the bound
-/// and the size with nothing authored, and the (n-1)-th, which fits,
-/// seats and grows the count by its cost. The count is set rather than
-/// grown by a mebibyte of seedings, each costing the same rendering.
-/// Perturbation: drop the check and the n-th seeds, the record carrying
-/// its `message.system`, which the member would then fail to answer at
-/// the next load.
-#[test]
-fn a_seeding_past_the_answer_bound_refuses_and_one_that_fits_seats() {
-    use std::os::fd::AsRawFd;
-
-    use nix::sys::socket::{
-        AddressFamily, MsgFlags, SockFlag, SockType, recv as sock_recv, send as sock_send,
-        socketpair,
-    };
-
-    let (mut run, _spare, _sink) = entered_run(None);
-    let line = b"{\"role\":\"system\",\"text\":\"You are Karl.\"}";
-    let message = weaver_traits::Message {
-        role: weaver_traits::Role::System,
-        content: vec![weaver_traits::ContentBlock::Text {
-            text: "You are Karl.".into(),
-        }],
-    };
-    let cost = crate::state::identity_entry_cost(
-        serde_json::to_string(&message).expect("renders").len(),
-        &run.session.0,
-        &run.run.0,
-    );
-    // Room for exactly one more seeding of this cost and not two.
-    run.seeded_bytes = crate::state::ANSWER_BOUND_BYTES - crate::state::ANSWER_FRAME_BYTES - cost;
-    let (near, far) = socketpair(
-        AddressFamily::Unix,
-        SockType::SeqPacket,
-        None,
-        SockFlag::SOCK_CLOEXEC,
-    )
-    .expect("socketpair");
-    run.spu.as_mut().expect("the arm stands").decode = crate::channel::decode_from_owned(near);
-    let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
-    run.gate = Some(GateChannel {
-        channel: gate_end,
-        pid: nix::unistd::Pid::from_raw(1),
-        last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
-    });
-    let gate_peer = gate_peer.into_channel();
-    let decode_peer = std::thread::spawn(move || {
-        let mut buf = vec![0u8; 65536];
-        let n = sock_recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("recv append");
-        let directive: weaver_types::TokenDirective =
-            serde_json::from_slice(&buf[..n]).expect("append parses");
-        assert!(matches!(
-            directive,
-            weaver_types::TokenDirective::AppendAndGenerate { .. }
-        ));
-        let request = serde_json::value::RawValue::from_string(
-            r#"{"rendered":"system: You are Karl.","template":"qwen2","sampling":{}}"#.to_string(),
-        )
-        .unwrap();
-        let measurement = serde_json::value::RawValue::from_string(
-            r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#
-                .to_string(),
-        )
-        .unwrap();
-        let answer = weaver_types::TokenAnswer::Generated(weaver_types::Generation {
-            invalid_utf8: Vec::new(),
-            unrecovered: vec![],
-            content: vec![],
-            emission: "I am Karl.".into(),
-            finish: weaver_types::Finish::Completed,
-            request,
-            measurement,
-            resident: 64,
-            capacity: 4096,
-        });
-        let bytes = serde_json::to_vec(&answer).expect("answer renders");
-        sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
-    });
-    let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
-        coordination,
-        organs: OrganBinaries {
-            loop_launch: None,
-            classify: None,
-            spu: "/nonexistent".into(),
-            gate: "/nonexistent".into(),
-        },
-        parameters: OrganParameters::default(),
-        state: ChannelState::Entered(Box::new(run)),
-        composer: Some(weaver_trace::LoopIdentity::compiled("test")),
-    };
-    let mut verb_slot = None;
-    let mut answer_of = |ordinal: u64, harness: &mut Harness| {
-        gate_peer
-            .send(&OrganEnvelope {
-                exchange: ExchangeId {
-                    opener: Opener::Gate,
-                    ordinal,
-                },
-                position: Position::Open,
-                payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry_from(
-                    line, 1000,
-                )),
-            })
-            .expect("frame sends");
-        harness
-            .serve_gate_wake(&mut verb_slot)
-            .expect("the wake serves");
-        let answer = gate_peer.recv().expect("the response returns");
-        let weaver_types::Payload::Frame(frame) = answer.payload else {
-            panic!("a frame answers a frame");
-        };
-        String::from_utf8(frame.octets().expect("canonical")).expect("utf8")
-    };
-    // The (n-1)-th fits: seated and turned, the count grown by its cost.
-    let first = answer_of(1, &mut harness);
-    decode_peer.join().expect("the decode peer finishes");
-    assert!(first.starts_with(r#"{"kind":"answered""#), "{first}");
-    let ChannelState::Entered(run) = &harness.state else {
-        panic!("entered");
-    };
-    assert_eq!(
-        run.seeded_bytes,
-        crate::state::ANSWER_BOUND_BYTES - crate::state::ANSWER_FRAME_BYTES
-    );
-    // The n-th would pass the bound: refused naming it, nothing authored.
-    let second = answer_of(2, &mut harness);
-    assert!(second.starts_with(r#"{"kind":"refused""#), "{second}");
-    assert!(
-        second.contains("past its bound of 1048576 octets"),
-        "names the bound: {second}"
-    );
-    let ChannelState::Entered(run) = &harness.state else {
-        panic!("entered");
-    };
-    let prefixes = run
-        .recorder
-        .structure()
-        .expect("serving")
-        .iter()
-        .filter(|r| r.kind == Kind::MessageSystem)
-        .count();
-    assert_eq!(prefixes, 1, "the first seeding alone is on the record");
-}
-
-/// **The operator's `system` line seats the prompt and turns**, per
-/// `weaver-harness-Spec` section 6.1's seeding clause and
-/// `weaver-trace-Spec` section 3: the frame whose dialer is the enter's
-/// operator authors one turnless `message.system` of the line's text
-/// through the identity door, which the tee carries to the member, then
-/// a turn whose `AppendAndGenerate` carries that one system message and
-/// no user message, the loop never entered, and the model's answer is
-/// the response frame's. Perturbations: skip the identity door and the
-/// turnless `message.system` is absent from the record and the tee;
-/// author the delta inside the turn as well and the record carries the
-/// prompt twice, the second one turned; route the seeding to the run's
-/// loop, which this run does not hold, and the line is refused.
-#[test]
-fn the_operators_system_line_seats_the_prompt_and_turns() {
-    use std::os::fd::AsRawFd;
-
-    use nix::sys::socket::{
-        AddressFamily, MsgFlags, SockFlag, SockType, recv as sock_recv, send as sock_send,
-        socketpair,
-    };
-
-    let (mut run, _spare, _sink) = entered_run(None);
-    // The tee, attached as the enter attaches it, with a member reading
-    // its lines to closure.
-    let (state_end, member_end) =
-        std::os::unix::net::UnixStream::pair().expect("the member's pair");
-    run.recorder.attach_tee(
-        weaver_trace::Tee::open(
-            state_end,
-            "s-1".into(),
-            weaver_trace::Election {
-                all_kinds: true,
-                keys: Vec::new(),
-            },
-        )
-        .expect("the tee opens"),
-    );
-    let member = std::thread::spawn(move || member_lines(member_end).collect::<Vec<_>>());
-    let (near, far) = socketpair(
-        AddressFamily::Unix,
-        SockType::SeqPacket,
-        None,
-        SockFlag::SOCK_CLOEXEC,
-    )
-    .expect("socketpair");
-    run.spu.as_mut().expect("the arm stands").decode = crate::channel::decode_from_owned(near);
-    let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
-    run.gate = Some(GateChannel {
-        channel: gate_end,
-        pid: nix::unistd::Pid::from_raw(1),
-        last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
-    });
-    let gate_peer = gate_peer.into_channel();
-    let decode_peer = std::thread::spawn(move || {
-        let mut buf = vec![0u8; 65536];
-        let n = sock_recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("recv append");
-        let directive: weaver_types::TokenDirective =
-            serde_json::from_slice(&buf[..n]).expect("append parses");
-        let weaver_types::TokenDirective::AppendAndGenerate { delta, .. } = directive else {
-            panic!("the seeding appends and generates: {directive:?}");
-        };
-        assert_eq!(delta.len(), 1, "the one system message and no user message");
-        assert!(matches!(delta[0].role, weaver_traits::Role::System));
-        assert!(matches!(
-            &delta[0].content[..],
-            [weaver_traits::ContentBlock::Text { text }] if text == "You are Karl."
-        ));
-        let request = serde_json::value::RawValue::from_string(
-            r#"{"rendered":"system: You are Karl.","template":"qwen2","sampling":{}}"#.to_string(),
-        )
-        .unwrap();
-        let measurement = serde_json::value::RawValue::from_string(
-            r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#
-                .to_string(),
-        )
-        .unwrap();
-        let answer = weaver_types::TokenAnswer::Generated(weaver_types::Generation {
-            invalid_utf8: Vec::new(),
-            unrecovered: vec![],
-            content: vec![],
-            emission: "I am Karl.".into(),
-            finish: weaver_types::Finish::Completed,
-            request,
-            measurement,
-            resident: 64,
-            capacity: 4096,
-        });
-        let bytes = serde_json::to_vec(&answer).expect("answer renders");
-        sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
-    });
-
-    let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
-        coordination,
-        organs: OrganBinaries {
-            loop_launch: None,
-            classify: None,
-            spu: "/nonexistent".into(),
-            gate: "/nonexistent".into(),
-        },
-        parameters: OrganParameters::default(),
-        state: ChannelState::Entered(Box::new(run)),
-        composer: Some(weaver_trace::LoopIdentity::compiled("test")),
-    };
-    gate_peer
-        .send(&OrganEnvelope {
-            exchange: ExchangeId {
-                opener: Opener::Gate,
-                ordinal: 1,
-            },
-            position: Position::Open,
-            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry_from(
-                b"{\"role\":\"system\",\"text\":\"You are Karl.\"}",
-                1000,
-            )),
-        })
-        .expect("frame sends");
-    harness.serve_gate_wake(&mut None).expect("the wake serves");
-    decode_peer.join().expect("the decode peer finishes");
-
-    let answer = gate_peer.recv().expect("the response frame returns");
-    let weaver_types::Payload::Frame(frame) = answer.payload else {
-        panic!("a frame answers a frame");
-    };
-    let line = String::from_utf8(frame.octets().expect("canonical")).expect("utf8");
-    assert_eq!(
-        line,
-        r#"{"kind":"answered","run":"r-1","text":"I am Karl.","turn":"t-1"}"#
-    );
-
-    let ChannelState::Entered(run) = &harness.state else {
-        panic!("the position stays entered");
-    };
-    let records: Vec<(Kind, bool)> = run
-        .recorder
-        .structure()
-        .expect("the serving record")
-        .iter()
-        .map(|r| (r.kind, r.turn.is_some()))
-        .collect();
-    assert_eq!(
-        records,
-        vec![
-            (Kind::Load, false),
-            (Kind::MessageSystem, false),
-            (Kind::TurnStarted, true),
-            (Kind::ModelRequest, true),
-            (Kind::ModelOutput, true),
-            (Kind::ModelMeasurement, true),
-            (Kind::MessageAssistant, true),
-            (Kind::TurnClosed, true),
-        ],
-        "the prompt once, turnless, then the turn with no user message"
-    );
-    // The tee carried the prompt to the member, which is how it reaches
-    // the save point the next load restores.
-    drop(harness);
-    let read = member.join().expect("the member read to closure");
-    assert!(
-        read.iter()
-            .any(|line| line.contains(r#""kind":"message.system""#)
-                && line.contains("You are Karl.")),
-        "the seeding crossed the tee: {read:?}"
-    );
 }
 
 /// **The run's turn key stands while a turn runs**, per
@@ -10593,6 +10322,9 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
 
 #[path = "seated_tests.rs"]
 mod seated;
+
+#[path = "seeding_tests.rs"]
+mod seeding;
 
 /// **A full context is said plainly** (the operator's ruling of 2026-12-02,
 /// Loop Page v0.3 amendment 2, ruling 6): the stopped close an `Overflow`

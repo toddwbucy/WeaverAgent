@@ -679,8 +679,9 @@ to: trace-payload-untagged-kind-discriminant
 `{"kind":"session.closed"}`. `turn.started` was among them until the operator's ruling
 of 2026-12-02 and carries `TurnStarted` from then: `request`, the pass's text as the
 harness received it, so the record shows what the loop was handed before any ask.
-**Loop 0's own turns record their own user text as `request`**: the wind-down its
-request text, and the seeding turn its prompt while that turn stands. The diagnostic
+**Loop 0's own turn records its own user text as `request`**: the wind-down its request
+text. A `Seeding` run serves no turn, and its prompt is the run's turnless
+`message.system`. The diagnostic
 record keeps its `turn.started` payload-free (`weaver-diagnostic-Spec` section 3.2).
 `unload` was among them until
 2026-09-04 and always carries `UnloadClose` from 2026-10-03, on the operator's rulings

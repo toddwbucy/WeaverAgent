@@ -11,7 +11,7 @@ use crate::state_flow::{
     StateStartConfig, Ste100Instruction, ToolPolicies,
 };
 
-use super::{AgentConfig, BindingKind, ConfigError, ConfigErrorKind, FieldName, StoreEngine};
+use super::{AgentConfig, BindingKind, ConfigError, ConfigErrorKind, FieldName};
 
 /// Parsed authoring values. The starting dump hash may be absent before binding.
 /// An absent STE100 instruction elects no classifier under TYPES-CONFIG.
@@ -127,16 +127,6 @@ pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
         return Err(grammar::error("binding-kind", ConfigErrorKind::BadValue));
     }
     if agent
-        .state_store
-        .as_ref()
-        .is_some_and(|store| store.engine == StoreEngine::None)
-    {
-        return Err(grammar::error(
-            "state-store.engine",
-            ConfigErrorKind::BadValue,
-        ));
-    }
-    if agent
         .spu_instruction
         .decoder
         .model_binding
@@ -152,7 +142,6 @@ pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
     super::check_tunable_values(&agent.spu_instruction.decoder.tunable_values)?;
     super::check_trace_sink_surface(source, &agent.trace_sink)?;
     super::check_declared_paths(&agent)?;
-    super::check_restore_name(&agent)?;
     super::check_tool_set(&agent)?;
     let state =
         state.ok_or_else(|| grammar::error("state-management", ConfigErrorKind::MissingField))?;

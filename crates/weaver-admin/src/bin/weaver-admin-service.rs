@@ -9,7 +9,12 @@
 //! and its grants name ten lines where version 1's name eight. Version 3
 //! adds gate-con's enrollment (section 8.11): `gate_request` and
 //! `gate_adopt`, each run as a fixed root line, the adopt framed as an
-//! `install_loop` is at its own bound, and its grants name twelve. It runs the
+//! `install_loop` is at its own bound, and its grants name twelve. Version 4
+//! adds the prompt and a previous state (section 8.12): `install_prompt`,
+//! framed as an `install_loop` is and run as the verb `seed`, `prompt` and
+//! `save_points`, run as `read-prompt` and `list-save-points` beside any run,
+//! and `restore_named`, run as the verb `restore` with the save point on its
+//! standard input, and its grants name fifteen. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -43,7 +48,7 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
-const VERSION: u64 = 3;
+const VERSION: u64 = 4;
 
 /// Every version spoken, `[1,...,VERSION]`, a `version_unknown`'s `versions`.
 fn versions() -> String {
@@ -61,6 +66,17 @@ const LOOP_LINES: [&str; 2] = ["install-loop", "read-loop"];
 /// in a grants answer of a version 3 connection: the lines `gate_request` and
 /// `gate_adopt` run. Neither is a verb of the `verb` ask.
 const GATE_LINES: [&str; 2] = ["gate-request", "gate-adopt"];
+
+/// **Version 4's three lines** (section 8.12), named after gate-con's two in
+/// a grants answer of a version 4 connection: `seed`, which `install_prompt`
+/// runs, and `read-prompt` and `list-save-points`, which `prompt` and
+/// `save_points` run. `restore_named` runs the verb `restore`, among the
+/// eight. None of the three is a verb of the `verb` ask.
+const PROMPT_LINES: [&str; 3] = ["seed", "read-prompt", "list-save-points"];
+
+/// A `restore_named`'s save point, section 8.12: a published name or a
+/// 64-hex digest, at most 255 bytes, the root program's bound on the name.
+const SAVE_POINT_BOUND: usize = 255;
 
 /// A `gate_adopt`'s bytes, section 8.11: 1 to 65536, the bound `gate-con
 /// adopt` reads its answer within.
@@ -871,18 +887,26 @@ enum Ask {
         principal: String,
     },
     Run,
-    /// Version 2's `install_loop` or version 3's `gate_adopt`: the frame's
-    /// line judged, its bytes to come, for the root line `line`.
+    /// Version 2's `install_loop`, version 3's `gate_adopt` or version 4's
+    /// `install_prompt`: the frame's line judged, its bytes to come, for the
+    /// root line `line`.
     Framed {
         line: &'static str,
         length: usize,
         sha256: String,
         principal: String,
     },
-    /// Version 2's `loop` or version 3's `gate_request`: the root line
-    /// `line`, a verb ask in everything else.
+    /// Version 2's `loop`, version 3's `gate_request`, or version 4's
+    /// `prompt` or `save_points`: the root line `line`, a verb ask in
+    /// everything else.
     RootLine {
         line: &'static str,
+        principal: String,
+    },
+    /// Version 4's `restore_named`: the verb `restore`, its standard input
+    /// the one line `{"save_point":"<value>"}`.
+    Named {
+        save_point: String,
         principal: String,
     },
 }
@@ -924,8 +948,9 @@ fn hex64(text: &str) -> bool {
 
 /// **An ask judged at the version its connection opened at**, section 8.2:
 /// an ask whose body names `length` is malformed but an `install_loop` at
-/// version 2 or later and a `gate_adopt` at version 3 or later, and an ask
-/// of a later version is unknown.
+/// version 2 or later, a `gate_adopt` at version 3 or later and an
+/// `install_prompt` at version 4 or later, and an ask of a later version is
+/// unknown.
 fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let malformed = |detail: &str| Judged::Close(Refusal::new("ask_malformed", detail));
     let value: Value =
@@ -939,12 +964,16 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     };
     let loop_asks = version >= 2;
     let gate_asks = version >= 3;
-    let framed = (loop_asks && tag == "install_loop") || (gate_asks && tag == "gate_adopt");
+    let prompt_asks = version >= 4;
+    let framed = (loop_asks && tag == "install_loop")
+        || (gate_asks && tag == "gate_adopt")
+        || (prompt_asks && tag == "install_prompt");
     if body.contains_key("length") && !framed {
         return Err(malformed(match version {
             1 => "an ask naming length is not of version 1",
             2 => "an ask naming length is an install_loop alone",
-            _ => "an ask naming length is an install_loop or a gate_adopt alone",
+            3 => "an ask naming length is an install_loop or a gate_adopt alone",
+            _ => "an ask naming length is an install_loop, a gate_adopt or an install_prompt alone",
         }));
     }
     match tag {
@@ -955,6 +984,32 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         // be told from a line.
         "install_loop" if loop_asks => judge_frame(body, "install-loop", FRAME_BOUND),
         "gate_adopt" if gate_asks => judge_frame(body, "gate-adopt", GATE_FRAME_BOUND),
+        "install_prompt" if prompt_asks => judge_frame(body, "seed", FRAME_BOUND),
+        "prompt" | "save_points" if prompt_asks => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            Ok(Ask::RootLine {
+                line: if tag == "prompt" {
+                    "read-prompt"
+                } else {
+                    "list-save-points"
+                },
+                principal,
+            })
+        }
+        "restore_named" if prompt_asks => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            let save_point = body
+                .get("save_point")
+                .and_then(Value::as_str)
+                .filter(|s| judge_save_point(s))
+                .ok_or_else(|| malformed("the save point is not of its shape"))?;
+            Ok(Ask::Named {
+                save_point: save_point.to_string(),
+                principal,
+            })
+        }
         "loop" if loop_asks => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
@@ -990,6 +1045,21 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
             format!("the ask is not one of version {version}'s"),
         ))),
     }
+}
+
+/// **A `restore_named`'s save point of its shape** (section 8.12): a name of
+/// 1 to 255 bytes, no `/`, `"`, `\` or control character, and neither `.`
+/// nor `..`, exactly as the root program's `restore` reads one
+/// (`restore_input.rs`), which judges it again against the manifest, so a
+/// name the service writes always reaches the root program unescaped. A
+/// 64-hex digest is such a name.
+fn judge_save_point(text: &str) -> bool {
+    (1..=SAVE_POINT_BOUND).contains(&text.len())
+        && text != "."
+        && text != ".."
+        && !text
+            .chars()
+            .any(|c| c == '/' || c == '"' || c == '\\' || c.is_control())
 }
 
 /// **A frame's line judged** (sections 8.9 and 8.11), for the root line
@@ -1139,8 +1209,25 @@ fn control(
                 asked,
                 None,
             ),
-            // **The ask arrives with its last byte** (sections 8.9 and 8.11,
-            // K10), an `install_loop`'s or a `gate_adopt`'s: every
+            // **A `restore_named` is the verb `restore`** (section 8.12), its
+            // standard input the one line naming the save point, then the
+            // end of input, the principal left out.
+            Ask::Named {
+                save_point,
+                principal,
+            } => asked_run(
+                service,
+                &mut stream,
+                &pending,
+                agent,
+                "restore",
+                principal,
+                asked,
+                Some(format!("{}\n", object(&[("save_point", js(&save_point))])).into_bytes()),
+            ),
+            // **The ask arrives with its last byte** (sections 8.9, 8.11 and
+            // 8.12, K10), an `install_loop`'s, a `gate_adopt`'s or an
+            // `install_prompt`'s: every
             // byte up to the frame's length is the frame's and none is a
             // line, and the grant's 10 seconds run from the last byte. The
             // root program is handed exactly the frame's two values and the
@@ -1206,9 +1293,10 @@ enum Flow {
     Outstanding,
 }
 
-/// **A run asked on a control connection** (sections 8.4, 8.9 and 8.11): a
-/// verb, or the root line of an `install_loop`, a `loop`, a `gate_request`
-/// or a `gate_adopt`, its grant read and its
+/// **A run asked on a control connection** (sections 8.4, 8.9, 8.11 and
+/// 8.12): a verb, or the root line of an `install_loop`, a `loop`, a
+/// `gate_request`, a `gate_adopt`, an `install_prompt`, a `prompt`, a
+/// `save_points` or a `restore_named`, its grant read and its
 /// run carried in a thread of its own while the connection is watched.
 /// `input`, where given, is the root program's whole standard input.
 #[allow(clippy::too_many_arguments)]
@@ -1283,8 +1371,9 @@ enum FrameError {
     Closed,
 }
 
-/// **An `install_loop`'s bytes**, exactly `length` of them, from `pending`
-/// and then the stream, by `deadline` (section 8.9). Bytes past them stay in
+/// **A frame's bytes**, an `install_loop`'s, a `gate_adopt`'s or an
+/// `install_prompt`'s, exactly `length` of them, from `pending` and then the
+/// stream, by `deadline` (sections 8.9, 8.11 and 8.12). Bytes past them stay in
 /// `pending`, where they are a line sent while the ask is outstanding.
 fn read_frame(
     stream: &mut UnixStream,
@@ -1598,11 +1687,14 @@ fn feed_within(
     Ok(())
 }
 
-/// **A run that machine A does not hold** (section 8.8): a `show` or a
-/// `read-loop`, each starting beside any run, never listed in `standing`
-/// and never kept as `ended`.
+/// **A run that machine A does not hold** (section 8.8): a `show`, a
+/// `read-loop`, a `read-prompt` or a `list-save-points`, each starting
+/// beside any run, never listed in `standing` and never kept as `ended`.
 fn beside(verb: &str) -> bool {
-    verb == "show" || verb == "read-loop"
+    matches!(
+        verb,
+        "show" | "read-loop" | "read-prompt" | "list-save-points"
+    )
 }
 
 impl Service {
@@ -1701,15 +1793,22 @@ impl Service {
     }
 
     /// **The grants ask**, section 8.3: the reads of the version opened, the
-    /// eight, at version 2 the loop's two lines after them, and at version 3
-    /// gate-con's two after those, all by 10 seconds from the ask, or
-    /// `grants_unread`, never a shorter list.
+    /// eight, at version 2 the loop's two lines after them, at version 3
+    /// gate-con's two after those, and at version 4 the prompt's three after
+    /// those, all by 10 seconds from the ask, or `grants_unread`, never a
+    /// shorter list.
     fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
         let deadline = asked + self.timing.grant;
         let mut granted = Vec::new();
         let loop_lines: &[&str] = if version >= 2 { &LOOP_LINES } else { &[] };
         let gate_lines: &[&str] = if version >= 3 { &GATE_LINES } else { &[] };
-        for verb in VERBS.iter().chain(loop_lines).chain(gate_lines) {
+        let prompt_lines: &[&str] = if version >= 4 { &PROMPT_LINES } else { &[] };
+        for verb in VERBS
+            .iter()
+            .chain(loop_lines)
+            .chain(gate_lines)
+            .chain(prompt_lines)
+        {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
                 Grant::NotGranted => {}
@@ -1747,10 +1846,11 @@ impl Service {
         })
     }
 
-    /// **Machine A takes a run**, section 8.8: a `show` or a `read-loop`
-    /// beside anything and held by nothing, a `force-unload` beside a lone
-    /// `unload`, any other verb, an `install-loop`, a `gate-request` and a
-    /// `gate-adopt` among them, only where none stands. The id is drawn here, before the root program starts.
+    /// **Machine A takes a run**, section 8.8: a `show`, a `read-loop`, a
+    /// `read-prompt` or a `list-save-points` beside anything and held by
+    /// nothing, a `force-unload` beside a lone `unload`, any other verb, an
+    /// `install-loop`, a `gate-request`, a `gate-adopt` and a `seed` among
+    /// them, only where none stands. The id is drawn here, before the root program starts.
     fn take_run(&self, agent: &str, verb: &'static str) -> Result<String, Refusal> {
         self.with_agent(agent, |a| {
             if !beside(verb) {
@@ -1783,7 +1883,9 @@ impl Service {
     /// whether or not the connection stands. Sections 8.9's and 8.11's asks
     /// run here by their root lines: `install-loop` and `gate-adopt` with
     /// `input` as the root program's standard input, `read-loop`, whose
-    /// answer is a frame, and `gate-request`.
+    /// answer is a frame, and `gate-request`. Section 8.12's run here too:
+    /// `seed` and `restore` with their input, `read-prompt`, whose answer is
+    /// a frame, and `list-save-points`.
     #[allow(clippy::too_many_arguments)]
     fn verb(
         &self,
@@ -1801,7 +1903,10 @@ impl Service {
         match self.read_grant(agent, verb, asked + self.timing.grant) {
             Grant::Granted => {}
             Grant::NotGranted => {
-                let detail = if LOOP_LINES.contains(&verb) || GATE_LINES.contains(&verb) {
+                let detail = if LOOP_LINES.contains(&verb)
+                    || GATE_LINES.contains(&verb)
+                    || PROMPT_LINES.contains(&verb)
+                {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {
                     "the verb's grant read answers not granted".into()
@@ -1833,8 +1938,8 @@ impl Service {
         // starts**, so a thread the OS will not start leaves nothing running
         // and nothing held. A `read-loop`'s output is kept to its header's
         // bound, the frame's and one byte past, so bytes past the count are
-        // seen.
-        let out_keep = if verb == "read-loop" {
+        // seen, and a `read-prompt`'s alike.
+        let out_keep = if verb == "read-loop" || verb == "read-prompt" {
             LINE_BOUND + FRAME_BOUND + 1
         } else {
             OBJECT_BOUND + 1
@@ -1937,12 +2042,14 @@ impl Service {
         let err = std::mem::take(&mut *err.lock().unwrap_or_else(|p| p.into_inner()));
         let (event, outcome) = if verb == "read-loop" {
             loop_answer(&id, verb, status.ok(), &out, &err)
+        } else if verb == "read-prompt" {
+            prompt_answer(&id, verb, status.ok(), &out, &err)
         } else {
             let (line, outcome) = final_line(&id, verb, status.ok(), &out, &err);
             (Event::Final(line), outcome)
         };
         // A run machine A holds ends in a final line, the frame being a
-        // `read-loop`'s alone.
+        // `read-loop`'s or a `read-prompt`'s alone, both held by nothing.
         if !beside(verb)
             && let Event::Final(line) = &event
         {
@@ -2142,6 +2249,115 @@ fn loop_answer(
             (Event::Framed(line, rest.to_vec()), "ran, loop sent".into())
         }
         _ => fault("its answer is neither loop_laid nor no_loop"),
+    }
+}
+
+/// **A `read-prompt`'s final line**, section 8.12: at exit 0, a
+/// `prompt_held` header and exactly the bytes it names, their count and
+/// sha256 agreeing, sent as the `prompt` frame; `no_prompt` alone, sent as
+/// `prompt` `none`; `prompt_unkept` naming its sha256 and save point, sent as
+/// `prompt` `unkept`; or `prompt_unknown` naming its save point, sent as
+/// `prompt` `unknown`. A refusal at exit 1 travels as `ran`, and any other
+/// end, a header that disagrees with what follows it included, is a `fault`.
+fn prompt_answer(
+    id: &str,
+    verb: &str,
+    status: Option<ExitStatus>,
+    out: &Kept,
+    err: &Kept,
+) -> (Event, String) {
+    if status.and_then(|s| s.code()) != Some(0) {
+        let (line, outcome) = final_line(id, verb, status, out, err);
+        return (Event::Final(line), outcome);
+    }
+    let fault = |detail: &str| {
+        let line = message(
+            "fault",
+            &[("run", js(id)), ("verb", js(verb)), ("detail", js(detail))],
+        );
+        (Event::Final(line), format!("fault: {detail}"))
+    };
+    if out.total > out.bytes.len() {
+        return fault("its standard output is past a header and 262144 bytes");
+    }
+    let Some(at) = out.bytes.iter().take(LINE_BOUND).position(|b| *b == b'\n') else {
+        return fault("its header is past 4096 bytes or ends without a newline");
+    };
+    let (head, rest) = (&out.bytes[..at], &out.bytes[at + 1..]);
+    let Ok(Value::Object(header)) = serde_json::from_slice::<Value>(head) else {
+        return fault("its header is not one JSON object");
+    };
+    let sha256 = header
+        .get("sha256")
+        .and_then(Value::as_str)
+        .filter(|s| hex64(s));
+    let save_point = header
+        .get("save_point")
+        .and_then(Value::as_str)
+        .filter(|s| judge_save_point(s));
+    let kind = header.get("kind").and_then(Value::as_str);
+    if kind != Some("prompt_held") && !rest.is_empty() {
+        return fault("bytes follow an answer that carries none");
+    }
+    let shaped = |members: usize| header.len() == members;
+    match kind {
+        Some("no_prompt") if shaped(1) => (
+            Event::Final(message("prompt", &[("none", "{}".into())])),
+            "ran, no prompt".into(),
+        ),
+        Some("prompt_unkept") if shaped(3) => {
+            let (Some(sha256), Some(save_point)) = (sha256, save_point) else {
+                return fault("its prompt_unkept is of another shape");
+            };
+            let unkept = object(&[("sha256", js(sha256)), ("save_point", js(save_point))]);
+            (
+                Event::Final(message("prompt", &[("unkept", unkept)])),
+                "ran, prompt unkept".into(),
+            )
+        }
+        Some("prompt_unknown") if shaped(2) => {
+            let Some(save_point) = save_point else {
+                return fault("its prompt_unknown is of another shape");
+            };
+            let unknown = object(&[("save_point", js(save_point))]);
+            (
+                Event::Final(message("prompt", &[("unknown", unknown)])),
+                "ran, prompt unknown".into(),
+            )
+        }
+        Some("prompt_held") if shaped(4) => {
+            let count = header
+                .get("bytes")
+                .and_then(Value::as_u64)
+                .filter(|n| (1..=FRAME_BOUND as u64).contains(n));
+            let (Some(sha256), Some(count), Some(save_point)) = (sha256, count, save_point) else {
+                return fault("its header is of another shape");
+            };
+            if rest.len() as u64 != count {
+                return fault("the bytes are not the count its header names");
+            }
+            if format!("{:x}", Sha256::digest(rest)) != sha256 {
+                return fault("the bytes' sha256 is not the one its header names");
+            }
+            let line = message(
+                "prompt",
+                &[
+                    ("length", count.to_string()),
+                    ("sha256", js(sha256)),
+                    ("save_point", js(save_point)),
+                ],
+            );
+            (
+                Event::Framed(line, rest.to_vec()),
+                "ran, prompt sent".into(),
+            )
+        }
+        Some("no_prompt" | "prompt_unkept" | "prompt_unknown" | "prompt_held") => {
+            fault("its answer carries other members than its kind's")
+        }
+        _ => {
+            fault("its answer is none of prompt_held, no_prompt, prompt_unkept and prompt_unknown")
+        }
     }
 }
 

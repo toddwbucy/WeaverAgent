@@ -345,7 +345,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
             payload: Box::new(weaver_types::EnterPayload {
                 session: weaver_types::SessionId("s-1".into()),
                 run: weaver_types::RunId("r-1".into()),
-                spu_instruction: weaver_types::SpuInstruction {
+                spu_instruction: Some(weaver_types::SpuInstruction {
                     classify: None,
                     decoder: weaver_types::DecoderInstruction {
                         model_binding: weaver_types::ModelBinding {
@@ -360,7 +360,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
                         column_permission: false,
                         tunable_values: sampling_defaults(),
                     },
-                },
+                }),
                 binding: weaver_types::EnterBinding::Serving {
                     gate_instruction: weaver_types::GateInstruction {
                         access_rule: weaver_types::AccessRule {
@@ -630,7 +630,7 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
         payload: Box::new(weaver_types::EnterPayload {
             session: weaver_types::SessionId(session.into()),
             run: weaver_types::RunId("r-1".into()),
-            spu_instruction: weaver_types::SpuInstruction {
+            spu_instruction: Some(weaver_types::SpuInstruction {
                 classify: None,
                 decoder: weaver_types::DecoderInstruction {
                     model_binding: weaver_types::ModelBinding {
@@ -645,7 +645,7 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
                     column_permission: false,
                     tunable_values: sampling_defaults(),
                 },
-            },
+            }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {
                     access_rule: weaver_types::AccessRule {

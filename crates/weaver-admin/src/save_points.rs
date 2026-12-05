@@ -17,7 +17,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
 
 use sha2::Digest;
-use weaver_types::{LifecycleRefusal, SavePointReport};
+use weaver_types::{LifecycleAnswer, LifecycleRefusal, SavePointReport};
 
 // The replacement artifact primitive is isolated until the coupled serving
 // cutover. The existing admin verbs above that boundary retain their protocol.
@@ -295,6 +295,33 @@ pub struct ManifestLine {
     /// and the sequence, where the harness reported it.
     pub position: Option<(String, u64)>,
     pub arrived: Arrival,
+    /// **The prompt the save point holds**, per `weaver-admin-Spec` section 4,
+    /// the manifest line's `prompt`.
+    pub prompt: LinePrompt,
+}
+
+/// **The manifest line's `prompt`**, per `weaver-admin-Spec` section 4: the
+/// sha256 the harness reported, `null` where it reported none, and no member
+/// where admin holds no digest. That is a line written before the member
+/// existed, a save point holding several prompt messages (the act's one
+/// exception), or a file published with no report of the harness's
+/// (recovered, or named at a restore with no line before it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinePrompt {
+    Digest(String),
+    Null,
+    Absent,
+}
+
+impl LinePrompt {
+    /// The line's prompt from the harness's report.
+    pub fn reported(held: &weaver_types::HeldPrompt) -> Self {
+        match held {
+            weaver_types::HeldPrompt::One(digest) => Self::Digest(digest.clone()),
+            weaver_types::HeldPrompt::None => Self::Null,
+            weaver_types::HeldPrompt::Several => Self::Absent,
+        }
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -459,6 +486,20 @@ pub fn published_name(judged: &Judged) -> String {
 /// `YYYYMMDDTHHMMSSZ` for a count of seconds since the epoch, the civil
 /// date by the proleptic Gregorian calendar, with no library.
 fn utc_stamp(seconds: i64) -> String {
+    let (y, m, d, hh, mm, ss) = civil(seconds);
+    format!("{y:04}{m:02}{d:02}T{hh:02}{mm:02}{ss:02}Z")
+}
+
+/// **`YYYY-MM-DDTHH:MM:SSZ`**, RFC 3339 in UTC to the second, the listing's
+/// `taken` (`weaver-types-Spec` section 4.2).
+pub fn rfc3339(seconds: i64) -> String {
+    let (y, m, d, hh, mm, ss) = civil(seconds);
+    format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
+}
+
+/// The civil date and time in UTC of a count of seconds since the epoch:
+/// year, month, day, hour, minute, second.
+fn civil(seconds: i64) -> (i64, i64, i64, i64, i64, i64) {
     let days = seconds.div_euclid(86_400);
     let rem = seconds.rem_euclid(86_400);
     let (hh, mm, ss) = (rem / 3600, (rem % 3600) / 60, rem % 60);
@@ -473,7 +514,7 @@ fn utc_stamp(seconds: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}{m:02}{d:02}T{hh:02}{mm:02}{ss:02}Z")
+    (y, m, d, hh, mm, ss)
 }
 
 /// Whether a name is the room's finished form, `<digest>.save-point` with a
@@ -510,6 +551,11 @@ fn render_line(line: &ManifestLine) -> String {
     if let Some((run, sequence)) = &line.position {
         object["position"] = serde_json::json!({"run": run, "sequence": sequence});
     }
+    match &line.prompt {
+        LinePrompt::Digest(digest) => object["prompt"] = serde_json::json!(digest),
+        LinePrompt::Null => object["prompt"] = serde_json::Value::Null,
+        LinePrompt::Absent => {}
+    }
     format!("{object}\n")
 }
 
@@ -535,6 +581,19 @@ fn parse_line(text: &str) -> Option<ManifestLine> {
             )),
         },
         arrived: Arrival::parse(value.get("arrived")?.as_str()?)?,
+        // **A line's `prompt` is a digest, `null`, or absent**: anything else
+        // is a line out of shape, refused as every such line is.
+        prompt: match value.get("prompt") {
+            None => LinePrompt::Absent,
+            Some(serde_json::Value::Null) => LinePrompt::Null,
+            Some(digest) => {
+                let digest = digest.as_str()?;
+                if !weaver_types::is_sha256_hex(digest) {
+                    return None;
+                }
+                LinePrompt::Digest(digest.to_string())
+            }
+        },
     })
 }
 
@@ -1244,7 +1303,7 @@ fn publish_with(
             );
             break;
         }
-        let (position, arrived) = reports
+        let (position, arrived, prompt) = reports
             .iter()
             .find(|(report, _)| report.save_point == entry.digest)
             .map(|(report, arrival)| {
@@ -1254,9 +1313,12 @@ fn publish_with(
                 (
                     Some((report.event_run.0.clone(), report.position)),
                     *arrival,
+                    LinePrompt::reported(&report.prompt),
                 )
             })
-            .unwrap_or((None, Arrival::Recovered));
+            // **A recovered file carries no `prompt`**: no report names it, so
+            // admin holds no digest of what it holds.
+            .unwrap_or((None, Arrival::Recovered, LinePrompt::Absent));
         let name = published_name(&Judged {
             stamp: entry.stamp.clone(),
             digest: entry.digest.clone(),
@@ -1490,6 +1552,7 @@ fn publish_with(
             stamp: entry.stamp.clone(),
             position,
             arrived,
+            prompt,
         };
         append_line(directory, owner, &line)?;
         lines.push(line.clone());
@@ -1685,36 +1748,31 @@ fn open_published(
 }
 
 /// **Select the save point a load restores**, per `weaver-admin-Spec`
-/// section 4: the one `restore` names by its published name or its digest,
-/// which must have a manifest line, or the latest, the line of highest
-/// ordinal, whose file must stand and judge to its digest or the load
-/// refuses, never passing over to an older line. `Ok(None)` is no save
-/// point: an empty
-/// manifest with nothing named.
+/// section 4: the manifest's latest, the line of highest ordinal, whose file
+/// must stand and judge to its digest or the load refuses, never passing over
+/// to an older line. The operator names an older one with the `restore`
+/// verb, which makes it the latest; the declaration's `[restore]` retired
+/// (the operator's answer of 2026-12-02). `Ok(None)` is no save point: an
+/// empty manifest.
 pub fn select(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
-    restore: Option<&str>,
     owner: Owner,
 ) -> Result<Option<Selected>, LifecycleRefusal> {
-    select_with(directory, file_owner, restore, owner, &mut list_directory)
+    select_with(directory, file_owner, owner, &mut list_directory)
 }
 
-/// `select` with the directory's listing a parameter, so a test can make it
-/// fail.
-fn select_with(
+/// **A manifest absent beside published files refuses**, per Spec
+/// section 4: what is loadable cannot be said, and the files are not
+/// loadable without it; no manifest and no file is the first load. A
+/// listing that fails refuses as well (the custody audit's G9), never
+/// read as an empty directory and so a first load. The load and
+/// `list-save-points` each ask it, so the listing refuses as the load would.
+fn refuse_unlisted_files(
     directory: BorrowedFd<'_>,
-    file_owner: (u32, u32),
-    restore: Option<&str>,
-    owner: Owner,
+    lines: &[ManifestLine],
     list: &mut dyn FnMut(BorrowedFd<'_>) -> nix::Result<Vec<String>>,
-) -> Result<Option<Selected>, LifecycleRefusal> {
-    let lines = read_manifest(directory, owner)?;
-    // **A manifest absent beside published files refuses**, per Spec
-    // section 4: what is loadable cannot be said, and the files are not
-    // loadable without it; no manifest and no file is the first load. A
-    // listing that fails refuses as well (the custody audit's G9), never
-    // read as an empty directory and so a first load.
+) -> Result<(), LifecycleRefusal> {
     if lines.is_empty()
         && !entry_stands(directory, MANIFEST)
         && list(directory)
@@ -1730,9 +1788,19 @@ fn select_with(
         );
         return Err(LifecycleRefusal::BoundaryUnverified);
     }
-    let refuse_config = || LifecycleRefusal::ConfigInvalid {
-        field: Some(weaver_types::FieldName("restore".into())),
-    };
+    Ok(())
+}
+
+/// `select` with the directory's listing a parameter, so a test can make it
+/// fail.
+fn select_with(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    owner: Owner,
+    list: &mut dyn FnMut(BorrowedFd<'_>) -> nix::Result<Vec<String>>,
+) -> Result<Option<Selected>, LifecycleRefusal> {
+    let lines = read_manifest(directory, owner)?;
+    refuse_unlisted_files(directory, &lines, list)?;
     let lineage_of = |line: &ManifestLine| weaver_types::Lineage {
         save_point: line.digest.clone(),
         run: weaver_types::RunId(line.stamp.run.clone()),
@@ -1741,53 +1809,6 @@ fn select_with(
         named_at_restore: line.arrived == Arrival::Restore,
         built_from: None,
     };
-    if let Some(named) = restore {
-        let Some(line) = lines
-            .iter()
-            .rev()
-            .find(|line| line.name == named || line.digest == named)
-        else {
-            diag!(
-                "weaver-admin: restore names {named}, which no manifest line names; a file the manifest does not name is not loadable, and the restore verb is what names one"
-            );
-            return Err(refuse_config());
-        };
-        // **`[restore]` is honoured only while its save point is the latest**
-        // (the operator's ruling of 2026-10-08 on #99, N6): the `restore`
-        // verb makes the named save point the manifest's latest, and a newer
-        // save point published since means the key was left behind; loading
-        // the named one then would silently restore older state. The load
-        // refuses and names both: remove `[restore]`, or run `restore` again.
-        if let Some(latest) = lines.iter().max_by_key(|line| line.ordinal)
-            && latest.ordinal != line.ordinal
-        {
-            diag!(
-                "weaver-admin: restore names {} (ordinal {}), and the manifest's latest is {} (ordinal {}); remove [restore] to load the latest, or run restore again to continue from the named one",
-                line.name,
-                line.ordinal,
-                latest.name,
-                latest.ordinal
-            );
-            return Err(refuse_config());
-        }
-        return match open_published(directory, line, file_owner) {
-            Ok(Some(descriptor)) => Ok(Some(Selected {
-                descriptor,
-                lineage: lineage_of(line),
-                line: line.clone(),
-            })),
-            Ok(None) => {
-                diag!(
-                    "weaver-admin: restore names {named}, whose file is gone from the save-points directory"
-                );
-                Err(LifecycleRefusal::BoundaryUnverified)
-            }
-            Err(why) => {
-                diag!("weaver-admin: the save point restore names refuses: {why}");
-                Err(refuse_config())
-            }
-        };
-    }
     // **The latest is the highest ordinal, never passed over** (the
     // Planner's ruling of 2026-10-08 on #94, beyond the survey's S9): a
     // latest gone, differing or not judged refuses `BoundaryUnverified`,
@@ -1852,7 +1873,7 @@ pub fn name_at_restore(
             // **The named save point becomes the latest** (N6): a listed one
             // that a newer line outranks is named again under the next
             // ordinal, marked as named at a restore, so the load that follows
-            // continues from it and a `[restore]` naming it is honoured.
+            // continues from it.
             Ok(Some(_)) if lines.iter().all(|other| other.ordinal <= line.ordinal) => {
                 Ok(line.clone())
             }
@@ -1891,6 +1912,10 @@ pub fn name_at_restore(
         },
         position: None,
         arrived: Arrival::Restore,
+        // **No line names the file, so its prompt is unknown to admin**: a
+        // line `restore` writes never carries `null` for a prompt it does not
+        // know (`weaver-admin-Spec` section 4).
+        prompt: LinePrompt::Absent,
     };
     // **A digest names the file that computes to it**: a name of the
     // published form is opened as written, and a bare digest finds the one
@@ -2116,6 +2141,133 @@ pub fn reset_from(marker: Option<&Marker>) -> Option<weaver_types::Reset> {
             reason: weaver_types::ResetReason::ForcedUnload,
         }),
         Some(Marker::Closed { .. }) | None => None,
+    }
+}
+
+// ---------------------------------------------------------------- listing
+
+/// **What a verb's answer may carry on standard output**: the object and its
+/// newline within 64 KiB (`weaver-admin-operator-contract` section 3), as the
+/// service reads it.
+pub const ANSWER_BOUND: usize = 65_536;
+
+/// **`list-save-points`**, per `weaver-admin-Spec` section 4: every manifest
+/// line in ordinal order, newest last, each judged `loadable` as the load
+/// judges the latest. Where the answer would pass [`ANSWER_BOUND`], the oldest
+/// lines are left out and `cut` names how many. It takes no lock and writes
+/// nothing; a manifest that does not read, or a manifest absent beside
+/// published files, refuses `BoundaryUnverified` as the load would.
+///
+/// **Lines are judged newest first and the judging stops where the answer is
+/// full**: judging a line reads and digests its whole file, so a line is
+/// judged only where it would fit at its shortest, `loadable` being `true`.
+/// The one line read and then left out is the first whose reason makes it
+/// too long.
+pub fn list(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    owner: Owner,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let mut lines = read_manifest(directory, owner)?;
+    refuse_unlisted_files(directory, &lines, &mut list_directory)?;
+    lines.sort_by_key(|line| line.ordinal);
+    list_within(directory, file_owner, &lines, ANSWER_BOUND)
+}
+
+/// [`list`] over lines already read, within `bound` bytes, so a test can
+/// reach the cut with a few lines.
+fn list_within(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    lines: &[ManifestLine],
+    bound: usize,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let render = |answer: &LifecycleAnswer| serde_json::to_string(answer).map(|text| text.len());
+    let refuse = |e: serde_json::Error| {
+        diag!("weaver-admin: the save points do not render: {e}");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    // The object with no line and a given cut, whose bytes every line adds to.
+    let frame = |cut: usize| {
+        render(&LifecycleAnswer::SavePoints {
+            lines: Vec::new(),
+            cut: (cut > 0).then_some(cut as u64),
+        })
+    };
+    let mut kept: Vec<weaver_types::SavePointLine> = Vec::new();
+    let mut kept_bytes = 0usize;
+    for line in lines.iter().rev() {
+        let count = kept.len() + 1;
+        // The lines, the commas between them, the frame, and the newline.
+        let total = |bytes: usize| {
+            frame(lines.len() - count).map(|frame| frame + kept_bytes + bytes + (count - 1) + 1)
+        };
+        // At its shortest, `loadable: true`, before its file is read.
+        let shortest = serde_json::to_string(&unjudged(line))
+            .map_err(refuse)?
+            .len();
+        if total(shortest).map_err(refuse)? > bound {
+            break;
+        }
+        let listed = listed(directory, file_owner, line);
+        let bytes = serde_json::to_string(&listed).map_err(refuse)?.len();
+        if total(bytes).map_err(refuse)? > bound {
+            break;
+        }
+        kept.push(listed);
+        kept_bytes += bytes;
+    }
+    let cut = lines.len() - kept.len();
+    kept.reverse();
+    Ok(LifecycleAnswer::SavePoints {
+        lines: kept,
+        cut: (cut > 0).then_some(cut as u64),
+    })
+}
+
+/// One manifest line as `list-save-points` names it: its file judged as the
+/// load judges the latest, `true` where it opens and digests to its line,
+/// else the reason it does not; `how` from its arrival; and `prompt` the
+/// line's digest, `null` where it holds none or carries no member.
+fn listed(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    line: &ManifestLine,
+) -> weaver_types::SavePointLine {
+    let loadable = match open_published(directory, line, file_owner) {
+        Ok(Some(_)) => weaver_types::Loadable::Yes,
+        Ok(None) => weaver_types::Loadable::No {
+            reason: format!("{} does not stand", line.name),
+        },
+        Err(why) => weaver_types::Loadable::No {
+            reason: why.to_string(),
+        },
+    };
+    weaver_types::SavePointLine {
+        loadable,
+        ..unjudged(line)
+    }
+}
+
+/// One manifest line as listed before its file is judged, `loadable: true`,
+/// its shortest rendering.
+fn unjudged(line: &ManifestLine) -> weaver_types::SavePointLine {
+    weaver_types::SavePointLine {
+        name: line.name.clone(),
+        sha256: line.digest.clone(),
+        ordinal: line.ordinal,
+        taken: rfc3339((line.stamp.wall_ns / 1_000_000_000) as i64),
+        how: match line.arrived {
+            Arrival::Restore => weaver_types::SavePointHow::Named,
+            Arrival::Leave | Arrival::Demand | Arrival::Recovered => {
+                weaver_types::SavePointHow::Published
+            }
+        },
+        prompt: match &line.prompt {
+            LinePrompt::Digest(digest) => Some(digest.clone()),
+            LinePrompt::Null | LinePrompt::Absent => None,
+        },
+        loadable: weaver_types::Loadable::Yes,
     }
 }
 
