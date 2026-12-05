@@ -930,10 +930,45 @@ pub enum LoopInput {
     Encoding,
 }
 
+/// **The prompt's bound, on the form the enter carries it in**, per
+/// `weaver-admin-operator-contract` section 8.12 and `weaver-admin-Spec`
+/// section 4 (#743): at most 32768 bytes of [`prompt_escaped_length`], so a
+/// prompt and the declaration beside it fit one coordination envelope
+/// ([`MAX_ENVELOPE_BYTES`]). The raw bytes are then at most 32768 too.
+pub const PROMPT_ESCAPED_BOUND: usize = 32_768;
+
+/// **Whether a prompt may hold `c`**, per `weaver-admin-operator-contract`
+/// section 8.12 (#743): every character but a control character (Unicode
+/// category Cc, U+0000 to U+001F and U+007F to U+009F), tab, line feed and
+/// carriage return excepted. A system prompt has no use for the rest, and
+/// refusing them keeps the escaped form to five two-byte escapes.
+pub fn prompt_admits(c: char) -> bool {
+    !c.is_control() || matches!(c, '\t' | '\n' | '\r')
+}
+
+/// **A prompt's escaped length**, per `weaver-admin-operator-contract`
+/// section 8.12 (#743): the bytes of its JSON string form as the enter
+/// carries it, the quotes excluded. A quote, a backslash, tab, line feed and
+/// carriage return count two bytes each and every other character its UTF-8
+/// bytes. The characters [`prompt_admits`] refuses are counted as
+/// `serde_json` writes them too (backspace and form feed two bytes, the rest
+/// below U+0020 six), so the count equals the rendering for every string.
+pub fn prompt_escaped_length(text: &str) -> usize {
+    text.chars()
+        .map(|c| match c {
+            '"' | '\\' | '\t' | '\n' | '\r' | '\u{8}' | '\u{c}' => 2,
+            c if (c as u32) < 0x20 => 6,
+            c => c.len_utf8(),
+        })
+        .sum()
+}
+
 /// **What in `seed`'s input failed**, per `weaver-admin-Spec` section 4, the
-/// prompt and the save points: `frame`, `digest` and `encoding` as
-/// [`LoopInput`] names them, and `identity`, a prompt whose `identity` answer
-/// would pass the state seam's answer bound.
+/// prompt and the save points: `frame` (the frame's shape, a prompt whose
+/// escaped form passes [`PROMPT_ESCAPED_BOUND`], or an enter that would not
+/// fit one envelope), `digest`, `encoding` (bytes that are not UTF-8, or hold
+/// a character [`prompt_admits`] refuses) and `identity`, a prompt whose
+/// `identity` answer would pass the state seam's answer bound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PromptInput {

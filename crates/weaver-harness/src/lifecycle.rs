@@ -672,9 +672,9 @@ fn gate_raise(
     }
 }
 
-/// **A `Seeding` run's prompt bound**, the frame's (`weaver-types-Spec`
-/// section 4): at most 262144 bytes.
-const SEEDING_PROMPT_BOUND: usize = 262_144;
+/// **A `Seeding` run's prompt bound**, on the form the enter carries it in
+/// (`weaver-types-Spec` section 4.2, #743): at most 32768 bytes escaped.
+const SEEDING_PROMPT_BOUND: usize = weaver_types::PROMPT_ESCAPED_BOUND;
 
 /// The one `system` message a `Seeding` run enters, the prompt's text
 /// verbatim in one text block.
@@ -2014,11 +2014,14 @@ impl Harness {
         }
         // **A `Seeding` run's prompt is judged before anything is
         // authored**, per `weaver-harness-Spec` section 6.1: the text not
-        // empty and holding no NUL (admin's frame refuses one), within the frame's 262144 bytes, and its `identity` answer
-        // within the state seam's bound, so a prompt the next load cannot
-        // seat never enters state. Admin judged it first; this is the
-        // harness's own judgment of what it authors. It names no lineage,
-        // since the run restores no save point.
+        // empty, holding no control character but tab, line feed and
+        // carriage return (a NUL included), within 32768 bytes escaped
+        // (#743), and its `identity` answer within the state seam's bound,
+        // so a prompt the next load cannot seat never enters state. Admin
+        // judged it first; this is the harness's own judgment of what it
+        // authors. Within the escaped bound the identity bound cannot be
+        // reached, and it stays as the seam's own. It names no lineage, since
+        // the run restores no save point.
         let seeding = match &payload.binding {
             weaver_types::EnterBinding::Seeding { prompt } => Some(prompt.clone()),
             _ => None,
@@ -2030,12 +2033,15 @@ impl Harness {
                 crate::state::identity_entry_cost(rendered, &payload.session.0, &payload.run.0);
             let why = if prompt.is_empty() {
                 Some("the prompt is empty".to_string())
-            } else if prompt.contains('\0') {
-                Some("the prompt holds a NUL".to_string())
-            } else if prompt.len() > SEEDING_PROMPT_BOUND {
+            } else if let Some(c) = prompt.chars().find(|c| !weaver_types::prompt_admits(*c)) {
                 Some(format!(
-                    "the prompt is {} bytes, past {SEEDING_PROMPT_BOUND}",
-                    prompt.len()
+                    "the prompt holds the control character U+{:04X}",
+                    c as u32
+                ))
+            } else if weaver_types::prompt_escaped_length(prompt) > SEEDING_PROMPT_BOUND {
+                Some(format!(
+                    "the prompt is {} bytes escaped, past {SEEDING_PROMPT_BOUND}",
+                    weaver_types::prompt_escaped_length(prompt)
                 ))
             } else if cost.saturating_add(crate::state::ANSWER_FRAME_BYTES)
                 > crate::state::ANSWER_BOUND_BYTES

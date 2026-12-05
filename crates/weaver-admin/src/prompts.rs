@@ -18,9 +18,11 @@ use crate::save_points::{self, LinePrompt, Owner};
 /// The territory's entry holding the kept copies.
 pub const PROMPTS: &str = "prompts";
 
-/// **A prompt's bytes**: at most 262144, the bound `seed`'s frame admits
-/// (`weaver-admin-Spec` section 4), so no copy this crate laid is past it.
-pub const PROMPT_BOUND: u64 = 262_144;
+/// **A prompt's bytes**: at most 32768, the bound `seed`'s frame admits
+/// (`weaver-admin-Spec` section 4, #743): its escaped form is at most
+/// [`weaver_types::PROMPT_ESCAPED_BOUND`], and its raw bytes are never more,
+/// so no copy this crate laid is past it.
+pub const PROMPT_BOUND: u64 = weaver_types::PROMPT_ESCAPED_BOUND as u64;
 
 /// What `prompts/` keeps of one digest.
 #[derive(Debug, PartialEq, Eq)]

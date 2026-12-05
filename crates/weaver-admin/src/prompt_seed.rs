@@ -69,6 +69,42 @@ pub(crate) fn seeding_inventory(inventory: &mut inventory::Inventory, prompt: &s
     inventory.lineage = None;
 }
 
+/// **Step 2's two judgments of the prompt against the judged agent**, before
+/// any lock and with nothing written (Spec section 4, step 2): its
+/// `identity` answer within the state seam's bound, and the widest enter
+/// that carries it, beside the declaration, within one coordination envelope
+/// (#743), the backstop for a declaration large enough to carry the enter
+/// past it. Where the escaped bound holds, the identity bound cannot be
+/// reached; it stays as the seam's own.
+pub(crate) fn judge_seeding(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    judged: &inventory::Inventory,
+    text: &str,
+) -> Result<(), LifecycleRefusal> {
+    let probe =
+        crate::channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
+    if !identity_fits(text, &judged.config.session.0, &probe.0) {
+        diag!(
+            "weaver-admin: seed: the prompt's identity answer would pass the state seam's bound of {ANSWER_BOUND_BYTES} octets"
+        );
+        return Err(LifecycleRefusal::PromptRefused {
+            cause: PromptInput::Identity,
+        });
+    }
+    let (size, fits) = crate::seeding_enter_fits(config, agent, judged)?;
+    if !fits {
+        diag!(
+            "weaver-admin: seed: the enter carrying this prompt and the declaration would be {size} bytes, past one envelope's {}",
+            weaver_types::MAX_ENVELOPE_BYTES
+        );
+        return Err(LifecycleRefusal::PromptRefused {
+            cause: PromptInput::Frame,
+        });
+    }
+    Ok(())
+}
+
 /// The frame's causes as `seed` names them.
 fn prompt_input(cause: weaver_types::LoopInput) -> PromptInput {
     match cause {
@@ -97,21 +133,34 @@ pub(crate) fn seed(
             cause: PromptInput::Encoding,
         })?
         .to_string();
+    // **No control character but tab, line feed and carriage return**, and
+    // **the escaped form within its bound** (#743, Spec section 4, step 1):
+    // the bound counts the prompt as the enter carries it.
+    if let Some(c) = text.chars().find(|c| !weaver_types::prompt_admits(*c)) {
+        diag!(
+            "weaver-admin: seed: the prompt holds the control character U+{:04X}; only tab, line feed and carriage return are admitted",
+            c as u32
+        );
+        return Err(LifecycleRefusal::PromptRefused {
+            cause: PromptInput::Encoding,
+        });
+    }
+    let escaped = weaver_types::prompt_escaped_length(&text);
+    if escaped > weaver_types::PROMPT_ESCAPED_BOUND {
+        diag!(
+            "weaver-admin: seed: the prompt is {escaped} bytes escaped, past {}",
+            weaver_types::PROMPT_ESCAPED_BOUND
+        );
+        return Err(LifecycleRefusal::PromptRefused {
+            cause: PromptInput::Frame,
+        });
+    }
     // Step 2: the agent judged as the load's inventory judges it, the loop
     // excepted, still before any lock. The identity cost needs the
     // declaration's session, so it is judged here, after the agent and before
     // the locks.
     let judged = crate::take_inventory_seeding(config, agent, Some(&text))?;
-    let probe =
-        crate::channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
-    if !identity_fits(&text, &judged.config.session.0, &probe.0) {
-        diag!(
-            "weaver-admin: seed: the prompt's identity answer would pass the state seam's bound of {ANSWER_BOUND_BYTES} octets"
-        );
-        return Err(LifecycleRefusal::PromptRefused {
-            cause: PromptInput::Identity,
-        });
-    }
+    judge_seeding(config, agent, &judged, &text)?;
     // Step 3: the invocation lock; the run lock and the recovery are the
     // load's, taken inside the start step below, which lays the copy (step
     // 4) once the room is recovered.

@@ -29,6 +29,12 @@ use weaver_types::{
 
 const PROMPT: &str = "You are Ada, and you answer in one sentence.";
 
+/// The largest declaration the tests carry (#743), admin's fixture, read as
+/// text alone: the enter carries a declaration's bytes uninterpreted, so the
+/// widest enter a seed may send is measured beside it.
+const LARGEST_DECLARATION: &str =
+    include_str!("../../weaver-admin/tests/fixtures/serving-declaration.toml");
+
 /// The instrument's bound: a harness or member that keeps its socket open
 /// without answering would otherwise hold a read, and the caller's wait on
 /// it, forever.
@@ -43,8 +49,15 @@ static MEMBERS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
 /// exits the instrument failed, so neither a silent socket nor a member
 /// left behind can hold the run.
 fn watchdog() {
-    std::thread::spawn(|| {
-        std::thread::sleep(DEADLINE);
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::thread::spawn(watch);
+    });
+}
+
+fn watch() {
+    std::thread::sleep(DEADLINE);
+    {
         for pid in MEMBERS.lock().map(|m| m.clone()).unwrap_or_default() {
             let _ = nix::sys::signal::kill(
                 nix::unistd::Pid::from_raw(pid as i32),
@@ -57,7 +70,7 @@ fn watchdog() {
             DEADLINE.as_secs()
         );
         std::process::exit(101);
-    });
+    }
 }
 
 /// Waits for a member and takes it off the watchdog's list.
@@ -196,17 +209,17 @@ fn read(peer: &OwnedFd) -> Payload {
         .payload
 }
 
-fn seeding_enter() -> LifecycleDirective {
+fn seeding_enter(prompt: &str, declaration: &str) -> LifecycleDirective {
     LifecycleDirective::Enter {
         payload: Box::new(weaver_types::EnterPayload {
             session: weaver_types::SessionId("s-seed".into()),
             run: weaver_types::RunId("r-seed".into()),
             spu_instruction: None,
             binding: weaver_types::EnterBinding::Seeding {
-                prompt: PROMPT.into(),
+                prompt: prompt.into(),
             },
             state_store: weaver_types::StateStore::default(),
-            declaration: String::new(),
+            declaration: declaration.into(),
             restore: None,
             reset: None,
             stack: Default::default(),
@@ -246,7 +259,14 @@ fn scratch_path() -> PathBuf {
     std::env::temp_dir().join(format!("weaver-seeding-composition-{}", std::process::id()))
 }
 
-fn compose() {
+/// The prompt's text as the record and the member write it, inside its
+/// quotes.
+fn escaped(prompt: &str) -> String {
+    let json = serde_json::to_string(prompt).expect("renders");
+    json[1..json.len() - 1].to_string()
+}
+
+fn compose(prompt: &str, declaration: &str) {
     watchdog();
     let scratch = Scratch(scratch_path());
     let _ = std::fs::remove_dir_all(&scratch.0);
@@ -282,7 +302,7 @@ fn compose() {
     send(
         &peer,
         1,
-        seeding_enter(),
+        seeding_enter(prompt, declaration),
         &[sink.as_raw_fd(), near.as_raw_fd()],
     );
     drop(near);
@@ -312,7 +332,7 @@ fn compose() {
     };
     let sha = {
         use sha2::Digest as _;
-        format!("{:x}", sha2::Sha256::digest(PROMPT.as_bytes()))
+        format!("{:x}", sha2::Sha256::digest(prompt.as_bytes()))
     };
     assert_eq!(report.prompt, weaver_types::HeldPrompt::One(sha));
     let outcome = serving.join().expect("service did not panic");
@@ -336,7 +356,10 @@ fn compose() {
         1,
         "{kinds:?}"
     );
-    assert!(held.contains(PROMPT), "the record carries the text");
+    assert!(
+        held.contains(&escaped(prompt)),
+        "the record carries the text"
+    );
 
     // The second member, handed the save point at descriptor 4 as a load
     // hands it, answers `identity` with the prompt.
@@ -365,7 +388,7 @@ fn compose() {
     drop(near);
     reap(member);
     assert!(
-        answer.contains(r#""kind":"message.system""#) && answer.contains(PROMPT),
+        answer.contains(r#""kind":"message.system""#) && answer.contains(&escaped(prompt)),
         "the restored member's identity carries the prompt: {answer}"
     );
 }
@@ -377,7 +400,25 @@ fn compose() {
 #[ignore = "an instrument: needs the weaver-state binary built beside it and a user namespace"]
 fn a_seeding_run_composes_with_the_real_member() {
     if nix::unistd::getuid().is_root() {
-        compose();
+        compose(PROMPT, "");
+        // **A prompt at the escaped bound seeds** (#743): 16384 quotes, the
+        // worst escape a prompt admits, beside the largest declaration the
+        // tests carry, cross the real coordination listener in one enter.
+        let at_bound = "\"".repeat(weaver_types::PROMPT_ESCAPED_BOUND / 2);
+        let enter = serde_json::to_vec(&OrganEnvelope {
+            exchange: ExchangeId {
+                opener: Opener::Admin,
+                ordinal: 1,
+            },
+            position: Position::Open,
+            payload: Payload::Directive(seeding_enter(&at_bound, LARGEST_DECLARATION)),
+        })
+        .expect("renders")
+        .len();
+        eprintln!(
+            "the Seeding enter at the bound beside the largest declaration: {enter} bytes of {MAX_ENVELOPE_BYTES}"
+        );
+        compose(&at_bound, LARGEST_DECLARATION);
         return;
     }
     assert!(
