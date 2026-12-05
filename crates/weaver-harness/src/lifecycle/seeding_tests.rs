@@ -265,7 +265,14 @@ fn a_seeding_run_enters_the_prompt_and_leaves_with_it() {
 fn a_seeding_enter_that_does_not_judge_refuses_before_load() {
     let refuses = |payload: weaver_types::EnterPayload, member: bool, what: &str| {
         let seeded = seed(payload, member);
-        assert!(seeded.refusal.is_some(), "{what} refuses");
+        // A judgment refuses `Malformed`; a missing member is refused by
+        // the descriptors, so a row cannot pass on a later refusal.
+        let expected = if member {
+            LifecycleRefusal::Malformed
+        } else {
+            LifecycleRefusal::DescriptorsUnusable
+        };
+        assert_eq!(seeded.refusal, Some(expected), "{what} refuses");
         assert!(
             !kinds(&seeded.events).iter().any(|k| k == "load"),
             "{what} refuses before load: {:?}",
