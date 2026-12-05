@@ -2,7 +2,7 @@
 """The agent's deployment tuple, as verify-load.sh prints it after a load.
 
 Each row is one field of the tuple survey (the report of 2026-11-08, rows 1,
-2, 3, 6, 7, 8 and 9), with the state engine and the restore save point. Each
+2, 3, 6, 7, 8 and 9), with the state engine and the restored save point. Each
 line ends in one status word from a fixed set:
 
 - recorded: a member of a live record carries it, named;
@@ -1080,34 +1080,27 @@ def state_rows(declaration, load_event):
     return lines + restore_rows(declaration, load_event)
 
 
-def names_the_save_point(declared, digest):
-    """Whether `[restore] save-point` names the save point of `digest`, as
-    admin's selection matches it (save_points.rs select_with): the digest
-    itself, or the published name `<YYYYMMDDTHHMMSSZ>-<digest>.save-point`
-    (published_name)."""
-    return declared == digest or re.fullmatch(
-        r"[0-9]{8}T[0-9]{6}Z-" + re.escape(digest) + r"\.save-point", declared) is not None
-
-
 def restore_rows(declaration, load_event):
-    """What the declaration asks to restore and what the load restored, two
-    rows. Admin restores the manifest's latest save point where `[restore]`
-    is absent, and the harness names what it restored in the load event's
-    `lineage` (lifecycle.rs, weaver-trace event.rs `Lineage`). Where the
-    declaration names a save point and the load restored another, or none,
-    that is a FAULT."""
-    declared = declaration.get("restore", {}).get("save-point")
-    lines = [row("restore", "declared", declared or "none declared", "recorded",
-                 "the declaration's [restore]" if declared else
-                 "the declaration has no [restore], so admin restores the manifest's latest")]
+    """What the declaration says of a restore and what the load restored, two
+    rows. **The declaration names no save point** (weaver-types-Spec section 2,
+    the operator's answer of 2026-12-02): admin restores the manifest's latest,
+    which its `restore` verb makes of a named one, and refuses a declaration
+    still carrying `[restore]`, so one that carries it is a FAULT. The harness
+    names what the load restored in the load event's `lineage` (lifecycle.rs,
+    weaver-trace event.rs `Lineage`)."""
+    if "restore" in declaration:
+        table = declaration["restore"]
+        named = table.get("save-point") if isinstance(table, dict) else None
+        lines = [row("restore", "declared", named if isinstance(named, str) else "[restore]", "FAULT",
+                     "the declaration carries the retired [restore], which admin refuses naming restore")]
+    else:
+        lines = [row("restore", "declared", "none", "recorded",
+                     "the declaration names no save point, so admin restores the manifest's latest, "
+                     "which its restore verb sets")]
     if load_event is None:
         return lines + [row("restore", "restored from", "-", "absent", "no load event was read")]
     lineage = load_event.get("lineage")
     if lineage is None:
-        if declared:
-            return lines + [row("restore", "restored from", "none", "FAULT",
-                                "the declaration names a save point and the load event "
-                                "carries no lineage")]
         return lines + [row("restore", "restored from", "none", "recorded",
                             "the load event carries no lineage, so this load restored no save point")]
     digest = lineage.get("save_point") if isinstance(lineage, dict) else None
@@ -1119,9 +1112,6 @@ def restore_rows(declaration, load_event):
     note = f"the load event's lineage, named_at_restore {lineage.get('named_at_restore')}"
     if lineage.get("built_from") is not None:
         note += f", built_from {json.dumps(lineage['built_from'], sort_keys=True)}"
-    if declared and not names_the_save_point(declared, digest):
-        return lines + [row("restore", "restored from", value, "FAULT",
-                            f"the declaration's [restore] names {declared}")]
     return lines + [row("restore", "restored from", value, "recorded", note)]
 
 

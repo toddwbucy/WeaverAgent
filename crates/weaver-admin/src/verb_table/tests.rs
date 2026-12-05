@@ -250,10 +250,10 @@ cell!(
     A::DirectSavePoint
 );
 cell!(
-    s2_s3_s9_x_restore_names_for_the_next_load,
+    s2_s3_s9_x_restore_refuses_agent_running,
     Verb::Restore,
     V::Serving,
-    A::NameForNextLoad
+    A::RefuseAgentRunning
 );
 cell!(
     s2_s3_s9_x_show_answers_the_workers_word,
@@ -288,10 +288,10 @@ cell!(
     A::DirectSavePoint
 );
 cell!(
-    wedged_x_restore_names_for_the_next_load,
+    wedged_x_restore_refuses_agent_running,
     Verb::Restore,
     V::Wedged,
-    A::NameForNextLoad
+    A::RefuseAgentRunning
 );
 cell!(
     wedged_x_show_answers_unanswered,
@@ -326,10 +326,10 @@ cell!(
     A::RefuseOutOfOrder
 );
 cell!(
-    outside_leave_pending_x_restore_names_for_the_next_load,
+    outside_leave_pending_x_restore_refuses_agent_running,
     Verb::Restore,
     V::LeavePendingUnheld,
-    A::NameForNextLoad
+    A::RefuseAgentRunning
 );
 cell!(
     outside_leave_pending_x_show_answers_the_workers_word,
@@ -364,10 +364,10 @@ cell!(
     A::RefuseOutOfOrder
 );
 cell!(
-    outside_never_entered_x_restore_names_for_the_next_load,
+    outside_never_entered_x_restore_refuses_agent_running,
     Verb::Restore,
     V::NeverEntered,
-    A::NameForNextLoad
+    A::RefuseAgentRunning
 );
 cell!(
     outside_never_entered_x_show_names_the_constituents,
@@ -402,10 +402,10 @@ cell!(
     A::RefuseOutOfOrder
 );
 cell!(
-    s8b_x_restore_names_for_the_next_load,
+    s8b_x_restore_refuses_agent_running,
     Verb::Restore,
     V::WorkerGone,
-    A::NameForNextLoad
+    A::RefuseAgentRunning
 );
 cell!(
     s8b_x_show_names_the_constituents,

@@ -398,7 +398,7 @@ pub struct SavePointReport {
 
 /// **What a save point holds of a prompt**: the sha256 of its one turnless
 /// `message.system`, the prompt a `Seeding` run entered or a load seated,
-/// none, or several (an agent seeded by more than one seeding line before
+/// none, or several (an agent seeded by more than one seeding turn before
 /// the prompt went through admin). On the wire, a 64-hex string, `null`, or
 /// the member absent. **`Several` has no value of its own**: serializing it
 /// alone is an error, so a member of this type carries
@@ -1059,7 +1059,12 @@ fn deserialize_persistence_refusal<'de, D: serde::Deserializer<'de>>(
 pub struct EnterPayload {
     pub session: SessionId,
     pub run: RunId,
-    pub spu_instruction: SpuInstruction,
+    /// **Absent under the `Seeding` binding alone** (`weaver-types-Spec`
+    /// section 4.2): that run stands no SPU. [`EnterPayload::well_formed`]
+    /// says whether the pairing holds, and an enter where it does not is
+    /// refused `Malformed` before anything is authored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spu_instruction: Option<SpuInstruction>,
     /// The kind resolved, with what the kind requires riding inside it.
     pub binding: EnterBinding,
     /// The tee's election, resolved: admin fills the ruled default where
@@ -1104,8 +1109,9 @@ pub struct EnterPayload {
     pub cause: crate::Cause,
     /// The operator's uid, the value the agent root's `operator` key names,
     /// per `weaver-types-Spec` section 4 on the operator's ruling of
-    /// 2026-10-06: what the harness admits the seeding line from, and the
-    /// only uid it does.
+    /// 2026-10-06: admin's fact, copied from the root, which the harness
+    /// reads for no judgment since every `system` line is refused from every
+    /// dialer (the operator's ruling of 2026-12-02).
     pub operator: u32,
     /// The engine libraries' directory where the agent's root names one,
     /// judged by admin and recorded on the load event beside the stack.
@@ -1206,9 +1212,11 @@ pub enum ResetReason {
 /// it decided, so the resolution point is visible in the types.
 ///
 /// **A directive disagreeing with its kind is unrepresentable rather than
-/// refused.** The gate instruction rides inside the serving case, so a
-/// diagnostic enter has no field for it and a serving enter cannot omit it -
-/// the wrong pairing is a struct that does not exist. The grouping is
+/// refused, for the gate.** The gate instruction rides inside the serving
+/// case, so a diagnostic enter has no field for it and a serving enter cannot
+/// omit it - the wrong pairing is a struct that does not exist. The SPU
+/// instruction sits beside the binding, absent under `Seeding` alone, and
+/// there the wrong pairing is refused (`EnterPayload::well_formed`). The grouping is
 /// representation rather than a term of its own: the vocabulary node stays
 /// `binding-kind` alone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1223,6 +1231,22 @@ pub enum EnterBinding {
         shell: Option<crate::config::ShellGrant>,
     },
     Diagnostic,
+    /// **The run `seed` stands to enter a prompt**, on the operator's ruling
+    /// of 2026-12-02 (`weaver-admin-harness-contract` section 3): it carries
+    /// the prompt's text, the bytes `seed` judged, and stands no gate, no SPU
+    /// and no loop. It is never a kind a declaration states.
+    Seeding {
+        prompt: String,
+    },
+}
+
+impl EnterPayload {
+    /// **The SPU instruction agrees with the binding** (`weaver-types-Spec`
+    /// section 4.2): absent under `Seeding`, present under `Serving` and
+    /// `Diagnostic`.
+    pub fn well_formed(&self) -> bool {
+        matches!(self.binding, EnterBinding::Seeding { .. }) == self.spu_instruction.is_none()
+    }
 }
 
 /// A session's identifier. An identifier choice with no cross-crate
@@ -1299,11 +1323,11 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 /// section 2 and `weaver-gate-Spec` section 4: one JSON object carrying `text`,
 /// a string, and at most `role` beside it, each member once. **Typed rather
 /// than read as a value**, because a value's map collapses a repeated member
-/// to its last spelling, so `{"text":"x","role":"user","role":"system"}` would
-/// read as the seeding line; the typed decode refuses a repeated member, an
+/// to its last spelling; the typed decode refuses a repeated member, an
 /// unknown member and a missing `text` by name. `role` is carried as whatever
-/// the line wrote, `null` included, so the harness refuses every value but the
-/// string `system` naming it, per `weaver-harness-Spec` section 6.1.
+/// the line wrote, `null` included, so the harness refuses every value of it,
+/// naming it, per `weaver-harness-Spec` section 6.1: every `system` line is
+/// refused, the system prompt entering state through admin's `seed` alone.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnRequest {
@@ -1316,7 +1340,7 @@ impl TurnRequest {
     /// The one parse of a request line: **an object and nothing else**, then
     /// the typed decode. serde reads a struct from a JSON array as well as
     /// from an object, by position, so `["x","system"]` would otherwise read
-    /// as the seeding line; the line's first byte past whitespace must open an
+    /// as a request; the line's first byte past whitespace must open an
     /// object. The error is the refused turn's reason, as text, and serde's
     /// part of it, which quotes an unknown member's name whole, is
     /// [`echoed`] within [`ECHO_BOUND`] (#504).
@@ -1361,7 +1385,7 @@ pub struct TurnFrame {
     /// The dialer's peer uid, the kernel credential the gate judged at
     /// accept, on every inbound frame and absent on a response, per
     /// `weaver-harness-gate-contract` section 2 on the operator's ruling of
-    /// 2026-10-06: what the harness judges the seeding line's admission by.
+    /// 2026-10-06, which the harness carries and judges no line by.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dialer: Option<u32>,
 }

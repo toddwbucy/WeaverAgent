@@ -107,11 +107,10 @@ impl Writer {
             trace_sink,
             state_election,
             state_store,
-            restore,
             lifecycle,
             turn_context,
         } = value;
-        if state_election.is_some() || restore.is_some() {
+        if state_election.is_some() {
             return Err(RenderError::Unsupported("retired serving declaration"));
         }
         self.string("session", &session.0)?;
@@ -176,9 +175,6 @@ impl Writer {
         if let Some(StateStore { engine }) = state_store {
             match engine {
                 StoreEngine::Sqlite => self.string("state-store.engine", "sqlite")?,
-                StoreEngine::None => {
-                    return Err(RenderError::Unsupported("state-store.engine"));
-                }
             }
         }
         if let Some(Lifecycle {

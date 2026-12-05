@@ -809,7 +809,7 @@ fn the_identity_door_writes_system_only() {
     );
     // **A message carrying nothing and a text block carrying no text refuse
     // too**, per `weaver-types-Spec` section 5's four rules, judged at this
-    // door since the seeding line of 2026-10-06 reaches it from the gate.
+    // door, which a `Seeding` run's prompt enters through.
     // Perturbation: drop either rule from `author_identity` and its case
     // records an empty prefix.
     for (empty, rule) in [

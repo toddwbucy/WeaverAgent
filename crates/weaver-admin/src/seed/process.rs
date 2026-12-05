@@ -127,9 +127,7 @@ impl<'lock> SeedChild<'lock> {
             ));
         }
         let inventory = prepared.inventory();
-        let member = inventory
-            .member_account
-            .ok_or_else(|| ProcessFailure::new("the seed inventory has no state member account"))?;
+        let member = inventory.member_account;
         let owner = AgentAccount::resolve(&inventory.identity)
             .map_err(|_| ProcessFailure::new("the agent's account does not resolve"))?;
         let binary = config

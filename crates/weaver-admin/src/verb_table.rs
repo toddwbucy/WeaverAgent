@@ -253,11 +253,13 @@ pub fn act(verb: Verb, view: AdminView) -> VerbAction {
         )
         | (Verb::ForceUnload, HeldByOther) => RefuseInvocationInFlight,
 
-        // Wherever the lock is this verb's: the live restore is A5's.
-        (
-            Verb::Restore,
-            Down | Serving | Wedged | LeavePendingUnheld | NeverEntered | WorkerGone,
-        ) => NameForNextLoad,
+        // Down alone, the room recovered first; while a run holds the run
+        // lock nothing changes on a live agent (Spec 3.0 row S2, the Planner's
+        // ruling of 2026-12-02 on #715): the live restore is A5's.
+        (Verb::Restore, Down) => NameForNextLoad,
+        (Verb::Restore, Serving | Wedged | LeavePendingUnheld | NeverEntered | WorkerGone) => {
+            RefuseAgentRunning
+        }
 
         (Verb::Load, Down) => Start,
         (Verb::Load, Serving | LeavePendingUnheld | NeverEntered | WorkerGone) => {

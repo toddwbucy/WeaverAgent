@@ -56,11 +56,10 @@ pub(crate) const PARKED_ASK_BOUND_MS: u64 = 600_000;
 /// hold: the member renders no answer frame past it and this end reads none
 /// past it, an answer still unframed past this many octets being not the
 /// seam's traffic, so the seam retires rather than growing the turn path's
-/// memory on a peer's behavior. **The seeding path spends it at the
-/// sender**, per `weaver-harness-Spec` section 6.1: a seeding whose addition
-/// to the residency's prefix would carry the identity answer past it refuses
-/// as a turn, since a prefix the member cannot answer is a prefix the next
-/// load cannot seat.
+/// memory on a peer's behavior. **A `Seeding` run spends it at the
+/// sender**, per `weaver-harness-Spec` section 6.1: a prompt whose identity
+/// answer would pass it refuses the enter before `load`, since a prefix the
+/// member cannot answer is a prefix the next load cannot seat.
 pub(crate) const ANSWER_BOUND_BYTES: usize = 1024 * 1024;
 
 /// What one seeded message costs in the identity answer as the member
@@ -858,7 +857,7 @@ pub(crate) fn identity_material(held: &[Recalled]) -> Option<Vec<weaver_traits::
 /// fragment renders in an assistant's turn only). This crate does not check
 /// the role again.
 /// Taken from the messages the open is built from, so the record names the
-/// bytes seated. A prompt the seeding turn entered is one message of one text
+/// bytes seated. A prompt a `Seeding` run entered is one message of one text
 /// block, so its entry is the sha256 of the prompt's text.
 pub(crate) fn seated_digests(seated: &[weaver_traits::Message]) -> Vec<String> {
     use sha2::{Digest, Sha256};

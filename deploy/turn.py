@@ -3,10 +3,6 @@
 
     deploy/turn.py <agent> "<text>"            one turn, answer on stdout
     deploy/turn.py <agent> "<text>" --raw      the answer line as the gate sent it
-    deploy/turn.py <agent> --system            the seeding turn: the prompt draft
-                                               as the system role, answer on stdout,
-                                               only for an agent whose rule names
-                                               the operator
 
 The gate's inbound shape, as the determinism matrix drives it: dial the agent's
 world socket under its coordination root, read from the agent's own admin root
@@ -28,26 +24,12 @@ the loop has; a refusal to connect means the agent is not loaded or the uid is
 not admitted, and the record of the turn is the agent's trace, not this
 script's output.
 
-**`--system` is the seeding turn**, per weaver-gate-world-contract section 2 on the
-operator's ruling of 2026-10-06 that the system prompt is state. **It works only
-where the agent's rule names the operator**, since the harness admits a seeding
-line from the operator's uid alone and the gate admits only the uids the rule
-names: an agent whose rule names the box's gate-con account alone has no
-seeding sender, and how its prompt enters is deferred to its own act. It reads the
-operator's draft, `<territory>/system-prompt.md` (the root's `territory` key, as
-admin reads it; the file is root:weaver-<agent>-admin, 0640, and the operator reads it through the
-access group `weaver-<agent>-admin`, on the ruling of 2026-10-07 that the whole
-agent lives in its territory), and sends it as the one line
-`{"role": "system", "text": ...}`. The territory is taken from the root's key and
-derived from nothing: this script already reads the root's keys as the operator,
-`coordination-root` among them, so the mechanism is the one it has. The harness admits a system line from the
-operator's uid alone, authors the prompt as the session's prefix and turns on it,
-so the model's first answer comes back and the prompt is state from then on. The
-file is a draft: the agent holds the prompt the gate carried, in its state, and the
-file is only what the operator will send next. Load, seed, save point, unload, and
-the production session is the next load (deploy/HowToDeployANewAgent.md section 4).
+**No system prompt passes the gate** (weaver-gate-world-contract section 2, the
+operator's ruling of 2026-12-02): every `system` line is refused from every dialer,
+and the prompt enters state through admin's `seed` verb, from a root shell or
+admin-con (deploy/HowToDeployANewAgent.md section 4). The `--system` flag that sent
+the prompt draft as the seeding turn retired with it, and is refused by name.
 """
-import grp
 import json
 import os
 import socket
@@ -58,9 +40,9 @@ import time
 # this many octets before the delimiter closes the connection unanswered, so a
 # request is measured here, as the bytes it will send, and refused with its
 # size rather than met as a closed socket. The bound is the organ envelope's
-# exact capacity (the operator's ruling of 2026-11-08, an interim until the
-# seed verb takes seeding off the gate): the line rides the 64 KiB envelope
-# encoded, and 49,041 octets is the largest line whose envelope fits.
+# exact capacity (the operator's ruling of 2026-11-08): the line rides the
+# 64 KiB envelope encoded, and 49,041 octets is the largest line whose
+# envelope fits.
 LINE_BOUND = 49_041
 
 
@@ -79,35 +61,14 @@ def read_key(base: str, agent: str, key: str) -> str | None:
     return value
 
 
-def access_note(agent: str) -> str:
-    """Whether this session holds the two groups reading the draft takes
-    (#99 area 2 review, K10): the state group, the territory's own, for
-    passage to it, and the access group, the draft's, for reading it."""
-    held = set(os.getgroups()) | {os.getegid()}
-    notes, absent = [], []
-    for group, why in ((f"weaver-{agent}-state", "which passes the territory"),
-                       (f"weaver-{agent}-admin", "through which the draft is read")):
-        try:
-            gid = grp.getgrnam(group).gr_gid
-        except KeyError:
-            absent.append(group)
-            continue
-        if gid not in held:
-            notes.append(f"{group}, {why}")
-    if absent:
-        return f"no group {' or '.join(absent)} stands on this box, so the agent was not created here"
-    if not notes:
-        return (f"this session holds weaver-{agent}-state and weaver-{agent}-admin, so the territory's or "
-                f"the file's group or mode is wrong")
-    return (f"this session does not hold {' or '.join(notes)}; create-agent.sh adds the operator to both, "
-            f"and a session that predates that needs a new login")
-
-
 def main() -> int:
     args = sys.argv[1:]
-    system = "--system" in args
-    args = [a for a in args if a != "--system"]
-    if not args or (not system and len(args) < 2):
+    if "--system" in args:
+        print("--system retired: no system prompt passes the gate, and every system line is refused; "
+              "the prompt enters state through admin's seed verb (deploy/HowToDeployANewAgent.md section 4)",
+              file=sys.stderr)
+        return 2
+    if len(args) < 2:
         print(__doc__, file=sys.stderr)
         return 2
     agent = args[0]
@@ -118,52 +79,10 @@ def main() -> int:
         return 2
     raw = "--raw" in args[1:]
     base = os.environ.get("WEAVER_ADMIN_CONFIG") or "/etc/weaver/admin"
-    if system:
-        # The draft stands in the agent's territory, the one admin's root
-        # names, beside agent.toml. A text given with --system would be two
-        # prompts, so the flag takes none.
-        if any(not a.startswith("--") for a in args[1:]):
-            print("--system reads the prompt draft and takes no text", file=sys.stderr)
-            return 2
-        directory = read_key(base, agent, "territory")
-        if directory is None:
-            return 1
-        draft = os.path.join(directory, "system-prompt.md")
-        # **The draft's bytes, as they stand**: read binary so no newline is
-        # translated (a text-mode read turns CRLF and a lone CR into LF), and
-        # decoded as strict UTF-8, refusing anything else by name, since the
-        # harness's identity door judges UTF-8 and a replacement character
-        # would be a silent change of the bytes (Codex on #92, round 4).
-        try:
-            with open(draft, "rb") as f:
-                text = f.read().decode("utf-8")
-        except PermissionError as e:
-            # **The draft is read through the access group**, the file being
-            # root:weaver-<agent>-admin 0640, past the territory the state
-            # group passes, so a refusal names which of the two this session
-            # lacks rather than leaving a bare EACCES.
-            print(f"cannot read the prompt draft {draft}: {e.strerror or e}; {access_note(agent)}", file=sys.stderr)
-            return 1
-        except OSError as e:
-            print(f"cannot read the prompt draft {draft}: {e.strerror or e}", file=sys.stderr)
-            return 1
-        except UnicodeDecodeError as e:
-            print(f"the prompt draft {draft} is not UTF-8 ({e}), and the gate's line is UTF-8 by the world "
-                  f"contract; fix the file", file=sys.stderr)
-            return 1
-        # The one rule for emptiness, the identity door's: the empty string
-        # refuses, and a draft of whitespace alone seeds as its bytes, the
-        # operator's choice as the declaration's was (Codex on #92, round 7).
-        if text == "":
-            print(f"the prompt draft {draft} is empty, and an empty prompt seeds nothing", file=sys.stderr)
-            return 1
-        request = {"role": "system", "text": text}
-    else:
-        request = {"text": args[1]}
+    request = {"text": args[1]}
     line = json.dumps(request).encode()
     if len(line) > LINE_BOUND:
-        what = "the seeding line" if system else "the request line"
-        print(f"{what} is {len(line)} octets, past the gate's bound of {LINE_BOUND} octets before the "
+        print(f"the request line is {len(line)} octets, past the gate's bound of {LINE_BOUND} octets before the "
               f"delimiter (weaver-gate-Spec section 4); shorten it", file=sys.stderr)
         return 1
     # **`coordination-root` is required, so there is no default to fall back
