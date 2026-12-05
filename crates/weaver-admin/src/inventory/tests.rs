@@ -611,12 +611,13 @@ fn config_source_electing(sink_dir: &std::path::Path, store: &str) -> String {
 }
 
 /// **The store election's declaration half**, per `weaver-admin-Spec`
-/// section 4 as of 2026-09-04: `none` beside a state election refuses
-/// naming `state-election`, the retired service engine's `database` and
-/// `role` refuse at the parse as unknown fields, and each refusal is
-/// `ConfigInvalid` naming the field. Perturbation: remove the match's
-/// `state-election` arm and its case passes the inventory; give either
-/// retired key back to the grammar and its case reads.
+/// section 4 as of 2026-09-04: `none`, retired on the operator's ruling of
+/// 2026-12-02, refuses naming `state-store.engine`, alone or beside a state
+/// election, the retired service engine's `database` and `role` refuse at
+/// the parse as unknown fields, and each refusal is `ConfigInvalid` naming
+/// the field. Perturbation: admit `none` at the parse again and its cases
+/// pass the inventory; give either retired key back to the grammar and its
+/// case reads.
 #[test]
 fn the_store_election_is_judged_before_the_box() {
     let name = AgentName("alpha".into());
@@ -627,15 +628,16 @@ fn the_store_election_is_judged_before_the_box() {
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
     let boundary = boundary(&home, 65533);
-    let cases: [(&str, &str); 4] = [
+    let cases: [(&str, &str); 5] = [
+        ("engine = \"none\"\n", "state-store.engine"),
         (
             "engine = \"none\"\n\n[state-election]\nall-kinds = true\nkeys = []\n",
-            "state-election",
+            "state-store.engine",
         ),
         // The service engine's keys left the grammar (the operator's
         // ruling of 2026-10-08 on #1): each refuses at the parse as an
         // unknown field, named by its key.
-        ("engine = \"none\"\ndatabase = \"d\"\n", "database"),
+        ("engine = \"sqlite\"\ndatabase = \"d\"\n", "database"),
         ("engine = \"sqlite\"\nrole = \"r\"\n", "role"),
         // An engine this build does not provide refuses at the parse.
         ("engine = \"postgres\"\n", "state-store.engine"),
@@ -651,11 +653,11 @@ fn the_store_election_is_judged_before_the_box() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// **Every election but `none` requires the member's binary**,
+/// **Every agent requires the member's binary**,
 /// `BoundaryUnverified`. Perturbation: drop the binary check and the first
 /// case passes the inventory or fails later on the sink instead.
 #[test]
-fn every_election_but_none_requires_the_member() {
+fn every_agent_requires_the_member() {
     let name = AgentName("alpha".into());
     let root = crate::scratch::Scratch(
         std::env::temp_dir().join(format!("wt-store-box-{}", std::process::id())),
@@ -682,14 +684,17 @@ fn every_election_but_none_requires_the_member() {
     );
     let declined = config_source_electing(&sink_dir, "engine = \"none\"\n");
     assert!(
-        take_inventory(&name, &declined, &without_binary).is_ok(),
-        "none declines the member and requires nothing"
+        matches!(
+            take_inventory(&name, &declined, &boundary(&home, 65533)),
+            Err(LifecycleRefusal::ConfigInvalid { field: Some(ref f) }) if f.0 == "state-store.engine"
+        ),
+        "none retired: every agent stands a member"
     );
 
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// **Every election but `none` requires the member's own account**, the
+/// **Every agent requires the member's own account**, the
 /// way it requires the member's binary, and for the same reason: the
 /// member holds its territory by owning it, per `weaver-state-PRD`
 /// section 4, so a member with no account has nothing to own and would
@@ -703,7 +708,7 @@ fn every_election_but_none_requires_the_member() {
 ///
 /// conforms: admin-member-account-required-at-inventory
 #[test]
-fn every_election_but_none_requires_the_members_own_account() {
+fn every_agent_requires_the_members_own_account() {
     let name = AgentName("alpha".into());
     assert_eq!(
         member_identity_for(&name),
@@ -731,25 +736,15 @@ fn every_election_but_none_requires_the_members_own_account() {
         ),
         "an absent election is the embedded engine and requires the account"
     );
-    let declined = config_source_electing(&sink_dir, "engine = \"none\"\n");
-    assert!(
-        take_inventory(&name, &declined, &unprovisioned).is_ok(),
-        "none declines the member and requires nothing"
-    );
     assert!(
         take_inventory(&name, &embedded, &boundary(&sink_dir, 65533)).is_ok(),
         "and a box carrying the account passes, so the refusal is the account's"
     );
-    // **A `none` agent reports no member though the box carries the
-    // account** (the #94 survey's S2): every consumer reads the report's
-    // account as "a member stands". Perturbation: answer the box's
-    // account whatever the engine and this reads it.
+    // **The inventory carries the box's account**, which every agent
+    // stands its member under.
     let provisioned = boundary(&sink_dir, 65533);
-    assert!(provisioned.member_account.is_some());
-    let report = take_inventory(&name, &declined, &provisioned).expect("none reads");
-    assert_eq!(report.member_account, None, "none stands no member");
     let report = take_inventory(&name, &embedded, &provisioned).expect("sqlite reads");
-    assert_eq!(report.member_account, provisioned.member_account);
+    assert_eq!(Some(report.member_account), provisioned.member_account);
     // **The account's primary group must be the state group, and not
     // gid 0** (#99 area 2, K1). Perturbation: drop the comparison and
     // both pass the inventory.
@@ -774,10 +769,6 @@ fn every_election_but_none_requires_the_members_own_account() {
     assert!(
         take_inventory(&name, &embedded, &rooted).is_err(),
         "a member grouped to gid 0 refuses even where the names agree"
-    );
-    assert!(
-        take_inventory(&name, &declined, &apart).is_ok(),
-        "none stands no member, so its group is not asked"
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -1166,16 +1157,16 @@ fn a_third_party_owned_sink_directory_refuses_the_load() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// **A declaration naming `restore` parses here and resolves no lineage
-/// here**, per `weaver-admin-Spec` section 4 as of A3.2: the selection,
-/// the judgment of the bytes and the lineage are the load's, through the
-/// manifest, so the inventory carries the name parsed and nothing more;
-/// the record form of before A3.2 refuses by name at the parse.
+/// **A declaration carrying `[restore]` refuses at the inventory**, per
+/// `weaver-types-Spec` section 2 and `weaver-admin-Spec` section 4 on the
+/// operator's answer of 2026-12-02: the parse's `UnknownField` naming
+/// `restore` is admin's `ConfigInvalid` naming it, in the save-point form and
+/// the older record form alike, so a key left behind never names state.
 ///
-/// Perturbation: resolve a lineage here from the name and the first
-/// assertion fails, a lineage nobody judged.
+/// Perturbation: put `restore` back on the declaration and the first case
+/// admits.
 #[test]
-fn a_restore_parses_at_the_inventory_and_the_load_selects_it() {
+fn a_declaration_carrying_restore_refuses_at_the_inventory() {
     let root = scratch("restore");
     let sink_dir = root.join("sink");
     std::fs::create_dir_all(&sink_dir).expect("sink dir");
@@ -1188,14 +1179,10 @@ fn a_restore_parses_at_the_inventory_and_the_load_selects_it() {
         "{}\n[restore]\nsave-point = \"20261006T000000Z-ab.save-point\"\n",
         config_source(&sink_dir)
     );
-    let taken = take_inventory(&name, &source, &bound).expect("admits");
+    let refused = take_inventory(&name, &source, &bound);
     assert!(
-        taken.lineage.is_none(),
-        "the lineage is the load's to resolve"
-    );
-    assert_eq!(
-        taken.config.restore.map(|r| r.save_point).as_deref(),
-        Some("20261006T000000Z-ab.save-point")
+        matches!(refused, Err(LifecycleRefusal::ConfigInvalid { field: Some(ref f) }) if f.0 == "restore"),
+        "the save-point form refuses by name, got {refused:?}"
     );
     let record = format!(
         "{}\n[restore]\nrecord = \"{}\"\n",
@@ -1204,7 +1191,7 @@ fn a_restore_parses_at_the_inventory_and_the_load_selects_it() {
     );
     let refused = take_inventory(&name, &record, &bound);
     assert!(
-        matches!(refused, Err(LifecycleRefusal::ConfigInvalid { field: Some(ref f) }) if f.0 == "record"),
+        matches!(refused, Err(LifecycleRefusal::ConfigInvalid { field: Some(ref f) }) if f.0 == "restore"),
         "the record form refuses by name, got {refused:?}"
     );
     let _ = std::fs::remove_dir_all(&root);

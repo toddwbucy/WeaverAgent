@@ -1035,58 +1035,8 @@ fn a_load_with_save_points_waiting_in_the_room_refuses() {
     let last = bytes.len() - 1;
     bytes[last] ^= 0xff;
     std::fs::write(&room, &bytes).unwrap();
-    let declaration = weaver_types::parse(&format!(
-        concat!(
-            "session = \"s-1\"\n",
-            "tool-set = []\n",
-            "\n",
-            "[spu-instruction.decoder]\n",
-            "residual-readout-election = false\n",
-            "tunable-values = {{}}\n",
-            "\n",
-            "[spu-instruction.decoder.model-binding]\n",
-            "artifact = \"qwen3-4b-instruct\"\n",
-            "devices = [0]\n",
-            "\n",
-            "[gate-instruction.access-rule]\n",
-            "allowed-uids = [0]\n",
-            "allowed-gids = []\n",
-            "denied-uids = [1701]\n",
-            "\n",
-            "[trace-sink]\n",
-            "kind = \"file\"\n",
-            "path = \"{}/trace.ndjson\"\n",
-            "create = true\n",
-            "\n",
-            "[state-store]\n",
-            "engine = \"sqlite\"\n",
-        ),
-        config.territory.display()
-    ))
-    .expect("the declaration parses");
-    let gate_instruction = declaration
-        .gate_instruction
-        .clone()
-        .expect("a serving declaration");
-    let me = nix::unistd::getuid().as_raw();
-    let inventory = inventory::Inventory {
-        config: declaration,
-        identity: "weaver-alpha".into(),
-        declaration: String::new(),
-        binding: weaver_types::EnterBinding::Serving {
-            gate_instruction,
-            shell: None,
-        },
-        lineage: None,
-        member_account: Some(inventory::MemberAccount {
-            uid: me,
-            gid: nix::unistd::getgid().as_raw(),
-        }),
-        shell: None,
-        wires: None,
-    };
     assert_eq!(
-        publish_then_select(&config, &AgentName("alpha".into()), &inventory).err(),
+        publish_then_select(&config, &AgentName("alpha".into())).err(),
         Some(LifecycleRefusal::BoundaryUnverified),
         "the deferred load refuses before it selects"
     );
@@ -1134,7 +1084,10 @@ fn the_publication_does_not_ask_the_boundary_file() {
         Some(boundary.clone()),
         "the publication never refuses for the boundary"
     );
-    assert_ne!(restore(&config, &agent).err(), Some(boundary));
+    assert_ne!(
+        restore(&config, &agent, &b"{\"save_point\":\"x\"}\n"[..]).err(),
+        Some(boundary)
+    );
     let _ = std::fs::remove_dir_all(&base);
     let _ = std::fs::remove_dir_all(root.with_extension("territory"));
 }
@@ -3891,6 +3844,92 @@ fn territory_with_one_room_file(
     (config, report, base)
 }
 
+/// **`restore` reads its save point before any lock** (`weaver-admin-Spec`
+/// section 2, the operator's answer of 2026-12-02): an input that is empty,
+/// out of its one line's shape or past its bound refuses `RestoreUnnamed`,
+/// and no lock file is made. Perturbation: take the invocation lock before
+/// the read, and the run directory gains `admin.lock`.
+#[test]
+fn restores_name_is_read_before_any_lock() {
+    let agent = AgentName("alpha".into());
+    let (config, _report, base) = territory_with_one_room_file("restore-unnamed");
+    let listed = |config: &ServiceConfig| -> Vec<_> {
+        std::fs::read_dir(config.run_directory())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name())
+            .collect()
+    };
+    let before = listed(&config);
+    for input in [
+        &b""[..],
+        b"\n",
+        b"{\"save_point\":\"\"}\n",
+        b"{\"save_point\":\"a/b\"}\n",
+        b"{\"save_point\":\"x\"}\n{\"save_point\":\"y\"}\n",
+    ] {
+        assert_eq!(
+            restore(&config, &agent, input).err(),
+            Some(LifecycleRefusal::RestoreUnnamed),
+            "{}",
+            String::from_utf8_lossy(input)
+        );
+    }
+    assert_eq!(before, listed(&config), "no lock file is made");
+    assert!(manifest_lines(&config).is_empty(), "nothing is published");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **`restore` changes nothing on a live agent** (`weaver-admin-Spec`
+/// section 4): while a run holds the run lock it refuses `AgentRunning`,
+/// and the room's file stays unpublished. Perturbation: go on past a lock
+/// that is held, and the room's file publishes.
+#[test]
+fn restore_refuses_while_a_run_holds_the_run_lock() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-running");
+    let mut holder = stand_in_holder(&config);
+    let named = format!("{{\"save_point\":\"{}\"}}\n", report.save_point);
+    let answered = restore(&config, &agent, named.as_bytes());
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert_eq!(answered.err(), Some(LifecycleRefusal::AgentRunning));
+    assert!(manifest_lines(&config).is_empty(), "nothing is published");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **`restore` recovers the room before it names** (`weaver-admin-Spec`
+/// section 4, as a load from S0d recovers it): a finished save point left
+/// in the member's room publishes as recovered, and the name then finds it
+/// on the manifest. The inventory before it needs the member's account, which
+/// a test box does not carry, so this enters past it. Perturbation: skip the
+/// recovery, and the digest names nothing the manifest or `save-points/`
+/// holds.
+#[test]
+fn restore_recovers_the_room_before_it_names() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-recovers");
+    let mine = save_points::Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let answered = name_recovering(&config, &agent, &report.save_point, mine);
+    let lines = manifest_lines(&config);
+    assert_eq!(lines.len(), 1, "{answered:?}");
+    assert_eq!(
+        (lines[0].digest.as_str(), lines[0].arrived),
+        (report.save_point.as_str(), save_points::Arrival::Recovered)
+    );
+    assert_eq!(
+        answered,
+        Ok(LifecycleAnswer::RestoreNamed {
+            save_point: report.save_point.clone(),
+            name: lines[0].name.clone(),
+        })
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// **`seed`'s leave lets go of the run lock first** (Spec section 4, step
 /// 6): the start step's standing holds the run lock, as it does once the
 /// `Seeding` run stands, and the stand-in worker reads whether the lock is
@@ -4992,7 +5031,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
             shell: None,
         },
         lineage: None,
-        member_account: Some(member),
+        member_account: member,
         shell: None,
         wires: None,
     };
@@ -6036,7 +6075,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         declaration: String::new(),
         binding,
         lineage: None,
-        member_account: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
     };
@@ -6127,7 +6166,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
             shell: None,
         },
         lineage: None,
-        member_account: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
     };
@@ -6216,7 +6255,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
             shell: None,
         },
         lineage: None,
-        member_account: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
     };
@@ -6336,10 +6375,10 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             shell: None,
         },
         lineage: None,
-        member_account: Some(inventory::MemberAccount {
+        member_account: inventory::MemberAccount {
             uid: 4242,
             gid: 4242,
-        }),
+        },
         shell: None,
         wires: None,
     };

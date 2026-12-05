@@ -30,7 +30,7 @@ pub enum Request {
     /// A save point of the running agent on demand, published at once, as
     /// of A3.2 on the operator's rulings of 2026-10-06 on #1.
     SavePoint(AgentName),
-    /// Name the save point the next load restores, the declaration's.
+    /// Name the save point the next load restores, read on standard input.
     Restore(AgentName),
     /// The unload that completes without its leave save point.
     ForceUnload(AgentName),

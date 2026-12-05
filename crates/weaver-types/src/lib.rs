@@ -126,9 +126,9 @@ mod wire;
 pub use config::{
     AdapterBinding, AgentConfig, ArtifactRef, BindingKind, ClassifyInstruction, ConfigError,
     ConfigErrorKind, DecoderInstruction, DeviceOrdinal, ElectedKindConfig, FieldElection,
-    FieldName, GateInstruction, Lifecycle, ModelBinding, REGISTERED_TOOLS, Restore,
-    SAMPLING_DEFAULT_NAMES, SHELL_TOOL, ShellGrant, SpuInstruction, StateElection, StateStore,
-    StoreEngine, ToolName, TraceSink, TurnContext,
+    FieldName, GateInstruction, Lifecycle, ModelBinding, REGISTERED_TOOLS, SAMPLING_DEFAULT_NAMES,
+    SHELL_TOOL, ShellGrant, SpuInstruction, StateElection, StateStore, StoreEngine, ToolName,
+    TraceSink, TurnContext,
 };
 #[cfg(feature = "config")]
 pub use config::{

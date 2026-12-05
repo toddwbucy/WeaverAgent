@@ -1748,19 +1748,18 @@ fn open_published(
 }
 
 /// **Select the save point a load restores**, per `weaver-admin-Spec`
-/// section 4: the one `restore` names by its published name or its digest,
-/// which must have a manifest line, or the latest, the line of highest
-/// ordinal, whose file must stand and judge to its digest or the load
-/// refuses, never passing over to an older line. `Ok(None)` is no save
-/// point: an empty
-/// manifest with nothing named.
+/// section 4: the manifest's latest, the line of highest ordinal, whose file
+/// must stand and judge to its digest or the load refuses, never passing over
+/// to an older line. The operator names an older one with the `restore`
+/// verb, which makes it the latest; the declaration's `[restore]` retired
+/// (the operator's answer of 2026-12-02). `Ok(None)` is no save point: an
+/// empty manifest.
 pub fn select(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
-    restore: Option<&str>,
     owner: Owner,
 ) -> Result<Option<Selected>, LifecycleRefusal> {
-    select_with(directory, file_owner, restore, owner, &mut list_directory)
+    select_with(directory, file_owner, owner, &mut list_directory)
 }
 
 /// **A manifest absent beside published files refuses**, per Spec
@@ -1797,15 +1796,11 @@ fn refuse_unlisted_files(
 fn select_with(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
-    restore: Option<&str>,
     owner: Owner,
     list: &mut dyn FnMut(BorrowedFd<'_>) -> nix::Result<Vec<String>>,
 ) -> Result<Option<Selected>, LifecycleRefusal> {
     let lines = read_manifest(directory, owner)?;
     refuse_unlisted_files(directory, &lines, list)?;
-    let refuse_config = || LifecycleRefusal::ConfigInvalid {
-        field: Some(weaver_types::FieldName("restore".into())),
-    };
     let lineage_of = |line: &ManifestLine| weaver_types::Lineage {
         save_point: line.digest.clone(),
         run: weaver_types::RunId(line.stamp.run.clone()),
@@ -1814,53 +1809,6 @@ fn select_with(
         named_at_restore: line.arrived == Arrival::Restore,
         built_from: None,
     };
-    if let Some(named) = restore {
-        let Some(line) = lines
-            .iter()
-            .rev()
-            .find(|line| line.name == named || line.digest == named)
-        else {
-            diag!(
-                "weaver-admin: restore names {named}, which no manifest line names; a file the manifest does not name is not loadable, and the restore verb is what names one"
-            );
-            return Err(refuse_config());
-        };
-        // **`[restore]` is honoured only while its save point is the latest**
-        // (the operator's ruling of 2026-10-08 on #99, N6): the `restore`
-        // verb makes the named save point the manifest's latest, and a newer
-        // save point published since means the key was left behind; loading
-        // the named one then would silently restore older state. The load
-        // refuses and names both: remove `[restore]`, or run `restore` again.
-        if let Some(latest) = lines.iter().max_by_key(|line| line.ordinal)
-            && latest.ordinal != line.ordinal
-        {
-            diag!(
-                "weaver-admin: restore names {} (ordinal {}), and the manifest's latest is {} (ordinal {}); remove [restore] to load the latest, or run restore again to continue from the named one",
-                line.name,
-                line.ordinal,
-                latest.name,
-                latest.ordinal
-            );
-            return Err(refuse_config());
-        }
-        return match open_published(directory, line, file_owner) {
-            Ok(Some(descriptor)) => Ok(Some(Selected {
-                descriptor,
-                lineage: lineage_of(line),
-                line: line.clone(),
-            })),
-            Ok(None) => {
-                diag!(
-                    "weaver-admin: restore names {named}, whose file is gone from the save-points directory"
-                );
-                Err(LifecycleRefusal::BoundaryUnverified)
-            }
-            Err(why) => {
-                diag!("weaver-admin: the save point restore names refuses: {why}");
-                Err(refuse_config())
-            }
-        };
-    }
     // **The latest is the highest ordinal, never passed over** (the
     // Planner's ruling of 2026-10-08 on #94, beyond the survey's S9): a
     // latest gone, differing or not judged refuses `BoundaryUnverified`,
@@ -1925,7 +1873,7 @@ pub fn name_at_restore(
             // **The named save point becomes the latest** (N6): a listed one
             // that a newer line outranks is named again under the next
             // ordinal, marked as named at a restore, so the load that follows
-            // continues from it and a `[restore]` naming it is honoured.
+            // continues from it.
             Ok(Some(_)) if lines.iter().all(|other| other.ordinal <= line.ordinal) => {
                 Ok(line.clone())
             }

@@ -122,14 +122,14 @@ fn the_identity_cost_is_the_harnesss_to_the_octet() {
     assert!(!identity_fits(&"\u{1}".repeat(262_144), session, run));
 }
 
-/// **A `Seeding` run stands on a state member**, per `weaver-admin-Spec`
-/// section 4, step 2: a declaration that elects none refuses `ConfigInvalid`
-/// naming the store, and one that does becomes the `Seeding` binding with the
-/// prompt's text and carries no loop, no shell and no lineage.
+/// **A `Seeding` run's inventory**, per `weaver-admin-Spec` section 4, step
+/// 2: the binding becomes `Seeding` with the prompt's text and the enter
+/// carries no loop, no shell and no lineage. The member every agent stands
+/// is the inventory's by type since `none` retired.
 ///
-/// Perturbation: drop the member check, and the first case stands.
+/// Perturbation: leave the lineage in place, and the last assertion fails.
 #[test]
-fn a_seeding_run_stands_on_a_state_member() {
+fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
     let declaration = weaver_types::parse(concat!(
         "session = \"s-1\"\n",
         "tool-set = []\n",
@@ -162,21 +162,14 @@ fn a_seeding_run_stands_on_a_state_member() {
             named_at_restore: false,
             built_from: None,
         }),
-        member_account: None,
+        member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: Some(weaver_types::WiresElection {
             file: "loop.py".into(),
             sha256: "a".repeat(64),
         }),
     };
-    assert_eq!(
-        seeding_inventory(&mut inventory, "You are Ada."),
-        Err(LifecycleRefusal::ConfigInvalid {
-            field: Some(weaver_types::FieldName("state-store.engine".into())),
-        })
-    );
-    inventory.member_account = Some(crate::inventory::MemberAccount { uid: 1, gid: 1 });
-    assert_eq!(seeding_inventory(&mut inventory, "You are Ada."), Ok(()));
+    seeding_inventory(&mut inventory, "You are Ada.");
     assert_eq!(
         inventory.binding,
         weaver_types::EnterBinding::Seeding {

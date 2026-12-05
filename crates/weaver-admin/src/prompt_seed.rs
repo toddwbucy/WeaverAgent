@@ -57,29 +57,16 @@ pub(crate) fn identity_fits(text: &str, session: &str, run: &str) -> bool {
 }
 
 /// **The inventory a `Seeding` run stands on** (Spec section 4, steps 2 and
-/// 5): a declaration that elects no state member refuses `ConfigInvalid`
-/// naming the store, since a prompt held nowhere is seated nowhere; the
-/// binding becomes `Seeding` with the prompt's text; no loop, no shell and no
-/// lineage ride the enter.
-pub(crate) fn seeding_inventory(
-    inventory: &mut inventory::Inventory,
-    prompt: &str,
-) -> Result<(), LifecycleRefusal> {
-    if inventory.member_account.is_none() {
-        diag!(
-            "weaver-admin: seed: the declaration elects no state member, and a prompt held nowhere is seated nowhere"
-        );
-        return Err(LifecycleRefusal::ConfigInvalid {
-            field: Some(weaver_types::FieldName("state-store.engine".into())),
-        });
-    }
+/// 5): the binding becomes `Seeding` with the prompt's text, and no loop, no
+/// shell and no lineage ride the enter. Every inventory carries the state
+/// member that will hold the prompt, `none` having retired at the parse.
+pub(crate) fn seeding_inventory(inventory: &mut inventory::Inventory, prompt: &str) {
     inventory.binding = weaver_types::EnterBinding::Seeding {
         prompt: prompt.to_string(),
     };
     inventory.wires = None;
     inventory.shell = None;
     inventory.lineage = None;
-    Ok(())
 }
 
 /// The frame's causes as `seed` names them.

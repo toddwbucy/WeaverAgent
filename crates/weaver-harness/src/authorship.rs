@@ -209,8 +209,7 @@ impl Author {
     /// formed. **A message carrying nothing, and a text block carrying no
     /// text, refuse here too**, the identity door's four rules of
     /// `weaver-types-Spec` section 5 judged at the one door that writes the
-    /// prefix, since 2026-10-06 the seeding line's door as much as the
-    /// load's: an empty prefix is the empty turn by another route, and the
+    /// prefix, a `Seeding` run's as much as the load's: an empty prefix is the empty turn by another route, and the
     /// door writes no turn for it.
     ///
     /// conforms: harness-identity-door-writes-system-only

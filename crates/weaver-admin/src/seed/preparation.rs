@@ -41,9 +41,7 @@ impl PreparedSeed {
     }
 
     pub(super) fn member_account(&self) -> inventory::MemberAccount {
-        self.inventory
-            .member_account
-            .expect("seed inventory requires the state member")
+        self.inventory.member_account
     }
 
     pub(super) fn identity(&self) -> &str {

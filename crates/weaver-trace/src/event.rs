@@ -379,8 +379,7 @@ pub enum Payload {
 
 /// `turn.started`'s payload, per `weaver-trace-Spec` section 3: the text the
 /// turn was handed. A pass's is the text the harness received; loop 0's own
-/// turns carry their own user text, the wind-down its request and the
-/// seeding turn its prompt.
+/// turns carry their own user text, the wind-down its request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TurnStarted {
     pub request: String,
@@ -585,7 +584,7 @@ pub struct RecallAccount {
     pub count: Option<u64>,
     /// The digest of each message the open seated, in seating order: sha256
     /// hex over the UTF-8 bytes of the message's text blocks joined in order,
-    /// so a prompt the seeding turn entered, one message of one text block, is
+    /// so a prompt `seed` entered, one message of one text block, is
     /// named by the sha256 of its text. Carried on the identity ask's recall
     /// alone, the load's record of what it seated, per section 3's recall
     /// clause on the operator's ruling of 2026-11-18 (#617). Absent on the
