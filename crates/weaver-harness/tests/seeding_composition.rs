@@ -51,6 +51,7 @@ fn watchdog() {
                 nix::sys::signal::Signal::SIGKILL,
             );
         }
+        let _ = std::fs::remove_dir_all(scratch_path());
         eprintln!(
             "the composition instrument passed its deadline of {} s; its members are killed",
             DEADLINE.as_secs()
@@ -239,11 +240,15 @@ fn find(root: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// The instrument, in place: the caller is root (inside the namespace).
+/// The instrument's scratch directory, which the watchdog removes too,
+/// since its exit runs no drop.
+fn scratch_path() -> PathBuf {
+    std::env::temp_dir().join(format!("weaver-seeding-composition-{}", std::process::id()))
+}
+
 fn compose() {
     watchdog();
-    let scratch = Scratch(
-        std::env::temp_dir().join(format!("weaver-seeding-composition-{}", std::process::id())),
-    );
+    let scratch = Scratch(scratch_path());
     let _ = std::fs::remove_dir_all(&scratch.0);
     let territory = scratch.0.join("territory");
     std::fs::create_dir_all(&territory).expect("territory");
