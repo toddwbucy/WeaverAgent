@@ -797,3 +797,43 @@ fn the_prompt_acts_answers_spell_as_written() {
         "a prompt that is no sha256 refuses"
     );
 }
+
+/// **A prompt's escaped length is its JSON string form's** (#743,
+/// `weaver-admin-operator-contract` section 8.12), the quotes excluded, for
+/// every character `serde_json` can render, and the contract's three worked
+/// lengths are pinned as written. Perturbation: count a tab as one byte, or a
+/// control character as two, and a row disagrees with the rendering.
+#[test]
+fn a_prompts_escaped_length_is_its_json_string_form() {
+    for code in (0u32..=0x10_FFFF).filter(|c| !(0xD800..=0xDFFF).contains(c)) {
+        let c = char::from_u32(code).expect("a scalar value");
+        let text = c.to_string();
+        let rendered = serde_json::to_string(&text).expect("renders").len() - 2;
+        assert_eq!(prompt_escaped_length(&text), rendered, "U+{code:04X}");
+    }
+    let mixed = "a\"b\\c\td\ne\rf\u{7f}g\u{85}h\u{e9}i\u{1F600}j\u{1}k";
+    assert_eq!(
+        prompt_escaped_length(mixed),
+        serde_json::to_string(mixed).unwrap().len() - 2
+    );
+    // The contract's three worked lengths.
+    assert_eq!(prompt_escaped_length("You are a careful assistant."), 28);
+    assert_eq!(prompt_escaped_length("Say \"yes\" or \"no\".\n"), 24);
+    assert_eq!("caf\u{e9}\tok".len(), 8);
+    assert_eq!(prompt_escaped_length("caf\u{e9}\tok"), 9);
+    assert_eq!(PROMPT_ESCAPED_BOUND, 32_768);
+}
+
+/// **A prompt admits no control character but tab, line feed and carriage
+/// return** (#743): the whole of Unicode Cc, U+0000 to U+001F and U+007F to
+/// U+009F, is refused apart from those three, and nothing else is.
+/// Perturbation: refuse below U+0020 alone, and U+007F and U+0085 pass.
+#[test]
+fn a_prompt_admits_no_control_character_but_tab_line_feed_and_return() {
+    for code in (0u32..=0x10_FFFF).filter(|c| !(0xD800..=0xDFFF).contains(c)) {
+        let c = char::from_u32(code).expect("a scalar value");
+        let control = code < 0x20 || (0x7F..=0x9F).contains(&code);
+        let admitted = !control || matches!(code, 0x09 | 0x0A | 0x0D);
+        assert_eq!(prompt_admits(c), admitted, "U+{code:04X}");
+    }
+}

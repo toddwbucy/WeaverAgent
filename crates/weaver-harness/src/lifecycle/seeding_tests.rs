@@ -252,16 +252,27 @@ fn a_seeding_run_enters_the_prompt_and_leaves_with_it() {
 
 /// **A `Seeding` enter that does not judge refuses before `load`**, per
 /// `weaver-harness-Spec` section 6.1, the record left clean: an empty text, a
-/// text holding a NUL, a text past 262144 bytes, one whose `identity` answer would pass the seam's
-/// bound, one naming a lineage, and one with no member standing.
+/// text holding a NUL or another control character but tab, line feed and
+/// carriage return, a text past 32768 bytes escaped (#743), one naming a
+/// lineage, and one with no member standing. Within the escaped bound no
+/// prompt reaches the `identity` answer's bound, so its row carries a session
+/// name long enough to reach it.
 ///
-/// Perturbations: drop the empty check, the NUL check, the byte bound, the answer bound, the
-/// lineage check or the member check, and that case authors `load`.
+/// Perturbations: drop the empty check, the control check, the escaped bound,
+/// the answer bound, the lineage check or the member check, and that case
+/// authors `load`.
 #[test]
 fn a_seeding_enter_that_does_not_judge_refuses_before_load() {
     let refuses = |payload: weaver_types::EnterPayload, member: bool, what: &str| {
         let seeded = seed(payload, member);
-        assert!(seeded.refusal.is_some(), "{what} refuses");
+        // A judgment refuses `Malformed`; a missing member is refused by
+        // the descriptors, so a row cannot pass on a later refusal.
+        let expected = if member {
+            LifecycleRefusal::Malformed
+        } else {
+            LifecycleRefusal::DescriptorsUnusable
+        };
+        assert_eq!(seeded.refusal, Some(expected), "{what} refuses");
         assert!(
             !kinds(&seeded.events).iter().any(|k| k == "load"),
             "{what} refuses before load: {:?}",
@@ -270,26 +281,33 @@ fn a_seeding_enter_that_does_not_judge_refuses_before_load() {
     };
     refuses(seeding_payload(""), true, "an empty prompt");
     refuses(seeding_payload("a\0b"), true, "a prompt holding a NUL");
-    // The bound is the Spec's number, written out.
+    refuses(seeding_payload("a\u{85}b"), true, "a prompt holding U+0085");
+    // The bound is the Spec's number, written out, on the escaped form.
     refuses(
-        seeding_payload(&"a".repeat(262_145)),
+        seeding_payload(&format!("{}a", "\"".repeat(16_384))),
         true,
-        "a prompt past 262144 bytes",
+        "a prompt one byte past 32768 escaped",
     );
-    // Within the byte bound, and each control character renders as six
-    // octets, so the identity answer passes one megabyte.
+    let mut long_session = seeding_payload(ADA);
+    long_session.session = SessionId("s".repeat(1024 * 1024));
     refuses(
-        seeding_payload(&"\u{1}".repeat(262_144)),
+        long_session,
         true,
-        "a prompt past the answer bound",
+        "an identity answer past the seam's bound",
     );
     let mut lineage = seeding_payload(ADA);
     lineage.restore = Some(super::lineage("ab.save-point", "r-0", 1, 0));
     refuses(lineage, true, "a lineage");
     refuses(seeding_payload(ADA), false, "no member");
-    // A prompt at the byte bound that fits the answer stands.
-    let at_bound = seed(seeding_payload(&"a".repeat(262_144)), true);
+    // A prompt at the escaped bound, of the worst escape, stands, and so do
+    // tab, line feed and carriage return.
+    let at_bound = seed(seeding_payload(&"\"".repeat(16_384)), true);
     assert_eq!(at_bound.refusal, None, "a prompt at the bound stands");
+    let admitted = seed(seeding_payload("a\tb\nc\rd"), true);
+    assert_eq!(
+        admitted.refusal, None,
+        "tab, line feed and carriage return stand"
+    );
 }
 
 /// **The SPU instruction agrees with the binding**, per `weaver-types-Spec`

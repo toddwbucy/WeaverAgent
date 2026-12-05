@@ -1784,6 +1784,13 @@ fn run_load(
         );
     };
     let mut inventory = take_inventory_seeding(config, agent, seeding.map(|seeding| seeding.text))?;
+    // **The prompt is judged again on the inventory taken under the run
+    // lock** (#743, Spec section 4, step 2), before the room is touched or
+    // the copy laid: a declaration saved larger since step 2 would carry the
+    // enter past one envelope.
+    if let Some(seeding) = seeding {
+        prompt_seed::judge_seeding(config, agent, &inventory, seeding.text)?;
+    }
     // **The publication opens the validate step, under the run lock**, per
     // Spec sections 3 and 6: what an unclean stop left in the room is
     // published now and selectable below.
@@ -1984,80 +1991,14 @@ fn run_load(
     // Held before the enter goes, so a rollback after it names the run
     // whatever the answer was (K1).
     standing.run_reference = Some(run_reference.0.clone());
-    let envelope = weaver_types::OrganEnvelope {
-        exchange: weaver_types::ExchangeId {
-            opener: weaver_types::Opener::Admin,
-            ordinal,
-        },
-        position: weaver_types::Position::Open,
-        payload: weaver_types::Payload::Directive(LifecycleDirective::Enter {
-            payload: Box::new(weaver_types::EnterPayload {
-                session: inventory.config.session.clone(),
-                run: run_reference.clone(),
-                // The permission member is written from the resolved kind,
-                // per `weaver-admin-Spec` section 7: granted under a
-                // diagnostic enter and cleared under a serving one, never
-                // read from the file, whose grant the inventory refused. A
-                // `Seeding` run stands no SPU and carries none
-                // (`weaver-types-Spec` section 4.2).
-                spu_instruction: (!matches!(
-                    inventory.binding,
-                    weaver_types::EnterBinding::Seeding { .. }
-                ))
-                .then(|| {
-                    let mut instruction = inventory.config.spu_instruction.clone();
-                    let diagnostic =
-                        matches!(inventory.binding, weaver_types::EnterBinding::Diagnostic);
-                    instruction.decoder.refeed_permission = diagnostic;
-                    instruction.decoder.column_permission = diagnostic;
-                    instruction
-                }),
-                binding: inventory.binding.clone(),
-                state_election: inventory.config.state_election.clone().unwrap_or_default(),
-                state_store: inventory.config.state_store.clone().unwrap_or_default(),
-                declaration: inventory.declaration.clone(),
-                restore: inventory.lineage.clone(),
-                // **The reset is the marker's**, per Spec section 4: the
-                // prior run still open, or forced closed without its save
-                // point, rides the enter beside the lineage.
-                reset: save_points::reset_from(prior_marker.as_ref()),
-                stack,
-                // The boundary file's digest, the cause and the judged
-                // libraries, per `weaver-types-Spec` section 4 as of
-                // 2026-10-03, which the harness records on the load event.
-                boundary: config.require_boundary()?.digest.clone(),
-                cause: invocation_cause(),
-                // The operator's uid, the root's key, per `weaver-types-Spec`
-                // section 4 on the ruling of 2026-10-06.
-                operator: config.operator,
-                library_path: config
-                    .library_path
-                    .as_ref()
-                    .map(|path| path.display().to_string()),
-                // **The bounds cross on the enter**, per `weaver-types-Spec`
-                // section 2: the harness's only source for timing the drain
-                // and the wind-down, read from the one parse admin made.
-                drain_bound: inventory
-                    .config
-                    .lifecycle
-                    .as_ref()
-                    .and_then(|bounds| bounds.drain_bound),
-                wind_down_bound: inventory
-                    .config
-                    .lifecycle
-                    .as_ref()
-                    .and_then(|bounds| bounds.wind_down_bound),
-                // **The turn-context election crosses resolved** (#423,
-                // `weaver-types-Spec` section 2): `continuous` where the
-                // declaration is silent, so the harness, which holds no
-                // declaration, never re-derives an absence.
-                turn_context: inventory.config.turn_context.unwrap_or_default(),
-                // **The loop admin found standing** (Spec section 4), judged
-                // by the inventory above under a serving binding alone.
-                wires: inventory.wires.clone(),
-            }),
-        }),
-    };
+    let envelope = enter_envelope(
+        config,
+        &inventory,
+        ordinal,
+        &run_reference,
+        save_points::reset_from(prior_marker.as_ref()),
+        stack,
+    )?;
     use std::os::fd::AsFd;
     coordination
         .send_with_sink(
@@ -2455,6 +2396,148 @@ fn seed_unconcluded(name: &str, published: Option<bool>) -> (String, String) {
             format!("the save point {name}'s conclusion refused; the manifest does not read"),
         ),
     }
+}
+
+/// **The enter a load or a `Seeding` run sends**, per `weaver-types-Spec`
+/// section 4: built from the inventory, the run's reference, the ordinal the
+/// coordination gives it, the marker's reset and the stack's digests. One
+/// builder, so the widest enter `seed` renders before any lock (#743, Spec
+/// section 4, step 2) is the enter the start step sends.
+fn enter_envelope(
+    config: &ServiceConfig,
+    inventory: &inventory::Inventory,
+    ordinal: u64,
+    run_reference: &weaver_types::RunId,
+    reset: Option<weaver_types::Reset>,
+    stack: std::collections::BTreeMap<String, String>,
+) -> Result<weaver_types::OrganEnvelope, LifecycleRefusal> {
+    Ok(weaver_types::OrganEnvelope {
+        exchange: weaver_types::ExchangeId {
+            opener: weaver_types::Opener::Admin,
+            ordinal,
+        },
+        position: weaver_types::Position::Open,
+        payload: weaver_types::Payload::Directive(LifecycleDirective::Enter {
+            payload: Box::new(weaver_types::EnterPayload {
+                session: inventory.config.session.clone(),
+                run: run_reference.clone(),
+                // The permission member is written from the resolved kind,
+                // per `weaver-admin-Spec` section 7: granted under a
+                // diagnostic enter and cleared under a serving one, never
+                // read from the file, whose grant the inventory refused. A
+                // `Seeding` run stands no SPU and carries none
+                // (`weaver-types-Spec` section 4.2).
+                spu_instruction: (!matches!(
+                    inventory.binding,
+                    weaver_types::EnterBinding::Seeding { .. }
+                ))
+                .then(|| {
+                    let mut instruction = inventory.config.spu_instruction.clone();
+                    let diagnostic =
+                        matches!(inventory.binding, weaver_types::EnterBinding::Diagnostic);
+                    instruction.decoder.refeed_permission = diagnostic;
+                    instruction.decoder.column_permission = diagnostic;
+                    instruction
+                }),
+                binding: inventory.binding.clone(),
+                state_election: inventory.config.state_election.clone().unwrap_or_default(),
+                state_store: inventory.config.state_store.clone().unwrap_or_default(),
+                declaration: inventory.declaration.clone(),
+                restore: inventory.lineage.clone(),
+                // **The reset is the marker's**, per Spec section 4: the
+                // prior run still open, or forced closed without its save
+                // point, rides the enter beside the lineage.
+                reset,
+                stack,
+                // The boundary file's digest, the cause and the judged
+                // libraries, per `weaver-types-Spec` section 4 as of
+                // 2026-10-03, which the harness records on the load event.
+                boundary: config.require_boundary()?.digest.clone(),
+                cause: invocation_cause(),
+                // The operator's uid, the root's key, per `weaver-types-Spec`
+                // section 4 on the ruling of 2026-10-06.
+                operator: config.operator,
+                library_path: config
+                    .library_path
+                    .as_ref()
+                    .map(|path| path.display().to_string()),
+                // **The bounds cross on the enter**, per `weaver-types-Spec`
+                // section 2: the harness's only source for timing the drain
+                // and the wind-down, read from the one parse admin made.
+                drain_bound: inventory
+                    .config
+                    .lifecycle
+                    .as_ref()
+                    .and_then(|bounds| bounds.drain_bound),
+                wind_down_bound: inventory
+                    .config
+                    .lifecycle
+                    .as_ref()
+                    .and_then(|bounds| bounds.wind_down_bound),
+                // **The turn-context election crosses resolved** (#423,
+                // `weaver-types-Spec` section 2): `continuous` where the
+                // declaration is silent, so the harness, which holds no
+                // declaration, never re-derives an absence.
+                turn_context: inventory.config.turn_context.unwrap_or_default(),
+                // **The loop admin found standing** (Spec section 4), judged
+                // by the inventory above under a serving binding alone.
+                wires: inventory.wires.clone(),
+            }),
+        }),
+    })
+}
+
+/// **Whether the widest enter a `Seeding` run of this inventory could send
+/// fits one coordination envelope** (#743, `weaver-admin-Spec` section 4,
+/// step 2), judged before any lock and before the copy is laid: the run's
+/// reference stood in by one minted now, of the length every minted one has;
+/// the ordinal at its widest; a reset naming a run of the same length for the
+/// longer reason; and the stack naming every binary a run may hand, the
+/// classify arm's included, each with a digest's 64 characters. Answers the
+/// rendered size and whether it fits.
+pub(crate) fn seeding_enter_fits(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    inventory: &inventory::Inventory,
+) -> Result<(usize, bool), LifecycleRefusal> {
+    let probe =
+        channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
+    let reset = Some(weaver_types::Reset {
+        prior_run: probe.clone(),
+        reason: weaver_types::ResetReason::NoCleanUnload,
+    });
+    let worker = config.worker.as_path();
+    let beside = |name: &str| {
+        worker
+            .parent()
+            .map(|directory| directory.join(name))
+            .unwrap_or_else(|| std::path::PathBuf::from(name))
+    };
+    let stack = [
+        worker.to_path_buf(),
+        beside("weaver-state"),
+        config.spu.clone(),
+        config.gate.clone(),
+        beside("weaver-spu-classify"),
+    ]
+    .iter()
+    .map(|binary| {
+        (
+            binary
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            "0".repeat(64),
+        )
+    })
+    .collect();
+    let envelope = enter_envelope(config, inventory, u64::MAX, &probe, reset, stack)?;
+    // A rendering that fails is no size: it refuses as the channel's send
+    // would answer it, never as a prompt past the envelope.
+    let size = serde_json::to_vec(&envelope)
+        .map_err(|_| LifecycleRefusal::Malformed)?
+        .len();
+    Ok((size, size <= weaver_types::MAX_ENVELOPE_BYTES))
 }
 
 /// **Stands the trace relay for a file sink**, per Spec section 6: the relay

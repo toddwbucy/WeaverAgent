@@ -86,6 +86,11 @@ const GATE_FRAME_BOUND: usize = 65_536;
 /// the wire file.
 const FRAME_BOUND: usize = 262_144;
 
+/// An `install_prompt`'s bytes, section 8.12: 1 to 32768 (#743), the prompt
+/// bound counted raw. The root program counts it escaped as the enter
+/// carries it, and judges the characters, which the service does not.
+const PROMPT_FRAME_BOUND: usize = 32_768;
+
 /// The eight verbs, in the order a grants answer names them (section 8.3).
 const VERBS: [&str; 8] = [
     "show",
@@ -984,7 +989,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         // be told from a line.
         "install_loop" if loop_asks => judge_frame(body, "install-loop", FRAME_BOUND),
         "gate_adopt" if gate_asks => judge_frame(body, "gate-adopt", GATE_FRAME_BOUND),
-        "install_prompt" if prompt_asks => judge_frame(body, "seed", FRAME_BOUND),
+        "install_prompt" if prompt_asks => judge_frame(body, "seed", PROMPT_FRAME_BOUND),
         "prompt" | "save_points" if prompt_asks => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;

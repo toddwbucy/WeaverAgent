@@ -17,14 +17,18 @@ fn framed(bytes: &[u8], digest: &str) -> Vec<u8> {
 }
 
 /// **`seed`'s input is judged before any lock**, per `weaver-admin-Spec`
-/// section 4, step 1: a line out of its form, a count past 262144, bytes short
+/// section 4, step 1: a line out of its form, a count past 32768, bytes short
 /// of the count, a digest that disagrees, bytes that are not UTF-8 and bytes
-/// holding a NUL each refuse `PromptRefused` naming the cause, and no lock is
-/// taken and nothing laid: the run directory holds no lock file and the
-/// territory no `prompts/`.
+/// holding a NUL each refuse `PromptRefused` naming the cause; so do a
+/// control character other than tab, line feed and carriage return
+/// (`encoding`) and an escaped form one byte past 32768 (`frame`, #743); and
+/// no lock is taken and nothing laid: the run directory holds no lock file
+/// and the territory no `prompts/`. A prompt at the escaped bound, and one
+/// holding tab, line feed and carriage return, pass step 1.
 ///
 /// Perturbations: map `Digest` to `Frame`, and the digest case reads `frame`;
-/// take the invocation lock before the frame, and a lock file stands.
+/// take the invocation lock before the frame, and a lock file stands; drop
+/// the control check or the escaped bound, and its rows go on to step 2.
 #[test]
 fn seeds_input_is_judged_before_any_lock() {
     let (config, _base) = log_config("seed-input");
@@ -54,12 +58,43 @@ fn seeds_input_is_judged_before_any_lock() {
     );
     refused(Vec::new(), PromptInput::Frame, "no input");
     // The bound is the Spec's number, written out.
-    let past = vec![b'a'; 262_145];
+    let past = vec![b'a'; 32_769];
     refused(
         framed(&past, &sha(&past)),
         PromptInput::Frame,
-        "a count past 262144",
+        "a count past 32768",
     );
+    // The escaped form one byte past 32768: 16384 quotes and one letter.
+    let mut escaped = vec![b'"'; 16_384];
+    escaped.push(b'a');
+    refused(
+        framed(&escaped, &sha(&escaped)),
+        PromptInput::Frame,
+        "an escaped form one byte past 32768",
+    );
+    for control in ["\u{1}", "\u{1f}", "\u{7f}", "\u{85}"] {
+        let bytes = format!("a{control}b").into_bytes();
+        refused(
+            framed(&bytes, &sha(&bytes)),
+            PromptInput::Encoding,
+            &format!("the control character {control:?}"),
+        );
+    }
+    // At the bound, and with the three admitted controls, step 1 passes:
+    // what refuses next is the agent's judgment, never the frame.
+    for passing in [vec![b'"'; 16_384], b"a\tb\nc\rd".to_vec()] {
+        let mut laid = None;
+        let answered = seed(
+            &config,
+            &agent,
+            &framed(&passing, &sha(&passing))[..],
+            &mut laid,
+        );
+        assert!(
+            !matches!(answered, Err(LifecycleRefusal::PromptRefused { .. })),
+            "{answered:?}"
+        );
+    }
     let mut short = framed(text, &sha(text));
     short.pop();
     refused(short, PromptInput::Frame, "bytes short of the count");
@@ -120,6 +155,12 @@ fn the_identity_cost_is_the_harnesss_to_the_octet() {
     );
     // Escapes count as the member renders them.
     assert!(!identity_fits(&"\u{1}".repeat(262_144), session, run));
+    // Within the escaped bound the identity bound cannot be reached (#743).
+    assert!(identity_fits(
+        &"\"".repeat(weaver_types::PROMPT_ESCAPED_BOUND / 2),
+        session,
+        run
+    ));
 }
 
 /// **A `Seeding` run's inventory**, per `weaver-admin-Spec` section 4, step

@@ -3009,11 +3009,11 @@ fn the_prompt_asks_are_version_4_s_alone() {
 }
 
 /// **An `install_prompt` that frames nothing closes the connection**,
-/// section 8.12: a length out of 1 to 262144 or not an integer, a sha256 of
-/// another shape, or a principal of another shape, is `ask_malformed`, and
-/// nothing is read or run, while a frame of 1 or of 262144 bytes is taken,
-/// its grant read on the `seed` line. Perturbation: admit `gate_adopt`'s
-/// bound, and the 262144 row is refused for its line.
+/// section 8.12: a length out of 1 to 32768 (#743) or not an integer, a
+/// sha256 of another shape, or a principal of another shape, is
+/// `ask_malformed`, and nothing is read or run, while a frame of 1 or of
+/// 32768 bytes is taken, its grant read on the `seed` line. Perturbation:
+/// admit `install_loop`'s bound, and the 32769 row is taken.
 #[test]
 fn an_install_prompt_that_frames_nothing_closes_the_connection() {
     let fx = fixture("prompt-shape");
@@ -3027,7 +3027,7 @@ fn an_install_prompt_that_frames_nothing_closes_the_connection() {
     let quoted = format!("\"{good}\"");
     for line in [
         ask("0", &quoted, server),
-        ask("262145", &quoted, server),
+        ask("32769", &quoted, server),
         ask("\"5\"", &quoted, server),
         ask("5", &format!("\"{}\"", good.to_uppercase()), server),
         ask("5", &quoted, r#"{"kind":"robot"}"#),
@@ -3043,8 +3043,8 @@ fn an_install_prompt_that_frames_nothing_closes_the_connection() {
     }
     assert!(fx.argv().is_empty());
     // The contract's number, not the constant's: a bound that shrank would
-    // still refuse 262145 and accept its own largest frame.
-    for length in [1, 262_144] {
+    // still refuse 32769 and accept its own largest frame.
+    for length in [1, 32_768] {
         let bytes = vec![b'#'; length];
         let mut c = fx.opened_v4();
         send_install_prompt(&mut c, &bytes);

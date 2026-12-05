@@ -6857,3 +6857,154 @@ fn admin_log_counts_a_listing_and_copies_no_line() {
         surface::render_answer(&LifecycleAnswer::NoPrompt)
     );
 }
+
+/// A `Seeding` inventory over a declaration naming `session`, carrying the
+/// prompt `prompt` (#743). The enter carries the declaration's digest, 64
+/// characters whatever the file's size, so what a declaration can widen it by
+/// is the members its parse hands on: the session's name above all, which the
+/// grammar does not bound.
+fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
+    let source = format!(
+        concat!(
+            "session = \"{}\"\n",
+            "tool-set = []\n",
+            "binding-kind = \"diagnostic\"\n",
+            "\n",
+            "[spu-instruction.decoder]\n",
+            "residual-readout-election = false\n",
+            "tunable-values = {{}}\n",
+            "\n",
+            "[spu-instruction.decoder.model-binding]\n",
+            "artifact = \"/models/decoder.gguf\"\n",
+            "devices = [0]\n",
+            "\n",
+            "[trace-sink]\n",
+            "kind = \"file\"\n",
+            "path = \"/var/lib/weaver-agent/weaver-alpha/trace.ndjson\"\n",
+            "create = true\n",
+        ),
+        session
+    );
+    let parsed = weaver_types::parse(&source).expect("the declaration parses");
+    let mut inventory = inventory::Inventory {
+        config: parsed,
+        identity: "weaver-alpha".into(),
+        declaration: inventory::declaration_digest(&source),
+        binding: weaver_types::EnterBinding::Diagnostic,
+        lineage: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
+        shell: None,
+        wires: None,
+    };
+    prompt_seed::seeding_inventory(&mut inventory, prompt);
+    inventory
+}
+
+/// A config whose paths are an installed stack's, with a library path, so
+/// the enter is rendered at a deployment's width.
+fn installed_config() -> ServiceConfig {
+    let mut config = unread_config();
+    config.worker = PathBuf::from("/opt/weaver/bin/weaver-harness-worker");
+    config.spu = PathBuf::from("/opt/weaver/bin/weaver-spu");
+    config.gate = PathBuf::from("/opt/weaver/bin/weaver-gate");
+    config.library_path = Some(PathBuf::from("/opt/weaver/lib"));
+    config
+}
+
+/// **A prompt at the escaped bound fits one enter** (#743,
+/// `weaver-admin-Spec` section 4, step 2): 16384 quotes, the worst escape a
+/// prompt admits, are 32768 bytes escaped, and the widest enter carrying them
+/// renders within 64 KiB, the prompt adding exactly its escaped length. The
+/// measured size is printed for the act's body, and the widest is never
+/// narrower than an enter the start step sends. Perturbations: render the
+/// stack's digests empty, and the widest is narrower than a sent enter; count
+/// the prompt raw, and the difference is 16384.
+#[test]
+fn a_prompt_at_the_escaped_bound_fits_one_enter() {
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let session = "fixture-session";
+    let prompt = "\"".repeat(weaver_types::PROMPT_ESCAPED_BOUND / 2);
+    assert_eq!(
+        weaver_types::prompt_escaped_length(&prompt),
+        weaver_types::PROMPT_ESCAPED_BOUND
+    );
+    let (size, fits) = seeding_enter_fits(&config, &agent, &seeding_over(session, &prompt))
+        .expect("the enter renders");
+    let (empty, _) =
+        seeding_enter_fits(&config, &agent, &seeding_over(session, "")).expect("the enter renders");
+    eprintln!(
+        "the widest Seeding enter at the bound: {size} bytes of {}",
+        weaver_types::MAX_ENVELOPE_BYTES
+    );
+    assert!(fits, "{size} bytes");
+    assert_eq!(size - empty, weaver_types::PROMPT_ESCAPED_BOUND);
+    // **The widest is never narrower than an enter the start step sends**:
+    // the same inventory, a run minted now, the first ordinal, no reset, and
+    // the four binaries a run with a member hands, each with a real digest's
+    // 64 characters.
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let stack = [
+        "weaver-harness-worker",
+        "weaver-state",
+        "weaver-spu",
+        "weaver-gate",
+    ]
+    .iter()
+    .map(|name| (name.to_string(), "f".repeat(64)))
+    .collect();
+    let sent = enter_envelope(
+        &config,
+        &seeding_over(session, &prompt),
+        1,
+        &run,
+        None,
+        stack,
+    )
+    .expect("the enter builds");
+    let sent = serde_json::to_vec(&sent).expect("renders").len();
+    assert!(size >= sent, "the widest {size} against a sent {sent}");
+}
+
+/// **A declaration whose session carries the enter past one envelope refuses
+/// `frame` before any lock, with nothing laid** (#743, Spec section 4, step
+/// 2): the grammar does not bound the session's name, which the enter
+/// carries, so `judge_seeding`, which `seed` calls before the invocation lock
+/// and again on the inventory taken under the run lock, answers
+/// `PromptRefused` naming `frame` for a prompt within its bound under a
+/// session of 64 KiB, writes nothing, and passes the same prompt under a short
+/// session. Perturbation: drop the render check, and the long row passes.
+#[test]
+fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame() {
+    let (mut config, _base) = log_config("seed-enter-past");
+    config.worker = installed_config().worker;
+    let agent = AgentName("alpha".into());
+    let prompt = "You are Ada.";
+    let long = "s".repeat(weaver_types::MAX_ENVELOPE_BYTES);
+    let before = std::fs::read_dir(config.run_directory())
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(
+        prompt_seed::judge_seeding(&config, &agent, &seeding_over(&long, prompt), prompt),
+        Err(LifecycleRefusal::PromptRefused {
+            cause: weaver_types::PromptInput::Frame
+        })
+    );
+    assert_eq!(
+        prompt_seed::judge_seeding(
+            &config,
+            &agent,
+            &seeding_over("fixture-session", prompt),
+            prompt
+        ),
+        Ok(())
+    );
+    let after = std::fs::read_dir(config.run_directory())
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(before, after, "no lock file is made");
+    assert!(
+        !config.territory.join("prompts").exists(),
+        "nothing is laid"
+    );
+}

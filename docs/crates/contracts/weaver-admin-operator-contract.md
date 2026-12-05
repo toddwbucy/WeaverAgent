@@ -1050,6 +1050,7 @@ service:
 | A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |
 | A frame's bytes (section 8.9) | 1 to 262144, with their sha256 | an `install_loop` framing outside it is `refused` `ask_malformed`, closed |
 | An `install_loop`'s bytes | 10 seconds from its line | `refused` `ask_malformed`, closed, nothing started |
+| An `install_prompt` frame's bytes (section 8.12) | 1 to 32768, with their sha256; the root program bounds the escaped length at 32768 too | an `install_prompt` framing outside it is `refused` `ask_malformed`, closed |
 | A `gate_adopt` frame's bytes (section 8.11) | 1 to 65536, with their sha256 | a `gate_adopt` framing outside it is `refused` `ask_malformed`, closed |
 | A `gate_adopt`'s bytes | 10 seconds from its line | `refused` `ask_malformed`, closed, nothing started |
 | The root program's standard input on a `gate-adopt` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `GateRefused` `frame`, answered `ran`, nothing laid. The service stops feeding at the same bound, and the run's final line waits for its feed to end |
@@ -1532,9 +1533,31 @@ territory and its `save-points/` are root's.
 {"install_prompt":{"length":1834,"sha256":"<64 hex>","principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
 ```
 
-- **The frame** is section 8.9's, with `length` an integer from 1 to 262144 and the
+- **The frame** is section 8.9's, with `length` an integer from 1 to 32768 and the
   bytes the prompt's UTF-8 text, carried untouched. A frame of another shape is refused
   `ask_malformed` and closes the connection.
+- **The prompt's bound counts its escaped length** (#743), the form the enter carries
+  it in to the harness, so the enter carrying it fits one coordination envelope of
+  64 KiB:
+  - **The characters.** The text is UTF-8 and holds no control character, the Unicode
+    category Cc (U+0000 to U+001F and U+007F to U+009F), but tab (U+0009), line feed
+    (U+000A) and carriage return (U+000D).
+  - **The escaped length** is the number of bytes in the text's JSON string form, the
+    quotes excluded. A quote (U+0022), a backslash (U+005C), a tab, a line feed and a
+    carriage return count two bytes each. Every other character counts its UTF-8
+    bytes.
+  - **The bound.** The escaped length is at most 32768. The raw bytes are then at most
+    32768 too, which is the frame's `length` bound above.
+  - **Three worked lengths:**
+    - `You are a careful assistant.` is 28 bytes and 28 escaped.
+    - `Say "yes" or "no".` with a line feed after it is 19 bytes and 24 escaped.
+    - `caf`, then e with an acute accent (U+00E9), a tab, then `ok` is 8 bytes and 9
+      escaped: the accented letter is its two UTF-8 bytes either way, and the tab
+      counts two escaped.
+
+  A connector checks both before it sends. The service judges neither. The root
+  program refuses a control character `PromptRefused` naming `encoding`, and an escaped
+  length past 32768 `PromptRefused` naming `frame`.
 - **The bytes arrive within 10 seconds of the ask line**, or the connection is refused
   `ask_malformed` and closed, and nothing starts.
 - **From its last byte it is a verb ask of section 8.4 by the verb `seed`**, in
@@ -1545,7 +1568,8 @@ territory and its `save-points/` are root's.
 - **The service writes the frame to the root program's standard input**: one line,
   exactly `{"length":N,"sha256":"<hex>"}`, then the bytes, then the end of input. It
   judges neither the digest nor the text. The root program judges the count, the digest,
-  UTF-8 with no NUL, and the bound, before it stands anything.
+  the characters, the escaped bound and the enter's size, before it stands anything
+  (`weaver-admin-Spec` section 4, steps 1 and 2).
 - **The root program stands one run under the `Seeding` binding** (`weaver-admin-Spec`
   section 6, `weaver-harness-Spec` section 6.1). The run raises no gate, runs no loop and
   makes no generation, so it needs no device and no model resident. It seats nothing

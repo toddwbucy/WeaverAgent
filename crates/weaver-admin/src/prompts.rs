@@ -18,9 +18,17 @@ use crate::save_points::{self, LinePrompt, Owner};
 /// The territory's entry holding the kept copies.
 pub const PROMPTS: &str = "prompts";
 
-/// **A prompt's bytes**: at most 262144, the bound `seed`'s frame admits
-/// (`weaver-admin-Spec` section 4), so no copy this crate laid is past it.
-pub const PROMPT_BOUND: u64 = 262_144;
+/// **A prompt's bytes**: at most 32768, the bound `seed`'s frame admits
+/// (`weaver-admin-Spec` section 4, #743): its escaped form is at most
+/// [`weaver_types::PROMPT_ESCAPED_BOUND`], and its raw bytes are never more,
+/// so no copy this crate lays is past it.
+pub const PROMPT_BOUND: u64 = weaver_types::PROMPT_ESCAPED_BOUND as u64;
+
+/// **A kept copy's bytes as read**: at most 262144, the frame `seed` admitted
+/// before #743, so a copy an earlier build kept still reads back
+/// (`weaver-admin-operator-contract` section 8.12's `prompt`) though no seed
+/// lays one past [`PROMPT_BOUND`] now.
+pub const PROMPT_READ_BOUND: u64 = 262_144;
 
 /// What `prompts/` keeps of one digest.
 #[derive(Debug, PartialEq, Eq)]
@@ -84,7 +92,7 @@ pub fn read_prompt(
 /// a directory, `file_owner`'s uid, the access group, mode `0750` and no
 /// access-control entry beyond it; then `prompts/<sha256>` opened beneath that,
 /// judged a regular file, `file_owner`'s uid, the access group, mode `0640`, no
-/// access-control entry, within [`PROMPT_BOUND`], and its bytes digesting to
+/// access-control entry, within [`PROMPT_READ_BOUND`], and its bytes digesting to
 /// its name. An entry that does not stand is [`Kept::Unkept`]; one that stands
 /// and does not judge refuses `BoundaryUnverified`, naming why on standard
 /// error.
@@ -166,21 +174,21 @@ pub fn read_kept(
         return Err(refuse(format!("{sha256} is not mode 0640")));
     }
     judge_entries(file.as_fd(), sha256, &refuse)?;
-    if metadata.len() > PROMPT_BOUND {
+    if metadata.len() > PROMPT_READ_BOUND {
         return Err(refuse(format!(
-            "{sha256} is {} bytes, past the bound of {PROMPT_BOUND}",
+            "{sha256} is {} bytes, past the bound of {PROMPT_READ_BOUND}",
             metadata.len()
         )));
     }
     // **Bounded through the read as well**, as a published save point is.
     let mut bytes = Vec::new();
     (&mut file)
-        .take(PROMPT_BOUND + 1)
+        .take(PROMPT_READ_BOUND + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| refuse(format!("{sha256} does not read: {e}")))?;
-    if bytes.len() as u64 > PROMPT_BOUND {
+    if bytes.len() as u64 > PROMPT_READ_BOUND {
         return Err(refuse(format!(
-            "{sha256} grew past the bound of {PROMPT_BOUND} as it was read"
+            "{sha256} grew past the bound of {PROMPT_READ_BOUND} as it was read"
         )));
     }
     let digest: String = sha2::Sha256::digest(&bytes)

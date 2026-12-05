@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use sha2::Digest as _;
 use weaver_types::{LifecycleAnswer, LifecycleRefusal};
 
-use super::{Kept, PROMPT_BOUND, lay_copy, read_kept, read_prompt};
+use super::{Kept, PROMPT_BOUND, PROMPT_READ_BOUND, lay_copy, read_kept, read_prompt};
 use crate::save_points::{Owner, open_directory};
 
 /// A territory with `save-points/` in a scratch directory, under this test's
@@ -225,7 +225,8 @@ fn a_kept_copy_that_does_not_judge_refuses() {
 
     // The bound is the Spec's number, written out, so a test built from
     // the constant cannot move with it.
-    assert_eq!(PROMPT_BOUND, 262_144);
+    assert_eq!(PROMPT_BOUND, 32_768);
+    assert_eq!(PROMPT_READ_BOUND, 262_144);
     let large = vec![b'a'; 262_145];
     let large_digest = t.keep(&large, 0o750, 0o640);
     assert_eq!(
