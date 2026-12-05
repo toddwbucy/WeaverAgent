@@ -210,7 +210,6 @@ fn complete_serving_grammar_retains_every_common_and_new_setting() {
     assert_eq!(state.placement.c_tail, 22);
     state.validate(&["sh".into()]).unwrap();
     assert!(parsed.agent().state_election.is_none());
-    assert!(parsed.agent().restore.is_none());
 }
 
 #[test]

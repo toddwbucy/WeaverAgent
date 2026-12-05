@@ -418,15 +418,15 @@ fn the_decode_refuses_the_noncanonical_forms() {
 /// `null` among them, and an array refuses, which serde alone would read by
 /// position. Perturbations: read the line as a `serde_json::Value` instead and
 /// the repeated role reads as its last spelling, `system`; drop the opening
-/// byte's check and `["x","system"]` reads as the seeding line.
+/// byte's check and `["x","system"]` reads as a system line.
 #[test]
 fn a_request_line_decodes_typed_with_each_member_once() {
     let parse = |line: &str| weaver_types::TurnRequest::parse(line.as_bytes());
     let bare = parse(r#"{"text":"hi"}"#).expect("a bare line");
     assert_eq!((bare.text.as_str(), bare.role), ("hi", None));
-    let seeding = parse(r#"{"role":"system","text":"You are Karl."}"#).expect("the seeding line");
+    let system = parse(r#"{"role":"system","text":"You are Karl."}"#).expect("a system line");
     assert_eq!(
-        seeding.role,
+        system.role,
         Some(serde_json::Value::String("system".into()))
     );
     let null = parse(r#"{"role":null,"text":"hi"}"#).expect("null crosses as written");
@@ -829,7 +829,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
     weaver_types::EnterPayload {
         session: weaver_types::SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
-        spu_instruction: weaver_types::SpuInstruction {
+        spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: weaver_types::DecoderInstruction {
                 model_binding: weaver_types::ModelBinding {
@@ -844,7 +844,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
                 column_permission: false,
                 tunable_values: Default::default(),
             },
-        },
+        }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -1349,4 +1349,43 @@ fn an_absent_adapter_is_an_omitted_key_and_null_refuses() {
 fn the_loop_pass_bounds_are_the_contracts() {
     assert_eq!(weaver_types::LOOP_PASS_BOUND_MS, 10_000);
     assert_eq!(weaver_types::LOOP_PASS_ASKS, 64);
+}
+
+/// **A `Seeding` enter carries its prompt and no SPU instruction**, per
+/// `weaver-types-Spec` section 4.2 and `weaver-admin-harness-contract` section
+/// 3 (the operator's ruling of 2026-12-02): the binding spells
+/// `{"kind":"seeding","prompt":...}`, the instruction is absent from the wire
+/// and reads back absent, and `well_formed` holds only where the instruction
+/// is absent under `Seeding` alone.
+///
+/// Perturbations: serialize an absent instruction as `null`, and the first
+/// assertion fails; make `well_formed` true for every pairing, and the last
+/// two fail.
+#[test]
+fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
+    let mut seeding = sample_enter_payload();
+    let instruction = seeding.spu_instruction.take();
+    seeding.binding = weaver_types::EnterBinding::Seeding {
+        prompt: "You are Ada.".into(),
+    };
+    let json = serde_json::to_value(&seeding).unwrap();
+    assert!(
+        json.get("spu-instruction").is_none(),
+        "an absent instruction is absent on the wire: {json}"
+    );
+    assert_eq!(
+        json["binding"],
+        serde_json::json!({"kind": "seeding", "prompt": "You are Ada."})
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
+    assert_eq!(back, seeding);
+    assert!(seeding.well_formed(), "Seeding without an instruction");
+    let serving = sample_enter_payload();
+    assert!(serving.well_formed(), "Serving with an instruction");
+    let mut carrying = seeding.clone();
+    carrying.spu_instruction = instruction;
+    assert!(!carrying.well_formed(), "Seeding with an instruction");
+    let mut bare = sample_enter_payload();
+    bare.spu_instruction = None;
+    assert!(!bare.well_formed(), "Serving without an instruction");
 }

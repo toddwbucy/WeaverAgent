@@ -46,8 +46,10 @@ mod inventory;
 mod log;
 mod loop_folder;
 mod name_rule;
+mod prompt_seed;
 mod prompts;
 mod random;
+mod restore_input;
 mod save_points;
 mod scope;
 // Dormant root lifecycle composition; selected only with the qualified worker.
@@ -130,7 +132,7 @@ struct ServiceConfig {
     /// where the force ends a run (3.0, the conclusion's row 2).
     territory_unjudged: bool,
     /// The operator's uid, the box's own fact about whose data defines the
-    /// agent, per section 9: the harness admits the seeding line from it.
+    /// agent, per section 9, carried on the enter.
     operator: u32,
     /// The access group's gid, the group of the files beneath the territory
     /// (the territory's own is the state group), which the declaration, the
@@ -435,7 +437,8 @@ fn dispatch_with_plan(
 }
 
 /// **One verb, dispatched and recorded**, with `input` the standard input
-/// only `install-loop` and `gate-adopt` read (Spec section 2).
+/// only `install-loop`, `gate-adopt`, `seed` and `restore` read (Spec
+/// section 2).
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
@@ -463,6 +466,10 @@ fn dispatch_said(
             "install-loop",
             install_loop(config, &agent, input, &mut laid).map(Said::from),
         ),
+        surface::Request::Seed(agent) => (
+            "seed",
+            prompt_seed::seed(config, &agent, input, &mut laid).map(Said::from),
+        ),
         surface::Request::GateKey(_) => ("gate-request", gate_request(config).map(Said::from)),
         surface::Request::GateAdopt(_) => (
             "gate-adopt",
@@ -472,6 +479,9 @@ fn dispatch_said(
         surface::Request::ReadPrompt(_) => ("read-prompt", read_prompt(config)),
         surface::Request::ListSavePoints(_) => {
             ("list-save-points", list_save_points(config).map(Said::from))
+        }
+        surface::Request::Restore(agent) => {
+            ("restore", restore(config, &agent, input).map(Said::from))
         }
         other => {
             let (verb, outcome) = dispatch_answer(config, other, plan);
@@ -518,16 +528,17 @@ fn dispatch_answer(
         surface::Request::Stop(_) => ("stop", stop(config)),
         surface::Request::Show(_) => ("show", show(config)),
         surface::Request::SavePoint(agent) => ("save-point", save_point(config, &agent)),
-        surface::Request::Restore(agent) => ("restore", restore(config, &agent)),
         surface::Request::ForceUnload(_) => ("force-unload", force_unload(config)),
         surface::Request::PlanUpdate(agent) => ("plan-update", plan(config, &agent)),
         surface::Request::InstallLoop(_)
+        | surface::Request::Seed(_)
+        | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
         | surface::Request::ReadPrompt(_)
         | surface::Request::ListSavePoints(_)
         | surface::Request::GateKey(_)
         | surface::Request::GateAdopt(_) => {
-            unreachable!("dispatch_said answers the loop's and gate-con's lines")
+            unreachable!("dispatch_said answers the lines that read their input")
         }
     }
 }
@@ -787,9 +798,8 @@ use name_rule::well_formed;
 /// number in the spawn path itself, and returns the harness's end for the
 /// enter directive to courier, speaking on neither, per `weaver-admin-PRD`
 /// section 2. The binary is discovered beside the worker's own. A `None`
-/// return is the leg not standing, which the load refuses where the
-/// declaration elects a member (Codex on #94), never running without a leg
-/// the declaration asked for.
+/// return is the leg not standing, which the load refuses (Codex on #94),
+/// every agent standing on its member.
 /// The save point's descriptor in the member, per `weaver-state-Spec`
 /// section 2: a fixed convention between this crate and the member.
 const SAVE_POINT_FD: std::os::fd::RawFd = 4;
@@ -807,21 +817,14 @@ fn stand_state_member(
     save_point: Option<std::os::fd::OwnedFd>,
     placement: std::os::fd::RawFd,
 ) -> Option<std::os::fd::OwnedFd> {
-    // `none` declines the member, per `weaver-state-PRD` section 4 as of
-    // 2026-09-04: nothing is stood, no territory is made, and the harness's
-    // end is absent from the enter by the declaration's own word.
-    let store = inventory.config.state_store.clone().unwrap_or_default();
-    if store.engine == weaver_types::StoreEngine::None {
-        return None;
-    }
     let binary_directory = config.worker.parent()?;
     let binary = binary_directory.join("weaver-state");
     if !binary.exists() {
         return None;
     }
-    // The member's account, which section 4 required of every election but
-    // `none` before this load reached here.
-    let member_account = inventory.member_account?;
+    // The member's account, which section 4 required of every agent before
+    // this load reached here.
+    let member_account = inventory.member_account;
     let territory_root = inventory::sink_directory(&inventory.config.trace_sink);
     let territory = prepare_territory(config.territory_fd().ok()?, territory_root, member_account)?;
     // **The first door is a socketpair this crate creates and speaks on
@@ -1206,8 +1209,37 @@ fn take_inventory(
     config: &ServiceConfig,
     agent: &AgentName,
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
+    take_inventory_seeding(config, agent, None)
+}
+
+/// `take_inventory`, with `seeding` the prompt of `seed`'s run where the
+/// verb is `seed` (Spec section 4, step 2).
+fn take_inventory_seeding(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    seeding: Option<&str>,
+) -> Result<inventory::Inventory, LifecycleRefusal> {
     judge_reader(&config.require_boundary()?.reader, agent)?;
-    let mut inventory = room_inventory(config, agent)?;
+    let inventory = room_inventory(config, agent)?;
+    judged_inventory(config, agent, inventory, seeding)
+}
+
+/// **The inventory's last judgment, the loop's**: the reader and the room's
+/// inventory are judged before it, for every verb alike. Where the verb is
+/// `seed`, the binding becomes `Seeding` first, so `judge_loop` passes it and
+/// nothing of the loop folder is judged, the agent's folder beside the base,
+/// its ancestors and `loop/` included (Spec section 4, step 2, the exception
+/// named for `seed`): the `Seeding` run stands no loop and reads none, and an
+/// agent with none laid seeds while its load still refuses naming `loop`.
+fn judged_inventory(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    mut inventory: inventory::Inventory,
+    seeding: Option<&str>,
+) -> Result<inventory::Inventory, LifecycleRefusal> {
+    if let Some(prompt) = seeding {
+        prompt_seed::seeding_inventory(&mut inventory, prompt);
+    }
     judge_loop(config, agent, &mut inventory)?;
     Ok(inventory)
 }
@@ -1445,7 +1477,7 @@ fn inventory_boundary(
         // the uid the spawn drops to and the uid that owns the territory are
         // the account database's fact and not this crate's. An absent account is a box
         // the provisioning has not finished, which section 4 refuses for
-        // every election but `none`.
+        // every agent.
         member_account: nix::unistd::User::from_name(&inventory::member_identity_for(agent))
             .ok()
             .flatten()
@@ -1686,7 +1718,7 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::Load)?;
     let mut standing = Standing::default();
-    match run_load(config, agent, &mut standing) {
+    match run_load(config, agent, &mut standing, None, &mut None) {
         Ok(()) => Ok(LifecycleAnswer::State {
             plan: None,
             state: weaver_types::AgentState::Idle,
@@ -1711,11 +1743,20 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
 /// invocation before anything forks, then the inventory, the sink, the
 /// runtime directory, the member and the worker, each child inheriting the
 /// run lock's description, then the dial and the enter under its bound.
+///
+/// **`seeding` names the prompt of `seed`'s run** (Spec section 4, the prompt
+/// and the save points, steps 3 to 5): the same order under the `Seeding`
+/// binding, the room recovered first as the load recovers it, then the copy
+/// laid in `prompts/` (`laid` set once it stands), no save point selected and
+/// no lineage carried, no gate door, no commands directory and no loop.
 fn run_load(
     config: &ServiceConfig,
     agent: &AgentName,
     standing: &mut Standing,
+    seeding: Option<&Seeding<'_>>,
+    laid: &mut Option<(String, u64)>,
 ) -> Result<(), LifecycleRefusal> {
+    let verb = if seeding.is_some() { "seed" } else { "load" };
     let run_directory = config.run_directory();
     // **The marker is read before anything stands, and a marker that does
     // not read refuses the load** (the custody audit's G8): it is the reset
@@ -1730,6 +1771,11 @@ fn run_load(
             Err(_) => verb_table::WorkerSeen::Active,
         };
         let seen = verb_table::Seen::RunLockHeld(worker);
+        // **`seed` refuses `AgentRunning` wherever the run lock is held**
+        // (Spec section 4, step 3).
+        if seeding.is_some() {
+            return Err(LifecycleRefusal::AgentRunning);
+        }
         return Err(
             match verb_table::act(verb_table::Verb::Load, verb_table::class_of(seen)) {
                 verb_table::VerbAction::RefuseUnanswered => LifecycleRefusal::Unanswered,
@@ -1737,14 +1783,38 @@ fn run_load(
             },
         );
     };
-    let mut inventory = take_inventory(config, agent)?;
+    let mut inventory = take_inventory_seeding(config, agent, seeding.map(|seeding| seeding.text))?;
     // **The publication opens the validate step, under the run lock**, per
     // Spec sections 3 and 6: what an unclean stop left in the room is
     // published now and selectable below.
     // Refused here only where the manifest or the directory refuses, which
     // the selection below would refuse too; a room with nothing to publish
     // is no refusal.
-    let selected = publish_then_select(config, agent, &inventory)?;
+    let selected = if seeding.is_some() {
+        // **A `Seeding` run restores nothing** (Spec section 4, step 5): the
+        // room is recovered as the load recovers it, and a room left
+        // unpublished refuses as at the load, so no recovered save point
+        // later outranks the seed's.
+        let (_, deferred) = publish_from_room_noting(config, agent, &[])?;
+        load_may_select_as(config, verb, deferred)?;
+        // **The copy is laid once the room is recovered** (step 4), under
+        // both locks.
+        if let Some(seeding) = seeding {
+            prompts::lay_copy(
+                config.territory_fd()?,
+                config.file_owner(),
+                &seeding.frame.sha256,
+                &seeding.frame.bytes,
+            )?;
+            *laid = Some((
+                seeding.frame.sha256.clone(),
+                seeding.frame.bytes.len() as u64,
+            ));
+        }
+        None
+    } else {
+        publish_then_select(config, agent)?
+    };
     if let Some(selected) = selected.as_ref() {
         record(
             config,
@@ -1777,8 +1847,10 @@ fn run_load(
     )?;
     // **The gate's door is laid before any fork** (Spec section 6), as root,
     // grouped to the gate group the gate connector holds in place of the
-    // agent's own group.
-    start::prepare_gate_door(&config.run_directory(), &account)?;
+    // agent's own group. A `Seeding` run raises no gate and lays none.
+    if seeding.is_none() {
+        start::prepare_gate_door(&config.run_directory(), &account)?;
+    }
     let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
         .map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
     // **The run is minted before the agent's cgroup is made**, per Spec
@@ -1791,7 +1863,7 @@ fn run_load(
         channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
     // **The agent's cgroup is made holding both locks, before any
     // constituent forks** (Spec section 3, the order within a load; 6.1).
-    let cgroup = make_agent_cgroup(config, agent, &run_reference.0, &account)?;
+    let cgroup = make_agent_cgroup(config, verb, agent, &run_reference.0, &account)?;
     standing.cgroup_run = Some(run_reference.0.clone());
     // **The commands directory is rebuilt at every load where the shell is
     // granted** (#29, Spec section 6), after the agent's cgroup so the
@@ -1805,7 +1877,7 @@ fn run_load(
     }
     record(
         config,
-        "load",
+        verb,
         &format!(
             "the agent's cgroup {} for run {}",
             cgroup.record.path, cgroup.record.run
@@ -1829,7 +1901,6 @@ fn run_load(
         }
         _ => None,
     };
-    let member_elected = inventory.member_account.is_some();
     let state_end = stand_state_member(
         config,
         &inventory,
@@ -1838,14 +1909,13 @@ fn run_load(
         constituents_procs,
     );
     standing.forked |= state_end.is_some();
-    // **An elected member that does not stand refuses the load**: the
-    // harness would otherwise enter with no state end, skip the `restored`
-    // agreement no member can answer, and author a `load` naming a lineage
-    // nobody restored, or run an agent the declaration gave a store without
-    // one. `BindFailed` names it, and the rollback ends what forked.
-    if member_elected && state_end.is_none() {
+    // **A member that does not stand refuses the load**: every agent stands
+    // one (the operator's ruling of 2026-12-02), and the harness would
+    // otherwise enter with no state end. `BindFailed` names it, and the
+    // rollback ends what forked.
+    if state_end.is_none() {
         diag!(
-            "weaver-admin: the declaration elects a state member and none stood, so the load does not go on without it"
+            "weaver-admin: the state member did not stand, so the load does not go on without it"
         );
         return Err(LifecycleRefusal::BindFailed);
     }
@@ -1927,15 +1997,21 @@ fn run_load(
                 // The permission member is written from the resolved kind,
                 // per `weaver-admin-Spec` section 7: granted under a
                 // diagnostic enter and cleared under a serving one, never
-                // read from the file, whose grant the inventory refused.
-                spu_instruction: {
+                // read from the file, whose grant the inventory refused. A
+                // `Seeding` run stands no SPU and carries none
+                // (`weaver-types-Spec` section 4.2).
+                spu_instruction: (!matches!(
+                    inventory.binding,
+                    weaver_types::EnterBinding::Seeding { .. }
+                ))
+                .then(|| {
                     let mut instruction = inventory.config.spu_instruction.clone();
                     let diagnostic =
                         matches!(inventory.binding, weaver_types::EnterBinding::Diagnostic);
                     instruction.decoder.refeed_permission = diagnostic;
                     instruction.decoder.column_permission = diagnostic;
                     instruction
-                },
+                }),
                 binding: inventory.binding.clone(),
                 state_election: inventory.config.state_election.clone().unwrap_or_default(),
                 state_store: inventory.config.state_store.clone().unwrap_or_default(),
@@ -1951,9 +2027,8 @@ fn run_load(
                 // 2026-10-03, which the harness records on the load event.
                 boundary: config.require_boundary()?.digest.clone(),
                 cause: invocation_cause(),
-                // The operator's uid, the root's key, so the harness admits
-                // the seeding line from the operator alone, per
-                // `weaver-types-Spec` section 4 on the ruling of 2026-10-06.
+                // The operator's uid, the root's key, per `weaver-types-Spec`
+                // section 4 on the ruling of 2026-10-06.
                 operator: config.operator,
                 library_path: config
                     .library_path
@@ -2008,6 +2083,114 @@ fn run_load(
     }
 }
 
+/// **What `seed` hands the start step**: the frame it judged and the text
+/// the `Seeding` run enters (Spec section 4, steps 4 and 5).
+struct Seeding<'a> {
+    frame: &'a loop_folder::Frame,
+    text: &'a str,
+}
+
+/// **`seed` lets go of its run lock description, then leaves** (Spec
+/// section 4, step 6): the start step's `standing` holds a copy of the run
+/// lock, and the leave's wait reads the lock free only once every copy is
+/// closed, so it is dropped first, as a load lets go by exiting. Kept, the
+/// wait would pass its bound and every `seed` would refuse.
+fn leave_letting_go(
+    config: &ServiceConfig,
+    standing: Standing,
+    bounds: UnloadBounds,
+) -> Result<Option<weaver_types::SavePointReport>, LifecycleRefusal> {
+    drop(standing);
+    seed_leave_within(config, bounds)
+}
+
+/// **`seed`'s leave**, per Spec section 4, step 6, and section 3.0's
+/// `Seeding` path: a graceful leave directed at once, the run having served
+/// no turn, within the leave's bound, then the conclusion as an unload's, so
+/// the save point is published. Answers the save point the `Left` reported
+/// where the conclusion published it. The caller holds no copy of the run
+/// lock's description, so the lock frees when the run's processes end.
+///
+/// **A run that does not leave cleanly publishes nothing new, and its
+/// failure is named as `unload` names it** (`leave_within`'s graceful arms):
+/// a refusal that follows the unwind waits for the run to end and leaves
+/// the marker open; a refusal met with the run standing, `SavePointNotTaken`
+/// above all, returns with the run left standing for the operator's
+/// `unload` or `force-unload`; a listener that is not the worker refuses
+/// `BoundaryUnverified`; silence ends the run by the escalation, the marker
+/// written `Forced`. Where the `Left` reported a save point and its
+/// conclusion refused, the file stays in the member's room: the refusal says
+/// so on standard error, `admin.log` names the file, and the next `load`,
+/// `unload` or `seed` publishes it as recovered, so the prompt may still
+/// become the latest.
+fn seed_leave_within(
+    config: &ServiceConfig,
+    bounds: UnloadBounds,
+) -> Result<Option<weaver_types::SavePointReport>, LifecycleRefusal> {
+    let run_directory = config.run_directory();
+    match direct_leave_within(config, bounds.leave, LeaveDirected::Graceful) {
+        Ok(left) => {
+            let concluded = end_after_left(&run_directory, bounds)
+                .and_then(|()| open_run(config))
+                .and_then(|run| conclude_answered_as(config, "seed", run.as_deref(), &left));
+            match concluded {
+                Ok(_) => Ok(left.save_point),
+                Err(refusal) => {
+                    if let Some(report) = left.save_point.as_ref() {
+                        diag!(
+                            "weaver-admin: seed: the Seeding run took its save point {} and it did not publish; it stays in the member's room, and the next load, unload or seed publishes it as recovered, so the prompt may still become the latest",
+                            report.name
+                        );
+                        record(
+                            config,
+                            "seed",
+                            &format!(
+                                "the save point {} stays in the member's room, unpublished",
+                                report.name
+                            ),
+                        );
+                    }
+                    Err(refusal)
+                }
+            }
+        }
+        Err(LeaveFault::Refused(refusal)) if follows_the_unwind(&refusal) => {
+            diag!(
+                "weaver-admin: seed: the Seeding run's leave was refused as it unwound ({}); nothing new is published",
+                surface::render_refusal(&refusal)
+            );
+            end_after_left(&run_directory, bounds)?;
+            Err(refusal)
+        }
+        Err(LeaveFault::Refused(refusal)) => {
+            diag!(
+                "weaver-admin: seed: the Seeding run's leave was refused ({}) and the run stands; unload or force-unload it",
+                surface::render_refusal(&refusal)
+            );
+            record(
+                config,
+                "seed",
+                &format!(
+                    "refused: the leave {}; the run stands",
+                    surface::render_refusal(&refusal)
+                ),
+            );
+            Err(refusal)
+        }
+        Err(LeaveFault::WrongPeer) => Err(LifecycleRefusal::BoundaryUnverified),
+        Err(LeaveFault::Unanswered) => {
+            diag!(
+                "weaver-admin: seed: the Seeding run's leave went unanswered; it is ended and nothing new is published"
+            );
+            start::escalate_within(&run_directory, bounds.term, bounds.kill)?;
+            let run = open_run(config)?;
+            end_agent_cgroup(config, "seed", agent_cgroup::Concluding::Recorded)?;
+            write_by_rule(config, run.as_deref(), conclusion::MarkerWrite::Forced)?;
+            Err(LifecycleRefusal::Unanswered)
+        }
+    }
+}
+
 /// **Write the run's open marker once the run stands**, per Spec section 4
 /// on A3.0 item 5. **What stood before is recorded ahead of the write**
 /// (Codex on #94, round 4): a replacement that lands and whose root does
@@ -2047,17 +2230,15 @@ fn open_marker(
 /// (the #99 area 1 review, T2): the room is published under the run lock,
 /// a publication that left any file refuses the load before anything is
 /// selected, and only then is the save point selected, per Spec section 4:
-/// the one `restore` names or the latest the manifest names, judged through
-/// the descriptor the member will inherit; no member elected selects nothing,
-/// and a restore named beside the `none` engine refuses.
+/// the latest the manifest names, judged through the descriptor the member
+/// will inherit.
 fn publish_then_select(
     config: &ServiceConfig,
     agent: &AgentName,
-    inventory: &inventory::Inventory,
 ) -> Result<Option<save_points::Selected>, LifecycleRefusal> {
     let (_, deferred) = publish_from_room_noting(config, agent, &[])?;
     load_may_select(config, deferred)?;
-    select_save_point(config, inventory)
+    select_save_point(config)
 }
 
 /// **A load selects only once the room is published whole** (Codex on #94,
@@ -2068,6 +2249,15 @@ fn publish_then_select(
 /// refuses `BoundaryUnverified` instead, saying so; each load publishes up to
 /// the cap more, so the room drains and a later load stands.
 fn load_may_select(config: &ServiceConfig, deferred: bool) -> Result<(), LifecycleRefusal> {
+    load_may_select_as(config, "load", deferred)
+}
+
+/// [`load_may_select`], `admin.log` naming `verb`, `seed`'s included.
+fn load_may_select_as(
+    config: &ServiceConfig,
+    verb: &'static str,
+    deferred: bool,
+) -> Result<(), LifecycleRefusal> {
     if !deferred {
         return Ok(());
     }
@@ -2076,40 +2266,20 @@ fn load_may_select(config: &ServiceConfig, deferred: bool) -> Result<(), Lifecyc
     );
     record(
         config,
-        "load",
+        verb,
         "refused: the room holds save points not yet published; a later load continues, unless a room file the log names fails at every copy",
     );
     Err(LifecycleRefusal::BoundaryUnverified)
 }
 
-/// **Select the save point this load restores**, per Spec section 4: nothing
-/// where no member stands, a `restore` named beside the `none` engine
-/// refusing `ConfigInvalid` naming `restore`; otherwise the manifest's
-/// answer, the named one or the latest.
+/// **Select the save point this load restores**, per Spec section 4: the
+/// manifest's latest, which the `restore` verb makes of a named one.
 fn select_save_point(
     config: &ServiceConfig,
-    inventory: &inventory::Inventory,
 ) -> Result<Option<save_points::Selected>, LifecycleRefusal> {
-    let restore = inventory
-        .config
-        .restore
-        .as_ref()
-        .map(|restore| restore.save_point.as_str());
-    if inventory.member_account.is_none() {
-        if restore.is_some() {
-            diag!(
-                "weaver-admin: config invalid: restore names a save point and the store engine is none, so no member would restore it"
-            );
-            return Err(LifecycleRefusal::ConfigInvalid {
-                field: Some(FieldName("restore".into())),
-            });
-        }
-        return Ok(None);
-    }
     save_points::select(
         config.save_points_fd()?,
         config.file_owner(),
-        restore,
         save_points::ROOT,
     )
 }
@@ -2209,38 +2379,52 @@ fn save_point(
 }
 
 /// **Name the save point the next load restores**, the `restore` verb, per
-/// Spec sections 2 and 4: the one the declaration's `[restore]` names, never
-/// the caller's, judged as a load judges one and entered in the manifest as
-/// named at a restore, so a file that arrived by no publication becomes
-/// loadable by this verb alone. The live restore of a running agent waits on
-/// the loop act's `Reopen`; until then a restore is this verb and then a
-/// load.
-fn restore(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, LifecycleRefusal> {
+/// Spec sections 2 and 4: the one its standard input names
+/// ([`restore_input::read`]), read before any lock, judged as a load judges
+/// one and entered in the manifest as named at a restore, so a file that
+/// arrived by no publication becomes loadable by this verb alone. **Only
+/// while the agent is down** (3.0, the Planner's ruling of 2026-12-02 on
+/// #715): the run lock held refuses `AgentRunning`, since the run's own leave
+/// or the recovery after it would publish over the name; taken, the room's
+/// finished save points are first published as recovered, refusing as a
+/// load from there refuses, so no recovered save point outranks the name.
+/// The live restore of a running agent waits on the loop act's `Reopen`;
+/// until then a restore is this verb and then a load.
+fn restore(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    input: impl std::io::Read,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let named = restore_input::read(input)?;
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::Restore)?;
-    let inventory = room_inventory(config, agent)?;
-    let Some(named) = inventory.config.restore.as_ref() else {
+    // The run lock before the declaration is read, as the load takes it, so a
+    // running agent answers `AgentRunning` whatever its declaration holds.
+    let Some(_run_lock) = start::take_run_lock(&config.run_directory())? else {
         diag!(
-            "weaver-admin: config invalid: the declaration names no restore, and this verb names what the declaration names"
+            "weaver-admin: restore: a run holds the run lock; nothing changes on a live agent, and its own leave would publish over the name"
         );
-        return Err(LifecycleRefusal::ConfigInvalid {
-            field: Some(FieldName("restore".into())),
-        });
+        return Err(LifecycleRefusal::AgentRunning);
     };
-    if inventory.member_account.is_none() {
-        diag!(
-            "weaver-admin: config invalid: restore names a save point and the store engine is none"
-        );
-        return Err(LifecycleRefusal::ConfigInvalid {
-            field: Some(FieldName("restore".into())),
-        });
-    }
-    let line = save_points::name_at_restore(
-        config.save_points_fd()?,
-        config.file_owner(),
-        &named.save_point,
-        save_points::ROOT,
-    )?;
+    let _inventory = room_inventory(config, agent)?;
+    name_recovering(config, agent, &named, save_points::ROOT)
+}
+
+/// **`restore` past its locks and its inventory**: the room's finished save
+/// points published as recovered, as a load from S0d publishes them, a
+/// publication left for later refusing as the load's would, and only then
+/// the name judged and made the manifest's latest, so no recovered line
+/// outranks it. `owner` is the manifest's, root's in production.
+fn name_recovering(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    named: &str,
+    owner: save_points::Owner,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let (_, deferred) = publish_from_room_noting(config, agent, &[])?;
+    load_may_select_as(config, "restore", deferred)?;
+    let line =
+        save_points::name_at_restore(config.save_points_fd()?, config.file_owner(), named, owner)?;
     Ok(LifecycleAnswer::RestoreNamed {
         save_point: line.digest,
         name: line.name,
@@ -2338,6 +2522,15 @@ fn roll_back(
     config: &ServiceConfig,
     standing: &mut Standing,
 ) -> (String, Result<(), LifecycleRefusal>) {
+    roll_back_as(config, "load", standing)
+}
+
+/// [`roll_back`], `admin.log` naming `verb`, `seed`'s included.
+fn roll_back_as(
+    config: &ServiceConfig,
+    verb: &'static str,
+    standing: &mut Standing,
+) -> (String, Result<(), LifecycleRefusal>) {
     let mut account = Vec::new();
     let mut contained = Ok(());
     // **The run being undone leaves forced** (the #94 survey's S10): it
@@ -2413,7 +2606,7 @@ fn roll_back(
     // **The rollback always ends the cgroup its own load made** (6.1,
     // ownership is the record's), whatever the marker says.
     if let Some(run) = standing.cgroup_run.take() {
-        let (said, ended) = end_rolled_back_cgroup(config, &run, lock_free);
+        let (said, ended) = end_rolled_back_cgroup(config, verb, &run, lock_free);
         account.push(said);
         contained = ended;
     }
@@ -2430,6 +2623,7 @@ fn roll_back(
 /// does. The account names which.
 fn end_rolled_back_cgroup(
     config: &ServiceConfig,
+    verb: &'static str,
     run: &str,
     lock_free: bool,
 ) -> (String, Result<(), LifecycleRefusal>) {
@@ -2439,7 +2633,7 @@ fn end_rolled_back_cgroup(
             Err(LifecycleRefusal::WorkerWouldNotExit),
         );
     }
-    let contained = end_agent_cgroup(config, "load", agent_cgroup::Concluding::Run(run));
+    let contained = end_agent_cgroup(config, verb, agent_cgroup::Concluding::Run(run));
     let said = format!(
         "cgroup {}",
         match &contained {
@@ -2457,6 +2651,7 @@ fn end_rolled_back_cgroup(
 /// which question failed.
 fn make_agent_cgroup(
     config: &ServiceConfig,
+    verb: &'static str,
     agent: &AgentName,
     run: &str,
     account: &AgentAccount,
@@ -2477,12 +2672,12 @@ fn make_agent_cgroup(
             diag!(
                 "weaver-admin: the agent's cgroup holds an ended run's leftovers ({named}); unload ends them"
             );
-            record(config, "load", &format!("refused: leftovers {named}"));
+            record(config, verb, &format!("refused: leftovers {named}"));
             LifecycleRefusal::AgentRunning
         }
         agent_cgroup::StartRefused::Unverified(why) => {
             diag!("weaver-admin: the agent's cgroup: {why}");
-            record(config, "load", &format!("refused: {why}"));
+            record(config, verb, &format!("refused: {why}"));
             LifecycleRefusal::BoundaryUnverified
         }
     })
@@ -3398,11 +3593,22 @@ fn conclude_answered(
     run: Option<&str>,
     left: &Left,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    conclude_answered_as(config, "unload", run, left)
+}
+
+/// [`conclude_answered`], `admin.log` naming `verb`: `unload`'s, or `seed`'s
+/// for its `Seeding` run's leave (Spec section 4, step 6).
+fn conclude_answered_as(
+    config: &ServiceConfig,
+    verb: &'static str,
+    run: Option<&str>,
+    left: &Left,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
     // **A run no marker names concludes the record's** (6.1, ownership),
     // as the escalation's conclusion does, so this path too passes the run
     // end before it prints.
     let Some(run) = run else {
-        end_agent_cgroup(config, "unload", agent_cgroup::Concluding::Recorded)?;
+        end_agent_cgroup(config, verb, agent_cgroup::Concluding::Recorded)?;
         return unloaded_by_ladder(config);
     };
     // **The run end comes first, under the lock, the run lock free** (6.1;
@@ -3410,7 +3616,7 @@ fn conclude_answered(
     // it made for this run, and a refusal publishes nothing and writes no
     // marker. Where the marker-write rule leaves the marker alone, nothing
     // is published and the answer is the ladder's.
-    end_agent_cgroup(config, "unload", agent_cgroup::Concluding::Run(run))?;
+    end_agent_cgroup(config, verb, agent_cgroup::Concluding::Run(run))?;
     if !matches!(
         read_marker_or_refuse(config)?,
         Some(save_points::Marker::Open { run: ref open }) if open == run
@@ -3430,7 +3636,7 @@ fn conclude_answered(
         // A `Left` the table lacks is a defect (section 10): nothing is
         // written, the marker standing open for the next load's reset.
         diag!("weaver-admin: the leave answered a Left the outcome table lacks: {left:?}");
-        record(config, "unload", "refused: a Left the outcome table lacks");
+        record(config, verb, "refused: a Left the outcome table lacks");
         return Err(LifecycleRefusal::Malformed);
     };
     let outcome = match conclusion::conclude(kind) {
@@ -3459,7 +3665,7 @@ fn conclude_answered(
                 );
                 record(
                     config,
-                    "unload",
+                    verb,
                     "the leave's save point is not this run's; its file publishes as recovered and the marker stays open",
                 );
             }
@@ -3475,7 +3681,7 @@ fn conclude_answered(
             );
             record(
                 config,
-                "unload",
+                verb,
                 "refused: the leave's save point did not publish",
             );
             Err(LifecycleRefusal::SavePointNotTaken {
@@ -3612,8 +3818,7 @@ fn publish_from_room_noting(
     // at an unload and a `save-point`, where a declaration saved invalid
     // while the run stood, or a box step swapping a binary, would otherwise
     // strand the leave's save point. The member's uid is the account
-    // database's, by the derived name; a member stands where its room does,
-    // a `none` agent having none.
+    // database's, by the derived name; a member stands where its room does.
     admissible(config, agent)?;
     // **A force over an unjudged territory publishes nothing** (K5): the
     // room's files wait for a load, which judges the territory first.

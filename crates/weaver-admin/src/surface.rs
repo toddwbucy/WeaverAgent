@@ -30,7 +30,7 @@ pub enum Request {
     /// A save point of the running agent on demand, published at once, as
     /// of A3.2 on the operator's rulings of 2026-10-06 on #1.
     SavePoint(AgentName),
-    /// Name the save point the next load restores, the declaration's.
+    /// Name the save point the next load restores, read on standard input.
     Restore(AgentName),
     /// The unload that completes without its leave save point.
     ForceUnload(AgentName),
@@ -39,6 +39,9 @@ pub enum Request {
     InstallLoop(AgentName),
     /// Read the agent's loop wire file back, taking no lock.
     ReadLoop(AgentName),
+    /// Enter the system prompt from the frame on standard input, under one
+    /// `Seeding` run, per `weaver-admin-Spec` section 4.
+    Seed(AgentName),
     /// Read back the prompt the next load seats, taking no lock, per
     /// `weaver-admin-Spec` section 4.
     ReadPrompt(AgentName),
@@ -67,6 +70,7 @@ impl Request {
             | Request::Restore(agent)
             | Request::ForceUnload(agent)
             | Request::InstallLoop(agent)
+            | Request::Seed(agent)
             | Request::ReadLoop(agent)
             | Request::ReadPrompt(agent)
             | Request::ListSavePoints(agent)
@@ -131,6 +135,7 @@ where
         "force-unload" => Ok(Request::ForceUnload(named(rest)?)),
         "install-loop" => Ok(Request::InstallLoop(named(rest)?)),
         "read-loop" => Ok(Request::ReadLoop(named(rest)?)),
+        "seed" => Ok(Request::Seed(named(rest)?)),
         "read-prompt" => Ok(Request::ReadPrompt(named(rest)?)),
         "list-save-points" => Ok(Request::ListSavePoints(named(rest)?)),
         "gate-request" => Ok(Request::GateKey(named(rest)?)),

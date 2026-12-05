@@ -200,12 +200,13 @@ fn unknown_key_refuses() {
 /// **An engine this build does not provide refuses naming the field**, per
 /// `weaver-types-Spec` section 2 and the ruling of 2026-10-05 (#86): every
 /// unprovided name, postgres one case among them, refuses `BadValue` naming
-/// `state-store.engine`, and both provided elections still parse.
+/// `state-store.engine`, and so does `none`, retired on the operator's ruling
+/// of 2026-12-02 that every agent has a state member; `sqlite` parses.
 /// Perturbation: drop the provided-engine check and each refusal names no
-/// field.
+/// field; admit `none` in it and its case parses.
 #[test]
 fn an_engine_this_build_does_not_provide_refuses_naming_the_field() {
-    for engine in ["postgres", "mysql", "Sqlite", ""] {
+    for engine in ["postgres", "mysql", "Sqlite", "", "none"] {
         let refused = parse(&format!(
             "{}\n[state-store]\nengine = \"{engine}\"\n",
             full_config()
@@ -218,13 +219,11 @@ fn an_engine_this_build_does_not_provide_refuses_naming_the_field() {
             "{engine:?}"
         );
     }
-    for engine in ["sqlite", "none"] {
-        parse(&format!(
-            "{}\n[state-store]\nengine = \"{engine}\"\n",
-            full_config()
-        ))
-        .unwrap_or_else(|e| panic!("{engine} parses: {e:?}"));
-    }
+    parse(&format!(
+        "{}\n[state-store]\nengine = \"sqlite\"\n",
+        full_config()
+    ))
+    .unwrap_or_else(|e| panic!("sqlite parses: {e:?}"));
 }
 
 /// An empty device set is a parse error rather than a default: a binding
@@ -457,43 +456,24 @@ fn the_retired_loop_file_refuses_by_name() {
     }
 }
 
-/// **The restore is optional and names a record and a cut**, per
-/// `weaver-types-Spec` section 2 as of 2026-09-04 and issue #432: absent
-/// means the load stands from nothing, so every declaration written before
-/// the member existed still parses, and present it names a save point by its
-/// published name or its digest, a bare name, per `weaver-types-Spec` section
-/// 2 as of A3.2; the record-and-cut form refuses by name, and a name that is
-/// not bare refuses `BadValue` naming `restore.save-point`. Perturbation: drop
-/// `check_restore_name` from `parse` and the four bad names parse.
+/// **`[restore]` retires from the declaration**, per `weaver-types-Spec`
+/// section 2 on the operator's answer of 2026-12-02: a declaration carrying
+/// the table, in its save-point form or the older record form, refuses
+/// `UnknownField` naming `restore`, so a key left behind never names state.
+/// The same declaration without it parses. Perturbation: put the field back
+/// on `AgentConfig` and the save-point form parses.
 #[test]
-fn the_restore_is_optional_and_names_a_save_point_by_a_bare_name() {
-    let config = parse(&full_config()).expect("parses");
-    assert_eq!(config.restore, None);
-    for name in ["20261006T221404Z-ab12cd.save-point", "ab12cd"] {
-        let named = format!("{}\n[restore]\nsave-point = \"{name}\"\n", full_config());
-        let config = parse(&named).expect("parses");
-        assert_eq!(config.restore.expect("present").save_point, name);
+fn a_declaration_carrying_restore_refuses_by_name() {
+    parse(&full_config()).expect("parses");
+    for table in [
+        "[restore]\nsave-point = \"20261006T221404Z-ab12cd.save-point\"\n",
+        "[restore]\nrecord = \"/var/lib/weaver/s-1.ndjson\"\n",
+        "[restore]\n",
+    ] {
+        let err = parse(&format!("{}\n{table}", full_config())).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{table:?}");
+        assert_eq!(err.field, Some(FieldName("restore".into())), "{table:?}");
     }
-    // The control character is written as TOML's own escape, since a raw
-    // one is not a TOML string at all and refuses as malformed before this
-    // check is reached.
-    for bad in ["", ".", "..", "a/b", "a\\u0007b"] {
-        let named = format!("{}\n[restore]\nsave-point = \"{bad}\"\n", full_config());
-        let err = parse(&named).expect_err("refuses");
-        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{bad:?}");
-        assert_eq!(
-            err.field,
-            Some(FieldName("restore.save-point".into())),
-            "{bad:?}"
-        );
-    }
-    let record = format!(
-        "{}\n[restore]\nrecord = \"/var/lib/weaver/s-1.ndjson\"\n",
-        full_config()
-    );
-    let err = parse(&record).expect_err("the record form refuses");
-    assert_eq!(err.kind, ConfigErrorKind::UnknownField);
-    assert_eq!(err.field, Some(FieldName("record".into())));
 }
 
 /// A present election parses whole, keys meaningful beside all-kinds true.
@@ -1079,4 +1059,20 @@ fn the_forwarded_instruction_holds_no_sampling_name() {
         decoder,
         "nothing else moves"
     );
+}
+
+/// **`seeding` is no kind a declaration states** (`weaver-types-Spec` section
+/// 4): the `Seeding` binding is the run admin's `seed` stands, so
+/// `binding-kind = "seeding"` refuses `BadValue`, as any kind outside the
+/// two does, while `diagnostic` parses.
+///
+/// Perturbation: add a `Seeding` variant to `BindingKind`, and the parse
+/// stands.
+#[test]
+fn a_declaration_stating_seeding_refuses() {
+    let err =
+        parse(&format!("binding-kind = \"seeding\"\n{}", full_config())).expect_err("refuses");
+    assert_eq!(err.kind, ConfigErrorKind::BadValue);
+    parse(&format!("binding-kind = \"diagnostic\"\n{}", full_config()))
+        .expect("a stated kind of the two parses");
 }

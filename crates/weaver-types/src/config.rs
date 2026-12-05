@@ -74,28 +74,10 @@ pub struct AgentConfig {
     pub state_election: Option<StateElection>,
     /// The store the state member stands on, per `weaver-types-Spec` section
     /// 2 and the ruling of 2026-09-04 that the store is a port: absent means
-    /// the embedded engine with the member standing, and the cross-field
-    /// rule - no election beside `none` - is admin's at inventory, this
-    /// parse checking each field alone, beside refusing an unprovided
-    /// engine.
+    /// the embedded engine with the member standing. This parse refuses an
+    /// engine this build does not provide, `none` among them.
     #[serde(default)]
     pub state_store: Option<StateStore>,
-    /// The save point the next load restores, per `weaver-types-Spec` section
-    /// 2 on the operator's ruling of 2026-10-02 on #58, which retired the
-    /// record restore and its cut. Present, it names a save point by its
-    /// published name or its digest, which admin judges against its manifest
-    /// and honours only while it is the manifest's latest, on the operator's
-    /// ruling of 2026-10-08 on #99, opening it under its own custody, and the
-    /// harness never sees it. Absent, the load restores the latest save point
-    /// admin has published, on the operator's ruling of 2026-10-06 on #1, and
-    /// a latest that does not stand refuses the load rather than restore an
-    /// older one. With none published the load restores nothing, and a
-    /// rebuild of state from the trace is the offline builder's act, per
-    /// `weaver-state-PRD` section 4. `weaver-admin-Spec` section 4 holds the
-    /// selection. Beside the store engine `none` no save point is selected,
-    /// and the key refuses at admin, since no member would restore it.
-    #[serde(default)]
-    pub restore: Option<Restore>,
     /// **The graceful unload's bounds**, per `weaver-types-Spec` section 2 as
     /// of the lifecycle act (2026-10-09): absent, the drain and the wind-down
     /// are unbounded and `force-unload` is the recourse. Admin carries what it
@@ -139,17 +121,6 @@ pub struct Lifecycle {
     pub wind_down_bound: Option<u64>,
 }
 
-/// The restore election, per `weaver-types-Spec` section 2 as of A3.2 on the
-/// operator's rulings of 2026-10-06 on #1: the save point the next load
-/// restores, by its published name in the territory's `save-points/` or by
-/// its digest, which admin resolves through its manifest. The record-and-cut
-/// form of before A3.2 retired with the record restore.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub struct Restore {
-    pub save_point: String,
-}
-
 /// The store election, per `weaver-types-Spec` section 2: which port the
 /// deployment elects. The service engine's `database` and `role` retired
 /// with it (the operator's ruling of 2026-10-02 on #1) and left the grammar
@@ -170,15 +141,15 @@ impl Default for StateStore {
     }
 }
 
-/// The engines the state charter charters, and the declared absence of a
-/// member. Closed at the engines this build provides, and a declaration
-/// electing any other refuses at the parse naming `state-store.engine`, per
-/// `weaver-types-Spec` section 2. A further engine is a state act before it
-/// is a variant.
+/// The engines the state charter charters, closed at the one this build
+/// provides, per `weaver-types-Spec` section 2. **Every agent has a state
+/// member, and `none` retires** (the operator's ruling of 2026-12-02): a
+/// declaration electing it, or any engine this build does not provide,
+/// refuses at the parse `BadValue` naming `state-store.engine`. A further
+/// engine is a state act before it is a variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StoreEngine {
-    None,
     Sqlite,
 }
 
@@ -664,7 +635,6 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     check_tunable_values(&config.spu_instruction.decoder.tunable_values)?;
     check_trace_sink_surface(source, &config.trace_sink)?;
     check_declared_paths(&config)?;
-    check_restore_name(&config)?;
     check_tool_set(&config)?;
     Ok(config)
 }
@@ -696,10 +666,10 @@ fn check_tool_set(config: &AgentConfig) -> Result<(), ConfigError> {
 
 /// **An engine this build does not provide refuses naming the field**, per
 /// `weaver-types-Spec` section 2 and the operator's ruling of 2026-10-05
-/// (#86): a declaration electing any engine but `none` or `sqlite` refuses
-/// `BadValue` naming `state-store.engine`, rather than the unnamed refusal an
-/// unknown variant would draw from the deserializer. No engine is refused by
-/// its own name. A source that does not read as TOML, or an engine that is
+/// (#86): a declaration electing any engine but `sqlite` refuses `BadValue`
+/// naming `state-store.engine`, rather than the unnamed refusal an unknown
+/// variant would draw from the deserializer, `none` included since the
+/// operator's ruling of 2026-12-02 retired it. A source that does not read as TOML, or an engine that is
 /// not a string, is left to the parse, which names its own fault.
 #[cfg(feature = "config")]
 fn check_provided_engine(source: &str) -> Result<(), ConfigError> {
@@ -710,7 +680,7 @@ fn check_provided_engine(source: &str) -> Result<(), ConfigError> {
         .get("state-store")
         .and_then(|store| store.get("engine"))
         .and_then(|engine| engine.as_str());
-    if elected.is_some_and(|engine| !matches!(engine, "none" | "sqlite")) {
+    if elected.is_some_and(|engine| engine != "sqlite") {
         return Err(ConfigError {
             field: Some(FieldName("state-store.engine".to_string())),
             kind: ConfigErrorKind::BadValue,
@@ -828,7 +798,7 @@ fn check_adapter(adapter: &AdapterBinding) -> Result<(), ConfigError> {
 /// experiment harness, must agree on what a path is, and a control character
 /// is where they part, a shell's command substitution dropping a trailing
 /// newline this parser keeps. The trace sink's path is refused by its own
-/// name. The restore's save point is a bare name with its own check below.
+/// name.
 #[cfg(feature = "config")]
 fn check_declared_paths(config: &AgentConfig) -> Result<(), ConfigError> {
     let sink = match &config.trace_sink {
@@ -847,39 +817,12 @@ fn check_declared_paths(config: &AgentConfig) -> Result<(), ConfigError> {
 
 /// conforms: types-identity-role-is-system
 ///
-/// **A restore names a save point by a bare name**, per `weaver-types-Spec`
-/// section 2 as of A3.2: the published name in the declaration's own
-/// directory or the digest, carrying no `/`, not `.` or `..`, not empty and
-/// with no control character, refusing `BadValue` naming `restore.save-point`
-/// otherwise, so admin resolves it through its manifest and never walks a
-/// path the declaration composed.
-#[cfg(feature = "config")]
-fn check_restore_name(config: &AgentConfig) -> Result<(), ConfigError> {
-    let Some(restore) = config.restore.as_ref() else {
-        return Ok(());
-    };
-    let name = restore.save_point.as_str();
-    let bare = !name.is_empty()
-        && name != "."
-        && name != ".."
-        && !name.contains('/')
-        && !name.chars().any(char::is_control);
-    if bare {
-        Ok(())
-    } else {
-        Err(ConfigError {
-            field: Some(FieldName("restore.save-point".to_string())),
-            kind: ConfigErrorKind::BadValue,
-        })
-    }
-}
-
 /// **The identity door's four rules**, per `weaver-types-Spec` section 5: every
 /// message `role: system`, every block one the role is licensed for, no message
 /// carrying nothing, no text block carrying no text. No declaration reaches
 /// them since the operator's ruling of 2026-10-06 that the system prompt is
 /// state, so the harness's identity door applies them where a prefix is
-/// written, the seeding line, and the watches below call this check over
+/// written, a `Seeding` run's prompt, and the watches below call this check over
 /// messages directly.
 #[cfg(feature = "config")]
 pub fn check_identity_roles(identity: &[weaver_traits::Message]) -> Result<(), ConfigError> {
