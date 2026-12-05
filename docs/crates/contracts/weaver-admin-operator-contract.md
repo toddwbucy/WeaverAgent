@@ -1537,8 +1537,8 @@ territory and its `save-points/` are root's.
   bytes the prompt's UTF-8 text, carried untouched. A frame of another shape is refused
   `ask_malformed` and closes the connection.
 - **The prompt's bound counts its escaped length** (#743), the form the enter carries
-  it in to the harness, so the prompt and the declaration beside it fit one
-  coordination envelope of 64 KiB:
+  it in to the harness, so the enter carrying it fits one coordination envelope of
+  64 KiB:
   - **The characters.** The text is UTF-8 and holds no control character, the Unicode
     category Cc (U+0000 to U+001F and U+007F to U+009F), but tab (U+0009), line feed
     (U+000A) and carriage return (U+000D).

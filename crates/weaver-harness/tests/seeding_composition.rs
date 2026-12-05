@@ -29,11 +29,9 @@ use weaver_types::{
 
 const PROMPT: &str = "You are Ada, and you answer in one sentence.";
 
-/// The largest declaration the tests carry (#743), admin's fixture, read as
-/// text alone: the enter carries a declaration's bytes uninterpreted, so the
-/// widest enter a seed may send is measured beside it.
-const LARGEST_DECLARATION: &str =
-    include_str!("../../weaver-admin/tests/fixtures/serving-declaration.toml");
+/// A declaration's digest as the enter carries it (#743): 64 characters,
+/// whatever the file's size.
+const DECLARATION_DIGEST: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 /// The instrument's bound, over both its compositions together: a harness or
 /// member that keeps its socket open without answering would otherwise hold
@@ -403,8 +401,8 @@ fn a_seeding_run_composes_with_the_real_member() {
     if nix::unistd::getuid().is_root() {
         compose(PROMPT, "");
         // **A prompt at the escaped bound seeds** (#743): 16384 quotes, the
-        // worst escape a prompt admits, beside the largest declaration the
-        // tests carry, cross the real coordination listener in one enter.
+        // worst escape a prompt admits, cross the real coordination listener
+        // in one enter beside a declaration's digest.
         let at_bound = "\"".repeat(weaver_types::PROMPT_ESCAPED_BOUND / 2);
         let enter = serde_json::to_vec(&OrganEnvelope {
             exchange: ExchangeId {
@@ -412,14 +410,12 @@ fn a_seeding_run_composes_with_the_real_member() {
                 ordinal: 1,
             },
             position: Position::Open,
-            payload: Payload::Directive(seeding_enter(&at_bound, LARGEST_DECLARATION)),
+            payload: Payload::Directive(seeding_enter(&at_bound, DECLARATION_DIGEST)),
         })
         .expect("renders")
         .len();
-        eprintln!(
-            "the Seeding enter at the bound beside the largest declaration: {enter} bytes of {MAX_ENVELOPE_BYTES}"
-        );
-        compose(&at_bound, LARGEST_DECLARATION);
+        eprintln!("the Seeding enter at the bound: {enter} bytes of {MAX_ENVELOPE_BYTES}");
+        compose(&at_bound, DECLARATION_DIGEST);
         return;
     }
     assert!(

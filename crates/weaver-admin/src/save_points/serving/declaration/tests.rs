@@ -4,9 +4,55 @@ use weaver_types::{parse_serving_declaration, parse_serving_draft};
 
 use super::*;
 
-/// The largest declaration the tests carry, kept as a fixture so the seed's
-/// enter test (#743) measures beside the same bytes.
-const GOLDEN: &str = include_str!("../../../../tests/fixtures/serving-declaration.toml");
+const GOLDEN: &str = r#"session = "fixture-session"
+spu-instruction.decoder.model-binding.artifact = "/models/decoder.gguf"
+spu-instruction.decoder.model-binding.devices = [0]
+spu-instruction.decoder.residual-readout-election = false
+spu-instruction.decoder.surprisal-election = false
+spu-instruction.decoder.refeed-permission = false
+spu-instruction.decoder.column-permission = false
+spu-instruction.decoder.tunable-values = {}
+tool-set = []
+trace-sink.kind = "file"
+trace-sink.path = "/fixture/trace.jsonl"
+trace-sink.create = true
+state-management.flow.version = 1
+state-management.flow.partition = []
+state-management.flow.gate-wait.elapsed-ns = "11"
+state-management.flow.gate-wait.measurement-ref = "fixture-gate"
+state-management.flow.cut-wait.elapsed-ns = "12"
+state-management.flow.cut-wait.measurement-ref = "fixture-cut"
+state-management.flow.observation-interval.elapsed-ns = "13"
+state-management.flow.observation-interval.measurement-ref = "fixture-observation"
+state-management.flow.backlog.max-pending-blocks = "14"
+state-management.flow.backlog.max-pending-bytes = "15"
+state-management.flow.backlog.lag-alarm-turns = "16"
+state-management.flow.backlog.measurement-ref = "fixture-backlog"
+state-management.flow.scheme.scheme-id = "ste100:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+state-management.flow.scheme.artifact-sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+state-management.flow.scheme.verbs = ["hold", "recall"]
+state-management.start.dump-sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+state-management.persistence.save-wait.elapsed-ns = "17"
+state-management.persistence.save-wait.measurement-ref = "fixture-save"
+state-management.persistence.snapshot-wait.elapsed-ns = "120000000000"
+state-management.persistence.snapshot-wait.measurement-ref = "fixture-snapshot"
+state-management.reads.max-result-bytes = "18"
+state-management.reads.measurement-ref = "fixture-read"
+state-management.ste100.model-binding.artifact = "/models/checker.json"
+state-management.ste100.model-binding.devices = [1]
+state-management.ste100.model-artifact-sha256 = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+state-management.ste100.instances = 2
+state-management.ste100.max-wire-bytes = "19"
+state-management.ste100.measurement-ref = "fixture-checker"
+state-management.ste100.repair-cap.attempts = 3
+state-management.ste100.repair-cap.measurement-ref = "fixture-repair"
+state-management.ste100.decision-wait.elapsed-ns = "20"
+state-management.ste100.decision-wait.measurement-ref = "fixture-decision"
+state-management.tools = {}
+state-management.placement.c-head = 21
+state-management.placement.c-tail = 22
+state-management.placement.measurement-ref = "fixture-placement"
+"#;
 
 pub(in crate::save_points::serving) fn fixture() -> ServingDeclaration {
     parse_serving_declaration(GOLDEN).unwrap()

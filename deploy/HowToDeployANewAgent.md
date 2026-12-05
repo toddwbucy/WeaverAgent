@@ -524,7 +524,8 @@ a carriage return two bytes each, every other character its UTF-8 bytes), and ho
 control character but tab, line feed and carriage return
 (`weaver-admin-operator-contract` section 8.12). A frame that does not judge, a text
 that is not UTF-8 or holds another control character, a prompt past that bound, or a
-declaration so large that the enter carrying the prompt would pass 64 KiB refuses
+declaration whose session name is so long that the enter carrying the prompt would pass
+64 KiB refuses
 `prompt_refused` naming the cause before any lock is taken;
 an agent that stands refuses `agent_running`. Admin keeps the prompt's copy as
 `<territory>/prompts/<sha256>`. The prompt is state from here: every later load asks the

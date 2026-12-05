@@ -1919,7 +1919,7 @@ the bytes of its JSON string form with the quotes excluded
 (`weaver-admin-operator-contract` section 8.12, #743). This crate holds the rule once,
 as `prompt_admits`, `prompt_escaped_length` and `PROMPT_ESCAPED_BOUND`, for admin and
 the harness alike. The bound keeps the enter that carries the prompt within one
-envelope, `MAX_ENVELOPE_BYTES`, beside the declaration. The harness refuses an enter
+envelope, `MAX_ENVELOPE_BYTES`, beside the enter's other members. The harness refuses an enter
 whose text is empty, holds a refused character, or is past that bound before it authors
 anything.
 

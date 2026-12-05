@@ -1820,9 +1820,13 @@ integer from 1 to 32768, then exactly `N` bytes and the end of input, read as
    one has, the largest ordinal, a reset for the longer reason, and every binary a run
    may hand named in the stack), must fit one coordination envelope of 64 KiB
    (`weaver-types-Spec` section 4), else `PromptRefused` naming `frame`. The escaped
-   bound keeps the prompt to half the envelope, so this refuses only a declaration large
-   enough to carry the enter past it. Nothing is taken before any of these checks, so
-   the order costs nothing, and nothing is laid.
+   bound keeps the prompt to half the envelope. The enter carries the declaration's
+   digest, not its text, so this refuses only a declaration whose parse hands on a member
+   wide enough to carry the enter past it, such as a session's name, which the grammar
+   does not bound. Nothing is taken before any of these checks, so the order costs
+   nothing, and nothing is laid. The enter is judged again on the inventory taken under
+   the run lock (step 3), before the room is touched or the copy laid, so a declaration
+   saved since this step refuses the same way.
 3. **The locks are taken** as a load takes them: the invocation lock, then the run lock.
    A held run lock refuses `AgentRunning` (section 3.0's `seed` column), and an invocation
    in flight `InvocationInFlight`. The recovery a load makes of an ended run (S0d) is
@@ -1869,7 +1873,9 @@ latest (the Planner's ruling of 2026-12-02 on #715). It takes no lock and writes
 nothing, as `read-loop`. It reads the manifest's latest line (this section) and its
 `prompt` member. Where the member names a digest whose copy stands in `prompts/` and
 digests to its name, it answers `PromptHeld` on one line, naming `sha256`, `bytes` and
-`save_point`, then exactly the bytes, at exit 0. Where the line holds no prompt, or no
+`save_point`, then exactly the bytes, at exit 0. A copy is read within 262144 bytes, the
+frame `seed` admitted before #743, so a copy an earlier build kept still reads back,
+though `seed` lays none past 32768 now. Where the line holds no prompt, or no
 manifest stands, it answers `NoPrompt`, and where the copy is not kept, `PromptUnkept`
 naming `sha256` and `save_point`. Where the line carries no member, written before the
 member existed or holding more than one prompt message (this section, the manifest
