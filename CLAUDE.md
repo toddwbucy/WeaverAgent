@@ -259,13 +259,15 @@ state** (the operator's ruling of 2026-10-06, #76): the declaration carries no i
 and every load seats what the state member holds. **It enters state through admin**
 (the operator's ruling of 2026-12-02): admin's `seed` verb reads it on standard input
 while the agent is unloaded and stands one `Seeding` run with no gate and no generation,
-reached by admin-con's `install_prompt` or from a root shell, and the gate refuses every
-`system` line. Until that code lands, `deploy/turn.py <agent> --system` is still the
-seeding turn, sending the prompt draft as the `system` role from the operator's uid.
-A previous state will load by name the same way: `list-save-points` and `restore` with
-the name on standard input, the declaration's `[restore]` retired. Until that code
-lands, `[restore]` in the declaration and the `restore` verb are still the way,
-`HowToDeployANewAgent.md` section 5. The installed stack lives under
+reached by admin-con's `install_prompt` (service version 4) or from a root shell, and
+the gate refuses every `system` line. The prompt holds no control character but tab,
+line feed and carriage return, and is at most 32768 bytes counted as JSON escapes it
+(#743, `weaver-admin-operator-contract` section 8.12). `deploy/turn.py --system` is
+retired; `tools/identity-run/run-arm.sh` still stops there (#741). A previous state
+loads by name the same way: `list-save-points` names the published save points, and
+`restore` takes one by name on standard input, then `load`
+(`HowToDeployANewAgent.md` section 5). The declaration's `[restore]` is retired, and a
+declaration that still carries it refuses `ConfigInvalid` naming `restore`. The installed stack lives under
 `/etc/weaver/admin/<agent>/` (each agent's config root), `/etc/weaver/stack/` (the
 scripts' record of the install, which admin never reads) and `<prefix>/bin`. **The
 whole agent lives in its territory** (the operator's ruling of 2026-10-07, #1),
