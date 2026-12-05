@@ -1788,12 +1788,17 @@ the box runs the same line from a root shell.
 
 **Its standard input is the operator contract's frame**, as `install-loop`'s: one line
 of at most 4096 bytes with its newline, exactly `{"length":N,"sha256":"<hex>"}`, `N` an
-integer from 1 to 262144, then exactly `N` bytes and the end of input, read as
+integer from 1 to 32768, then exactly `N` bytes and the end of input, read as
 `install-loop` reads it, within 30 seconds of its start. Then, in order:
 
 1. **The input is judged**, each refusing `PromptRefused` naming its cause before any
    lock is taken: `frame`, `digest` and `encoding` (not UTF-8, or holding a NUL), as
-   `install-loop`'s step 1.
+   `install-loop`'s step 1. Then the prompt's own two judgments (#743,
+   `weaver-admin-operator-contract` section 8.12):
+   - `encoding`: a control character, Unicode category Cc, other than tab, line feed and
+     carriage return;
+   - `frame`: an escaped length past 32768, the bytes of the text's JSON string form
+     with the quotes excluded, as the contract counts it.
 2. **The agent is judged** as the load's inventory judges it (this section), its
    declaration, boundary files and territory included, with one exception named for
    `seed`: the loop is not judged, neither the agent's folder beside the config base
@@ -1808,8 +1813,16 @@ integer from 1 to 262144, then exactly `N` bytes and the end of input, read as
    (`weaver-harness-state-contract` section 3) refuses `PromptRefused` naming
    `identity`, so no seeded prompt is one a load cannot seat. Its cost needs the
    declaration's session, so it follows the agent's judgment: an oversized prompt to
-   an agent whose declaration does not parse refuses `ConfigInvalid` first. Nothing is taken before
-   either check, so the order costs nothing.
+   an agent whose declaration does not parse refuses `ConfigInvalid` first. Within the
+   escaped bound of step 1 no prompt reaches the 1 MiB, and the check stands as the
+   seam's own. **Then the enter is rendered** (#743): the enter that will carry the
+   prompt to the harness, at its widest (the run's reference of the length every minted
+   one has, the largest ordinal, a reset for the longer reason, and every binary a run
+   may hand named in the stack), must fit one coordination envelope of 64 KiB
+   (`weaver-types-Spec` section 4), else `PromptRefused` naming `frame`. The escaped
+   bound keeps the prompt to half the envelope, so this refuses only a declaration large
+   enough to carry the enter past it. Nothing is taken before any of these checks, so
+   the order costs nothing, and nothing is laid.
 3. **The locks are taken** as a load takes them: the invocation lock, then the run lock.
    A held run lock refuses `AgentRunning` (section 3.0's `seed` column), and an invocation
    in flight `InvocationInFlight`. The recovery a load makes of an ended run (S0d) is

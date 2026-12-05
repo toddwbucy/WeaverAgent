@@ -2993,9 +2993,11 @@ stands alone, since the run seated nothing first. **The prompt is bounded by the
 seam's answer bound**: an `identity` answer carrying it must fit the one-mebibyte frame
 of `weaver-harness-state-contract` section 3, which admin judges before it stands the
 run and this crate judges again before it authors, refusing the enter before `load`
-where it would not fit, or where the text is empty or past 262144 bytes, the frame's
-bound (`weaver-types-Spec` section 4), so a prompt the next load cannot seat never
-enters state. The
+where it would not fit, or where the text is empty, holds a control character other than
+tab, line feed and carriage return, or is past 32768 bytes in its escaped length
+(`weaver-types-Spec` section 4.2, #743), so a prompt the next load cannot seat never
+enters state. Within the escaped bound the answer bound is not reached, and its check
+stands as the seam's own. The
 run makes no generation, so the record holds the prompt and no answer to it. **The gate
 refuses every `system` line**: a request line carrying `role`, of any value, from any
 dialer, is a refused turn, the response frame's `refused` kind naming the role, quoted

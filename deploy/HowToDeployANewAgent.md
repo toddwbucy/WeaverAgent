@@ -518,9 +518,14 @@ sudo cat -- "$T/system-prompt.md" \
 ```
 
 It answers `{"kind":"prompt_seeded","sha256":...,"bytes":...,"save_point":...}`: the
-prompt's digest and size and the save point now the manifest's latest. A frame that does
-not judge, a text that is not UTF-8, or a prompt whose identity answer would pass the
-state seam's bound refuses `prompt_refused` naming the cause before any lock is taken;
+prompt's digest and size and the save point now the manifest's latest. The prompt is at
+most 32768 bytes counted as JSON escapes it (a quote, a backslash, a tab, a line feed or
+a carriage return two bytes each, every other character its UTF-8 bytes), and holds no
+control character but tab, line feed and carriage return
+(`weaver-admin-operator-contract` section 8.12). A frame that does not judge, a text
+that is not UTF-8 or holds another control character, a prompt past that bound, or a
+declaration so large that the enter carrying the prompt would pass 64 KiB refuses
+`prompt_refused` naming the cause before any lock is taken;
 an agent that stands refuses `agent_running`. Admin keeps the prompt's copy as
 `<territory>/prompts/<sha256>`. The prompt is state from here: every later load asks the
 member for it and seats what the member holds, and the draft on disk is only what the
