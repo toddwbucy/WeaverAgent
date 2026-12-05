@@ -171,7 +171,6 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
         },
         state_election: None,
         state_store: Some(payload.state_store.clone()),
-        restore: None,
         lifecycle: Some(weaver_types::Lifecycle {
             drain_bound: payload.drain_bound,
             wind_down_bound: payload.wind_down_bound,

@@ -3574,184 +3574,160 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
 
 /// **Loop 0's own turns answer the turn-context election** (#423,
 /// `weaver-harness-Spec` section 6's turn-context read): under
-/// `independent` the wind-down turn and the seeding turn are each preceded by
-/// a flush to the identity prefix, the `Flush { keep: 0 }` directive the
+/// `independent` the wind-down turn is preceded by a flush to the identity
+/// prefix, the `Flush { keep: 0 }` directive the
 /// first thing the seam hears and the `flush` event, carrying the seam's
 /// counts, the event directly before the turn's `turn.started`. Under
-/// `continuous` neither turn flushes, as before the election. **Each records
-/// its own user text as its request** (`weaver-trace-Spec` section 3, the
-/// planning seat's decision of 2026-12-03): the wind-down its request text and
-/// the seeding turn its prompt; the wind-down's clean close names no reply and
-/// the seeding turn's names its decode; the flush carries its `keep`.
+/// `continuous` it does not flush, as before the election. **It records its
+/// own user text as its request** (`weaver-trace-Spec` section 3, the
+/// planning seat's decision of 2026-12-03); its clean close names no reply;
+/// the flush carries its `keep`.
 ///
-/// Perturbation: drop the flush from `Ports::wind_down` and the wind-down
-/// case fails; from `Ports::seed` and the seeding case fails; flush under
-/// every election and the `continuous` cases fail on the stray answer.
-/// Watched to fail under each. Hand either turn another request and its
-/// case fails on the request.
+/// Perturbation: drop the flush from `Ports::wind_down` and the
+/// `independent` case fails; flush under every election and the
+/// `continuous` case fails on the stray answer. Hand the turn another
+/// request and both fail on the request.
 #[test]
 fn loop_zeros_own_turns_flush_first_under_independent() {
-    for winding in [true, false] {
-        for context in [
-            weaver_types::TurnContext::Independent,
-            weaver_types::TurnContext::Continuous,
-        ] {
-            let (near, far) = socketpair(
-                AddressFamily::Unix,
-                SockType::SeqPacket,
-                None,
-                SockFlag::SOCK_CLOEXEC,
-            )
-            .expect("socketpair");
-            let independent = context == weaver_types::TurnContext::Independent;
-            if independent {
-                let flushed = weaver_types::TokenAnswer::Flushed {
-                    resident_before: 9001,
-                    resident_after: 14547,
-                };
-                send(
-                    far.as_raw_fd(),
-                    &serde_json::to_vec(&flushed).unwrap(),
-                    MsgFlags::empty(),
-                )
-                .unwrap();
-            }
-            let generated = weaver_types::TokenAnswer::Generated(Generation {
-                invalid_utf8: Vec::new(),
-                unrecovered: vec![],
-                content: vec![ContentBlock::Text {
-                    text: "where the work stands".into(),
-                }],
-                emission: "where the work stands".into(),
-                finish: Finish::Completed,
-                resident: 14600,
-                capacity: 32768,
-                request: serde_json::value::RawValue::from_string(
-                    r#"{"rendered":"fixture"}"#.into(),
-                )
-                .unwrap(),
-                measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
-            });
+    for context in [
+        weaver_types::TurnContext::Independent,
+        weaver_types::TurnContext::Continuous,
+    ] {
+        let (near, far) = socketpair(
+            AddressFamily::Unix,
+            SockType::SeqPacket,
+            None,
+            SockFlag::SOCK_CLOEXEC,
+        )
+        .expect("socketpair");
+        let independent = context == weaver_types::TurnContext::Independent;
+        if independent {
+            let flushed = weaver_types::TokenAnswer::Flushed {
+                resident_before: 9001,
+                resident_after: 14547,
+            };
             send(
                 far.as_raw_fd(),
-                &serde_json::to_vec(&generated).unwrap(),
+                &serde_json::to_vec(&flushed).unwrap(),
                 MsgFlags::empty(),
             )
             .unwrap();
-            // **Nothing more is answered**: a stray directive meets the end of
-            // the stream and the case fails, where a held-open end would hang
-            // it. The directives sent stay readable on this end.
-            nix::sys::socket::shutdown(far.as_raw_fd(), nix::sys::socket::Shutdown::Write)
-                .expect("shutdown");
-            let decode = crate::channel::decode_from_owned(near);
-            let (mut recorder, author) = loaded_recorder();
-            let mut turn_ordinal = 3u64;
-            let mut turn_in_flight = None;
-            let (listener, _dir) = test_listener();
-            let mut fullness = None;
-            let mut pressure_reported = false;
-            let load_facts = crate::engine::test_load_facts();
-            let mut ports = Ports::grant(
-                &decode,
-                &author,
-                &mut recorder,
-                &mut turn_ordinal,
-                &mut turn_in_flight,
-                &load_facts,
-                None,
-                &listener,
-                None,
-                None,
-                None,
-                None,
-                &mut fullness,
-                &mut pressure_reported,
-                false,
-                context,
-                Some(crate::engine::test_carried()),
-            );
-            let ran = if winding {
-                ports.wind_down(None, weaver_types::Cause { uid: 7 }).0
-            } else {
-                ports.seed(Message {
-                    role: Role::System,
-                    content: vec![ContentBlock::Text {
-                        text: "You are the fixture.".into(),
-                    }],
-                })
-            };
-            drop(ports);
-            let case = format!("winding {winding}, {context:?}");
-            assert!(ran.is_ok(), "{case}: {ran:?}");
+        }
+        let generated = weaver_types::TokenAnswer::Generated(Generation {
+            invalid_utf8: Vec::new(),
+            unrecovered: vec![],
+            content: vec![ContentBlock::Text {
+                text: "where the work stands".into(),
+            }],
+            emission: "where the work stands".into(),
+            finish: Finish::Completed,
+            resident: 14600,
+            capacity: 32768,
+            request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
+                .unwrap(),
+            measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+        });
+        send(
+            far.as_raw_fd(),
+            &serde_json::to_vec(&generated).unwrap(),
+            MsgFlags::empty(),
+        )
+        .unwrap();
+        // **Nothing more is answered**: a stray directive meets the end of
+        // the stream and the case fails, where a held-open end would hang
+        // it. The directives sent stay readable on this end.
+        nix::sys::socket::shutdown(far.as_raw_fd(), nix::sys::socket::Shutdown::Write)
+            .expect("shutdown");
+        let decode = crate::channel::decode_from_owned(near);
+        let (mut recorder, author) = loaded_recorder();
+        let mut turn_ordinal = 3u64;
+        let mut turn_in_flight = None;
+        let (listener, _dir) = test_listener();
+        let mut fullness = None;
+        let mut pressure_reported = false;
+        let load_facts = crate::engine::test_load_facts();
+        let mut ports = Ports::grant(
+            &decode,
+            &author,
+            &mut recorder,
+            &mut turn_ordinal,
+            &mut turn_in_flight,
+            &load_facts,
+            None,
+            &listener,
+            None,
+            None,
+            None,
+            None,
+            &mut fullness,
+            &mut pressure_reported,
+            false,
+            context,
+            Some(crate::engine::test_carried()),
+        );
+        let ran = ports.wind_down(None, weaver_types::Cause { uid: 7 }).0;
+        drop(ports);
+        let case = format!("{context:?}");
+        assert!(ran.is_ok(), "{case}: {ran:?}");
 
-            // The directives in the order the seam heard them.
-            let mut buf = vec![0u8; 65536];
-            let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("a directive");
-            let first: weaver_types::TokenDirective =
-                serde_json::from_slice(&buf[..n]).expect("the directive parses");
-            assert_eq!(
-                matches!(first, weaver_types::TokenDirective::Flush { keep: 0 }),
-                independent,
-                "{case}: the first directive was {first:?}"
-            );
+        // The directives in the order the seam heard them.
+        let mut buf = vec![0u8; 65536];
+        let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("a directive");
+        let first: weaver_types::TokenDirective =
+            serde_json::from_slice(&buf[..n]).expect("the directive parses");
+        assert_eq!(
+            matches!(first, weaver_types::TokenDirective::Flush { keep: 0 }),
+            independent,
+            "{case}: the first directive was {first:?}"
+        );
 
-            // The event directly before the bracket opens.
-            let records: Vec<(Kind, serde_json::Value)> = recorder
-                .structure()
-                .expect("the serving record")
-                .iter()
-                .map(|r| (r.kind, serde_json::from_str(r.line.as_ref()).unwrap()))
-                .collect();
-            let opened = records
-                .iter()
-                .position(|(kind, _)| *kind == Kind::TurnStarted)
-                .unwrap_or_else(|| panic!("{case}: the turn opened"));
-            let request = if winding {
-                crate::engine::WIND_DOWN_REQUEST
-            } else {
-                "You are the fixture."
-            };
-            assert_eq!(
-                records[opened].1["payload"],
-                serde_json::json!({"request": request}),
-                "{case}: the turn's own user text"
+        // The event directly before the bracket opens.
+        let records: Vec<(Kind, serde_json::Value)> = recorder
+            .structure()
+            .expect("the serving record")
+            .iter()
+            .map(|r| (r.kind, serde_json::from_str(r.line.as_ref()).unwrap()))
+            .collect();
+        let opened = records
+            .iter()
+            .position(|(kind, _)| *kind == Kind::TurnStarted)
+            .unwrap_or_else(|| panic!("{case}: the turn opened"));
+        let request = crate::engine::WIND_DOWN_REQUEST;
+        assert_eq!(
+            records[opened].1["payload"],
+            serde_json::json!({"request": request}),
+            "{case}: the turn's own user text"
+        );
+        let closed = records
+            .iter()
+            .find(|(kind, _)| *kind == Kind::TurnClosed)
+            .unwrap_or_else(|| panic!("{case}: the turn closed"));
+        let reply = serde_json::Value::Null;
+        assert_eq!(
+            closed.1["payload"],
+            serde_json::json!({"close": "clean", "reply": reply}),
+            "{case}"
+        );
+        let (before, line) = &records[opened - 1];
+        if independent {
+            assert_eq!(*before, Kind::Flush, "{case}: {line}");
+            assert_eq!(line["payload"]["keep"], 0, "{case}: {line}");
+            assert_eq!(line["payload"]["resident_before"], 9001, "{case}");
+            assert_eq!(line["payload"]["resident_after"], 14547, "{case}");
+        } else {
+            assert_ne!(*before, Kind::Flush, "{case}: {line}");
+            assert!(
+                records.iter().all(|(kind, _)| *kind != Kind::Flush),
+                "{case}: no flush under continuous"
             );
-            let closed = records
-                .iter()
-                .find(|(kind, _)| *kind == Kind::TurnClosed)
-                .unwrap_or_else(|| panic!("{case}: the turn closed"));
-            let reply = if winding {
-                serde_json::Value::Null
-            } else {
-                serde_json::json!({"decode": 1})
-            };
-            assert_eq!(
-                closed.1["payload"],
-                serde_json::json!({"close": "clean", "reply": reply}),
-                "{case}"
-            );
-            let (before, line) = &records[opened - 1];
-            if independent {
-                assert_eq!(*before, Kind::Flush, "{case}: {line}");
-                assert_eq!(line["payload"]["keep"], 0, "{case}: {line}");
-                assert_eq!(line["payload"]["resident_before"], 9001, "{case}");
-                assert_eq!(line["payload"]["resident_after"], 14547, "{case}");
-            } else {
-                assert_ne!(*before, Kind::Flush, "{case}: {line}");
-                assert!(
-                    records.iter().all(|(kind, _)| *kind != Kind::Flush),
-                    "{case}: no flush under continuous"
-                );
-            }
         }
     }
 }
 
 /// **A flush that answers nothing refuses loop 0's own turn under
 /// `independent`** (`weaver-harness-Spec` section 6's turn-context read): the
-/// seeding turn and the wind-down turn each answer `ChannelLost` without
-/// opening their bracket where the seam refuses the cut or ends before
-/// confirming it, so neither runs on a context no confirmation shows. The
+/// wind-down turn answers `ChannelLost` without opening its bracket where the seam refuses the cut or ends before
+/// confirming it, so it does not run on a context no confirmation shows. The
 /// seam hears the flush and nothing after it, and no `turn.started` is
 /// authored. **The record says which case it was**: a refused cut authors
 /// its `refusal`, naming the flush and its `keep`, and neither case authors
@@ -3766,117 +3742,106 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
 /// never confirmed, the closed seam's case included.
 #[test]
 fn loop_zeros_own_turns_refuse_where_the_independent_flush_answers_nothing() {
-    for winding in [true, false] {
-        for refused in [true, false] {
-            let (near, far) = socketpair(
-                AddressFamily::Unix,
-                SockType::SeqPacket,
-                None,
-                SockFlag::SOCK_CLOEXEC,
+    for refused in [true, false] {
+        let (near, far) = socketpair(
+            AddressFamily::Unix,
+            SockType::SeqPacket,
+            None,
+            SockFlag::SOCK_CLOEXEC,
+        )
+        .expect("socketpair");
+        if refused {
+            let refusal = weaver_types::TokenRefusal::NotOpen;
+            send(
+                far.as_raw_fd(),
+                &serde_json::to_vec(&refusal).unwrap(),
+                MsgFlags::empty(),
             )
-            .expect("socketpair");
-            if refused {
-                let refusal = weaver_types::TokenRefusal::NotOpen;
-                send(
-                    far.as_raw_fd(),
-                    &serde_json::to_vec(&refusal).unwrap(),
-                    MsgFlags::empty(),
-                )
-                .unwrap();
-            }
-            nix::sys::socket::shutdown(far.as_raw_fd(), nix::sys::socket::Shutdown::Write)
-                .expect("shutdown");
-            let decode = crate::channel::decode_from_owned(near);
-            let (mut recorder, author) = loaded_recorder();
-            let mut turn_ordinal = 3u64;
-            let mut turn_in_flight = None;
-            let (listener, _dir) = test_listener();
-            let mut fullness = None;
-            let mut pressure_reported = false;
-            let load_facts = crate::engine::test_load_facts();
-            let mut ports = Ports::grant(
-                &decode,
-                &author,
-                &mut recorder,
-                &mut turn_ordinal,
-                &mut turn_in_flight,
-                &load_facts,
-                None,
-                &listener,
-                None,
-                None,
-                None,
-                None,
-                &mut fullness,
-                &mut pressure_reported,
-                false,
-                weaver_types::TurnContext::Independent,
-                Some(crate::engine::test_carried()),
-            );
-            let ran = if winding {
-                ports.wind_down(None, weaver_types::Cause { uid: 7 }).0
-            } else {
-                ports.seed(Message {
-                    role: Role::System,
-                    content: vec![ContentBlock::Text {
-                        text: "You are the fixture.".into(),
-                    }],
-                })
-            };
-            drop(ports);
-            let case = format!("winding {winding}, refused {refused}");
-            assert!(
-                matches!(ran, Err(TurnError::ChannelLost)),
-                "{case}: the turn is refused"
-            );
+            .unwrap();
+        }
+        nix::sys::socket::shutdown(far.as_raw_fd(), nix::sys::socket::Shutdown::Write)
+            .expect("shutdown");
+        let decode = crate::channel::decode_from_owned(near);
+        let (mut recorder, author) = loaded_recorder();
+        let mut turn_ordinal = 3u64;
+        let mut turn_in_flight = None;
+        let (listener, _dir) = test_listener();
+        let mut fullness = None;
+        let mut pressure_reported = false;
+        let load_facts = crate::engine::test_load_facts();
+        let mut ports = Ports::grant(
+            &decode,
+            &author,
+            &mut recorder,
+            &mut turn_ordinal,
+            &mut turn_in_flight,
+            &load_facts,
+            None,
+            &listener,
+            None,
+            None,
+            None,
+            None,
+            &mut fullness,
+            &mut pressure_reported,
+            false,
+            weaver_types::TurnContext::Independent,
+            Some(crate::engine::test_carried()),
+        );
+        let ran = ports.wind_down(None, weaver_types::Cause { uid: 7 }).0;
+        drop(ports);
+        let case = format!("refused {refused}");
+        assert!(
+            matches!(ran, Err(TurnError::ChannelLost)),
+            "{case}: the turn is refused"
+        );
 
-            let mut buf = vec![0u8; 65536];
-            let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("a directive");
-            let first: weaver_types::TokenDirective =
-                serde_json::from_slice(&buf[..n]).expect("the directive parses");
-            assert!(
-                matches!(first, weaver_types::TokenDirective::Flush { keep: 0 }),
-                "{case}: the first directive was {first:?}"
+        let mut buf = vec![0u8; 65536];
+        let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("a directive");
+        let first: weaver_types::TokenDirective =
+            serde_json::from_slice(&buf[..n]).expect("the directive parses");
+        assert!(
+            matches!(first, weaver_types::TokenDirective::Flush { keep: 0 }),
+            "{case}: the first directive was {first:?}"
+        );
+        assert!(
+            recv(far.as_raw_fd(), &mut buf, MsgFlags::MSG_DONTWAIT).is_err(),
+            "{case}: nothing follows the flush"
+        );
+        let records = recorder.structure().expect("the serving record");
+        assert!(
+            !records.iter().any(|r| r.kind == Kind::TurnStarted),
+            "{case}: no bracket opens"
+        );
+        assert!(
+            !records.iter().any(|r| r.kind == Kind::Flush),
+            "{case}: no flush event without a confirmation"
+        );
+        let refusals: Vec<serde_json::Value> = records
+            .iter()
+            .filter(|r| r.kind == Kind::Refusal)
+            .map(|r| serde_json::from_str(r.line.as_ref()).expect("the line parses"))
+            .collect();
+        if refused {
+            assert_eq!(
+                refusals.len(),
+                1,
+                "{case}: the refused cut reaches the record"
             );
-            assert!(
-                recv(far.as_raw_fd(), &mut buf, MsgFlags::MSG_DONTWAIT).is_err(),
-                "{case}: nothing follows the flush"
+            let payload = &refusals[0]["payload"];
+            assert_eq!(payload["seam"], "decode", "{case}: {payload}");
+            assert_eq!(payload["asked"]["ask"], "flush", "{case}: {payload}");
+            assert_eq!(payload["asked"]["keep"], 0, "{case}: {payload}");
+            assert_eq!(
+                payload["refusal"],
+                serde_json::to_value(weaver_types::TokenRefusal::NotOpen).unwrap(),
+                "{case}: {payload}"
             );
-            let records = recorder.structure().expect("the serving record");
+        } else {
             assert!(
-                !records.iter().any(|r| r.kind == Kind::TurnStarted),
-                "{case}: no bracket opens"
+                refusals.is_empty(),
+                "{case}: a seam that closed refused nothing: {refusals:?}"
             );
-            assert!(
-                !records.iter().any(|r| r.kind == Kind::Flush),
-                "{case}: no flush event without a confirmation"
-            );
-            let refusals: Vec<serde_json::Value> = records
-                .iter()
-                .filter(|r| r.kind == Kind::Refusal)
-                .map(|r| serde_json::from_str(r.line.as_ref()).expect("the line parses"))
-                .collect();
-            if refused {
-                assert_eq!(
-                    refusals.len(),
-                    1,
-                    "{case}: the refused cut reaches the record"
-                );
-                let payload = &refusals[0]["payload"];
-                assert_eq!(payload["seam"], "decode", "{case}: {payload}");
-                assert_eq!(payload["asked"]["ask"], "flush", "{case}: {payload}");
-                assert_eq!(payload["asked"]["keep"], 0, "{case}: {payload}");
-                assert_eq!(
-                    payload["refusal"],
-                    serde_json::to_value(weaver_types::TokenRefusal::NotOpen).unwrap(),
-                    "{case}: {payload}"
-                );
-            } else {
-                assert!(
-                    refusals.is_empty(),
-                    "{case}: a seam that closed refused nothing: {refusals:?}"
-                );
-            }
         }
     }
 }

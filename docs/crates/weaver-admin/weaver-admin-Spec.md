@@ -590,7 +590,7 @@ binding, S1, S2, S4, S6, S7, S8a and S0 with no gate raised and no turn served (
 `Seeding` paragraph above, and section 4), the state left at S0 with the new save point
 the latest.
 
-**A worker that accepts and does not answer** (section 10, wedged) is S2, S3 or S9 to the verbs, which cannot tell which: `load` refuses `Unanswered`; `unload` and `force-unload` direct their leave and escalate past its bound (I3); `save-point` directs its directive and refuses `Unanswered` past its bound; `restore` names the save point; `show` answers `Unanswered` (the ladder's (ii)).
+**A worker that accepts and does not answer** (section 10, wedged) is S2, S3 or S9 to the verbs, which cannot tell which: `load` refuses `Unanswered`; `unload` and `force-unload` direct their leave and escalate past its bound (I3); `save-point` directs its directive and refuses `Unanswered` past its bound; `restore` refuses `AgentRunning`, the run lock being held (S2, S3 and S9 in the `restore` column above); `show` answers `Unanswered` (the ladder's (ii)).
 
 **Transitions: events inside a run.**
 
@@ -1399,9 +1399,8 @@ to: admin-member-account-required-at-inventory
 **A restore is judged here too, and it names a save point**, on the operator's ruling of
 2026-10-02 on #58, which retires the record restore of 2026-09-04 (issue #432), and on
 the operator's rulings of 2026-10-06 on #1 (the A3.0 items) (items 1, 3 and 5), which shape the selection. **It is judged wherever a
-state member stands**, which is every serving agent once `none` retires (the operator's
-ruling of 2026-12-02); until then the `none` store engine selects no save point and
-resolves no lineage. **The manifest of
+state member stands**, which is every serving agent, `none` having retired (the
+operator's ruling of 2026-12-02, `weaver-types-Spec` section 2). **The manifest of
 section 6 is the record of what is loadable**: the inventory reads it, root-owned in
 the territory's `save-points/` of section 9, one line per published or named save point, and
 selects the latest, the line of highest ordinal, whose file must stand under
@@ -1434,8 +1433,8 @@ verb first publishes the room's finished save points as recovered** (section 6),
 `load` from there does and refusing as it refuses, and only then writes its line, so no
 recovered save point outranks the name (CodeRabbit on #715). **The line it writes keeps
 its source's `prompt` state**: the same digest where the source line names one, `null`
-where it holds none, and no member where the source predates the member or no line
-names the file, so `read-prompt` answers `PromptUnknown` over it. A line `restore`
+where it holds none, and no member where the source carries none or no line names the
+file, so `read-prompt` answers `PromptUnknown` over it. A line `restore`
 writes never carries `null` for a prompt it does not know. **The declaration's `[restore]` retires**, on the
 operator's answer of 2026-12-02: a declaration that carries it refuses `UnknownField`
 naming `restore` (`weaver-types-Spec` section 2), so the only way to load older
@@ -1793,14 +1792,24 @@ integer from 1 to 262144, then exactly `N` bytes and the end of input, read as
 `install-loop` reads it, within 30 seconds of its start. Then, in order:
 
 1. **The input is judged**, each refusing `PromptRefused` naming its cause before any
-   lock is taken: `frame`, `digest`, `encoding` (not UTF-8, or holding a NUL), as
-   `install-loop`'s step 1, and `identity`, a prompt whose `identity` answer would pass
-   the state seam's 1 MiB answer bound (`weaver-harness-state-contract` section 3), so
-   no seeded prompt is one a load cannot seat.
+   lock is taken: `frame`, `digest` and `encoding` (not UTF-8, or holding a NUL), as
+   `install-loop`'s step 1.
 2. **The agent is judged** as the load's inventory judges it (this section), its
-   declaration, boundary files and territory included. A declaration that elects no
-   state member refuses `ConfigInvalid` naming the store, since a prompt held nowhere
-   is seated nowhere.
+   declaration, boundary files and territory included, with one exception named for
+   `seed`: the loop is not judged, neither the agent's folder beside the config base
+   and its ancestors nor `loop/`, since the `Seeding` run stands no loop and reads
+   none, so an agent with no loop laid seeds while its load still refuses
+   `ConfigInvalid` naming `loop` (the planning seat's answer of 2026-12-04 on #739). Every
+   agent stands a state member, since a prompt held nowhere is seated nowhere: a
+   declaration electing `none` refuses at the parse, which admin answers
+   `ConfigInvalid` naming `state-store.engine` (`weaver-types-Spec` section 2).
+   **Then `identity` is judged**, still before any lock: a prompt
+   whose `identity` answer would pass the state seam's 1 MiB answer bound
+   (`weaver-harness-state-contract` section 3) refuses `PromptRefused` naming
+   `identity`, so no seeded prompt is one a load cannot seat. Its cost needs the
+   declaration's session, so it follows the agent's judgment: an oversized prompt to
+   an agent whose declaration does not parse refuses `ConfigInvalid` first. Nothing is taken before
+   either check, so the order costs nothing.
 3. **The locks are taken** as a load takes them: the invocation lock, then the run lock.
    A held run lock refuses `AgentRunning` (section 3.0's `seed` column), and an invocation
    in flight `InvocationInFlight`. The recovery a load makes of an ended run (S0d) is
@@ -1849,8 +1858,10 @@ nothing, as `read-loop`. It reads the manifest's latest line (this section) and 
 digests to its name, it answers `PromptHeld` on one line, naming `sha256`, `bytes` and
 `save_point`, then exactly the bytes, at exit 0. Where the line holds no prompt, or no
 manifest stands, it answers `NoPrompt`, and where the copy is not kept, `PromptUnkept`
-naming `sha256` and `save_point`. Where the line was written before the member existed,
-it answers `PromptUnknown` naming `save_point` (the Planner's ruling of 2026-12-02 on
+naming `sha256` and `save_point`. Where the line carries no member, written before the
+member existed or holding more than one prompt message (this section, the manifest
+line's `prompt`), it answers
+`PromptUnknown` naming `save_point` (the Planner's ruling of 2026-12-02 on
 #715): its state may hold a prompt the former seeding turn entered, which the next load
 seats, and admin holds no digest of it. Each answers at exit 0. A copy that stands and does not
 digest to its name refuses `BoundaryUnverified` naming it.
@@ -1858,7 +1869,7 @@ digest to its name refuses `BoundaryUnverified` naming it.
 **`list-save-points` lists what a load can restore.** It takes no lock and writes
 nothing. It answers `SavePoints` at exit 0: every manifest line in ordinal order,
 newest last, each with `name`, `sha256`, `ordinal`, `taken`, `how` (`published` or
-`named`), `prompt` (`null` both where the line holds none and where it predates the
+`named`), `prompt` (`null` both where the line holds none and where it carries no
 member; `read-prompt` tells them apart for the latest line alone), and `loadable`, `true` where the line's file stands and judges as
 the load judges the latest, or the reason it does not. Where the object would pass the
 64 KiB a verb's answer carries (`weaver-admin-operator-contract` section 3), the oldest
@@ -1869,7 +1880,11 @@ lines are left out and `cut` names how many. A manifest that does not read refus
 taken from the `prompt` member of the harness's `SavePointTaken` or `Left`
 (`weaver-admin-harness-contract` section 3), `null` where the run held none. A line
 written before the member existed carries no member, which is not `null`: its prompt is
-unknown to admin, and `read-prompt` answers `PromptUnknown` over it.
+unknown to admin, and `read-prompt` answers `PromptUnknown` over it. **So does a line
+whose save point holds more than one prompt message** (the planning seat's decision of
+2026-12-04): an agent seeded by more than one seeding line before the prompt went
+through admin holds several turnless `message.system` events, which no one sha256
+names, so the harness's report leaves `prompt` out and admin writes no member.
 
 **Gate-con's enrollment.** On the operator's rulings of 2026-11-25, "Pairing is admincon
 only" and gate-con "is not started, enrolled or tested at pairing. It is created at loop

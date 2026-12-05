@@ -383,6 +383,82 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
+    /// **The prompt the save point holds**, per `weaver-admin-harness-contract`
+    /// section 3 and the act's one exception (the planning seat's decision of
+    /// 2026-12-04): the sha256 of the one turnless message the next load
+    /// would seat from it, `null` where it would seat none, and absent where
+    /// it would seat several, so admin writes no `prompt` member on the
+    /// manifest line and `read-prompt` answers `PromptUnknown`.
+    #[serde(
+        default = "HeldPrompt::several",
+        skip_serializing_if = "HeldPrompt::is_several"
+    )]
+    pub prompt: HeldPrompt,
+}
+
+/// **What a save point holds of a prompt**: the sha256 of its one turnless
+/// `message.system`, the prompt a `Seeding` run entered or a load seated,
+/// none, or several (an agent seeded by more than one seeding turn before
+/// the prompt went through admin). On the wire, a 64-hex string, `null`, or
+/// the member absent. **`Several` has no value of its own**: serializing it
+/// alone is an error, so a member of this type carries
+/// `skip_serializing_if = "HeldPrompt::is_several"`, as `SavePointReport`'s does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeldPrompt {
+    None,
+    One(String),
+    Several,
+}
+
+impl HeldPrompt {
+    /// The held prompt of a prefix, from the digest of each of its messages
+    /// in seating order.
+    pub fn of(digests: &[String]) -> Self {
+        match digests {
+            [] => Self::None,
+            [one] => Self::One(one.clone()),
+            _ => Self::Several,
+        }
+    }
+
+    /// The member's absence on the wire.
+    pub fn several() -> Self {
+        Self::Several
+    }
+
+    /// Whether the wire leaves the member out.
+    pub fn is_several(&self) -> bool {
+        matches!(self, Self::Several)
+    }
+}
+
+/// **A sha256 as the floor spells one**: 64 lowercase hex digits.
+pub fn is_sha256_hex(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+impl Serialize for HeldPrompt {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::None => serializer.serialize_none(),
+            Self::One(digest) => serializer.serialize_str(digest),
+            Self::Several => Err(serde::ser::Error::custom(
+                "several prompts are written by leaving the member out",
+            )),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for HeldPrompt {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match Option::<String>::deserialize(deserializer)? {
+            None => Ok(Self::None),
+            Some(digest) if is_sha256_hex(&digest) => Ok(Self::One(digest)),
+            Some(_) => Err(serde::de::Error::custom(
+                "a held prompt is a sha256 of 64 lowercase hex digits, or null",
+            )),
+        }
+    }
 }
 
 /// Which leg of the state seam's four-leg save point missed, per
@@ -524,6 +600,127 @@ pub enum LifecycleAnswer {
         agent_id: String,
         sha256: String,
     },
+    /// **`seed`'s answer**, per `weaver-types-Spec` section 4 (the prompt act
+    /// of 2026-12-02): the prompt's sha256 and byte count, and the save point
+    /// its `Seeding` run published.
+    PromptSeeded {
+        sha256: String,
+        bytes: u64,
+        save_point: String,
+    },
+    /// **`read-prompt`'s answer where the manifest's latest line holds a
+    /// prompt whose copy is kept**: followed on standard output by exactly
+    /// `bytes` raw bytes after its line, as `LoopLaid` is.
+    PromptHeld {
+        sha256: String,
+        bytes: u64,
+        save_point: String,
+    },
+    /// `read-prompt`'s answer where no manifest stands or its latest line
+    /// holds no prompt.
+    NoPrompt,
+    /// `read-prompt`'s answer where the latest line names a prompt whose copy
+    /// is not kept.
+    PromptUnkept {
+        sha256: String,
+        save_point: String,
+    },
+    /// **`read-prompt`'s answer where admin holds no digest of the latest
+    /// line's prompt**: the line was written before its `prompt` member
+    /// existed, or its save point holds several prompt messages, and its state
+    /// may hold a prompt the next load seats.
+    PromptUnknown {
+        save_point: String,
+    },
+    /// **`list-save-points`' answer**: the manifest's lines in ordinal order,
+    /// newest last, and `cut`, the count of the oldest lines left out to keep
+    /// the object within the 64 KiB a verb's answer carries, absent where
+    /// none is.
+    SavePoints {
+        lines: Vec<SavePointLine>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cut: Option<u64>,
+    },
+}
+
+/// **One line of `list-save-points`**, per `weaver-types-Spec` section 4.
+/// `taken` is UTC, RFC 3339 to the second. `prompt` is the sha256 of the
+/// prompt the save point holds, or `null` where it holds none or its line
+/// carries no `prompt` member, which `read-prompt` tells apart for the latest
+/// line alone. **`prompt` is always on the wire**, `null` and never absent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavePointLine {
+    pub name: String,
+    pub sha256: String,
+    pub ordinal: u64,
+    pub taken: String,
+    pub how: SavePointHow,
+    #[serde(deserialize_with = "line_prompt")]
+    pub prompt: Option<String>,
+    pub loadable: Loadable,
+}
+
+/// A listing line's `prompt`: required, a sha256 or `null`. A
+/// `deserialize_with` makes serde refuse the key's absence, which it fills
+/// with `None` for a bare `Option`.
+fn line_prompt<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    match Option::<String>::deserialize(deserializer)? {
+        Some(digest) if !is_sha256_hex(&digest) => Err(serde::de::Error::custom(
+            "a line's prompt is a sha256 of 64 lowercase hex digits, or null",
+        )),
+        prompt => Ok(prompt),
+    }
+}
+
+/// How a manifest line arrived: published at a save point, or named at a
+/// restore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavePointHow {
+    Published,
+    Named,
+}
+
+/// **Whether a load could restore the line's save point now**: on the wire
+/// `true`, or the reason it could not, a string (`weaver-admin-operator-contract`
+/// section 8.12, "`true` [...] else the reason it does not").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Loadable {
+    Yes,
+    No { reason: String },
+}
+
+impl Serialize for Loadable {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Yes => serializer.serialize_bool(true),
+            Self::No { reason } => serializer.serialize_str(reason),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Loadable {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Flag(bool),
+            Reason(String),
+        }
+        match Wire::deserialize(deserializer)? {
+            Wire::Flag(true) => Ok(Self::Yes),
+            Wire::Flag(false) => Err(serde::de::Error::custom(
+                "a save point that is not loadable names its reason",
+            )),
+            Wire::Reason(reason) if reason.is_empty() => Err(serde::de::Error::custom(
+                "a save point that is not loadable names its reason",
+            )),
+            Wire::Reason(reason) => Ok(Self::No { reason }),
+        }
+    }
 }
 
 /// **What a standing run was built from**, per `weaver-types-Spec` section
@@ -666,6 +863,15 @@ pub enum LifecycleRefusal {
     LoopRefused {
         cause: LoopInput,
     },
+    /// **`seed`'s input refused before any lock**, per `weaver-types-Spec`
+    /// section 4 (the prompt act of 2026-12-02): `cause` names which part
+    /// failed.
+    PromptRefused {
+        cause: PromptInput,
+    },
+    /// **A `restore` whose standard input names no save point**, or is out of
+    /// its one-line shape.
+    RestoreUnnamed,
     /// **Gate-con's config already stands**, per `weaver-types-Spec` section
     /// 4.2: a second enrollment is not opened.
     GateEnrolled,
@@ -722,6 +928,19 @@ pub enum LoopInput {
     Digest,
     /// Bytes that are not UTF-8, or that hold a NUL.
     Encoding,
+}
+
+/// **What in `seed`'s input failed**, per `weaver-admin-Spec` section 4, the
+/// prompt and the save points: `frame`, `digest` and `encoding` as
+/// [`LoopInput`] names them, and `identity`, a prompt whose `identity` answer
+/// would pass the state seam's answer bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PromptInput {
+    Frame,
+    Digest,
+    Encoding,
+    Identity,
 }
 
 type StateManagementRefusalFields = (
@@ -840,7 +1059,12 @@ fn deserialize_persistence_refusal<'de, D: serde::Deserializer<'de>>(
 pub struct EnterPayload {
     pub session: SessionId,
     pub run: RunId,
-    pub spu_instruction: SpuInstruction,
+    /// **Absent under the `Seeding` binding alone** (`weaver-types-Spec`
+    /// section 4.2): that run stands no SPU. [`EnterPayload::well_formed`]
+    /// says whether the pairing holds, and an enter where it does not is
+    /// refused `Malformed` before anything is authored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spu_instruction: Option<SpuInstruction>,
     /// The kind resolved, with what the kind requires riding inside it.
     pub binding: EnterBinding,
     /// The tee's election, resolved: admin fills the ruled default where
@@ -885,8 +1109,9 @@ pub struct EnterPayload {
     pub cause: crate::Cause,
     /// The operator's uid, the value the agent root's `operator` key names,
     /// per `weaver-types-Spec` section 4 on the operator's ruling of
-    /// 2026-10-06: what the harness admits the seeding line from, and the
-    /// only uid it does.
+    /// 2026-10-06: admin's fact, copied from the root, which the harness
+    /// reads for no judgment since every `system` line is refused from every
+    /// dialer (the operator's ruling of 2026-12-02).
     pub operator: u32,
     /// The engine libraries' directory where the agent's root names one,
     /// judged by admin and recorded on the load event beside the stack.
@@ -987,9 +1212,11 @@ pub enum ResetReason {
 /// it decided, so the resolution point is visible in the types.
 ///
 /// **A directive disagreeing with its kind is unrepresentable rather than
-/// refused.** The gate instruction rides inside the serving case, so a
-/// diagnostic enter has no field for it and a serving enter cannot omit it -
-/// the wrong pairing is a struct that does not exist. The grouping is
+/// refused, for the gate.** The gate instruction rides inside the serving
+/// case, so a diagnostic enter has no field for it and a serving enter cannot
+/// omit it - the wrong pairing is a struct that does not exist. The SPU
+/// instruction sits beside the binding, absent under `Seeding` alone, and
+/// there the wrong pairing is refused (`EnterPayload::well_formed`). The grouping is
 /// representation rather than a term of its own: the vocabulary node stays
 /// `binding-kind` alone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1004,6 +1231,22 @@ pub enum EnterBinding {
         shell: Option<crate::config::ShellGrant>,
     },
     Diagnostic,
+    /// **The run `seed` stands to enter a prompt**, on the operator's ruling
+    /// of 2026-12-02 (`weaver-admin-harness-contract` section 3): it carries
+    /// the prompt's text, the bytes `seed` judged, and stands no gate, no SPU
+    /// and no loop. It is never a kind a declaration states.
+    Seeding {
+        prompt: String,
+    },
+}
+
+impl EnterPayload {
+    /// **The SPU instruction agrees with the binding** (`weaver-types-Spec`
+    /// section 4.2): absent under `Seeding`, present under `Serving` and
+    /// `Diagnostic`.
+    pub fn well_formed(&self) -> bool {
+        matches!(self.binding, EnterBinding::Seeding { .. }) == self.spu_instruction.is_none()
+    }
 }
 
 /// A session's identifier. An identifier choice with no cross-crate
@@ -1080,11 +1323,11 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 /// section 2 and `weaver-gate-Spec` section 4: one JSON object carrying `text`,
 /// a string, and at most `role` beside it, each member once. **Typed rather
 /// than read as a value**, because a value's map collapses a repeated member
-/// to its last spelling, so `{"text":"x","role":"user","role":"system"}` would
-/// read as the seeding line; the typed decode refuses a repeated member, an
+/// to its last spelling; the typed decode refuses a repeated member, an
 /// unknown member and a missing `text` by name. `role` is carried as whatever
-/// the line wrote, `null` included, so the harness refuses every value but the
-/// string `system` naming it, per `weaver-harness-Spec` section 6.1.
+/// the line wrote, `null` included, so the harness refuses every value of it,
+/// naming it, per `weaver-harness-Spec` section 6.1: every `system` line is
+/// refused, the system prompt entering state through admin's `seed` alone.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnRequest {
@@ -1097,7 +1340,7 @@ impl TurnRequest {
     /// The one parse of a request line: **an object and nothing else**, then
     /// the typed decode. serde reads a struct from a JSON array as well as
     /// from an object, by position, so `["x","system"]` would otherwise read
-    /// as the seeding line; the line's first byte past whitespace must open an
+    /// as a request; the line's first byte past whitespace must open an
     /// object. The error is the refused turn's reason, as text, and serde's
     /// part of it, which quotes an unknown member's name whole, is
     /// [`echoed`] within [`ECHO_BOUND`] (#504).
@@ -1142,7 +1385,7 @@ pub struct TurnFrame {
     /// The dialer's peer uid, the kernel credential the gate judged at
     /// accept, on every inbound frame and absent on a response, per
     /// `weaver-harness-gate-contract` section 2 on the operator's ruling of
-    /// 2026-10-06: what the harness judges the seeding line's admission by.
+    /// 2026-10-06, which the harness carries and judges no line by.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dialer: Option<u32>,
 }

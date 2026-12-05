@@ -216,8 +216,11 @@ for a save point through `weaver-harness-state-contract` section 2's four legs, 
 the `save_point` event, and answers `SavePointTaken` naming the digest, the finished
 name, the position the save point covers, the trace position of the event, its own
 run and sequence, and `prompt`, the sha256 of the prompt the run seated at its load or
-entered as a `Seeding` run, `null` where it held none (`weaver-admin-Spec` section 4,
-the manifest line's `prompt`) (`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
+entered as a `Seeding` run, `null` where it held none, and absent where the save point
+holds more than one prompt message, this run's own seedings where it entered any and
+otherwise what it seated, since no one sha256 names them (the planning seat's decision
+of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`)
+(`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
 run whose unload stopped at its save point taking one at rest as any other does). It
 refuses `ActivityNotAtRest` where a turn runs (S3 x save-point), `SavePointNotTaken`
 naming which leg missed, or `OutOfOrder` where the run takes no save point, a diagnostic

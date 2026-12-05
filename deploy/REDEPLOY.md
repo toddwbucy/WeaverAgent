@@ -766,19 +766,18 @@ and writes nothing of the territory), installs the sudo rule once `visudo` passe
 and only then moves the root into place, which is the admission. The operator joins
 three groups: `weaver-<name>-trace` for the trace, `weaver-<name>-state` to pass the
 territory and `weaver-<name>-admin` to read the declaration, the draft, the logs and the
-save points. The gate's caller is the box's gate-con account alone, so the agent has no
-seeding sender (`HowToDeployANewAgent.md` section 4). They need a fresh login before
-they apply (`newgrp` selects one group in one shell). On the operator's ruling of
-2026-12-02 the prompt is entered by admin's `seed` verb, through admin-con or from a root
-shell, once its code act lands (`HowToDeployANewAgent.md` section 4), and the draft
-`system-prompt.md` loses its purpose then.
+save points. They need a fresh login before they apply (`newgrp` selects one group in
+one shell). The gate's caller is the box's gate-con account alone, and the gate refuses
+every `system` line: on the operator's ruling of 2026-12-02 the prompt is entered by
+admin's `seed` verb with the agent unloaded, through admin-con or from a root shell
+reading the draft `system-prompt.md` (`HowToDeployANewAgent.md` section 4).
 
 Every agent has a store (the operator's ruling of 2026-12-02): its system prompt is
-state, and the store engine `none` retires. Karl is the one agent made
-without one, by hand (`HowToDeployANewAgent.md` section 3). The determinism runs that
-compare against it move to an agent made by `create-agent.sh` with the default store,
-its prompt installed through admin's `seed`, once that code act lands; their scripts
-change in their own act.
+state, and the store engine `none` is retired, refused at the parse. Karl, made without
+one by hand, is taken down and made again with `create-agent.sh`
+(`HowToDeployANewAgent.md` section 3). The determinism runs that compare against it
+move to an agent made with the default store, its prompt entered through admin's
+`seed`; their scripts change in their own act.
 
 Then, for each:
 

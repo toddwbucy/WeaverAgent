@@ -405,7 +405,7 @@ fn the_opening_refusals_carry_their_words() {
         ),
         (long, "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":4,"purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":5,"purpose":"control","agent":"a1"}}"#.into(),
             "version_unknown",
         ),
         (
@@ -424,7 +424,10 @@ fn the_opening_refusals_carry_their_words() {
         assert!(client.closed(), "an opening refusal closes: {line:.80}");
         match expected {
             "version_unknown" => {
-                assert_eq!(value["refused"]["versions"], serde_json::json!([1, 2, 3]))
+                assert_eq!(
+                    value["refused"]["versions"],
+                    serde_json::json!([1, 2, 3, 4])
+                )
             }
             "purpose_unknown" => {
                 assert_eq!(
@@ -1426,7 +1429,7 @@ fn the_transcript_is_the_services_own() {
     for (case, line) in [
         (
             "opening refused: version",
-            r#"{"weaver_admin":{"version":4,"purpose":"control","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":5,"purpose":"control","agent":"a1"}}"#.to_string(),
         ),
         (
             "opening refused: purpose",
@@ -1538,6 +1541,47 @@ fn the_transcript_is_the_services_own() {
         r#"{"gate_request":{"length":1,"principal":{"kind":"server"}}}"#,
     );
     r.answer("length outside install_loop and gate_adopt", &mut g);
+    // Version 4's exchanges that are lines alone, after version 3's.
+    fx.put("granted", "show\nrestore\nread-prompt\nlist-save-points\n");
+    fx.put(
+        "run-read-prompt",
+        "printf '{\"kind\":\"no_prompt\"}\\n'; exit 0\n",
+    );
+    fx.put(
+        "run-list-save-points",
+        "printf '{\"kind\":\"save_points\",\"lines\":[]}\\n'; exit 0\n",
+    );
+    fx.put(
+        "run-restore",
+        "cat >/dev/null; printf '{\"kind\":\"restore_unnamed\"}\\n'; exit 1\n",
+    );
+    let mut p = fx.client();
+    r.ask("control at version 4", &mut p, &opening_v4("control"));
+    r.answer("control at version 4", &mut p);
+    r.ask("grants at version 4", &mut p, r#"{"grants":{}}"#);
+    r.answer("grants at version 4", &mut p);
+    r.ask("prompt none", &mut p, PROMPT_ASK);
+    r.answer("prompt none", &mut p);
+    r.answer("prompt none", &mut p);
+    r.ask("save points", &mut p, SAVE_POINTS_ASK);
+    r.answer("save points", &mut p);
+    r.answer("save points", &mut p);
+    r.ask("restore named", &mut p, &restore_named_ask(PUBLISHED));
+    r.answer("restore named", &mut p);
+    r.answer("restore named", &mut p);
+    r.ask(
+        "install prompt not granted",
+        &mut p,
+        &install_prompt_ask(PROMPT),
+    );
+    let _ = p.stream.write_all(PROMPT);
+    r.answer("install prompt not granted", &mut p);
+    r.ask(
+        "length outside the three framed asks",
+        &mut p,
+        r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#,
+    );
+    r.answer("length outside the three framed asks", &mut p);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
@@ -1887,15 +1931,16 @@ fn send_install(client: &mut Client, bytes: &[u8]) {
 
 /// **Each version opens as it was written**, section 8.2: a version 1
 /// opening is answered `open` at version 1, a version 2 opening at version
-/// 2 and a version 3 opening at version 3, on a control and a log
-/// connection. Perturbation: answer every opening at the service's own
-/// version, and the version 1 open reads 3.
+/// 2, a version 3 opening at version 3 and a version 4 opening at version
+/// 4, on a control and a log connection. Perturbation: answer every opening
+/// at the service's own version, and the version 1 open reads 4.
 #[test]
 fn each_version_opens_as_written() {
     let fx = fixture("versions");
     let _ = fx.opened("control");
     let _ = fx.opened_v2();
     let _ = fx.opened_v3();
+    let _ = fx.opened_v4();
     let mut log = fx.client();
     log.send(&opening_v2("log"));
     assert_eq!(
@@ -2832,4 +2877,734 @@ fn an_older_connection_sees_a_gate_run_by_its_name() {
         "{ended}"
     );
     assert_eq!(ended["run"]["ended"]["ran"]["run"], run.as_str());
+}
+
+// ---------------------------------------------------------------------------
+// Version 4: the prompt and a previous state (section 8.12)
+// ---------------------------------------------------------------------------
+
+fn opening_v4(purpose: &str) -> String {
+    format!(r#"{{"weaver_admin":{{"version":4,"purpose":"{purpose}","agent":"a1"}}}}"#)
+}
+
+impl Fixture {
+    /// A control connection opened at version 4, its `open` read.
+    fn opened_v4(&self) -> Client {
+        let mut client = self.client();
+        client.send(&opening_v4("control"));
+        assert_eq!(
+            client.line(),
+            format!(r#"{{"open":{{"version":4,"instance":"{INSTANCE}"}}}}"#),
+            "a version 4 opening is answered open at version 4"
+        );
+        client
+    }
+}
+
+/// The prompt the tests carry. Its first line is an ask's shape, so a frame
+/// byte read as a line would show.
+const PROMPT: &[u8] = b"{\"grants\":{}}\nYou are a careful assistant.\n";
+const PROMPT_ASK: &str = r#"{"prompt":{"principal":{"kind":"server"}}}"#;
+const SAVE_POINTS_ASK: &str = r#"{"save_points":{"principal":{"kind":"server"}}}"#;
+const PUBLISHED: &str = "0003-20261204T231500Z.save-point";
+
+fn install_prompt_ask(bytes: &[u8]) -> String {
+    format!(
+        r#"{{"install_prompt":{{"length":{},"sha256":"{}","principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#,
+        bytes.len(),
+        sha(bytes)
+    )
+}
+
+/// The ask's line, then its bytes.
+fn send_install_prompt(client: &mut Client, bytes: &[u8]) {
+    client
+        .stream
+        .write_all(format!("{}\n", install_prompt_ask(bytes)).as_bytes())
+        .unwrap();
+    client.stream.write_all(bytes).unwrap();
+}
+
+fn restore_named_ask(save_point: &str) -> String {
+    format!(
+        r#"{{"restore_named":{{"save_point":{},"principal":{{"kind":"server"}}}}}}"#,
+        js(save_point)
+    )
+}
+
+/// **A version 4 grants answer names the prompt's three lines after the
+/// twelve**, section 8.3, each read in turn, and a version 3 answer reads the
+/// twelve alone. Perturbations: read the three at version 3, and its reads
+/// are fifteen; leave them out at version 4, and its answer is short.
+#[test]
+fn the_grants_of_version_4_name_the_prompts_three_lines_after_the_twelve() {
+    let fx = fixture("grants-v4");
+    fx.put(
+        "granted",
+        "list-save-points\nrestore\nseed\nread-prompt\ngate-adopt\n",
+    );
+    let mut four = fx.opened_v4();
+    four.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        four.line(),
+        r#"{"grants":{"verbs":["restore","gate-adopt","seed","read-prompt","list-save-points"]}}"#
+    );
+    let reads: Vec<String> = VERBS
+        .iter()
+        .chain(LOOP_LINES.iter())
+        .chain(GATE_LINES.iter())
+        .chain(PROMPT_LINES.iter())
+        .map(|v| fx.read_line(v))
+        .collect();
+    assert_eq!(fx.argv(), reads, "fifteen reads, in the list's order");
+    let mut three = fx.opened_v3();
+    three.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        three.line(),
+        r#"{"grants":{"verbs":["restore","gate-adopt"]}}"#
+    );
+    assert_eq!(fx.argv().len(), 27, "version 3 reads the twelve alone");
+}
+
+/// **The prompt asks are version 4's alone**, sections 8.2 and 8.12: at
+/// version 3 a `prompt`, a `save_points`, a `restore_named` and an
+/// `install_prompt` not naming `length` are `ask_unknown` and the connection
+/// stands, and an `install_prompt` naming `length` is `ask_malformed` and
+/// closes it. At version 4 a `verb` naming any of the three lines is
+/// `verb_unknown`, and an ask naming `length` other than the three framed
+/// asks closes it. Nothing is read or run. Perturbations: judge the prompt
+/// asks at version 3, and its `prompt` runs; let `length` pass on a version 4
+/// `prompt`, and it is answered.
+#[test]
+fn the_prompt_asks_are_version_4_s_alone() {
+    let fx = fixture("asks-v4");
+    fx.put("granted", "seed\nread-prompt\nlist-save-points\nrestore\n");
+    let mut c = fx.opened_v3();
+    for ask in [
+        PROMPT_ASK.to_string(),
+        SAVE_POINTS_ASK.to_string(),
+        restore_named_ask(PUBLISHED),
+        r#"{"install_prompt":{"principal":{"kind":"server"}}}"#.to_string(),
+    ] {
+        c.send(&ask);
+        assert_eq!(word(&c.value()), "ask_unknown", "{ask}");
+    }
+    c.send(&install_prompt_ask(PROMPT));
+    assert_eq!(word(&c.value()), "ask_malformed");
+    assert!(c.closed());
+    let mut c = fx.opened_v4();
+    for verb in PROMPT_LINES {
+        c.send(&verb_ask(verb));
+        assert_eq!(word(&c.value()), "verb_unknown", "{verb}");
+    }
+    c.send(r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#);
+    let refused = c.value();
+    assert_eq!(word(&refused), "ask_malformed");
+    assert_eq!(
+        refused["refused"]["detail"],
+        "an ask naming length is an install_loop, a gate_adopt or an install_prompt alone"
+    );
+    assert!(c.closed());
+    assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
+}
+
+/// **An `install_prompt` that frames nothing closes the connection**,
+/// section 8.12: a length out of 1 to 262144 or not an integer, a sha256 of
+/// another shape, or a principal of another shape, is `ask_malformed`, and
+/// nothing is read or run, while a frame of 1 or of 262144 bytes is taken,
+/// its grant read on the `seed` line. Perturbation: admit `gate_adopt`'s
+/// bound, and the 262144 row is refused for its line.
+#[test]
+fn an_install_prompt_that_frames_nothing_closes_the_connection() {
+    let fx = fixture("prompt-shape");
+    let good = sha(PROMPT);
+    let server = r#"{"kind":"server"}"#;
+    let ask = |length: &str, sha256: &str, principal: &str| {
+        format!(
+            r#"{{"install_prompt":{{"length":{length},"sha256":{sha256},"principal":{principal}}}}}"#
+        )
+    };
+    let quoted = format!("\"{good}\"");
+    for line in [
+        ask("0", &quoted, server),
+        ask("262145", &quoted, server),
+        ask("\"5\"", &quoted, server),
+        ask("5", &format!("\"{}\"", good.to_uppercase()), server),
+        ask("5", &quoted, r#"{"kind":"robot"}"#),
+        format!(r#"{{"install_prompt":{{"length":5,"sha256":"{good}"}}}}"#),
+    ] {
+        let mut c = fx.opened_v4();
+        c.send(&line);
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{line}");
+        let detail = refused["refused"]["detail"].as_str().unwrap_or("");
+        assert!(!detail.contains("arrive"), "{line}: {detail}");
+        assert!(c.closed(), "{line}");
+    }
+    assert!(fx.argv().is_empty());
+    // The contract's number, not the constant's: a bound that shrank would
+    // still refuse 262145 and accept its own largest frame.
+    for length in [1, 262_144] {
+        let bytes = vec![b'#'; length];
+        let mut c = fx.opened_v4();
+        send_install_prompt(&mut c, &bytes);
+        let refused = c.value();
+        assert_eq!(word(&refused), "not_granted", "a frame of {length}");
+        assert_eq!(
+            refused["refused"]["detail"],
+            "the grant read of the root line seed answers not granted"
+        );
+        c.send(RUN_ASK);
+        assert!(c.value().get("run").is_some(), "the connection stands");
+    }
+    assert_eq!(fx.argv(), vec![fx.read_line("seed"), fx.read_line("seed")]);
+}
+
+/// **An `install_prompt`'s bytes reach `seed` as they arrived**, section
+/// 8.12: once its grant's read on the `seed` line answers granted, the root
+/// program's standard input is exactly `{"length":N,"sha256":"<hex>"}`, a
+/// newline, the bytes, then its end, the principal left out, and its
+/// `PromptSeeded` comes back as `ran`. Machine A holds the run and keeps it
+/// as `ended`, the service's own log keeps its principal, and beside a
+/// standing run it is `busy`. Perturbations: hand it on the `install-loop`
+/// line, and the argv differs; take it beside a run, and it starts.
+#[test]
+fn an_install_prompt_hands_seed_its_frame() {
+    let fx = fixture("install-prompt");
+    fx.put("granted", "seed\nunload\n");
+    fx.put(
+        "run-seed",
+        &format!(
+            "cat >\"$d/stdin\"\nprintf '{{\"kind\":\"prompt_seeded\",\"sha256\":\"{}\",\"bytes\":{},\"save_point\":\"{PUBLISHED}\"}}\\n'\nexit 0\n",
+            sha(PROMPT),
+            PROMPT.len()
+        ),
+    );
+    let mut c = fx.opened_v4();
+    send_install_prompt(&mut c, PROMPT);
+    assert_eq!(c.value()["started"]["run"], "0000000000000001");
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "seed");
+    assert_eq!(ran["ran"]["exit_code"], 0);
+    assert_eq!(ran["ran"]["answer"]["kind"], "prompt_seeded");
+    assert_eq!(ran["ran"]["answer"]["sha256"], sha(PROMPT).as_str());
+    assert_eq!(ran["ran"]["answer"]["save_point"], PUBLISHED);
+    let mut want = format!(
+        "{{\"length\":{},\"sha256\":\"{}\"}}\n",
+        PROMPT.len(),
+        sha(PROMPT)
+    )
+    .into_bytes();
+    want.extend_from_slice(PROMPT);
+    assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
+    assert_eq!(fx.argv(), vec![fx.read_line("seed"), fx.run_line("seed")]);
+    c.send(RUN_ASK);
+    assert_eq!(c.value()["run"]["ended"]["ran"]["verb"], "seed");
+    let log = fx.log.text();
+    assert!(
+        log.lines().any(|l| l.contains("\"event\":\"run\"")
+            && l.contains("\"verb\":\"seed\"")
+            && l.contains("\"person_id\":\"pe-0123456789abcdef\"")),
+        "{log}"
+    );
+    fx.put("run-unload", WAIT_FOR_RELEASE);
+    let mut u = fx.opened("control");
+    u.send(&verb_ask("unload"));
+    let unload = u.value()["started"]["run"].as_str().unwrap().to_string();
+    send_install_prompt(&mut c, PROMPT);
+    let busy = c.value();
+    assert_eq!(word(&busy), "busy");
+    assert_eq!(busy["refused"]["run"], unload.as_str());
+    fx.put("release", "");
+    assert!(u.value().get("ran").is_some());
+}
+
+/// **An `install_prompt` whose bytes do not all arrive within the wait
+/// starts nothing**, section 8.12 (K10): `ask_malformed` and the close, with
+/// no grant read. Perturbation: read the grant before the bytes, and a read
+/// is made.
+#[test]
+fn an_install_prompt_whose_bytes_run_late_starts_nothing() {
+    let fx = fixture("prompt-late");
+    fx.put("granted", "seed\n");
+    let mut c = fx.opened_v4();
+    c.stream
+        .write_all(format!("{}\n", install_prompt_ask(PROMPT)).as_bytes())
+        .unwrap();
+    c.stream.write_all(&PROMPT[..5]).unwrap();
+    let refused = c.value();
+    assert_eq!(word(&refused), "ask_malformed");
+    assert!(
+        refused["refused"]["detail"]
+            .as_str()
+            .unwrap_or("")
+            .contains("arrive"),
+        "{refused}"
+    );
+    assert!(c.closed());
+    assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
+}
+
+/// **A `prompt` sends the frame `read-prompt` wrote, beside any run**,
+/// section 8.12: a `prompt_held` header and the bytes it names travel as the
+/// `prompt` frame, the bytes untouched, while another run stands, and the
+/// read is never listed or kept. Perturbations: hold the read in machine A,
+/// and it is `busy`; send the header's `bytes` member as written, and the
+/// line differs.
+#[test]
+fn a_prompt_read_sends_the_frame_beside_any_run() {
+    let fx = fixture("prompt-read");
+    fx.put("granted", "read-prompt\nunload\n");
+    std::fs::write(fx.dir.join("prompt"), PROMPT).unwrap();
+    let header = format!(
+        r#"{{"kind":"prompt_held","sha256":"{}","bytes":{},"save_point":"{PUBLISHED}"}}"#,
+        sha(PROMPT),
+        PROMPT.len()
+    );
+    fx.put(
+        "run-read-prompt",
+        &format!("printf '%s\\n' '{header}'; cat \"$d/prompt\"; exit 0\n"),
+    );
+    fx.put("run-unload", WAIT_FOR_RELEASE);
+    let mut u = fx.opened("control");
+    u.send(&verb_ask("unload"));
+    let unload = u.value()["started"]["run"].as_str().unwrap().to_string();
+    let mut c = fx.opened_v4();
+    c.send(PROMPT_ASK);
+    assert!(c.value().get("started").is_some());
+    assert_eq!(
+        c.line(),
+        format!(
+            r#"{{"prompt":{{"length":{},"sha256":"{}","save_point":"{PUBLISHED}"}}}}"#,
+            PROMPT.len(),
+            sha(PROMPT)
+        )
+    );
+    assert_eq!(c.bytes(PROMPT.len()), PROMPT);
+    c.send(RUN_ASK);
+    let run = c.value();
+    assert_eq!(
+        run["run"]["ended"],
+        Value::Null,
+        "the read is never kept as ended"
+    );
+    assert_eq!(run["run"]["standing"].as_array().unwrap().len(), 1);
+    assert_eq!(run["run"]["standing"][0]["run"], unload.as_str());
+    fx.put("release", "");
+    assert!(u.value().get("ran").is_some());
+    c.send(RUN_ASK);
+    assert_eq!(c.value()["run"]["ended"]["ran"]["verb"], "unload");
+}
+
+/// **A prompt read that is no frame is `none`, `unkept`, `unknown`, `ran` or
+/// a `fault`, never part of a frame**, section 8.12: `no_prompt` alone is
+/// `none`, `prompt_unkept` naming its sha256 and save point is `unkept`,
+/// `prompt_unknown` naming its save point is `unknown`, a refusal at exit 1
+/// is `ran`, and a short count, bytes past the count, a digest that differs,
+/// a header of another shape or past 4096 bytes, a member past its kind's,
+/// bytes after an answer that carries none, another answer, or another exit
+/// is a `fault`. The connection stands after each, no frame byte sent.
+/// Perturbations: skip the digest check, or the count's, admit a member past
+/// a kind's, or admit bytes after `no_prompt`, and a row sends a frame or an
+/// answer.
+#[test]
+fn a_prompt_read_that_is_no_frame_is_none_unkept_unknown_ran_or_fault() {
+    let fx = fixture("prompt-faults");
+    fx.put("granted", "read-prompt\n");
+    std::fs::write(fx.dir.join("prompt"), PROMPT).unwrap();
+    let n = PROMPT.len();
+    let good = sha(PROMPT);
+    let zeros = "0".repeat(64);
+    let held = |sha256: &str, count: usize, extra: &str| {
+        format!(
+            r#"{{"kind":"prompt_held","sha256":"{sha256}","bytes":{count},"save_point":"{PUBLISHED}"{extra}}}"#
+        )
+    };
+    let with = |head: String, body: &str, exit: u8| {
+        format!("printf '%s\\n' '{head}'; {body}; exit {exit}")
+    };
+    let cases: Vec<(String, Value)> = vec![
+        (
+            "printf '{\"kind\":\"no_prompt\"}\\n'; exit 0".into(),
+            serde_json::json!({"prompt":{"none":{}}}),
+        ),
+        (
+            with(
+                format!(
+                    r#"{{"kind":"prompt_unkept","sha256":"{good}","save_point":"{PUBLISHED}"}}"#
+                ),
+                "true",
+                0,
+            ),
+            serde_json::json!({"prompt":{"unkept":{"sha256":good,"save_point":PUBLISHED}}}),
+        ),
+        (
+            with(
+                format!(r#"{{"kind":"prompt_unknown","save_point":"{PUBLISHED}"}}"#),
+                "true",
+                0,
+            ),
+            serde_json::json!({"prompt":{"unknown":{"save_point":PUBLISHED}}}),
+        ),
+        (
+            "printf '{\"kind\":\"boundary_unverified\"}\\n'; exit 1".into(),
+            Value::from("ran"),
+        ),
+        (
+            with(held(&good, n - 1, ""), "cat \"$d/prompt\"", 0),
+            Value::from("fault"),
+        ),
+        (
+            with(held(&good, n + 1, ""), "cat \"$d/prompt\"", 0),
+            Value::from("fault"),
+        ),
+        (
+            with(held(&good, n, ""), "cat \"$d/prompt\"; printf x", 0),
+            Value::from("fault"),
+        ),
+        (
+            with(held(&zeros, n, ""), "cat \"$d/prompt\"", 0),
+            Value::from("fault"),
+        ),
+        (
+            with(held(&good, n, r#","agent":"a1""#), "cat \"$d/prompt\"", 0),
+            Value::from("fault"),
+        ),
+        (
+            with(held(&good, n, ""), "cat \"$d/prompt\"", 2),
+            Value::from("fault"),
+        ),
+        (
+            "printf '{\"kind\":\"no_prompt\"}\\n'; printf x; exit 0".into(),
+            Value::from("fault"),
+        ),
+        (
+            "printf '{\"kind\":\"no_prompt\",\"agent\":\"a1\"}\\n'; exit 0".into(),
+            Value::from("fault"),
+        ),
+        (
+            with(
+                r#"{"kind":"prompt_unknown","save_point":"a/b"}"#.into(),
+                "true",
+                0,
+            ),
+            Value::from("fault"),
+        ),
+        (
+            with(
+                format!(r#"{{"kind":"prompt_unkept","save_point":"{PUBLISHED}"}}"#),
+                "true",
+                0,
+            ),
+            Value::from("fault"),
+        ),
+        (
+            "printf '{\"kind\":\"no_loop\"}\\n'; exit 0".into(),
+            Value::from("fault"),
+        ),
+        (
+            "head -c 5000 /dev/zero | tr '\\0' a; exit 0".into(),
+            Value::from("fault"),
+        ),
+        (
+            with(
+                format!(r#"{{"kind":"prompt_unknown","save_point":"{PUBLISHED}","agent":"a1"}}"#),
+                "true",
+                0,
+            ),
+            Value::from("fault"),
+        ),
+        (
+            with(
+                format!(
+                    r#"{{"kind":"prompt_unkept","sha256":"{good}","save_point":"{PUBLISHED}","agent":"a1"}}"#
+                ),
+                "true",
+                0,
+            ),
+            Value::from("fault"),
+        ),
+    ];
+    for (script, expect) in cases {
+        fx.put("run-read-prompt", &format!("{script}\n"));
+        let mut c = fx.opened_v4();
+        c.send(PROMPT_ASK);
+        assert!(c.value().get("started").is_some(), "{script}");
+        let answer = c.value();
+        match expect.as_str() {
+            Some("ran") => assert_eq!(answer["ran"]["exit_code"], 1, "{script}"),
+            Some(_) => assert_eq!(answer["fault"]["verb"], "read-prompt", "{script}: {answer}"),
+            None => assert_eq!(answer, expect, "{script}"),
+        }
+        c.send(RUN_ASK);
+        let run = c.value();
+        assert!(run.get("run").is_some(), "the connection stands: {script}");
+        // A prompt read is never kept as ended, its final line included.
+        assert_eq!(run["run"]["ended"], Value::Null, "{script}");
+    }
+}
+
+/// **The prompt judge takes the root program's own rendering**: the four
+/// answers `read-prompt` serializes from `weaver-types` are the `prompt`
+/// frame, `none`, `unkept` and `unknown`. Perturbation: read the header's
+/// count from `length`, and `PromptHeld` is a fault.
+#[test]
+fn the_prompt_judge_takes_the_root_programs_own_rendering() {
+    use std::os::unix::process::ExitStatusExt as _;
+    use weaver_types::LifecycleAnswer;
+    let exit0 = Some(ExitStatus::from_raw(0));
+    let kept = |bytes: Vec<u8>| Kept {
+        total: bytes.len(),
+        bytes,
+    };
+    let none = Kept::default();
+    let rendered = |answer: &LifecycleAnswer, after: &[u8]| {
+        let mut out = serde_json::to_string(answer).unwrap().into_bytes();
+        out.push(b'\n');
+        out.extend_from_slice(after);
+        kept(out)
+    };
+    let held = LifecycleAnswer::PromptHeld {
+        sha256: sha(PROMPT),
+        bytes: PROMPT.len() as u64,
+        save_point: PUBLISHED.into(),
+    };
+    match prompt_answer("r", "read-prompt", exit0, &rendered(&held, PROMPT), &none).0 {
+        Event::Framed(line, bytes) => {
+            assert_eq!(
+                line,
+                format!(
+                    r#"{{"prompt":{{"length":{},"sha256":"{}","save_point":"{PUBLISHED}"}}}}"#,
+                    PROMPT.len(),
+                    sha(PROMPT)
+                )
+            );
+            assert_eq!(bytes, PROMPT);
+        }
+        _ => panic!("the root program's PromptHeld is a frame"),
+    }
+    for (answer, want) in [
+        (
+            LifecycleAnswer::NoPrompt,
+            r#"{"prompt":{"none":{}}}"#.to_string(),
+        ),
+        (
+            LifecycleAnswer::PromptUnkept {
+                sha256: sha(PROMPT),
+                save_point: PUBLISHED.into(),
+            },
+            format!(
+                r#"{{"prompt":{{"unkept":{{"sha256":"{}","save_point":"{PUBLISHED}"}}}}}}"#,
+                sha(PROMPT)
+            ),
+        ),
+        (
+            LifecycleAnswer::PromptUnknown {
+                save_point: PUBLISHED.into(),
+            },
+            format!(r#"{{"prompt":{{"unknown":{{"save_point":"{PUBLISHED}"}}}}}}"#),
+        ),
+    ] {
+        match prompt_answer("r", "read-prompt", exit0, &rendered(&answer, b""), &none).0 {
+            Event::Final(line) => assert_eq!(line, want),
+            _ => panic!("{answer:?} is a line"),
+        }
+    }
+}
+
+/// **A `save_points` runs `list-save-points` beside any run and carries its
+/// object**, section 8.12: its grant read on its line, `started` and `ran`
+/// carrying the root program's `SavePoints` while another run stands, and
+/// the read never listed or kept. Perturbation: hold the read in machine A,
+/// and it is `busy`.
+#[test]
+fn a_save_points_read_carries_the_listing_beside_any_run() {
+    let fx = fixture("save-points");
+    fx.put("granted", "list-save-points\nunload\n");
+    fx.put(
+        "run-list-save-points",
+        &format!(
+            "printf '{{\"kind\":\"save_points\",\"lines\":[{{\"name\":\"{PUBLISHED}\",\"loadable\":true}}]}}\\n'; exit 0\n"
+        ),
+    );
+    fx.put("run-unload", WAIT_FOR_RELEASE);
+    let mut u = fx.opened("control");
+    u.send(&verb_ask("unload"));
+    let unload = u.value()["started"]["run"].as_str().unwrap().to_string();
+    let mut c = fx.opened_v4();
+    c.send(SAVE_POINTS_ASK);
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "list-save-points");
+    assert_eq!(ran["ran"]["answer"]["kind"], "save_points");
+    assert_eq!(ran["ran"]["answer"]["lines"][0]["name"], PUBLISHED);
+    c.send(RUN_ASK);
+    let run = c.value();
+    assert_eq!(
+        run["run"]["ended"],
+        Value::Null,
+        "the listing is never kept as ended"
+    );
+    assert_eq!(run["run"]["standing"].as_array().unwrap().len(), 1);
+    assert_eq!(run["run"]["standing"][0]["run"], unload.as_str());
+    assert_eq!(
+        fx.argv()[2..],
+        [
+            fx.read_line("list-save-points"),
+            fx.run_line("list-save-points")
+        ]
+    );
+    fx.put("release", "");
+    assert!(u.value().get("ran").is_some());
+}
+
+/// **A `restore_named` is the verb `restore`, the save point on its standard
+/// input**, section 8.12: its grant read on the `restore` line, then the one
+/// line `{"save_point":"<value>"}` and the end of input, the principal left
+/// out, its `RestoreNamed` back as `ran`, the run kept. A save point of
+/// another shape, as the root program's rule reads one, is `ask_malformed`
+/// with nothing read; a name of 255 bytes and a digest are taken. A version
+/// 1 `verb` ask of `restore` feeds nothing (section 8.8's second
+/// exception). Perturbations: admit a quote or a slash, and its row reads
+/// the grant; feed the version 1 ask a line, and its input is not empty.
+#[test]
+fn a_restore_named_feeds_restore_its_one_line() {
+    let fx = fixture("restore-named");
+    fx.put("granted", "restore\n");
+    fx.put(
+        "run-restore",
+        &format!(
+            "cat >\"$d/stdin\"\nprintf '{{\"kind\":\"restore_named\",\"save_point\":\"{}\",\"name\":\"{PUBLISHED}\"}}\\n'\nexit 0\n",
+            "a".repeat(64)
+        ),
+    );
+    let mut c = fx.opened_v4();
+    c.send(&restore_named_ask(PUBLISHED));
+    assert_eq!(c.value()["started"]["run"], "0000000000000001");
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "restore");
+    assert_eq!(ran["ran"]["answer"]["kind"], "restore_named");
+    assert_eq!(
+        std::fs::read_to_string(fx.dir.join("stdin")).unwrap(),
+        format!("{{\"save_point\":\"{PUBLISHED}\"}}\n")
+    );
+    assert_eq!(
+        fx.argv(),
+        vec![fx.read_line("restore"), fx.run_line("restore")]
+    );
+    c.send(RUN_ASK);
+    assert_eq!(c.value()["run"]["ended"]["ran"]["verb"], "restore");
+    let reads = fx.argv().len();
+    for bad in [
+        String::new(),
+        "a".repeat(256),
+        "a/b".into(),
+        "a\"b".into(),
+        "a\\b".into(),
+        "a\nb".into(),
+        ".".into(),
+        "..".into(),
+    ] {
+        let mut c = fx.opened_v4();
+        c.send(&restore_named_ask(&bad));
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{bad:?}");
+        assert_eq!(
+            refused["refused"]["detail"], "the save point is not of its shape",
+            "{bad:?}"
+        );
+        assert!(c.closed(), "{bad:?}");
+    }
+    for line in [
+        r#"{"restore_named":{"save_point":5,"principal":{"kind":"server"}}}"#,
+        r#"{"restore_named":{"principal":{"kind":"server"}}}"#,
+        &format!(r#"{{"restore_named":{{"save_point":"{PUBLISHED}"}}}}"#),
+    ] {
+        let mut c = fx.opened_v4();
+        c.send(line);
+        assert_eq!(word(&c.value()), "ask_malformed", "{line}");
+        assert!(c.closed(), "{line}");
+    }
+    assert_eq!(fx.argv().len(), reads, "nothing read for a refused shape");
+    for good in ["a".repeat(255), "b".repeat(64)] {
+        let mut c = fx.opened_v4();
+        c.send(&restore_named_ask(&good));
+        assert!(c.value().get("started").is_some(), "{good}");
+        assert!(c.value().get("ran").is_some(), "{good}");
+        assert_eq!(
+            std::fs::read_to_string(fx.dir.join("stdin")).unwrap(),
+            format!("{{\"save_point\":\"{good}\"}}\n")
+        );
+    }
+    let mut one = fx.opened("control");
+    one.send(&verb_ask("restore"));
+    assert!(one.value().get("started").is_some());
+    assert!(one.value().get("ran").is_some());
+    assert_eq!(
+        std::fs::read(fx.dir.join("stdin")).unwrap(),
+        b"",
+        "a version 1 restore feeds nothing"
+    );
+}
+
+/// **Version 4 keeps version 3's asks**, section 8.2: a `gate_request`, an
+/// `install_loop` and a `loop` on a version 4 connection reach their own
+/// root lines. Perturbation: judge the gate asks at version 3 alone, and
+/// the `gate_request` is refused before a read.
+#[test]
+fn version_4_keeps_the_asks_of_version_3() {
+    let fx = fixture("gate-on-v4");
+    let mut c = fx.opened_v4();
+    c.send(GATE_REQUEST_ASK);
+    assert_eq!(
+        c.value()["refused"]["detail"],
+        "the grant read of the root line gate-request answers not granted"
+    );
+    send_install(&mut c, WIRES);
+    assert_eq!(
+        c.value()["refused"]["detail"],
+        "the grant read of the root line install-loop answers not granted"
+    );
+    c.send(LOOP_ASK);
+    assert_eq!(
+        c.value()["refused"]["detail"],
+        "the grant read of the root line read-loop answers not granted"
+    );
+    assert_eq!(
+        fx.argv(),
+        vec![
+            fx.read_line("gate-request"),
+            fx.read_line("install-loop"),
+            fx.read_line("read-loop")
+        ]
+    );
+}
+
+/// **An older connection sees a `seed` by its name**, section 8.8: while a
+/// `seed` asked at version 4 stands, a version 1 connection's `run` lists it
+/// as `seed`, its `unload` is `busy` naming that run, and once it ends
+/// `ended` names it. Perturbation: list a run only to a connection whose
+/// version speaks its line, and the version 1 `standing` is empty.
+#[test]
+fn an_older_connection_sees_a_seed_by_its_name() {
+    let fx = fixture("seed-seen-old");
+    fx.put("granted", "seed\nunload\n");
+    fx.put("run-seed", &format!("cat >/dev/null\n{WAIT_FOR_RELEASE}"));
+    let mut s = fx.opened_v4();
+    send_install_prompt(&mut s, PROMPT);
+    let run = s.value()["started"]["run"].as_str().unwrap().to_string();
+    let mut one = fx.opened("control");
+    one.send(RUN_ASK);
+    let standing = one.value();
+    assert_eq!(standing["run"]["standing"][0]["verb"], "seed");
+    assert_eq!(standing["run"]["standing"][0]["run"], run.as_str());
+    one.send(&verb_ask("unload"));
+    let busy = one.value();
+    assert_eq!(word(&busy), "busy");
+    assert_eq!(busy["refused"]["run"], run.as_str());
+    fx.put("release", "");
+    assert_eq!(s.value()["ran"]["verb"], "seed");
+    one.send(RUN_ASK);
+    let ended = one.value();
+    assert_eq!(ended["run"]["ended"]["ran"]["verb"], "seed", "{ended}");
 }
