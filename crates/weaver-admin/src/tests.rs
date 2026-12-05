@@ -6915,9 +6915,10 @@ fn installed_config() -> ServiceConfig {
 /// escaped, and the widest enter carrying them beside the 2757 bytes of the
 /// serving declaration renders within 64 KiB; the prompt adds exactly its
 /// escaped length to the enter. The measured size is printed for the act's
-/// body. Perturbation: render the stack with no classify arm, and nothing
-/// fails here (it narrows the backstop); count the prompt raw, and the
-/// difference is 16384.
+/// body, and the widest is never narrower than an enter the start step
+/// sends. Perturbations: render the stack's digests empty, and the widest is
+/// narrower than a sent enter; count the prompt raw, and the difference is
+/// 16384.
 #[test]
 fn a_prompt_at_the_escaped_bound_fits_one_enter_beside_the_largest_declaration() {
     let golden = include_str!("../tests/fixtures/serving-declaration.toml");
@@ -6943,6 +6944,31 @@ fn a_prompt_at_the_escaped_bound_fits_one_enter_beside_the_largest_declaration()
     );
     assert!(fits, "{size} bytes");
     assert_eq!(size - empty, weaver_types::PROMPT_ESCAPED_BOUND);
+    // **The widest is never narrower than an enter the start step sends**:
+    // the same inventory, a run minted now, the first ordinal, no reset, and
+    // the four binaries a run with a member hands, each with a real digest's
+    // 64 characters.
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let stack = [
+        "weaver-harness-worker",
+        "weaver-state",
+        "weaver-spu",
+        "weaver-gate",
+    ]
+    .iter()
+    .map(|name| (name.to_string(), "f".repeat(64)))
+    .collect();
+    let sent = enter_envelope(
+        &config,
+        &seeding_over(golden, &prompt),
+        1,
+        &run,
+        None,
+        stack,
+    )
+    .expect("the enter builds");
+    let sent = serde_json::to_vec(&sent).expect("renders").len();
+    assert!(size >= sent, "the widest {size} against a sent {sent}");
 }
 
 /// **A declaration that carries the enter past one envelope refuses `frame`

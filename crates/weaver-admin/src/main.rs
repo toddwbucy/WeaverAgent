@@ -1784,6 +1784,13 @@ fn run_load(
         );
     };
     let mut inventory = take_inventory_seeding(config, agent, seeding.map(|seeding| seeding.text))?;
+    // **The prompt is judged again on the inventory taken under the run
+    // lock** (#743, Spec section 4, step 2), before the room is touched or
+    // the copy laid: a declaration saved larger since step 2 would carry the
+    // enter past one envelope.
+    if let Some(seeding) = seeding {
+        prompt_seed::judge_seeding(config, agent, &inventory, seeding.text)?;
+    }
     // **The publication opens the validate step, under the run lock**, per
     // Spec sections 3 and 6: what an unclean stop left in the room is
     // published now and selectable below.
@@ -2525,9 +2532,11 @@ pub(crate) fn seeding_enter_fits(
     })
     .collect();
     let envelope = enter_envelope(config, inventory, u64::MAX, &probe, reset, stack)?;
+    // A rendering that fails is no size: it refuses as the channel's send
+    // would answer it, never as a prompt past the envelope.
     let size = serde_json::to_vec(&envelope)
-        .map(|body| body.len())
-        .unwrap_or(usize::MAX);
+        .map_err(|_| LifecycleRefusal::Malformed)?
+        .len();
     Ok((size, size <= weaver_types::MAX_ENVELOPE_BYTES))
 }
 

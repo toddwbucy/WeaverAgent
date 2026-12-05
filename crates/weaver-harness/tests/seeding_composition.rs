@@ -35,10 +35,11 @@ const PROMPT: &str = "You are Ada, and you answer in one sentence.";
 const LARGEST_DECLARATION: &str =
     include_str!("../../weaver-admin/tests/fixtures/serving-declaration.toml");
 
-/// The instrument's bound: a harness or member that keeps its socket open
-/// without answering would otherwise hold a read, and the caller's wait on
-/// it, forever.
-const DEADLINE: std::time::Duration = std::time::Duration::from_secs(120);
+/// The instrument's bound, over both its compositions together: a harness or
+/// member that keeps its socket open without answering would otherwise hold
+/// a read, and the caller's wait on it, forever. Each composition takes
+/// seconds; the bound is 120 s for each.
+const DEADLINE: std::time::Duration = std::time::Duration::from_secs(240);
 
 /// The members standing, killed by the watchdog at the deadline, since they
 /// inherit the instrument's standard error and would hold its caller's

@@ -255,10 +255,12 @@ fn a_seeding_run_enters_the_prompt_and_leaves_with_it() {
 /// text holding a NUL or another control character but tab, line feed and
 /// carriage return, a text past 32768 bytes escaped (#743), one naming a
 /// lineage, and one with no member standing. Within the escaped bound no
-/// prompt reaches the `identity` answer's bound, so no row reaches it.
+/// prompt reaches the `identity` answer's bound, so its row carries a session
+/// name long enough to reach it.
 ///
 /// Perturbations: drop the empty check, the control check, the escaped bound,
-/// the lineage check or the member check, and that case authors `load`.
+/// the answer bound, the lineage check or the member check, and that case
+/// authors `load`.
 #[test]
 fn a_seeding_enter_that_does_not_judge_refuses_before_load() {
     let refuses = |payload: weaver_types::EnterPayload, member: bool, what: &str| {
@@ -278,6 +280,13 @@ fn a_seeding_enter_that_does_not_judge_refuses_before_load() {
         seeding_payload(&format!("{}a", "\"".repeat(16_384))),
         true,
         "a prompt one byte past 32768 escaped",
+    );
+    let mut long_session = seeding_payload(ADA);
+    long_session.session = SessionId("s".repeat(1024 * 1024));
+    refuses(
+        long_session,
+        true,
+        "an identity answer past the seam's bound",
     );
     let mut lineage = seeding_payload(ADA);
     lineage.restore = Some(super::lineage("ab.save-point", "r-0", 1, 0));
