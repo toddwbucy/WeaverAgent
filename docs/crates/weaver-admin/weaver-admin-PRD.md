@@ -1161,8 +1161,8 @@ cgroup v2. The suite builds and tests on Fedora 45, on the operator's ruling of
 **A carry set states by commit what code it carries.** It holds the stack's members, the
 agent's shell, the engine's libraries with their links, the CUDA runtime files that the
 SPU resolves, the deployment scripts that an install and the making of an agent need,
-the templates of the weaver-admin service's units, the loop runner's files with the
-product's default loop, and a manifest that names each file by its sha256 and each link by its target. It holds
+the templates of the weaver-admin service's units, the loop runner's files and no loop,
+since none ships with the stack, and a manifest that names each file by its sha256 and each link by its target. It holds
 the build's half of the install tuple, read on the build box, which is the only box
 that can read it: the commit, the toolchain, the features, the engine and its sources,
 the CUDA compiler, the host compiler, the CCCL version, the build box's distribution, the

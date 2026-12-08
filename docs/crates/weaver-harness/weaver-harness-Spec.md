@@ -143,10 +143,11 @@ compiled-loop fallback is dropped for this release." A serving run composes with
 wire file admin finds laid in the agent's loop folder. The loop runner runs it on the
 interpreter the grant names, under the launcher's walls, and the relay answers it
 through the granted seat (section 2.5).
-- **The default loop.** Every agent is laid with the product's default loop,
-  `loop-runner/default-wires.py`, which is today's loop written as wires, through
-  admin's `install-loop` (`weaver-admin-Spec` section 4). So a serving run with no loop
-  laid is refused, never served by a loop compiled into the worker.
+- **No default loop.** No loop ships with the stack, and an agent is laid with none
+  until a release decides a default (the operator's ruling of 2026-12-08). The operator
+  builds an agent's first loop in Weaver Web, which lays it through admin's
+  `install-loop` (`weaver-admin-Spec` section 4). A serving run with no loop laid is
+  refused, never served by a loop compiled into the worker.
 - **Compiling a loop to Rust** is a candidate for a second major release.
 - There is no `WEAVER_PY_LOOP` override or `--loop-file` argument, and the declaration
   parser refuses `loop-file` by name.
@@ -998,10 +999,10 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   `replay.opened` (`weaver-diagnostic-Spec` section 4). The load is authored before the loop starts, so the digest
   is the election's, and the relay refuses a `hello` naming another. The load's `stack`
   map names the organ binaries admin started and not the launcher or the runner's files.
-  Their record is the install tuple's: `member.weaver-loop-launch` and the four `loop.`
-  lines, the runner, the board, the default loop and the grant as laid
+  Their record is the install tuple's: `member.weaver-loop-launch` and the three `loop.`
+  lines, the runner, the board and the grant as laid
   (`deploy/install-tuple.sh`; on a box installed from a carry set, the build
-  half carries the three files' lines and `deploy/carry_set.py` writes
+  half carries the two files' lines and `deploy/carry_set.py` writes
   `loop.grant` from the grant the install computed).
 - **The start comes last.** Once the gate stands, the worker makes the loop's pair with
   `SOCK_CLOEXEC`, forks the launcher by the organ fork with the far end at 3 and the last
@@ -2193,9 +2194,8 @@ performs or enforces no cut of its own. It performs a flush only when the loop a
 (the flush port above, `weaver-harness-loop-contract` section 2.2), and records each as
 a `flush` event, so a reader tells whether a turn stood on the session's accumulation
 from the record's own `flush` events and nothing else. A loop that never flushes carries
-every turn's context into the next until the context fills. **The default loop never
-flushes** (ruling 16 of the operator's design of 2026-12-02): its context fills, and the close
-says so (`weaver-gate-world-contract` section 3, the capacity marker). Loop 0's
+every turn's context into the next until the context fills, and the close says so
+(`weaver-gate-world-contract` section 3, the capacity marker). Loop 0's
 wind-down turn flushes nothing either. The declaration's `turn-context` retires
 (`weaver-types-Spec` section 2): a later code act removes the `turn_context` read from
 `Ports`, the relay's ask and loop 0's cut, with the tests that hold them, and until then
@@ -2478,10 +2478,10 @@ it is the loop seam's alone.
 
 **The loop these ports serve is state management**, per the operator's rulings of
 2026-10-02 on issue #1 and `weaver-agent-PRD` section 5.5. **The loop is the wire file
-laid in the agent's loop folder**, the default loop where the operator laid no other
-(section 1), and it reaches these ports through the granted seat, by the relay of
-section 2.5. No declaration elects a loop, and a serving run with none laid does not
-start.
+laid in the agent's loop folder**, the one the operator installed (section 1), and it
+reaches these ports through the granted seat, by the relay of section 2.5. No
+declaration elects a loop, no default is laid, and a serving run with none laid does
+not start.
 
 **One pass is one turn, and the loop ends it**, on the operator's ruling of 2026-12-02:
 "WeaverAgent declares the taxonomy of a turn: the kinds of thing a turn can contain. It
