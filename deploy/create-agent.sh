@@ -409,9 +409,9 @@ AGENT_ROOT="$ADMIN_BASE/$NAME"
 STAGE="$ADMIN_BASE/.$NAME.partial"
 # **The agent's own folder beside the admin base** (weaver-admin-Spec section
 # 4): /etc/weaver/<name>/ where the base is /etc/weaver/admin, root:root 0755.
-# Admin's load looks in it for the loop folder loop/, which this script lays
-# with the product's default loop through `weaver-admin install-loop`, once the
-# agent is admitted.
+# Admin's load looks in it for the loop folder loop/, which this script never
+# lays: the operator installs the first loop through `weaver-admin
+# install-loop`, and a serving load refuses the agent until then.
 ETC_FOLDER="$(dirname -- "$ADMIN_BASE")/$NAME"
 # **Gate-con's part of the agent's folder** (weaver-admin-Spec section 4, the
 # operator's rulings of 2026-11-25 and 2026-11-26): one folder holding
@@ -517,16 +517,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/admin-service.sh"
 admin_root() {
   root "$@"
 }
-# **admin_as_root VERB: the installed weaver-admin run as root on this
-# agent**, naming the admin base, which sudo would otherwise strip (sudo's
-# env_reset), as update-stack.sh names it. Standard input passes through.
-admin_as_root() {
-  if [ "$ROOT_OPERATOR" -eq 1 ]; then
-    WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" "$@"
-  else
-    sudo WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" "$@"
-  fi
-}
 # **The weaver-admin service's step applies to this agent** where its base is
 # the one the service serves, the stack laid both units, and systemd manages
 # the box: the plan and the step below run under it, and the note gives the
@@ -591,34 +581,11 @@ refuse_python_install "$PREFIX" "$(dirname -- "$WORKER_BINARY")"
 # installed weaver-admin, by its canonical path, held closed by admin's rule.
 ADMIN_BINARY=$(realpath -e -- "$PREFIX/bin/weaver-admin" 2>/dev/null) || die "no weaver-admin at $PREFIX/bin/weaver-admin"
 bad=$(held_closed "$ADMIN_BINARY") || die "weaver-admin at $ADMIN_BINARY is not held closed by root at $bad, so no sudo rule names it"
-# **The product's default loop, which every agent is laid with** (the
-# operator's ruling of 2026-11-29, weaver-admin-Spec section 4): the stack lays
-# it in the loop runner's folder, and this script hands its bytes to
-# `weaver-admin install-loop` once the agent is admitted. It is judged here,
-# before anything is made: held closed by root, a regular file that is no
-# link, of 1 byte to 256 KiB, UTF-8 with no NUL, as the root program would
-# judge it. Its sha256 is the one the install's answer must name.
-DEFAULT_LOOP="$PREFIX/lib/weaver-loop/default-wires.py"
-command -v python3 >/dev/null || die "python3 is not on PATH, and the default loop is judged with it"
-{ [ -f "$DEFAULT_LOOP" ] && [ ! -L "$DEFAULT_LOOP" ]; } \
-  || die "no default loop at $DEFAULT_LOOP, a regular file that is no link: update-stack.sh lays it"
-bad=$(held_closed "$DEFAULT_LOOP") || die "the default loop at $DEFAULT_LOOP is not held closed by root at $bad"
-LOOP_SHA=$(python3 -c '
-import hashlib, sys
-try:
-    b = open(sys.argv[1], "rb").read()
-except OSError as e:
-    sys.exit("cannot be read: %s" % e.strerror)
-try:
-    b.decode("utf-8")
-except UnicodeDecodeError:
-    sys.exit("is not UTF-8")
-if b"\0" in b:
-    sys.exit("holds a NUL")
-if not 1 <= len(b) <= 262144:
-    sys.exit("holds %d bytes, outside 1 to 262144" % len(b))
-print(hashlib.sha256(b).hexdigest())' "$DEFAULT_LOOP" 2>&1) \
-  || die "the default loop at $DEFAULT_LOOP $LOOP_SHA, so install-loop would refuse it, and nothing was made"
+# **python3 judges the box from here on**: the agent-directory's access list
+# below and the declaration's parse. **No loop is laid** (the operator's
+# ruling of 2026-12-08): an agent is admitted with none, and the operator
+# builds its first in Weaver Web, which lays it through `install-loop`.
+command -v python3 >/dev/null || die "python3 is not on PATH, and this script judges the box and the declaration with it"
 # **Admin starts the relay from beside the worker for a file sink**
 # (weaver-admin-Spec section 9), so a box without it is refused here rather
 # than at the first load.
@@ -1106,7 +1073,7 @@ plan "store           sqlite in memory, its save points in the state room"
 plan "save points     $SAVE_POINTS     root:$ACCESS_GROUP 0750, the published copies and their manifest"
 plan "agent root      $AGENT_ROOT      root 0755, keys 0644, copied from $STACK"
 plan "agent's folder  $ETC_FOLDER      root:root 0755, laid once the agent is admitted"
-plan "agent's loop    $ETC_FOLDER/loop/wires.py  the default loop $DEFAULT_LOOP (sha256 $LOOP_SHA), laid through install-loop after the admission"
+plan "agent's loop    none: no loop is installed, so a serving load refuses the agent until its first loop is laid through install-loop"
 if [ -n "$GATE_CON_BINARY" ]; then
   plan "gate-con part   $GATE_PART  root:$GATECON_USER 0750 with $ADMIN_USER's one r-x entry, laid after the folder; gate-con-config $GATE_CONFIG and gate-con-key $GATE_KEY, which gate-request and gate-adopt lay"
   plan "gate-con-binary $GATE_CON_BINARY"
@@ -1322,7 +1289,7 @@ say "accounts"
 # made** (#667's review): a run stopped after the admission, by a refusal or a
 # signal, says so and that the weaver-admin service's state is not verified,
 # with how to enable, restart and check it, and never asks for a take-down.
-STANDING=() LAYING='' STOPPED_BY='' ADMITTED=0 ADMITTING=0 LOOP_LAID=0
+STANDING=() LAYING='' STOPPED_BY='' ADMITTED=0 ADMITTING=0
 laying() { LAYING=$1; }
 # **The admission is read off the disk where a signal beat its record**
 # (#667's second review): bash runs a signal's trap once the rename returns,
@@ -1345,16 +1312,6 @@ standing_note() {
     ADMITTED=1 LAYING=''
   fi
   printf '\n' >&2
-  # **An admitted agent whose default loop is not laid is not made**: a
-  # serving load refuses an agent with no loop (weaver-admin-Spec section 4),
-  # so a run stopped between the admission and install-loop's answer asks for
-  # the take-down.
-  if [ "$ADMITTED" -eq 1 ] && [ "$LOOP_LAID" -eq 0 ]; then
-    printf 'ADMITTED WITHOUT ITS LOOP: %s was admitted at %s before this run stopped%s, and its default loop was not laid, so a serving load refuses it (weaver-admin-Spec section 4).\n' "$NAME" "$AGENT_ROOT" "$how" >&2
-    [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
-    printf 'Take %s down by deploy/HowToDeployANewAgent.md section 7 before creating it again.\n' "$NAME" >&2
-    return 0
-  fi
   if [ "$ADMITTED" -eq 1 ]; then
     printf 'STANDS MADE: %s was admitted at %s before this run stopped%s, and needs no take-down.\n' "$NAME" "$AGENT_ROOT" "$how" >&2
     [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
@@ -1718,36 +1675,6 @@ if [ -n "$GATE_CON_BINARY" ]; then
   laid
   printf '   %s laid, root:%s 0750, %s'"'"'s one r-x entry\n' "$GATE_PART" "$GATECON_USER" "$ADMIN_USER"
 fi
-# **The agent's loop, the product's default** (the operator's ruling of
-# 2026-11-29): its bytes handed to the root program's `install-loop` in the
-# operator contract's frame (section 8.9), so the modes, the access-entry
-# check and the load's own judge are the one code path the service's install
-# runs. The answer must be `loop_installed` naming the sha256 judged above. A
-# refusal leaves an admitted agent no load accepts, so the run stops, and the
-# exit trap's note asks for the take-down. The writer's own stderr is dropped:
-# a refusal before admin reads the frame breaks its pipe, and admin's answer
-# is the authority.
-laying "the agent's loop $ETC_FOLDER/loop/wires.py"
-said=$(python3 -c '
-import hashlib, sys
-b = open(sys.argv[1], "rb").read()
-sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)
-' "$DEFAULT_LOOP" 2>/dev/null | admin_as_root install-loop "$NAME" 2>&1) || true
-answer=$(printf '%s\n' "$said" | tail -n 1)
-if ! python3 -c '
-import json, sys
-try:
-    d = json.loads(sys.argv[1])
-except ValueError:
-    sys.exit(1)
-sys.exit(0 if isinstance(d, dict) and d.get("kind") == "loop_installed" and d.get("sha256") == sys.argv[2] else 1)
-' "$answer" "$LOOP_SHA"; then
-  die "$NAME is admitted, but install-loop did not lay the default loop: $answer"
-fi
-LOOP_LAID=1
-laid
-printf '   %s laid through install-loop: the default loop, sha256 %s\n' "$ETC_FOLDER/loop/wires.py" "$LOOP_SHA"
-
 say "made"
 # **The group add applies to a login taken after it.** `usermod -aG` changes
 # the account and not a process already running (#673, measured on the W4a
@@ -1768,33 +1695,34 @@ else
   printf '   the declaration %s is root'"'"'s: edit it with sudoedit, and read it, the draft, the logs and\n' "$DECLARATION"
   printf '   the save points under %s through %s\n' "$HOME_DIR" "$ACCESS_GROUP"
 fi
-# **probe_connector VERB: the weaver-admin account reaches a line through its
+# **probe_connector: the weaver-admin account reaches a line through its
 # rule**, as the stand-in for weaver-admin-service: the operator's sudo (root's
 # runuser in root mode) becomes the account, and that user runs `sudo -n`,
-# which only the rule can satisfy. It succeeds
-# only on the answer the verb owes, `validated` for validate and a state for
-# show, and prints what came back either way (Codex on #79).
+# which only the rule can satisfy. The line is `read-loop`, which both roles
+# hold, and it succeeds only on the answer a new agent owes, `no_loop`: the
+# root program judged the agent's folder and found no loop laid
+# (weaver-admin-Spec section 4). `validate` would refuse `ConfigInvalid`
+# naming `loop` until a loop is installed. It prints what came back either way
+# (Codex on #79).
 probe_connector() {
   local said answer
-  said=$(as_account "$ADMIN_USER" sudo -n "$ADMIN_BINARY" "$1" "$NAME" 2>&1) || true
+  said=$(as_account "$ADMIN_USER" sudo -n "$ADMIN_BINARY" read-loop "$NAME" 2>&1) || true
   answer=$(printf '%s\n' "$said" | tail -n 1)
   printf '%s' "$answer"
   python3 -c '
 import json, sys
 try:
-    d = json.loads(sys.argv[2])
+    d = json.loads(sys.argv[1])
 except ValueError:
     sys.exit(1)
-sys.exit(0 if d.get("kind") == {"validate": "validated", "show": "state"}[sys.argv[1]] else 1)
-' "$1" "$answer"
+sys.exit(0 if isinstance(d, dict) and d.get("kind") == "no_loop" else 1)
+' "$answer"
 }
 if [ "$ADMIN_BASE" = /etc/weaver/admin ]; then
-  check_verb=show
-  [ "$CONNECTOR_ROLE" = operator ] && check_verb=validate
-  if answer=$(probe_connector "$check_verb"); then
-    printf '   %s ran %s through its rule: %s\n' "$ADMIN_USER" "$check_verb" "$answer"
+  if answer=$(probe_connector); then
+    printf '   %s ran read-loop through its rule: %s\n' "$ADMIN_USER" "$answer"
   else
-    die "$NAME is admitted, but the weaver-admin account $ADMIN_USER could not run $check_verb through $SUDO_RULE: $answer. Another sudo policy may override the rule. Listing what it grants the account is in deploy/HowToDeployANewAgent.md section 5."
+    die "$NAME is admitted, but the weaver-admin account $ADMIN_USER could not run read-loop through $SUDO_RULE to the answer no_loop: $answer. Another sudo policy may override the rule. Listing what it grants the account is in deploy/HowToDeployANewAgent.md section 5."
   fi
 fi
 # **The weaver-admin service's units start once the accounts they name stand,
@@ -1844,8 +1772,10 @@ if gate_path_step_applies; then
 elif [ -n "$GATE_CON_BINARY" ]; then
   printf '   %s is not enabled: systemd lists no %s, does not manage this box, or this is not the base the service serves\n' "$GATE_PATH_UNIT" "$GATE_PATH_TEMPLATE"
 fi
-printf '   validate it before loading, with the validate verb of %q for %s as root,\n' "$ADMIN_BINARY" "$NAME"
-printf '   then seed its prompt while it is unloaded, from the draft %s, with the seed verb of\n' "$PROMPT"
-printf '   that binary as root; the gate refuses every system line (deploy/HowToDeployANewAgent.md section 4),\n'
+printf '   no loop is installed: build the first one in Weaver Web, which lays it through the\n'
+printf '   install-loop verb of %q for %s; a serving load refuses the agent until then,\n' "$ADMIN_BINARY" "$NAME"
+printf '   seed its prompt while it is unloaded, from the draft %s, with the seed verb of\n' "$PROMPT"
+printf '   that binary as root, which needs no loop; the gate refuses every system line (deploy/HowToDeployANewAgent.md section 4),\n'
+printf '   then, once a loop is laid, validate it with the validate verb of that binary as root,\n'
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'
 printf '   then send a turn as %s (deploy/HowToDeployANewAgent.md section 4), whose gate admits it alone\n' "$GATECON_USER"

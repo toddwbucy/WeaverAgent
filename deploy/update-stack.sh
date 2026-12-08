@@ -1272,6 +1272,16 @@ for f in $LOOP_FILES grant; do
     LOOP_CHANGED+=("$f")
   fi
 done
+# **A retired file standing in the runner's folder is RETIRED**
+# (deploy/loop-grant.sh's LOOP_RETIRED, the default loop earlier stacks laid):
+# kept in the backup as a changed file is, removed by lay_loop, and put back
+# by a rollback.
+for f in $LOOP_RETIRED; do
+  if [ -e "$LOOP_DIR/$f" ] || [ -L "$LOOP_DIR/$f" ]; then
+    printf '  %-22s RETIRED  no loop ships with the stack\n' "weaver-loop/$f"
+    LOOP_CHANGED+=("$f")
+  fi
+done
 if [ ! -d "$LOOP_PYCACHE" ]; then
   printf '  %-22s NEW      empty, root:root 0755\n' "weaver-loop-pycache"
   LOOP_PYCACHE_NEW=1

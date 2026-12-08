@@ -10,15 +10,18 @@
 # admin does not read it.
 #
 # The runner's folder is <prefix>/lib/weaver-loop/, root:root 0755, holding
-# runner.py, weaver_board.py, default-wires.py and grant, each root:root 0644.
-# default-wires.py is the product's default loop, which create-agent.sh lays
-# as each agent's loop through `weaver-admin install-loop` (weaver-admin-Spec
-# section 4): the runner never reads it from here. The pycache folder
+# runner.py, weaver_board.py and grant, each root:root 0644. **No loop ships
+# with the stack** (the operator's ruling of 2026-12-08): an agent is laid with
+# none, and the operator installs its first through `weaver-admin install-loop`
+# (weaver-admin-Spec section 4). LOOP_RETIRED names default-wires.py, the
+# default loop earlier stacks laid here, which lay_loop removes, so a box
+# updated from one holds the runner's files alone. The pycache folder
 # is <prefix>/lib/weaver-loop-pycache/, root:root 0755 and empty, outside the
 # runner's folder: the runner starts with -B and writes no bytecode there. No
 # __pycache__ ships beside the runner, and one standing is refused.
 
-LOOP_FILES="runner.py weaver_board.py default-wires.py"
+LOOP_FILES="runner.py weaver_board.py"
+LOOP_RETIRED="default-wires.py"
 
 # loop_paths PREFIX: sets LOOP_DIR and LOOP_PYCACHE under PREFIX.
 loop_paths() {
@@ -182,7 +185,8 @@ loop_placing_refusal() {
 # among them, and never writes through it. Without `-T`, a link at the stage's
 # name that names a folder has `install` write the file inside that folder.
 # The grant is written first to a file of the operator's own and installed
-# from there.
+# from there. A file LOOP_RETIRED names is removed last, once the runner's
+# files and the grant stand.
 lay_loop() {
   local source=$1 grant=$2 f
   sudo install -d -o root -g root -m 0755 "$LOOP_DIR"
@@ -200,4 +204,7 @@ lay_loop() {
   fi
   rm -f -- "$staged"
   sudo mv -T -- "$LOOP_DIR/.grant.new" "$LOOP_DIR/grant"
+  for f in $LOOP_RETIRED; do
+    sudo rm -f -- "$LOOP_DIR/$f" || return 1
+  done
 }

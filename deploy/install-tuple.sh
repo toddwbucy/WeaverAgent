@@ -28,9 +28,8 @@
 #                         box's distribution, `<ID> <VERSION_ID>`
 #   member.<name>         sha256 of each installed member, in full
 #   library.<file>        sha256 of each installed engine library's versioned file
-#   loop.<file>           sha256 of the loop runner's runner.py, weaver_board.py,
-#                         the default loop default-wires.py and grant, as laid
-#                         in the runner's folder
+#   loop.<file>           sha256 of the loop runner's runner.py, weaver_board.py
+#                         and grant, as laid in the runner's folder
 #   gate-con              `<sha256> <path>` of Weaver Web's gate-con where the
 #                         stack record's `gate-con-binary` names it (written
 #                         from `--gate-con`; never built here), or `unknown`
@@ -142,7 +141,7 @@ tuple_digests() {
 # install_tuple REPO COMMIT BIN_DIR LIB_DIR FEATURES "MEMBER..." "LIBRARY..." [LOOP_DIR [GATE_CON]]
 # COMMIT is the tree the script built from, read at its tree gate, never
 # again here: the checkout may move during a long build. LOOP_DIR is the loop
-# runner's folder, whose four files read `unknown` where it is not named.
+# runner's folder, whose three files read `unknown` where it is not named.
 # GATE_CON is the gate-con the stack record names, `unknown` where none, or
 # where its path is not printable ASCII, which the tuple's reader refuses.
 install_tuple() {
@@ -150,7 +149,7 @@ install_tuple() {
   local ldd_said name path n digest f
   tuple_head "$repo" "$commit" "$features"
   tuple_digests "$bin_dir" "$lib_dir" "$members" "$libraries"
-  for f in runner.py weaver_board.py default-wires.py grant; do
+  for f in runner.py weaver_board.py grant; do
     n=""
     [ -z "$loop_dir" ] || n=$(sha256sum 2>/dev/null < "$loop_dir/$f" | cut -d' ' -f1)
     printf 'loop.%s = %s\n' "$f" "${n:-unknown}"
@@ -193,7 +192,7 @@ install_tuple() {
 # build_tuple REPO COMMIT BIN_DIR LIB_DIR FEATURES "MEMBER..." "LIBRARY..." RESOLVED LOOP_DIR
 # **The build's half of the tuple, which a carry set carries** as
 # `build-tuple` (weaver-admin-PRD section 7.2): the install tuple's lines with
-# `build-os` after `ccbin`, the `loop.` lines of the loop runner's three files
+# `build-os` after `ccbin`, the `loop.` lines of the loop runner's two files
 # as the set carries them in LOOP_DIR but no `loop.grant`, which the run box's
 # install computes and writes, and, in place of each `runtime.` line, a
 # `build-runtime.<name> = <sha256>` line, the digest of the runtime file the
@@ -209,7 +208,7 @@ build_tuple() {
   tuple_head "$repo" "$commit" "$features"
   printf 'build-os = %s\n' "$(tuple_os)"
   tuple_digests "$bin_dir" "$lib_dir" "$members" "$libraries"
-  for f in runner.py weaver_board.py default-wires.py; do
+  for f in runner.py weaver_board.py; do
     n=$(sha256sum 2>/dev/null < "$loop_dir/$f" | cut -d' ' -f1)
     printf 'loop.%s = %s\n' "$f" "${n:-unknown}"
   done

@@ -14,7 +14,7 @@
 # shell, the engine libraries, the CUDA runtime files the built SPU resolves
 # from the toolkit whose nvcc built it, the deploy copy
 # (deploy/deployed-copy.txt), the weaver-admin service's unit templates, the
-# loop runner's three files without the grant, which the run box computes,
+# loop runner's two files without the grant, which the run box computes,
 # the build's half of the install tuple
 # (`build-tuple`, deploy/install-tuple.sh) and a manifest
 # (deploy/carry_set.py). Its last line is the manifest's sha256, which names
