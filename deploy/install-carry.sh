@@ -73,9 +73,9 @@
 # interpreter (WEAVER_LOOP_PYTHON), since it names that interpreter, its
 # loader and its libraries: one that does not resolve or is older than
 # Python 3.12 is refused before anything is placed. The judgment after
-# placing holds the folder to the three files and the grant and the pycache
+# placing holds the folder to the two files and the grant and the pycache
 # folder empty, and the install tuple gains `loop.grant`, the build half
-# carrying the three files' digests.
+# carrying the two files' digests.
 #
 # **One install at a time on a box** (#708, the state table in
 # deploy/REDEPLOY.md section 3a). With --install, once sudo answers, the run

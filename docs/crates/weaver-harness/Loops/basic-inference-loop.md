@@ -295,8 +295,8 @@ The harness is the holder of loops, which is why this document files under it. T
 the basic loop, the bare turn path every loop runs on. **The loop an agent deploys is
 state management**, per the operator's rulings of 2026-10-02 on issue #1 and
 `weaver-agent-PRD` section 5.5: the wire file laid in the agent's loop folder
-(`/etc/weaver/<agent>/loop/wires.py`, the default loop where the operator lays no
-other), which composes this path with the state member's store and the SPU's classifier
+(`/etc/weaver/<agent>/loop/wires.py`, the one the operator installed, since no default
+loop is laid), which composes this path with the state member's store and the SPU's classifier
 through the harness, its opinions exposed as settings in the declaration's
 `[state-management]` table and every judgment it makes recorded on the trace. It takes
 its own workflow document in this directory with the act that writes it, and no

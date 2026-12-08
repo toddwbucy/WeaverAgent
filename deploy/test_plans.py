@@ -1427,9 +1427,10 @@ elif name == 'sudo':
         assert target.is_relative_to(root), target
         sys.exit(1 if os.environ.get('ACL_FAIL') else 0)
     elif op.startswith('WEAVER_ADMIN_CONFIG=') and rest[1:2] == ['install-loop'] and not os.environ.get('FIXTURE_ADMIN'):
-        # **create-agent.sh lays the default loop through the installed admin**
-        # (the loop act's L2): the fixture's own stand-in, under the tests'
-        # root, run with the base named and the frame on standard input.
+        # **The installed admin's install-loop, run as root with the base
+        # named**: the fixture's own stand-in, under the tests' root, which
+        # records the call, so a script that lays a loop is seen
+        # (test_create_agent_lays_no_loop_and_says_so).
         assert pathlib.Path(rest[0]).is_relative_to(root), ('an admin outside the fixture', rest)
         sys.exit(subprocess.run(rest, env={**os.environ, 'WEAVER_ADMIN_CONFIG': op.split('=', 1)[1]}).returncode)
     elif op.startswith('WEAVER_ADMIN_CONFIG=') and os.environ.get('FIXTURE_ADMIN'):
@@ -1642,10 +1643,10 @@ class PlanTests(unittest.TestCase):
         self.root = Path(self.scratch.name)
         self.repo = self.root / "repo"
         shutil.copytree(DEPLOY, self.repo / "deploy")
-        # The loop runner's files and the default loop, which the stack's
-        # scripts lay (deploy/loop-grant.sh), as the repository holds them.
+        # The loop runner's files, which the stack's scripts lay
+        # (deploy/loop-grant.sh), as the repository holds them.
         (self.repo / "loop-runner").mkdir()
-        for name in ("runner.py", "weaver_board.py", "default-wires.py"):
+        for name in ("runner.py", "weaver_board.py"):
             shutil.copyfile(DEPLOY.parent / "loop-runner" / name, self.repo / "loop-runner" / name)
         # **The shell's build is stood in for** (#29): the real one fetches and
         # compiles busybox, which BusyboxBuildTests judges apart. The stand-in
@@ -1824,11 +1825,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def install_loop(self, prefix):
         """Lay PREFIX's loop runner folder as the stack's scripts leave it:
-        the runner, the board, the default loop and the grant, and the empty
-        pycache folder."""
+        the runner, the board and the grant, and the empty pycache folder."""
         folder = prefix / "lib" / "weaver-loop"
         folder.mkdir(parents=True, exist_ok=True)
-        for name in ("runner.py", "weaver_board.py", "default-wires.py"):
+        for name in ("runner.py", "weaver_board.py"):
             shutil.copyfile(DEPLOY.parent / "loop-runner" / name, folder / name)
         (folder / "grant").write_text(self.loop_grant(prefix))
         (prefix / "lib" / "weaver-loop-pycache").mkdir(exist_ok=True)
@@ -1869,8 +1869,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def install_stack(self):
         # The installed admin the sudo rule names, and the relay admin starts
         # from beside the worker, as bootstrap-stack.sh leaves them. The admin
-        # answers `install-loop` as the root program does (ADMIN_STAND_IN),
-        # and the runner's folder holds the default loop the stack lays.
+        # records any `install-loop` call (ADMIN_STAND_IN), which create-agent.sh
+        # never makes.
         (self.root / "installed" / "bin").mkdir(parents=True, exist_ok=True)
         admin = self.root / "installed" / "bin" / "weaver-admin"
         if not admin.exists():
@@ -1880,10 +1880,6 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         if not relay.exists():
             relay.write_text("#!/bin/sh\nexit 0\n")
             relay.chmod(0o755)
-        folder = self.root / "installed" / "lib" / "weaver-loop"
-        folder.mkdir(parents=True, exist_ok=True)
-        if not (folder / "default-wires.py").exists():
-            shutil.copyfile(DEPLOY.parent / "loop-runner" / "default-wires.py", folder / "default-wires.py")
 
     def install_loop_calls(self):
         """What the stand-in admin was asked to install: each call's
@@ -2429,14 +2425,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             # signal traps and the admission's lines run as the script holds
             # them. Perturbation: drop ADMITTED=1, and the take-down note
             # is written for an agent that stands made.
-            # **Until its default loop is laid it does not stand made** (the
-            # loop act's L2): a stop between the admission and install-loop's
-            # answer says the agent is admitted without its loop and asks for
-            # the take-down, keeping the signal's number. The lines the script
-            # runs once install-loop's answer is read are the ones run here.
-            # Perturbations: drop the note's look at LOOP_LAID, and it reads
-            # made; drop LOOP_LAID=1 from those lines, and a stop after the
-            # loop is laid asks for the take-down.
+            # **An admitted agent stands made with no loop** (the operator's
+            # ruling of 2026-12-08): no loop is laid, so no stop after the
+            # admission asks for the take-down.
             script = (self.repo / "deploy" / "create-agent.sh").read_text()
             note = script[script.index("STANDING=() LAYING=''"):script.index("trap 'rc=$?")]
             traps = script[script.index("trap 'rc=$?"):script.index("\ndone\n", script.index("trap 'rc=$?")) + len("\ndone\n")]
@@ -2453,35 +2444,22 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             # during the next laying names it as what may stand.
             # Perturbation: give the remedy whatever the base, and the
             # unserved agent is told to restart a service that is not its.
-            answered = 'die "$NAME is admitted, but install-loop did not lay the default loop: $answer"\nfi\n'
-            looped_lines = script[script.index(answered) + len(answered):
-                                  script.index("printf '   %s laid through install-loop")]
-            self.assertIn("laid\n", looped_lines)
-            unlooped = ("ADMITTED WITHOUT ITS LOOP: m1 was admitted at /x/m1 before this run stopped{how}, and its "
-                        "default loop was not laid, so a serving load refuses it (weaver-admin-Spec section 4).")
-            for end, code, how, applies, looped in (("exit 1\n", 1, "", True, True),
-                                                    ("kill -TERM $$\nsleep 5\n", 128 + signal.SIGTERM, " on SIGTERM", True, True),
-                                                    ("laying 'the folder /e'\nexit 1\n", 1, "", False, True),
-                                                    ("exit 1\n", 1, "", False, True),
-                                                    ("laying 'the folder /e'\nexit 1\n", 1, "", True, True),
-                                                    ("laying 'the loop /l'\nexit 1\n", 1, "", True, False),
-                                                    ("kill -TERM $$\nsleep 5\n", 128 + signal.SIGTERM, " on SIGTERM", True, False)):
+            self.assertNotIn("ADMITTED WITHOUT ITS LOOP", script)
+            for end, code, how, applies in (("exit 1\n", 1, "", True),
+                                            ("kill -TERM $$\nsleep 5\n", 128 + signal.SIGTERM, " on SIGTERM", True),
+                                            ("laying 'the folder /e'\nexit 1\n", 1, "", False),
+                                            ("exit 1\n", 1, "", False),
+                                            ("laying 'the folder /e'\nexit 1\n", 1, "", True)):
                 program = ("set -euo pipefail\nNAME=m1 STAGE=/x/.m1.partial AGENT_ROOT=/x/m1\n"
                            + f"service_step_applies() {{ {'true' if applies else 'false'}; }}\n" + note + traps
                            + 'STANDING+=("the folder /f" "the staged agent root $STAGE" "the sudo rule /r")\n'
-                           + rename + "LAYING=''\n"
-                           + ("laying 'the loop /w'\n" + looped_lines if looped else "") + end)
+                           + rename + "LAYING=''\n" + end)
                 run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
                 self.assertEqual(run.returncode, code, run.stderr)
                 laying = end.split("'")[1] if "laying" in end else None
-                if looped:
-                    want = [made[0].format(how=how)]
-                    if laying: want.append(f"MAY STAND: {laying}, which this run was laying when it stopped.")
-                    if applies: want.append(made[1])
-                else:
-                    want = [unlooped.format(how=how)]
-                    if laying: want.append(f"MAY STAND: {laying}, which this run was laying when it stopped.")
-                    want.append("Take m1 down by deploy/HowToDeployANewAgent.md section 7 before creating it again.")
+                want = [made[0].format(how=how)]
+                if laying: want.append(f"MAY STAND: {laying}, which this run was laying when it stopped.")
+                if applies: want.append(made[1])
                 self.assertEqual(run.stderr.strip().splitlines(), want)
             # **A signal pending across the admitting rename** (#667's second
             # review): bash runs the trap once the rename returns, before
@@ -2509,10 +2487,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     self.assertEqual(run.returncode, 128 + signal.SIGTERM, run.stderr)
                     lines = run.stderr.strip().splitlines()
                     if moved:
-                        # Admitted, read off the disk, and its loop not laid.
-                        self.assertEqual(lines, [unlooped.replace("/x/m1", f"{place}/m1").format(how=" on SIGTERM"),
-                                                 "Take m1 down by deploy/HowToDeployANewAgent.md section 7 before "
-                                                 "creating it again."])
+                        # Admitted, read off the disk, and made: no loop is laid.
+                        self.assertEqual(lines, [made[0].replace("/x/m1", f"{place}/m1").format(how=" on SIGTERM")])
                     else:
                         self.assertIn("Take m1 down by deploy/HowToDeployANewAgent.md section 7 before creating it again.",
                                       lines)
@@ -2902,15 +2878,24 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assert_rule(["show", "validate", "load", "unload", "stop", "save-point", "restore", "force-unload",
                           "read-loop", "install-loop", "gate-request", "gate-adopt", "seed", "read-prompt",
                           "list-save-points"])
-        self.assertIn("validate it before loading, with the validate verb of", result.stdout)
+        # **No loop is installed, and the closing lines say so** (the
+        # operator's ruling of 2026-12-08): the first loop is built in Weaver
+        # Web, and validate follows it, since validate refuses an agent with
+        # no loop. Perturbation: print the old validate-first line, and this
+        # fails.
+        self.assertIn("   no loop is installed: build the first one in Weaver Web, which lays it through the\n",
+                      result.stdout)
+        self.assertIn("then, once a loop is laid, validate it with the validate verb of", result.stdout)
+        self.assertNotIn("validate it before loading", result.stdout)
         # **The prompt enters through admin's seed verb** (weaver-admin-Spec
         # section 4, the operator's ruling of 2026-12-02): the closing lines
         # name the seeding step, from the draft, while the agent is unloaded,
         # and no gate seeding, and the script never dials the gate.
         # Perturbations: print turn.py --system again, or drop the seed step,
         # and this fails.
-        self.assertIn("then seed its prompt while it is unloaded, from the draft "
+        self.assertIn("   seed its prompt while it is unloaded, from the draft "
                       + str(self.decl / "system-prompt.md") + ", with the seed verb of", result.stdout)
+        self.assertIn("that binary as root, which needs no loop;", result.stdout)
         self.assertIn("the gate refuses every system line", result.stdout)
         self.assertNotIn("--system", result.stdout)
         # The access rule names the gate-con account's uid alone, the uid it
@@ -3119,95 +3104,58 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("operator or observer", result.stderr)
 
-    def default_loop(self):
-        """The default loop in the fixture's stack, and its sha256."""
-        path = self.root / "installed" / "lib" / "weaver-loop" / "default-wires.py"
-        return path, hashlib.sha256(path.read_bytes()).hexdigest()
-
-    def test_create_agent_lays_the_default_loop_through_install_loop_after_the_admission(self):
-        """**Every agent is laid with the product's default loop** (the
-        operator's ruling of 2026-11-29, the loop brief's decision 4): the
-        stack's `default-wires.py` handed to the installed admin's
-        `install-loop` for the agent, in the operator contract's frame, the
-        admin base named, once the agent is admitted and its folder laid, and
-        the answer read for `loop_installed` naming the same sha256. The plan
-        names the file and its sha256. Perturbations: drop the call, or move it
-        before the admission, and this fails."""
+    def test_create_agent_lays_no_loop_and_says_so(self):
+        """**An agent is laid with no loop** (the operator's ruling of
+        2026-12-08): create-agent.sh asks admin for no install, lays the
+        agent's folder with no `loop/` in it, and its plan says no loop is
+        installed. A `default-wires.py` an earlier stack left in the runner's
+        folder is never read. Root mode the same (#576). Perturbation: lay a
+        loop through install-loop after the admission again, and this sees
+        the call."""
         self.install_stack()
-        path, sha = self.default_loop()
+        stale = self.root / "installed" / "lib" / "weaver-loop" / "default-wires.py"
+        stale.parent.mkdir(parents=True, exist_ok=True)
+        stale.write_text("def on_turn(board, text):\n    pass\n")
         plan = self.create()
         self.assertEqual(plan.returncode, 0, plan.stderr)
-        self.assertIn(f"agent's loop    {self.root / 'm1'}/loop/wires.py  the default loop {path} (sha256 {sha}), "
-                      "laid through install-loop after the admission", plan.stdout)
-        self.assertEqual(self.install_loop_calls(), [], "a plan asks admin nothing")
+        self.assertIn("agent's loop    none: no loop is installed, so a serving load refuses the agent until "
+                      "its first loop is laid through install-loop", plan.stdout)
+        self.assertNotIn(str(stale), plan.stdout)
         self.env["ALLOW_APPLY_CHECKS"] = "1"
-        result = self.create("--apply")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        admin = str((self.root / "installed" / "bin" / "weaver-admin").resolve())
-        calls = self.calls()
-        install = calls.index(["sudo", f"WEAVER_ADMIN_CONFIG={self.config}", admin, "install-loop", "m1"])
-        admitted = calls.index(["sudo", "mv", "-T", "--", str(self.config / ".m1.partial"), str(self.config / "m1")])
-        folder = calls.index(["sudo", "install", "-d", "-o", "root", "-g", "root", "-m", "00755", str(self.root / "m1")])
-        self.assertLess(admitted, folder)
-        self.assertLess(folder, install)
-        self.assertEqual(self.install_loop_calls(), [{
-            "args": ["install-loop", "m1"], "base": str(self.config),
-            "frame": {"length": path.stat().st_size, "sha256": sha}, "sha256": sha}])
-        self.assertIn(f"{self.root / 'm1'}/loop/wires.py laid through install-loop: the default loop, sha256 {sha}",
-                      result.stdout)
-        # **Root runs it the same way** (#576), the installed admin run as root
-        # with the base named, the same frame on its standard input.
-        self.reset_made()
-        self.root_mode()
-        result = self.create("--root-operator", "--apply")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([c["base"] for c in self.install_loop_calls()], [str(self.config)])
-        self.assertEqual([c["sha256"] for c in self.install_loop_calls()], [sha])
-
-    def test_an_install_not_answered_loop_installed_stops_the_run(self):
-        """**An admitted agent with no loop is not left reading made**: an
-        answer other than `loop_installed`, or one naming another sha256, stops
-        the run, and the exit trap's note says the agent is admitted without
-        its loop and to take it down, never that it stands made and needs no
-        take-down. Perturbations: drop the answer's check, and each case reads
-        made; compare the kind alone, and the other sha256 does; drop the
-        note's look at the loop, and it says STANDS MADE."""
-        self.env["ALLOW_APPLY_CHECKS"] = "1"
-        for answer in ('{"kind":"refused","reason":"boundary_unverified"}',
-                       '{"kind":"loop_installed","sha256":"' + "0" * 64 + '","bytes":1}',
-                       "not a line"):
-            with self.subTest(answer=answer):
+        for root_mode in (False, True):
+            with self.subTest(root_mode=root_mode):
                 self.reset_made()
-                self.env["INSTALL_LOOP_ANSWER"] = answer
-                result = self.create("--apply")
-                self.assertNotEqual(result.returncode, 0, result.stdout)
-                self.assertIn(f"m1 is admitted, but install-loop did not lay the default loop: {answer}", result.stderr)
-                self.assertIn(f"ADMITTED WITHOUT ITS LOOP: m1 was admitted at {self.config / 'm1'} before this run "
-                              "stopped, and its default loop was not laid", result.stderr)
-                self.assertIn("MAY STAND: the agent's loop", result.stderr)
-                self.assertIn("Take m1 down by deploy/HowToDeployANewAgent.md section 7", result.stderr)
-                self.assertNotIn("STANDS MADE", result.stderr)
-                self.assertNotIn("== made", result.stdout)
-                self.assertEqual(len(self.install_loop_calls()), 1)
+                if root_mode:
+                    self.root_mode()
+                result = self.create("--root-operator", "--apply") if root_mode else self.create("--apply")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((self.root / "m1").is_dir(), "the agent's folder stands")
+                self.assertEqual(list((self.root / "m1").iterdir()), [], "and holds no loop")
+                self.assertEqual(self.install_loop_calls(), [])
+                self.assertFalse([c for c in self.calls() if "install-loop" in c], self.calls())
+                self.assertIn("no loop is installed: build the first one in Weaver Web", result.stdout)
+                self.assertNotIn(str(stale), result.stdout)
 
-    def test_no_script_but_create_agent_lays_a_loop(self):
-        """**An update never re-lays an agent's loop** (the loop brief's
-        decision 5): the verb `install-loop` is written in code by
-        create-agent.sh alone, so no other deploy script calls it by name, its
-        generic admin helpers included (a verb held in a variable is outside
-        this scan). Perturbation: add an install-loop call to update-stack.sh,
-        and this names it."""
+    def test_no_deploy_script_lays_a_loop(self):
+        """**No deploy script lays a loop** (the operator's ruling of
+        2026-12-08, and the loop brief's decision 5 that an update never
+        re-lays one): no script calls the verb `install-loop` with an
+        argument, its generic admin helpers included (a verb held in a
+        variable is outside this scan). The rule's verb list and the closing
+        lines name the verb with no argument after it. Perturbation: add
+        `install-loop "$NAME"` to create-agent.sh, and this names it."""
+        calling = re.compile(r'install-loop\s+"?\$')
         naming = sorted(script.name for script in DEPLOY.glob("*.sh")
-                        if any("install-loop" in line for line in script.read_text().splitlines()
+                        if any(calling.search(line) for line in script.read_text().splitlines()
                                if not line.lstrip().startswith("#")))
-        self.assertEqual(naming, ["create-agent.sh"])
+        self.assertEqual(naming, [])
 
     def test_a_run_refused_before_the_admission_asks_for_no_loop(self):
-        """**No loop after a refused run**: a run refused before the admission
-        asks admin for no install, so no agent's folder or loop stands. The
+        """**No agent's folder after a refused run**: a run refused before
+        the admission lays no agent's folder and asks admin for nothing. The
         refusal here is the wall's, the last before the rule and the
         admission: the admin account could write the territory. Perturbation:
-        lay the loop before the wall is verified, and this sees the call."""
+        lay the folder before the wall is verified, and this sees it."""
         self.env.update(ALLOW_APPLY_CHECKS="1", GROUP_WRITES="1")
         result = self.create("--apply")
         self.assertNotEqual(result.returncode, 0, result.stdout)
@@ -3216,37 +3164,6 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertFalse((self.root / "m1").exists(), "no agent's folder stands")
         self.assertEqual(self.install_loop_calls(), [])
         self.assertFalse([c for c in self.calls() if "install-loop" in c], self.calls())
-
-    def test_a_default_loop_install_loop_would_refuse_stops_the_run_before_anything_is_made(self):
-        """**The default loop is judged before anything is made**, as the root
-        program judges it: absent, a link, empty, holding a NUL or not UTF-8,
-        each refuses with the reason and nothing is made. Perturbation: drop
-        the judgment, and the run makes the agent and stops at the install."""
-        self.install_stack()
-        path, _ = self.default_loop()
-        good = path.read_bytes()
-        self.env["ALLOW_APPLY_CHECKS"] = "1"
-        for case, lay, said in (
-                ("absent", lambda: path.unlink(), "no default loop at"),
-                ("a link", lambda: (path.unlink(), path.symlink_to(path.parent / "runner.py")), "no default loop at"),
-                ("empty", lambda: path.write_bytes(b""), "holds 0 bytes, outside 1 to 262144"),
-                ("a NUL", lambda: path.write_bytes(good + b"\0"), "holds a NUL"),
-                ("not UTF-8", lambda: path.write_bytes(good + b"\xff"), "is not UTF-8")):
-            with self.subTest(case=case):
-                self.reset_made()
-                path.unlink(missing_ok=True)
-                path.write_bytes(good)
-                lay()
-                # Straight to the script: create() lays the stack's files again.
-                result = self.run_script("create-agent.sh", "m1", "--artifact", str(self.artifact),
-                                         "--engine", "sqlite", "--apply")
-                self.assertNotEqual(result.returncode, 0, result.stdout)
-                self.assertIn(said, result.stderr)
-                self.assertFalse((self.config / "m1").exists())
-                self.assertFalse(self.rule.exists())
-                self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "useradd"]], self.calls())
-        path.unlink(missing_ok=True)
-        path.write_bytes(good)
 
     def test_a_rule_visudo_refuses_is_never_installed_and_admits_nothing(self):
         # The rule is checked before it is placed, and a refusal leaves no rule
@@ -3854,7 +3771,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # **The agent's own folder beside the admin base**, root:root 0755,
         # laid once the agent is admitted (weaver-admin-Spec section 4), so a
         # run refused before the admission leaves none: admin's load looks in
-        # it for the loop folder, which install-loop lays in it next.
+        # it for the loop folder, which the operator's first install-loop lays.
         # Perturbation: drop the laying, or lay it before the admission, and
         # this fails.
         etc_folder = ["sudo", "install", "-d", "-o", "root", "-g", "root", "-m", "00755", str(self.root / "m1")]
@@ -5935,9 +5852,9 @@ esac
         self.assertNotIn("--exclude", build)
         self.assertIn("weaver-spu/cuda", build[-1])
         # The eight members, the shell's busybox and applet list (#29), the
-        # loop runner's three files, the default loop and its pycache folder,
-        # and the admin service's two units.
-        self.assertEqual(result.stdout.count("NEW"), 17)
+        # loop runner's two files, the grant and its pycache folder, and the
+        # admin service's two units.
+        self.assertEqual(result.stdout.count("NEW"), 16)
         for shell_file in ("busybox ", "busybox.applets "):
             self.assertIn("  " + shell_file, result.stdout)
         self.assertIn("plan only. rerun with --install", result.stdout)
@@ -7619,7 +7536,7 @@ esac
         names every entry, sorted, whose sha256 is the run's last line. The
         build half carries `build-os`, a `build-runtime.` digest of each
         carried runtime file in place of the install tuple's `runtime.`
-        lines, and the `loop.` digests of the loop runner's three files the
+        lines, and the `loop.` digests of the loop runner's two files the
         set carries in `loop/`, at 0644 and as the repository holds them,
         but no `loop.grant`, which the run box computes. No sudo and no
         ldconfig is called, and nothing of the box's stack is written.
@@ -7680,11 +7597,12 @@ esac
             self.assertEqual((carried / "units" / f"{unit}.in").read_bytes(),
                              (self.repo / "deploy" / "units" / f"{unit}.in").read_bytes())
             self.assertEqual(next(r[2] for r in rows if r[3] == f"units/{unit}.in"), "0644")
-        # The loop runner's three files, as the repository holds them, and
-        # no grant, which the run box computes.
+        # The loop runner's two files, as the repository holds them, no
+        # loop, since none ships with the stack, and no grant, which the run
+        # box computes.
         self.assertEqual(sorted(p.name for p in (carried / "loop").iterdir()),
-                         sorted(["runner.py", "weaver_board.py", "default-wires.py"]))
-        for name in ("runner.py", "weaver_board.py", "default-wires.py"):
+                         sorted(["runner.py", "weaver_board.py"]))
+        for name in ("runner.py", "weaver_board.py"):
             self.assertEqual((carried / "loop" / name).read_bytes(),
                              (self.repo / "loop-runner" / name).read_bytes())
             self.assertEqual(next(r[2] for r in rows if r[3] == f"loop/{name}"), "0644")
@@ -7703,8 +7621,8 @@ esac
                          hashlib.sha256((carried / "lib" / "libcudart.so.99.1.2").read_bytes()).hexdigest())
         self.assertEqual(facts["member.weaver-spu"],
                          hashlib.sha256((carried / "bin" / "weaver-spu").read_bytes()).hexdigest())
-        self.assertEqual(facts["loop.default-wires.py"],
-                         hashlib.sha256((carried / "loop" / "default-wires.py").read_bytes()).hexdigest())
+        self.assertEqual(facts["loop.weaver_board.py"],
+                         hashlib.sha256((carried / "loop" / "weaver_board.py").read_bytes()).hexdigest())
         self.assertNotEqual(facts["build-os"], "")
         self.assertFalse([c for c in self.calls() if c[0] in ("sudo", "ldconfig")], self.calls())
         for absent in ("new-prefix", "new-stack", "new-admin", "new-agents"):
@@ -8190,7 +8108,7 @@ esac
         self.assertEqual((self.run_stack / "spu-binary").read_text(), f"{self.run_prefix / 'bin' / 'weaver-spu'}\n")
         folder = self.run_prefix / "lib" / "weaver-loop"
         self.assertEqual(sorted(p.name for p in folder.iterdir()),
-                         sorted(["runner.py", "weaver_board.py", "default-wires.py", "grant"]))
+                         sorted(["runner.py", "weaver_board.py", "grant"]))
         self.assertFalse((self.run_prefix / "loop").exists())
         self.assertEqual((folder / "grant").read_text(), self.loop_grant(self.run_prefix))
         self.assertEqual((folder / "grant").stat().st_mode & 0o7777, 0o644)
@@ -8209,7 +8127,7 @@ esac
         self.assertEqual(len(tail), 6, tail)
         install = _agent_tuple().read_install_tuple(self.run_stack / "install-tuple")
         self.assertEqual(install["facts"]["carry"], sha)
-        self.assertEqual(sorted(install["loop"]), sorted(["runner.py", "weaver_board.py", "default-wires.py", "grant"]))
+        self.assertEqual(sorted(install["loop"]), sorted(["runner.py", "weaver_board.py", "grant"]))
         self.assertEqual(sorted(install["build_runtime"]), ["cublas", "cublaslt", "cudart", "curand"])
         self.assertFalse([c for c in self.calls() if "ldconfig" in c], self.calls())
         self.assertEqual(self.ldso_conf.read_text(), loader)
@@ -8856,9 +8774,9 @@ esac
     def test_the_install_lays_the_loop_runner_and_its_grant(self):
         """**The loop runner's folder is laid with the binaries**
         (weaver-harness-Spec section 2.5, deploy/loop-grant.sh): on a box
-        that holds none, the plan lists the runner, the board, the default
-        loop, the grant and the pycache folder NEW, and the install lays the
-        repository's three files and the grant computed from the box's interpreter, each staged
+        that holds none, the plan lists the runner, the board, the grant and
+        the pycache folder NEW, and the install lays the repository's two
+        files and the grant computed from the box's interpreter, each staged
         beside its name and renamed over it, and the empty pycache folder.
         Perturbations: lay the files in place, compute the grant from another
         interpreter, or leave the pycache folder unmade, and this fails."""
@@ -8866,22 +8784,22 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         prefix = self.root / "installed"
         folder = prefix / "lib" / "weaver-loop"
-        for name in ("runner.py", "weaver_board.py", "default-wires.py", "grant"):
+        for name in ("runner.py", "weaver_board.py", "grant"):
             self.assertIn(f"  {'weaver-loop/' + name:<22} NEW", result.stdout)
         self.assertIn(f"  {'weaver-loop-pycache':<22} NEW", result.stdout)
-        for name in ("runner.py", "weaver_board.py", "default-wires.py"):
+        for name in ("runner.py", "weaver_board.py"):
             self.assertEqual((folder / name).read_bytes(), (DEPLOY.parent / "loop-runner" / name).read_bytes())
         self.assertEqual((folder / "grant").read_text(), self.loop_grant(prefix))
         self.assertTrue((folder / "grant").read_text().startswith("weaver-loop-grant 1\ninterpreter "))
         self.assertEqual(list((prefix / "lib" / "weaver-loop-pycache").iterdir()), [])
         calls = self.calls()
-        for name in ("runner.py", "weaver_board.py", "default-wires.py", "grant"):
+        for name in ("runner.py", "weaver_board.py", "grant"):
             self.assertIn(["sudo", "mv", "-T", "--", f"{folder}/.{name}.new", f"{folder}/{name}"], calls)
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["default-wires.py", "grant", "runner.py", "weaver_board.py"])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["grant", "runner.py", "weaver_board.py"])
         # Laid again from what stands, every file is unchanged.
         shutil.rmtree(self.root / 'target with "quotes"')
         result = self.run_script("update-stack.sh")
-        for name in ("runner.py", "weaver_board.py", "default-wires.py", "grant"):
+        for name in ("runner.py", "weaver_board.py", "grant"):
             self.assertIn(f"  {'weaver-loop/' + name:<22} unchanged", result.stdout)
         # Laid over a runner and a grant that differ, each is replaced by its
         # stage's rename and nothing else is left in the folder.
@@ -8894,7 +8812,7 @@ esac
         self.assertIn(f"  {'weaver-loop/runner.py':<22} CHANGED", result.stdout)
         self.assertEqual((folder / "runner.py").read_bytes(), (DEPLOY.parent / "loop-runner" / "runner.py").read_bytes())
         self.assertEqual((folder / "grant").read_text(), self.loop_grant(prefix))
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["default-wires.py", "grant", "runner.py", "weaver_board.py"])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["grant", "runner.py", "weaver_board.py"])
 
     def test_the_grant_is_never_written_through_a_name_that_stands(self):
         """**The grant's stage is made by `install`, as every other file's
@@ -9046,12 +8964,12 @@ esac
         self.assertEqual((folder / "grant").read_text(), self.loop_grant(prefix))
         self.assertFalse((folder / "runner.py").is_symlink())
         self.assertEqual((folder / "runner.py").read_bytes(), (DEPLOY.parent / "loop-runner" / "runner.py").read_bytes())
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["default-wires.py", "grant", "runner.py", "weaver_board.py"])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["grant", "runner.py", "weaver_board.py"])
 
     def test_a_rollback_puts_the_loop_runner_back(self):
         """**The loop runner's files go back as the binaries do**: a runner
-        and a grant the box held come back from the backup, and the board and
-        the default loop it never held are removed, with no stage left. On a box that held no
+        and a grant the box held come back from the backup, and the board it
+        never held is removed, with no stage left. On a box that held no
         folder, the folder and the pycache folder this run made go.
         Perturbations: drop the restore, the removal or the folders'
         removal, and its row stands."""
@@ -9067,11 +8985,51 @@ esac
         # The folder was laid before the rollback, so the restore is what
         # put the old files back (a run that dies before laying passes the
         # rows below untested).
-        self.assertIn(f"  laid {folder} (runner.py weaver_board.py default-wires.py grant)", result.stdout)
+        self.assertIn(f"  laid {folder} (runner.py weaver_board.py grant)", result.stdout)
         self.assertEqual((folder / "runner.py").read_text(), "old runner\n")
         self.assertEqual((folder / "grant").read_text(), "old grant\n")
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["grant", "runner.py"])
         self.assertTrue((prefix / "lib" / "weaver-loop-pycache").is_dir())
+        self.assertNotIn("RESTORE INCOMPLETE", result.stderr)
+        self.assertNotIn("FAILED to", result.stderr)
+
+    def test_an_update_retires_the_default_loop_an_earlier_stack_laid(self):
+        """**No loop ships with the stack** (the operator's ruling of
+        2026-12-08): a `default-wires.py` an earlier stack laid in the
+        runner's folder is listed RETIRED and removed once the runner's files
+        and the grant stand, so the folder holds them alone. A box holding
+        none lists no RETIRED row. Perturbations: drop the RETIRED row's
+        look, or lay_loop's removal, and the file stays."""
+        prefix = self.root / "installed"
+        folder = prefix / "lib" / "weaver-loop"
+        folder.mkdir(parents=True)
+        (folder / "default-wires.py").write_text("old default loop\n")
+        result = self.library_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"  {'weaver-loop/default-wires.py':<22} RETIRED  no loop ships with the stack", result.stdout)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["grant", "runner.py", "weaver_board.py"])
+        self.assertIn(["sudo", "rm", "-f", "--", f"{folder}/default-wires.py"], self.calls())
+        shutil.rmtree(self.root / 'target with "quotes"')
+        result = self.run_script("update-stack.sh")
+        self.assertNotIn("RETIRED", result.stdout)
+
+    def test_a_rollback_puts_a_retired_default_loop_back(self):
+        """**A rollback puts the retired file back** as it puts back every
+        file the run replaced: kept in the backup before the laying, and
+        restored from it. Perturbation: keep it out of LOOP_CHANGED, and the
+        rollback leaves it removed."""
+        prefix = self.root / "installed"
+        folder = prefix / "lib" / "weaver-loop"
+        folder.mkdir(parents=True)
+        (folder / "runner.py").write_text("old runner\n")
+        (folder / "grant").write_text("old grant\n")
+        (folder / "default-wires.py").write_text("old default loop\n")
+        (prefix / "lib" / "weaver-loop-pycache").mkdir()
+        result = self.library_install(LDD_MISSING="libllama.so.0")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"  laid {folder} (runner.py weaver_board.py grant)", result.stdout)
+        self.assertEqual((folder / "default-wires.py").read_text(), "old default loop\n")
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["default-wires.py", "grant", "runner.py"])
         self.assertNotIn("RESTORE INCOMPLETE", result.stderr)
         self.assertNotIn("FAILED to", result.stderr)
 
@@ -9142,7 +9100,7 @@ esac
                   "member.weaver-spu", "member.weaver-state", "member.weaver-loop-launch", "member.weaver-admin-service",
                   "member.busybox", "member.busybox.applets",
                   "library.libggml.so.0.9.1", "library.libllama.so.0.0.1",
-                  "loop.runner.py", "loop.weaver_board.py", "loop.default-wires.py", "loop.grant", "gate-con",
+                  "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con",
                   "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand", "cccl"]
 
     def test_a_verified_install_prints_and_records_the_install_tuple(self):
@@ -9182,9 +9140,9 @@ esac
             self.assertEqual(facts[f"member.{member}"], hashlib.sha256((installed / member).read_bytes()).hexdigest())
         self.assertEqual(facts["library.libllama.so.0.0.1"],
                          hashlib.sha256(b"fixture libllama b").hexdigest())
-        # The loop runner's four files as laid, each by its sha256.
+        # The loop runner's three files as laid, each by its sha256.
         laid = self.lib_dir / "weaver-loop"
-        for name in ("runner.py", "weaver_board.py", "default-wires.py", "grant"):
+        for name in ("runner.py", "weaver_board.py", "grant"):
             self.assertEqual(facts[f"loop.{name}"], hashlib.sha256((laid / name).read_bytes()).hexdigest(), name)
         self.assertEqual(facts["commit"], "abcdef0")
         self.assertEqual(facts["features"], "weaver-spu/cuda,weaver-state/sqlite")
@@ -9208,7 +9166,7 @@ esac
         install = _agent_tuple().read_install_tuple(str(self.stack / "install-tuple"))
         self.assertEqual(install["earlier"], [])
         self.assertEqual(sorted(install["runtime"]), ["cublas", "cublaslt", "cudart", "curand"])
-        self.assertEqual(sorted(install["loop"]), ["default-wires.py", "grant", "runner.py", "weaver_board.py"])
+        self.assertEqual(sorted(install["loop"]), ["grant", "runner.py", "weaver_board.py"])
         # The lock read filtered to the host, so an offline cache a build
         # filled answers it.
         metadata = [c for c in self.calls() if c[:2] == ["cargo", "metadata"] and "--no-deps" not in c]
@@ -9252,10 +9210,10 @@ esac
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
         self.assertEqual(list(facts), ["commit", "toolchain", "features", "engine", "engine-source", "engine-vendored",
                                        "nvcc", "ccbin", "member.worker", "library.libllama.so.0.0.1", "loop.runner.py",
-                                       "loop.weaver_board.py", "loop.default-wires.py", "loop.grant", "gate-con",
+                                       "loop.weaver_board.py", "loop.grant", "gate-con",
                                        "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand", "cccl"])
         for key in ("ccbin", "toolchain", "engine-source", "engine-vendored", "member.worker", "library.libllama.so.0.0.1",
-                    "loop.runner.py", "loop.weaver_board.py", "loop.default-wires.py", "loop.grant", "gate-con",
+                    "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con",
                     "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand"):
             self.assertEqual(facts[key], "unknown", key)
         self.assertEqual(facts["engine"], "llama-cpp-sys-2 unknown")
@@ -9540,6 +9498,34 @@ esac
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin), ADMIN_CALLS=str(self.admin_calls))
         self.env.pop("UNLOAD_ANSWER", None)
         return rule, rule.with_name(".weaver-existing.updating")
+
+    def test_an_update_over_an_agent_with_no_loop_names_it_and_loads_nothing(self):
+        """**An agent with no loop laid is reconciled and not loaded** (the
+        operator's ruling of 2026-12-08: an agent is laid with none): its
+        validate answers config_invalid naming loop, which admin judges last,
+        so the reconcile names it, on standard error as well, and the verify
+        asks it no load. Where every agent holds none, no load can verify
+        the install, and it stands, saying so, as on a box with no agent
+        (#39). Perturbations: drop the reconcile's loop branch, and the run
+        rolls back naming the refusal; drop the verify's skip, and a load is
+        asked; drop the all-loopless exemption, and the run rolls back."""
+        self.window_admin(extra='if [ "$1" = validate ]; then echo "validate -" >> "$ADMIN_CALLS"; '
+                                "echo '{\"kind\":\"config_invalid\",\"field\":\"loop\"}'; exit 0; fi\n")
+        result = self.run_script("update-stack.sh", "--install")
+        said = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, said)
+        self.assertIn("  existing     no loop laid: every judgment before the loop's passed\n", result.stdout)
+        self.assertIn("existing holds no loop: a serving load refuses it until a loop is installed through "
+                      "install-loop\n", result.stderr)
+        self.assertIn("  existing     no loop laid, not verified: a serving load refuses it until its first loop "
+                      "is installed\n", result.stdout)
+        self.assertIn("  no agent holds a loop (existing), so no load verified this install, as on a box with "
+                      "no agent\n", result.stdout)
+        self.assertNotIn("could be verified", said)
+        self.assertNotIn("refuses and this script will not guess the fix", said)
+        verbs = self.admin_calls.read_text().split("\n")
+        self.assertIn("validate -", verbs)
+        self.assertFalse([v for v in verbs if v.startswith("load ")], verbs)
 
     def test_the_install_window_holds_the_rules_and_unloads_every_agent_first(self):
         """**--install holds each connector rule and unloads every agent before
@@ -13422,7 +13408,7 @@ class CarrySetTests(unittest.TestCase):
     from a build."""
 
     COMMIT = "0123456789abcdef0123456789abcdef01234567"
-    LOOP_FILES = ("runner.py", "weaver_board.py", "default-wires.py")
+    LOOP_FILES = ("runner.py", "weaver_board.py")
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="weaver-carry-test-")
@@ -13487,7 +13473,6 @@ class CarrySetTests(unittest.TestCase):
             f"file\t{digest('deploy/turn.py')}\t0755\tdeploy/turn.py",
             "link\tlibllama.so.0.0.1\t-\tlib/libllama.so.0",
             f"file\t{digest('lib/libllama.so.0.0.1')}\t0755\tlib/libllama.so.0.0.1",
-            f"file\t{digest('loop/default-wires.py')}\t0644\tloop/default-wires.py",
             f"file\t{digest('loop/runner.py')}\t0644\tloop/runner.py",
             f"file\t{digest('loop/weaver_board.py')}\t0644\tloop/weaver_board.py",
             f"file\t{digest('units/weaver-admin.service.in')}\t0644\tunits/weaver-admin.service.in"])
@@ -13523,7 +13508,13 @@ class CarrySetTests(unittest.TestCase):
             ("loop/runner.py is not a file of mode 0644", lambda: (self.set / "loop" / "runner.py").chmod(0o755)),
             ("loop/runner.py is not a file of mode 0644",
              lambda: ((self.set / "loop" / "runner.py").unlink(), (self.set / "loop" / "runner.py").symlink_to("weaver_board.py"))),
-            ("the set holds no loop/default-wires.py", lambda: (self.set / "loop" / "default-wires.py").unlink()),
+            ("the set holds no loop/weaver_board.py", lambda: (self.set / "loop" / "weaver_board.py").unlink()),
+            # **No loop ships with the stack** (the operator's ruling of
+            # 2026-12-08): the default loop an earlier set carried is a
+            # stranger now.
+            ("loop/default-wires.py is not one of the loop runner's files",
+             lambda: ((self.set / "loop" / "default-wires.py").write_text("x"),
+                      (self.set / "loop" / "default-wires.py").chmod(0o644))),
         )
         for said, damage in cases:
             with self.subTest(said=said):
@@ -13591,7 +13582,7 @@ class CarrySetTests(unittest.TestCase):
         """**`tuple` judges the placed stack against the set**: each placed
         file equal to its row, the loop runner's in its folder; the build
         half's member and loop digests equal to the rows, each of the
-        runner's files named; the runner's folder holding the three files
+        runner's files named; the runner's folder holding the two files
         and a grant of mode 0644 and nothing else, and the pycache folder
         empty; and each runtime file the build half names resolving in the
         stack's library directory with the build's sha256. The unit
@@ -17760,8 +17751,12 @@ class RoundOneOf79Tests(unittest.TestCase):
 
     def test_the_connector_probe_succeeds_only_on_the_owed_answer(self):
         # A denied nested sudo, a refusal, or a wrong kind fails the probe, and
-        # create-agent then refuses. Perturbation: restore `|| true` as the
-        # probe's verdict, and the denied case passes.
+        # create-agent then refuses. **A new agent holds no loop** (the
+        # operator's ruling of 2026-12-08): the operator role's validate owes
+        # config_invalid naming loop, which admin judges last, and the
+        # observer's read-loop owes no_loop. Perturbations: restore `|| true`
+        # as the probe's verdict, and the denied case passes; accept
+        # validated, or config_invalid naming no field, and its case passes.
         script = (DEPLOY / "create-agent.sh").read_text()
         # The stand-in reads its answer from a file, since the drop hands the
         # account the named pairs alone (B3).
@@ -17776,11 +17771,15 @@ class RoundOneOf79Tests(unittest.TestCase):
                "ADMIN_USER": "weaver-admin", "ADMIN_BINARY": "/opt/weaver/bin/weaver-admin",
                "NAME": "m1", "ROOT_OPERATOR": "0", "DROP_PATH": str(self.dir)}
         env.pop("BASH_ENV", None)
-        for verb, answer, passes in (("validate", '{"kind":"validated"}', True),
-                                     ("show", '{"kind":"state","state":"unloaded"}', True),
+        for verb, answer, passes in (("validate", '{"kind":"config_invalid","field":"loop"}', True),
+                                     ("read-loop", '{"kind":"no_loop"}', True),
                                      ("validate", "sudo: a password is required", False),
-                                     ("validate", '{"kind":"boundary_unverified"}', False),
-                                     ("show", '{"kind":"validated"}', False)):
+                                     ("validate", '{"kind":"validated"}', False),
+                                     ("validate", '{"kind":"config_invalid","field":null}', False),
+                                     ("validate", '{"kind":"config_invalid","field":"session"}', False),
+                                     ("validate", '{"kind":"no_loop"}', False),
+                                     ("read-loop", '{"kind":"config_invalid","field":"loop"}', False),
+                                     ("read-loop", '["no_loop"]', False)):
             with self.subTest(verb=verb, answer=answer):
                 answer_file.write_text(answer + "\n")
                 run = subprocess.run(["bash", "-c", program, "x", verb], env=env,
@@ -17799,7 +17798,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         runuser.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(str(drops))}\nshift 4\n'
                            f'exec {shutil.which("env", path=BOX_PATH)} "$@"\n')
         runuser.chmod(0o755)
-        answer_file.write_text('{"kind":"validated"}\n')
+        answer_file.write_text('{"kind":"config_invalid","field":"loop"}\n')
         run = subprocess.run(["bash", "-c", program, "x", "validate"],
                              env={**env, "ROOT_OPERATOR": "1"},
                              text=True, capture_output=True, timeout=20)
@@ -20539,7 +20538,7 @@ class AgentTupleInstallTests(unittest.TestCase):
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
         self.assertEqual(facts["member.worker"], hashlib.sha256(b"worker").hexdigest())
         self.assertEqual(facts["library.libllama.so.0.0.8783"], hashlib.sha256(b"llama").hexdigest())
-        self.assertEqual([facts[f"loop.{n}"] for n in ("runner.py", "weaver_board.py", "default-wires.py", "grant")], ["unknown"] * 4,
+        self.assertEqual([facts[f"loop.{n}"] for n in ("runner.py", "weaver_board.py", "grant")], ["unknown"] * 3,
                          "no loop folder named, so each reads unknown")
         cudart = (odd / "cuda" / "libcudart.so.13.0.1").resolve()
         self.assertEqual(facts["runtime.cudart"], f"{hashlib.sha256(b'cudart').hexdigest()} {cudart}")

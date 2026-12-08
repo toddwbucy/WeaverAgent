@@ -587,9 +587,9 @@ that makes the parts one program cannot itself be a part.
 and every agentic loop is: it decides what reaches the model and when, and reconciles
 what happened with what is supposed to happen, turn by turn. **The loop is the wire
 file laid in the agent's loop folder**, on the operator's ruling of 2026-11-29: "Loops
-are Python. The compiled-loop fallback is dropped for this release." Every agent is laid
-with the default loop where the operator lays no other, admin finds it standing at each
-load, and the worker starts it as a process of its own under the launcher's walls,
+are Python. The compiled-loop fallback is dropped for this release." No default loop is
+laid until a release decides one (the operator's ruling of 2026-12-08): the operator
+installs an agent's first loop, admin finds it standing at each load, and the worker starts it as a process of its own under the launcher's walls,
 composing through the seat over `weaver-harness-loop-contract` (`weaver-harness-Spec`
 sections 1 and 2.5). A serving load with none laid does not start. The declaration
 carries no loop key. Admin-con lays and reads the loop over the management plane

@@ -12,10 +12,10 @@ A carry set is a directory holding `build-tuple` and the five directories
 `bin/`, `lib/`, `deploy/`, `units/` and `loop/`, each holding files and links
 only. `units/` holds the weaver-admin service's unit templates
 (deploy/units/*.in), which the install renders and lays where systemd reads
-units, never under the prefix. `loop/` holds the loop runner's three files,
-`runner.py`, `weaver_board.py` and the product's default loop
-`default-wires.py` (deploy/loop-grant.sh's LOOP_FILES), each a file of mode
-0644 and nothing else: the install places them in the runner's folder
+units, never under the prefix. `loop/` holds the loop runner's two files,
+`runner.py` and `weaver_board.py` (deploy/loop-grant.sh's LOOP_FILES), each a
+file of mode 0644, and nothing else, no loop among them, since none ships with
+the stack: the install places them in the runner's folder
 PREFIX/lib/weaver-loop/ beside the grant it computes on the run box, which no
 set carries. The other three are placed under the prefix as named. Its
 manifest names every entry: one row per entry, tab-separated, sorted by path
@@ -51,7 +51,7 @@ path, must name no library and no symbol version not found, the driver's
 own included, resolve every engine library to a file in PREFIX/lib, and
 resolve each runtime file the build half names (`build-runtime.<name>`) to a
 file in PREFIX/lib whose sha256 is the build's. **The runner's folder** must
-hold the three files and `grant` and nothing else, the grant a file of mode
+hold the two files and `grant` and nothing else, the grant a file of mode
 0644, and the pycache folder PREFIX/lib/weaver-loop-pycache/ must stand empty.
 It prints the build half as carried, then `loop.grant = <sha256>` of the
 placed grant, then a `runtime.<name> = <sha256> <file>` line for each runtime
@@ -72,7 +72,7 @@ NOT_PLACED = ("units",)
 # **The loop runner's files** (deploy/loop-grant.sh, LOOP_FILES and
 # loop_paths): carried in `loop/`, placed in the runner's folder, where the
 # install adds the grant, beside the pycache folder it leaves empty.
-LOOP_FILES = ("runner.py", "weaver_board.py", "default-wires.py")
+LOOP_FILES = ("runner.py", "weaver_board.py")
 LOOP_GRANT = "grant"
 PLACED_AT = {"loop": "lib/weaver-loop"}
 LOOP_PYCACHE = "lib/weaver-loop-pycache"

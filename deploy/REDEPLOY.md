@@ -22,7 +22,10 @@ agent before it replaces a binary, waiting on each graceful unload up to 300 sec
 leave's save point, and prints which ended the run. A box on the box-wide layout
 of before 2026-10-01, which it refuses by name, is taken down and stood up again by
 sections 1 to 4; an agent of an older form is recreated after its take-down by
-`HowToDeployANewAgent.md` section 7.
+`HowToDeployANewAgent.md` section 7. An agent with no loop laid is reconciled and not
+loaded, since a serving load refuses it, and is named on standard error. An install on
+a box whose agents all hold none has no load to verify it and stands, saying so, as on
+a box with no agent.
 
 ## 0. Before touching anything: measure
 
@@ -60,10 +63,10 @@ nothing else.
 | Admin base, empty until an agent is made | `/etc/weaver/admin/` (root 0755, and a delegated invocation under sudo reads only this one) | bootstrap |
 | Agent root: the agent's admin configuration, one file per key, copied from the stack record, plus `territory`, `operator` and `roles.toml` | `/etc/weaver/admin/<name>/` (root 0755, files 0644) | create-agent |
 | Sudo rule: the agent's fixed command lines, granted to the box's weaver-admin account | `/etc/sudoers.d/weaver-<name>` (root 0440) | create-agent |
-| The agent's own folder, where create-agent lays the loop folder `loop/` with the product's default loop as its `wires.py`, through `weaver-admin install-loop` (`weaver-admin-Spec` section 4) | `/etc/weaver/<name>/` (root:root 0755) | create-agent, once the agent is admitted |
+| The agent's own folder, where the operator's first `weaver-admin install-loop` lays the loop folder `loop/` with its `wires.py` (`weaver-admin-Spec` section 4); no default loop is laid, so a new agent's folder holds none | `/etc/weaver/<name>/` (root:root 0755) | create-agent, once the agent is admitted |
 | Members: `worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service` | `<prefix>/bin/` | bootstrap, update-stack |
 | The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and install-carry from a carry set's `units/` (section 3a), and each enables and starts them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service. decommission's purge disables, stops and removes them with the box's accounts (section 2) |
-| The loop runner: `runner.py`, `weaver_board.py`, the product's default loop `default-wires.py` (which `create-agent.sh` lays as each agent's loop) and `grant`, the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack, and install-carry from a carry set's `loop/`, the grant computed on the run box (section 3a) |
+| The loop runner: `runner.py`, `weaver_board.py` and `grant`, no loop among them, since none ships with the stack (an update removes the `default-wires.py` an earlier stack laid), the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack, and install-carry from a carry set's `loop/`, the grant computed on the run box (section 3a) |
 | The agent's shell (#29): the static `busybox` and its applet list `busybox.applets` | `<prefix>/bin/` (root 0755 and 0644), named by the record's `shell-binary` | bootstrap, update-stack |
 | Engine libraries `libggml*`, `libllama*` | `<prefix>/lib/`, reached by `/etc/ld.so.conf.d/weaver.conf` and named by the record's `library-path`, which admin sets as the worker's `LD_LIBRARY_PATH` | bootstrap, update-stack |
 | Model artifacts, hash-pinned | `<prefix>/models/` | operator, by hand |
@@ -467,7 +470,7 @@ What it does, so the log can say which step a failure was at:
    ccbin = <path> <its --version line>   (NVCC_CCBIN, the engine kernels' host compiler)
    member.<name> = <64 hex>              (one per installed member, the shell's two files among them)
    library.<versioned file> = <64 hex>   (one per engine library)
-   loop.runner.py = <64 hex>             (and weaver_board.py, default-wires.py, grant: the loop runner's folder as laid)
+   loop.runner.py = <64 hex>             (and weaver_board.py, grant: the loop runner's folder as laid)
    runtime.cudart = <64 hex> <file>      (and cublas, cublaslt, curand)
    cccl = <major>.<minor>.<patch>         (CCCL_VERSION in the CCCL header nvcc reads first)
    ```
@@ -538,12 +541,12 @@ directory that came to stand meanwhile, so `<dir>` is a whole set or does not st
                 libcurand, each versioned file beside its links
   deploy/       every file deploy/deployed-copy.txt names, the list included
   units/        the weaver-admin service's unit templates, deploy/units/*.in
-  loop/         the loop runner's runner.py, weaver_board.py and default-wires.py
+  loop/         the loop runner's runner.py and weaver_board.py
 ```
 
 A set's directories hold files and links and no folder, so the unit templates travel
 in a directory of their own and are never placed under the prefix: the install lays
-them rendered. The loop runner's three files travel in `loop/`, each a file of mode
+them rendered. The loop runner's two files travel in `loop/`, each a file of mode
 0644, and the install places them in `<prefix>/lib/weaver-loop/`. **No set carries the
 grant**: it names the interpreter, the loader and the libraries of the box that runs
 the loop, so the run box's install computes it there.
@@ -552,7 +555,7 @@ The manifest opens with `# weaver carry set 1` and `# commit <40 hex>`, and its 
 `file<TAB><sha256><TAB><0755|0644><TAB><path>` and `link<TAB><target><TAB>-<TAB><path>`
 (`deploy/carry_set.py`). `build-tuple` holds the lines of section 3 step 6, with
 `build-os = <ID> <VERSION_ID>` (from os-release) after `ccbin`, the `loop.` lines of
-the three carried loop files but no `loop.grant`, and a
+the two carried loop files but no `loop.grant`, and a
 `build-runtime.<name> = <sha256>` line for each carried runtime file in place of the
 `runtime.` lines. The run's last line is the manifest's sha256. Record it with the set:
 the install takes it as an argument.
@@ -660,7 +663,7 @@ trusts the digest given to it. The install then:
    unless every library and symbol version resolves, the driver's own `libcuda`
    included, the engine and each runtime file resolve from `<prefix>/lib`, and each
    runtime file's sha256 equals the build's `build-runtime.` digest; and refuses unless
-   the loop runner's folder holds the three files, each the build's `loop.` digest, and
+   the loop runner's folder holds the two files, each the build's `loop.` digest, and
    the grant, and nothing else, and the pycache folder is empty;
 4. judges the deploy copy against the programs in `WEAVER_PROGRAM_DIRS` (by default
    `/usr/local/sbin`, `/usr/local/bin`, `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin`);
@@ -779,7 +782,8 @@ one by hand, is taken down and made again with `create-agent.sh`
 move to an agent made with the default store, its prompt entered through admin's
 `seed`; their scripts change in their own act.
 
-Then, for each:
+Then, for each, once its first loop is installed (`HowToDeployANewAgent.md` section 4),
+since a new agent holds none:
 
 ```sh
 sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin validate <name>

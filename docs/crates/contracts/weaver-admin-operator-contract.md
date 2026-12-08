@@ -1409,8 +1409,9 @@ the config and the key go, are the appliance's, named by three keys of the agent
 **When the console asks them is the console's.** The planning seat's reading of
 2026-11-30 is that the console asks both after its first `install_loop` lands, while the
 row's gate plane reads not enrolled, and asks neither while it reads enrolled. An agent
-on the default loop its creation laid then has no gate-con until the operator installs a
-loop from the console. **That reading is open**, and this contract binds the asks alone.
+is laid with no loop (the operator's ruling of 2026-12-08), so it has no gate-con until
+the operator installs its first loop from the console. **That reading is open**, and
+this contract binds the asks alone.
 
 **Admin starts no unit.** Gate-con's units are laid by Weaver Web's install: a `.path`
 unit watching the config with `PathExists=` starts gate-con's service when the config

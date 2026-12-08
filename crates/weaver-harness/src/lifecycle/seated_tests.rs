@@ -3,8 +3,8 @@
 //! `weaver-harness-Spec` section 6's seated read. A real enter stands a
 //! stand-in SPU process (this binary run again) against a scripted state
 //! member, then the loop library's context-keeping loop,
-//! `loop-runner/library/context-keeping.py`, the default until act 7's C3
-//! and the one loop that reads `seated`, serves frames through the serve
+//! `loop-runner/library/context-keeping.py`, the one loop that reads
+//! `seated`, serves frames through the serve
 //! loop's frame
 //! path and the run's loop arm, and the stand-in records every delta the SPU
 //! was handed. The enter is real through the identity ask and the open and
@@ -20,7 +20,7 @@ use std::os::unix::fs::PermissionsExt;
 
 /// The context-keeping loop, so the seat's half of the rule is read through a
 /// loop that consumes it rather than a copy of its judgment.
-const DEFAULT_WIRES: &str = concat!(
+const CONTEXT_KEEPING: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../loop-runner/library/context-keeping.py"
 );
@@ -28,7 +28,7 @@ const DEFAULT_WIRES: &str = concat!(
 /// The loop's own prompt, read from its wires: the
 /// `SYSTEM_PROMPT = "..."` line, a string with no escape in it.
 fn system_prompt() -> String {
-    let wires = std::fs::read_to_string(DEFAULT_WIRES).expect("the context-keeping wires");
+    let wires = std::fs::read_to_string(CONTEXT_KEEPING).expect("the context-keeping wires");
     let line = wires
         .lines()
         .find_map(|line| line.strip_prefix("SYSTEM_PROMPT = "))
@@ -297,7 +297,7 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
     let root = crate::scratch::dir(tag.clone());
     let coordination_dir = crate::scratch::dir(format!("{tag}-c"));
     let wires_dir = crate::scratch::dir(format!("{tag}-w"));
-    let (launch, election) = launch_over(&wires_dir, DEFAULT_WIRES);
+    let (launch, election) = launch_over(&wires_dir, CONTEXT_KEEPING);
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let spu = root.0.join("spu");
     std::fs::write(
@@ -372,7 +372,7 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5): this one names
-        // the default wires, which the enter never starts, the gate's fork
+        // the context-keeping wires, which the enter never starts, the gate's fork
         // failing first, and the fixture stands below.
         wires: Some(election.clone()),
     };
@@ -439,7 +439,7 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
             crate::loop_relay::Bounds::contract(),
         )
     }
-    .expect("the default loop starts");
+    .expect("the context-keeping loop starts");
     run.loop_arm = Some(arm);
     harness.state = ChannelState::Entered(Box::new(run));
     Entered {

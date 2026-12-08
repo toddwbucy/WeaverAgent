@@ -46,8 +46,8 @@ not cross here. The one piece of organ channel mechanics it takes, the segment s
 is stated in section 2.4 as its own.
 
 **What builds against version 3:** version 2's turn split (the bracket per pass and the
-decode port), its relay with the record of every ask, and its board client, runner and
-default loop, which stand; then the state write (`write` in section 2.2), whose code
+decode port), its relay with the record of every ask, and its board client and runner,
+which stand; then the state write (`write` in section 2.2), whose code
 act adds the record of the write and its floor on the tee, the two ports, the relay's
 rows, the member's ask and the board's methods. **The version is the runner's and the
 relay's, not the wire file's.** The runner sends the `hello` with its own version
@@ -55,7 +55,7 @@ relay's, not the wire file's.** The runner sends the `hello` with its own versio
 this relay: its `hello` names the other version and the load refuses it (section 3.1),
 so a runner and a relay installed out of step are refused at the load and not broken in
 a pass. A wire file written for version 2 runs under version 3's runner unchanged,
-since every ask of version 2 keeps its form, and the default loop is the same file.
+since every ask of version 2 keeps its form.
 
 **The relay names only what it can see.** Every break in section 4 is one the relay
 observes on its own end, and each has a test that fails when the relay stops refusing
@@ -580,7 +580,7 @@ load's lineage names its own arm's save points. Each arm mints its own run ident
 so "the same runs" means the same runs under the names step 3 gives them.
 
 **What the script drives.** Each path of the wire file under test at least once. For
-the default loop (section 8): a first turn with nothing seated, a later turn, pressure
+the context-keeping loop (section 8): a first turn with nothing seated, a later turn, pressure
 with its flush and recall, a first turn on a later load with earlier runs (the
 continuity line), and a first turn with a prompt seated.
 
@@ -780,32 +780,34 @@ Keeping the rulings of 2026-11-11 is the author's work. The launcher's walls (th
 account, no-new-privs, the limits, the filter with no new socket, Landlock read-only)
 are what hold the loop.
 
-## 8. The default loop and the loop library
+## 8. No default loop, the relay's fixture and the loop library
 
-Every agent is laid with the product's default loop, `loop-runner/default-wires.py`
-(`weaver-harness-Spec` section 1). On the operator's rulings of 2026-12-02 it is **the
-one-line loop**, a verification that the agent, its loop and its gate run: each pass
-calls `board.turn` with the turn's request alone, one `user` message whose text is the
-request unchanged, so it asks one decode with the load's sampling and adapter, and ends
-with that decode as its reply, or with no reply where the decode halted. It asks
-nothing else. Its prompt is the one state holds, and an agent with nothing seated runs
-with none. **The default loop never flushes** (ruling 16 of the operator's design of
-2026-12-02): its context fills, and the close says so (`weaver-gate-world-contract`
-section 3).
+**No default loop is laid** until a release decides one (the operator's ruling of
+2026-12-08, `weaver-harness-Spec` section 1). No loop ships with the stack, and an
+agent is laid with none. The operator builds its first loop in Weaver Web, which lays
+it through admin's `install-loop` (`weaver-admin-Spec` section 4). A serving run with
+no loop laid is refused.
 
-Its behaviour is held by `crates/weaver-harness/tests/default_loop.rs`, which runs it
-behind the relay against a scripted seat and compares every ask in order, its arguments
-and the delta's bytes with the fixture `tests/fixtures/default-loop-expected.json`,
-recorded from the one-line loop when it became the default. Changing the fixture
-changes what the default loop is held to.
+**The one-line loop** is a fixture of the relay's test and never the product's:
+`crates/weaver-harness/tests/fixtures/one-line-wires.py`, which no install lays and no
+carry set carries. Each pass calls `board.turn` with the turn's request alone, one
+`user` message whose text is the request unchanged, so it asks one decode with the
+load's sampling and adapter, and ends with that decode as its reply, or with no reply
+where the decode halted. It asks nothing else and never flushes. Its prompt is the one
+state holds, and with nothing seated it runs with none.
+`crates/weaver-harness/tests/recorded_loops.rs` runs it behind the relay against a
+scripted seat and compares every ask in order, its arguments and the delta's bytes with
+the fixture `tests/fixtures/one-line-loop-expected.json`, recorded from it in act 7's
+C3. It proves the seat and the asks with the smallest loop. Changing the fixture changes
+what the relay is held to.
 
 **The loop library** holds example loops beside the runner, under
 `loop-runner/library/`. No install lays them, and an operator gives one to an agent as
 its wire file through admin's `install-loop` (`weaver-admin-Spec` section 4). Its first
 is the
 **context-keeping loop**, `library/context-keeping.py`: the loop that was compiled into
-the worker until the Python loop's act removed it, and the default until the one-line
-loop replaced it, with the pressure flush, the recall's re-entry, the continuity line
+the worker until the Python loop's act removed it, with the pressure flush, the
+recall's re-entry, the continuity line
 and `SYSTEM_PROMPT`. The same test runs it against the fixture
 `tests/fixtures/context-keeping-expected.json`, that loop's one record, its
 turn-context election's cases and its ask removed and its turn read as a decode and an
@@ -951,8 +953,7 @@ Version 2 lands with these, in the same act:
   operator's ruling of 2026-12-02): `weaver-types-Spec` sections 2 and 4,
   `weaver-harness-Spec` section 6.1, `weaver-trace-Spec` section 3,
   `weaver-admin-harness-contract`, `Loops/diagnostic-replay-loop.md` and the runbook's
-  `--turn-context`. Version 2 has no `turn_context` ask, and the default loop never
-  flushes. The ask and its port went with version 2's relay. Loop 0's cut, the parse
+  `--turn-context`. Version 2 has no `turn_context` ask. The ask and its port went with version 2's relay. Loop 0's cut, the parse
   and the enter's member still read the election, and go with a later code act.
 
 Version 3 lands with these, in the same act:

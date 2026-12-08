@@ -6,6 +6,12 @@
 # prompt would enter through admin's seed verb (weaver-admin-Spec section 4),
 # which this run does not ask, and its turns run unseeded.
 #
+# **It lays no loop, and create-agent.sh lays none** (the operator's ruling of
+# 2026-12-08), so the first load of the agent step 1 makes refuses
+# `ConfigInvalid` naming `loop` (weaver-admin-Spec section 4) until the script
+# lays a loop of its own, which it does not yet do. Its turn checks also read
+# a loop that leads the first turn with a prompt of its own.
+#
 #   ./deploy/verify-lifecycle.sh --agent vtest1                          plan only
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --artifact <gguf> \
 #       --archive <dir> --apply                                          act
@@ -599,7 +605,7 @@ last_event() { events_since 0 "$1" | tail -n 1; }
 # holds none. Its first turn is led by the loop's own prompt, a
 # message.system inside the bracket carrying the turn, since nothing is seated
 # (Loops/basic-inference-loop.md section 6, ADP-4). The prompt's words are the
-# loop's (the default wires' SYSTEM_PROMPT) and are not read here: the mark is the turn
+# loop's (a wire file's SYSTEM_PROMPT) and are not read here: the mark is the turn
 # and the position. The bracket's open and close carry its turn as every event
 # inside does (engine.rs authors both with the key), and an event outside a
 # bracket, a close with no open or an open never closed is a broken record.

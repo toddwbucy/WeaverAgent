@@ -61,7 +61,7 @@ table.
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
 | Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `territory` (the territory's path), `operator` (the operator's uid, 0 where root is the operator) and `roles.toml` (`trace-reader = "weaver-admincon"`) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
-| Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with its `wires.py` goes in it, laid through `weaver-admin install-loop` with the product's default loop `<prefix>/lib/weaver-loop/default-wires.py` | root:root 0755, made by create-agent once the agent is admitted, which then lays the default loop in it through `install-loop`; admin's inventory looks in it for `loop/`, and a serving load of an agent without it is refused `ConfigInvalid` naming `loop` (`weaver-admin-Spec` section 4): an agent made before create-agent laid the default loop is taken down and recreated, as every earlier layout is |
+| Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with its `wires.py` goes in it, laid through `weaver-admin install-loop` with the loop the operator builds | root:root 0755, made by create-agent once the agent is admitted, with no loop in it: no loop ships with the stack (the operator's ruling of 2026-12-08); admin's inventory looks in it for `loop/`, and a serving load of an agent without it is refused `ConfigInvalid` naming `loop` (`weaver-admin-Spec` section 4) until the first loop is laid (section 4) |
 | Gate-con's part of the agent's folder | `/etc/weaver/<name>/gate/`: `gate-con.key`, which the root program's `gate-request` has gate-con write, and `gate-con.toml`, which its `gate-adopt` lays, each named by the agent's root's `gate-con-key` and `gate-con-config` | the folder root:weaver-gatecon 0750 with one access entry, weaver-admin's `r-x`, made by create-agent after the agent's folder where the stack record names `gate-con-binary`; the config root:weaver-gatecon 0640 with weaver-admin's one `r--` entry, laid by admin; the key root:weaver-gatecon 0640 with none, read by gate-con's group alone (`weaver-admin-Spec` section 4) |
 | Gate-con's start | `weaver-web-gate-con@<name>.path`, the agent's instance of Weaver Web's `.path` template, which starts `weaver-web-gate-con@<name>.service` once the config stands | enabled and started by create-agent where the stack record names `gate-con-binary` and Weaver Web's install has laid the template, the `.path` unit alone, which only waits; the service starts when `gate-adopt` lays the config. Admin starts no unit, and the units are Weaver Web's |
 | Sudo rule | `/etc/sudoers.d/weaver-<name>` | root 0440, checked by `visudo` |
@@ -106,8 +106,8 @@ apply: `newgrp` selects one group in one shell.
   `<prefix>/deploy/verify-load.sh` and the others that copy holds. The take-down for a
   newer set is the exception: it runs the new set's own `deploy/decommission.sh`
   (`REDEPLOY.md` section 3a). The carry set carries the loop runner and its install
-  computes the grant on the box, so `create-agent.sh` lays the default loop there as
-  on any box.
+  computes the grant on the box. It carries no loop, and `create-agent.sh` lays none
+  there, as on any box.
 - The artifact is on the box, under `/opt/weaver/models`, and its hash is known. An
   agent's identity is its artifact as much as its prompt, so record the sha256 in the
   run log with the declaration's.
@@ -353,6 +353,23 @@ event records the declaration's sha256.
 
 ## 4. Validate and prove the load
 
+**First, a loop.** No loop ships with the stack, and `create-agent.sh` lays the agent with
+none (the operator's ruling of 2026-12-08), so `validate` and every serving load refuse
+`ConfigInvalid` naming `loop` until one is laid. Build the first loop in Weaver Web,
+whose Apply lays it through admin-con's `install_loop`. From a root shell,
+`install-loop` reads the operator contract's frame (section 8.9) on standard input, the
+wire file after its header line:
+
+```sh
+f=<the wire file>
+{ printf '{"length":%d,"sha256":"%s"}\n' "$(stat -c %s -- "$f")" "$(sha256sum < "$f" | cut -d' ' -f1)"; cat -- "$f"; } \
+  | sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin install-loop <name>
+```
+
+It answers `{"kind":"loop_installed",...}` naming the file's sha256, and `read-loop`
+reads the file back. The loop library's `loop-runner/library/context-keeping.py` is one
+wire file to start from. Seeding the prompt (below) needs no loop.
+
 ```sh
 sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin validate <name>
 sudo "$PWD"/deploy/verify-load.sh <name>
@@ -545,18 +562,13 @@ included: the line is answered `{"kind":"refused", ...}` naming the role, and th
 stands. `deploy/turn.py` sends `{"text": ...}` alone, and its retired `--system` refuses
 by name.
 
-**A seeded agent's turns carry no loop prompt.** The compiled worker loop's
-`SYSTEM_PROMPT` (`crates/weaver-harness/src/bin/worker/dev_loop/mod.rs`) yields to a
-seated one, per ADP-4 and section 6 of
-`docs/crates/weaver-harness/Loops/basic-inference-loop.md`: where the member's identity
-answer seats a prefix at the load, the loop pushes no compiled prompt and no continuity
-line, on the run's first turn or at the re-entry after a flush, and the re-entry stays a
-system message, the recall text alone. The compiled prompt rides only where nothing is
-seated: it leads a run's first turn where the loop drives that turn, with the continuity
-line beneath it only where the member's session shape reports an earlier run (none on a
-session's first run, none where the shape is unavailable), and opens each re-entry
-without the line. In a seeded agent's record the prompt appears as the turnless
-`message.system` of the `Seeding` run, and no turn carries the loop's prompt.
+**Whether a turn carries a prompt of the loop's own is the loop's.** The prompt seated in
+state reaches the loop as `seated` at the load, per ADP-4 and section 6 of
+`docs/crates/weaver-harness/Loops/basic-inference-loop.md`. The loop library's
+context-keeping loop yields to it: where a prompt is seated it pushes no `SYSTEM_PROMPT`
+of its own and no continuity line, and only where nothing is seated does its own prompt
+lead a run's first turn (`weaver-harness-loop-contract` section 8). In a seeded agent's
+record the prompt appears as the turnless `message.system` of the `Seeding` run.
 
 ## 5. Serving, stopping, unloading, and the agent's sudo rule
 

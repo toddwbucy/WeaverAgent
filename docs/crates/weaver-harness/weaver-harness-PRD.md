@@ -103,8 +103,8 @@ surfaces the rest of this section names. The loop itself, loop 1, is written at 
 worker composition root, per the composability ruling of 2026-08-02, against what this
 crate exposes, which is the extension seam the children list of section 6 names. **The
 deployed loop 1 is state management**, per the operator's rulings of 2026-10-02 on issue
-#1 and `weaver-agent-PRD` section 5.5: it is the wire file laid in the agent's loop
-folder, every agent laid with the default loop where the operator lays no other, and a
+#1 and `weaver-agent-PRD` section 5.5: it is the wire file the operator laid in the
+agent's loop folder, no default loop being laid until a release decides one, and a
 serving load with none laid does not start. No declaration elects a loop, its opinions
 are settings in the declaration's `[state-management]` table, and admin-con lays it over
 the management plane (`weaver-admin-operator-contract` section 8.9). The

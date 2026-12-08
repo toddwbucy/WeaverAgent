@@ -1695,10 +1695,11 @@ every agent's accounts.
 
 **The loop folder.** `validate` and `load` look in the agent's own folder for `loop/`,
 under a serving binding alone. **Every serving agent runs a Python loop**, on the
-operator's ruling of 2026-11-29: `deploy/create-agent.sh` lays the product's default loop
-through `install-loop` when it lays the agent. So where the agent's folder or `loop/`
-does not stand, a serving binding refuses `ConfigInvalid` naming `loop`, and no run
-starts. Where it stands, every piece is judged on its descriptor, each opened without
+operator's ruling of 2026-11-29, and **no default loop is laid** until a release decides
+one, on the operator's ruling of 2026-12-08: `deploy/create-agent.sh` lays the agent with
+no loop, and the operator installs its first through `install-loop`. So where the
+agent's folder or `loop/` does not stand, a serving binding refuses `ConfigInvalid`
+naming `loop`, and no run starts. Where it stands, every piece is judged on its descriptor, each opened without
 following a link, and a piece out of its shape refuses `BoundaryUnverified`, naming the
 piece and the check on standard error:
 

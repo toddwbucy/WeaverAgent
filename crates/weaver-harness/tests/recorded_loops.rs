@@ -1,18 +1,19 @@
-//! **The default loop's own test, and the loop library's** (`weaver-harness-loop-contract`
-//! section 8). Each wire file runs under `loop-runner/runner.py` and
+//! **Two loops held to their records** (`weaver-harness-loop-contract` section 8): the
+//! relay's one-line fixture and the loop library's context-keeping loop. Each wire file
+//! runs under `loop-runner/runner.py` and
 //! `/usr/bin/python3 -I -B -S` behind the loop relay, against a seat that answers each
 //! case from a fixture and records every ask with its arguments and the delta's roles and
 //! texts, and every record is compared whole with the fixture's.
 //!
-//! - The product's default loop, `loop-runner/default-wires.py` (which `create-agent.sh`
-//!   lays as each agent's loop), is the one-line loop: each pass decodes the turn's
-//!   request alone and ends with that decode as its reply, or with none where it halted.
-//!   Its fixture, `tests/fixtures/default-loop-expected.json`, was recorded from it when
-//!   it became the default (act 7, C3), by this test run with
-//!   `WEAVER_RECORD_DEFAULT_LOOP` naming the file to write.
+//! - The one-line loop, `tests/fixtures/one-line-wires.py`, is a fixture of this test
+//!   and never the product's: no install lays it, no carry set carries it, and an agent
+//!   is laid with no loop (the operator's ruling of 2026-12-08). Each pass decodes the
+//!   turn's request alone and ends with that decode as its reply, or with none where it
+//!   halted, so it proves the seat and the asks with the smallest loop. Its fixture,
+//!   `tests/fixtures/one-line-loop-expected.json`, was recorded from it in act 7's C3,
+//!   by this test run with `WEAVER_RECORD_ONE_LINE_LOOP` naming the file to write.
 //! - The context-keeping loop, `loop-runner/library/context-keeping.py`, is the loop that
-//!   was compiled into the worker until the Python loop's act removed it, and the default
-//!   until C3. `tests/fixtures/context-keeping-expected.json` is that loop's record, as
+//!   was compiled into the worker until the Python loop's act removed it. `tests/fixtures/context-keeping-expected.json` is that loop's record, as
 //!   compose recorded it, with the turn-context election's cases and its ask removed and
 //!   its turn read as version 2's decode and end: changing it changes what the loop is
 //!   held to.
@@ -32,18 +33,18 @@ use weaver_harness::{
 use weaver_traits::{ContentBlock, Message, Role};
 use weaver_types::{TokenRefusal, TurnKey};
 
-const DEFAULT_LOOP: &str = concat!(
+const ONE_LINE_LOOP: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../loop-runner/default-wires.py"
+    "/tests/fixtures/one-line-wires.py"
 );
 const CONTEXT_KEEPING: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../loop-runner/library/context-keeping.py"
 );
 const RUNNER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
-const DEFAULT_EXPECTED: &str = concat!(
+const ONE_LINE_EXPECTED: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/tests/fixtures/default-loop-expected.json"
+    "/tests/fixtures/one-line-loop-expected.json"
 );
 const CONTEXT_EXPECTED: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -54,7 +55,7 @@ const PYTHON: &str = "/usr/bin/python3";
 /// independent election.
 const CONTEXT_CASES: usize = 28;
 /// The one-line loop's case count, as recorded.
-const DEFAULT_CASES: usize = 7;
+const ONE_LINE_CASES: usize = 7;
 
 /// The relay's reason lines, read back.
 #[derive(Clone, Default)]
@@ -95,7 +96,7 @@ fn wired(wires: &str) -> (LoopRelay<Lines>, Lines, Runner) {
     .expect("the pair");
     let digest = format!(
         "{:x}",
-        Sha256::digest(std::fs::read(wires).expect("the default loop"))
+        Sha256::digest(std::fs::read(wires).expect("the wire file"))
     );
     let raw = far.as_raw_fd();
     let mut command = Command::new(PYTHON);
@@ -424,21 +425,21 @@ fn one_line_inputs() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// **The default loop is the one-line loop** (`weaver-harness-loop-contract` section
-/// 8): every pass asks one decode of the request alone, as one user message with the
-/// load's sampling and adapter, and ends with that decode as its reply, or with no reply
+/// **The one-line loop** (`weaver-harness-loop-contract` section 8): every pass asks one
+/// decode of the request alone, as one user message with the load's sampling and
+/// adapter, and ends with that decode as its reply, or with no reply
 /// where the decode halted, the pass's close then the halt's. It asks nothing else: no
 /// read, no flush, no recall, so a seated prompt is the one the decode runs under.
-/// Perturbations, each in the default loop: a system message before the request, a
+/// Perturbations, each in the one-line loop: a system message before the request, a
 /// flush before the decode, a reply of the loop's own text; each fails here.
 #[test]
-fn the_default_loop_decodes_the_request_alone_and_replies_with_it() {
-    if let Ok(path) = std::env::var("WEAVER_RECORD_DEFAULT_LOOP") {
+fn the_one_line_loop_decodes_the_request_alone_and_replies_with_it() {
+    if let Ok(path) = std::env::var("WEAVER_RECORD_ONE_LINE_LOOP") {
         let cases: Vec<Value> = one_line_inputs()
             .into_iter()
             .map(|(name, inputs)| json!({"name": name, "inputs": inputs}))
             .collect();
-        let (ran, _) = run_cases(DEFAULT_LOOP, &cases);
+        let (ran, _) = run_cases(ONE_LINE_LOOP, &cases);
         let recorded: Vec<Value> = cases
             .iter()
             .zip(ran)
@@ -446,7 +447,7 @@ fn the_default_loop_decodes_the_request_alone_and_replies_with_it() {
                 json!({"name": case["name"], "inputs": case["inputs"], "asked": asked, "answer": answer})
             })
             .collect();
-        let fixture = json!({"recorded_from": "default-wires.py", "cases": recorded});
+        let fixture = json!({"recorded_from": "one-line-wires.py", "cases": recorded});
         // ASCII only, as every file of the repository: a character past it is written
         // as its JSON escape, which only a string holds.
         let rendered = serde_json::to_string_pretty(&fixture).expect("renders");
@@ -464,17 +465,17 @@ fn the_default_loop_decodes_the_request_alone_and_replies_with_it() {
         return;
     }
     let fixture: Value =
-        serde_json::from_str(&std::fs::read_to_string(DEFAULT_EXPECTED).expect("the fixture"))
+        serde_json::from_str(&std::fs::read_to_string(ONE_LINE_EXPECTED).expect("the fixture"))
             .expect("the fixture's JSON");
-    assert_eq!(fixture["recorded_from"], "default-wires.py");
+    assert_eq!(fixture["recorded_from"], "one-line-wires.py");
     let cases = fixture["cases"].as_array().expect("the cases");
-    assert_eq!(cases.len(), DEFAULT_CASES, "the fixture holds every case");
-    let (ran, _) = run_cases(DEFAULT_LOOP, cases);
+    assert_eq!(cases.len(), ONE_LINE_CASES, "the fixture holds every case");
+    let (ran, _) = run_cases(ONE_LINE_LOOP, cases);
     for (index, (case, (asked, answer))) in cases.iter().zip(ran).enumerate() {
         let name = format!("case {index}, {}", text(&case["name"]));
         assert_eq!(
             asked, case["asked"],
-            "{name}: the default loop asked otherwise"
+            "{name}: the one-line loop asked otherwise"
         );
         assert_eq!(answer, text(&case["answer"]), "{name}");
         let request = text(&case["inputs"]["text"]);
