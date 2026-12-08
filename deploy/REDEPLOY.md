@@ -22,7 +22,9 @@ agent before it replaces a binary, waiting on each graceful unload up to 300 sec
 leave's save point, and prints which ended the run. A box on the box-wide layout
 of before 2026-10-01, which it refuses by name, is taken down and stood up again by
 sections 1 to 4; an agent of an older form is recreated after its take-down by
-`HowToDeployANewAgent.md` section 7.
+`HowToDeployANewAgent.md` section 7. An agent with no loop laid is reconciled and not
+loaded, since a serving load refuses it, so an install on a box whose agents all hold
+none has no load to verify it and rolls back: install a first loop, then rerun.
 
 ## 0. Before touching anything: measure
 
@@ -779,7 +781,8 @@ one by hand, is taken down and made again with `create-agent.sh`
 move to an agent made with the default store, its prompt entered through admin's
 `seed`; their scripts change in their own act.
 
-Then, for each:
+Then, for each, once its first loop is installed (`HowToDeployANewAgent.md` section 4),
+since a new agent holds none:
 
 ```sh
 sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin validate <name>

@@ -15,10 +15,13 @@ builds an agent's first loop in Weaver Web, and Weaver Web lays it through admin
 - **`create-agent.sh` lays no loop.** The agent is admitted with none, and its closing
   lines say "no loop is installed: build the first one in Weaver Web". `seed` needs no
   loop. `validate`, every serving load and the first turn follow the first install.
-- **The connector probe asks `read-loop`.** Each new agent's probe used to run
-  `validate` for the operator role, and `validate` refuses `ConfigInvalid` naming `loop`
-  for an agent with no loop. Both roles hold `read-loop`, and a new agent owes
-  `no_loop`.
+- **The connector probe owes the answers of an agent with no loop.** The operator
+  role's `validate` used to owe `validated`. It now owes `config_invalid` naming `loop`,
+  which admin judges last, so the answer still says every earlier judgment passed. The
+  observer role's probe asks `read-loop`, which owes `no_loop`.
+- **An update reconciles an agent with no loop and does not load it.** Where no agent
+  holds a loop, no load verifies the install, and it rolls back saying to install a
+  first loop.
 - **The stack stops laying, carrying and judging `default-wires.py`.**
   - The loop runner's files are `runner.py` and `weaver_board.py`.
   - The install tuple names three `loop.` lines.

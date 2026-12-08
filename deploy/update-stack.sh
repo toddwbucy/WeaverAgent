@@ -1900,6 +1900,12 @@ fi
 
 say "reconcile declarations"
 [ -n "$AGENTS" ] || printf '  no agents to reconcile\n'
+# **An agent with no loop laid is reconciled and not loaded** (the operator's
+# ruling of 2026-12-08: an agent is laid with none). Its validate answers
+# `config_invalid` naming `loop`, and the loop's judgment runs last in admin's
+# inventory (weaver-admin-Spec section 4), so every judgment before it passed.
+# Step 9 names it and asks it no load, since a serving load refuses it.
+NO_LOOP=""
 for agent in $AGENTS; do
   decl=$(declaration_of "$agent") || exit 1
   if [ ! -f "$decl" ]; then
@@ -1911,7 +1917,12 @@ for agent in $AGENTS; do
     printf '  %-12s validated\n' "$agent"
     continue
   fi
-  # Anything admin refuses is the operator's to fix.
+  if [ "$verdict" = '{"kind":"config_invalid","field":"loop"}' ]; then
+    printf '  %-12s no loop laid: every judgment before the loop'"'"'s passed\n' "$agent"
+    NO_LOOP="$NO_LOOP $agent"
+    continue
+  fi
+  # Anything else admin refuses is the operator's to fix.
   rollback "$agent refuses and this script will not guess the fix: $verdict"
 done
 
@@ -1964,6 +1975,11 @@ for AGENT in $AGENTS; do
     printf '  %-12s no declaration, not verified\n' "$AGENT"
     continue
   fi
+  case " $NO_LOOP " in
+    *" $AGENT "*)
+      printf '  %-12s no loop laid, not verified: a serving load refuses it until its first loop is installed\n' "$AGENT"
+      continue ;;
+  esac
   rc=0
   SINK=$(declared_in "$decl" trace-sink.path string) || rc=$?
   [ "$rc" -eq 0 ] && [ -n "$SINK" ] || rollback "cannot find the trace sink for $AGENT"
@@ -2030,7 +2046,8 @@ done
 # **No agent is not a failed verify** (#39): with no root under the base there
 # is nothing to load, and the install stands on the test and the build alone.
 # Agents that stand and none of which verified still roll back.
-[ -z "$AGENTS" ] || [ "$VERIFIED" -gt 0 ] || rollback "no agent root under $ADMIN_BASE could be verified"
+[ -z "$AGENTS" ] || [ "$VERIFIED" -gt 0 ] \
+  || rollback "no agent root under $ADMIN_BASE could be verified${NO_LOOP:+: no loop is laid for$NO_LOOP, so no load can verify this install; install a first loop, then rerun}"
 
 # **The weaver-admin service runs what is installed before the rules come
 # back** (deploy/admin-service.sh). It is not stopped for the window: the

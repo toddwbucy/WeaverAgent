@@ -1695,34 +1695,39 @@ else
   printf '   the declaration %s is root'"'"'s: edit it with sudoedit, and read it, the draft, the logs and\n' "$DECLARATION"
   printf '   the save points under %s through %s\n' "$HOME_DIR" "$ACCESS_GROUP"
 fi
-# **probe_connector: the weaver-admin account reaches a line through its
+# **probe_connector VERB: the weaver-admin account reaches a line through its
 # rule**, as the stand-in for weaver-admin-service: the operator's sudo (root's
 # runuser in root mode) becomes the account, and that user runs `sudo -n`,
-# which only the rule can satisfy. The line is `read-loop`, which both roles
-# hold, and it succeeds only on the answer a new agent owes, `no_loop`: the
-# root program judged the agent's folder and found no loop laid
-# (weaver-admin-Spec section 4). `validate` would refuse `ConfigInvalid`
-# naming `loop` until a loop is installed. It prints what came back either way
-# (Codex on #79).
+# which only the rule can satisfy. It succeeds only on the answer a new agent
+# owes the verb, and prints what came back either way (Codex on #79). **A new
+# agent holds no loop** (the operator's ruling of 2026-12-08), so the
+# operator role's `validate` owes `config_invalid` naming `loop`: the loop's
+# judgment runs last in admin's inventory (weaver-admin-Spec section 4), so
+# that answer says every judgment before it passed. The observer role holds
+# no `validate`, and its `read-loop` owes `no_loop`, the agent's folder judged
+# and no loop found.
 probe_connector() {
   local said answer
-  said=$(as_account "$ADMIN_USER" sudo -n "$ADMIN_BINARY" read-loop "$NAME" 2>&1) || true
+  said=$(as_account "$ADMIN_USER" sudo -n "$ADMIN_BINARY" "$1" "$NAME" 2>&1) || true
   answer=$(printf '%s\n' "$said" | tail -n 1)
   printf '%s' "$answer"
   python3 -c '
 import json, sys
 try:
-    d = json.loads(sys.argv[1])
+    d = json.loads(sys.argv[2])
 except ValueError:
     sys.exit(1)
-sys.exit(0 if isinstance(d, dict) and d.get("kind") == "no_loop" else 1)
-' "$answer"
+owed = {"validate": {"kind": "config_invalid", "field": "loop"}, "read-loop": {"kind": "no_loop"}}[sys.argv[1]]
+sys.exit(0 if d == owed else 1)
+' "$1" "$answer"
 }
 if [ "$ADMIN_BASE" = /etc/weaver/admin ]; then
-  if answer=$(probe_connector); then
-    printf '   %s ran read-loop through its rule: %s\n' "$ADMIN_USER" "$answer"
+  check_verb=read-loop
+  [ "$CONNECTOR_ROLE" = operator ] && check_verb=validate
+  if answer=$(probe_connector "$check_verb"); then
+    printf '   %s ran %s through its rule: %s\n' "$ADMIN_USER" "$check_verb" "$answer"
   else
-    die "$NAME is admitted, but the weaver-admin account $ADMIN_USER could not run read-loop through $SUDO_RULE to the answer no_loop: $answer. Another sudo policy may override the rule. Listing what it grants the account is in deploy/HowToDeployANewAgent.md section 5."
+    die "$NAME is admitted, but the weaver-admin account $ADMIN_USER could not run $check_verb through $SUDO_RULE to the answer a new agent with no loop owes: $answer. Another sudo policy may override the rule. Listing what it grants the account is in deploy/HowToDeployANewAgent.md section 5."
   fi
 fi
 # **The weaver-admin service's units start once the accounts they name stand,

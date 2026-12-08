@@ -9499,6 +9499,31 @@ esac
         self.env.pop("UNLOAD_ANSWER", None)
         return rule, rule.with_name(".weaver-existing.updating")
 
+    def test_an_update_over_an_agent_with_no_loop_names_it_and_loads_nothing(self):
+        """**An agent with no loop laid is reconciled and not loaded** (the
+        operator's ruling of 2026-12-08: an agent is laid with none): its
+        validate answers config_invalid naming loop, which admin judges last,
+        so the reconcile names it and goes on, and the verify asks it no
+        load. With no other agent, no load verifies the install, so it rolls
+        back saying to install a first loop. Perturbations: drop the
+        reconcile's loop branch, and the rollback names the refusal there;
+        drop the verify's skip, and a load is asked."""
+        self.window_admin(extra='if [ "$1" = validate ]; then echo "validate -" >> "$ADMIN_CALLS"; '
+                                "echo '{\"kind\":\"config_invalid\",\"field\":\"loop\"}'; exit 0; fi\n")
+        result = self.run_script("update-stack.sh", "--install")
+        said = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, said)
+        self.assertIn("  existing     no loop laid: every judgment before the loop's passed\n", result.stdout)
+        self.assertIn("  existing     no loop laid, not verified: a serving load refuses it until its first loop "
+                      "is installed\n", result.stdout)
+        self.assertIn("no agent root under", said)
+        self.assertIn("could be verified: no loop is laid for existing, so no load can verify this install; "
+                      "install a first loop, then rerun", said)
+        self.assertNotIn("refuses and this script will not guess the fix", said)
+        verbs = self.admin_calls.read_text().split("\n")
+        self.assertIn("validate -", verbs)
+        self.assertFalse([v for v in verbs if v.startswith("load ")], verbs)
+
     def test_the_install_window_holds_the_rules_and_unloads_every_agent_first(self):
         """**--install holds each connector rule and unloads every agent before
         any binary moves** (#99 area 2 review, R2): the rule is renamed to its
@@ -17723,11 +17748,12 @@ class RoundOneOf79Tests(unittest.TestCase):
 
     def test_the_connector_probe_succeeds_only_on_the_owed_answer(self):
         # A denied nested sudo, a refusal, or a wrong kind fails the probe, and
-        # create-agent then refuses. **The line is read-loop for both roles,
-        # owing no_loop** (the operator's ruling of 2026-12-08): a new agent
-        # holds no loop, and validate would refuse it. Perturbations: restore
-        # `|| true` as the probe's verdict, and the denied case passes; accept
-        # validated, and its case passes.
+        # create-agent then refuses. **A new agent holds no loop** (the
+        # operator's ruling of 2026-12-08): the operator role's validate owes
+        # config_invalid naming loop, which admin judges last, and the
+        # observer's read-loop owes no_loop. Perturbations: restore `|| true`
+        # as the probe's verdict, and the denied case passes; accept
+        # validated, or config_invalid naming no field, and its case passes.
         script = (DEPLOY / "create-agent.sh").read_text()
         # The stand-in reads its answer from a file, since the drop hands the
         # account the named pairs alone (B3).
@@ -17735,26 +17761,30 @@ class RoundOneOf79Tests(unittest.TestCase):
         sudo = self.dir / "sudo"
         sudo.write_text(f'#!/bin/sh\nIFS= read -r a < {shlex.quote(str(answer_file))}\nprintf "%s\\n" "$a"\n')
         sudo.chmod(0o755)
-        program = account_drop_source() + shell_function(script, "probe_connector") + 'probe_connector'
+        program = account_drop_source() + shell_function(script, "probe_connector") + 'probe_connector "$1"'
         # **The drop's PATH is this directory alone** (B3), so the account's
         # `sudo -n` is the stand-in, never one found on the box's PATH.
         env = {**os.environ, "PATH": f"{self.dir}{os.pathsep}{os.environ['PATH']}",
                "ADMIN_USER": "weaver-admin", "ADMIN_BINARY": "/opt/weaver/bin/weaver-admin",
                "NAME": "m1", "ROOT_OPERATOR": "0", "DROP_PATH": str(self.dir)}
         env.pop("BASH_ENV", None)
-        for answer, passes in (('{"kind":"no_loop"}', True),
-                               ("sudo: a password is required", False),
-                               ('{"kind":"refused","reason":"config_invalid"}', False),
-                               ('{"kind":"validated"}', False),
-                               ('["no_loop"]', False)):
-            with self.subTest(answer=answer):
+        for verb, answer, passes in (("validate", '{"kind":"config_invalid","field":"loop"}', True),
+                                     ("read-loop", '{"kind":"no_loop"}', True),
+                                     ("validate", "sudo: a password is required", False),
+                                     ("validate", '{"kind":"validated"}', False),
+                                     ("validate", '{"kind":"config_invalid","field":null}', False),
+                                     ("validate", '{"kind":"config_invalid","field":"session"}', False),
+                                     ("validate", '{"kind":"no_loop"}', False),
+                                     ("read-loop", '{"kind":"config_invalid","field":"loop"}', False),
+                                     ("read-loop", '["no_loop"]', False)):
+            with self.subTest(verb=verb, answer=answer):
                 answer_file.write_text(answer + "\n")
-                run = subprocess.run(["bash", "-c", program, "x"], env=env,
+                run = subprocess.run(["bash", "-c", program, "x", verb], env=env,
                                      text=True, capture_output=True, timeout=20)
                 self.assertEqual(run.returncode == 0, passes, run.stdout + run.stderr)
                 self.assertEqual(run.stdout, answer)
         self.assertIn("if answer=$(probe_connector", script)
-        self.assertNotIn("check_verb", script, "no role probes validate, which refuses an agent with no loop")
+        self.assertNotIn('"$check_verb" "$NAME" 2>&1) || true', script)
         # **In root mode the drop is runuser's** (#576): root becomes the
         # weaver-admin account through runuser, and that account's own `sudo -n`
         # is still the one the rule must satisfy. Perturbation: drop through
@@ -17765,13 +17795,13 @@ class RoundOneOf79Tests(unittest.TestCase):
         runuser.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(str(drops))}\nshift 4\n'
                            f'exec {shutil.which("env", path=BOX_PATH)} "$@"\n')
         runuser.chmod(0o755)
-        answer_file.write_text('{"kind":"no_loop"}\n')
-        run = subprocess.run(["bash", "-c", program, "x"],
+        answer_file.write_text('{"kind":"config_invalid","field":"loop"}\n')
+        run = subprocess.run(["bash", "-c", program, "x", "validate"],
                              env={**env, "ROOT_OPERATOR": "1"},
                              text=True, capture_output=True, timeout=20)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertEqual(drops.read_text(), f"-u weaver-admin -- env -i PATH={self.dir} "
-                                            "sudo -n /opt/weaver/bin/weaver-admin read-loop m1\n")
+                                            "sudo -n /opt/weaver/bin/weaver-admin validate m1\n")
 
     def test_the_purge_shuts_the_delegated_door_and_asks_again(self):
         # The purge removes the sudo rules and queries every agent afresh before
