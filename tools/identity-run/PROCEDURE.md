@@ -52,21 +52,21 @@ The tools beside this file:
 4. **The appliance holds no agent.** `ls -A /etc/weaver/admin` lists nothing.
    `deploy/decommission.sh` is not used anywhere in this run: it would remove the
    stack, its record and every `weaver-` account.
-5. **The two wire files.** The wires arm runs today's wire file,
-   `loop-runner/default-wires.py`, from the same commit as
-   the stack. The negative arm runs the same file with one byte of its prompt text
-   changed:
+5. **The two wire files.** The wires arm runs the loop library's context-keeping loop,
+   `loop-runner/library/context-keeping.py`, from the same commit as the stack, since
+   no loop ships with the stack and the arms need one with a prompt of its own. The
+   negative arm runs the same file with one byte of its prompt text changed:
 
    ```sh
-   cp loop-runner/default-wires.py wires-today.py
+   cp loop-runner/library/context-keeping.py wires-today.py
    sed 's/^SYSTEM_PROMPT = "You are a careful/SYSTEM_PROMPT = "You are a cAreful/' \
        wires-today.py >wires-negative.py
    cmp -l wires-today.py wires-negative.py   # exactly one line: one byte differs
    sha256sum wires-today.py wires-negative.py
    ```
 
-   Write both sha256 values into the run's notes. The first must equal the sha256 the
-   act's reports give for `loop-runner/default-wires.py`.
+   Write both sha256 values into the run's notes. The first must equal the sha256 of
+   `loop-runner/library/context-keeping.py` at the stack's commit.
 
 ## 2. The owner checks no build-machine test reaches
 
