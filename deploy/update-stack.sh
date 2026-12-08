@@ -1904,7 +1904,9 @@ say "reconcile declarations"
 # ruling of 2026-12-08: an agent is laid with none). Its validate answers
 # `config_invalid` naming `loop`, and the loop's judgment runs last in admin's
 # inventory (weaver-admin-Spec section 4), so every judgment before it passed.
-# Step 9 names it and asks it no load, since a serving load refuses it.
+# Step 9 names it and asks it no load, since a serving load refuses it. The
+# answer is the same for an agent never given a loop and one whose loop folder
+# was lost, so each is named on standard error as well.
 NO_LOOP=""
 for agent in $AGENTS; do
   decl=$(declaration_of "$agent") || exit 1
@@ -1919,6 +1921,7 @@ for agent in $AGENTS; do
   fi
   if [ "$verdict" = '{"kind":"config_invalid","field":"loop"}' ]; then
     printf '  %-12s no loop laid: every judgment before the loop'"'"'s passed\n' "$agent"
+    printf '%s holds no loop: a serving load refuses it until a loop is installed through install-loop\n' "$agent" >&2
     NO_LOOP="$NO_LOOP $agent"
     continue
   fi
@@ -2046,8 +2049,15 @@ done
 # **No agent is not a failed verify** (#39): with no root under the base there
 # is nothing to load, and the install stands on the test and the build alone.
 # Agents that stand and none of which verified still roll back.
-[ -z "$AGENTS" ] || [ "$VERIFIED" -gt 0 ] \
-  || rollback "no agent root under $ADMIN_BASE could be verified${NO_LOOP:+: no loop is laid for$NO_LOOP, so no load can verify this install; install a first loop, then rerun}"
+# **Where every agent holds no loop, no load can verify the install**, as on
+# a box with no agent (#39), and the install stands, saying so: a box made
+# fresh, its agents waiting on their first loop, takes an update. An agent
+# with no declaration still leaves the install unverified.
+if [ -n "$AGENTS" ] && [ "$VERIFIED" -eq 0 ] && [ "$(wc -w <<<"$NO_LOOP")" -eq "$(wc -w <<<"$AGENTS")" ]; then
+  printf '  no agent holds a loop (%s), so no load verified this install, as on a box with no agent\n' "${NO_LOOP# }"
+else
+  [ -z "$AGENTS" ] || [ "$VERIFIED" -gt 0 ] || rollback "no agent root under $ADMIN_BASE could be verified"
+fi
 
 # **The weaver-admin service runs what is installed before the rules come
 # back** (deploy/admin-service.sh). It is not stopped for the window: the

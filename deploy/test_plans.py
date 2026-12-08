@@ -9503,22 +9503,25 @@ esac
         """**An agent with no loop laid is reconciled and not loaded** (the
         operator's ruling of 2026-12-08: an agent is laid with none): its
         validate answers config_invalid naming loop, which admin judges last,
-        so the reconcile names it and goes on, and the verify asks it no
-        load. With no other agent, no load verifies the install, so it rolls
-        back saying to install a first loop. Perturbations: drop the
-        reconcile's loop branch, and the rollback names the refusal there;
-        drop the verify's skip, and a load is asked."""
+        so the reconcile names it, on standard error as well, and the verify
+        asks it no load. Where every agent holds none, no load can verify
+        the install, and it stands, saying so, as on a box with no agent
+        (#39). Perturbations: drop the reconcile's loop branch, and the run
+        rolls back naming the refusal; drop the verify's skip, and a load is
+        asked; drop the all-loopless exemption, and the run rolls back."""
         self.window_admin(extra='if [ "$1" = validate ]; then echo "validate -" >> "$ADMIN_CALLS"; '
                                 "echo '{\"kind\":\"config_invalid\",\"field\":\"loop\"}'; exit 0; fi\n")
         result = self.run_script("update-stack.sh", "--install")
         said = result.stdout + result.stderr
-        self.assertNotEqual(result.returncode, 0, said)
+        self.assertEqual(result.returncode, 0, said)
         self.assertIn("  existing     no loop laid: every judgment before the loop's passed\n", result.stdout)
+        self.assertIn("existing holds no loop: a serving load refuses it until a loop is installed through "
+                      "install-loop\n", result.stderr)
         self.assertIn("  existing     no loop laid, not verified: a serving load refuses it until its first loop "
                       "is installed\n", result.stdout)
-        self.assertIn("no agent root under", said)
-        self.assertIn("could be verified: no loop is laid for existing, so no load can verify this install; "
-                      "install a first loop, then rerun", said)
+        self.assertIn("  no agent holds a loop (existing), so no load verified this install, as on a box with "
+                      "no agent\n", result.stdout)
+        self.assertNotIn("could be verified", said)
         self.assertNotIn("refuses and this script will not guess the fix", said)
         verbs = self.admin_calls.read_text().split("\n")
         self.assertIn("validate -", verbs)

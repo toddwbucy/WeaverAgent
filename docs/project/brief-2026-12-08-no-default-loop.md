@@ -19,9 +19,9 @@ builds an agent's first loop in Weaver Web, and Weaver Web lays it through admin
   role's `validate` used to owe `validated`. It now owes `config_invalid` naming `loop`,
   which admin judges last, so the answer still says every earlier judgment passed. The
   observer role's probe asks `read-loop`, which owes `no_loop`.
-- **An update reconciles an agent with no loop and does not load it.** Where no agent
-  holds a loop, no load verifies the install, and it rolls back saying to install a
-  first loop.
+- **An update reconciles an agent with no loop and does not load it**, naming it on
+  standard error. Where every agent holds none, no load can verify the install, and it
+  stands, saying so, as on a box with no agent.
 - **The stack stops laying, carrying and judging `default-wires.py`.**
   - The loop runner's files are `runner.py` and `weaver_board.py`.
   - The install tuple names three `loop.` lines.

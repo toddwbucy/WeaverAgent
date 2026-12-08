@@ -23,8 +23,9 @@ leave's save point, and prints which ended the run. A box on the box-wide layout
 of before 2026-10-01, which it refuses by name, is taken down and stood up again by
 sections 1 to 4; an agent of an older form is recreated after its take-down by
 `HowToDeployANewAgent.md` section 7. An agent with no loop laid is reconciled and not
-loaded, since a serving load refuses it, so an install on a box whose agents all hold
-none has no load to verify it and rolls back: install a first loop, then rerun.
+loaded, since a serving load refuses it, and is named on standard error. An install on
+a box whose agents all hold none has no load to verify it and stands, saying so, as on
+a box with no agent.
 
 ## 0. Before touching anything: measure
 
