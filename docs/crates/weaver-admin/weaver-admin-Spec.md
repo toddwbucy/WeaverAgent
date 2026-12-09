@@ -1986,21 +1986,28 @@ binding without the members among them.
    `dtype` of every tensor of every shard of the split, whichever shard the reference
    names, of which at least one carries the name's spelling and every other carries it
    or `F32`. Every other file of the walk, a sidecar or a later GGUF shard, is confirmed
-   by its `sha256` alone. The header read stops at 100,000,000 bytes, the safetensors
-   format's own header bound, on either format, and a header past it or one that does
-   not parse refuses `ModelUnread`. A mismatch, a GGUF with no `general.file_type`, or a
-   name with no safetensors spelling over a safetensors artifact refuses `ModelMismatch`
-   naming `file-type`, the declared name, what was found and the path.
-4. **The bytes are hashed**: each file's SHA-256 is compared with the binding's
-`sha256`, the one digest with a one-file artifact and the list entry by entry with
-several. A mismatch refuses `ModelMismatch` naming `base-sha256`, both digests and the
-file. So does a digest of the wrong shape: one digest for several files, a list for one,
-or a list whose length is not the count of files, so no file goes unconfirmed.
-5. **It answers `ModelChecked`** at exit 0, naming the `file-type`, the `sha256` and the
-artifact, and appends one `admin.log` line naming the outcome, and at a mismatch the
-check. It changes no state, starts no process, loads nothing and writes no trace event.
-Its length is one full read of the base, which for a 30B model at 16 bits is about
-58.6 GB.
+   by its `sha256` alone. **The header is parsed from the opening bytes of the read that
+   hashes the file in step 4**, each file read once, in order from its start, so the
+   precision and the digest describe one read of the same bytes, and a change in place
+   between two reads cannot be confirmed as a pair. The header read stops at 100,000,000
+   bytes, the safetensors format's own header bound, on either format, and a header past
+   it or one that does not parse refuses `ModelUnread`. A mismatch, a GGUF with no
+   `general.file_type`, or a name with no safetensors spelling over a safetensors
+   artifact refuses `ModelMismatch` naming `file-type`, the declared name, what was
+   found and the path.
+4. **The bytes are hashed**: each file's SHA-256, over the one read step 3 parses its
+header from, is compared with the binding's `sha256`, the one digest with a one-file
+artifact and the list entry by entry with several. A mismatch refuses `ModelMismatch`
+naming `base-sha256`, both digests and the file. So does a digest of the wrong shape:
+one digest for several files, a list for one, or a list whose length is not the count of
+files, so no file goes unconfirmed.
+5. **It answers `ModelChecked`** at exit 0, naming the `file-type`, the count of files
+confirmed and the artifact, the digests staying the declaration's so the answer is
+inside the root program's 64 KiB bound (`weaver-admin-operator-contract` section 8)
+whatever the count, and appends one `admin.log` line naming the outcome, and at a
+mismatch the check. It changes no state, starts no process, loads nothing and writes no
+trace event. Its length is one full read of the base, which for a 30B model at 16 bits
+is about 58.6 GB.
 
 **This check's known limit is the gap the #456 ruling named.** It reads as root, so a
 check passed here does not prove that the agent's own account can read the file: a file

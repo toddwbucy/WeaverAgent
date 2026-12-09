@@ -1720,12 +1720,13 @@ sections 2 and 4).
   inventory. It loads nothing, starts no process and writes nothing but its `admin.log`
   line.
 - **`ran` carries the root program's object.** At exit 0 it is `ModelChecked`, naming
-  the `file-type` and `sha256` confirmed and the artifact. At exit 1 it is a refusal:
-  `NoSuchAgent`, `ConfigInvalid` where the declaration does not parse or lacks a member,
-  `ModelUnread` naming a file that could not be read as root, or a directory whose
-  containers are ambiguous, and why, `ModelMismatch` naming the check (`file-type` or
-  `base-sha256`), the declared value, the value found and the path, `AgentRunning` or
-  `InvocationInFlight` (`weaver-types-Spec` section 4).
+  the `file-type` confirmed, the count of files whose digests matched and the artifact,
+  no digest among them, so it stays inside the 64 KiB bound whatever the count. At exit
+  1 it is a refusal: `NoSuchAgent`, `ConfigInvalid` where the declaration does not parse
+  or lacks a member, `ModelUnread` naming a file that could not be read as root, or a
+  directory whose containers are ambiguous, and why, `ModelMismatch` naming the check
+  (`file-type` or `base-sha256`), the declared value, the value found and the path,
+  `AgentRunning` or `InvocationInFlight` (`weaver-types-Spec` section 4).
 - **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.

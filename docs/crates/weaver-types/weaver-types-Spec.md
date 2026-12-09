@@ -1556,7 +1556,7 @@ pub enum LifecycleAnswer {
     PromptUnkept { sha256: String, save_point: String },
     PromptUnknown { save_point: String },
     SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
-    ModelChecked { file_type: FileType, sha256: BaseDigest, artifact: String },
+    ModelChecked { file_type: FileType, files: u64, artifact: String },
 }
 
 pub struct SavePointLine {
@@ -1733,9 +1733,12 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
 - **`RestoreUnnamed`** refuses a `restore` whose standard input names no save point, or
   is out of its one-line shape.
 - **`ModelChecked`** answers `check-model`, on the operator's ruling of 2026-12-09: the
-  serving decode binding's `file-type` and `sha256` that the artifact was confirmed
-  against, and the artifact as the declaration names it (`weaver-admin-Spec` section 4,
-  the model's check at pairing). `check-model` adds no directive and reaches no worker.
+  serving decode binding's `file-type` the artifact was confirmed against, the count of
+  files whose SHA-256 matched the binding's `sha256`, and the artifact as the
+  declaration names it. It carries no digest, so it stays inside the root program's 64
+  KiB bound (`weaver-admin-operator-contract` section 8) however many files the artifact
+  holds (`weaver-admin-Spec` section 4, the model's check at pairing). `check-model`
+  adds no directive and reaches no worker.
 - **`ModelMismatch`** refuses `check-model` where the artifact differs from the binding.
   `check` is `file-type` or `base-sha256`. `declared` and `found` are the two values as
   text: the name and the header's value or `dtype`s, or the two digests, or the digest

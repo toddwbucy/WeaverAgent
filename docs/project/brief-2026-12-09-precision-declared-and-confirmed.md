@@ -50,8 +50,9 @@ is at 16 bits.
 - **The decode binding declares its base.** `ModelBinding` gains two members, required on
   the serving decode binding and optional on the diagnostic one, which WeaverAnalysis
   derives from a record that carries no SHA-256 (`weaver-types-Spec` section 2):
-  - `sha256`, the SHA-256 of the artifact's bytes: one digest for one file, a list for a
-    split or a directory.
+  - `sha256`, the SHA-256 of the artifact's bytes: one digest where the artifact is one
+    file, a directory holding one file included, and a list, one per file, where it is
+    several, a split or a directory of several files.
   - `file-type`, the precision the operator chose, from a closed list (`bf16`, `f16`,
     `q8_0`), mapped to the GGUF `general.file_type` value. On safetensors, which the
     native engine serves in BF16, `bf16` is the one name.
