@@ -93,7 +93,9 @@ works." Precision is the operator's choice from there on. It is declared with
 the model, in the binding's `file-type` and `sha256` (`weaver-types-Spec`
 section 2), on the operator's ruling of 2026-12-09. The suite's requirement is
 reproducible output under the precision the declaration names, and no Spec
-carries a precision rule. A quantized base still has another weights hash, so
+carries a rule about which precision an operator may choose. What an engine
+can serve is its capability, as the native engine computes in BF16
+(`weaver-spu-Spec` section 3.1.5). A quantized base still has another weights hash, so
 a record names which one ran. The first agent stays at 16 bits for now, on the
 operator's word of 2026-12-09: "for now we keep everything FP16 and once we
 have that working we will look at creating a Q8 version of the same agent."

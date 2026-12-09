@@ -267,8 +267,8 @@ directive. It ends in residency confirmed or in a typed refusal.
    precision the artifact's header states (`general.file_type` on a GGUF, the tensors'
    `dtype` on safetensors) must be the one the binding's `file-type` names
    (`weaver-types-Spec` section 2), and a mismatch refuses here. The binding's `sha256`
-   is compared with the artifact's bytes beside the weights hash, still before any
-   device is taken (`weaver-spu-Spec` section 3).
+   is compared with the artifact's bytes beside the weights hash, after step 3's
+   judgment and still before step 4 takes any device (`weaver-spu-Spec` section 3).
 3. **Judge the assigned devices and the readout election against what admission
    requires.** The binding names the devices, per `weaver-types-PRD` section 2.1 and the
    ruling of 2026-08-03, and this crate judges those and selects none. What the

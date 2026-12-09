@@ -39,22 +39,25 @@ is at 16 bits.
   `weaver-spu-lora-loading-Spec-amendment` section 1 keeps the proofs' bf16 base as
   history. It says that precision is the operator's choice from here on, declared with
   the model, and that the suite's requirement is reproducible output under the precision
-  the declaration names. No Spec carries a precision rule.
-- **The decode binding declares its base.** `ModelBinding` gains two required members on
-  the decode binding (`weaver-types-Spec` section 2):
+  the declaration names. No Spec carries a rule about which precision an operator may
+  choose. What an engine can serve stays its capability.
+- **The decode binding declares its base.** `ModelBinding` gains two members, required on
+  the serving decode binding and optional on the diagnostic one, which WeaverAnalysis
+  derives from a record that carries no SHA-256 (`weaver-types-Spec` section 2):
   - `sha256`, the SHA-256 of the artifact's bytes: one digest for one file, a list for a
     split or a directory.
   - `file-type`, the precision the operator chose, from a closed list (`bf16`, `f16`,
-    `q8_0`), mapped to the GGUF `general.file_type` value and, where one exists, to the
-    safetensors tensor type.
+    `q8_0`), mapped to the GGUF `general.file_type` value. On safetensors, which the
+    native engine serves in BF16, `bf16` is the one name.
 - **Every admission confirms both.** The SPU compares the declared `file-type` with the
   precision the header states, at the header read. It compares the declared `sha256`
-  with each file's SHA-256, taken in the pass the weights hash reads, before any device
-  is taken (`weaver-spu-Spec` section 3, `weaver-spu-PRD` section 4.1). Either mismatch,
-  or a digest of the wrong shape for the artifact, refuses `ArtifactUnreadable`. The
-  confirm runs under the agent's identity, because `weaver-admin-PRD` section 4.3 (the
-  operator's ruling of 2026-09-05 on #456) keeps every judgment of the model artifact
-  with the SPU and out of admin, whose look runs as root.
+  with each file's SHA-256, taken in the pass the weights hash reads, after the device
+  judgment and before any device is taken (`weaver-spu-Spec` section 3, `weaver-spu-PRD`
+  section 4.1). Either mismatch, or a digest of the wrong shape for the artifact,
+  refuses `ArtifactUnreadable`. The confirm runs under the agent's identity, because
+  `weaver-admin-PRD` section 4.3 (the operator's ruling of 2026-09-05 on #456) keeps
+  every judgment of the model artifact with the SPU and out of admin, whose look runs as
+  root.
 - **The refusal at pairing is open.** The ruling refuses "the pairing on either
   mismatch". This act refuses the load, and `weaver-spu-Spec` section 3 says the pairing
   refusal is open for the operator's word. Until then a pairing confirms by its first
@@ -62,10 +65,11 @@ is at 16 bits.
 - **Admin judges the two members' shape alone** (`weaver-admin-Spec` section 4), and the
   SPU's contract carries them opaque and lists the new refusal condition
   (`weaver-harness-spu-contract` sections 2, 5 and 7).
-- **An earlier declaration refuses**, on the operator's ruling of 2026-10-08 that no old
-  layout is carried forward. An agent's own declaration takes the members by `sudoedit`.
-  A save point whose bound declaration predates them does not restore, and its holdings
-  are rebuilt from the trace.
+- **An earlier serving declaration refuses**, on the operator's ruling of 2026-10-08 that
+  no old layout is carried forward, and takes the members by `sudoedit`. A load that
+  restores a save point reads the current declaration, so the edit serves it too. Only a
+  save point that binds its own declaration, as the state-management foundation's format
+  does, keeps an earlier one, and its holdings are rebuilt from the trace.
 
 ## What this act does not change
 

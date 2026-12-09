@@ -794,8 +794,12 @@ name stands for one value of the GGUF key `general.file_type`, the engine's
 | `file-type` | `general.file_type` | safetensors `dtype` |
 | --- | --- | --- |
 | `bf16` | 32 | `BF16` |
-| `f16` | 1 | `F16` |
+| `f16` | 1 | none |
 | `q8_0` | 7 | none |
+
+A safetensors artifact is served by the native engine, which computes in BF16
+(`weaver-spu-Spec` section 3.1.5), so `bf16` is the one name it takes. That is the
+engine's capability, not a rule about which precision an operator may choose.
 
 A decode binding at 16 bits, on one file across two devices, reads:
 
@@ -812,7 +816,11 @@ support. **Precision is the operator's choice, and this crate carries no rule ab
 it**, on the operator's word of 2026-12-08 that it "doesn't have anything to do with
 Weaver Agent or Weaver Tools itself". The members state which bytes and which precision
 the operator chose, so that a check compares data. Both members are required on the
-decode binding. A missing member refuses `MissingField` naming it, as
+serving decode binding. **On the diagnostic binding they are optional**, and confirmed
+where present: WeaverAnalysis derives that declaration from the record, which carries
+the BLAKE3 weights hash and no SHA-256, and the replay's input identity already holds
+the artifact to the record's weights hash (`diagnostic-replay-loop` section 3). A
+missing member refuses `MissingField` naming it, as
 `spu-instruction.decoder.model-binding.sha256` or
 `spu-instruction.decoder.model-binding.file-type`, and a digest of another shape, an
 empty list or a name outside the list refuses `BadValue` naming the member. Nothing
@@ -820,17 +828,19 @@ defaults. The two are the operator's claims, judged here for shape alone, and th
 confirms both against the artifact at every admission, under the agent's identity
 (`weaver-spu-Spec` section 3). **The classify binding carries neither for now.** The
 ruling's subject is the model the agent decodes with, and the classify act decides
-whether its binding is confirmed the same way, so either member there refuses
-`BadValue` naming `classify.model-binding.<member>` until that act. **A declaration
-written before the members carries neither, and refuses**, on the operator's ruling of
-2026-10-08 that no old layout is carried forward. An agent's own declaration takes the
-two members by `sudoedit`. A save point whose bound declaration predates them does not
-restore, since that declaration is bound by its digest and cannot take them, and its
-holdings are rebuilt from the trace, as a save point taken under another schema's are
-(`weaver-state-Spec` section 3). The instruments are the parse's tests, each
-perturbation-verified: a decode binding missing each member, a digest of 63 characters
-and one in upper case, an empty list, a name outside the list, and each member on the
-classify binding.
+whether its binding is confirmed the same way, so either member there refuses `BadValue`
+naming `classify.model-binding.<member>` until that act. **A serving declaration written
+before the members carries neither, and refuses**, on the operator's ruling of
+2026-10-08 that no old layout is carried forward, and the agent's declaration takes the
+two members by `sudoedit`. A load that restores a save point reads the current
+declaration (`weaver-admin-Spec` section 4), so the edit is all such a save point needs.
+Where a save point binds the declaration it was published under, as the state-management
+foundation's format does (`state-management-foundation-Spec`, PERSIST-FORMAT), that
+bound declaration predates the members and refuses, and its holdings are rebuilt from
+the trace. The instruments are the parse's tests, each perturbation-verified: a serving
+decode binding missing each member, a diagnostic binding missing both and parsing, a
+digest of 63 characters and one in upper case, an empty list, a name outside the list,
+and each member on the classify binding.
 
 **The binding may carry one LoRA adapter**, per the weaver-spu adapter binding
 amendment ADP-1: the optional table `[spu-instruction.decoder.model-binding.adapter]`

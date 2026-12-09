@@ -157,12 +157,13 @@ Two, and no others in this pass. Both are opened by the harness.
 **Admit the model.** Opened by the harness during the enter fan-out, carrying the SPU
 instruction admin supplied in the enter directive, the model binding and the readout
 election together. The SPU resolves the binding, reads what the artifact declares
-about itself without loading it, confirms the artifact's precision and bytes against
-the binding's `file-type` and `sha256` (section 7), judges the assigned devices
-against what admission requires, judges the election against what the family's engine
-can honor, per `weaver-spu-PRD` section 13.7, takes the devices in the binding's shard
-order, and loads the weights. It answers residency confirmed, or it refuses. **The
-refusal carries a reason the harness places in the enter aggregate without
+about itself without loading it and confirms its precision against the binding's
+`file-type`, judges the assigned devices against what admission requires, judges the
+election against what the family's engine can honor, per `weaver-spu-PRD` section
+13.7, confirms the artifact's bytes against the binding's `sha256` beside the weights
+hash (section 7, `weaver-spu-Spec` section 3), takes the devices in the binding's
+shard order, and loads the weights. It answers residency confirmed, or it refuses.
+**The refusal carries a reason the harness places in the enter aggregate without
 translation,** which is what makes `weaver-admin-harness-contract` section 6's
 refusing-organ case one refusal rather than a report to parse. The answer, either way,
 closes the exchange.
