@@ -649,7 +649,9 @@ base as root, and confirms its precision against the binding's `file-type` and i
 against the binding's `sha256` (`weaver-admin-Spec` section 4,
 `weaver-admin-operator-contract` section 8.13). It reads beneath one models root alone,
 the model mount or the stack's models directory, every file opened beneath a descriptor
-held on that root, so no other account can steer the root read off it. The override is
+held on that root, so no other account can steer the root read off it. Last, every path
+the check resolved resolves again to the object it opened, and the console changes
+nothing along those paths from the end of its pull until the first load. The override is
 that one check's alone. The rest of the #456 ruling stands: the inventory, `validate`
 and the load open no model file, and no other root read of an agent's files is added.
 **The gap the #456 ruling named is this check's known limit**: a check passed as root

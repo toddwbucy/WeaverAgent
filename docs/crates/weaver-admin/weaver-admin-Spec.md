@@ -2032,7 +2032,8 @@ passed here does not prove that the agent's own account can read the file: a fil
 reads under a directory the agent's account cannot traverse passes here. The SPU's
 resolution at a load, under the agent's identity, answers that reach as it always has,
 and no second check is added for it, on the operator's choice. **The check also holds at
-pairing alone**: a file changed after it is not confirmed again, and the record's BLAKE3
+pairing alone**: a file changed after the first load, or along a path the check resolved
+against the console's duty above, is not confirmed again, and the record's BLAKE3
 weights hash names the bytes each load served. **It reads nothing off its models root**:
 step 2's open beneath the root and step 3's header bound keep the root read the ruling
 grants to the directory models are laid in, whichever account writes beneath it. The

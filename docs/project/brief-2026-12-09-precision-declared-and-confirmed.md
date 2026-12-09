@@ -81,7 +81,12 @@ is at 16 bits.
   `validate` and the load open no model file, and no other root read is added.
 - **The #456 gap is this check's known limit.** A check passed as root does not prove
   that the agent's own account can read the file. No second check closes it, since the
-  operator did not choose both. The check also holds at pairing alone.
+  operator did not choose both. The check also holds at pairing alone, as its reads
+  found the artifact: last, every path it resolved (the artifact, each walked directory,
+  each file, every shard and link target) resolves again to the object it opened, by
+  `st_dev` and `st_ino`, else `ModelUnread`. From the end of its pull until the first
+  load the console changes nothing along any path the check resolves, by writing,
+  renaming, linking or removing.
 - **The SPU carries the members unjudged**, and admission adds no check
   (`weaver-spu-Spec` section 3, `weaver-harness-spu-contract` section 7). Admin's parse
   judges their shape (`weaver-admin-Spec` section 4).

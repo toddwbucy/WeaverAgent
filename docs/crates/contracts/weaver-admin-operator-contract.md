@@ -1745,13 +1745,16 @@ sections 2 and 4).
 **The limit the ruling keeps.** The root program reads the base as root, so a check
 passed here does not prove that the agent's own account can read the file. That is the
 gap the #456 ruling of 2026-09-05 named (`weaver-admin-PRD` section 4.3), and it is this
-check's known limit. No second check closes it. The check also holds at pairing alone: a
-file changed after it is not confirmed again. The read stays beneath one models root,
-the model mount `/mnt/weaver/model` or the stack's `<prefix>/models`: an artifact off
-both refuses `ModelUnread` with the reason `off-mount`, and every file opens beneath a
-descriptor held on the root, so no link and no account that writes beneath it leads the
-read off it, with its header read bounded (`weaver-admin-Spec` section 4), so the ruling
-widens no other root read.
+check's known limit. No second check closes it. The check also holds at pairing alone,
+and confirms the artifact as its reads found it: last, every path it resolved resolves
+again to the object it opened, and from the end of its pull until the first load the
+console changes nothing along any path the check resolves (above). A file changed after
+that is not confirmed again. The read stays beneath one models root, the model mount
+`/mnt/weaver/model` or the stack's `<prefix>/models`: an artifact off both refuses
+`ModelUnread` with the reason `off-mount`, and every file opens beneath a descriptor
+held on the root, so no link and no account that writes beneath it leads the read off
+it, with its header read bounded (`weaver-admin-Spec` section 4), so the ruling widens
+no other root read.
 
 **The grants.** Version 5's list is sixteen: the fifteen of version 4, then
 `check-model`. An operator's rule grants it, and an observer's does not.
