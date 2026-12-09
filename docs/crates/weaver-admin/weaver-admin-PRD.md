@@ -654,12 +654,16 @@ the check resolved resolves again to the object it opened, so the answer is abou
 objects each path named at its final resolution. A change after that is past the check,
 and the check does not close this limit. The console's duty to change nothing along
 those paths from the end of its pull until the first load keeps the console from causing
-such a change, and the BLAKE3 weights hash each load records names the bytes the load
-served, so a change past the check shows in the record. The override is that one check's
-alone. The rest of the #456 ruling stands: the inventory, `validate` and the load open
-no model file, and no other root read of an agent's files is added. **The gap the #456
-ruling named is this check's known limit**: a check passed as root does not prove that
-the agent's own account can read the file. No second check closes it.
+such a change, and bytes rewritten in place after a file's digest are past the check as
+well. The BLAKE3 weights hash each load records names the bytes that load hashed, before
+it reads them through the same descriptor. The check records SHA-256 alone, so the
+record does not by itself show a change after the check, and a reader sees one only by
+comparing the recorded hash with one taken over the bytes the check confirmed. The
+override is that one check's alone. The rest of the #456 ruling stands: the inventory,
+`validate` and the load open no model file, and no other root read of an agent's files
+is added. **The gap the #456 ruling named is this check's known limit**: a check passed
+as root does not prove that the agent's own account can read the file. No second check
+closes it.
 
 Reached as the front half of a load, a clean inventory flows into step 4 and a failure
 refuses before any process exists, a failed data-mount check among them. Invoked

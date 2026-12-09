@@ -2010,9 +2010,10 @@ split and every link's target included. Each must name the object the check open
 `st_dev` and `st_ino`, else `ModelUnread` naming it, so the answer is about the objects
 each path named at its final resolution, and an object put in another's place under the
 same name before then refuses. A change along a path after its final resolution is past
-the check (its limit, below). A digest of the wrong shape refuses `ModelMismatch` as a
-mismatch does: one digest for several files, a list for one, or a list whose length is
-not the count of files, so no file goes unconfirmed.
+the check, and so are bytes rewritten in place in a file after its digest, which leave
+its entry and its inode as they were (its limit, below). A digest of the wrong shape
+refuses `ModelMismatch` as a mismatch does: one digest for several files, a list for
+one, or a list whose length is not the count of files, so no file goes unconfirmed.
 5. **It answers `ModelChecked`** at exit 0, naming the `file-type`, the count of files
 confirmed and the artifact, the digests staying the declaration's so the answer is
 inside the root program's 64 KiB bound (`weaver-admin-operator-contract` section 8)
@@ -2026,19 +2027,24 @@ change a directory after the check lists it again, and a writer other than the c
 can still change a path after that path's final resolution, before the answer or after
 it. The check does not see either change, since no check sees past its own last read.
 The check does not close this limit. The console's duty below keeps the console from
-causing such a change, and the BLAKE3 weights hash each load records names the bytes the
-load served, so a change past the check shows in the record. Step 4's second listing and
-final resolutions catch a change made during the hashing, the check's long step. Beyond
-that the console changes nothing along any path the check resolves, no file, no
-directory entry and no link on the way, by writing, renaming, linking or removing, from
-the end of its pull until the first load (`weaver-admin-operator-contract` section
-8.13). **This check's known limit is the gap the #456 ruling named.** It reads as root,
-so a check passed here does not prove that the agent's own account can read the file: a
-file root reads under a directory the agent's account cannot traverse passes here. The
-SPU's resolution at a load, under the agent's identity, answers that reach as it always
-has, and no second check is added for it, on the operator's choice. **The check also
-holds at pairing alone**: a file changed after a path's final resolution is not
-confirmed again, and the record's BLAKE3 weights hash names the bytes each load served.
+causing such a change. The BLAKE3 weights hash each load records names the bytes that
+load hashed, before it reads them through the same descriptor. The check records SHA-256
+alone, so the record does not by itself show a change after the check, and a reader sees
+one only by comparing the recorded hash with one taken over the bytes the check
+confirmed. Step 4's second listing and final resolutions catch an entry added, removed
+or renamed during the hashing, the check's long step, and an object put in another's
+place. Bytes rewritten in place in a file already hashed keep its entry and its inode,
+so they pass both and are past the check too. Beyond that the console changes nothing
+along any path the check resolves, no file, no directory entry and no link on the way,
+by writing, renaming, linking or removing, from the end of its pull until the first load
+(`weaver-admin-operator-contract` section 8.13). **This check's known limit is the gap
+the #456 ruling named.** It reads as root, so a check passed here does not prove that
+the agent's own account can read the file: a file root reads under a directory the
+agent's account cannot traverse passes here. The SPU's resolution at a load, under the
+agent's identity, answers that reach as it always has, and no second check is added for
+it, on the operator's choice. **The check also holds at pairing alone**: a file changed
+after a path's final resolution, or rewritten in place after its digest, is not
+confirmed again, and the record's BLAKE3 weights hash names the bytes each load hashed.
 **It reads nothing off its models root**: step 2's open beneath the root and step 3's
 header bound keep the root read the ruling grants to the directory models are laid in,
 whichever account writes beneath it. The instruments are owed with the code act, each

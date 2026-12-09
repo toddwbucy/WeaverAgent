@@ -89,8 +89,12 @@ is at 16 bits.
   path after that, and the check does not see it or close this limit. From the end of
   its pull until the first load the console changes nothing along any path the check
   resolves, by writing, renaming, linking or removing, which keeps the console from
-  causing such a change, and the BLAKE3 weights hash each load records names the bytes
-  the load served, so a change past the check shows in the record.
+  causing such a change. Bytes rewritten in place after a file's digest leave its entry
+  and its inode as they were, so they are past the check as well. The BLAKE3 weights
+  hash each load records names the bytes that load hashed, before it reads them through
+  the same descriptor. The check records SHA-256 alone, so the record does not by itself
+  show a change after the check, and a reader sees one only by comparing the recorded
+  hash with one taken over the bytes the check confirmed.
 - **The SPU carries the members unjudged**, and admission adds no check
   (`weaver-spu-Spec` section 3, `weaver-harness-spu-contract` section 7). Admin's parse
   judges their shape (`weaver-admin-Spec` section 4).

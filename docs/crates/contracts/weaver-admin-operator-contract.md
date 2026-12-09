@@ -1752,13 +1752,17 @@ its final resolution. A writer other than the console can still change a path af
 path's final resolution, before the answer or after it, and the check does not see it.
 The check does not close this limit. The console's duty above, to change nothing along
 any path the check resolves from the end of its pull until the first load, keeps the
-console from causing such a change, and the BLAKE3 weights hash each load records names
-the bytes the load served, so a change past the check shows in the record. The read
-stays beneath one models root, the model mount `/mnt/weaver/model` or the stack's
-`<prefix>/models`: an artifact off both refuses `ModelUnread` with the reason
-`off-mount`, and every file opens beneath a descriptor held on the root, so no link and
-no account that writes beneath it leads the read off it, with its header read bounded
-(`weaver-admin-Spec` section 4), so the ruling widens no other root read.
+console from causing such a change. Bytes rewritten in place in a file after its digest
+leave its entry and its inode as they were, so they are past the check as well. The
+BLAKE3 weights hash each load records names the bytes that load hashed, before it reads
+them through the same descriptor. The check records SHA-256 alone, so the record does
+not by itself show a change after the check, and a reader sees one only by comparing the
+recorded hash with one taken over the bytes the check confirmed. The read stays beneath
+one models root, the model mount `/mnt/weaver/model` or the stack's `<prefix>/models`:
+an artifact off both refuses `ModelUnread` with the reason `off-mount`, and every file
+opens beneath a descriptor held on the root, so no link and no account that writes
+beneath it leads the read off it, with its header read bounded (`weaver-admin-Spec`
+section 4), so the ruling widens no other root read.
 
 **The grants.** Version 5's list is sixteen: the fifteen of version 4, then
 `check-model`. An operator's rule grants it, and an observer's does not.
