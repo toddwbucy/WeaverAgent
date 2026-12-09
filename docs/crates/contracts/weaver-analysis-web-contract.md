@@ -301,12 +301,15 @@ is the defect the reader names** rather than a run with two conditions, exactly 
 the four before them. **The rule reaches what a run can agree on and no more**, and two
 of these cannot.
 
-**The effective sampling agrees on its declared members and never on the derived seed.**
-`weaver-spu-Spec` section 8.5 has each generation draw from a seed derived from the
-declared one, the turn's reference and the ordinal, and `model.request` records that
-derived value per generation, so **every run of more than one generation disagrees on
-the sampling block by construction**. The reader compares the declared members and takes
-the derived seed for what it is, a per-generation fact riding a per-run member.
+**The effective sampling agrees on its declared members and never on the derived seed
+or its key.** `weaver-spu-Spec` section 8.5 has each generation draw from a seed derived
+from the declared one, the turn's reference and the generation's key, its decode ask's
+`tag` and its `round` under the second rule of 2026-12-09 or its ordinal under the
+first, and `model.request` records that derived value per generation, with the rule's
+`seed_rule`, `tag` and `round` beside it, so **every run of more than one generation
+disagrees on the sampling block by construction**. The reader compares the declared
+members and takes the derived seed, `tag` and `round` for what they are, per-generation
+facts riding a per-run member. `seed_rule` is one per build, and agrees.
 
 **The task's verdict is authored at the run's close and agrees with nothing.** Every
 generation but the last has none to repeat, so the agreement rule would name a defect on

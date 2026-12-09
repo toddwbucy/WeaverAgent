@@ -2327,12 +2327,14 @@ pub enum TokenDirective {
         delta: Vec<Message>,
         sampling: Sampling,
         max_tokens: u64,
+        draw: Draw,
     },
     ReFeed {
         turn: TurnKey,
         rendered: String,
         path: Vec<u32>,
         sampling: Sampling,
+        draw: Option<Draw>,
     },
     Cancel { turn: TurnKey },
     Flush { keep: u64 },
@@ -2349,6 +2351,16 @@ pub struct Sampling {
     pub repetition_penalty: f32,
     pub repetition_window: u32,
     pub seed: u64,
+}
+
+/// Which generation this is, as the loop's ask names it, per
+/// `weaver-spu-Spec` section 8.5's second rule. Both members are required
+/// (`deny_unknown_fields`, no `default`), and `tag` is present either way,
+/// `null` or an integer, checked by hand, since a derive over an `Option`
+/// takes a missing member as `None`.
+pub struct Draw {
+    pub tag: Option<u64>,
+    pub round: u64,
 }
 
 pub enum TokenAnswer {
@@ -2392,7 +2404,7 @@ pub enum RefusalRecord {
 #[serde(tag = "ask", rename_all = "snake_case")]
 pub enum TokenAsk {
     Open,
-    AppendAndGenerate { sampling: Sampling, max_tokens: u64 },
+    AppendAndGenerate { sampling: Sampling, max_tokens: u64, draw: Draw },
     ReFeed,
     Cancel,
     Flush { keep: u64 },
@@ -2458,9 +2470,9 @@ Open                  the messages are the identity prefix, and
                       message.system carries them since the prefix act
 AppendAndGenerate     the delta is authored as the turn's message kinds
                       before the exchange, so a refused append still has
-                      its content in the record. The sampling set and the
-                      bound are carried: a refused generation writes no
-                      request, so no event holds them
+                      its content in the record. The sampling set, the
+                      bound and the `draw` are carried: a refused
+                      generation writes no request, so no event holds them
 ReFeed                the rendered form, the path and the sampling values
                       are the recorded generation's, which its request
                       holds inside the span the replay's recall names
@@ -2521,16 +2533,24 @@ variant where a reader would otherwise infer which operation ran.
 holds, never the trace, and no directive on this seam removes anything from
 a record.
 
-**A generation's sampling values ride its directive**, per `weaver-spu-Spec`
-section 8 on the operator's ruling of 2026-11-11: `sampling` and `max_tokens` on
-`AppendAndGenerate`, and the recorded generation's `sampling` on `ReFeed`. They
-arrive typed, so the declaration's `f64` is converted once, in the harness's
-reader at load, under section 2's checks. A value outside its range is
-`SamplingOutOfRange` naming the member, a `top_k` an elected field cannot report
-past is `FieldBelowCutoff` with both numbers, and a delta this seam cannot serve is
+**A generation's sampling values ride its directive**, per `weaver-spu-Spec` section 8
+on the operator's ruling of 2026-11-11: `sampling` and `max_tokens` on
+`AppendAndGenerate`, and the recorded generation's `sampling` on `ReFeed`. **So does
+its key**, on the operator's ruling of 2026-12-09 that the seed is keyed to the loop's
+ask: `draw` on `AppendAndGenerate` carries the decode ask's `tag`, `null` for loop 0's
+wind-down, and the generation's `round` within that decode, zero-based, which the
+harness sets from the ask it serves and the tool rounds it drives. `draw` on `ReFeed`
+is the recorded block's `tag` and `round` where the block names `seed_rule` 2, and
+absent where it names none, so the SPU derives that generation under the first rule
+(`weaver-spu-Spec` section 8.5). An `AppendAndGenerate` with no `draw`, or a `draw`
+missing a member, `tag` included, does not decode, as any directive missing a required
+member does not. They arrive typed, so the declaration's `f64` is converted once, in
+the harness's reader at load, under section 2's checks. A value outside its range is
+`SamplingOutOfRange` naming the member, a `top_k` an elected field cannot report past
+is `FieldBelowCutoff` with both numbers, and a delta this seam cannot serve is
 `MalformedDelta` as before. An earlier act moved an untyped tunable map off this
-directive to the declaration, because the engine built its sampler once at
-session open. Both engines build it per generation now.
+directive to the declaration, because the engine built its sampler once at session
+open. Both engines build it per generation now.
 
 **`Message` is `weaver-traits`' and is drawn rather than restated.** The decode
 contract's canonical messages are that type, shaped at `weaver-traits-Spec`

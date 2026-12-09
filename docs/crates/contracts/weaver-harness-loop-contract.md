@@ -126,7 +126,7 @@ Row 10, `end`, and the frame `refuse` end the pass and are answered by nothing.
 | 4 | `flush` | `keep`: integer | `flush(keep)` | `null`, or `{"resident_before": n, "resident_after": n}` | `flush` or the refusal, then `loop.ask` |
 | 5 | `recall` | `last_turns`: integer or `null`, present either way | `recall(last_turns)` | `null`, or a list of recalled events (below) | `recall`, then `loop.ask` |
 | 6 | `shape` | none | `session_shape()` | `null`, or `{"runs": [{"run": s, "kinds": [[s, n], ...]}, ...]}` | `loop.ask` |
-| 7 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); each present either way | `decode(delta, sampling, adapter)` | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
+| 7 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); each present either way | `decode(tag, delta, sampling, adapter)`, `tag` the ask's | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
 | 8 | `write` | `key`: a string; `value`: a written value (below) | `write(key, value)` | `true` or `false` | `state.write`, then `loop.ask` |
 | 9 | `read` | `key`: a string | `read(key)` | `null`, `{"found": false}` or `{"found": true, "value": v}` | `loop.ask` |
 | 10 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the harness closes the turn | no return, it ends the pass | `turn.closed` |
@@ -178,8 +178,13 @@ with the load's sampling, or an object of one or both of `temperature` (section 
 form, at least 0, `weaver-spu-Spec` section 8's range) and `seed` (an integer), and no
 other member. A value it names replaces the load's for every generation the decode runs,
 its tool rounds included, and the rest of the load's sampling stands. Where it names no
-`seed`, each generation's seed is derived from the declared seed, the turn and the
-generation's index within the turn, so several decodes in one pass draw distinct seeds.
+`seed`, each generation's seed is derived from the declared seed, the turn, the decode
+ask's `tag` and the generation's round within that decode, on the operator's ruling of
+2026-12-09 that the seed is keyed to the loop's ask (`weaver-spu-Spec` section 8.5), so
+several decodes in one pass draw distinct seeds whichever reaches the SPU first. A tag
+used twice in one pass is a break (section 4), so no two decodes of a pass share a key.
+The seed is then as free of timing as the loop's choice of tag: the board client
+numbers its tags in its send order (section 7).
 `model.request.sampling` records the values each generation used. An empty object, or a
 temperature outside the range, is a break.
 
@@ -284,7 +289,13 @@ as the write's. **The value returned** is `null` where the member did not answer
 leg down, its answer malformed or late, as `recall` and `shape` answer `null`),
 `{"found": false}` where it holds no write under the key, and `{"found": true, "value":
 v}` otherwise, `v` the written value in the spelling the record holds, so the loop reads
-back the value it wrote. **The newest write wins**, keyed, on the operator's ruling of
+back the value it wrote. **The record names the write a read answered**, on the
+operator's ruling of 2026-12-09 that state clerks the order it admits writes in: the
+member's answer carries `written`, the chosen write's run, sequence and landing ordinal
+(`weaver-harness-state-contract` section 2), and the read's `loop.ask` records it
+(`weaver-trace-Spec` section 3), so a replay answers the read from the record and does
+not rerun the order. The return to the loop carries no `written`, and this version's
+return does not change. **The newest write wins**, keyed, on the operator's ruling of
 2026-12-04 between keyed and appended: every write still stands in the record, and every
 write the member landed in its rows, and the rule chooses only what a read answers. A
 write the pass recorded before the read, whose feed the tee took and whose landing the
@@ -325,8 +336,8 @@ is 1,532 bytes, every integer at 2^64 - 1 and the envelope's identifiers empty.
 | the `state.write` line | the recorder's refusal past the bound | 62,989 bytes of payload, with the envelope beside it | the value stands as its spelling |
 | the write's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,058 bytes of payload, its value `false` | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,518 bytes |
 | the `write` ask on this seam | one message, 64 KiB, section 2.4 | 63,071 bytes | it needs no series |
-| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,484 bytes with its newline | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed |
-| the read's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,066 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,510 bytes |
+| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,567 bytes with its newline, and the run reference's length | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed but for `written`. `written` adds 83 bytes, its members' names and punctuation with two integers of at most 20 digits, and the run reference as JSON spells it. A minted run reference is a timestamp, the agent name and 16 hexadecimal characters joined by hyphens (`weaver-admin-Spec` section 7), every character one JSON leaves unescaped, so its spelling is its length |
+| the read's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,149 bytes of payload, and the run reference's length, `written` included | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,427 bytes less the run reference's length |
 | the `read` return on this seam | one message, 64 KiB, section 2.4 | 61,544 bytes | it needs no series |
 
 The bound is a fixed number and not the buffer read at run time: a box whose default is
@@ -497,7 +508,8 @@ the write's `state.write` cannot be authored, and the pass breaks by the row abo
 7. **A halted pass runs no generation and asks the seat nothing that reaches the SPU.**
    Its close is its halt's, whatever the loop asks.
 8. The relay calls no `Ports` method outside section 2.2, and calls each listed method
-   with the arguments the ask carried.
+   with the arguments the ask carried, `decode` with the ask's `tag` beside them, which
+   keys its generations' seeds (`weaver-spu-Spec` section 8.5).
 9. Every event in the record is the harness's. Each answered ask authors exactly one
    `loop.ask` beside what its `Ports` call authors, a `write` its one `state.write`
    before it, and the close records `end` and `refuse`.
@@ -687,8 +699,13 @@ never a field to add after the fact. Adding a step or a field is a change of thi
   function of its pass in the next load. The board client keeps at most four asks
   outstanding, sends `end` and `refuse` with no other ask outstanding, sends at most one
   `end` per pass, and names in a reply only a decode of its pass that returned a
-  generation. It checks each frame it would send by the rules of sections 2 and 3, and
-  sends none that breaks them.
+  generation. **It numbers its tags in the order it sends asks**, from 0 in each pass,
+  so a decode's tag, which keys its generations' seeds (`weaver-spu-Spec` section 8.5),
+  is its place among the pass's sends. That place follows the wire file's program and
+  the order the returns it waits on arrive in, and returns carry no ordering promise
+  across tags. A board that names a decode's tag from the call rather than from the
+  count is not in this version. It checks each frame it would send by the rules of
+  sections 2 and 3, and sends none that breaks them.
 - **The board's `turn` helper** keeps a loop of one decode short: `board.turn(delta,
   sampling=None, adapter=None)` asks `decode`, then ends the pass with the reply `{"decode": n}` where
   it returned a generation, or with no reply where it returned a halt, and returns

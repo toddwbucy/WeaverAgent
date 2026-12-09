@@ -177,8 +177,13 @@ under**, on the operator's ruling of 2026-11-11 (`weaver-spu-Spec` section
 8): the six members of the recorded `model.request`'s `sampling` block, and
 never the declaration's defaults. The draws a re-feed computes are a
 generation's, so they are computed under the values that generation
-carried. Input identity has already required the block whole (section 3,
-step 1).
+carried. **It carries the recorded rule's key too**, on the operator's
+ruling of 2026-12-09 that the seed is keyed to the loop's ask: where the
+block names `seed_rule` 2, the re-feed carries the block's `tag` and `round`
+as its `draw`, and where it names none, the SPU derives under the first rule
+(`weaver-spu-Spec` section 8.5). Input identity has already required the
+block whole (section 3, step 1), its `tag` and `round` included where it
+names `seed_rule` 2.
 
 ## 3. Certification, walked
 

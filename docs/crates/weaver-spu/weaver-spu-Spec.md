@@ -1205,6 +1205,7 @@ before the act that adds that block.
 | `gguf-sampler-0` | Never rendered. Builds before #537's merge. The chain is penalties, top-k, top-p, temperature, dist. The u64 seed is folded to u32 (high half XOR low half), and derived as section 8.5 says. The window is seeded from the tail at the reseed, then takes two accepts per draw (the engine's and the crate's). |
 | `gguf-sampler-1` | Never rendered. #537's merge, `2828fc9075ca13c7bc2344bbda8a375c4421c54c` (2026-11-11), up to the re-feed window act's merge: as `gguf-sampler-0`, with one accept per draw. The engine's own sample accepts the draw, so in a re-feed the window holds the draws. |
 | `gguf-sampler-2` | The first name rendered. The re-feed window act's merge onward (the operator's ruling (b) of 2026-11-11): as `gguf-sampler-1`, except that the draw accepts nothing and the decode accepts each token it makes resident, once per position (section 8.5). A generation's window is `gguf-sampler-1`'s. In a re-feed the window holds the recorded tokens and not the draws. |
+| `gguf-sampler-3` | The act that lands section 8.5's second rule onward (the operator's ruling of 2026-12-09, point 4): as `gguf-sampler-2`, except that a generation's seed is derived under the second rule, from the decode ask's tag and the generation's round. A re-feed of a record with no `seed_rule` derives under the first rule, as `gguf-sampler-2` drew it. |
 
 **A record with no `engine` block carries no name.** Its mechanism is told by the SPU's
 digest in the `load` event's `stack` (`weaver-trace-Spec` section 3), against the builds
@@ -1257,7 +1258,7 @@ neither block. Its Open answer and its generations write `engine` and `device` a
 | attention | The crate's own code, with an F32 softmax on the pair path. |
 | RoPE | `config.json`'s `rope_theta` and `max_position_embeddings`. The missing capacity check against the second is a separate finding. |
 | KV | The crate's own cache, in the model's element type. |
-| mechanism | `native-sampler-1`. The chain is penalty, temperature, top-k, top-p, dist, with top-p on the scaled probabilities. The seed is 64 bits. The window is read from the resident tokens at each draw. |
+| mechanism | `native-sampler-1`. The chain is penalty, temperature, top-k, top-p, dist, with top-p on the scaled probabilities. The seed is 64 bits. The window is read from the resident tokens at each draw. `native-sampler-2` from the act that lands section 8.5's second rule: as `native-sampler-1`, except that a generation's seed is derived under the second rule, and a re-feed of a record with no `seed_rule` under the first. |
 | flush | The family constant, as on GGUF. |
 | device | The device ordinals and the pair's division. |
 
@@ -1750,9 +1751,10 @@ processes of the real engine against the real weights: the source process
 generates and its answer is the record, the replay process re-feeds the
 recorded rendered form along the recorded path, and the recomputed
 identifiers equal the recorded ones integer for integer, the derived seed
-of section 8.5 meeting the same turn key at the same ordinal.
-Perturbation: derive the seed at the wrong ordinal in the dispatch arm and
-the recomputed path diverges.
+of section 8.5 meeting the same turn key and the same key of the rule the
+record names, its tag and round under the second rule or its ordinal under
+the first. Perturbation: derive the seed at the wrong round, or the wrong
+ordinal, in the dispatch arm and the recomputed path diverges.
 
 ```graph
 node: spu-refeed-recomputes-the-recorded-draws
@@ -2999,19 +3001,22 @@ section 2). An instruction that names one refuses at admit as `ConfigInvalid` on
 
 **Every generation of a turn carries the same set.** The loop reads the defaults once at
 load and sends them with every generation of every turn, the seeding and the tool rounds
-included. So two generations of one turn differ only in their `generation_seed` (section
-8.5).
+included. So two generations of one decode differ only in their `generation_seed` and
+their `round` (section 8.5).
 
 **A re-feed carries its recorded generation's values, never the declaration's of the
 day.** `ReFeed` carries `sampling`: the six members that the recorded `model.request`'s
-`sampling` block holds. `generation_seed` stays the check (section 8.5). A recorded
-block that lacks a member fails input identity before any re-feed, as any record missing
-what its claim requires does (`diagnostic-replay-loop` section 3). A re-feed carries no
-bound. It draws no token of its own and runs the length of its recorded path, so its
-request's `max_tokens` renders the session's ceiling, as it did before the carrier. A
-diagnostic binding therefore reads no sampling default. The six are not required in its
-declaration, and the harness takes out any it names and uses none of them, so
-WeaverAnalysis's derived declaration does not move.
+`sampling` block holds. Where that block names `seed_rule` 2, it also carries `draw`,
+the block's `tag` and `round`, and where the block names no `seed_rule`, it carries none
+and derives under the first rule (section 8.5). `generation_seed` stays the check
+(section 8.5). A recorded block that lacks a member fails input identity before any
+re-feed, as any record missing what its claim requires does (`diagnostic-replay-loop`
+section 3), and so does a block naming `seed_rule` 2 without its `tag` or `round`. A
+re-feed carries no bound. It draws no token of its own and runs the length of its
+recorded path, so its request's `max_tokens` renders the session's ceiling, as it did
+before the carrier. A diagnostic binding therefore reads no sampling default. The six
+are not required in its declaration, and the harness takes out any it names and uses
+none of them, so WeaverAnalysis's derived declaration does not move.
 
 **The carrier is the seam that later acts feed.** In this act the loop sends the
 declaration's defaults. A value the world sends with a turn through the gate
@@ -3074,12 +3079,26 @@ declaration's default, which the loop sends with every generation, or, for a
 re-feed, the recorded generation's value. The name stays because the records
 already use it, and the derivation below does not change.
 
-**One function, stated here so two readers cannot differ.** The derived
-seed of a generation is `splitmix64` applied to the declared seed mixed
-with the turn and with which generation of that turn this is:
+**Two rules, each one function, stated here so two readers cannot differ.**
+The derived seed of a generation is `splitmix64` applied to the declared seed
+mixed with the turn and with which generation this is. **The second rule keys
+the generation to the loop's ask**, on the operator's ruling of 2026-12-09:
+"Key the number to the loop's own identity for each ask instead, so the seed
+is a function of declared material and the loop's request alone." It mixes
+the decode ask's `tag` and the generation's `round` within that decode, which
+the directive carries as `draw` (`weaver-types-Spec` section 4.4). **The
+first rule keyed the generation to its ordinal within the turn**, counted by
+this crate in the order the generations reached it, and that order is timing
+once a pass holds asks outstanding together. Every generation from the act
+that lands the second rule draws under it. **Until that act lands, the code
+derives under the first rule alone**, so a build from before it is not
+deployed as drawing under the second, and no record it makes names
+`seed_rule`. The first rule stays stated for the records drawn under it, so
+that a re-feed of such a record derives what it drew:
 
 ```rust
-pub fn derived_seed(declared: u64, turn: &TurnKey, generation: u64) -> u64
+pub fn derived_seed(declared: u64, turn: &TurnKey, tag: u64, round: u64) -> u64
+pub fn derived_seed_rule_1(declared: u64, turn: &TurnKey, generation: u64) -> u64
 ```
 
 **It is stated to the bit, because two implementations that differ by one
@@ -3099,21 +3118,49 @@ number from it without caring what it spells.
       z = (z XOR (z >> 27)) * 0x94d049bb133111eb
       answer z XOR (z >> 31)
 
-    derived_seed(declared, turn, generation):
+    derived_seed(declared, turn, tag, round):          the second rule
+      state = finalize(declared XOR fnv1a(turn))
+      state = finalize(state XOR tag)
+      answer  finalize(state XOR round)
+
+    derived_seed_rule_1(declared, turn, generation):   the first rule
       state = finalize(declared XOR fnv1a(turn))
       answer  finalize(state XOR generation)
 
-**The generation ordinal is zero-based**, so the first generation of a
-turn is zero and the base case below pins it. `splitmix64`'s finalizer is
-chosen for being short enough to state in full, standard enough to be
-recognised, and well distributed on sequential inputs, the last mattering
-because the ordinal is sequential and adjacent turns must not draw
-adjacent streams. Measured on the vectors below, adjacent ordinals differ
-in 33 of 64 bits and adjacent turns in 31.
+**The round is zero-based**, so a decode's first generation is round zero
+and each tool round after it one more, and the base case below pins it.
+**The tag is the loop's**, an integer the loop chooses and keeps unique
+within its pass (`weaver-harness-loop-contract` section 2.1), so two
+decodes of one pass draw distinct streams. A tag used twice in one pass is
+a break that runs no second decode (`weaver-harness-loop-contract` section
+4). **Loop 0's wind-down carries no tag**, being asked by no loop, and
+derives with `tag` 0. It is the one decode of its own turn
+(`weaver-harness-Spec` section 6), so no generation of that turn can share
+its key. The first rule's ordinal was zero-based too. `splitmix64`'s
+finalizer is chosen for being short enough to state in full, standard
+enough to be recognised, and well distributed on sequential inputs, the
+last mattering because the ordinal is sequential and adjacent turns must
+not draw adjacent streams. Measured on the first rule's vectors, adjacent
+ordinals differ in 33 of 64 bits and adjacent turns in 31. Under the
+second rule, averaged over a thousand adjacent pairs, adjacent rounds
+differ in 31.9 of 64 bits and adjacent tags in 32.0.
 
 **Test vectors, which an implementation checks itself against.** They are
 the specification's, computed independently of any implementation, and a
 build that disagrees with one has a defect rather than a variation.
+
+The second rule:
+
+    declared              turn   tag                   round   effective
+    0                     t-1    0                     0       0x45052b929ed00806
+    11                    t-1    0                     0       0xf693181fca77981c
+    11                    t-1    0                     1       0x6e471b22d2f46d64
+    11                    t-1    1                     0       0x07b25ba37937c7cd
+    11                    t-2    0                     0       0xd6375335dbcff857
+    2814393375            t-2    7                     3       0x087344c83ab0195f
+    18446744073709551615  t-1    18446744073709551615  0       0x6fbb79241c3f874c
+
+The first rule:
 
     declared              turn   generation   effective
     0                     t-1    0            0x458763dd2277adcc
@@ -3126,13 +3173,24 @@ build that disagrees with one has a defect rather than a variation.
     fnv1a("t-1") = 0x5627091943b2a601
     fnv1a("t-2") = 0x5627061943b2a0e8
 
-**The generation ordinal counts within its turn and resets with it.** A
-turn runs as many generations as its tool rounds, up to the harness's
+**The round counts within its decode, and the tag names the decode.** A
+decode runs as many generations as its tool rounds, up to the harness's
 bound, and two of them sharing a seed would draw one stream twice: the
 model would answer its own tool result with the same run of luck that
-produced the call. Counting within the turn rather than across the
-residency is what keeps the derivation free of history, since replaying a
-turn issues the same generations in the same order.
+produced the call. Keying to the turn, the tag and the round rather than to
+anything counted across the residency is what keeps the derivation free of
+history. **It is free of the harness's and this crate's timing too**: a pass that
+holds several decodes outstanding draws the same seeds whichever reaches
+this crate first. What is left is the loop's choice of tag. A loop that
+names its tags from its request samples alike when it runs twice over the
+same declared material. The board client numbers its tags in the order it
+sends them (`weaver-harness-loop-contract` section 7), which follows the
+wire file's program and the order its returns arrive in. Returns carry no
+ordering promise across tags, so a loop whose sends wait on several
+outstanding returns can carry their order into its tags. This
+crate counts no generation under the second rule. Under the first it counted
+each turn's generations as they reached it, and it still does so only to
+re-feed a record drawn under that rule.
 
 **Nothing about the count is carried between residencies**, so a second
 run of the same turn under the same declared seed derives the same value.
@@ -3143,12 +3201,15 @@ gets an answer rather than a refusal.
 **Re-entering a recorded generation supplies the whole sampling block and
 checks one member of it.** The declared seed, read from `seed`. The rest
 of that block's values beside it, temperature and the truncating filters
-and the penalty pair, because the stream those three inputs fix is read
-through them and a different filter answers differently. The turn, as its
-reference. The generation's index within that turn, zero-based. And the
-same resident context and weights standing behind all of it, since the
-derivation governs the stream and never the distribution it is read
-against.
+and the penalty pair, because the stream those inputs fix is read through
+them and a different filter answers differently. The turn, as its
+reference. The rule, read from `seed_rule`, with its key: under the second
+rule the `tag` and `round` the block records, which a re-feed carries as
+its `draw`, and under the first, a block with no `seed_rule`, the
+generation's index within its turn, zero-based, which this crate counts
+as the re-feeds reach it. And the same resident context and weights
+standing behind all of it, since the derivation governs the stream and
+never the distribution it is read against.
 
 The block is the record's own, one place holding every value the sampler
 ran with, so a re-entry reads it rather than assembling the surface from
@@ -3158,7 +3219,7 @@ a declaration that may have moved since. A re-feed carries exactly that
 **`generation_seed` is not among what is supplied.** It is the recorded value a
 correct re-entry reproduces, which makes it the check rather than an
 input, and nothing in this crate accepts a seed by that route: the sampler
-is built from `derived_seed` of the three above and from nothing else.
+is built from the rule's function of the inputs above and from nothing else.
 Supplying it in place of them is not a shortcut but a different operation
 this program does not offer.
 
@@ -3220,7 +3281,8 @@ and the accident it carried cannot recur.
 
 **The watch is a flush standing between two generations**, which is the
 case the retired coupling lived in: two generations of one turn with a
-flush between them draw the streams their ordinals name, and the second's
+flush between them, each round zero of its own decode under its own tag,
+draw the streams their keys name, and the second's
 stream is what it would have been had no flush happened. Watched under the
 reset's restoration, which reseeds the second generation to the declared
 value and fails the comparison.
@@ -3235,11 +3297,23 @@ from: weaver-spu
 to: spu-sampler-holds-nothing-between-generations
 ```
 
-**The request records both seeds, under these two names.** The rendered
-sampling block of the `model.request` carries them as `u64`:
+**The request records both seeds, under these two names, and the rule
+with its key.** The rendered sampling block of the `model.request` carries
+them:
 
-    seed              the declared seed, as the generation carried it
-    generation_seed   the derived value this generation drew from
+    seed              the declared seed, as the generation carried it, u64
+    generation_seed   the derived value this generation drew from, u64
+    seed_rule         2, the rule it was drawn under
+    tag               the decode ask's tag, u64, or null for loop 0's wind-down
+    round             the generation's round within its decode, u64
+
+**A block with no `seed_rule` was drawn under the first rule**, on the
+trace's rule that growth is by addition and the act adding a member says
+what its absence means (`weaver-trace-Spec` section 3). Every block written
+before this act lacks the three, and it derives under the first rule, so
+the 2026-08-20 corpus keeps its meaning. Without the rule's number, a
+re-feed of an older record would fail its `generation_seed` check under the
+new function.
 
 **`seed` keeps the meaning it already had**, which is the reason for the
 naming rather than a preference between words. Every record written before
@@ -3658,9 +3732,9 @@ than a code fact.
   generation served when the check is dropped, and served at zero when zero is
   compared as a count.
 - Two generations of one turn carry the same set: a turn with a tool round records
-  two requests whose `sampling` blocks differ only in `generation_seed` and whose
-  `max_tokens` match. Confirmed by watching it fail when the loop varies a member
-  by the generation's ordinal.
+  two requests whose `sampling` blocks differ only in `generation_seed` and `round`
+  and whose `max_tokens` match. Confirmed by watching it fail when the loop varies a
+  member by the generation's round.
 - A re-feed draws under its recorded generation's values: on a recorded run whose
   values differ from the declaration's defaults, the replay's comparison of the
   `sampling` block passes. Confirmed by watching it fail when the replay sends the
