@@ -1746,13 +1746,14 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   no `general.file_type` is found `absent`. `path` is the file judged.
 - **`ModelUnread`** refuses `check-model` where a file of the artifact could not be read
   as root: the artifact path is relative or off both models roots (`off-mount`), the
-  path to the root is not root's, the box allows unreadable hard links or the agent's
-  own account owns or can write a file (`custody`), or the file does not resolve, leads
-  off the root, is not a regular file, closes a loop, or its header passes the read's
-  bound or does not parse, or where a directory's containers are ambiguous. `path` is
-  the file, or the directory in the last case, and `reason` says which. It is admin's
-  own refusal, apart from the SPU's `ArtifactUnresolvable` and `ArtifactUnreadable`,
-  which judge under the agent's identity.
+  path to the root is not root's, a file has more than one hard link or the agent's own
+  account owns or can write a file (`custody`), or the file does not resolve, leads off
+  the root, is not a regular file, closes a loop, or was added, removed or renamed in a
+  directory of the walk during the check, or its header passes the read's bound or does
+  not parse, or where a directory's containers are ambiguous. `path` is the file, or the
+  directory in the last case, and `reason` says which. It is admin's own refusal, apart
+  from the SPU's `ArtifactUnresolvable` and `ArtifactUnreadable`, which judge under the
+  agent's identity.
 - **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
   or entered, null where it held none, which admin writes on the manifest line.
   It is required on the wire, as the report's other members are, except where the
