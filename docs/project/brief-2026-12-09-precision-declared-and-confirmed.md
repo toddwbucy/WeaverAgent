@@ -66,12 +66,12 @@ is at 16 bits.
   `ModelChecked`, and every other answer refuses it.
 - **The check is bounded to the artifact.** It answers only while the agent is down, as
   `seed` does, so its minutes-long read never holds the lock against an unload. It takes
-  the parse alone, not the inventory. It reads an artifact only where root holds it:
-  every directory from `/` to each file, and every file, owned by root and writable by no
-  other account, so no other account can steer the root read off the artifact. It
-  selects containers as the SPU's resolution does, reads a header to 100,000,000 bytes at
-  most, and refuses its own `ModelUnread` where a file cannot be read as root or is not
-  in root's custody.
+  the parse alone, not the inventory. It reads beneath the model mount alone, every file
+  and directory opened beneath a descriptor held on the mount and judged a regular file
+  before any read, so no link and no account that writes beneath the mount leads the
+  root read off it. It selects containers as the SPU's resolution does, reads a header to
+  100,000,000 bytes at most, and refuses its own `ModelUnread` where a file cannot be
+  read as root or lies off the mount.
 - **The STE100 instruction's binding refuses the members.** Its artifact is a manifest
   file that `model-artifact-sha256` already digests, checked at SPU admission.
 - **The override is one check's.** `weaver-admin-PRD` section 4.3 says so, citing the
