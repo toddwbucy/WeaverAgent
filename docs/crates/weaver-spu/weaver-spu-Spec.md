@@ -387,7 +387,9 @@ charter section 4.1, and fetching one would make this crate a provisioner of
 the operator's own artifact. No logging crate, per the corpus's one-account
 rule. No async runtime in this pass, the service being one directive at a time
 against one resident session, and the executor question belonging to the
-measurement `weaver-traits-Spec` section 6 names. No multi-model catalog and no
+measurement `weaver-traits-Spec` section 6 names. That service is one
+residency's, on the operator's ruling of 2026-12-09, "Serial rules are per
+residency." No multi-model catalog and no
 apparatus for holding more than one agent's model in one process, both dissolved
 by one SPU per agent, per the survey.
 
@@ -726,7 +728,11 @@ spends its time on. Nothing here is concurrent in this pass, and the shape
 that would change it is the executor election deferred in section 1.1. **This
 is review's by non-purchase,** two asks pressed onto one channel being as
 reachable a test here as the one-answer-per-request test `weaver-admin-Spec`
-section 10 buys, and section 10 of this document buying none.
+section 10 buys, and section 10 of this document buying none. **These rules bind
+one residency, not the agent**, on the operator's ruling of 2026-12-09, "Serial
+rules are per residency." The serial discipline inside a residency stays exactly
+as it is, and an agent that holds more than one residency holds each one under
+it.
 
 ```graph
 node: spu-service-serial-one-loop
@@ -3330,7 +3336,9 @@ a directive of any kind arriving after a release answers the same.
 it.** Open is first, happens once, and is valid only after the residency it
 serves is confirmed, so an open before residency answers `OutOfOrder`. One
 generation is in flight at a time, so a second append-and-generate while one is
-outstanding answers the same, one turn behind one intent. Flush is valid only
+outstanding answers the same, one turn behind one intent. The generation rule is
+per residency, on the operator's ruling of 2026-12-09, "Serial rules are per
+residency." Flush is valid only
 between turns, so a flush arriving mid-generation answers the same, the cancel of
 section 4.3 being what that case has instead. The elision is valid on the flush's
 ground and for its reason, per the decode contract's ordering: a span named

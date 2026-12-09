@@ -408,7 +408,8 @@ kinds of traffic being the decoder-cut ruling's whole point.
   and not queued.
 - One generation is in flight at a time. A second append-and-generate
   while one is outstanding is refused and not queued, one turn behind
-  one intent, per the grammar.
+  one intent, per the grammar. The rule is per residency, on
+  the operator's ruling of 2026-12-09, "Serial rules are per residency."
 - Cancel is valid only after the session opens, and at rest it answers at
   rest, the validity window being the session rather than the generation.
 - Flush is valid only between generations. A flush while a generation is in
@@ -460,7 +461,9 @@ flush, and the elision's span.
 
 **The harness guarantees** that it opens no session before residency
 confirms and no second session ever. That one generation is in flight at
-a time. That every ask carries the turn's context. That every generation
+a time, a rule that is per residency, on the operator's ruling of 2026-12-09,
+"Serial rules are per residency." That every ask carries the turn's context.
+That every generation
 carries the whole sampling set and its bound, the same set for every
 generation of a turn, and that a re-feed carries its recorded generation's
 values (`weaver-spu-Spec` section 8). That it never touches the
@@ -725,7 +728,9 @@ How each check is implemented is Spec work. What must be checkable:
   the election, and a tap failure while elected is a fault, never a
   silent absence.
 - An overflow refuses before any partial append, the session unchanged.
-- One generation in flight, enforced by refusal rather than queueing.
+- One generation in flight, enforced by refusal rather than queueing. The
+  rule is per residency, on the operator's ruling of 2026-12-09, "Serial
+  rules are per residency."
 - A report is never emitted while an exchange is outstanding, a fault
   arising then being that exchange's typed answer.
 - Every generation samples with what it carried, watched by a capture of
