@@ -626,6 +626,12 @@ question in a program whose apex names one deliverable.
 batching, paged attention, and prefix sharing across unrelated requests. These answer
 how one device serves many requests at once, and this architecture has one agent per
 residency by construction, so the question they answer does not arise here.
+**The exclusion is scoped to one residency, not to the agent**, on the operator's ruling
+of 2026-12-09, "Serial rules are per residency." An agent that holds more than one
+residency, each one strictly serial, is not what it excludes, whether its residencies
+share a device or not, since what is excluded here is the machinery that lets one
+residency serve many requests at once. Batching inside a residency remains a separate
+later ruling.
 
 **Chartered by the token workflow's act of 2026-08-02, no longer deferred.** The
 decode seam, sessions and their append-only protocol, turn processing, the
