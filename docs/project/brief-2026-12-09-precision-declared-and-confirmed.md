@@ -81,20 +81,14 @@ is at 16 bits.
   `validate` and the load open no model file, and no other root read is added.
 - **The #456 gap is this check's known limit.** A check passed as root does not prove
   that the agent's own account can read the file. No second check closes it, since the
-  operator did not choose both. The check also holds at pairing alone, as its reads
-  found the artifact: last, every path it resolved (the artifact, each walked directory,
-  each file, every shard and link target) resolves again to the object it opened, by
-  `st_dev` and `st_ino`, else `ModelUnread`, so the answer is about the objects each
-  path named at its final resolution. A writer other than the console can still change a
-  path after that, and the check does not see it or close this limit. From the end of
-  its pull until the first load the console changes nothing along any path the check
-  resolves, by writing, renaming, linking or removing, which keeps the console from
-  causing such a change. Bytes rewritten in place after a file's digest leave its entry
-  and its inode as they were, so they are past the check as well. The BLAKE3 weights
-  hash each load records names the bytes that load hashed, before it reads them through
-  the same descriptor. The check records SHA-256 alone, so the record does not by itself
-  show a change after the check, and a reader sees one only by comparing the recorded
-  hash with one taken over the bytes the check confirmed.
+  operator did not choose both. The check confirms each file's bytes as its one read
+  found them: last, every path it resolved (the artifact, each walked directory, each
+  file, every shard and link target) resolves again to the object it opened, by `st_dev`
+  and `st_ino`, else `ModelUnread`. It and the load trust one boundary, stated once in
+  `weaver-admin-Spec` section 4: no writer but the console changes the model's files
+  from the end of the pull to the first load and through each load, and neither detects
+  an in-place change by another writer. The console's half is its duty to change nothing
+  along any path the check resolves until the first load.
 - **The SPU carries the members unjudged**, and admission adds no check
   (`weaver-spu-Spec` section 3, `weaver-harness-spu-contract` section 7). Admin's parse
   judges their shape (`weaver-admin-Spec` section 4).

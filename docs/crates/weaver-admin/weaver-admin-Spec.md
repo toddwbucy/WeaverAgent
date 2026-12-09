@@ -2002,18 +2002,18 @@ header from, is compared with the binding's `sha256`, the one digest with a one-
 artifact and the list entry by entry with several. A mismatch refuses `ModelMismatch`
 naming `base-sha256`, both digests and the file. **After the last digest, each directory
 the walk listed is listed again through its descriptor**, and an entry added, removed or
-renamed since the first listing refuses `ModelUnread` naming it, so no file laid during
-the hashing goes unconfirmed beside the files it confirmed. **Last, every path the check
-resolved is resolved again** from the root's descriptor, as step 2 resolves it: the
-artifact's, that of each directory the walk listed, and each file's, every shard of a
-split and every link's target included. Each must name the object the check opened, by
-`st_dev` and `st_ino`, else `ModelUnread` naming it, so the answer is about the objects
-each path named at its final resolution, and an object put in another's place under the
-same name before then refuses. A change along a path after its final resolution is past
-the check, and so are bytes rewritten in place in a file after its digest, which leave
-its entry and its inode as they were (its limit, below). A digest of the wrong shape
-refuses `ModelMismatch` as a mismatch does: one digest for several files, a list for
-one, or a list whose length is not the count of files, so no file goes unconfirmed.
+renamed since the first listing refuses `ModelUnread` naming it, so an entry added
+before that listing refuses rather than standing beside the files it confirmed. **Last,
+every path the check resolved is resolved again** from the root's descriptor, as step 2
+resolves it: the artifact's, that of each directory the walk listed, and each file's,
+every shard of a split and every link's target included. Each must name the object the
+check opened, by `st_dev` and `st_ino`, else `ModelUnread` naming it, so the answer is
+about the objects each path named at its final resolution, and an object put in
+another's place under the same name before then refuses. Nothing past that is detected,
+an in-place change to a file's bytes included (the trust boundary, below). A digest of
+the wrong shape refuses `ModelMismatch` as a mismatch does: one digest for several
+files, a list for one, or a list whose length is not the count of files, so every file
+read is held to its own digest.
 5. **It answers `ModelChecked`** at exit 0, naming the `file-type`, the count of files
 confirmed and the artifact, the digests staying the declaration's so the answer is
 inside the root program's 64 KiB bound (`weaver-admin-operator-contract` section 8)
@@ -2022,49 +2022,48 @@ mismatch the check. It changes no state, starts no process, loads nothing and wr
 trace event. Its length is one full read of the base, which for a 30B model at 16 bits
 is about 58.6 GB.
 
-**It confirms the artifact as its reads found it.** A writer beneath the root can still
-change a directory after the check lists it again, and a writer other than the console
-can still change a path after that path's final resolution, before the answer or after
-it. The check does not see either change, since no check sees past its own last read.
-The check does not close this limit. The console's duty below keeps the console from
-causing such a change. The BLAKE3 weights hash each load records names the bytes that
-load hashed, before it reads them through the same descriptor. The check records SHA-256
-alone, so the record does not by itself show a change after the check, and a reader sees
-one only by comparing the recorded hash with one taken over the bytes the check
-confirmed. Step 4's second listing and final resolutions catch an entry added, removed
-or renamed during the hashing, the check's long step, and an object put in another's
-place. Bytes rewritten in place in a file already hashed keep its entry and its inode,
-so they pass both and are past the check too. Beyond that the console changes nothing
-along any path the check resolves, no file, no directory entry and no link on the way,
-by writing, renaming, linking or removing, from the end of its pull until the first load
-(`weaver-admin-operator-contract` section 8.13). **This check's known limit is the gap
-the #456 ruling named.** It reads as root, so a check passed here does not prove that
-the agent's own account can read the file: a file root reads under a directory the
-agent's account cannot traverse passes here. The SPU's resolution at a load, under the
-agent's identity, answers that reach as it always has, and no second check is added for
-it, on the operator's choice. **The check also holds at pairing alone**: a file changed
-after a path's final resolution, or rewritten in place after its digest, is not
-confirmed again, and the record's BLAKE3 weights hash names the bytes each load hashed.
-**It reads nothing off its models root**: step 2's open beneath the root and step 3's
-header bound keep the root read the ruling grants to the directory models are laid in,
-whichever account writes beneath it. The instruments are owed with the code act, each
-perturbation-verified by removing its check: a fixture artifact under a declared
-`file-type` it does not carry, under a `sha256` one byte off, under one digest where it
-is split, and under a list where it is one file, each refusing `ModelMismatch`. A split
-GGUF whose later shard has no `general.file_type` answers `ModelChecked`. A relative
-path or one off both roots, an absolute link, a link inside the artifact whose target
-lies off the root, a filesystem mounted beneath the root, a file the agent's uid owns or
-can write, a device node, a named pipe, a directory link back to its ancestor, a file
-with a second hard link, a sidecar added after the walk listed its directory, a
-directory whose top level holds two containers that are not one split, and a safetensors
-header past the bound each refuse `ModelUnread`. A split safetensors artifact named by
-its first shard with an `F16` tensor in a later shard refuses `ModelMismatch`, and a
-GGUF cache snapshot under the root whose files are relative links into a blob store
-under the root, its names carrying the split pattern and its targets none, answers
-`ModelChecked`, with renames running beside the walk. A running agent refuses
-`AgentRunning`, and a fixture that matches answers `ModelChecked`. The operator's sudo
-rule that `deploy/create-agent.sh` writes owes the `check-model` line, and the
-observer's rule does not take it.
+**It confirms each file's bytes as its one read found them, inside one trust boundary.**
+The check and the load trust that no writer but the console changes the model's files
+from the end of the pull to the first load and through each load. Neither detects an
+in-place change by another writer: not during the check's hashing, where the entries and
+the inodes stay the same, not between the check and a load, and not between the SPU's
+hash and the decoder's read. The custody rule, that no file is one the agent's own
+account owns or can write (`custody`), narrows who can write, and nothing in this act
+goes further. Step 4's second listing and final resolutions refuse an entry added,
+removed or renamed before them and an object put in another's place under the same name,
+and nothing past them. The console's half of the boundary is its duty: from the end of
+its pull until the first load it changes nothing along any path the check resolves, no
+file, no directory entry and no link on the way, by writing, renaming, linking or
+removing (`weaver-admin-operator-contract` section 8.13). The BLAKE3 weights hash each
+load records names the bytes the SPU read when it hashed them, not the bytes the decoder
+read, and the check answers SHA-256, so the record has no check-time BLAKE3 to compare
+with: it identifies a later read and does not by itself show that a change happened.
+**This check's known limit is the gap the #456 ruling named.** It reads as root, so a
+check passed here does not prove that the agent's own account can read the file: a file
+root reads under a directory the agent's account cannot traverse passes here. The SPU's
+resolution at a load, under the agent's identity, answers that reach as it always has,
+and no second check is added for it, on the operator's choice. **The check also holds at
+pairing alone**: no file is confirmed again after it, and a change past it falls to the
+trust boundary above. **It reads nothing off its models root**: step 2's open beneath
+the root and step 3's header bound keep the root read the ruling grants to the directory
+models are laid in, whichever account writes beneath it. The instruments are owed with
+the code act, each perturbation-verified by removing its check: a fixture artifact under
+a declared `file-type` it does not carry, under a `sha256` one byte off, under one
+digest where it is split, and under a list where it is one file, each refusing
+`ModelMismatch`. A split GGUF whose later shard has no `general.file_type` answers
+`ModelChecked`. A relative path or one off both roots, an absolute link, a link inside
+the artifact whose target lies off the root, a filesystem mounted beneath the root, a
+file the agent's uid owns or can write, a device node, a named pipe, a directory link
+back to its ancestor, a file with a second hard link, a sidecar added after the walk
+listed its directory, a directory whose top level holds two containers that are not one
+split, and a safetensors header past the bound each refuse `ModelUnread`. A split
+safetensors artifact named by its first shard with an `F16` tensor in a later shard
+refuses `ModelMismatch`, and a GGUF cache snapshot under the root whose files are
+relative links into a blob store under the root, its names carrying the split pattern
+and its targets none, answers `ModelChecked`, with renames running beside the walk. A
+running agent refuses `AgentRunning`, and a fixture that matches answers `ModelChecked`.
+The operator's sudo rule that `deploy/create-agent.sh` writes owes the `check-model`
+line, and the observer's rule does not take it.
 
 **Gate-con's enrollment.** On the operator's rulings of 2026-11-25, "Pairing is admincon
 only" and gate-con "is not started, enrolled or tested at pairing. It is created at loop

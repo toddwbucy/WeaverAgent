@@ -1745,24 +1745,19 @@ sections 2 and 4).
 **The limit the ruling keeps.** The root program reads the base as root, so a check
 passed here does not prove that the agent's own account can read the file. That is the
 gap the #456 ruling of 2026-09-05 named (`weaver-admin-PRD` section 4.3), and it is this
-check's known limit. No second check closes it. The check also holds at pairing alone,
-and confirms the artifact as its reads found it: last, every path it resolved resolves
-again to the object it opened, and the answer is about the objects each path named at
-its final resolution. A writer other than the console can still change a path after that
-path's final resolution, before the answer or after it, and the check does not see it.
-The check does not close this limit. The console's duty above, to change nothing along
-any path the check resolves from the end of its pull until the first load, keeps the
-console from causing such a change. Bytes rewritten in place in a file after its digest
-leave its entry and its inode as they were, so they are past the check as well. The
-BLAKE3 weights hash each load records names the bytes that load hashed, before it reads
-them through the same descriptor. The check records SHA-256 alone, so the record does
-not by itself show a change after the check, and a reader sees one only by comparing the
-recorded hash with one taken over the bytes the check confirmed. The read stays beneath
-one models root, the model mount `/mnt/weaver/model` or the stack's `<prefix>/models`:
-an artifact off both refuses `ModelUnread` with the reason `off-mount`, and every file
-opens beneath a descriptor held on the root, so no link and no account that writes
-beneath it leads the read off it, with its header read bounded (`weaver-admin-Spec`
-section 4), so the ruling widens no other root read.
+check's known limit. No second check closes it. The check confirms each file's bytes as
+its one read found them, and the answer is about the objects each path named at its
+final resolution. It and the load trust one boundary, stated once in `weaver-admin-Spec`
+section 4 (the model's check at pairing): no writer but the console changes the model's
+files from the end of the pull to the first load and through each load, and neither
+detects an in-place change by another writer. The console's half is its duty above. The
+BLAKE3 weights hash a load records identifies the bytes the SPU read when it hashed, and
+does not by itself show that a change happened. The read stays beneath one models root,
+the model mount `/mnt/weaver/model` or the stack's `<prefix>/models`: an artifact off
+both refuses `ModelUnread` with the reason `off-mount`, and every file opens beneath a
+descriptor held on the root, so no link and no account that writes beneath it leads the
+read off it, with its header read bounded (`weaver-admin-Spec` section 4), so the ruling
+widens no other root read.
 
 **The grants.** Version 5's list is sixteen: the fifteen of version 4, then
 `check-model`. An operator's rule grants it, and an observer's does not.
