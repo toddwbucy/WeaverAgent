@@ -742,7 +742,21 @@ the devices are a set.**
 pub struct ModelBinding {
     pub artifact: ArtifactRef,
     pub devices: Vec<DeviceOrdinal>,
+    pub sha256: Option<BaseDigest>,
+    pub file_type: Option<FileType>,
     pub adapter: Option<Box<AdapterBinding>>,
+}
+
+#[serde(untagged)]
+pub enum BaseDigest {
+    File(String),
+    Shards(Vec<String>),
+}
+
+pub enum FileType {
+    #[serde(rename = "bf16")] Bf16,
+    #[serde(rename = "f16")] F16,
+    #[serde(rename = "q8_0")] Q8_0,
 }
 
 pub struct AdapterBinding {
@@ -763,6 +777,53 @@ the placement decision this crate exists not to make. Whether the devices
 exist, whether they can reach each other, and whether the backend can shard
 across that many are all admission's, per `weaver-spu-Spec` section 3, and
 this crate answers well-formed and nothing more.
+
+**The decode binding declares its base's bytes and its precision**, on the operator's
+ruling of 2026-12-09: "the binding gains a sha256 for the base and an explicit expected
+file type, so the check compares data, not a filename." `sha256` is the SHA-256 of the
+base's file, 64 lowercase hexadecimal characters, the value Hugging Face publishes for
+it and the download checks once. Where the artifact is split, `sha256` is a list with
+one such digest per shard, in split order, the order the weights hash reads them
+(`weaver-spu-Spec` section 3), so each entry is a value Hugging Face publishes.
+`file-type` is the precision the operator chose, a name from
+a closed list. Each name stands for one value of the GGUF key `general.file_type`, the
+engine's `llama_ftype`:
+
+| `file-type` | `general.file_type` |
+| --- | --- |
+| `bf16` | 32 |
+| `f16` | 1 |
+| `q8_0` | 7 |
+
+A decode binding at 16 bits, on one file across two devices, reads:
+
+```toml
+[spu-instruction.decoder.model-binding]
+artifact = "<base GGUF>"
+devices = [0, 1]
+sha256 = "<64 lowercase hex>"
+file-type = "bf16"
+```
+
+The list grows by addition, one row in the act that brings a precision into WeaverTools'
+support. **Precision is the operator's choice, and this crate carries no rule about
+it**, on the operator's word of 2026-12-08 that it "doesn't have anything to do with
+Weaver Agent or Weaver Tools itself". The members state which bytes and which precision
+the operator chose, so that a check compares data. Both members are required on the
+decode binding. A missing member refuses `MissingField` naming it, as
+`spu-instruction.decoder.model-binding.sha256` or
+`spu-instruction.decoder.model-binding.file-type`, and a digest of another shape or a
+name outside the list refuses `BadValue` naming the member, as does an empty list.
+Nothing defaults. The two
+are the operator's claims, judged here for shape alone, and the SPU confirms both
+against the artifact at every admission, under the agent's identity
+(`weaver-spu-Spec` section 3). **The classify binding carries neither.** It names a
+safetensors artifact on the native engine, which has no `general.file_type`, so either
+member there refuses `BadValue` naming `classify.model-binding.<member>`, until the
+classify act states their native spelling. The instruments are the parse's tests, each
+perturbation-verified: a decode binding missing each member, a digest of 63 characters
+and one in upper case, an empty list, a name outside the list, and each member on the
+classify binding.
 
 **The binding may carry one LoRA adapter**, per the weaver-spu adapter binding
 amendment ADP-1: the optional table `[spu-instruction.decoder.model-binding.adapter]`

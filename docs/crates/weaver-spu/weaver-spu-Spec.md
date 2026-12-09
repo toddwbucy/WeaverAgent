@@ -771,6 +771,29 @@ would fail the judgment as well as the resolution is what makes the refusal's id
 report which step ran first, and a test that asserted only that the header parses would
 pass with the whole ordering inverted.
 
+**The binding's declared base is confirmed at every admission**, on the operator's ruling
+of 2026-12-09: "It re-hashes the model file against a digest recorded in the binding. It
+also reads the file's general.file_type and compares it with the precision the
+declaration states." Two checks join the free steps, both under the agent's identity,
+the identity a load runs as (`weaver-admin-PRD` section 4.3). **The file type is the
+header read's**: the artifact's `general.file_type` is compared with the value the
+binding's `file-type` names (`weaver-types-Spec` section 2), and a mismatch refuses
+`ArtifactUnreadable` at `file-type`, its account naming the declared name, the value
+found and the path. A header with no `general.file_type` refuses the same way, as the
+read back already refuses such a model (section 3.1.1). **The digest is the weights
+hash's neighbour**: each file's SHA-256, taken in the same pass over the pinned
+descriptors that the weights hash reads, is compared with the binding's `sha256`, the
+one digest for a file and the list entry by entry in split order for a split. A
+mismatch, or a list whose length is not the split's count, refuses
+`ArtifactUnreadable` at `base-sha256`, its account naming the shard, both digests and
+the path, before any device is taken. Both refusals are the adapter's
+pattern (`adapter-hash`, below) applied to the base, and neither moves the record's
+identity, which stays the BLAKE3 weights hash. The confirm therefore holds at the
+first load after a pairing and at every load after it, since storage can change
+between two loads. The instruments are owed with the code act: a fixture artifact under
+a declared `file-type` it does not carry and under a `sha256` one byte off, each
+refused before any device is taken, each perturbation-verified by removing its check.
+
 ```graph
 node: spu-header-read-touches-no-device
 kind: assertion
@@ -1106,7 +1129,7 @@ The `engine` block is one object. Its members are in this order.
 | `read_back.n_batch`, `read_back.n_ubatch` | read back | The batch sizes the context holds. |
 | `read_back.n_layer`, `read_back.n_ctx_train` | read back | The model's layer count and training context length. |
 | `read_back.rope_type` | read back | The RoPE type as the wrapper reports it: `"norm"`, `"neox"`, `"mrope"` or `"vision"`. `null` means none or a type the wrapper does not recognise (3.1.4). |
-| `read_back.file_type` | read back | The model's `general.file_type` metadata value, the quantization. The weights hash (section 3) already covers the tensors' bytes. A model without the key refuses the load. |
+| `read_back.file_type` | read back | The model's `general.file_type` metadata value, the quantization. The weights hash (section 3) already covers the tensors' bytes. A model without the key refuses the load. The value is the one admission compared with the binding's `file-type` at the header read (section 3), on the operator's ruling of 2026-12-09, so a record carries the precision the declaration named. |
 | `set.n_ubatch` | set | 512, the engine's default before the set. |
 | `set.type_k`, `set.type_v` | set | `"f16"`, the KV element types. |
 | `set.flash_attn` | set | `"enabled"` or `"disabled"`. Never auto. AUTO resolves during graph reserve and reports its choice only in the log. So the crate sets the value AUTO resolved to on the lane, measured from that log line per placement. A context whose value is auto renders no blocks, and its session does not open. |

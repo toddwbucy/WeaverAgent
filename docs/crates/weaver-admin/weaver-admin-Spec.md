@@ -1325,7 +1325,13 @@ no site. **A declared adapter's artifact is checked the same way** (weaver-spu
 adapter binding amendment ADP-1): an empty member refuses `ConfigInvalid` naming
 `spu-instruction.decoder.model-binding.adapter.artifact`, and this crate neither
 resolves, opens nor hashes the adapter, whose digests are the declaration's claims
-and the SPU's to check at admission. The checks are a list a reviewer reads against the charter's boundary,
+and the SPU's to check at admission. **The base's `sha256` and `file-type` are judged
+the same way**, on the operator's ruling of 2026-12-09 that precision is declared with
+the model: the parse judges their shape (`weaver-types-Spec` section 2), and this crate
+neither opens the base, hashes it nor reads its header. Confirming them against the
+artifact is the SPU's at admission, under the agent's identity (`weaver-spu-Spec`
+section 3), since a look from here runs as root (`weaver-admin-PRD` section 4.3).
+The checks are a list a reviewer reads against the charter's boundary,
 and review is the instrument that holds the set, stated rather than left to look
 like an omission. **One member of the set has a test and has had one since the
 crate landed**, as of 2026-09-07 per issue #481: a home that does not exist refuses

@@ -83,9 +83,20 @@ must link the training base, source adapter and converted runtime artifacts.
 The operator chooses that fixture, and #435 records its conversion.
 
 Each proof's runtime base is a bf16 GGUF converted from the pinned revision
-of its training base. A quantized base is a different model. It does not
-stand for the proof base, on the operator's word of 2026-11-08. The converted
-adapter keeps the precision its source tensors were saved in.
+of its training base. For the proofs, a quantized base is a different model.
+It does not stand for the proof base, on the operator's word of 2026-11-08.
+The converted adapter keeps the precision its source tensors were saved in.
+
+That word scoped the proofs and nothing after them, on the operator's word of
+2026-12-08: "that ruling was about our initial testing to make sure everything
+works." Precision is the operator's choice from there on. It is declared with
+the model, in the binding's `file-type` and `sha256` (`weaver-types-Spec`
+section 2), on the operator's ruling of 2026-12-09. The suite's requirement is
+reproducible output under the precision the declaration names, and no Spec
+carries a precision rule. A quantized base still has another weights hash, so
+a record names which one ran. The first agent stays at 16 bits for now, on the
+operator's word of 2026-12-09: "for now we keep everything FP16 and once we
+have that working we will look at creating a Q8 version of the same agent."
 
 ## 2. Acquisition and pre-load judgment
 

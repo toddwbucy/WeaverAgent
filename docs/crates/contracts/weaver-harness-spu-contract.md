@@ -424,7 +424,11 @@ it, admin validates it, the harness carries it, and the SPU resolves it. **It ma
 one `adapter` table** (weaver-spu adapter binding amendment ADP-1, `weaver-types-Spec`
 section 2): the harness carries it opaque, an absent adapter crosses as no `adapter`
 key, and the SPU builds its adapter request from the table and checks it at admission.
-Nothing else in this contract changes with it.
+Nothing else in this contract changes with it. **It carries the base's `sha256` and
+`file-type`** (`weaver-types-Spec` section 2), on the operator's ruling of 2026-12-09:
+the harness carries both opaque, and the SPU confirms both against the artifact at
+admission (`weaver-spu-Spec` section 3), refusing `ArtifactUnreadable` on either
+mismatch. No refusal case is added to this seam.
 
 `residual-readout-election` is drawn as of the route act of 2026-08-10, defined
 beside the binding at the same section. The SPU judges at admit what the

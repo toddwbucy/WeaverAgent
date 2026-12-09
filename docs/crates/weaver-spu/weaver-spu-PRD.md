@@ -262,7 +262,12 @@ directive. It ends in residency confirmed or in a typed refusal.
    and what its basic dimensions are, without reading tensor data and without touching
    the device. That is a mechanic worth keeping, because it converts the most common
    shape of a bad binding, an artifact that is present and wrong, into a refusal that
-   costs no device work.
+   costs no device work. **The header's precision is compared with the binding's**, on
+   the operator's ruling of 2026-12-09, "the check compares data, not a filename": the
+   artifact's `general.file_type` must be the value the binding's `file-type` names
+   (`weaver-types-Spec` section 2), and a mismatch refuses here. The binding's `sha256`
+   is compared with the artifact's bytes beside the weights hash, still before any
+   device is taken (`weaver-spu-Spec` section 3).
 3. **Judge the assigned devices and the readout election against what admission
    requires.** The binding names the devices, per `weaver-types-PRD` section 2.1 and the
    ruling of 2026-08-03, and this crate judges those and selects none. What the
