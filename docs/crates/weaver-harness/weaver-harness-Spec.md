@@ -950,9 +950,7 @@ primitive that sleeps against a list and wakes on the first readiness. The
 reads stay the blocking reads they are, the service stays serial with one
 exchange in flight, and the no-runtime election of section 1 stands
 untouched: this is the syscall those runtimes wrap, not the runtime that
-section refuses. The serial service is per residency, on the operator's ruling of
-2026-12-09, "Serial rules are per residency." A rotation of timed non-blocking peeks
-was weighed and
+section refuses. A rotation of timed non-blocking peeks was weighed and
 declined, a pause between peeks being latency added to every streamed token
 and a walk that lengthens with every organ the body grows.
 

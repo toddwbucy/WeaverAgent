@@ -461,9 +461,9 @@ flush, and the elision's span.
 
 **The harness guarantees** that it opens no session before residency
 confirms and no second session ever. That one generation is in flight at
-a time, a rule that is per residency, on the operator's ruling of 2026-12-09,
-"Serial rules are per residency." That every ask carries the turn's context.
-That every generation
+a time. Both guarantees are per residency, on the operator's ruling of
+2026-12-09, "Serial rules are per residency." That every ask carries the
+turn's context. That every generation
 carries the whole sampling set and its bound, the same set for every
 generation of a turn, and that a re-feed carries its recorded generation's
 values (`weaver-spu-Spec` section 8). That it never touches the
