@@ -2003,13 +2003,14 @@ artifact and the list entry by entry with several. A mismatch refuses `ModelMism
 naming `base-sha256`, both digests and the file. **After the last digest, each directory
 the walk listed is listed again through its descriptor**, and an entry added, removed or
 renamed since the first listing refuses `ModelUnread` naming it, so no file laid during
-the hashing goes unconfirmed beside the files it confirmed. **Last, the artifact path is
-resolved again** from the root's descriptor, as step 2 resolves it, and must name the
-directory or the file the check read, by `st_dev` and `st_ino`, else `ModelUnread`
-naming it, so the answer is about the artifact the declaration names when it is given. A
-digest of the wrong shape refuses `ModelMismatch` as a mismatch does: one digest for
-several files, a list for one, or a list whose length is not the count of files, so no
-file goes unconfirmed.
+the hashing goes unconfirmed beside the files it confirmed. **Last, the artifact path
+and every file's path are resolved again** from the root's descriptor, as step 2
+resolves them, every shard of a split and every link's target included, and each must
+name the directory or the file the check read, by `st_dev` and `st_ino`, else
+`ModelUnread` naming it, so the answer is about the files the declaration names when it
+is given and not about files since replaced under the same names. A digest of the wrong
+shape refuses `ModelMismatch` as a mismatch does: one digest for several files, a list
+for one, or a list whose length is not the count of files, so no file goes unconfirmed.
 5. **It answers `ModelChecked`** at exit 0, naming the `file-type`, the count of files
 confirmed and the artifact, the digests staying the declaration's so the answer is
 inside the root program's 64 KiB bound (`weaver-admin-operator-contract` section 8)
@@ -2021,11 +2022,12 @@ is about 58.6 GB.
 **It confirms the artifact as its reads found it.** A writer beneath the root can still
 change a directory after the check lists it again, or the artifact after the check
 answers, and no check sees past its own last read. Step 4's second listing and final
-resolution catch a change made during the hashing, the check's long step. Beyond that
-the console writes nothing beneath the artifact from the end of its pull until the first
-load (`weaver-admin-operator-contract` section 8.13). **This check's known limit is the
-gap the #456 ruling named.** It reads as root, so a check passed here does not prove
-that the agent's own account can read the file: a file root reads under a directory the
+resolutions catch a change made during the hashing, the check's long step. Beyond that
+the console writes to no file the check reads and no directory it lists, every shard of
+a split and every link's target included, from the end of its pull until the first load
+(`weaver-admin-operator-contract` section 8.13). **This check's known limit is the gap
+the #456 ruling named.** It reads as root, so a check passed here does not prove that
+the agent's own account can read the file: a file root reads under a directory the
 agent's account cannot traverse passes here. The SPU's resolution at a load, under the
 agent's identity, answers that reach as it always has, and no second check is added for
 it, on the operator's choice. **The check also holds at pairing alone**: a file changed

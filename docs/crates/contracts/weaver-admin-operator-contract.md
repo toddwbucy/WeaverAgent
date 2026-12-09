@@ -1732,8 +1732,9 @@ sections 2 and 4).
   connector's own bound on this ask allows that read.
 - **The console asks it at the pairing's confirm**, once the model's pull has landed
   under the model mount and the agent's declaration names it, and before the agent's
-  first load, and **writes nothing beneath the artifact from the end of its pull until
-  that load**, since the check confirms the artifact only as its reads found it. **The
+  first load, and **writes to no file the check reads and no directory it lists from the
+  end of its pull until that load**, every shard of a split and every link's target
+  included, since the check confirms the artifact only as its reads found it. **The
   pairing goes on only on `ModelChecked` at exit 0.** Every other answer, a
   `ModelMismatch`, a `ModelUnread`, any other refusal or a `fault`, leaves the model
   unconfirmed and refuses the pairing, and the console may ask again once the cause is
