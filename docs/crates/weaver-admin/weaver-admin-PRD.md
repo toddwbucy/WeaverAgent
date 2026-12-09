@@ -1245,8 +1245,10 @@ VM's console before the first SSH and can read the host key's fingerprints there
 appliance's connectors dial the console's link port, since the console is the network
 service whose work is to listen. The console fetches models, and the appliance dials the
 console for them. **The pairing confirms the model**, on the operator's ruling of
-2026-12-09: the console asks admin-con's `check_model`, which runs admin's `check-model`
-line as root (section 4.3), and refuses the pairing on either mismatch it answers.
+2026-12-09: once the model's pull and the declaration's install have landed over the
+pairing's link, and before the agent's first load, the console asks admin-con's
+`check_model`, which runs admin's `check-model` line as root (section 4.3), and refuses
+the pairing on either mismatch it answers.
 
 **What an appliance reaches outbound is the operator's**, on the operator's ruling of
 2026-11-15. A carry set carries no egress limit.

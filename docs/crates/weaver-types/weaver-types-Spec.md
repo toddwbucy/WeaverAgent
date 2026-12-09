@@ -784,12 +784,15 @@ file type, so the check compares data, not a filename." `sha256` is the SHA-256 
 artifact's bytes, 64 lowercase hexadecimal characters. It is one digest where the
 artifact is one file, and a list where it is several: one digest per shard in split
 order for a split, or one per regular file in the canonical walk's order for a
-directory, the orders the weights hash reads them in (`weaver-spu-Spec` section 3). Where
-Hugging Face publishes a file's digest, that is the value. Where the operator builds the
-file, as a locally converted base is built, the operator digests it once when it is
-built. `file-type` is the precision the operator chose, a name from a closed list. Each
-name stands for one value of the GGUF key `general.file_type`, the engine's
-`llama_ftype`, and, where it has one, one safetensors tensor type:
+directory, the orders the weights hash reads them in (`weaver-spu-Spec` section 3).
+Where Hugging Face publishes a file's SHA-256, as it does for a file kept in large-file
+storage, that is the value. Every other file of the artifact, a directory's small
+sidecars among them, whose published identifier is a git object id and not a SHA-256, is
+digested by the operator over its bytes. Where the operator builds the file, as a
+locally converted base is built, the operator digests it once when it is built.
+`file-type` is the precision the operator chose, a name from a closed list. Each name
+stands for one value of the GGUF key `general.file_type`, the engine's `llama_ftype`,
+and, where it has one, one safetensors tensor type:
 
 | `file-type` | `general.file_type` | safetensors `dtype` |
 | --- | --- | --- |
@@ -1733,6 +1736,11 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   text: the name and the header's value or `dtype`s, or the two digests, or the digest
   count and the file count where the digest's shape is not the artifact's. A GGUF with
   no `general.file_type` is found `absent`. `path` is the file judged.
+- **`ModelUnread`** refuses `check-model` where a file of the artifact could not be read
+  as root: it does not resolve, resolves off the model mount, is not a regular file, or
+  its header passes the read's bound or does not parse. `path` is the file and `reason`
+  says which. It is admin's own refusal, apart from the SPU's `ArtifactUnresolvable` and
+  `ArtifactUnreadable`, which judge under the agent's identity.
 - **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
   or entered, null where it held none, which admin writes on the manifest line.
   It is required on the wire, as the report's other members are, except where the
@@ -1805,6 +1813,7 @@ pub enum LifecycleRefusal {
     PromptRefused { cause: PromptInput },
     RestoreUnnamed,
     ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
+    ModelUnread { path: String, reason: String },
 }
 
 pub enum ModelCheck {

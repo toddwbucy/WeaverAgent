@@ -345,8 +345,9 @@ invocation holding it, and lays the loop in every other state. A running agent g
 with the loop its load read, and the next load runs the one laid. `gate-request` and
 `gate-adopt` take the invocation lock as `install-loop` does, refuse
 `InvocationInFlight` where it does, and change no state of the table. `check-model`
-takes the invocation lock as `validate` does, refuses `InvocationInFlight` where it
-does, and changes no state of the table (section 8.13). `read-loop` takes no
+is answered only while the agent is down, as `seed` is: it takes the invocation lock,
+refuses `InvocationInFlight` where an invocation holds it and `AgentRunning` wherever
+`seed` refuses it, and changes no state of the table (section 8.13). `read-loop` takes no
 lock and answers alike in every state. Beside an install it reads the file from before
 the install's rename or from after it, whole. `show` alone reads beside a holder, and
 what it prints is one ladder (`weaver-admin-Spec` section 3): `InTransition` at once
@@ -1161,7 +1162,7 @@ the M events.
 | --- | --- | --- |
 | any | a `show`, a `loop`, a `prompt` or a `save_points` ask, granted | no change. It starts beside whatever stands, and is not a run this machine holds |
 | any | a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` ends | no change. Its final line goes to its own connection alone, never kept as the last ended |
-| A0 | a verb ask other than `show`, `loop`, `prompt` or `save_points`, an `install_loop`, a `gate_request`, a `gate_adopt`, an `install_prompt` or a `restore_named` included, granted | A1, holding that run, its id drawn now, before sudo starts on its line |
+| A0 | a verb ask other than `show`, `loop`, `prompt` or `save_points`, an `install_loop`, a `gate_request`, a `gate_adopt`, an `install_prompt`, a `restore_named` or a `check_model` included, granted | A1, holding that run, its id drawn now, before sudo starts on its line |
 | A1 | a `force-unload` ask, granted, while the run A1 holds is an `unload` | A2, holding both |
 | A1 | any other verb ask but `show`, `loop`, `prompt` or `save_points`, granted | A1, that ask refused `busy` |
 | A1 | the run A1 holds ends | A0, its final line kept as the last ended |
@@ -1177,7 +1178,8 @@ connection of an older version sees a newer version's run under its own name, th
 exception to section 8.2's rule that an older version's exchanges never change: an
 `install-loop` asked on a connection of version 2 or later, or a `gate-request` or
 `gate-adopt` asked on a connection of version 3 or later, or a `seed` asked on a
-connection of version 4 or later, is named in an older connection's `standing`, `ended`
+connection of version 4 or later, or a `check-model` asked on a connection of version 5
+or later, is named in an older connection's `standing`, `ended`
 and `busy` by that line's name. One connector stands for an agent, so the two versions meet only
 where a connector changes version, and hiding a standing run would read as "did not run"
 for a run that stands.
@@ -1371,9 +1373,9 @@ of the connector account's, and can:
   the next opening.
 - on a log connection, send scripted lines with their flag, markers, and `log_behind`,
   let the newest log connection replace the older when it opens, and close.
-- speak version 1 alone, refusing a later opening `version_unknown`, or version 2, or
-  version 3. At version 2 it answers the ten grants, and at version 2 or later an
-  `install_loop` with `started` and a
+- speak version 1 alone, refusing a later opening `version_unknown`, or version 2, 3, 4
+  or 5, refusing an opening above the version it is set to. At version 2 it answers the
+  ten grants, and at version 2 or later an `install_loop` with `started` and a
   configured object, recording the bytes it took. It answers a `loop` with a configured
   frame, `none`, a refusal or a `fault`. It refuses either `not_granted` or `busy`, and
   refuses an `install_loop` whose bytes run late `ask_malformed`.
@@ -1713,28 +1715,32 @@ sections 2 and 4).
 - **The root program reads the agent's declaration and confirms the serving decode
   binding's base as root**: its precision against `file-type` at the header, then its
   bytes against `sha256`, file by file (`weaver-admin-Spec` section 4, the model's check
-  at pairing). It takes the invocation lock as `validate` does and changes no state
-  (section 4.1). It loads nothing, starts no process and writes nothing but its
-  `admin.log` line.
+  at pairing). It is answered only while the agent is down, as `seed` is (section 4.1),
+  so a running agent is unloaded before a check. It takes the parse alone, not the
+  inventory. It loads nothing, starts no process and writes nothing but its `admin.log`
+  line.
 - **`ran` carries the root program's object.** At exit 0 it is `ModelChecked`, naming
   the `file-type` and `sha256` confirmed and the artifact. At exit 1 it is a refusal:
-  `ConfigInvalid` where the declaration does not parse or lacks a member,
-  `ArtifactUnresolvable` or `ArtifactUnreadable` where the artifact cannot be found or
-  read, `ModelMismatch` naming the check (`file-type` or `base-sha256`), the declared
-  value, the value found and the path, or `InvocationInFlight` (`weaver-types-Spec`
-  section 4).
+  `NoSuchAgent`, `ConfigInvalid` where the declaration does not parse or lacks a member,
+  `ModelUnread` naming a file that could not be read as root and why, `ModelMismatch`
+  naming the check (`file-type` or `base-sha256`), the declared value, the value found
+  and the path, `AgentRunning` or `InvocationInFlight` (`weaver-types-Spec` section 4).
 - **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.
-- **The console asks it at the pairing's confirm**, and refuses the pairing on a
-  `ModelMismatch`. The pairing itself stays the console's and is not carried (section
-  8.10).
+- **The console asks it at the pairing's confirm**, once the model's pull and the
+  declaration's install, which the pairing's link carries, have both landed, and before
+  the agent's first load. It refuses the pairing on a `ModelMismatch`. A check asked
+  before the model stands refuses `ModelUnread`. The pairing itself and the order of its
+  steps stay the console's and are not carried (section 8.10).
 
 **The limit the ruling keeps.** The root program reads the base as root, so a check
 passed here does not prove that the agent's own account can read the file. That is the
 gap the #456 ruling of 2026-09-05 named (`weaver-admin-PRD` section 4.3), and it is this
 check's known limit. No second check closes it. The check also holds at pairing alone: a
-file changed after it is not confirmed again.
+file changed after it is not confirmed again. The read stays inside one artifact's files
+on the model mount, its header read bounded (`weaver-admin-Spec` section 4), so the
+ruling widens no other root read.
 
 **The grants.** Version 5's list is sixteen: the fifteen of version 4, then
 `check-model`. An operator's rule grants it, and an observer's does not.
