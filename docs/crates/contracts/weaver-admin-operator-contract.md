@@ -1747,9 +1747,12 @@ passed here does not prove that the agent's own account can read the file. That 
 gap the #456 ruling of 2026-09-05 named (`weaver-admin-PRD` section 4.3), and it is this
 check's known limit. No second check closes it. The check also holds at pairing alone,
 and confirms the artifact as its reads found it: last, every path it resolved resolves
-again to the object it opened, and from the end of its pull until the first load the
-console changes nothing along any path the check resolves (above). A file changed after
-that is not confirmed again. The read stays beneath one models root, the model mount
+again to the object it opened, and the answer is about the objects each path named at
+its final resolution. A writer other than the console can still change a path after that
+path's final resolution, before the answer or after it, and the check does not see it.
+That is closed only by the console's duty above, to change nothing along any path the
+check resolves from the end of its pull until the first load, and by the BLAKE3 weights
+hash each load records. The read stays beneath one models root, the model mount
 `/mnt/weaver/model` or the stack's `<prefix>/models`: an artifact off both refuses
 `ModelUnread` with the reason `off-mount`, and every file opens beneath a descriptor
 held on the root, so no link and no account that writes beneath it leads the read off

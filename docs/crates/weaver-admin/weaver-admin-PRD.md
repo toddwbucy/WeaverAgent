@@ -650,13 +650,15 @@ against the binding's `sha256` (`weaver-admin-Spec` section 4,
 `weaver-admin-operator-contract` section 8.13). It reads beneath one models root alone,
 the model mount or the stack's models directory, every file opened beneath a descriptor
 held on that root, so no other account can steer the root read off it. Last, every path
-the check resolved resolves again to the object it opened, and the console changes
-nothing along those paths from the end of its pull until the first load. The override is
-that one check's alone. The rest of the #456 ruling stands: the inventory, `validate`
-and the load open no model file, and no other root read of an agent's files is added.
-**The gap the #456 ruling named is this check's known limit**: a check passed as root
-does not prove that the agent's own account can read the file. No second check closes
-it.
+the check resolved resolves again to the object it opened, so the answer is about the
+objects each path named at its final resolution. A change after that is past the check,
+and only the console's duty to change nothing along those paths from the end of its pull
+until the first load, and the BLAKE3 weights hash each load records, close it. The
+override is that one check's alone. The rest of the #456 ruling stands: the inventory,
+`validate` and the load open no model file, and no other root read of an agent's files
+is added. **The gap the #456 ruling named is this check's known limit**: a check passed
+as root does not prove that the agent's own account can read the file. No second check
+closes it.
 
 Reached as the front half of a load, a clean inventory flows into step 4 and a failure
 refuses before any process exists, a failed data-mount check among them. Invoked

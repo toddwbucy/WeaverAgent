@@ -2007,11 +2007,11 @@ the hashing goes unconfirmed beside the files it confirmed. **Last, every path t
 resolved is resolved again** from the root's descriptor, as step 2 resolves it: the
 artifact's, that of each directory the walk listed, and each file's, every shard of a
 split and every link's target included. Each must name the object the check opened, by
-`st_dev` and `st_ino`, else `ModelUnread` naming it, so an object put in another's place
-under the same name before that path's last resolution refuses. A change along a path
-after its last resolution, while the check resolves the paths after it, is past the
-check, as its limit below states. A digest of the wrong shape refuses `ModelMismatch` as
-a mismatch does: one digest for several files, a list for one, or a list whose length is
+`st_dev` and `st_ino`, else `ModelUnread` naming it, so the answer is about the objects
+each path named at its final resolution, and an object put in another's place under the
+same name before then refuses. A change along a path after its final resolution is past
+the check (its limit, below). A digest of the wrong shape refuses `ModelMismatch` as a
+mismatch does: one digest for several files, a list for one, or a list whose length is
 not the count of files, so no file goes unconfirmed.
 5. **It answers `ModelChecked`** at exit 0, naming the `file-type`, the count of files
 confirmed and the artifact, the digests staying the declaration's so the answer is
@@ -2022,23 +2022,24 @@ trace event. Its length is one full read of the base, which for a 30B model at 1
 is about 58.6 GB.
 
 **It confirms the artifact as its reads found it.** A writer beneath the root can still
-change a directory after the check lists it again, a path after the check resolves it
-the last time, while it resolves the paths after it, or the artifact after the check
-answers, and no check sees past its own last read. Step 4's second listing and final
-resolutions catch a change made during the hashing, the check's long step. Beyond that
-the console changes nothing along any path the check resolves, no file, no directory
-entry and no link on the way, by writing, renaming, linking or removing, from the end of
-its pull until the first load (`weaver-admin-operator-contract` section 8.13). **This
-check's known limit is the gap the #456 ruling named.** It reads as root, so a check
-passed here does not prove that the agent's own account can read the file: a file root
-reads under a directory the agent's account cannot traverse passes here. The SPU's
-resolution at a load, under the agent's identity, answers that reach as it always has,
-and no second check is added for it, on the operator's choice. **The check also holds at
-pairing alone**: a file changed after the first load, or along a path the check resolved
-against the console's duty above, is not confirmed again, and the record's BLAKE3
-weights hash names the bytes each load served. **It reads nothing off its models root**:
-step 2's open beneath the root and step 3's header bound keep the root read the ruling
-grants to the directory models are laid in, whichever account writes beneath it. The
+change a directory after the check lists it again, and a writer other than the console
+can still change a path after that path's final resolution, before the answer or after
+it. The check does not see either change, since no check sees past its own last read.
+That limit is closed only by the console's duty below and by the BLAKE3 weights hash
+each load records. Step 4's second listing and final resolutions catch a change made
+during the hashing, the check's long step. Beyond that the console changes nothing along
+any path the check resolves, no file, no directory entry and no link on the way, by
+writing, renaming, linking or removing, from the end of its pull until the first load
+(`weaver-admin-operator-contract` section 8.13). **This check's known limit is the gap
+the #456 ruling named.** It reads as root, so a check passed here does not prove that
+the agent's own account can read the file: a file root reads under a directory the
+agent's account cannot traverse passes here. The SPU's resolution at a load, under the
+agent's identity, answers that reach as it always has, and no second check is added for
+it, on the operator's choice. **The check also holds at pairing alone**: a file changed
+after a path's final resolution is not confirmed again, and the record's BLAKE3 weights
+hash names the bytes each load served. **It reads nothing off its models root**: step
+2's open beneath the root and step 3's header bound keep the root read the ruling grants
+to the directory models are laid in, whichever account writes beneath it. The
 instruments are owed with the code act, each perturbation-verified by removing its
 check: a fixture artifact under a declared `file-type` it does not carry, under a
 `sha256` one byte off, under one digest where it is split, and under a list where it is

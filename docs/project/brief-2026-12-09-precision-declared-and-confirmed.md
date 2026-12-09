@@ -84,9 +84,12 @@ is at 16 bits.
   operator did not choose both. The check also holds at pairing alone, as its reads
   found the artifact: last, every path it resolved (the artifact, each walked directory,
   each file, every shard and link target) resolves again to the object it opened, by
-  `st_dev` and `st_ino`, else `ModelUnread`. From the end of its pull until the first
-  load the console changes nothing along any path the check resolves, by writing,
-  renaming, linking or removing.
+  `st_dev` and `st_ino`, else `ModelUnread`, so the answer is about the objects each
+  path named at its final resolution. A writer other than the console can still change a
+  path after that, and the check does not see it. From the end of its pull until the
+  first load the console changes nothing along any path the check resolves, by writing,
+  renaming, linking or removing, and the BLAKE3 weights hash each load records names the
+  bytes served.
 - **The SPU carries the members unjudged**, and admission adds no check
   (`weaver-spu-Spec` section 3, `weaver-harness-spu-contract` section 7). Admin's parse
   judges their shape (`weaver-admin-Spec` section 4).
