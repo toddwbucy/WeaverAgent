@@ -2007,11 +2007,12 @@ the hashing goes unconfirmed beside the files it confirmed. **Last, every path t
 resolved is resolved again** from the root's descriptor, as step 2 resolves it: the
 artifact's, that of each directory the walk listed, and each file's, every shard of a
 split and every link's target included. Each must name the object the check opened, by
-`st_dev` and `st_ino`, else `ModelUnread` naming it, so the answer is about the objects
-the declaration names when it is given and not about objects since put in their place
-under the same names. A digest of the wrong shape refuses `ModelMismatch` as a mismatch
-does: one digest for several files, a list for one, or a list whose length is not the
-count of files, so no file goes unconfirmed.
+`st_dev` and `st_ino`, else `ModelUnread` naming it, so an object put in another's place
+under the same name before that path's last resolution refuses. A change along a path
+after its last resolution, while the check resolves the paths after it, is past the
+check, as its limit below states. A digest of the wrong shape refuses `ModelMismatch` as
+a mismatch does: one digest for several files, a list for one, or a list whose length is
+not the count of files, so no file goes unconfirmed.
 5. **It answers `ModelChecked`** at exit 0, naming the `file-type`, the count of files
 confirmed and the artifact, the digests staying the declaration's so the answer is
 inside the root program's 64 KiB bound (`weaver-admin-operator-contract` section 8)
@@ -2021,7 +2022,8 @@ trace event. Its length is one full read of the base, which for a 30B model at 1
 is about 58.6 GB.
 
 **It confirms the artifact as its reads found it.** A writer beneath the root can still
-change a directory after the check lists it again, or the artifact after the check
+change a directory after the check lists it again, a path after the check resolves it
+the last time, while it resolves the paths after it, or the artifact after the check
 answers, and no check sees past its own last read. Step 4's second listing and final
 resolutions catch a change made during the hashing, the check's long step. Beyond that
 the console changes nothing along any path the check resolves, no file, no directory
