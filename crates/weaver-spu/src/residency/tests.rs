@@ -576,7 +576,7 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
             .expect("a relative link into the store");
     }
 
-    let refusal = (|| {
+    let refusal = {
         let reference = ArtifactRef(snapshot.to_string_lossy().into_owned());
         let resolved = crate::artifact::resolve(&reference).expect("the snapshot resolves");
         let mut pinned = crate::artifact::pin(&resolved).expect("the container pins");
@@ -599,7 +599,7 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
             _admitted: (),
         };
         crate::decoder::native::ResidentModel::load(&admission).err()
-    })();
+    };
     std::fs::remove_dir_all(&root).ok();
 
     assert_eq!(

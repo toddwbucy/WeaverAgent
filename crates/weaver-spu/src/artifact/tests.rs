@@ -514,7 +514,7 @@ fn snapshot_fixture(tag: &str, containers: &[&str], config: &str) -> (PathBuf, P
     let header = br#"{"__metadata__":{"format":"pt"}}"#;
     let mut container = (header.len() as u64).to_le_bytes().to_vec();
     container.extend_from_slice(header);
-    let mut lay = |name: &str, digest: &str, bytes: &[u8]| {
+    let lay = |name: &str, digest: &str, bytes: &[u8]| {
         std::fs::write(blobs.join(digest), bytes).expect("a blob");
         std::os::unix::fs::symlink(format!("../../blobs/{digest}"), snapshot.join(name))
             .expect("a relative link into the store");
