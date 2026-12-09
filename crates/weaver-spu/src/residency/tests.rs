@@ -578,9 +578,20 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
 
     let refusal = {
         let reference = ArtifactRef(snapshot.to_string_lossy().into_owned());
-        let resolved = crate::artifact::resolve(&reference).expect("the snapshot resolves");
-        let mut pinned = crate::artifact::pin(&resolved).expect("the container pins");
-        let header = crate::artifact::read_header(&mut pinned).expect("the header reads");
+        // **Every step answers before the cleanup**, so a run put through red
+        // leaves nothing behind.
+        let pinned =
+            crate::artifact::resolve(&reference).and_then(|path| crate::artifact::pin(&path));
+        let read = pinned.and_then(|mut pinned| {
+            crate::artifact::read_header(&mut pinned).map(|header| (pinned, header))
+        });
+        let (pinned, header) = match read {
+            Ok(read) => read,
+            Err(refusal) => {
+                std::fs::remove_dir_all(&root).ok();
+                panic!("the snapshot resolves, pins and reads: {refusal:?}");
+            }
+        };
         let path = pinned.path();
         let paths = pinned.paths();
         let sidecars = pinned.sidecar_dir();
