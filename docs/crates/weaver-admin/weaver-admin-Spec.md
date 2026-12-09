@@ -1931,22 +1931,26 @@ down (section 3). It takes the parse alone, not the inventory: no boundary is ju
 no store is asked. An agent with no config root refuses `NoSuchAgent`, and a declaration
 that does not parse refuses `ConfigInvalid` as the parse names it, a serving decode
 binding without the members among them.
-2. **The artifact's files are opened as root.** Each is opened read-only with
-   `O_NONBLOCK` and `O_CLOEXEC`, so a named pipe in the artifact never blocks the open,
-   and judged a regular file by `fstat` on the descriptor opened. Its header and bytes
-   are read through that descriptor alone. **Where the artifact lies under the model
-   mount**, `/mnt/weaver/model` (`weaver-admin-Spec-vm-environment` section 1), the one
-   place the console's pull lays models, a descriptor is held on the mount and each file
-   is opened from it by `openat2` with `RESOLVE_BENEATH` and `RESOLVE_NO_MAGICLINKS`, so
-   a link that leads off the mount, one swapped in during the run included, fails the
-   open. **Elsewhere**, on a standing stack no console pairs, the files are the ones the
-   operator laid from a root shell, and a symbolic link is followed as the weights hash
-   follows it, so a layout the SPU loads, a cache snapshot whose files link into a blob
-   store among them, is one the check reads. The files are the artifact's in the order
-   the weights hash reads them (`weaver-spu-Spec` section 3): one file, a split's shards
-   in split order, or a directory's regular files in the canonical walk's order,
-   dot-entries outside it. A file that does not resolve, leads off the mount, is not a
-   regular file or cannot be read refuses `ModelUnread` naming it and the reason.
+2. **The artifact's files are opened as root, beneath the artifact's own directory.**
+   The artifact path must be absolute, since admin and the worker run from different
+   working directories, and a relative one refuses `ModelUnread`. The root is the
+   directory the artifact names, or a file's parent directory. A descriptor is held on
+   it, and each file is opened from it by `openat2` with `RESOLVE_BENEATH` and
+   `RESOLVE_NO_MAGICLINKS`, first as an `O_PATH` descriptor, judged a regular file by
+   `fstat`, and only then reopened read-only, with `O_NONBLOCK` and `O_CLOEXEC`, through
+   that descriptor. Its header and bytes are read through the reopened descriptor alone.
+   So an absolute link, a link that leads out of the artifact's directory, one swapped
+   in during the run included, a named pipe and a device node each fail before any byte
+   is read, and the root read never leaves the directory the artifact names or, for a
+   file, the directory that holds it, whichever account can write there. **A layout
+   whose links leave its directory is not checkable**: a cache snapshot whose files link
+   into a blob store above it refuses `ModelUnread`, though the SPU loads it, and the
+   operator, or the console's pull, lays the artifact as regular files or as relative
+   links inside its directory. The files are the artifact's in the order the weights
+   hash reads them (`weaver-spu-Spec` section 3): one file, a split's shards in split
+   order, or a directory's regular files in the canonical walk's order, dot-entries
+   outside it. A file that does not resolve, is not a regular file, leads out of the
+   directory or cannot be read refuses `ModelUnread` naming it and the reason.
 3. **The precision is read from the headers of the containers the load reads**, without
    loading, selected as the SPU's resolution selects them (`container_within` in the SPU
    crate, beside `weaver-spu-Spec` section 3's walk): a reference naming a file is that
@@ -1983,21 +1987,22 @@ root reads under a directory the agent's account cannot traverse passes here. Th
 resolution at a load, under the agent's identity, answers that reach as it always has,
 and no second check is added for it, on the operator's choice. **The check also holds at
 pairing alone**: a file changed after it is not confirmed again, and the record's BLAKE3
-weights hash names the bytes each load served. **It reads nothing but the artifact**: on
-the model mount step 2's open beneath the mount, and everywhere step 3's header bound
-and the non-blocking open, keep the root read the ruling grants to the files of the one
-artifact the root-owned declaration names. The instruments are owed with the code act,
-each perturbation-verified by removing its check: a fixture artifact under a declared
-`file-type` it does not carry, under a `sha256` one byte off, under one digest where it
-is split, and under a list where it is one file, each refusing `ModelMismatch`. A split
-GGUF whose later shard has no `general.file_type` answers `ModelChecked`. A link off the
-mount, a named pipe, a directory whose top level holds two containers that are not one
-split, and a safetensors header past the bound each refuse `ModelUnread`. A split
-safetensors artifact named by its first shard with an `F16` tensor in a later shard
-refuses `ModelMismatch`, and a cache snapshot off the mount whose files link into a blob
-store answers `ModelChecked`. A running agent refuses `AgentRunning`, and a fixture that
-matches answers `ModelChecked`. The operator's sudo rule that `deploy/create-agent.sh`
-writes owes the `check-model` line, and the observer's rule does not take it.
+weights hash names the bytes each load served. **It reads nothing but the artifact**:
+step 2's open beneath the artifact's own directory and step 3's header bound keep the
+root read the ruling grants to the files of the one artifact the root-owned declaration
+names. The instruments are owed with the code act, each perturbation-verified by
+removing its check: a fixture artifact under a declared `file-type` it does not carry,
+under a `sha256` one byte off, under one digest where it is split, and under a list
+where it is one file, each refusing `ModelMismatch`. A split GGUF whose later shard has
+no `general.file_type` answers `ModelChecked`. A relative artifact path, an absolute
+link, a link out of the directory, a named pipe, a directory whose top level holds two
+containers that are not one split, and a safetensors header past the bound each refuse
+`ModelUnread`. A split safetensors artifact named by its first shard with an `F16`
+tensor in a later shard refuses `ModelMismatch`, and an artifact whose shards are
+relative links inside its directory answers `ModelChecked`. A running agent refuses
+`AgentRunning`, and a fixture that matches answers `ModelChecked`. The operator's sudo
+rule that `deploy/create-agent.sh` writes owes the `check-model` line, and the
+observer's rule does not take it.
 
 **Gate-con's enrollment.** On the operator's rulings of 2026-11-25, "Pairing is admincon
 only" and gate-con "is not started, enrolled or tested at pairing. It is created at loop

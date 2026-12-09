@@ -1740,10 +1740,10 @@ sections 2 and 4).
 passed here does not prove that the agent's own account can read the file. That is the
 gap the #456 ruling of 2026-09-05 named (`weaver-admin-PRD` section 4.3), and it is this
 check's known limit. No second check closes it. The check also holds at pairing alone: a
-file changed after it is not confirmed again. The read stays inside the files of the one
-artifact the declaration names, opened beneath the model mount where the artifact lies
-on it, with its header read bounded (`weaver-admin-Spec` section 4), so the ruling
-widens no other root read.
+file changed after it is not confirmed again. The read stays inside the one artifact's
+own directory, each file opened beneath it, so a layout whose links leave that directory
+is refused rather than followed, with its header read bounded (`weaver-admin-Spec`
+section 4), so the ruling widens no other root read.
 
 **The grants.** Version 5's list is sixteen: the fifteen of version 4, then
 `check-model`. An operator's rule grants it, and an observer's does not.

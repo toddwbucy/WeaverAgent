@@ -1742,11 +1742,12 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   count and the file count where the digest's shape is not the artifact's. A GGUF with
   no `general.file_type` is found `absent`. `path` is the file judged.
 - **`ModelUnread`** refuses `check-model` where a file of the artifact could not be read
-  as root: it does not resolve, leads off the model mount, is not a regular file, or its
-  header passes the read's bound or does not parse, or where a directory's containers
-  are ambiguous. `path` is the file, or the directory in the last case, and `reason`
-  says which. It is admin's own refusal, apart from the SPU's `ArtifactUnresolvable` and
-  `ArtifactUnreadable`, which judge under the agent's identity.
+  as root: the artifact path is relative, or the file does not resolve, leads out of the
+  artifact's directory, is not a regular file, or its header passes the read's bound or
+  does not parse, or where a directory's containers are ambiguous. `path` is the file,
+  or the directory in the last case, and `reason` says which. It is admin's own refusal,
+  apart from the SPU's `ArtifactUnresolvable` and `ArtifactUnreadable`, which judge
+  under the agent's identity.
 - **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
   or entered, null where it held none, which admin writes on the manifest line.
   It is required on the wire, as the report's other members are, except where the
