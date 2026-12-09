@@ -156,7 +156,8 @@ interleaves an exchange.
   before the readiness emission, and a directive arriving earlier is refused
   as not ready.
 - One classify is outstanding at a time, and its answer closes it before the
-  next opens.
+  next opens. The rule is per residency, on the operator's ruling of
+  2026-12-09, "Serial rules are per residency."
 - The answer arrives whole or not at all: there is no intermediate message
   on this seam.
 - The fault report is emitted only at rest, no exchange outstanding, and it
