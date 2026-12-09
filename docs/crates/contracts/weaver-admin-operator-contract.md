@@ -1750,14 +1750,15 @@ and confirms the artifact as its reads found it: last, every path it resolved re
 again to the object it opened, and the answer is about the objects each path named at
 its final resolution. A writer other than the console can still change a path after that
 path's final resolution, before the answer or after it, and the check does not see it.
-That is closed only by the console's duty above, to change nothing along any path the
-check resolves from the end of its pull until the first load, and by the BLAKE3 weights
-hash each load records. The read stays beneath one models root, the model mount
-`/mnt/weaver/model` or the stack's `<prefix>/models`: an artifact off both refuses
-`ModelUnread` with the reason `off-mount`, and every file opens beneath a descriptor
-held on the root, so no link and no account that writes beneath it leads the read off
-it, with its header read bounded (`weaver-admin-Spec` section 4), so the ruling widens
-no other root read.
+The check does not close this limit. The console's duty above, to change nothing along
+any path the check resolves from the end of its pull until the first load, keeps the
+console from causing such a change, and the BLAKE3 weights hash each load records names
+the bytes the load served, so a change past the check shows in the record. The read
+stays beneath one models root, the model mount `/mnt/weaver/model` or the stack's
+`<prefix>/models`: an artifact off both refuses `ModelUnread` with the reason
+`off-mount`, and every file opens beneath a descriptor held on the root, so no link and
+no account that writes beneath it leads the read off it, with its header read bounded
+(`weaver-admin-Spec` section 4), so the ruling widens no other root read.
 
 **The grants.** Version 5's list is sixteen: the fifteen of version 4, then
 `check-model`. An operator's rule grants it, and an observer's does not.
