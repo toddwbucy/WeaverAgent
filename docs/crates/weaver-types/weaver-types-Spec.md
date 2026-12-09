@@ -1749,8 +1749,9 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   path to the root is not root's, a file has more than one hard link or the agent's own
   account owns or can write a file (`custody`), or the file does not resolve, leads off
   the root, is not a regular file, closes a loop, or was added, removed or renamed in a
-  directory of the walk during the check, or its header passes the read's bound or does
-  not parse, or where a directory's containers are ambiguous. `path` is the file, or the
+  directory of the walk during the check, or the artifact path no longer names the
+  directory or file the check read, or its header passes the read's bound or does not
+  parse, or where a directory's containers are ambiguous. `path` is the file, or the
   directory in the last case, and `reason` says which. It is admin's own refusal, apart
   from the SPU's `ArtifactUnresolvable` and `ArtifactUnreadable`, which judge under the
   agent's identity.

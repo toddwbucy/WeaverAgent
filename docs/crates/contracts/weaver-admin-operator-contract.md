@@ -1732,11 +1732,13 @@ sections 2 and 4).
   connector's own bound on this ask allows that read.
 - **The console asks it at the pairing's confirm**, once the model's pull has landed
   under the model mount and the agent's declaration names it, and before the agent's
-  first load. **The pairing goes on only on `ModelChecked` at exit 0.** Every other
-  answer, a `ModelMismatch`, a `ModelUnread`, any other refusal or a `fault`, leaves the
-  model unconfirmed and refuses the pairing, and the console may ask again once the
-  cause is fixed. The pairing itself and the order of its steps stay the console's and
-  are not carried (section 8.10).
+  first load, and **writes nothing beneath the artifact from the end of its pull until
+  that load**, since the check confirms the artifact only as its reads found it. **The
+  pairing goes on only on `ModelChecked` at exit 0.** Every other answer, a
+  `ModelMismatch`, a `ModelUnread`, any other refusal or a `fault`, leaves the model
+  unconfirmed and refuses the pairing, and the console may ask again once the cause is
+  fixed. The pairing itself and the order of its steps stay the console's and are not
+  carried (section 8.10).
 
 **The limit the ruling keeps.** The root program reads the base as root, so a check
 passed here does not prove that the agent's own account can read the file. That is the
