@@ -2404,7 +2404,7 @@ pub enum RefusalRecord {
 #[serde(tag = "ask", rename_all = "snake_case")]
 pub enum TokenAsk {
     Open,
-    AppendAndGenerate { sampling: Sampling, max_tokens: u64 },
+    AppendAndGenerate { sampling: Sampling, max_tokens: u64, draw: Draw },
     ReFeed,
     Cancel,
     Flush { keep: u64 },
@@ -2470,9 +2470,9 @@ Open                  the messages are the identity prefix, and
                       message.system carries them since the prefix act
 AppendAndGenerate     the delta is authored as the turn's message kinds
                       before the exchange, so a refused append still has
-                      its content in the record. The sampling set and the
-                      bound are carried: a refused generation writes no
-                      request, so no event holds them
+                      its content in the record. The sampling set, the
+                      bound and the `draw` are carried: a refused
+                      generation writes no request, so no event holds them
 ReFeed                the rendered form, the path and the sampling values
                       are the recorded generation's, which its request
                       holds inside the span the replay's recall names

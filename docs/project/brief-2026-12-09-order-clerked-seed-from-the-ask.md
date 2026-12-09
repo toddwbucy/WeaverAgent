@@ -24,7 +24,11 @@ And point 3, its last part:
 - **A generation's seed is keyed to the loop's ask.** The derived seed becomes a function
   of the declared seed, the turn, the decode ask's `tag` and the generation's `round`
   within that decode (`weaver-spu-Spec` section 8.5, the second rule, with its test
-  vectors). The SPU stops counting generations in the order they reach it.
+  vectors). The SPU stops counting generations in the order they reach it, so the
+  harness's and the SPU's timing leave the seed. What remains is the loop's choice of
+  tag: the board client numbers its tags in its send order, which follows the wire file
+  and the order its returns arrive in, and a board that names a tag from the call is
+  left open (`weaver-harness-loop-contract` section 7).
 - **The generate directive carries the key.** `AppendAndGenerate` carries `draw`, the tag
   and the round, which the harness sets from the ask it serves (`weaver-types-Spec`
   section 4.4, `weaver-harness-spu-decode-contract`). The decode port takes the ask's tag
@@ -48,9 +52,14 @@ And point 3, its last part:
   records it on the read's `loop.ask` (`weaver-trace-Spec` sections 2 and 3) and leaves it
   off the return, so the loop's return does not change (`weaver-harness-loop-contract`
   section 2.2).
-- **The analysis-web contract exempts the key.** The reader takes `tag` and `round`, like
-  the derived seed, as per-generation facts. This repository's copy of
-  `weaver-analysis-web-contract` is the one changed.
+- **The analysis-web contract and the analysis Spec exempt the key.** The reader takes
+  `tag` and `round`, like the derived seed, as per-generation facts. This repository's
+  copies of `weaver-analysis-web-contract` and `weaver-analysis-Spec` are the ones
+  changed. WeaverAnalysis's copies and WeaverWeb's reader are not, and are asks of those
+  repositories through the Planner.
+- **A refused generation's key is recorded.** The refusal record's
+  `TokenAsk::AppendAndGenerate` carries `draw`, since a refused generation writes no
+  request (`weaver-types-Spec` section 4.4).
 
 ## What this act does not change
 

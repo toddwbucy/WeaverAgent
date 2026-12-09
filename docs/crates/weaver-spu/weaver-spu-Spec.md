@@ -3171,9 +3171,15 @@ bound, and two of them sharing a seed would draw one stream twice: the
 model would answer its own tool result with the same run of luck that
 produced the call. Keying to the turn, the tag and the round rather than to
 anything counted across the residency is what keeps the derivation free of
-history. **It is free of timing too**: a pass that holds several decodes
-outstanding draws the same seeds whichever reaches this crate first, so the
-same loop run twice over the same declared material samples alike. This
+history. **It is free of the harness's and this crate's timing too**: a pass that
+holds several decodes outstanding draws the same seeds whichever reaches
+this crate first. What is left is the loop's choice of tag. A loop that
+names its tags from its request samples alike when it runs twice over the
+same declared material. The board client numbers its tags in the order it
+sends them (`weaver-harness-loop-contract` section 7), which follows the
+wire file's program and the order its returns arrive in. Returns carry no
+ordering promise across tags, so a loop whose sends wait on several
+outstanding returns can carry their order into its tags. This
 crate counts no generation under the second rule. Under the first it counted
 each turn's generations as they reached it, and it still does so only to
 re-feed a record drawn under that rule.
@@ -3267,7 +3273,8 @@ and the accident it carried cannot recur.
 
 **The watch is a flush standing between two generations**, which is the
 case the retired coupling lived in: two generations of one turn with a
-flush between them draw the streams their rounds name, and the second's
+flush between them, each round zero of its own decode under its own tag,
+draw the streams their keys name, and the second's
 stream is what it would have been had no flush happened. Watched under the
 reset's restoration, which reseeds the second generation to the declared
 value and fails the comparison.

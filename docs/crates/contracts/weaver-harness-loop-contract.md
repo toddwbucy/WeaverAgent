@@ -183,6 +183,8 @@ ask's `tag` and the generation's round within that decode, on the operator's rul
 2026-12-09 that the seed is keyed to the loop's ask (`weaver-spu-Spec` section 8.5), so
 several decodes in one pass draw distinct seeds whichever reaches the SPU first. A tag
 used twice in one pass is a break (section 4), so no two decodes of a pass share a key.
+The seed is then as free of timing as the loop's choice of tag: the board client
+numbers its tags in its send order (section 7).
 `model.request.sampling` records the values each generation used. An empty object, or a
 temperature outside the range, is a break.
 
@@ -697,8 +699,13 @@ never a field to add after the fact. Adding a step or a field is a change of thi
   function of its pass in the next load. The board client keeps at most four asks
   outstanding, sends `end` and `refuse` with no other ask outstanding, sends at most one
   `end` per pass, and names in a reply only a decode of its pass that returned a
-  generation. It checks each frame it would send by the rules of sections 2 and 3, and
-  sends none that breaks them.
+  generation. **It numbers its tags in the order it sends asks**, from 0 in each pass,
+  so a decode's tag, which keys its generations' seeds (`weaver-spu-Spec` section 8.5),
+  is its place among the pass's sends. That place follows the wire file's program and
+  the order the returns it waits on arrive in, and returns carry no ordering promise
+  across tags. A board that names a decode's tag from the call rather than from the
+  count is not in this version. It checks each frame it would send by the rules of
+  sections 2 and 3, and sends none that breaks them.
 - **The board's `turn` helper** keeps a loop of one decode short: `board.turn(delta,
   sampling=None, adapter=None)` asks `decode`, then ends the pass with the reply `{"decode": n}` where
   it returned a generation, or with no reply where it returned a halt, and returns
