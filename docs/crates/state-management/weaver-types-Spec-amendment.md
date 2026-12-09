@@ -130,8 +130,10 @@ Spec 02's exact manifest file under MANIFEST-LOCATOR. Keep ModelBinding and
 ArtifactRef's shared shape and existing syntax judgment, with this duty's added
 absolute-path requirement. Filesystem resolution and named-file digest checks belong
 to SPU admission. Neither the declaration codec nor the wire rewrites this locator
-to a directory. Decoder and legacy ClassifyInstruction bindings are unchanged.
-[CLASS-2, CLASS-7, SEAM-2]
+to a directory. The `sha256` and `file-type` members the decode binding gains on the
+operator's ruling of 2026-12-09 (`weaver-types-Spec` section 2) are refused on this
+binding, which keeps model_artifact_sha256. Legacy ClassifyInstruction bindings refuse
+them too until the classify act. [CLASS-2, CLASS-7, SEAM-2]
 
 state-management.ste100 is a declaration election under Spec 02 DECLARATION.
 StateManagementConfig.ste100 is Option<Ste100Instruction>, and an absent table parses to

@@ -828,23 +828,28 @@ missing member refuses `MissingField` naming it, as
 `spu-instruction.decoder.model-binding.file-type`, and a digest of another shape, an
 empty list or a name outside the list refuses `BadValue` naming the member. Nothing
 defaults. The two are the operator's claims, judged here for shape alone. Admin's
-`check-model` confirms both against the artifact at pairing, as root, on the operator's
-ruling of 2026-12-09 (`weaver-admin-Spec` section 4), and the SPU carries them unjudged
-(`weaver-spu-Spec` section 3). **The classify binding carries neither for now.** The
-ruling's subject is the model the agent decodes with, and the classify act decides
-whether its binding is confirmed the same way, so either member there refuses `BadValue`
-naming `classify.model-binding.<member>` until that act. **A serving declaration written
-before the members carries neither, and refuses**, on the operator's ruling of
-2026-10-08 that no old layout is carried forward, and the agent's declaration takes the
-two members by `sudoedit`. A load that restores a save point reads the current
-declaration (`weaver-admin-Spec` section 4), so the edit is all such a save point needs.
-Where a save point binds the declaration it was published under, as the state-management
-foundation's format does (`state-management-foundation-Spec`, PERSIST-FORMAT), that
-bound declaration predates the members and refuses, and its holdings are rebuilt from
-the trace. The instruments are the parse's tests, each perturbation-verified: a serving
-decode binding missing each member, a diagnostic binding missing both and parsing, a
-digest of 63 characters and one in upper case, an empty list, a name outside the list,
-and each member on the classify binding.
+`check-model` confirms both against the artifact as root, at pairing or from a root
+shell on a stack no console pairs, on the operator's ruling of 2026-12-09
+(`weaver-admin-Spec` section 4), and the SPU carries them unjudged (`weaver-spu-Spec`
+section 3). **The classify binding carries neither for now.** The ruling's subject is
+the model the agent decodes with, and the classify act decides whether its binding is
+confirmed the same way, so either member there refuses `BadValue` naming
+`classify.model-binding.<member>` until that act. **The STE100 instruction's binding
+carries neither**: its artifact is a manifest file that `model-artifact-sha256` digests,
+checked at SPU admission (the state-management `weaver-types-Spec-amendment`), so either
+member there refuses `BadValue` naming `state-management.ste100.model-binding.<member>`.
+**A serving declaration written before the members carries neither, and refuses**, on
+the operator's ruling of 2026-10-08 that no old layout is carried forward, and the
+agent's declaration takes the two members by `sudoedit`. A load that restores a save
+point reads the current declaration (`weaver-admin-Spec` section 4), so the edit is all
+such a save point needs. Where a save point binds the declaration it was published
+under, as the state-management foundation's format does
+(`state-management-foundation-Spec`, PERSIST-FORMAT), that bound declaration predates
+the members and refuses, and its holdings are rebuilt from the trace. The instruments
+are the parse's tests, each perturbation-verified: a serving decode binding missing each
+member, a diagnostic binding missing both and parsing, a digest of 63 characters and one
+in upper case, an empty list, a name outside the list, and each member on the classify
+binding and on the STE100 binding.
 
 **The binding may carry one LoRA adapter**, per the weaver-spu adapter binding
 amendment ADP-1: the optional table `[spu-instruction.decoder.model-binding.adapter]`
@@ -1737,9 +1742,10 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   count and the file count where the digest's shape is not the artifact's. A GGUF with
   no `general.file_type` is found `absent`. `path` is the file judged.
 - **`ModelUnread`** refuses `check-model` where a file of the artifact could not be read
-  as root: it does not resolve, resolves off the model mount, is not a regular file, or
-  its header passes the read's bound or does not parse. `path` is the file and `reason`
-  says which. It is admin's own refusal, apart from the SPU's `ArtifactUnresolvable` and
+  as root: it does not resolve, leads out of the root it is opened beneath, is not a
+  regular file, sits in a directory whose containers are ambiguous, or its header passes
+  the read's bound or does not parse. `path` is the file and `reason` says which. It is
+  admin's own refusal, apart from the SPU's `ArtifactUnresolvable` and
   `ArtifactUnreadable`, which judge under the agent's identity.
 - **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
   or entered, null where it held none, which admin writes on the manifest line.

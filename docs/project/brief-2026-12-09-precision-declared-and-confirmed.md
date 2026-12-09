@@ -61,14 +61,17 @@ is at 16 bits.
   the declared `file-type` with the precision the header states, then each file's
   SHA-256 with the declared `sha256`. Either mismatch, or a digest of the wrong shape for
   the artifact, refuses `ModelMismatch` naming the check (`weaver-types-Spec` section 4).
-  The console asks it at the pairing's confirm, once the model's pull and the
-  declaration's install have landed and before the first load, and refuses the pairing
-  on a mismatch.
+  The console asks it at the pairing's confirm, once the model's pull has landed and the
+  declaration names it, before the first load. The pairing goes on only on
+  `ModelChecked`, and every other answer refuses it.
 - **The check is bounded to the artifact.** It answers only while the agent is down, as
   `seed` does, so its minutes-long read never holds the lock against an unload. It takes
-  the parse alone, not the inventory. It follows a link only to a regular file on the
-  model mount, reads a header to 100,000,000 bytes at most, and refuses its own
-  `ModelUnread` where a file cannot be read as root.
+  the parse alone, not the inventory. It opens each file beneath one root, the model
+  mount on an appliance and the artifact's own directory elsewhere, so no link leads it
+  out. It reads a header to 100,000,000 bytes at most, and refuses its own `ModelUnread`
+  where a file cannot be read as root.
+- **The STE100 instruction's binding refuses the members.** Its artifact is a manifest
+  file that `model-artifact-sha256` already digests, checked at SPU admission.
 - **The override is one check's.** `weaver-admin-PRD` section 4.3 says so, citing the
   ruling over the #456 ruling of 2026-09-05. The rest of #456 stands: the inventory,
   `validate` and the load open no model file, and no other root read is added.

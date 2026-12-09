@@ -779,11 +779,11 @@ pass with the whole ordering inverted.
 
 **The binding's `sha256` and `file-type` are carried, and not judged here**, on the
 operator's ruling of 2026-12-09 that precision is declared with the model
-(`weaver-types-Spec` section 2). They are confirmed against the artifact at pairing, by
-admin's `check-model` as root (`weaver-admin-Spec` section 4), on the operator's choice
-of the same day, and admission adds no check for them. The record's identity stays the
-BLAKE3 weights hash, and the read back records the artifact's `general.file_type` as
-before (section 3.1.1).
+(`weaver-types-Spec` section 2). They are confirmed against the artifact by admin's
+`check-model` as root, at pairing or from a root shell (`weaver-admin-Spec` section 4),
+on the operator's choice of the same day, and admission adds no check for them. The
+record's identity stays the BLAKE3 weights hash, and the read back records the
+artifact's `general.file_type` as before (section 3.1.1).
 
 ```graph
 node: spu-header-read-touches-no-device

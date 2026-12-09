@@ -1921,36 +1921,46 @@ names, so the harness's report leaves `prompt` out and admin writes no member.
 one check", `check-model` confirms the serving decode binding's base against the
 binding's `sha256` and `file-type` (`weaver-types-Spec` section 2). Admin-con reaches it
 by `check_model` (`weaver-admin-operator-contract` section 8.13), and the console asks
-it at the pairing's confirm. It overrides `weaver-admin-PRD` section 4.3's #456 rule for
-this one check. The rest of that rule stands: the inventory, `validate` and `load` open
-no model file.
+it at the pairing's confirm, going on only on `ModelChecked`. On a standing stack no
+console pairs, the operator runs the line from a root shell. It overrides
+`weaver-admin-PRD` section 4.3's #456 rule for this one check. The rest of that rule
+stands: the inventory, `validate` and `load` open no model file.
 
 1. **The declaration is read and parsed**, under the invocation lock, with the agent
 down (section 3). It takes the parse alone, not the inventory: no boundary is judged and
 no store is asked. An agent with no config root refuses `NoSuchAgent`, and a declaration
 that does not parse refuses `ConfigInvalid` as the parse names it, a serving decode
 binding without the members among them.
-2. **The artifact's files are resolved as root, inside the model mount.** The files are
-the artifact's in the order the weights hash reads them (`weaver-spu-Spec` section 3):
-one file, a split's shards in split order, or a directory's regular files in the
-canonical walk's order, dot-entries outside it. A symbolic link is followed only to a
-regular file on the model mount (`weaver-admin-PRD` section 7.5), the one place the
-console's pull lays models, so no file off it is opened or digested. A file that does
-not resolve, resolves off the mount, is not a regular file or cannot be read refuses
-`ModelUnread` naming it and the reason.
-3. **The precision is read from the header of the container the load reads**, without
-loading: the container the SPU's resolution selects (`weaver-spu-Spec` section 3). On a
-GGUF it is `general.file_type`, read from the file, or from the first shard where it is
-split, since a split's later shards carry its `split.*` keys alone. It is compared with
-the value the binding's name stands for. On safetensors it is the `dtype` of every
-tensor of every safetensors file the native engine reads, of which at least one carries
-the name's spelling and every other carries it or `F32`. Every other file of the walk,
-a sidecar or a later shard, is confirmed by its `sha256` alone. The header read stops at
-100,000,000 bytes, the safetensors format's own header bound, on either format, and a
-header past it or one that does not parse refuses `ModelUnread`. A mismatch, a GGUF with
-no `general.file_type`, or a name with no safetensors spelling over a safetensors
-artifact refuses `ModelMismatch` naming `file-type`, the declared name, what was found
-and the path.
+2. **The artifact's files are opened as root, beneath one root.** The root is the model
+   mount where the box holds one (`weaver-admin-PRD` section 7.5), the one place the
+   console's pull lays models, and elsewhere, on a standing stack no console pairs, the
+   directory the artifact names or, for a file, its parent directory. A descriptor is
+   held on the root, and each file is opened from it by `openat2` with `RESOLVE_BENEATH`
+   and `RESOLVE_NO_MAGICLINKS`, so a link that leads out of the root, one swapped in
+   during the run included, fails the open. The file is judged a regular file by `fstat`
+   on the descriptor opened, and its header and bytes are read through that descriptor
+   alone. The files are the artifact's in the order the weights hash reads them
+   (`weaver-spu-Spec` section 3): one file, a split's shards in split order, or a
+   directory's regular files in the canonical walk's order, dot-entries outside it. A
+   file that does not resolve, leads out of the root, is not a regular file or cannot be
+   read refuses `ModelUnread` naming it and the reason.
+3. **The precision is read from the artifact's containers' headers**, without loading.
+   The containers are named here, since `weaver-spu-Spec` section 3 states no selection
+   of its own: a reference naming a file is that file. In a directory, every file of the
+   walk whose name ends `.gguf` or `.safetensors` is a container, and a directory
+   holding both kinds, or GGUF files that are not the shards of one split, refuses
+   `ModelUnread` naming the directory as ambiguous. On a GGUF the precision is
+   `general.file_type`, read from the file, or from the first shard where it is split,
+   since a split's later shards carry its `split.*` keys alone. It is compared with the
+   value the binding's name stands for. On safetensors it is the `dtype` of every tensor
+   of every container, of which at least one carries the name's spelling and every other
+   carries it or `F32`. Every other file of the walk, a sidecar or a later shard, is
+   confirmed by its `sha256` alone. The header read stops at 100,000,000 bytes, the
+   safetensors format's own header bound, on either format, and a header past it or one
+   that does not parse refuses `ModelUnread`. A mismatch, a GGUF with no
+   `general.file_type`, or a name with no safetensors spelling over a safetensors
+   artifact refuses `ModelMismatch` naming `file-type`, the declared name, what was
+   found and the path.
 4. **The bytes are hashed**: each file's SHA-256 is compared with the binding's
 `sha256`, the one digest with a one-file artifact and the list entry by entry with
 several. A mismatch refuses `ModelMismatch` naming `base-sha256`, both digests and the
@@ -1969,16 +1979,17 @@ resolution at a load, under the agent's identity, answers that reach as it alway
 and no second check is added for it, on the operator's choice. **The check also holds at
 pairing alone**: a file changed after it is not confirmed again, and the record's BLAKE3
 weights hash names the bytes each load served. **It reads nothing but the artifact**:
-the link rule of step 2 and the header bound of step 3 keep the root read the ruling
-grants to the model mount and to one artifact's files. The instruments are owed with the
-code act, each perturbation-verified by removing its check: a fixture artifact under a
-declared `file-type` it does not carry, under a `sha256` one byte off, under one digest
-where it is split, and under a list where it is one file, each refusing `ModelMismatch`.
-A split GGUF whose later shard has no `general.file_type` answers `ModelChecked`. A link
-off the mount and a safetensors header past the bound each refuse `ModelUnread`. A
-running agent refuses `AgentRunning`, and a fixture that matches answers `ModelChecked`.
-The operator's sudo rule that `deploy/create-agent.sh` writes owes the `check-model`
-line, and the observer's rule does not take it.
+step 2's open beneath one root and step 3's header bound keep the root read the ruling
+grants to one artifact's files. The instruments are owed with the code act, each
+perturbation-verified by removing its check: a fixture artifact under a declared
+`file-type` it does not carry, under a `sha256` one byte off, under one digest where it
+is split, and under a list where it is one file, each refusing `ModelMismatch`. A split
+GGUF whose later shard has no `general.file_type` answers `ModelChecked`. A link out of
+the root, a directory holding both kinds of container and a safetensors header past the
+bound each refuse `ModelUnread`. A running agent refuses `AgentRunning`, and a fixture
+that matches answers `ModelChecked`. The operator's sudo rule that
+`deploy/create-agent.sh` writes owes the `check-model` line, and the observer's rule
+does not take it.
 
 **Gate-con's enrollment.** On the operator's rulings of 2026-11-25, "Pairing is admincon
 only" and gate-con "is not started, enrolled or tested at pairing. It is created at loop
