@@ -416,7 +416,8 @@ the write the answer chose**, on the operator's ruling of 2026-12-09: "State rec
 order it admits writes in, as a sequence the trace can replay, even while only one
 writer exists." `R` and `N` are that event's run and sequence, which name its
 `state.write` in the record, and `L` is its landing ordinal, the event row's `id`,
-which the member never gives twice (`weaver-state-Spec` section 3). The harness records
+which orders the writes within the holdings the answer was read from
+(`weaver-state-Spec` section 3). The harness records
 `written` on the read's `loop.ask`, so a replay reads back the write a read chose and
 does not rerun the order that timing produced. **Landing order is the member's**, and
 with one tee it is the order the recorder sequenced the writes in. The ordinal records
@@ -437,8 +438,9 @@ so a write the harness recorded before the ask, whose feed the tee took and whos
 landing it held, is in its view, parks never, and is awaited inside the harness's two
 seconds. A missed answer is the dead peer of section 5, which the harness converts into
 an absence. Its answer frame is bounded by the value's bound: a written value's spelling
-is at most 61440 bytes, so the frame is at most 61,484 octets with its newline
-(`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of section 3.
+is at most 61440 bytes, so the frame is at most 61,567 octets with its newline and the
+length of `written`'s run reference (`weaver-harness-loop-contract` section 2.2), far
+inside the mebibyte of section 3.
 
 A further ask name, or a further message such as `acknowledge`, is a change under
 section 7 and does not exist until it merges there.

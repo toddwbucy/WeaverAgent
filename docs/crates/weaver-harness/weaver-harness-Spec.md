@@ -2463,18 +2463,22 @@ down, the answer malformed, or the bound expired, the same dead-peer conversion 
 shape port performs, which the loop receives as `null`. **Once the tee is lost it asks
 nothing and answers nothing** (the planning seat's decision of 2026-12-04): part of the
 losing feed may stand on the socket the leg shares, so the leg is the dead member's by
-R1 (#99), as for the save point (`weaver-harness-loop-contract` section 2.2, #730).
-The ask is written on the
-serving thread, where the tee's feed runs, so a write the pass recorded before it is in
-its view where the tee took its feed and the member held its landing; a write that
-answered `false`, or whose landing a loop's schema refused, stands on the record and not
-in state, and no read finds it. **It authors no event of its own**, as `seated` and
-`fullness` author none: the relay's `loop.ask` carries the answer whole, the bound on a
-written value keeping that line within its own. **The value is spliced, never
-re-rendered**: the port carries the member's `value` as the raw JSON it served, into the
-`loop.ask` and the `return` alike, since a parse into `serde_json`'s value sorts an
-object's members and the loop would read back other bytes than it wrote. Like the write,
-it is the loop seam's alone.
+R1 (#99), as for the save point (`weaver-harness-loop-contract` section 2.2, #730). The
+ask is written on the serving thread, where the tee's feed runs, so a write the pass
+recorded before it is in its view where the tee took its feed and the member held its
+landing; a write that answered `false`, or whose landing a loop's schema refused, stands
+on the record and not in state, and no read finds it. **It authors no event of its
+own**, as `seated` and `fullness` author none: the relay's `loop.ask` carries the answer
+whole, the bound on a written value keeping that line within its own. **The port carries
+`written` up**, the member's naming of the write it chose
+(`weaver-harness-state-contract` section 2), on the operator's ruling of 2026-12-09 that
+state clerks the order it admits writes in: the relay records it on the read's
+`loop.ask` (`weaver-trace-Spec` section 3) and leaves it off the `return`, so the loop
+reads the same return at version 3. **The value is spliced, never re-rendered**: the
+port carries the member's `value` as the raw JSON it served, into the `loop.ask` and the
+`return` alike, since a parse into `serde_json`'s value sorts an object's members and
+the loop would read back other bytes than it wrote. Like the write, it is the loop
+seam's alone.
 
 **The loop these ports serve is state management**, per the operator's rulings of
 2026-10-02 on issue #1 and `weaver-agent-PRD` section 5.5. **The loop is the wire file
@@ -2491,7 +2495,7 @@ of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
 - **It opens the turn when it opens the pass.** It mints the turn key and authors
   `turn.started`, its `request` the pass's text, before it sends the `pass` frame, so
   every event the pass causes falls inside the bracket.
-- **`decode` is the port that generates**: `Ports::decode(delta, sampling, adapter)`
+- **`decode` is the port that generates**: `Ports::decode(tag, delta, sampling, adapter)`
   appends the delta, generates, runs the generation's tool rounds through the gate,
   bounded per decode as a turn's rounds were, and returns a generation (the decode's index
   in the pass, the last generation's text and finish, the session's resident count and the
@@ -2500,12 +2504,12 @@ of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
   names**: a temperature or a seed it carries stands in for the load's in every generation
   the decode runs, its tool rounds included, and the rest of the load's set stands. **Each
   generation carries its key**, `draw`, on the operator's ruling of 2026-12-09 that the
-  seed is keyed to the loop's ask: the port sets `tag` to the decode ask's tag and `round`
-  to the generation's round within the decode, zero for the first generation and one more
-  for each tool round, so the SPU derives every seed from the loop's request and counts
-  nothing (`weaver-spu-Spec` section 8.5). **`adapter` is `null` alone** until the SPU
-  holds a declared adapter set and switches per generation: any name, `"base"` included,
-  halts the pass `"refused"` without a frame to the SPU, and the pass closes
+  seed is keyed to the loop's ask: the port sets `tag` to the ask's tag it takes and
+  `round` to the generation's round within the decode, zero for the first generation and
+  one more for each tool round, so the SPU derives every seed from the loop's request and
+  counts nothing (`weaver-spu-Spec` section 8.5). **`adapter` is `null` alone** until the
+  SPU holds a declared adapter set and switches per generation: any name, `"base"`
+  included, halts the pass `"refused"` without a frame to the SPU, and the pass closes
   `Stopped { reason: refused }` with no `refusal` event (`weaver-trace-Spec` section 3).
 - **A halt is sticky.** The operator's stop directive, a forced unload, a join, or a held
   leave's bound passing, heard in a decode or while the relay waits on the loop, halts
@@ -2977,89 +2981,86 @@ the refusal before it answers, and nothing is seated. One with no refusal after 
 from a record older than #617.
 
 **The `Seeding` run enters the prompt**, on the operator's ruling of 2026-12-02 that the
-prompt enters state through admin and his answers of the same day: "with no
-generation", and "a new prompt replaces the old". Admin's `seed` verb stands the run
+prompt enters state through admin and his answers of the same day: "with no generation",
+and "a new prompt replaces the old". Admin's `seed` verb stands the run
 (`weaver-admin-Spec` sections 4 and 6), and its enter, `EnterBinding::Seeding`, carries
 the prompt's text and neither a gate instruction nor an SPU instruction
-(`weaver-types-Spec` section 4). This crate
-then, in order: forks no gate, no SPU and no loop, and opens no decode session; asks
-the member nothing before `load`, neither `restored`, since no save point is restored,
-nor `identity`, since the run seats nothing; attaches the state tee, as a serving
-enter attaches it, before it authors anything, so the prompt reaches state and not the
-record alone; authors `load`; authors the prompt, one `system` message of the text
-verbatim, turnless through the identity door, so the record and the tee carry it, the
-tee carrying it whole under every election by the turnless `message.system` floor
-(`weaver-trace-Spec` section 11); and answers `Ready`. Admin directs the clean leave at once,
-and the leave is a serving leave with no turn, no drain and no wind-down: the save point
-is taken and the `Left` names it, its `prompt` the text's sha256
-(`weaver-admin-harness-contract` section 3). **The prefix the next load seats is the
-member's `identity` answer**, every turnless `message.system` of the newest run that
-holds any, so the `Seeding` run's prompt replaces whatever an earlier run held, and it
-stands alone, since the run seated nothing first. **The prompt is bounded by the state
-seam's answer bound**: an `identity` answer carrying it must fit the one-mebibyte frame
-of `weaver-harness-state-contract` section 3, which admin judges before it stands the
-run and this crate judges again before it authors, refusing the enter before `load`
-where it would not fit, or where the text is empty, holds a control character other than
-tab, line feed and carriage return, or is past 32768 bytes in its escaped length
-(`weaver-types-Spec` section 4.2, #743), so a prompt the next load cannot seat never
-enters state. Within the escaped bound the answer bound is not reached, and its check
-stands as the seam's own. The
-run makes no generation, so the record holds the prompt and no answer to it. **The gate
-refuses every `system` line**: a request line carrying `role`, of any value, from any
-dialer, is a refused turn, the response frame's `refused` kind naming the role, quoted
-to at most 256 octets of its JSON rendering (`ECHO_BOUND`, `weaver-types-Spec` section
-4, #504), cut on a character boundary and marked with the rendering's full length, and
-the channel stands. No seeding happens on a serving run.
-A
-refused open is a refused enter, returned through the fan-out's after-load failure so
-the authored bracket stands for the forced leave of admin's rollback to unwind, the
-aggregate naming the decode seam as where the fan-out stopped. **Under a restoring load
-the store answers from the save point**, per the operator's rulings of 2026-10-02 on
-#58: admin hands the member the save point at spawn, per `weaver-admin-Spec`, the member
-holds what it held, and the open carries the identity the member answers and nothing
-more, the loop composing each turn's context from the restored state as it composes it
-from any held state. The record restore of issue #432, which seated a session's
-conversation as prefix and wrote it as `message.restored`, retires with those rulings: a
-session branches from a record offline, by a rebuild to a cut that writes a save point,
-per `weaver-state-PRD` section 4. **Every serving enter where the member stands asks
-`restored` before it authors `load`**, per `weaver-harness-state-contract` section 2 on
-the ruling of 2026-10-02 on #58's fourth review round: the answered stamp, the save
-point's digest, run, sequence and last turn, must equal the same four members of the
-enter's `Lineage`, or be absent where the enter names none, the other members,
-`named_at_restore` and `built_from`, being admin's resolution and never the member's to
-answer, and a refusal, a miss, or a disagreement refuses the enter before it authors
-`load`, through the fan-out's before-load refusal with the stream still clean, so no
-`load` event names state the member did not restore. **An enter naming a lineage with
-no member's end refuses the same way** (#99): no member stands to have restored it and
-none can be asked, so the enter refuses before `load` rather than skip the comparison.
-**The `restored` answer is waited
-on for 120 seconds** (`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on
-#99): the member judges and seats the save point only after the opener reaches it, up to
-the save point's 1 GiB bound, and answers after that, so the two seconds of the small
-asks would refuse every load of a large save point. Admin's load bound
-(`load-bound-seconds`, 900 by default) spends this wait with the rest of the enter.
-**The reset rides the `load` event**: where the enter carries `reset`, beside its
-lineage and whether or not a save point stands, resolved by admin from its clean-unload
-marker per `weaver-admin-Spec`
+(`weaver-types-Spec` section 4). This crate then, in order: forks no gate, no SPU and no
+loop, and opens no decode session; asks the member nothing before `load`, neither
+`restored`, since no save point is restored, nor `identity`, since the run seats
+nothing; attaches the state tee, as a serving enter attaches it, before it authors
+anything, so the prompt reaches state and not the record alone; authors `load`; authors
+the prompt, one `system` message of the text verbatim, turnless through the identity
+door, so the record and the tee carry it, the tee carrying it whole under every election
+by the turnless `message.system` floor (`weaver-trace-Spec` section 11); and answers
+`Ready`. Admin directs the clean leave at once, and the leave is a serving leave with no
+turn, no drain and no wind-down: the save point is taken and the `Left` names it, its
+`prompt` the text's sha256 (`weaver-admin-harness-contract` section 3). **The prefix the
+next load seats is the member's `identity` answer**, every turnless `message.system` of
+the newest run that holds any, so the `Seeding` run's prompt replaces whatever an
+earlier run held, and it stands alone, since the run seated nothing first. **The prompt
+is bounded by the state seam's answer bound**: an `identity` answer carrying it must fit
+the one-mebibyte frame of `weaver-harness-state-contract` section 3, which admin judges
+before it stands the run and this crate judges again before it authors, refusing the
+enter before `load` where it would not fit, or where the text is empty, holds a control
+character other than tab, line feed and carriage return, or is past 32768 bytes in its
+escaped length (`weaver-types-Spec` section 4.2, #743), so a prompt the next load cannot
+seat never enters state. Within the escaped bound the answer bound is not reached, and
+its check stands as the seam's own. The run makes no generation, so the record holds the
+prompt and no answer to it. **The gate refuses every `system` line**: a request line
+carrying `role`, of any value, from any dialer, is a refused turn, the response frame's
+`refused` kind naming the role, quoted to at most 256 octets of its JSON rendering
+(`ECHO_BOUND`, `weaver-types-Spec` section 4, #504), cut on a character boundary and
+marked with the rendering's full length, and the channel stands. No seeding happens on a
+serving run. A refused open is a refused enter, returned through the fan-out's
+after-load failure so the authored bracket stands for the forced leave of admin's
+rollback to unwind, the aggregate naming the decode seam as where the fan-out stopped.
+**Under a restoring load the store answers from the save point**, per the operator's
+rulings of 2026-10-02 on #58: admin hands the member the save point at spawn, per
+`weaver-admin-Spec`, the member holds what it held, and the open carries the identity
+the member answers and nothing more, the loop composing each turn's context from the
+restored state as it composes it from any held state. The record restore of issue #432,
+which seated a session's conversation as prefix and wrote it as `message.restored`,
+retires with those rulings: a session branches from a record offline, by a rebuild to a
+cut that writes a save point, per `weaver-state-PRD` section 4. **Every serving enter
+where the member stands asks `restored` before it authors `load`**, per
+`weaver-harness-state-contract` section 2 on the ruling of 2026-10-02 on #58's fourth
+review round: the answered stamp, the save point's digest, run, sequence and last turn,
+must equal the same four members of the enter's `Lineage`, or be absent where the enter
+names none, the other members, `named_at_restore` and `built_from`, being admin's
+resolution and never the member's to answer, and a refusal, a miss, or a disagreement
+refuses the enter before it authors `load`, through the fan-out's before-load refusal
+with the stream still clean, so no `load` event names state the member did not restore.
+**An enter naming a lineage with no member's end refuses the same way** (#99): no member
+stands to have restored it and none can be asked, so the enter refuses before `load`
+rather than skip the comparison. **The `restored` answer is waited on for 120 seconds**
+(`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on #99): the member
+judges and seats the save point only after the opener reaches it, up to the save point's
+1 GiB bound, and answers after that, so the two seconds of the small asks would refuse
+every load of a large save point. Admin's load bound (`load-bound-seconds`, 900 by
+default) spends this wait with the rest of the enter. **The reset rides the `load`
+event**: where the enter carries `reset`, beside its lineage and whether or not a save
+point stands, resolved by admin from its clean-unload marker per `weaver-admin-Spec`
 section 4, this crate copies it onto the `load` event beside the lineage, per
 `weaver-trace-Spec` section 3, the prior run and the reason, the save point reset to
 being the lineage's or none where the store stands empty, so a rebuild from the record
-honours it, per `weaver-trace-PRD`.
-**Each enter ask that returns events reaches the record as a `recall` before the open is
-built from it**, as of 2026-09-26 per `weaver-trace-Spec` section 3, a recall the
-recorder will not take being named in an `identity_prefix_unrecorded` fault rather than
-refusing the enter. **The `restored` ask is not one**: it returns a stamp or a refusal
-and no event, and it is answered before `load`, so it is recorded by the `load` event's
-lineage it confirms and never as a `recall`. **Under a diagnostic binding the enter
-records nothing**, its asks being setup the diagnostic record does not carry as it
-carries no load and no prefix: that record opens with `replay.opened`, and the ask that
-feeds the model is the replay port's. **A restoring run numbers its turns from one**, on
-the operator's ruling of 2026-10-02 on #59: a restore from a save point is a new branch
-and so a new run, and a turn key counts within its run and restarts with the next, per
-`weaver-gate-world-contract` section 2. The save point's last turn stays on the record
-as a fact of the lineage and numbers nothing. The derived seeds of `weaver-spu-Spec`
-section 8.5, which fix a generation's stream from the declared seed, the turn's
-reference, and the generation ordinal, therefore draw the new run's own streams, its run
+honours it, per `weaver-trace-PRD`. **Each enter ask that returns events reaches the
+record as a `recall` before the open is built from it**, as of 2026-09-26 per
+`weaver-trace-Spec` section 3, a recall the recorder will not take being named in an
+`identity_prefix_unrecorded` fault rather than refusing the enter. **The `restored` ask
+is not one**: it returns a stamp or a refusal and no event, and it is answered before
+`load`, so it is recorded by the `load` event's lineage it confirms and never as a
+`recall`. **Under a diagnostic binding the enter records nothing**, its asks being setup
+the diagnostic record does not carry as it carries no load and no prefix: that record
+opens with `replay.opened`, and the ask that feeds the model is the replay port's. **A
+restoring run numbers its turns from one**, on the operator's ruling of 2026-10-02 on
+#59: a restore from a save point is a new branch and so a new run, and a turn key counts
+within its run and restarts with the next, per `weaver-gate-world-contract` section 2.
+The save point's last turn stays on the record as a fact of the lineage and numbers
+nothing. The derived seeds of `weaver-spu-Spec` section 8.5, which fix a generation's
+stream from the declared seed, the turn's reference, and the generation's key in its
+turn (the decode ask's tag and its round, or for a record before the ruling of
+2026-12-09, the generation ordinal), therefore draw the new run's own streams, its run
 reference distinguishing them from those of the run the save point was taken from.
 **Where the door stands the enter's identity ask waits on the driver's seal**, under the
 parked ask's bound rather than the two seconds a member answering from holdings at rest
@@ -3152,11 +3153,12 @@ and a name is a declared adapter, which the decode seam carries to the SPU, an
 undeclared one refused there and reaching the loop as a `"refused"` halt. Until the
 SPU holds a declared set and switches per generation (`weaver-harness-loop-contract`
 section 2.2, the adapter amendment's ADP-7), only `null` decodes. The load's set is read once per residency and does not change within it, so two
-generations of one decode differ only in the `generation_seed` the SPU derives
-(`weaver-spu-Spec` section 8.5). **Under a diagnostic binding each re-feed carries the
-values its recorded generation ran under**: the six members of the recorded
-`model.request`'s `sampling` block, which input identity has already required whole
-(`Loops/diagnostic-replay-loop.md` section 3). The reader requires none of the six there
+generations of one decode differ only in the `generation_seed` the SPU derives and the
+`round` it is keyed to (`weaver-spu-Spec` section 8.5). **Under a diagnostic binding each
+re-feed carries the values its recorded generation ran under**: the six members of the
+recorded `model.request`'s `sampling` block, which input identity has already required
+whole (`Loops/diagnostic-replay-loop.md` section 3), and `draw`, that block's `tag` and
+`round`, where it names `seed_rule` 2. The reader requires none of the six there
 and uses none that it finds. Where the field is elected, input identity judges each
 recorded `top_k` against its depth and refuses the source naming both, before any
 re-feed. **The instruments are perturbation**, each watched to fail under its change: a

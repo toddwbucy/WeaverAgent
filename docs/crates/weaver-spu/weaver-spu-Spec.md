@@ -1199,6 +1199,7 @@ before the act that adds that block.
 | `gguf-sampler-0` | Never rendered. Builds before #537's merge. The chain is penalties, top-k, top-p, temperature, dist. The u64 seed is folded to u32 (high half XOR low half), and derived as section 8.5 says. The window is seeded from the tail at the reseed, then takes two accepts per draw (the engine's and the crate's). |
 | `gguf-sampler-1` | Never rendered. #537's merge, `2828fc9075ca13c7bc2344bbda8a375c4421c54c` (2026-11-11), up to the re-feed window act's merge: as `gguf-sampler-0`, with one accept per draw. The engine's own sample accepts the draw, so in a re-feed the window holds the draws. |
 | `gguf-sampler-2` | The first name rendered. The re-feed window act's merge onward (the operator's ruling (b) of 2026-11-11): as `gguf-sampler-1`, except that the draw accepts nothing and the decode accepts each token it makes resident, once per position (section 8.5). A generation's window is `gguf-sampler-1`'s. In a re-feed the window holds the recorded tokens and not the draws. |
+| `gguf-sampler-3` | The act that lands section 8.5's second rule onward (the operator's ruling of 2026-12-09, point 4): as `gguf-sampler-2`, except that a generation's seed is derived under the second rule, from the decode ask's tag and the generation's round. A re-feed of a record with no `seed_rule` derives under the first rule, as `gguf-sampler-2` drew it. |
 
 **A record with no `engine` block carries no name.** Its mechanism is told by the SPU's
 digest in the `load` event's `stack` (`weaver-trace-Spec` section 3), against the builds
@@ -1251,7 +1252,7 @@ neither block. Its Open answer and its generations write `engine` and `device` a
 | attention | The crate's own code, with an F32 softmax on the pair path. |
 | RoPE | `config.json`'s `rope_theta` and `max_position_embeddings`. The missing capacity check against the second is a separate finding. |
 | KV | The crate's own cache, in the model's element type. |
-| mechanism | `native-sampler-1`. The chain is penalty, temperature, top-k, top-p, dist, with top-p on the scaled probabilities. The seed is 64 bits. The window is read from the resident tokens at each draw. |
+| mechanism | `native-sampler-1`. The chain is penalty, temperature, top-k, top-p, dist, with top-p on the scaled probabilities. The seed is 64 bits. The window is read from the resident tokens at each draw. `native-sampler-2` from the act that lands section 8.5's second rule: as `native-sampler-1`, except that a generation's seed is derived under the second rule, and a re-feed of a record with no `seed_rule` under the first. |
 | flush | The family constant, as on GGUF. |
 | device | The device ordinals and the pair's division. |
 
@@ -3122,19 +3123,19 @@ number from it without caring what it spells.
 and each tool round after it one more, and the base case below pins it.
 **The tag is the loop's**, an integer the loop chooses and keeps unique
 within its pass (`weaver-harness-loop-contract` section 2.1), so two
-decodes of one pass draw distinct streams, and a loop that reuses a tag in
-one pass draws the same streams for both. **Loop 0's wind-down carries no
-tag**, being asked by no loop, and derives with `tag` 0. It is the one
-decode of its own turn (`weaver-harness-Spec` section 6), so no generation
-of that turn can share its key. The first rule's ordinal was zero-based
-too. `splitmix64`'s finalizer is
-chosen for being short enough to state in full, standard enough to be
-recognised, and well distributed on sequential inputs, the last mattering
-because the ordinal is sequential and adjacent turns must not draw
-adjacent streams. Measured on the first rule's vectors, adjacent ordinals
-differ in 33 of 64 bits and adjacent turns in 31. Under the second rule,
-averaged over a thousand adjacent pairs, adjacent rounds differ in 31.9 of
-64 bits and adjacent tags in 32.0.
+decodes of one pass draw distinct streams. A tag used twice in one pass is
+a break that runs no second decode (`weaver-harness-loop-contract` section
+4). **Loop 0's wind-down carries no tag**, being asked by no loop, and
+derives with `tag` 0. It is the one decode of its own turn
+(`weaver-harness-Spec` section 6), so no generation of that turn can share
+its key. The first rule's ordinal was zero-based too. `splitmix64`'s
+finalizer is chosen for being short enough to state in full, standard
+enough to be recognised, and well distributed on sequential inputs, the
+last mattering because the ordinal is sequential and adjacent turns must
+not draw adjacent streams. Measured on the first rule's vectors, adjacent
+ordinals differ in 33 of 64 bits and adjacent turns in 31. Under the
+second rule, averaged over a thousand adjacent pairs, adjacent rounds
+differ in 31.9 of 64 bits and adjacent tags in 32.0.
 
 **Test vectors, which an implementation checks itself against.** They are
 the specification's, computed independently of any implementation, and a

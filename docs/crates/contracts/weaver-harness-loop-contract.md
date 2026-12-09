@@ -126,7 +126,7 @@ Row 10, `end`, and the frame `refuse` end the pass and are answered by nothing.
 | 4 | `flush` | `keep`: integer | `flush(keep)` | `null`, or `{"resident_before": n, "resident_after": n}` | `flush` or the refusal, then `loop.ask` |
 | 5 | `recall` | `last_turns`: integer or `null`, present either way | `recall(last_turns)` | `null`, or a list of recalled events (below) | `recall`, then `loop.ask` |
 | 6 | `shape` | none | `session_shape()` | `null`, or `{"runs": [{"run": s, "kinds": [[s, n], ...]}, ...]}` | `loop.ask` |
-| 7 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); each present either way | `decode(delta, sampling, adapter)` | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
+| 7 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); each present either way | `decode(tag, delta, sampling, adapter)`, `tag` the ask's | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
 | 8 | `write` | `key`: a string; `value`: a written value (below) | `write(key, value)` | `true` or `false` | `state.write`, then `loop.ask` |
 | 9 | `read` | `key`: a string | `read(key)` | `null`, `{"found": false}` or `{"found": true, "value": v}` | `loop.ask` |
 | 10 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the harness closes the turn | no return, it ends the pass | `turn.closed` |
@@ -181,8 +181,8 @@ its tool rounds included, and the rest of the load's sampling stands. Where it n
 `seed`, each generation's seed is derived from the declared seed, the turn, the decode
 ask's `tag` and the generation's round within that decode, on the operator's ruling of
 2026-12-09 that the seed is keyed to the loop's ask (`weaver-spu-Spec` section 8.5), so
-several decodes in one pass draw distinct seeds whichever reaches the SPU first, and a
-loop that reuses a tag in one pass draws the same seeds for both.
+several decodes in one pass draw distinct seeds whichever reaches the SPU first. A tag
+used twice in one pass is a break (section 4), so no two decodes of a pass share a key.
 `model.request.sampling` records the values each generation used. An empty object, or a
 temperature outside the range, is a break.
 
@@ -334,8 +334,8 @@ is 1,532 bytes, every integer at 2^64 - 1 and the envelope's identifiers empty.
 | the `state.write` line | the recorder's refusal past the bound | 62,989 bytes of payload, with the envelope beside it | the value stands as its spelling |
 | the write's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,058 bytes of payload, its value `false` | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,518 bytes |
 | the `write` ask on this seam | one message, 64 KiB, section 2.4 | 63,071 bytes | it needs no series |
-| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,695 bytes with its newline | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed. `written` adds at most 211 bytes: its members' names and punctuation, two integers of at most 20 digits, and a run reference, which the member already holds to 128 bytes in a save point's stamp (`weaver-state-Spec` section 3) |
-| the read's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,277 bytes of payload, `written` included | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,299 bytes |
+| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,567 bytes with its newline, and the run reference's length | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed but for `written`. `written` adds 83 bytes, its members' names and punctuation with two integers of at most 20 digits, and the run reference as JSON spells it. A minted run reference is a timestamp, the agent name and 16 hexadecimal characters joined by hyphens (`weaver-admin-Spec` section 7), every character one JSON leaves unescaped, so its spelling is its length |
+| the read's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,149 bytes of payload, and the run reference's length, `written` included | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,427 bytes less the run reference's length |
 | the `read` return on this seam | one message, 64 KiB, section 2.4 | 61,544 bytes | it needs no series |
 
 The bound is a fixed number and not the buffer read at run time: a box whose default is
@@ -506,7 +506,8 @@ the write's `state.write` cannot be authored, and the pass breaks by the row abo
 7. **A halted pass runs no generation and asks the seat nothing that reaches the SPU.**
    Its close is its halt's, whatever the loop asks.
 8. The relay calls no `Ports` method outside section 2.2, and calls each listed method
-   with the arguments the ask carried.
+   with the arguments the ask carried, `decode` with the ask's `tag` beside them, which
+   keys its generations' seeds (`weaver-spu-Spec` section 8.5).
 9. Every event in the record is the harness's. Each answered ask authors exactly one
    `loop.ask` beside what its `Ports` call authors, a `write` its one `state.write`
    before it, and the close records `end` and `refuse`.

@@ -174,7 +174,7 @@ distillate lands as an event row and its elected pairs:
 
 ```sql
 CREATE TABLE IF NOT EXISTS event (
-    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    id       INTEGER PRIMARY KEY,
     session  TEXT NOT NULL,
     run      TEXT NOT NULL,
     turn     TEXT,
@@ -188,34 +188,33 @@ CREATE TABLE IF NOT EXISTS field (
 );
 ```
 
-The envelope's five ride the event row, `turn` nullable because the record
-carries turnless events, and every elected pair is a field row holding the
-key path and the value as the canonical JSON spelled it. **`id` is the landing
-ordinal**, on the operator's ruling of 2026-12-09 that state "records the order it
-admits writes in, as a sequence the trace can replay, even while only one writer
-exists." It rises by one for each row the member lands and is never given twice:
-`AUTOINCREMENT` keeps its high mark in the engine's own `sqlite_sequence` table, so a
-row deleted from the top, as retiring a preloaded session deletes rows, does not hand
-its number to the next. The high mark is part of the image, so a save point carries it
-and a restored member goes on counting from it. The `read` answer names a write by it
-(`weaver-harness-state-contract` section 2). **A save point taken before this column
-rule stands under another schema**, its table statement differing, so its load refuses
-by the schema rule below and its holdings are rebuilt from the trace, as for any change
-of schema. Whether one write is in another's view is the loop's policy and not this
-store's: the ordinal clerks the order and decides nothing. This is the simplest
-shape that keeps custody whole and every row attributable, and it is elected
-against the ingest alone on purpose: the serve surface is unshaped, so a
-shape optimized for queries nobody has asked would be optimizing a guess.
-**The trigger is the serve act**: when the first asker's shapes land, this
-election is reconsidered against real asks, and a build that has served real
-asks without reconsidering has an open election reading as a settled one.
-**The trigger fired 2026-08-19 with the shape ask, and the election
-stands.** The first real ask groups the event table by run and kind, which
-the two-table shape answers in one pass over rows a session keeps in the
-low thousands, at a cadence of one ask per run's opening, so a query-side
-reshaping would buy nothing measurable and the provisional shape is kept on
-that ground. No index is added for it, by the same arithmetic. The next ask
-that arrives reopens the question under the same clause.
+The envelope's five ride the event row, `turn` nullable because the record carries
+turnless events, and every elected pair is a field row holding the key path and the
+value as the canonical JSON spelled it. **`id` is the landing ordinal**, on the
+operator's ruling of 2026-12-09 that state "records the order it admits writes in, as
+a sequence the trace can replay, even while only one writer exists." The member lands
+rows one at a time, and the engine gives each new row an `id` above every row it
+holds, so among the rows held at any moment `id` order is landing order, as the asks
+that answer in landing order already read it (section 4). **It orders and does not
+name**: a row deleted from the top, as retiring a preloaded session deletes rows, can
+have its number given to the next row, and a restore returns to the numbers its image
+held. So the `read` answer names a write by its `run` and `sequence`, which no other
+event shares, and carries `id` as `landed`, the write's place in the holdings it was
+read from (`weaver-harness-state-contract` section 2). **The table does not change**,
+so no save point's schema moves. Whether one write is in another's view is the loop's
+policy and not this store's: the ordinal clerks the order and decides nothing. This is
+the simplest shape that keeps custody whole and every row attributable, and it is
+elected against the ingest alone on purpose: the serve surface is unshaped, so a shape
+optimized for queries nobody has asked would be optimizing a guess. **The trigger is
+the serve act**: when the first asker's shapes land, this election is reconsidered
+against real asks, and a build that has served real asks without reconsidering has an
+open election reading as a settled one. **The trigger fired 2026-08-19 with the shape
+ask, and the election stands.** The first real ask groups the event table by run and
+kind, which the two-table shape answers in one pass over rows a session keeps in the
+low thousands, at a cadence of one ask per run's opening, so a query-side reshaping
+would buy nothing measurable and the provisional shape is kept on that ground. No
+index is added for it, by the same arithmetic. The next ask that arrives reopens the
+question under the same clause.
 
 **The election is reopened 2026-09-29 and a typed landing joins the two
 tables**, on the operator's ruling of that date that the trace's payload is
@@ -814,10 +813,6 @@ the `preload_door` suite beside the room's own unit tests.
   predicate, which answers another key's value. Owed with the code act: its `written`
   names the chosen row, watched by answering the first row's `run`, `sequence` and
   `id` beside the newest row's value.
-- The landing ordinal is never given twice, owed with the code act: a row deleted from
-  the top and a row landed after it carry different `id`s, watched by dropping
-  `AUTOINCREMENT`, under which the new row takes the deleted row's number, and a
-  restored image goes on counting from its high mark.
 - The indexes are built at load, watched by naming them positionally: a later
   load's differing election then falls under the earlier name through
   `CREATE INDEX IF NOT EXISTS` and one index stands where the election asks

@@ -270,6 +270,15 @@ pub struct LoopAsk {
     pub value_sha256: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub written: Option<Written>,
+}
+
+/// The write a found `read` answered, as the state member named it.
+pub struct Written {
+    pub run: String,
+    pub sequence: u64,
+    pub landed: u64,
 }
 
 pub struct StateWrite {
@@ -1262,12 +1271,12 @@ port's `true` or `false`.
 2026-12-09 that state records the order it admits writes in, "and replay reads it back
 instead of rerunning the race." Where the member answered a write, the event carries
 `written`, beside the value: the chosen write's `run` and `sequence`, which name its
-`state.write` on the record, and `landed`, its landing ordinal in the member
-(`weaver-harness-state-contract` section 2). It is absent on every other `loop.ask`, a
-read that found nothing or that the member did not answer included, and absent on every
-read recorded before this act, which carries no landing ordinal. `written` stays whole
-in either form of the value, and the line bound counts it
-(`weaver-harness-loop-contract` section 2.2).
+`state.write` on the record, and `landed`, its place in the landing order of the
+holdings the member read it from (`weaver-harness-state-contract` section 2). It is
+absent on every other `loop.ask`, a read that found nothing or that the member did not
+answer included, and absent on every read recorded before this act, which carries no
+landing ordinal. `written` stays whole in either form of the value, and the line bound
+counts it (`weaver-harness-loop-contract` section 2.2).
 
 **`flush` and `recall` carry a turn inside a pass.** A loop's flush or recall, asked in
 a pass, is authored with the pass's turn, since from version 2 of the loop seam on every
@@ -2310,6 +2319,9 @@ the fact exists.
   bytes and a turnless write, watched to fail when any of the four checks is dropped,
   and the harness authors the event before the `loop.ask`, watched to fail when the
   order is reversed or the event is dropped.
+- A found read's `loop.ask` carries `written` and no other `loop.ask` does, per section
+  3, owed with the code act: watched to fail when the relay drops it, and when it
+  copies `written` onto the `return` the loop reads.
 - A clean close names its reply and a loop's refusal closes `Stopped { reason: loop }`,
   a break preceded by `loop_broken`, per section 3: watched to fail when the reply is
   dropped and when a break's fault is not authored.

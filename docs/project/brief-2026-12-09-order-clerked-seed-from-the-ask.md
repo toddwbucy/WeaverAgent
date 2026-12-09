@@ -27,19 +27,30 @@ And point 3, its last part:
   vectors). The SPU stops counting generations in the order they reach it.
 - **The generate directive carries the key.** `AppendAndGenerate` carries `draw`, the tag
   and the round, which the harness sets from the ask it serves (`weaver-types-Spec`
-  section 4.4, `weaver-harness-spu-decode-contract`). Loop 0's wind-down, which no loop
-  asks, carries no tag and derives as tag 0, alone in its own turn.
+  section 4.4, `weaver-harness-spu-decode-contract`). The decode port takes the ask's tag
+  (`Ports::decode(tag, delta, sampling, adapter)`, `weaver-harness-Spec` section 6, the
+  loop contract's row 7 and invariant 8). Loop 0's wind-down, which no loop asks, carries
+  no tag and derives as tag 0, alone in its own turn. A tag used twice in a pass is
+  already a break, so no two decodes of a pass share a key.
+- **The sampler's mechanism names move.** `gguf-sampler-3` and `native-sampler-2` name
+  the second rule (`weaver-spu-Spec` sections 3.1.3 and 3.1.5).
 - **The record names the rule.** The request's `sampling` block carries `seed_rule`,
   `tag` and `round`. A block with no `seed_rule` was drawn under the first rule, the
   ordinal counted by the SPU, so a re-feed of an older record derives as it was drawn.
-- **State clerks the order it lands writes in.** The `event` table's `id` becomes
-  `AUTOINCREMENT`, so the landing ordinal is never given twice, and the image carries its
-  high mark across save points (`weaver-state-Spec` section 3).
+- **State clerks the order it lands writes in.** The `event` table's `id` is named the
+  landing ordinal (`weaver-state-Spec` section 3). Among the rows held at any moment its
+  order is landing order. It orders and does not name, since a deleted top row's number
+  can be given again and a restore returns to its image's numbers, so a write is named by
+  its `run` and `sequence`. The table does not change, so no save point's schema moves.
 - **A read names the write it answered.** The `read` answer gains `written`: the run and
   sequence of the chosen `state.write` and its landing ordinal
-  (`weaver-harness-state-contract` section 2). The harness records it on the read's
-  `loop.ask` (`weaver-trace-Spec` section 3), and the loop's return does not change
-  (`weaver-harness-loop-contract` section 2.2).
+  (`weaver-harness-state-contract` section 2). The read port carries it up, and the relay
+  records it on the read's `loop.ask` (`weaver-trace-Spec` sections 2 and 3) and leaves it
+  off the return, so the loop's return does not change (`weaver-harness-loop-contract`
+  section 2.2).
+- **The analysis-web contract exempts the key.** The reader takes `tag` and `round`, like
+  the derived seed, as per-generation facts. This repository's copy of
+  `weaver-analysis-web-contract` is the one changed.
 
 ## What this act does not change
 
@@ -49,5 +60,6 @@ And point 3, its last part:
 - The loop seam's version. The loop reads the same return.
 - The serial discipline inside a residency, any batching text, the lane rule and the
   turn rules.
-- The code. The SPU's derivation and its vectors' test, the harness's directive, the
-  member's schema and the relay's record change in the code act that follows.
+- The state member's schema.
+- The code. The SPU's derivation and its vectors' test, the harness's directive and
+  port, the member's answer and the relay's record change in the code act that follows.
