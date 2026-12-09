@@ -195,6 +195,14 @@ impl PinnedArtifact {
         &self.names
     }
 
+    /// The directory this artifact's sidecar files are read from, by
+    /// [`sidecar_dir_of_name`] over the first name the pin opened.
+    pub fn sidecar_dir(&self) -> Option<PathBuf> {
+        self.names
+            .first()
+            .and_then(|name| sidecar_dir_of_name(name))
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len().map(|n| n == 0).unwrap_or(true)
     }
@@ -350,7 +358,7 @@ pub fn read_header(pinned: &mut PinnedArtifact) -> Result<ArtifactHeader, Lifecy
         read_gguf_header(&mut reader)
     } else {
         drop(reader);
-        let sidecars = sidecar_dir_of(pinned);
+        let sidecars = pinned.sidecar_dir();
         pinned.rewind()?;
         let mut reader = BufReader::new(&mut pinned.file);
         read_safetensors_header(&mut reader, sidecars.as_deref())
@@ -545,18 +553,31 @@ fn read_sidecar_json(
         .map_err(|_| LifecycleRefusal::ArtifactUnreadable)
 }
 
-/// The directory the pinned artifact's sidecar files live in.
+/// The directory a container's sidecar files are read from: the one that
+/// holds the container under the name it was opened by, the first shard's
+/// for a split.
 ///
-/// The pin's path is `/proc/self/fd/N` on purpose, the descriptor being the
-/// identity, so the sidecar directory is recovered by asking the kernel what
-/// it currently calls the pinned inode. A sidecar read is an open by name
-/// and cannot ride the descriptor, which is a named limit of the pin rather
-/// than something this function can repair: what the descriptor discipline
-/// protects is the weights, and a swapped sidecar changes what the artifact
-/// declares rather than what the device holds.
-fn sidecar_dir_of(pinned: &PinnedArtifact) -> Option<PathBuf> {
-    let real = std::fs::read_link(pinned.path()).ok()?;
-    real.parent().map(Path::to_path_buf)
+/// **The name, never the link's target.** A Hugging Face snapshot holds each
+/// file as a relative link into a blob store, so the inode the pin holds
+/// lives in a directory of bare digests with no `config.json` beside it, and
+/// a link's target read back and taken as a path would be resolved against
+/// the working directory. The snapshot directory, which the name stands in,
+/// is where an export's `config.json` and tokenizer files sit beside their
+/// container, links or regular files alike.
+///
+/// **A name that is not absolute has no sidecar directory**, so no sidecar
+/// is ever looked up against the working directory.
+///
+/// A sidecar read is an open by name and cannot ride the descriptor, which
+/// is a named limit of the pin rather than something this function can
+/// repair: the descriptor discipline protects the weights, and a swapped
+/// sidecar changes what the artifact declares rather than what the device
+/// holds.
+pub(crate) fn sidecar_dir_of_name(name: &Path) -> Option<PathBuf> {
+    if !name.is_absolute() {
+        return None;
+    }
+    name.parent().map(Path::to_path_buf)
 }
 
 fn json_number(value: &serde_json::Value) -> Option<u64> {

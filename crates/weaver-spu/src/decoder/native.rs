@@ -101,7 +101,7 @@ impl ResidentModel {
         // `LoadFailed` and cross as `DeviceCannotAdmit`, which is the report
         // issue #507 was filed against, for an artifact whose real fault the
         // free read already knew.
-        let dir = sidecar_dir(admission.path())?;
+        let dir = sidecar_dir(admission.sidecars())?;
         let config_path = dir.join("config.json");
         let declared = read_declaration(&config_path)?;
         judge_family(&declared).map_err(AdmitRefusal::Family)?;
@@ -190,19 +190,18 @@ impl ResidentModel {
     }
 }
 
-/// The directory the artifact's sidecar files live in.
-///
-/// The admission's path is the pin's `/proc/self/fd/N` on purpose, so the
-/// real location is recovered by asking the kernel what it currently calls
-/// the pinned inode, the same recovery the header read makes and for the
-/// same stated limit: a sidecar is an open by name and cannot ride the
-/// descriptor.
-fn sidecar_dir(path: &Path) -> Result<std::path::PathBuf, AdmitRefusal> {
-    let real = std::fs::read_link(path).unwrap_or_else(|_| path.to_path_buf());
-    real.parent()
+/// The directory the artifact's sidecar files are read from, the one the
+/// admission carries: the directory holding the container under the name the
+/// pin opened, the same directory the header read takes and for the same
+/// stated limit, a sidecar being an open by name that cannot ride the
+/// descriptor. The weights are read through the pinned descriptors alone.
+fn sidecar_dir(sidecars: Option<&Path>) -> Result<std::path::PathBuf, AdmitRefusal> {
+    sidecars
         .map(Path::to_path_buf)
         .ok_or_else(|| AdmitRefusal::LoadFailed {
-            detail: format!("{} has no parent directory", real.display()),
+            detail: "the artifact is not named by an absolute path, so its sidecars have \
+                     no directory"
+                .to_string(),
         })
 }
 

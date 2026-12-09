@@ -202,6 +202,12 @@ pub struct Admission<'a> {
     /// single-file artifact. The loader that can take a set takes this, and
     /// `path` stays the first shard for the readers a single path serves.
     paths: &'a [PathBuf],
+    /// The directory the container's sidecars are read from, the one holding
+    /// it under the name the pin opened, `None` where that name is not
+    /// absolute ([`crate::artifact::sidecar_dir_of_name`]). The native
+    /// loader is its one reader.
+    #[cfg(feature = "cuda")]
+    sidecars: Option<&'a Path>,
     header: &'a ArtifactHeader,
     devices: &'a [DeviceOrdinal],
     /// The PAIR-3 division a multi-device GGUF load splits by, `None` for
@@ -226,6 +232,10 @@ impl Admission<'_> {
     }
     pub fn path(&self) -> &Path {
         self.path
+    }
+    #[cfg(feature = "cuda")]
+    pub(crate) fn sidecars(&self) -> Option<&Path> {
+        self.sidecars
     }
     pub fn paths(&self) -> &[PathBuf] {
         self.paths
@@ -894,11 +904,15 @@ impl Residency {
         // is not.
         let pinned_path = pinned.path();
         let pinned_paths = pinned.paths();
+        #[cfg(feature = "cuda")]
+        let sidecars = pinned.sidecar_dir();
         let admission = Admission {
             #[cfg(feature = "gguf")]
             adapter: adapter.as_ref(),
             path: &pinned_path,
             paths: &pinned_paths,
+            #[cfg(feature = "cuda")]
+            sidecars: sidecars.as_deref(),
             header: &header,
             devices: &binding.devices,
             division: plan.division.as_ref(),

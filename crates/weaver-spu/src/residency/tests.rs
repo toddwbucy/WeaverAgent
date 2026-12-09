@@ -538,3 +538,69 @@ fn production_admission_carries_the_declared_adapter_into_lora_two() {
         other => panic!("an agent-owned declared adapter refuses at custody, got {other:?}"),
     }
 }
+
+/// **The native admission reads a snapshot's sidecars beside the name**
+/// (issue 752). The fixture is a Hugging Face cache snapshot, its container
+/// and `config.json` relative links into a blob store of bare digests, and
+/// its config declares a family the native path does not serve. Reading the
+/// config from the snapshot reaches the family judgment, which refuses as a
+/// family before any device is opened, so the watch needs no card.
+///
+/// Perturbation: take the directory from the pinned inode's link target
+/// again (`read_link` on the admission's descriptor path), or leave the
+/// admission's directory empty where `admit` builds the door, and this fails,
+/// the admission refusing `LoadFailed`.
+#[cfg(feature = "cuda")]
+#[test]
+fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
+    let root =
+        std::env::temp_dir().join(format!("weaver-spu-native-snapshot-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let blobs = root.join("blobs");
+    let snapshot = root.join("snapshots").join("rev");
+    std::fs::create_dir_all(&blobs).expect("the blob store");
+    std::fs::create_dir_all(&snapshot).expect("the snapshot");
+    let declared = br#"{"__metadata__":{"format":"pt"}}"#;
+    let mut container = (declared.len() as u64).to_le_bytes().to_vec();
+    container.extend_from_slice(declared);
+    for (name, digest, bytes) in [
+        ("model.safetensors", "c0", container.as_slice()),
+        (
+            "config.json",
+            "cfg",
+            br#"{"model_type": "qwen3"}"#.as_slice(),
+        ),
+    ] {
+        std::fs::write(blobs.join(digest), bytes).expect("a blob");
+        std::os::unix::fs::symlink(format!("../../blobs/{digest}"), snapshot.join(name))
+            .expect("a relative link into the store");
+    }
+
+    // **Through the admission itself**, so the watch covers the directory's
+    // carriage from the pin into the door as well as the loader's read of it:
+    // a recording driver with room to spare and the binding's own mask carry
+    // the admission past every judgment to the load.
+    let binding = ModelBinding {
+        artifact: ArtifactRef(snapshot.to_string_lossy().into_owned()),
+        devices: vec![DeviceOrdinal(0)],
+        adapter: None,
+    };
+    let refusal = refusal_on(
+        &binding,
+        0,
+        crate::devices::tests::masked("0"),
+        &crate::devices::tests::Recording::uniform(1, u64::MAX),
+    );
+    std::fs::remove_dir_all(&root).ok();
+
+    assert_eq!(
+        refusal,
+        Some(AdmitRefusal::Family(
+            crate::family::FamilyRefusal::BackendDoesNotServe {
+                family: FamilyName("qwen3".into()),
+                backend: crate::decoder::native::NATIVE_BACKEND,
+            }
+        )),
+        "the config beside the container's name is read, and judged before any device"
+    );
+}
