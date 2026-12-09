@@ -21,8 +21,8 @@ five arrive in their own acts.
 ## What this act makes true
 
 - **`weaver-spu-PRD` section 8** scopes its exclusion of throughput machinery to one
-  residency. An agent that holds more than one residency, on one device or several, each
-  one strictly serial, is not what it excludes.
+  residency. An agent that holds more than one residency, each one strictly serial, is
+  not what it excludes, whether its residencies share a device or not.
 - **`weaver-spu-Spec` section 2** says that its serial rules bind one residency, not the
   agent. Sections 1.1 and 9 say the same of the service and of the generation rule.
 - **`weaver-harness-spu-decode-contract`** sections 3 and 8 say that one generation in
@@ -41,6 +41,9 @@ Each changed passage cites the ruling by its words.
 - Any batching text. Batching inside a residency stays excluded until its own ruling.
 - Any wire, record, grammar or lane rule, and any code.
 - The rules that serialize turns, which are the gate's and not a residency's.
+- The passages that state one SPU or one residency per agent, such as
+  `weaver-spu-PRD` section 1 ("one of them per agent") and `weaver-spu-Spec`
+  section 1.1 ("one SPU per agent"). The act that names a residency moves them.
 - The worker's own serial loop (`weaver-harness-Spec` section 2.4), which serves the
   whole agent and holds no residency.
 - The session rule's content. A residency holds one decode session, as
