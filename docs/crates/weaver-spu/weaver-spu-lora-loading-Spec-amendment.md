@@ -241,6 +241,8 @@ Item 3 must specify its use of the multi-adapter C API or a changed wrapper
 before relying on a set. It cannot inherit this wrapper as a set manager.
 This pass adds no batching across adapters and no scheduling policy.
 The existing one-session and one-active-generation rules remain in force.
+They are per residency, on the operator's ruling of 2026-12-09, "Serial rules
+are per residency."
 
 ## 5. Release and failures
 
