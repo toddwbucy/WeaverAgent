@@ -24,8 +24,9 @@ And point 3, its last part:
 - **A generation's seed is keyed to the loop's ask.** The derived seed becomes a function
   of the declared seed, the turn, the decode ask's `tag` and the generation's `round`
   within that decode (`weaver-spu-Spec` section 8.5, the second rule, with its test
-  vectors). The SPU stops counting generations in the order they reach it, so the
-  harness's and the SPU's timing leave the seed. What remains is the loop's choice of
+  vectors). Once the code act that follows lands, the SPU stops counting generations in
+  the order they reach it, so the harness's and the SPU's timing leave the seed. Until
+  then the SPU derives it from its count of the generations in the turn. What remains is the loop's choice of
   tag: the board client numbers its tags in its send order, which follows the wire file
   and the order its returns arrive in, and a board that names a tag from the call is
   left open (`weaver-harness-loop-contract` section 7).

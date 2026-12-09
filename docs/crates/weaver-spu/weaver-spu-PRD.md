@@ -1062,27 +1062,29 @@ distribution, and the distribution is the model's answer to everything
 resident, so what a generation produces depends on its context exactly as
 much as it ever did. What stops depending on history is the luck.
 
-The derivation is the Spec's and its inputs are the declared seed, the
-turn, and which generation this is, named by the loop's ask: the decode
-ask's tag and the generation's round within that decode, on the operator's
-ruling of 2026-12-09, "so the seed is a function of declared material and
-the loop's request alone." The round is there because a decode runs as many
-generations as its tool rounds and two of them sharing a seed would draw one
-stream twice. The tag is there because a pass may hold several decodes
-outstanding, and the order in which they reach this crate is timing. A
-record drawn before that ruling keyed the generation to its ordinal within
-the turn, and the Spec keeps that rule for re-feeding it.
+The derivation is the Spec's and its inputs are the declared seed, the turn,
+and which generation this is, named by the loop's ask: the decode ask's tag
+and the generation's round within that decode, on the operator's ruling of
+2026-12-09, "so the seed is a function of declared material and the loop's
+request alone." The round is there because a decode runs as many generations
+as its tool rounds and two of them sharing a seed would draw one stream
+twice. The tag is there because a pass may hold several decodes outstanding,
+and the order in which they reach this crate is timing. A record whose
+`sampling` block names no `seed_rule` keyed the generation to its ordinal
+within the turn, every generation before the act that lands the second rule
+among them, and the Spec keeps that rule for re-feeding it.
 
 **Re-entering a generation takes the seed, the surface, and the state.** A
 reader supplies the declared seed, the turn, and the generation's key (its
-tag and round, or its ordinal for a record drawn before the ruling of
-2026-12-09), which fix the stream. **The rest of the effective sampling values beside
-them**, because a stream is only half of a draw: the temperature and the
-truncating filters decide what the stream selects, and the penalty pair
-decides against what. A re-entry differing in any of them draws the same
-luck through a different filter and answers something else. And the same
-resident tail and the same weights standing behind all of it, since the
-state governs the distribution the whole apparatus is read against.
+tag and round, or its ordinal for a record whose `sampling` block names no
+`seed_rule`), which fix the stream. **The rest of the effective sampling
+values beside them**, because a stream is only half of a draw: the
+temperature and the truncating filters decide what the stream selects, and
+the penalty pair decides against what. A re-entry differing in any of them
+draws the same luck through a different filter and answers something else.
+And the same resident tail and the same weights standing behind all of it,
+since the state governs the distribution the whole apparatus is read
+against.
 
 **The values are the requirement rather than where they come from.** The
 record holds every generation's values, so a re-entry reads them from the

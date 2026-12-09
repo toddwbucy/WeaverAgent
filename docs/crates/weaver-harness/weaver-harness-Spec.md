@@ -3059,17 +3059,18 @@ within its run and restarts with the next, per `weaver-gate-world-contract` sect
 The save point's last turn stays on the record as a fact of the lineage and numbers
 nothing. The derived seeds of `weaver-spu-Spec` section 8.5, which fix a generation's
 stream from the declared seed, the turn's reference, and the generation's key in its
-turn (the decode ask's tag and its round, or for a record before the ruling of
-2026-12-09, the generation ordinal), therefore draw the new run's own streams, its run
-reference distinguishing them from those of the run the save point was taken from.
-**Where the door stands the enter's identity ask waits on the driver's seal**, under the
-parked ask's bound rather than the two seconds a member answering from holdings at rest
-takes, per `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4,
-and one typed line on standard error names what is waited on and for how long before the
-ask is written, so an operator who has not started the driver reads why the load stands
-still. The door stands only under a diagnostic binding, the preload being that binding's
-alone, and a short bound would refuse the enter unless the driver had sealed inside it,
-the identity ask's miss being one of the two the dead-peer clause does not convert. **A
+turn (the decode ask's tag and its round, or for a record whose `sampling` block names
+no `seed_rule`, the generation ordinal), take no run reference. A restoring run's turn
+keys restart at one, so its generation keyed as one of the earlier run's was, under the
+same declared seed, draws the stream that generation drew. **Where the door stands the
+enter's identity ask waits on the driver's seal**, under the parked ask's bound rather
+than the two seconds a member answering from holdings at rest takes, per
+`weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4, and one
+typed line on standard error names what is waited on and for how long before the ask is
+written, so an operator who has not started the driver reads why the load stands still.
+The door stands only under a diagnostic binding, the preload being that binding's alone,
+and a short bound would refuse the enter unless the driver had sealed inside it, the
+identity ask's miss being one of the two the dead-peer clause does not convert. **A
 diagnostic enter therefore waits on the driver as its replay does and refuses without
 one after the bound**, and the answer it opens on is the record's own. **The instrument
 is perturbation, on the ordinal**: the first turn of a restoring run is numbered one,
