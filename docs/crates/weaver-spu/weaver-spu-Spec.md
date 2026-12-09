@@ -3081,18 +3081,20 @@ already use it, and the derivation below does not change.
 
 **Two rules, each one function, stated here so two readers cannot differ.**
 The derived seed of a generation is `splitmix64` applied to the declared seed
-mixed with the turn and with which generation this is. **The second rule
-keys the generation to the loop's ask**, on the operator's ruling of
-2026-12-09: "Key the number to the loop's own identity for each ask
-instead, so the seed is a function of declared material and the loop's
-request alone." It mixes the decode ask's `tag` and the generation's
-`round` within that decode, which the directive carries as `draw`
-(`weaver-types-Spec` section 4.4). **The first rule keyed the generation to
-its ordinal within the turn**, counted by this crate in the order the
-generations reached it, and that order is timing once a pass holds asks
-outstanding together. Every generation from the act that lands the second
-rule draws under it. The first rule stays stated for the records drawn under
-it, so that a re-feed of such a record derives what it drew:
+mixed with the turn and with which generation this is. **The second rule keys
+the generation to the loop's ask**, on the operator's ruling of 2026-12-09:
+"Key the number to the loop's own identity for each ask instead, so the seed
+is a function of declared material and the loop's request alone." It mixes
+the decode ask's `tag` and the generation's `round` within that decode, which
+the directive carries as `draw` (`weaver-types-Spec` section 4.4). **The
+first rule keyed the generation to its ordinal within the turn**, counted by
+this crate in the order the generations reached it, and that order is timing
+once a pass holds asks outstanding together. Every generation from the act
+that lands the second rule draws under it. **Until that act lands, the code
+derives under the first rule alone**, so a build from before it is not
+deployed as drawing under the second, and no record it makes names
+`seed_rule`. The first rule stays stated for the records drawn under it, so
+that a re-feed of such a record derives what it drew:
 
 ```rust
 pub fn derived_seed(declared: u64, turn: &TurnKey, tag: u64, round: u64) -> u64
