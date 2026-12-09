@@ -547,9 +547,9 @@ fn production_admission_carries_the_declared_adapter_into_lora_two() {
 /// family before any device is opened, so the watch needs no card.
 ///
 /// Perturbation: take the directory from the pinned inode's link target
-/// again (`read_link` on the admission's descriptor path) and this fails, the
-/// admission refusing `LoadFailed` for a `config.json` the blob store does
-/// not hold.
+/// again (`read_link` on the admission's descriptor path), or leave the
+/// admission's directory empty where `admit` builds the door, and this fails,
+/// the admission refusing `LoadFailed`.
 #[cfg(feature = "cuda")]
 #[test]
 fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
@@ -576,41 +576,21 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
             .expect("a relative link into the store");
     }
 
-    let refusal = {
-        let reference = ArtifactRef(snapshot.to_string_lossy().into_owned());
-        // **Every step answers before the cleanup**, so a run put through red
-        // leaves nothing behind.
-        let pinned =
-            crate::artifact::resolve(&reference).and_then(|path| crate::artifact::pin(&path));
-        let read = pinned.and_then(|mut pinned| {
-            crate::artifact::read_header(&mut pinned).map(|header| (pinned, header))
-        });
-        let (pinned, header) = match read {
-            Ok(read) => read,
-            Err(refusal) => {
-                std::fs::remove_dir_all(&root).ok();
-                panic!("the snapshot resolves, pins and reads: {refusal:?}");
-            }
-        };
-        let path = pinned.path();
-        let paths = pinned.paths();
-        let sidecars = pinned.sidecar_dir();
-        let devices = [DeviceOrdinal(0)];
-        let admission = Admission {
-            #[cfg(feature = "gguf")]
-            adapter: None,
-            path: &path,
-            paths: &paths,
-            sidecars: sidecars.as_deref(),
-            header: &header,
-            devices: &devices,
-            division: None,
-            #[cfg(feature = "gguf")]
-            headroom: 0,
-            _admitted: (),
-        };
-        crate::decoder::native::ResidentModel::load(&admission).err()
+    // **Through the admission itself**, so the watch covers the directory's
+    // carriage from the pin into the door as well as the loader's read of it:
+    // a recording driver with room to spare and the binding's own mask carry
+    // the admission past every judgment to the load.
+    let binding = ModelBinding {
+        artifact: ArtifactRef(snapshot.to_string_lossy().into_owned()),
+        devices: vec![DeviceOrdinal(0)],
+        adapter: None,
     };
+    let refusal = refusal_on(
+        &binding,
+        0,
+        crate::devices::tests::masked("0"),
+        &crate::devices::tests::Recording::uniform(1, u64::MAX),
+    );
     std::fs::remove_dir_all(&root).ok();
 
     assert_eq!(
