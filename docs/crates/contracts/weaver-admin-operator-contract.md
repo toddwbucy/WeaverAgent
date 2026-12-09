@@ -1722,9 +1722,10 @@ sections 2 and 4).
 - **`ran` carries the root program's object.** At exit 0 it is `ModelChecked`, naming
   the `file-type` and `sha256` confirmed and the artifact. At exit 1 it is a refusal:
   `NoSuchAgent`, `ConfigInvalid` where the declaration does not parse or lacks a member,
-  `ModelUnread` naming a file that could not be read as root and why, `ModelMismatch`
-  naming the check (`file-type` or `base-sha256`), the declared value, the value found
-  and the path, `AgentRunning` or `InvocationInFlight` (`weaver-types-Spec` section 4).
+  `ModelUnread` naming a file that could not be read as root, or a directory whose
+  containers are ambiguous, and why, `ModelMismatch` naming the check (`file-type` or
+  `base-sha256`), the declared value, the value found and the path, `AgentRunning` or
+  `InvocationInFlight` (`weaver-types-Spec` section 4).
 - **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.
@@ -1739,9 +1740,10 @@ sections 2 and 4).
 passed here does not prove that the agent's own account can read the file. That is the
 gap the #456 ruling of 2026-09-05 named (`weaver-admin-PRD` section 4.3), and it is this
 check's known limit. No second check closes it. The check also holds at pairing alone: a
-file changed after it is not confirmed again. The read stays inside one artifact's
-files, opened beneath one root, the model mount on an appliance, with its header read
-bounded (`weaver-admin-Spec` section 4), so the ruling widens no other root read.
+file changed after it is not confirmed again. The read stays inside the files of the one
+artifact the declaration names, opened beneath the model mount where the artifact lies
+on it, with its header read bounded (`weaver-admin-Spec` section 4), so the ruling
+widens no other root read.
 
 **The grants.** Version 5's list is sixteen: the fifteen of version 4, then
 `check-model`. An operator's rule grants it, and an observer's does not.
