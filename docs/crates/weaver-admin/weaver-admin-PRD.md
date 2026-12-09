@@ -647,11 +647,14 @@ the identity it was judged under, per that charter's section 7.
 one check". At pairing, admin's `check-model` line reads the serving decode binding's
 base as root, and confirms its precision against the binding's `file-type` and its bytes
 against the binding's `sha256` (`weaver-admin-Spec` section 4,
-`weaver-admin-operator-contract` section 8.13). The override is that one check's alone.
-The rest of the #456 ruling stands: the inventory, `validate` and the load open no model
-file, and no other root read of an agent's files is added. **The gap the #456 ruling
-named is this check's known limit**: a check passed as root does not prove that the
-agent's own account can read the file. No second check closes it.
+`weaver-admin-operator-contract` section 8.13). It reads the artifact only where root
+holds it, every directory on the path and every file owned by root and writable by no
+other account, so no other account can steer the root read off the artifact. The
+override is that one check's alone. The rest of the #456 ruling stands: the inventory,
+`validate` and the load open no model file, and no other root read of an agent's files
+is added. **The gap the #456 ruling named is this check's known limit**: a check passed
+as root does not prove that the agent's own account can read the file. No second check
+closes it.
 
 Reached as the front half of a load, a clean inventory flows into step 4 and a failure
 refuses before any process exists, a failed data-mount check among them. Invoked

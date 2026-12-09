@@ -1729,20 +1729,22 @@ sections 2 and 4).
 - **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.
-- **The console asks it at the pairing's confirm**, once the model's pull has landed and
-  the agent's declaration names it, and before the agent's first load. **The pairing goes
-  on only on `ModelChecked` at exit 0.** Every other answer, a `ModelMismatch`, a
-  `ModelUnread`, any other refusal or a `fault`, leaves the model unconfirmed and refuses
-  the pairing, and the console may ask again once the cause is fixed. The pairing itself
-  and the order of its steps stay the console's and are not carried (section 8.10).
+- **The console asks it at the pairing's confirm**, once the model's pull has landed,
+  leaving the artifact in root's custody, and the agent's declaration names it, and
+  before the agent's first load. **The pairing goes on only on `ModelChecked` at exit
+  0.** Every other answer, a `ModelMismatch`, a `ModelUnread`, any other refusal or a
+  `fault`, leaves the model unconfirmed and refuses the pairing, and the console may ask
+  again once the cause is fixed. The pairing itself and the order of its steps stay the
+  console's and are not carried (section 8.10).
 
 **The limit the ruling keeps.** The root program reads the base as root, so a check
 passed here does not prove that the agent's own account can read the file. That is the
 gap the #456 ruling of 2026-09-05 named (`weaver-admin-PRD` section 4.3), and it is this
 check's known limit. No second check closes it. The check also holds at pairing alone: a
-file changed after it is not confirmed again. The read stays inside the one artifact's
-own directory, each file opened beneath it, so a layout whose links leave that directory
-is refused rather than followed, with its header read bounded (`weaver-admin-Spec`
+file changed after it is not confirmed again. The read stays on the one artifact, held
+where only root can change it: every directory from `/` to each file, and every file,
+owned by root and writable by no other account, or the check refuses `ModelUnread`
+naming it with the reason `custody`, with its header read bounded (`weaver-admin-Spec`
 section 4), so the ruling widens no other root read.
 
 **The grants.** Version 5's list is sixteen: the fifteen of version 4, then
