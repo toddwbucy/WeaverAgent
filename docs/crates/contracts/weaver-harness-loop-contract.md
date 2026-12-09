@@ -178,8 +178,11 @@ with the load's sampling, or an object of one or both of `temperature` (section 
 form, at least 0, `weaver-spu-Spec` section 8's range) and `seed` (an integer), and no
 other member. A value it names replaces the load's for every generation the decode runs,
 its tool rounds included, and the rest of the load's sampling stands. Where it names no
-`seed`, each generation's seed is derived from the declared seed, the turn and the
-generation's index within the turn, so several decodes in one pass draw distinct seeds.
+`seed`, each generation's seed is derived from the declared seed, the turn, the decode
+ask's `tag` and the generation's round within that decode, on the operator's ruling of
+2026-12-09 that the seed is keyed to the loop's ask (`weaver-spu-Spec` section 8.5), so
+several decodes in one pass draw distinct seeds whichever reaches the SPU first, and a
+loop that reuses a tag in one pass draws the same seeds for both.
 `model.request.sampling` records the values each generation used. An empty object, or a
 temperature outside the range, is a break.
 
@@ -284,7 +287,13 @@ as the write's. **The value returned** is `null` where the member did not answer
 leg down, its answer malformed or late, as `recall` and `shape` answer `null`),
 `{"found": false}` where it holds no write under the key, and `{"found": true, "value":
 v}` otherwise, `v` the written value in the spelling the record holds, so the loop reads
-back the value it wrote. **The newest write wins**, keyed, on the operator's ruling of
+back the value it wrote. **The record names the write a read answered**, on the
+operator's ruling of 2026-12-09 that state clerks the order it admits writes in: the
+member's answer carries `written`, the chosen write's run, sequence and landing ordinal
+(`weaver-harness-state-contract` section 2), and the read's `loop.ask` records it
+(`weaver-trace-Spec` section 3), so a replay answers the read from the record and does
+not rerun the order. The return to the loop carries no `written`, and this version's
+return does not change. **The newest write wins**, keyed, on the operator's ruling of
 2026-12-04 between keyed and appended: every write still stands in the record, and every
 write the member landed in its rows, and the rule chooses only what a read answers. A
 write the pass recorded before the read, whose feed the tee took and whose landing the
@@ -325,8 +334,8 @@ is 1,532 bytes, every integer at 2^64 - 1 and the envelope's identifiers empty.
 | the `state.write` line | the recorder's refusal past the bound | 62,989 bytes of payload, with the envelope beside it | the value stands as its spelling |
 | the write's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,058 bytes of payload, its value `false` | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,518 bytes |
 | the `write` ask on this seam | one message, 64 KiB, section 2.4 | 63,071 bytes | it needs no series |
-| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,484 bytes with its newline | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed |
-| the read's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,066 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,510 bytes |
+| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,695 bytes with its newline | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed. `written` adds at most 211 bytes: its members' names and punctuation, two integers of at most 20 digits, and a run reference, which the member already holds to 128 bytes in a save point's stamp (`weaver-state-Spec` section 3) |
+| the read's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,277 bytes of payload, `written` included | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,299 bytes |
 | the `read` return on this seam | one message, 64 KiB, section 2.4 | 61,544 bytes | it needs no series |
 
 The bound is a fixed number and not the buffer read at run time: a box whose default is

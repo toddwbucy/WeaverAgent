@@ -161,7 +161,13 @@ values**, per `weaver-spu-Spec` section 8 on the operator's ruling of
 2026-11-11: the six values `Sampling` holds (`weaver-types-Spec` section
 4.4) and the generation's bound, each required and none defaulted by the
 SPU. The harness sends the same set with every generation of a turn, the
-declaration's defaults in this act. The SPU refuses, typed, a value outside
+declaration's defaults in this act. **It carries the generation's key**,
+`draw`, on the operator's ruling of 2026-12-09 that the seed is keyed to the
+loop's ask: the decode ask's `tag`, `null` for loop 0's wind-down, and the
+generation's `round` within that decode, zero-based (`weaver-types-Spec`
+section 4.4). The SPU derives the generation's seed from it under
+`weaver-spu-Spec` section 8.5's second rule and counts no generation of its
+own. The SPU refuses, typed, a value outside
 its range before any append, and a bound above the session's ceiling. An
 earlier wording sent the values in the declaration at admit, because the
 engine built its sampler once at session open, and both engines build it
@@ -280,10 +286,13 @@ appended with no family rendering on the way - the
 recorded token path, and **the recorded generation's `sampling`**, the six
 members its `model.request` recorded and never the declaration's of the day
 (`weaver-spu-Spec` section 8). It carries no bound, since it runs the length
-of its path. The SPU appends the rendered form, runs the forward passes
+of its path. It carries the recorded block's `tag` and `round` as its
+`draw` where that block names `seed_rule` 2, and no `draw` where it names
+none, the SPU then deriving under the first rule (`weaver-spu-Spec` section
+8.5). The SPU appends the rendered form, runs the forward passes
 along the recorded path, computes each position's draw exactly as
-append-and-generate would - the seed derived from the carried seed, the
-carried values, the
+append-and-generate would - the seed derived from the carried seed and the
+recorded rule's key, the carried values, the
 sampler consuming the distribution - **and appends the recorded token
 whatever the draw said**, so a divergent position stays comparable instead
 of cascading. **It draws no token of its own**: no token intermediate

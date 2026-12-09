@@ -174,7 +174,7 @@ distillate lands as an event row and its elected pairs:
 
 ```sql
 CREATE TABLE IF NOT EXISTS event (
-    id       INTEGER PRIMARY KEY,
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
     session  TEXT NOT NULL,
     run      TEXT NOT NULL,
     turn     TEXT,
@@ -190,7 +190,19 @@ CREATE TABLE IF NOT EXISTS field (
 
 The envelope's five ride the event row, `turn` nullable because the record
 carries turnless events, and every elected pair is a field row holding the
-key path and the value as the canonical JSON spelled it. This is the simplest
+key path and the value as the canonical JSON spelled it. **`id` is the landing
+ordinal**, on the operator's ruling of 2026-12-09 that state "records the order it
+admits writes in, as a sequence the trace can replay, even while only one writer
+exists." It rises by one for each row the member lands and is never given twice:
+`AUTOINCREMENT` keeps its high mark in the engine's own `sqlite_sequence` table, so a
+row deleted from the top, as retiring a preloaded session deletes rows, does not hand
+its number to the next. The high mark is part of the image, so a save point carries it
+and a restored member goes on counting from it. The `read` answer names a write by it
+(`weaver-harness-state-contract` section 2). **A save point taken before this column
+rule stands under another schema**, its table statement differing, so its load refuses
+by the schema rule below and its holdings are rebuilt from the trace, as for any change
+of schema. Whether one write is in another's view is the loop's policy and not this
+store's: the ordinal clerks the order and decides nothing. This is the simplest
 shape that keeps custody whole and every row attributable, and it is elected
 against the ingest alone on purpose: the serve surface is unshaped, so a
 shape optimized for queries nobody has asked would be optimizing a guess.
@@ -553,8 +565,9 @@ whose turn is absent and whose run is the run of the newest such row, ordered by
 list where the session holds none, per the contract's fifth ask of 2026-09-04. The
 `read` ask reads the event rows of kind `state.write` in the declared session whose pair
 keyed `key` holds the asked key's canonical JSON, takes the one of greatest `id`, and
-answers `{"answer":{"read":{"found":true,"value":V}}}`, `V` that row's `value` pair
-spliced as it crossed through the one reader every answer uses, or
+answers `{"answer":{"read":{"found":true,"value":V,"written":{"run":R,"sequence":N,"landed":L}}}}`,
+`V` that row's `value` pair spliced as it crossed through the one reader every answer
+uses, and `R`, `N` and `L` that row's `run`, `sequence` and `id` (section 3), or
 `{"answer":{"read":{"found":false}}}` where there is none, per the contract's eighth ask
 of 2026-12-03. **No table is added**: a write lands as an event row and its two pairs
 like any distillate, the tee carrying both pairs whatever the election, and a save
@@ -798,7 +811,13 @@ the `preload_door` suite beside the room's own unit tests.
   4, and it moves with the asks when the loop's schema takes them.
 - The `read` ask answers the newest write under its key, watched by ordering the rows
   by ascending `id`, which answers the oldest of two writes, and by dropping the key
-  predicate, which answers another key's value.
+  predicate, which answers another key's value. Owed with the code act: its `written`
+  names the chosen row, watched by answering the first row's `run`, `sequence` and
+  `id` beside the newest row's value.
+- The landing ordinal is never given twice, owed with the code act: a row deleted from
+  the top and a row landed after it carry different `id`s, watched by dropping
+  `AUTOINCREMENT`, under which the new row takes the deleted row's number, and a
+  restored image goes on counting from its high mark.
 - The indexes are built at load, watched by naming them positionally: a later
   load's differing election then falls under the earlier name through
   `CREATE INDEX IF NOT EXISTS` and one index stands where the election asks

@@ -2491,18 +2491,22 @@ of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
 - **It opens the turn when it opens the pass.** It mints the turn key and authors
   `turn.started`, its `request` the pass's text, before it sends the `pass` frame, so
   every event the pass causes falls inside the bracket.
-- **`decode` is the port that generates**: `Ports::decode(delta, sampling, adapter)` appends the
-  delta, generates, runs the generation's tool rounds through the gate, bounded per
-  decode as a turn's rounds were, and returns a generation (the decode's index in the
-  pass, the last generation's text and finish, the session's resident count and the
+- **`decode` is the port that generates**: `Ports::decode(delta, sampling, adapter)`
+  appends the delta, generates, runs the generation's tool rounds through the gate,
+  bounded per decode as a turn's rounds were, and returns a generation (the decode's index
+  in the pass, the last generation's text and finish, the session's resident count and the
   load's capacity) or a halt. It delivers nothing to the dialer. Each decode leaves its
-  delta and its answer resident until the loop flushes. **`sampling` replaces only what
-  it names**: a temperature or a seed it carries stands in for the load's in every
-  generation the decode runs, its tool rounds included, and the rest of the load's set
-  stands. **`adapter` is `null` alone** until the SPU holds a declared adapter set and
-  switches per generation: any name, `"base"` included, halts the pass `"refused"`
-  without a frame to the SPU, and the pass closes `Stopped { reason: refused }` with no
-  `refusal` event (`weaver-trace-Spec` section 3).
+  delta and its answer resident until the loop flushes. **`sampling` replaces only what it
+  names**: a temperature or a seed it carries stands in for the load's in every generation
+  the decode runs, its tool rounds included, and the rest of the load's set stands. **Each
+  generation carries its key**, `draw`, on the operator's ruling of 2026-12-09 that the
+  seed is keyed to the loop's ask: the port sets `tag` to the decode ask's tag and `round`
+  to the generation's round within the decode, zero for the first generation and one more
+  for each tool round, so the SPU derives every seed from the loop's request and counts
+  nothing (`weaver-spu-Spec` section 8.5). **`adapter` is `null` alone** until the SPU
+  holds a declared adapter set and switches per generation: any name, `"base"` included,
+  halts the pass `"refused"` without a frame to the SPU, and the pass closes
+  `Stopped { reason: refused }` with no `refusal` event (`weaver-trace-Spec` section 3).
 - **A halt is sticky.** The operator's stop directive, a forced unload, a join, or a held
   leave's bound passing, heard in a decode or while the relay waits on the loop, halts
   the pass, and so does a decode the seat refused, faulted, found unlicensed or lost.
@@ -2534,7 +2538,9 @@ of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
 - **Loop 0's wind-down stays its own turn**, run outside the loop as before: it opens
   a pass of the seat, below, and never enters the relay's protocol.
 - **Loop 0's own turn is a seat pass of one decode**, the wind-down: it opens the
-  seat's pass, decodes once under the load's sampling, and
+  seat's pass, decodes once under the load's sampling, its generations carrying `draw`
+  with `tag` `null`, since no loop asked it, and their rounds from zero
+  (`weaver-spu-Spec` section 8.5), and
   closes by the rule a turn of version 1 closed by, no loop speaking in it. The stop directive closes it stopped only where it cut
   the generation; a stop that lost the race to a completed generation closes it `Clean`
   and is answered at rest. In a loop's pass that stop halts the pass, the completed

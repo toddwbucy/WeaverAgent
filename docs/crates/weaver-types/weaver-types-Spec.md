@@ -2327,12 +2327,14 @@ pub enum TokenDirective {
         delta: Vec<Message>,
         sampling: Sampling,
         max_tokens: u64,
+        draw: Draw,
     },
     ReFeed {
         turn: TurnKey,
         rendered: String,
         path: Vec<u32>,
         sampling: Sampling,
+        draw: Option<Draw>,
     },
     Cancel { turn: TurnKey },
     Flush { keep: u64 },
@@ -2349,6 +2351,13 @@ pub struct Sampling {
     pub repetition_penalty: f32,
     pub repetition_window: u32,
     pub seed: u64,
+}
+
+/// Which generation this is, as the loop's ask names it, per
+/// `weaver-spu-Spec` section 8.5's second rule. Both members are required.
+pub struct Draw {
+    pub tag: Option<u64>,
+    pub round: u64,
 }
 
 pub enum TokenAnswer {
@@ -2523,8 +2532,17 @@ a record.
 
 **A generation's sampling values ride its directive**, per `weaver-spu-Spec`
 section 8 on the operator's ruling of 2026-11-11: `sampling` and `max_tokens` on
-`AppendAndGenerate`, and the recorded generation's `sampling` on `ReFeed`. They
-arrive typed, so the declaration's `f64` is converted once, in the harness's
+`AppendAndGenerate`, and the recorded generation's `sampling` on `ReFeed`. **So
+does its key**, on the operator's ruling of 2026-12-09 that the seed is keyed to the
+loop's ask: `draw` on `AppendAndGenerate` carries the decode ask's `tag`, `null` for
+loop 0's wind-down, and the generation's `round` within that decode, zero-based, which
+the harness sets from the ask it serves and the tool rounds it drives. `draw` on
+`ReFeed` is the recorded block's `tag` and `round` where the block names `seed_rule`
+2, and absent where it names none, so the SPU derives that generation under the first
+rule (`weaver-spu-Spec` section 8.5). An `AppendAndGenerate` with no `draw`, or a
+`draw` missing a member, does not decode, as any directive missing a required member
+does not. They arrive typed, so the declaration's `f64` is converted once, in the
+harness's
 reader at load, under section 2's checks. A value outside its range is
 `SamplingOutOfRange` naming the member, a `top_k` an elected field cannot report
 past is `FieldBelowCutoff` with both numbers, and a delta this seam cannot serve is

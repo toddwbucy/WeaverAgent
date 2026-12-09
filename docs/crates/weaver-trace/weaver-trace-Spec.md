@@ -1258,6 +1258,17 @@ stands and takes it, and no other ask's value does. The write's `loop.ask` names
 same key and value in its arguments, whole by the same bound, and its value is the
 port's `true` or `false`.
 
+**A read's `loop.ask` names the write it answered**, on the operator's ruling of
+2026-12-09 that state records the order it admits writes in, "and replay reads it back
+instead of rerunning the race." Where the member answered a write, the event carries
+`written`, beside the value: the chosen write's `run` and `sequence`, which name its
+`state.write` on the record, and `landed`, its landing ordinal in the member
+(`weaver-harness-state-contract` section 2). It is absent on every other `loop.ask`, a
+read that found nothing or that the member did not answer included, and absent on every
+read recorded before this act, which carries no landing ordinal. `written` stays whole
+in either form of the value, and the line bound counts it
+(`weaver-harness-loop-contract` section 2.2).
+
 **`flush` and `recall` carry a turn inside a pass.** A loop's flush or recall, asked in
 a pass, is authored with the pass's turn, since from version 2 of the loop seam on every
 ask falls inside the turn's bracket. Loop 0's own flushes before the wind-down and the
@@ -1579,7 +1590,10 @@ a member this crate names. **The request's splice also names the adapter each ge
 ran under**, the base included, on the operator's ruling 29 of the design v0.5 that
 choosing the adapter for a decode joins fix 1 (`weaver-harness-loop-contract` section
 2.2): the SPU renders it beside the sampling values (`weaver-spu-Spec` section 6), so
-this crate names no member for it, and a replay re-feeds it.
+this crate names no member for it, and a replay re-feeds it. **So does the seed's
+rule and key**, on the operator's ruling of 2026-12-09 that the seed is keyed to the
+loop's ask: the block carries `seed_rule`, `tag` and `round` (`weaver-spu-Spec` section
+8.5), and a block without them was drawn under the first rule.
 
 **The measurement's optional members are absent rather than zero, and the
 absence is now the SPU's to produce rather than this crate's to serialize.**
