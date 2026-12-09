@@ -771,28 +771,43 @@ would fail the judgment as well as the resolution is what makes the refusal's id
 report which step ran first, and a test that asserted only that the header parses would
 pass with the whole ordering inverted.
 
-**The binding's declared base is confirmed at every admission**, on the operator's ruling
-of 2026-12-09: "It re-hashes the model file against a digest recorded in the binding. It
-also reads the file's general.file_type and compares it with the precision the
-declaration states." Two checks join the free steps, both under the agent's identity,
-the identity a load runs as (`weaver-admin-PRD` section 4.3). **The file type is the
-header read's**: the artifact's `general.file_type` is compared with the value the
-binding's `file-type` names (`weaver-types-Spec` section 2), and a mismatch refuses
-`ArtifactUnreadable` at `file-type`, its account naming the declared name, the value
-found and the path. A header with no `general.file_type` refuses the same way, as the
-read back already refuses such a model (section 3.1.1). **The digest is the weights
-hash's neighbour**: each file's SHA-256, taken in the same pass over the pinned
-descriptors that the weights hash reads, is compared with the binding's `sha256`, the
-one digest for a file and the list entry by entry in split order for a split. A
-mismatch, or a list whose length is not the split's count, refuses
-`ArtifactUnreadable` at `base-sha256`, its account naming the shard, both digests and
-the path, before any device is taken. Both refusals are the adapter's
-pattern (`adapter-hash`, below) applied to the base, and neither moves the record's
-identity, which stays the BLAKE3 weights hash. The confirm therefore holds at the
-first load after a pairing and at every load after it, since storage can change
-between two loads. The instruments are owed with the code act: a fixture artifact under
-a declared `file-type` it does not carry and under a `sha256` one byte off, each
-refused before any device is taken, each perturbation-verified by removing its check.
+**The binding's declared base is confirmed at every admission**, on the operator's
+ruling of 2026-12-09: "It re-hashes the model file against a digest recorded in the
+binding. It also reads the file's general.file_type and compares it with the
+precision the declaration states." Two checks join the free steps, both under the
+agent's identity, the identity a load runs as (`weaver-admin-PRD` section 4.3).
+**The file type is the header read's**: on a GGUF artifact, its `general.file_type`
+is compared with the value the binding's `file-type` names, and on a safetensors
+artifact, the tensors' `dtype` in its headers is compared with the name's
+safetensors spelling (`weaver-types-Spec` section 2): at least one tensor carries
+that spelling, and every other carries it or `F32`, which a release at 16 bits keeps
+for its norms and biases, as a GGUF of that file type keeps its one-dimensional
+tensors. A mismatch refuses `ArtifactUnreadable` at `file-type`, its account naming
+the declared name, the value found and the path. So do a GGUF header with no
+`general.file_type`, as the read back already refuses such a model (section 3.1.1),
+and a name with no safetensors spelling declared over a safetensors artifact. **The
+digest is the weights hash's neighbour**: each file's SHA-256, taken in the same
+pass over the pinned descriptors that the weights hash reads, is compared with the
+binding's `sha256`: the one digest with a one-file artifact's bytes, and the list
+entry by entry, in the order the weights hash reads them, with a split's shards or a
+directory's files. A mismatch refuses `ArtifactUnreadable` at `base-sha256`, its
+account naming the file, both digests and the path, before any device is taken. **So
+does a digest of the wrong shape for the artifact**: one digest declared for an
+artifact of several files, a list declared for one file, or a list whose length is
+not the artifact's count of files, so no file of the artifact goes unconfirmed. Both
+refusals are the adapter's pattern (`adapter-hash`, below) applied to the base, and
+neither moves the record's identity, which stays the BLAKE3 weights hash. The
+confirm holds at every load, since storage can change between two loads. **The
+ruling's refusal at pairing is not met here, and is open for the operator's word.**
+The ruling refuses "the pairing on either mismatch", and this Spec refuses the load.
+A pairing that stands no load does not run the confirm, since admin, which a pairing
+reaches, judges no model artifact (`weaver-admin-PRD` section 4.3). Until the
+operator rules how a pairing confirms under the agent's identity, a pairing confirms
+by the first load it stands. The instruments are owed with the code act, each
+refused before any device is taken and each perturbation-verified by removing its
+check: a fixture artifact under a declared `file-type` it does not carry, under a
+`sha256` one byte off, under one digest where it is split, and under a list where it
+is one file.
 
 ```graph
 node: spu-header-read-touches-no-device

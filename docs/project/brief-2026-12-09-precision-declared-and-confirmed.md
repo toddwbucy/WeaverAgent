@@ -40,35 +40,42 @@ is at 16 bits.
   history. It says that precision is the operator's choice from here on, declared with
   the model, and that the suite's requirement is reproducible output under the precision
   the declaration names. No Spec carries a precision rule.
-- **The decode binding declares its base.** `ModelBinding` gains two members on the
-  decode binding: `sha256`, the base file's SHA-256 as Hugging Face publishes it (a list
-  in split order where the base is split), and `file-type`, the precision the operator
-  chose, from a closed list (`bf16`, `f16`, `q8_0`) mapped to the GGUF
-  `general.file_type` value (`weaver-types-Spec` section 2).
+- **The decode binding declares its base.** `ModelBinding` gains two required members on
+  the decode binding (`weaver-types-Spec` section 2):
+  - `sha256`, the SHA-256 of the artifact's bytes: one digest for one file, a list for a
+    split or a directory.
+  - `file-type`, the precision the operator chose, from a closed list (`bf16`, `f16`,
+    `q8_0`), mapped to the GGUF `general.file_type` value and, where one exists, to the
+    safetensors tensor type.
 - **Every admission confirms both.** The SPU compares the declared `file-type` with the
-  header's `general.file_type` at the header read, and the declared `sha256` with each
-  file's SHA-256, taken in the pass the weights hash reads, before any device is
-  taken (`weaver-spu-Spec` section 3, `weaver-spu-PRD` section 4.1). Either mismatch
-  refuses `ArtifactUnreadable`. The confirm runs under the agent's identity, because
-  `weaver-admin-PRD` section 4.3 (the operator's ruling of 2026-09-05 on #456) keeps
-  every judgment of the model artifact with the SPU and out of admin, whose look runs as
-  root. So the confirm holds at the first load after a pairing and at every load after
-  it.
+  precision the header states, at the header read. It compares the declared `sha256`
+  with each file's SHA-256, taken in the pass the weights hash reads, before any device
+  is taken (`weaver-spu-Spec` section 3, `weaver-spu-PRD` section 4.1). Either mismatch,
+  or a digest of the wrong shape for the artifact, refuses `ArtifactUnreadable`. The
+  confirm runs under the agent's identity, because `weaver-admin-PRD` section 4.3 (the
+  operator's ruling of 2026-09-05 on #456) keeps every judgment of the model artifact
+  with the SPU and out of admin, whose look runs as root.
+- **The refusal at pairing is open.** The ruling refuses "the pairing on either
+  mismatch". This act refuses the load, and `weaver-spu-Spec` section 3 says the pairing
+  refusal is open for the operator's word. Until then a pairing confirms by its first
+  load.
 - **Admin judges the two members' shape alone** (`weaver-admin-Spec` section 4), and the
-  SPU's contract carries them opaque (`weaver-harness-spu-contract`).
+  SPU's contract carries them opaque and lists the new refusal condition
+  (`weaver-harness-spu-contract` sections 2, 5 and 7).
+- **An earlier declaration refuses**, on the operator's ruling of 2026-10-08 that no old
+  layout is carried forward. An agent's own declaration takes the members by `sudoedit`.
+  A save point whose bound declaration predates them does not restore, and its holdings
+  are rebuilt from the trace.
 
 ## What this act does not change
 
 - Any agent's precision. The first agent stays at 16 bits.
 - The archive of the 16-bit material. It does not run.
-- The classify binding. It is safetensors on the native engine, with no
-  `general.file_type`, so the two members refuse there until the classify act states
-  their native spelling.
+- The classify binding. It carries neither member until the classify act decides whether
+  it is confirmed the same way.
 - The SPU's weights hash, which stays BLAKE3 over the artifact's bytes and stays the
   record's identity.
-- `validate`, which still opens no model file. A confirm at pairing that stands no load
-  would need the SPU's check run under the agent's identity from `validate`, a process
-  `validate` does not start today. That is left to the operator's word.
+- `validate`, which still opens no model file.
 - The code. The parser, the SPU, `create-agent.sh`, the runbooks' declaration examples
   and the declaration fixtures change in the code act that follows, since a runbook that
   showed members the parser refuses today would stop working.

@@ -781,19 +781,21 @@ this crate answers well-formed and nothing more.
 **The decode binding declares its base's bytes and its precision**, on the operator's
 ruling of 2026-12-09: "the binding gains a sha256 for the base and an explicit expected
 file type, so the check compares data, not a filename." `sha256` is the SHA-256 of the
-base's file, 64 lowercase hexadecimal characters, the value Hugging Face publishes for
-it and the download checks once. Where the artifact is split, `sha256` is a list with
-one such digest per shard, in split order, the order the weights hash reads them
-(`weaver-spu-Spec` section 3), so each entry is a value Hugging Face publishes.
-`file-type` is the precision the operator chose, a name from
-a closed list. Each name stands for one value of the GGUF key `general.file_type`, the
-engine's `llama_ftype`:
+artifact's bytes, 64 lowercase hexadecimal characters. It is one digest where the
+artifact is one file, and a list where it is several: one digest per shard in split
+order for a split, or one per regular file in the canonical walk's order for a
+directory, the orders the weights hash reads them in (`weaver-spu-Spec` section 3). Where
+Hugging Face publishes a file's digest, that is the value. Where the operator builds the
+file, as a locally converted base is built, the operator digests it once when it is
+built. `file-type` is the precision the operator chose, a name from a closed list. Each
+name stands for one value of the GGUF key `general.file_type`, the engine's
+`llama_ftype`, and, where it has one, one safetensors tensor type:
 
-| `file-type` | `general.file_type` |
-| --- | --- |
-| `bf16` | 32 |
-| `f16` | 1 |
-| `q8_0` | 7 |
+| `file-type` | `general.file_type` | safetensors `dtype` |
+| --- | --- | --- |
+| `bf16` | 32 | `BF16` |
+| `f16` | 1 | `F16` |
+| `q8_0` | 7 | none |
 
 A decode binding at 16 bits, on one file across two devices, reads:
 
@@ -812,15 +814,20 @@ Weaver Agent or Weaver Tools itself". The members state which bytes and which pr
 the operator chose, so that a check compares data. Both members are required on the
 decode binding. A missing member refuses `MissingField` naming it, as
 `spu-instruction.decoder.model-binding.sha256` or
-`spu-instruction.decoder.model-binding.file-type`, and a digest of another shape or a
-name outside the list refuses `BadValue` naming the member, as does an empty list.
-Nothing defaults. The two
-are the operator's claims, judged here for shape alone, and the SPU confirms both
-against the artifact at every admission, under the agent's identity
-(`weaver-spu-Spec` section 3). **The classify binding carries neither.** It names a
-safetensors artifact on the native engine, which has no `general.file_type`, so either
-member there refuses `BadValue` naming `classify.model-binding.<member>`, until the
-classify act states their native spelling. The instruments are the parse's tests, each
+`spu-instruction.decoder.model-binding.file-type`, and a digest of another shape, an
+empty list or a name outside the list refuses `BadValue` naming the member. Nothing
+defaults. The two are the operator's claims, judged here for shape alone, and the SPU
+confirms both against the artifact at every admission, under the agent's identity
+(`weaver-spu-Spec` section 3). **The classify binding carries neither for now.** The
+ruling's subject is the model the agent decodes with, and the classify act decides
+whether its binding is confirmed the same way, so either member there refuses
+`BadValue` naming `classify.model-binding.<member>` until that act. **A declaration
+written before the members carries neither, and refuses**, on the operator's ruling of
+2026-10-08 that no old layout is carried forward. An agent's own declaration takes the
+two members by `sudoedit`. A save point whose bound declaration predates them does not
+restore, since that declaration is bound by its digest and cannot take them, and its
+holdings are rebuilt from the trace, as a save point taken under another schema's are
+(`weaver-state-Spec` section 3). The instruments are the parse's tests, each
 perturbation-verified: a decode binding missing each member, a digest of 63 characters
 and one in upper case, an empty list, a name outside the list, and each member on the
 classify binding.
