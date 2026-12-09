@@ -157,16 +157,14 @@ Two, and no others in this pass. Both are opened by the harness.
 **Admit the model.** Opened by the harness during the enter fan-out, carrying the SPU
 instruction admin supplied in the enter directive, the model binding and the readout
 election together. The SPU resolves the binding, reads what the artifact declares
-about itself without loading it and confirms its precision against the binding's
-`file-type`, judges the assigned devices against what admission requires, judges the
-election against what the family's engine can honor, per `weaver-spu-PRD` section
-13.7, confirms the artifact's bytes against the binding's `sha256` beside the weights
-hash (section 7, `weaver-spu-Spec` section 3), takes the devices in the binding's
-shard order, and loads the weights. It answers residency confirmed, or it refuses.
-**The refusal carries a reason the harness places in the enter aggregate without
-translation,** which is what makes `weaver-admin-harness-contract` section 6's
-refusing-organ case one refusal rather than a report to parse. The answer, either way,
-closes the exchange.
+about itself without loading it, judges the assigned devices against what admission
+requires, judges the election against what the family's engine can honor, per
+`weaver-spu-PRD` section 13.7, takes the devices in the binding's shard order, and
+loads the weights. It answers residency
+confirmed, or it refuses. **The refusal carries a reason the harness places in the enter
+aggregate without translation,** which is what makes `weaver-admin-harness-contract`
+section 6's refusing-organ case one refusal rather than a report to parse. The answer,
+either way, closes the exchange.
 
 **Release the model.** Opened by the harness during the leave fan-out. The SPU stops
 serving against the residency, frees the device, and answers released. **The
@@ -300,8 +298,6 @@ because the harness answers nothing on this seam. The cases:
 
 - the binding does not resolve to an artifact this crate can reach
 - the artifact does not parse, or declares a shape this crate cannot serve
-- the artifact's precision or bytes differ from what the binding declares
-  (`file-type` and `sha256`, `weaver-spu-Spec` section 3)
 - the device cannot take what admission requires
 - an election asks a readout the family's engine cannot honor
 - the instruction names a sampling value, one of the six names the harness takes out
@@ -430,9 +426,8 @@ section 2): the harness carries it opaque, an absent adapter crosses as no `adap
 key, and the SPU builds its adapter request from the table and checks it at admission.
 Nothing else in this contract changes with it. **It carries the base's `sha256` and
 `file-type`** (`weaver-types-Spec` section 2), on the operator's ruling of 2026-12-09:
-the harness carries both opaque, and the SPU confirms both against the artifact at
-admission (`weaver-spu-Spec` section 3), refusing `ArtifactUnreadable` on either
-mismatch. That condition joins section 5's list, and no refusal kind is added to this
+the harness and the SPU carry both opaque and judge neither. Admin's `check-model`
+confirms them at pairing (`weaver-admin-Spec` section 4), so no refusal case joins this
 seam.
 
 `residual-readout-election` is drawn as of the route act of 2026-08-10, defined

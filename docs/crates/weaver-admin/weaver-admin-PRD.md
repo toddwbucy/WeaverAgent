@@ -642,6 +642,17 @@ under the operator's ruling of 2026-10-22 on #235. That syntax check opens no mo
 and judges no filesystem property. The SPU's refusal is the one that names the path and
 the identity it was judged under, per that charter's section 7.
 
+**One check overrides that rule, on the operator's ruling of 2026-12-09**, who chose
+"admin-con checks at pairing as root, with a new ask, overriding the #456 rule for this
+one check". At pairing, admin's `check-model` line reads the serving decode binding's
+base as root, and confirms its precision against the binding's `file-type` and its bytes
+against the binding's `sha256` (`weaver-admin-Spec` section 4,
+`weaver-admin-operator-contract` section 8.13). The override is that one check's alone.
+The rest of the #456 ruling stands: the inventory, `validate` and the load open no model
+file, and no other root read of an agent's files is added. **The gap the #456 ruling
+named is this check's known limit**: a check passed as root does not prove that the
+agent's own account can read the file. No second check closes it.
+
 Reached as the front half of a load, a clean inventory flows into step 4 and a failure
 refuses before any process exists, a failed data-mount check among them. Invoked
 alone, it stops at the result and reports, which is the cheap way to test an operator's
@@ -1233,7 +1244,9 @@ VM's console before the first SSH and can read the host key's fingerprints there
 **The appliance listens for no console.** The console begins pairing, and the
 appliance's connectors dial the console's link port, since the console is the network
 service whose work is to listen. The console fetches models, and the appliance dials the
-console for them.
+console for them. **The pairing confirms the model**, on the operator's ruling of
+2026-12-09: the console asks admin-con's `check_model`, which runs admin's `check-model`
+line as root (section 4.3), and refuses the pairing on either mismatch it answers.
 
 **What an appliance reaches outbound is the operator's**, on the operator's ruling of
 2026-11-15. A carry set carries no egress limit.

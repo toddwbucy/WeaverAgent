@@ -261,8 +261,10 @@ out (section 4, the loop folder), and, since the gate-con act on the operator's 
 (section 4, gate-con's enrollment), and, since the administrative path's act on the
 operator's ruling of 2026-12-02, `seed`, `read-prompt` and `list-save-points`, which
 carry the system prompt in and out and list the save points (section 4, the prompt and
-the save points), with the agent name as the one further argument, which every verb
-takes. **The verbs are the application layer's primitives,
+the save points), and, since the precision act on the operator's ruling of 2026-12-09,
+`check-model`, which confirms the declared base against its file at pairing (section 4,
+the model's check at pairing), with the agent name as the one further argument, which
+every verb takes. **The verbs are the application layer's primitives,
 and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
 each verb keeps one promise and does inside the agent only what that promise needs, and
 a choice between outcomes that its caller should make is left to the caller, admin-con,
@@ -322,7 +324,7 @@ argument.
 **The role split of #50 is which command lines a role's rule grants**: an observer's
 grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operator's adds
 `validate`, `load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`,
-`install-loop`, `gate-request`, `gate-adopt` and `seed`. **Nothing
+`install-loop`, `gate-request`, `gate-adopt`, `seed` and `check-model`. **Nothing
 is read from the caller**: no argument the caller chose, which the rule forbids, and
 nothing on standard input but `install-loop`'s, `gate-adopt`'s and `seed`'s, which are
 the loop's text, the console's answer and the prompt's text in the frames section 4
@@ -582,7 +584,7 @@ section 3 states where that obligation lands now.
 The live restore, a reload of state without a process restart, is A5's, with the decode seam's `Reopen`; A5 adds its row. Until then `restore` names the save point the next load restores only while the agent is down (S0, S0d, and S8b once the run lock is freed, from the last two after publishing the room's finished save points as recovered, section 4), and refuses `AgentRunning` while a run holds the run lock (S2, S3, S9, and S8b while it is held): the run's own leave, or the recovery that follows it, publishes under a later ordinal and would outrank the name, and nothing changes on a live agent (the Planner's ruling of 2026-12-02 on #715).
 
 **`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state. **`gate-request` and `gate-adopt` change no state of this table either**: each takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it makes gate-con's key or lays gate-con's config (section 4), neither of which the agent reads. **`read-prompt` and `list-save-points` change no
-state and take no lock**, answering alike in every state. **`seed` is answered only in
+state and take no lock**, answering alike in every state. **`check-model` changes no state of this table**: it takes the invocation lock as `validate` does, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it reads the declared base and answers, starting nothing (section 4). **`seed` is answered only in
 S0 and S0d**: it takes the invocation lock and the run lock as `load` does, so it
 refuses `InvocationInFlight` where an invocation holds the one and `AgentRunning` where a
 run holds the other, and in S0 and S0d it stands its own run under the `Seeding`
@@ -1326,11 +1328,10 @@ adapter binding amendment ADP-1): an empty member refuses `ConfigInvalid` naming
 `spu-instruction.decoder.model-binding.adapter.artifact`, and this crate neither
 resolves, opens nor hashes the adapter, whose digests are the declaration's claims
 and the SPU's to check at admission. **The base's `sha256` and `file-type` are judged
-the same way**, on the operator's ruling of 2026-12-09 that precision is declared with
-the model: the parse judges their shape (`weaver-types-Spec` section 2), and this crate
-neither opens the base, hashes it nor reads its header. Confirming them against the
-artifact is the SPU's at admission, under the agent's identity (`weaver-spu-Spec`
-section 3), since a look from here runs as root (`weaver-admin-PRD` section 4.3).
+for shape here**, on the operator's ruling of 2026-12-09 that precision is declared with
+the model: the parse judges them (`weaver-types-Spec` section 2), and neither the
+inventory nor `validate` opens the base. Confirming them against the artifact is
+`check-model`'s at pairing, as root (below, the model's check at pairing).
 The checks are a list a reviewer reads against the charter's boundary,
 and review is the instrument that holds the set, stated rather than left to look
 like an omission. **One member of the set has a test and has had one since the
@@ -1911,6 +1912,55 @@ whose save point holds more than one prompt message** (the planning seat's decis
 2026-12-04): an agent seeded by more than one seeding line before the prompt went
 through admin holds several turnless `message.system` events, which no one sha256
 names, so the harness's report leaves `prompt` out and admin writes no member.
+
+**The model's check at pairing.** On the operator's ruling of 2026-12-09, who chose
+"admin-con checks at pairing as root, with a new ask, overriding the #456 rule for this
+one check", `check-model` confirms the serving decode binding's base against the
+binding's `sha256` and `file-type` (`weaver-types-Spec` section 2). Admin-con reaches it
+by `check_model` (`weaver-admin-operator-contract` section 8.13), and the console asks
+it at the pairing's confirm. It overrides `weaver-admin-PRD` section 4.3's #456 rule for
+this one check. The rest of that rule stands: the inventory, `validate` and `load` open
+no model file.
+
+1. **The declaration is read and parsed** as `validate` reads it, under the invocation
+   lock, which it takes as `validate` does (section 3). A declaration that does not
+   parse refuses `ConfigInvalid` as the parse names it, a serving decode binding without
+   the members among them.
+2. **The artifact is resolved as root.** A path that does not resolve refuses
+   `ArtifactUnresolvable`, and a file that cannot be opened or read
+   `ArtifactUnreadable`, each naming the path. The files are the artifact's in the order
+   the weights hash reads them (`weaver-spu-Spec` section 3): one file, a split's shards
+   in split order, or a directory's regular files in the canonical walk's order.
+3. **The precision is read from the header**, without loading: on a GGUF, its
+   `general.file_type`, compared with the value the binding's name stands for, and on
+   safetensors, the tensors' `dtype`, of which at least one carries the name's spelling
+   and every other carries it or `F32`. A mismatch, a GGUF with no `general.file_type`,
+   or a name with no safetensors spelling over a safetensors artifact refuses
+   `ModelMismatch` naming `file-type`, the declared name, what was found and the path.
+4. **The bytes are hashed**: each file's SHA-256 is compared with the binding's
+   `sha256`, the one digest with a one-file artifact and the list entry by entry with
+   several. A mismatch refuses `ModelMismatch` naming `base-sha256`, both digests and the
+   file. So does a digest of the wrong shape: one digest for several files, a list for
+   one, or a list whose length is not the count of files, so no file goes unconfirmed.
+5. **It answers `ModelChecked`** at exit 0, naming the `file-type`, the `sha256` and the
+   artifact, and appends one `admin.log` line naming the outcome, and at a mismatch the
+   check. It changes no state, starts no process, loads nothing and writes no trace
+   event. Its length is one full read of the base, which for a 30B model at 16 bits is
+   about 58.6 GB.
+
+**This check's known limit is the gap the #456 ruling named.** It reads as root, so a
+check passed here does not prove that the agent's own account can read the file: a file
+root reads under a directory the agent's account cannot traverse passes here. The SPU's
+resolution at a load, under the agent's identity, answers that reach as it always has,
+and no second check is added for it, on the operator's choice. **The check also holds at
+pairing alone**: a file changed after it is not confirmed again, and the record's BLAKE3
+weights hash names the bytes each load served. The instruments are owed with the code
+act, each perturbation-verified by removing its check: a fixture artifact under a
+declared `file-type` it does not carry, under a `sha256` one byte off, under one digest
+where it is split, and under a list where it is one file, each refusing `ModelMismatch`,
+and a fixture that matches answering `ModelChecked`. The operator's sudo rule that
+`deploy/create-agent.sh` writes owes the `check-model` line, and the observer's rule
+does not take it.
 
 **Gate-con's enrollment.** On the operator's rulings of 2026-11-25, "Pairing is admincon
 only" and gate-con "is not started, enrolled or tested at pairing. It is created at loop

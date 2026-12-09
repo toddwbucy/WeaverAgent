@@ -816,16 +816,17 @@ support. **Precision is the operator's choice, and this crate carries no rule ab
 it**, on the operator's word of 2026-12-08 that it "doesn't have anything to do with
 Weaver Agent or Weaver Tools itself". The members state which bytes and which precision
 the operator chose, so that a check compares data. Both members are required on the
-serving decode binding. **On the diagnostic binding they are optional**, and confirmed
-where present: WeaverAnalysis derives that declaration from the record, which carries
-the BLAKE3 weights hash and no SHA-256, and the replay's input identity already holds
-the artifact to the record's weights hash (`diagnostic-replay-loop` section 3). A
+serving decode binding. **On the diagnostic binding they are optional**: WeaverAnalysis
+derives that declaration from the record, which carries the BLAKE3 weights hash and no
+SHA-256, no pairing stands a diagnostic load, and the replay's input identity already
+holds the artifact to the record's weights hash (`diagnostic-replay-loop` section 3). A
 missing member refuses `MissingField` naming it, as
 `spu-instruction.decoder.model-binding.sha256` or
 `spu-instruction.decoder.model-binding.file-type`, and a digest of another shape, an
 empty list or a name outside the list refuses `BadValue` naming the member. Nothing
-defaults. The two are the operator's claims, judged here for shape alone, and the SPU
-confirms both against the artifact at every admission, under the agent's identity
+defaults. The two are the operator's claims, judged here for shape alone. Admin's
+`check-model` confirms both against the artifact at pairing, as root, on the operator's
+ruling of 2026-12-09 (`weaver-admin-Spec` section 4), and the SPU carries them unjudged
 (`weaver-spu-Spec` section 3). **The classify binding carries neither for now.** The
 ruling's subject is the model the agent decodes with, and the classify act decides
 whether its binding is confirmed the same way, so either member there refuses `BadValue`
@@ -1547,6 +1548,7 @@ pub enum LifecycleAnswer {
     PromptUnkept { sha256: String, save_point: String },
     PromptUnknown { save_point: String },
     SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
+    ModelChecked { file_type: FileType, sha256: BaseDigest, artifact: String },
 }
 
 pub struct SavePointLine {
@@ -1722,6 +1724,15 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   identity answer would pass the state seam's answer bound.
 - **`RestoreUnnamed`** refuses a `restore` whose standard input names no save point, or
   is out of its one-line shape.
+- **`ModelChecked`** answers `check-model`, on the operator's ruling of 2026-12-09: the
+  serving decode binding's `file-type` and `sha256` that the artifact was confirmed
+  against, and the artifact as the declaration names it (`weaver-admin-Spec` section 4,
+  the model's check at pairing). `check-model` adds no directive and reaches no worker.
+- **`ModelMismatch`** refuses `check-model` where the artifact differs from the binding.
+  `check` is `file-type` or `base-sha256`. `declared` and `found` are the two values as
+  text: the name and the header's value or `dtype`s, or the two digests, or the digest
+  count and the file count where the digest's shape is not the artifact's. A GGUF with
+  no `general.file_type` is found `absent`. `path` is the file judged.
 - **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
   or entered, null where it held none, which admin writes on the manifest line.
   It is required on the wire, as the report's other members are, except where the
@@ -1793,6 +1804,12 @@ pub enum LifecycleRefusal {
     GateRefused { cause: GateCause, exit: Option<i32>, reason: Option<String> },
     PromptRefused { cause: PromptInput },
     RestoreUnnamed,
+    ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
+}
+
+pub enum ModelCheck {
+    #[serde(rename = "file-type")] FileType,
+    #[serde(rename = "base-sha256")] BaseSha256,
 }
 
 pub enum PromptInput {
@@ -2162,8 +2179,8 @@ pending, during pending Diagnostic setup, or while a refused partial Diagnostic 
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
 `LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
 is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `seed` `PromptSeeded`,
-`read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, and `list-save-points`
-`SavePoints`, per `weaver-admin-Spec`
+`read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points`
+`SavePoints`, and `check-model` `ModelChecked`, per `weaver-admin-Spec`
 section 4. A before-load
 refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
 a `LifecycleRefusal` instead, which is the second half of what one answer per request

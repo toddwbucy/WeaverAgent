@@ -111,6 +111,8 @@ the operator's rulings of 2026-11-25, an operator's rule also grants `gate-reque
 `gate-adopt` (section 8.11), and an observer's neither. Since the administrative
 path's act, on the operator's ruling of 2026-12-02, an operator's rule also grants
 `seed`, and both roles' rules grant `read-prompt` and `list-save-points` (section 8.12).
+Since the precision act, on the operator's ruling of 2026-12-09, an operator's rule also
+grants `check-model` (section 8.13), and an observer's does not.
 Nothing else crosses in: no argument the caller chooses, no standard input but
 `install-loop`'s, which carries the loop's text in section 8.9's frame, `gate-adopt`'s,
 which carries the console's answer in section 8.11's, `seed`'s, which carries the
@@ -342,7 +344,9 @@ lock as `validate` does, so it refuses `InvocationInFlight` wherever the table s
 invocation holding it, and lays the loop in every other state. A running agent goes on
 with the loop its load read, and the next load runs the one laid. `gate-request` and
 `gate-adopt` take the invocation lock as `install-loop` does, refuse
-`InvocationInFlight` where it does, and change no state of the table. `read-loop` takes no
+`InvocationInFlight` where it does, and change no state of the table. `check-model`
+takes the invocation lock as `validate` does, refuses `InvocationInFlight` where it
+does, and changes no state of the table (section 8.13). `read-loop` takes no
 lock and answers alike in every state. Beside an install it reads the file from before
 the install's rename or from after it, whole. `show` alone reads beside a holder, and
 what it prints is one ladder (`weaver-admin-Spec` section 3): `InTransition` at once
@@ -624,7 +628,9 @@ the two root lines that serve them. **Version 3 adds two control asks, gate-con'
 enrollment** (section 8.11), on the operator's rulings of 2026-11-25, and the grants name
 two more root lines. **Version 4 adds four control asks, the prompt and a previous
 state** (section 8.12), on the operator's ruling of 2026-12-02, and the grants name three
-more root lines.
+more root lines. **Version 5 adds one control ask, the model's check at pairing**
+(section 8.13), on the operator's ruling of 2026-12-09, and the grants name one more
+root line.
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -683,9 +689,9 @@ newline, within 10 seconds of the connect:
 ```
 
 - `version` is the contract version the connector speaks, a positive integer. Version 1
-  is this section without sections 8.9, 8.11 and 8.12, version 2 adds section 8.9's two
-  asks, version 3 adds section 8.11's two asks to version 2's, and version 4 adds section
-  8.12's four to version 3's.
+  is this section without sections 8.9, 8.11, 8.12 and 8.13, version 2 adds section 8.9's
+  two asks, version 3 adds section 8.11's two asks to version 2's, version 4 adds section
+  8.12's four to version 3's, and version 5 adds section 8.13's one to version 4's.
 - `purpose` is one of a closed list, `control`, `trace` and `log`, which only an
   amendment of this contract extends.
 - `agent` is the agent's name, judged by the root program's own name rule
@@ -756,7 +762,8 @@ the opening named.
   version 3 it is twelve: the ten, then `gate-request` and `gate-adopt`, the lines
   section 8.11's two asks run. At version 4 it is fifteen: the twelve, then `seed`,
   `read-prompt` and `list-save-points`, the lines section 8.12's asks run beside
-  `restore`.
+  `restore`. At version 5 it is sixteen: the fifteen, then `check-model`, the line
+  section 8.13's ask runs.
 - **A read that does not answer is not a guess.** Where any of the reads does not
   answer (an exit other than 0 or 1, a read that does not start), or they are not all
   read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
@@ -1075,7 +1082,7 @@ the M events.
 | K1 | Admitted, waiting for the opening line |
 | K2 | Control, no ask outstanding |
 | K3 | Control, a grants ask outstanding |
-| K4 | Control, a verb ask outstanding (a `verb`, section 8.9's `install_loop` or `loop`, section 8.11's `gate_request` or `gate_adopt`, or section 8.12's `install_prompt`, `prompt`, `save_points` or `restore_named`), its grant being read, or its run admitted and sudo starting on its line |
+| K4 | Control, a verb ask outstanding (a `verb`, section 8.9's `install_loop` or `loop`, section 8.11's `gate_request` or `gate_adopt`, section 8.12's `install_prompt`, `prompt`, `save_points` or `restore_named`, or section 8.13's `check_model`), its grant being read, or its run admitted and sudo starting on its line |
 | K5 | Control, a verb ask outstanding, its run started |
 | K6 | Control, a run ask outstanding |
 | K7 | Trace, after `open`: the relay's wire |
@@ -1106,6 +1113,7 @@ the M events.
 | K2 | C: `install_prompt` on a connection of version 4 or later, with a frame and a principal of their shapes | K10 |
 | K2 | C: `prompt` or `save_points` on a connection of version 4 or later, with a principal of its shape | K4. The grant of `read-prompt` or `list-save-points` is read now |
 | K2 | C: `restore_named` on a connection of version 4 or later, with a principal and a save point of their shapes | K4. The grant of `restore` is read now |
+| K2 | C: `check_model` on a connection of version 5 or later, with a principal of its shape | K4. The grant of `check-model` is read now |
 | K2 | C: `run` | K6 |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
 | K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt` or an `install_prompt` whose frame is of another shape, a `restore_named` whose save point is of another shape, or a principal of another shape | K9, `refused` `ask_malformed` |
@@ -1329,7 +1337,7 @@ folder, a read of anything in it but the wire file, and any history of loops.
 ### 8.10 What the socket does not carry, and the fake
 
 **Not carried:** the pairing, gate-con's own link and the turns it relays, an edit of an
-agent's configuration, and what sections 8.9, 8.11 and 8.12 leave unopened. A new verb or a new message arrives only by an amendment of
+agent's configuration, and what sections 8.9, 8.11, 8.12 and 8.13 leave unopened. A new verb or a new message arrives only by an amendment of
 this contract.
 
 **A fake service can be written from this section alone**, for the connector's tests
@@ -1380,6 +1388,9 @@ of the connector account's, and can:
   a configured `SavePoints`, and a `restore_named` with a configured `RestoreNamed` or
   refusal, recording the name. It refuses an `install_prompt` or a `restore_named`
   `not_granted` or `busy`, and an `install_prompt` whose bytes run late `ask_malformed`.
+- at version 5, answer the sixteen grants. It answers a `check_model` with `started` and
+  a configured `ModelChecked` or refusal, `ModelMismatch` among them, and refuses it
+  `not_granted` or `busy`.
 
 It reaches no agent and no privileged program.
 
@@ -1680,6 +1691,61 @@ reads write a read's line, as `show` does, and no trace event.
 of any save point but the next load's, an edit of the declaration, a diagnostic load,
 and a restore into a running agent.
 
+### 8.13 The model's check at pairing (version 5)
+
+**Version 5 adds one control ask**, on the operator's ruling of 2026-12-09, who chose
+"admin-con checks at pairing as root, with a new ask, overriding the #456 rule for this
+one check". Nothing of versions 1 to 4 changes, and on an older connection the ask is
+`ask_unknown`. It goes through a fixed root line under sudo, with no caller-chosen
+argument and no standard input: `weaver-admin check-model <agent>` (`weaver-admin-Spec`
+sections 2 and 4).
+
+**`check_model`**:
+
+```json
+{"check_model":{"principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
+```
+
+- **It is a verb ask by the verb `check-model`**, in everything, as `restore_named` is
+  by `restore`: its grant read in the request, machine A's one run at a time (`busy`),
+  `started`, then `ran` or `fault`, the run going on past a close, and the principal
+  kept in the service's own log.
+- **The root program reads the agent's declaration and confirms the serving decode
+  binding's base as root**: its precision against `file-type` at the header, then its
+  bytes against `sha256`, file by file (`weaver-admin-Spec` section 4, the model's check
+  at pairing). It takes the invocation lock as `validate` does and changes no state
+  (section 4.1). It loads nothing, starts no process and writes nothing but its
+  `admin.log` line.
+- **`ran` carries the root program's object.** At exit 0 it is `ModelChecked`, naming
+  the `file-type` and `sha256` confirmed and the artifact. At exit 1 it is a refusal:
+  `ConfigInvalid` where the declaration does not parse or lacks a member,
+  `ArtifactUnresolvable` or `ArtifactUnreadable` where the artifact cannot be found or
+  read, `ModelMismatch` naming the check (`file-type` or `base-sha256`), the declared
+  value, the value found and the path, or `InvocationInFlight` (`weaver-types-Spec`
+  section 4).
+- **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
+  read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
+  connector's own bound on this ask allows that read.
+- **The console asks it at the pairing's confirm**, and refuses the pairing on a
+  `ModelMismatch`. The pairing itself stays the console's and is not carried (section
+  8.10).
+
+**The limit the ruling keeps.** The root program reads the base as root, so a check
+passed here does not prove that the agent's own account can read the file. That is the
+gap the #456 ruling of 2026-09-05 named (`weaver-admin-PRD` section 4.3), and it is this
+check's known limit. No second check closes it. The check also holds at pairing alone: a
+file changed after it is not confirmed again.
+
+**The grants.** Version 5's list is sixteen: the fifteen of version 4, then
+`check-model`. An operator's rule grants it, and an observer's does not.
+
+**The record.** `check-model` appends one `admin.log` line naming the outcome, and at a
+mismatch the check, and writes no trace event.
+
+**Not opened by version 5:** a check of the classify or diagnostic binding, a check at
+load, a check of an adapter, which stays the SPU's at admission, and any other root read
+of an agent's files.
+
 ## 9. What this document changes elsewhere
 
 - `WeaverTools-Document-Format.md`: a party-edge category for an external principal,
@@ -1757,3 +1823,9 @@ and a restore into a running agent.
   across `docs/crates/` land in the administrative path's act, docs only. The code acts
   that build them follow it. Weaver Web's half, admin-con's four asks, is the other
   seat's, against section 8.12.
+- The model's check at pairing, version 5, on the operator's ruling of 2026-12-09.
+  Section 8.13 here, with sections 2, 4.1, 8, 8.2, 8.3, 8.8 and 8.10, `weaver-admin-PRD`
+  sections 4.3 and 7.4, `weaver-admin-Spec` sections 2, 3 and 4, and `weaver-types-Spec`
+  sections 2 and 4 land in the precision act, docs only. The code acts that build them
+  follow it. Weaver Web's half, admin-con's ask and the pairing's confirm, is the other
+  seat's, against section 8.13.

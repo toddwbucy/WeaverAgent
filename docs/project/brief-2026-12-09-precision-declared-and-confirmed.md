@@ -25,6 +25,12 @@ The operator's rulings of 2026-12-09, points 5 and 6:
 > gains a sha256 for the base and an explicit expected file type, so the check compares
 > data, not a filename."
 
+The operator's ruling of 2026-12-09 at 05:30 UTC, on where the confirm runs, choosing
+among the options the act's first draft left open:
+
+> "admin-con checks at pairing as root, with a new ask, overriding the #456 rule for
+> this one check"
+
 And the operator's word of the same night, on the order of the work:
 
 > "for now we keep everything FP16 and once we have that working we will look at creating
@@ -49,22 +55,22 @@ is at 16 bits.
   - `file-type`, the precision the operator chose, from a closed list (`bf16`, `f16`,
     `q8_0`), mapped to the GGUF `general.file_type` value. On safetensors, which the
     native engine serves in BF16, `bf16` is the one name.
-- **Every admission confirms both.** The SPU compares the declared `file-type` with the
-  precision the header states, at the header read. It compares the declared `sha256`
-  with each file's SHA-256, taken in the pass the weights hash reads, after the device
-  judgment and before any device is taken (`weaver-spu-Spec` section 3, `weaver-spu-PRD`
-  section 4.1). Either mismatch, or a digest of the wrong shape for the artifact,
-  refuses `ArtifactUnreadable`. The confirm runs under the agent's identity, because
-  `weaver-admin-PRD` section 4.3 (the operator's ruling of 2026-09-05 on #456) keeps
-  every judgment of the model artifact with the SPU and out of admin, whose look runs as
-  root.
-- **The refusal at pairing is open.** The ruling refuses "the pairing on either
-  mismatch". This act refuses the load, and `weaver-spu-Spec` section 3 says the pairing
-  refusal is open for the operator's word. Until then a pairing confirms by its first
-  load.
-- **Admin judges the two members' shape alone** (`weaver-admin-Spec` section 4), and the
-  SPU's contract carries them opaque and lists the new refusal condition
-  (`weaver-harness-spu-contract` sections 2, 5 and 7).
+- **The pairing confirms both, as root.** Admin gains a root line, `check-model`, which
+  admin-con reaches by a new version 5 ask, `check_model` (`weaver-admin-operator-contract`
+  section 8.13, `weaver-admin-Spec` sections 2 to 4). It reads the declaration, compares
+  the declared `file-type` with the precision the header states, then each file's
+  SHA-256 with the declared `sha256`. Either mismatch, or a digest of the wrong shape for
+  the artifact, refuses `ModelMismatch` naming the check (`weaver-types-Spec` section 4).
+  The console asks it at the pairing's confirm and refuses the pairing on a mismatch.
+- **The override is one check's.** `weaver-admin-PRD` section 4.3 says so, citing the
+  ruling over the #456 ruling of 2026-09-05. The rest of #456 stands: the inventory,
+  `validate` and the load open no model file, and no other root read is added.
+- **The #456 gap is this check's known limit.** A check passed as root does not prove
+  that the agent's own account can read the file. No second check closes it, since the
+  operator did not choose both. The check also holds at pairing alone.
+- **The SPU carries the members unjudged**, and admission adds no check
+  (`weaver-spu-Spec` section 3, `weaver-harness-spu-contract` section 7). Admin's parse
+  judges their shape (`weaver-admin-Spec` section 4).
 - **An earlier serving declaration refuses**, on the operator's ruling of 2026-10-08 that
   no old layout is carried forward, and takes the members by `sudoedit`. A load that
   restores a save point reads the current declaration, so the edit serves it too. Only a
@@ -79,8 +85,9 @@ is at 16 bits.
   it is confirmed the same way.
 - The SPU's weights hash, which stays BLAKE3 over the artifact's bytes and stays the
   record's identity.
-- `validate`, which still opens no model file.
-- The code. The parser, the SPU, `create-agent.sh`, the runbooks' declaration examples
-  and the declaration fixtures change in the code act that follows, since a runbook that
-  showed members the parser refuses today would stop working.
-- The operator contract. No ask is added for the confirm.
+- `validate` and the load's inventory, which still open no model file.
+- The SPU's admission. It adds no check for the two members.
+- The code. The parser, admin's `check-model` line and the service's version 5,
+  `create-agent.sh`'s sudo rule, the runbooks' declaration examples and the declaration
+  fixtures change in the code act that follows, since a runbook that showed members the
+  parser refuses today would stop working.
