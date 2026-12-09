@@ -497,3 +497,128 @@ fn a_directory_gone_after_the_pin_refuses() {
         std::fs::remove_dir_all(&aside).ok();
     }
 }
+
+/// A Hugging Face cache snapshot: each file of the snapshot directory a
+/// relative link into a blob store of bare digests two levels up, the layout
+/// the cache downloader lays. Answers the root to clean and the snapshot
+/// directory. Every container's header declares nothing but its format, as a
+/// stock export's does, so the family can come only from a `config.json`.
+fn snapshot_fixture(tag: &str, containers: &[&str], config: &str) -> (PathBuf, PathBuf) {
+    let root =
+        std::env::temp_dir().join(format!("weaver-spu-snapshot-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let blobs = root.join("blobs");
+    let snapshot = root.join("snapshots").join("rev");
+    std::fs::create_dir_all(&blobs).expect("the blob store");
+    std::fs::create_dir_all(&snapshot).expect("the snapshot");
+    let header = br#"{"__metadata__":{"format":"pt"}}"#;
+    let mut container = (header.len() as u64).to_le_bytes().to_vec();
+    container.extend_from_slice(header);
+    let mut lay = |name: &str, digest: &str, bytes: &[u8]| {
+        std::fs::write(blobs.join(digest), bytes).expect("a blob");
+        std::os::unix::fs::symlink(format!("../../blobs/{digest}"), snapshot.join(name))
+            .expect("a relative link into the store");
+    };
+    for (index, name) in containers.iter().enumerate() {
+        lay(name, &format!("c{index}"), &container);
+    }
+    lay("config.json", "cfg", config.as_bytes());
+    lay(
+        "tokenizer_config.json",
+        "tok",
+        br#"{"chat_template": "the template"}"#,
+    );
+    (root, snapshot)
+}
+
+const SNAPSHOT_CONFIG: &str =
+    r#"{"model_type": "granite", "hidden_size": 64, "num_hidden_layers": 2}"#;
+
+/// The header read of a resolved and pinned directory reference.
+fn header_of(dir: &Path) -> Result<ArtifactHeader, LifecycleRefusal> {
+    let resolved = resolve(&ArtifactRef(dir.to_string_lossy().into_owned()))?;
+    read_header(&mut pin(&resolved)?)
+}
+
+/// **A snapshot of links reads its sidecars from the snapshot** (issue 752):
+/// the family, the shapes and the chat template all come from the files
+/// beside the container's name, though the pinned inode lives in the blob
+/// store, where no `config.json` stands.
+///
+/// Perturbation: take the directory from the pinned inode's link target
+/// again (`read_link` on the descriptor path) and this fails, the read
+/// finding no family in the blob store and refusing `ArtifactUnreadable`.
+#[test]
+fn a_snapshot_of_links_reads_its_sidecars_beside_the_name() {
+    let (root, snapshot) = snapshot_fixture("one", &["model.safetensors"], SNAPSHOT_CONFIG);
+    let header = header_of(&snapshot);
+    std::fs::remove_dir_all(&root).ok();
+
+    let header = header.expect("a snapshot of links reads as its regular-file twin does");
+    assert_eq!(header.family, FamilyName("granite".into()));
+    assert_eq!(header.hidden_size, Some(64));
+    assert_eq!(header.layer_count, Some(2));
+    assert_eq!(header.chat_template.as_deref(), Some("the template"));
+}
+
+/// A split held as links reads its sidecars beside the first shard's name,
+/// and the pin names that directory.
+///
+/// Perturbation: as above, and this fails the same way.
+#[test]
+fn a_split_snapshot_reads_its_sidecars_beside_the_first_shards_name() {
+    let (root, snapshot) = snapshot_fixture(
+        "split",
+        &[
+            "model-00001-of-00002.safetensors",
+            "model-00002-of-00002.safetensors",
+        ],
+        SNAPSHOT_CONFIG,
+    );
+    let resolved = resolve(&ArtifactRef(snapshot.to_string_lossy().into_owned()));
+    let pinned = resolved.and_then(|path| pin(&path));
+    let named = pinned.as_ref().ok().and_then(PinnedArtifact::sidecar_dir);
+    let header = pinned.and_then(|mut pinned| read_header(&mut pinned));
+    std::fs::remove_dir_all(&root).ok();
+
+    assert_eq!(named.as_deref(), Some(snapshot.as_path()));
+    assert_eq!(
+        header.expect("the split reads").family,
+        FamilyName("granite".into())
+    );
+}
+
+/// A plain directory of regular files reads its sidecars as before.
+#[test]
+fn a_plain_directory_reads_its_sidecars_as_before() {
+    let dir = std::env::temp_dir().join(format!("weaver-spu-plain-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a scratch dir");
+    let header = br#"{"__metadata__":{"format":"pt"}}"#;
+    let mut container = (header.len() as u64).to_le_bytes().to_vec();
+    container.extend_from_slice(header);
+    std::fs::write(dir.join("model.safetensors"), &container).expect("written");
+    std::fs::write(dir.join("config.json"), SNAPSHOT_CONFIG).expect("written");
+    let read = header_of(&dir);
+    std::fs::remove_dir_all(&dir).ok();
+
+    assert_eq!(
+        read.expect("a plain directory reads").family,
+        FamilyName("granite".into())
+    );
+}
+
+/// **No sidecar is looked up against the working directory**: a name that is
+/// not absolute has no sidecar directory, and an absolute one has its own
+/// parent, lexically, a link in the name never followed.
+///
+/// Perturbation: answer the parent of a relative name and this fails.
+#[test]
+fn a_name_that_is_not_absolute_has_no_sidecar_directory() {
+    assert_eq!(sidecar_dir_of_name(Path::new("models/m.safetensors")), None);
+    assert_eq!(sidecar_dir_of_name(Path::new("m.safetensors")), None);
+    assert_eq!(
+        sidecar_dir_of_name(Path::new("/models/snapshots/rev/m.safetensors")).as_deref(),
+        Some(Path::new("/models/snapshots/rev"))
+    );
+}
