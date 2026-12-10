@@ -405,7 +405,7 @@ fn the_opening_refusals_carry_their_words() {
         ),
         (long, "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":5,"purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":6,"purpose":"control","agent":"a1"}}"#.into(),
             "version_unknown",
         ),
         (
@@ -426,7 +426,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4])
+                    serde_json::json!([1, 2, 3, 4, 5])
                 )
             }
             "purpose_unknown" => {
@@ -1429,7 +1429,7 @@ fn the_transcript_is_the_services_own() {
     for (case, line) in [
         (
             "opening refused: version",
-            r#"{"weaver_admin":{"version":5,"purpose":"control","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":6,"purpose":"control","agent":"a1"}}"#.to_string(),
         ),
         (
             "opening refused: purpose",
@@ -1582,6 +1582,38 @@ fn the_transcript_is_the_services_own() {
         r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#,
     );
     r.answer("length outside the three framed asks", &mut p);
+    // Version 5's one ask, after version 4's: the model's check, its three
+    // answers, and the ask on a version 4 connection.
+    fx.put("granted", "check-model\n");
+    let mut m = fx.client();
+    r.ask("control at version 5", &mut m, &opening_v5("control"));
+    r.answer("control at version 5", &mut m);
+    r.ask("grants at version 5", &mut m, r#"{"grants":{}}"#);
+    r.answer("grants at version 5", &mut m);
+    for (case, script) in [
+        (
+            "model checked",
+            r#"printf '%s\n' '{"kind":"model_checked","file_type":"bf16","files":1,"artifact":"/mnt/weaver/model/base.gguf"}'; exit 0"#,
+        ),
+        (
+            "model mismatch",
+            r#"printf '%s\n' '{"kind":"model_mismatch","check":"file-type","declared":"bf16","found":"1","path":"/mnt/weaver/model/base.gguf"}'; exit 1"#,
+        ),
+        (
+            "model unread",
+            r#"printf '%s\n' '{"kind":"model_unread","path":"/mnt/weaver/model/base.gguf","reason":"custody"}'; exit 1"#,
+        ),
+    ] {
+        fx.put("run-check-model", &format!("{script}\n"));
+        r.ask(case, &mut m, CHECK_MODEL_ASK);
+        r.answer(case, &mut m);
+        r.answer(case, &mut m);
+    }
+    let mut q = fx.client();
+    r.ask("check model at version 4", &mut q, &opening_v4("control"));
+    r.answer("check model at version 4", &mut q);
+    r.ask("check model at version 4", &mut q, CHECK_MODEL_ASK);
+    r.answer("check model at version 4", &mut q);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
@@ -1931,9 +1963,10 @@ fn send_install(client: &mut Client, bytes: &[u8]) {
 
 /// **Each version opens as it was written**, section 8.2: a version 1
 /// opening is answered `open` at version 1, a version 2 opening at version
-/// 2, a version 3 opening at version 3 and a version 4 opening at version
-/// 4, on a control and a log connection. Perturbation: answer every opening
-/// at the service's own version, and the version 1 open reads 4.
+/// 2, a version 3 opening at version 3, a version 4 opening at version 4
+/// and a version 5 opening at version 5, on a control and a log connection.
+/// Perturbation: answer every opening at the service's own version, and the
+/// version 1 open reads 5.
 #[test]
 fn each_version_opens_as_written() {
     let fx = fixture("versions");
@@ -1941,6 +1974,7 @@ fn each_version_opens_as_written() {
     let _ = fx.opened_v2();
     let _ = fx.opened_v3();
     let _ = fx.opened_v4();
+    let _ = fx.opened_v5();
     let mut log = fx.client();
     log.send(&opening_v2("log"));
     assert_eq!(
@@ -2923,6 +2957,144 @@ fn send_install_prompt(client: &mut Client, bytes: &[u8]) {
         .write_all(format!("{}\n", install_prompt_ask(bytes)).as_bytes())
         .unwrap();
     client.stream.write_all(bytes).unwrap();
+}
+
+fn opening_v5(purpose: &str) -> String {
+    format!(r#"{{"weaver_admin":{{"version":5,"purpose":"{purpose}","agent":"a1"}}}}"#)
+}
+
+impl Fixture {
+    /// A control connection opened at version 5, its `open` read.
+    fn opened_v5(&self) -> Client {
+        let mut client = self.client();
+        client.send(&opening_v5("control"));
+        assert_eq!(
+            client.line(),
+            format!(r#"{{"open":{{"version":5,"instance":"{INSTANCE}"}}}}"#),
+            "a version 5 opening is answered open at version 5"
+        );
+        client
+    }
+}
+
+/// The `check_model` ask as the contract writes it (section 8.13).
+const CHECK_MODEL_ASK: &str =
+    r#"{"check_model":{"principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}"#;
+
+/// **A version 5 grants answer names `check-model` after the fifteen**,
+/// section 8.13, each read in turn, and a version 4 answer reads the fifteen
+/// alone. Perturbations: read it at version 4, and its reads are sixteen;
+/// leave it out at version 5, and its answer is short.
+#[test]
+fn the_grants_of_version_5_name_check_model_after_the_fifteen() {
+    let fx = fixture("grants-v5");
+    fx.put("granted", "check-model\nlist-save-points\nshow\n");
+    let mut five = fx.opened_v5();
+    five.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        five.line(),
+        r#"{"grants":{"verbs":["show","list-save-points","check-model"]}}"#
+    );
+    let reads: Vec<String> = VERBS
+        .iter()
+        .chain(LOOP_LINES.iter())
+        .chain(GATE_LINES.iter())
+        .chain(PROMPT_LINES.iter())
+        .chain(CHECK_LINES.iter())
+        .map(|v| fx.read_line(v))
+        .collect();
+    assert_eq!(fx.argv(), reads, "sixteen reads, in the list's order");
+    let mut four = fx.opened_v4();
+    four.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        four.line(),
+        r#"{"grants":{"verbs":["show","list-save-points"]}}"#
+    );
+    assert_eq!(fx.argv().len(), 31, "version 4 reads the fifteen alone");
+}
+
+/// **`check_model` is a verb ask by the root line `check-model`**, section
+/// 8.13: its grant read in the request, then the one fixed line with no
+/// further argument and no standard input, `started`, then `ran` carrying
+/// the root program's object and its exit. Perturbation: run it as any
+/// other line, and the argv differs.
+#[test]
+fn a_check_model_runs_its_one_fixed_line() {
+    let fx = fixture("check-model");
+    fx.put("granted", "check-model\n");
+    fx.put(
+        "run-check-model",
+        "test -t 0 || [ \"$(cat)\" = \"\" ] || exit 9; printf '%s\\n' '{\"kind\":\"model_checked\",\"file_type\":\"bf16\",\"files\":2,\"artifact\":\"/mnt/weaver/model/split\"}'; exit 0\n",
+    );
+    let mut c = fx.opened_v5();
+    c.send(CHECK_MODEL_ASK);
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "check-model");
+    assert_eq!(ran["ran"]["exit_code"], 0);
+    assert_eq!(ran["ran"]["answer"]["kind"], "model_checked");
+    assert_eq!(ran["ran"]["answer"]["files"], 2);
+    assert_eq!(
+        fx.argv(),
+        [fx.read_line("check-model"), fx.run_line("check-model")],
+        "the grant read, then the one line"
+    );
+}
+
+/// **`check_model` is one of machine A's runs** (section 8.13, as a verb
+/// is): while another run stands it is `busy`, naming that run.
+/// Perturbation: let it run beside, as `read-prompt` does, and it starts.
+#[test]
+fn a_check_model_is_busy_beside_another_run() {
+    let fx = fixture("check-model-busy");
+    fx.put("granted", "check-model\nunload\n");
+    fx.put("run-unload", WAIT_FOR_RELEASE);
+    let mut u = fx.opened("control");
+    u.send(&verb_ask("unload"));
+    assert_eq!(u.line(), r#"{"started":{"run":"0000000000000001"}}"#);
+    let mut c = fx.opened_v5();
+    c.send(CHECK_MODEL_ASK);
+    assert_eq!(
+        c.line(),
+        r#"{"refused":{"word":"busy","detail":"another run of the agent stands","run":"0000000000000001"}}"#
+    );
+    fx.put("release", "");
+    assert!(u.value().get("ran").is_some());
+}
+
+/// **The model's check is version 5's alone**, sections 8.2 and 8.13: at
+/// version 4 `check_model` is `ask_unknown` and the connection stands, at
+/// version 5 a `verb` naming `check-model` is `verb_unknown`, a principal of
+/// another shape is `ask_malformed`, and a grant read answering not granted
+/// names the root line. Perturbations: judge it at version 4, and it runs;
+/// add `check-model` to the eight, and the `verb` runs.
+#[test]
+fn the_check_model_ask_is_version_5_s_alone() {
+    let fx = fixture("check-model-v5");
+    let mut four = fx.opened_v4();
+    four.send(CHECK_MODEL_ASK);
+    assert_eq!(word(&four.value()), "ask_unknown");
+    four.send(r#"{"grants":{}}"#);
+    assert!(
+        four.value().get("grants").is_some(),
+        "the connection stands"
+    );
+    let mut five = fx.opened_v5();
+    five.send(&verb_ask("check-model"));
+    assert_eq!(word(&five.value()), "verb_unknown");
+    five.send(CHECK_MODEL_ASK);
+    assert_eq!(
+        five.line(),
+        r#"{"refused":{"word":"not_granted","detail":"the grant read of the root line check-model answers not granted"}}"#
+    );
+    five.send(r#"{"check_model":{"principal":{"kind":"robot"}}}"#);
+    assert_eq!(word(&five.value()), "ask_malformed");
+    assert!(
+        !fx.argv()
+            .iter()
+            .any(|line| *line == fx.run_line("check-model")),
+        "nothing ran"
+    );
 }
 
 fn restore_named_ask(save_point: &str) -> String {

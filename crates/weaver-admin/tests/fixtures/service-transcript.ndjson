@@ -1,5 +1,5 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":5,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 4\",\"versions\":[1,2,3,4]}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":6,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 5\",\"versions\":[1,2,3,4,5]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -79,3 +79,20 @@
 {"case":"install prompt not granted","from":"service","line":"{\"refused\":{\"word\":\"not_granted\",\"detail\":\"the grant read of the root line seed answers not granted\"}}"}
 {"case":"length outside the three framed asks","from":"connector","line":"{\"prompt\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"length outside the three framed asks","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop, a gate_adopt or an install_prompt alone\"}}"}
+{"case":"control at version 5","from":"connector","line":"{\"weaver_admin\":{\"version\":5,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 5","from":"service","line":"{\"open\":{\"version\":5,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"grants at version 5","from":"connector","line":"{\"grants\":{}}"}
+{"case":"grants at version 5","from":"service","line":"{\"grants\":{\"verbs\":[\"check-model\"]}}"}
+{"case":"model checked","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"model checked","from":"service","line":"{\"started\":{\"run\":\"0000000000000008\"}}"}
+{"case":"model checked","from":"service","line":"{\"ran\":{\"run\":\"0000000000000008\",\"verb\":\"check-model\",\"exit_code\":0,\"answer\":{\"kind\":\"model_checked\",\"file_type\":\"bf16\",\"files\":1,\"artifact\":\"/mnt/weaver/model/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"model mismatch","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"model mismatch","from":"service","line":"{\"started\":{\"run\":\"0000000000000009\"}}"}
+{"case":"model mismatch","from":"service","line":"{\"ran\":{\"run\":\"0000000000000009\",\"verb\":\"check-model\",\"exit_code\":1,\"answer\":{\"kind\":\"model_mismatch\",\"check\":\"file-type\",\"declared\":\"bf16\",\"found\":\"1\",\"path\":\"/mnt/weaver/model/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"model unread","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"model unread","from":"service","line":"{\"started\":{\"run\":\"000000000000000a\"}}"}
+{"case":"model unread","from":"service","line":"{\"ran\":{\"run\":\"000000000000000a\",\"verb\":\"check-model\",\"exit_code\":1,\"answer\":{\"kind\":\"model_unread\",\"path\":\"/mnt/weaver/model/base.gguf\",\"reason\":\"custody\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"check model at version 4","from":"connector","line":"{\"weaver_admin\":{\"version\":4,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"check model at version 4","from":"service","line":"{\"open\":{\"version\":4,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"check model at version 4","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"check model at version 4","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 4's\"}}"}
