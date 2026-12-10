@@ -13903,6 +13903,22 @@ class ProgramCheckNamesTests(unittest.TestCase):
                                 if hasattr(method, "__globals__"):
                                     self.assertIs(method.__globals__, vars(pc))
 
+    def test_its_docstring_and_help_are_the_entrys_own(self):
+        """Each of the three files' own docstring would become the module's
+        when it runs in program_check's namespace. The entry keeps its own:
+        program_check.__doc__ is the docstring program_check.py opens with,
+        and --help prints its first paragraph as when it was one file.
+        Perturbation: drop the entry's restore of its docstring, and the
+        reader's docstring stands in both."""
+        import ast
+        pc = program_check()
+        own = ast.get_docstring(ast.parse((DEPLOY / "program_check.py").read_text()), clean=False)
+        self.assertEqual(pc.__doc__, own)
+        run = subprocess.run([sys.executable, "-I", "-B", str(DEPLOY / "program_check.py"), "--help"],
+                             text=True, capture_output=True, timeout=60)
+        self.assertEqual((run.returncode, run.stderr), (0, ""), run.stderr)
+        self.assertIn(" ".join(own.split("\n\n")[0].split()), " ".join(run.stdout.split()))
+
     def test_it_runs_with_its_directory_off_the_path(self):
         """Run as `python3 -I`, which leaves the script's directory off
         sys.path, from another directory, program_check.py still loads the
