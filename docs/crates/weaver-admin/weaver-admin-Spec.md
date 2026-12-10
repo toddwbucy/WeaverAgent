@@ -1808,7 +1808,8 @@ Admin-con reaches it through `seed_state` (section 8.14), on the same root line.
 replaces all of state**: its `Seeding` run restores no save point, so the next load holds
 the seed's prompt and entries alone, and whatever a loop wrote since the last seed is
 gone from the next load, though it stays in the trace, and a rebuild from the trace
-honours the seed, landing from its run's `load` onward (`weaver-state-Spec` section 3).
+honours the seed, following the lineage the record names, where the seed's `load` names
+none (`weaver-state-Spec` section 3).
 An entry is removed by seeding without it.
 
 **Its standard input is the operator contract's frame**, as `install-loop`'s: one line

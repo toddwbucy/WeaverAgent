@@ -39,7 +39,9 @@ run and publishes the save point" (hub choice c-mxhwirb2-2, report
   bytes, the save point, and each entry's key, the sha256 of its value's spelling and
   its byte count, in write order.
 - **The seed's manifest line names its entries**, `{"count":N,"sha256":"<hex>"}`, on the
-  `Seeding` run's line alone (`weaver-admin-Spec` section 6).
+  `Seeding` run's line alone (`weaver-admin-Spec` section 6), except where that save point
+  is published as recovered: no report names its entries then, and the line carries no
+  `entries` member (`weaver-admin-Spec` section 4).
 
 ## What this act does not change
 

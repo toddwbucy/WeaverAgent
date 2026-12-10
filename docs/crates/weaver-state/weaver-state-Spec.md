@@ -470,16 +470,20 @@ stands empty**, which is an agent's first load. **A rebuild from the trace is th
 offline save-point builder's**, per `weaver-state-PRD` section 3 and the operator's
 ruling of 2026-10-02 on #58: the builder lands the record through the preload door of
 section 4 by the same path as every other landing, honouring every reset the record
-names, and writes a save point the next load restores. **A seed is a replacement the
-rebuild honours** (`weaver-admin-Spec` section 4, the operator's ruling of 2026-12-10
-that a seed replaces all of state): the builder lands the record from the `load` of the
-newest `Seeding` run whose record holds its `save_point` event onward, and nothing
-before it, so a key a loop wrote before that seed and the seed did not carry stays out
-of the rebuilt holdings, as it is out of the seed's save point. A `Seeding` run whose
-record holds no `save_point` published nothing, so it marks no replacement. The mark
-needs no kind of its own: a `Seeding` run is told on the record by the turnless
-`message.system` and `state.write` events that stand only there (`weaver-trace-Spec`
-section 3). A restore and a rebuild to the
+names, and writes a save point the next load restores. **The rebuild follows the lineage
+the record names**, so a restore and a rebuild agree wherever a load restored something
+other than everything before it, a seed's replacement among them (`weaver-admin-Spec`
+section 4, the operator's ruling of 2026-12-10 that a seed replaces all of state): the
+holdings at a position are those the `load` opening its run held, then that run's own
+distillates up to the position. A `load` whose `lineage` names a save point held what
+the record holds at that save point's position, its `run` and `sequence`, found the same
+way, and a `load` with no `lineage` held nothing (`weaver-trace-Spec` section 3). A
+`Seeding` run's `load` carries no `lineage`, since a seed restores no save point, so a
+key a loop wrote before a seed, and the seed did not carry, stays out of the rebuilt
+holdings, as it is out of the seed's save point. A save point from before the seed that
+a later load names at a restore brings its own holdings back, as the restore does. A run
+on no load's chain, a seed refused before its save point among them, lands nothing. The
+chain needs no kind or event beyond what `load` already carries. A restore and a rebuild to the
 same position arrive at the same holdings by construction, and section 5 names the
 instrument that holds them equal. Which party runs the builder before a serving load
 whose record holds events and no save point stands is section 6's to elect.
@@ -886,9 +890,10 @@ the `preload_door` suite beside the room's own unit tests.
   second and third to answer every ask alike and to hold the same rows, table by
   table, the loop's schema included. The perturbations are the stamp written one
   position late and one position early, each naming a position the holdings do not
-  cover, a rebuild that ignores a reset the record names, and a rebuild that lands
-  what the record holds before the newest completed `Seeding` run's `load`: each must
-  fail the equality.
+  cover, a rebuild that ignores a reset the record names, and a rebuild that lands what
+  lies off the lineage chain of the position rebuilt (a run before a seed's `load`, a
+  refused seed's run, the record between a restored save point's position and the load
+  that named it): each must fail the equality.
 - A save point that fails its check is not loaded, watched at the load by one truncated
   part way and by one with a byte flipped, each handed at the spawn, each of which must
   refuse the member's start. They are admin's to refuse first, per `weaver-admin-Spec`

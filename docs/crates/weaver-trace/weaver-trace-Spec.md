@@ -1269,11 +1269,10 @@ in that run alone: the harness receives the run's recorder with `TurnlessWrites:
 under the `Seeding` binding and `TurnlessWrites::Refused` under every other (section 5),
 and the turn rule reads that and nothing in the event. **A seed's writes are marked by where they stand**, with no kind or
 member of their own: a turnless `state.write` stands only in a `Seeding` run, and a
-loop's always stands in a turn beside its `loop.ask`. **The `load` of the newest
-`Seeding` run whose record holds its `save_point` marks a replacement**: a seed replaces
-all of state, so a rebuild from the record lands from that `load` onward and nothing
-before it (`weaver-state-Spec` section 3), and the mark is that run's place on the
-record, with no kind of its own. **It crosses the state tee whole under every election**
+loop's always stands in a turn beside its `loop.ask`. **A `Seeding` run's `load` carries
+no `lineage`**, since a seed restores no save point, and a rebuild follows the lineage the
+record names (`weaver-state-Spec` section 3), so a seed's replacement of all of state
+stands on the record with no kind of its own. **It crosses the state tee whole under every election**
 (section 11): it is the one kind a loop's ask authors whose payload reaches state
 whatever the operator elected, so a loop's write reaches the store wherever a tee
 stands and takes it, and no other ask's value does. The write's `loop.ask` names the
