@@ -387,10 +387,12 @@ fn a_path_off_both_roots_refuses_off_mount() {
 }
 
 /// **An absolute link refuses `off-root`**, even one naming a file beneath
-/// the root. Perturbation: open without `RESOLVE_BENEATH` and
-/// `RESOLVE_NO_XDEV` and it reads the target. Either flag alone refuses it
-/// here, `RESOLVE_NO_XDEV` because the link's jump to `/` crosses from the
-/// scratch filesystem, so the two are removed together.
+/// the root. The route refuses it before the open: perturbation, drop
+/// `judge_route`'s refusal of an absolute target and it reads on, to the
+/// open's own refusal, which names the same reason, so the perturbation is
+/// the route and the absolute target together. The kernel flags are watched
+/// by `the_open_beneath_the_root_refuses_a_link_off_it`, which calls the open
+/// alone.
 #[test]
 fn an_absolute_link_refuses_off_root() {
     let fixture = fixture("absolute");
@@ -406,8 +408,9 @@ fn an_absolute_link_refuses_off_root() {
 }
 
 /// **A link inside the artifact whose target lies off the root refuses
-/// `off-root`.** Perturbation: open without `RESOLVE_BENEATH` and it reads
-/// the target.
+/// `off-root`.** The route refuses it before the open: perturbation, drop
+/// `judge_route`'s refusal of a `..` at the root and it reads on. The kernel
+/// flags are watched by `the_open_beneath_the_root_refuses_a_link_off_it`.
 #[test]
 fn a_link_leading_off_the_root_refuses() {
     let fixture = fixture("escape");
@@ -777,17 +780,22 @@ fn a_binding_without_a_member_refuses_config_invalid() {
     let fixture = fixture("member");
     let bytes = gguf(Some(32), None);
     let artifact = fixture.write("base.gguf", &bytes);
+    let named = |path: &str| {
+        Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName(path.to_owned())),
+        })
+    };
     let mut without = binding(&artifact, one(&bytes), FileType::Bf16);
     without.sha256 = None;
     assert_eq!(
         check(&without, &fixture.roots(), &stranger()),
-        Err(missing("sha256"))
+        named("spu-instruction.decoder.model-binding.sha256")
     );
     let mut without = binding(&artifact, one(&bytes), FileType::Bf16);
     without.file_type = None;
     assert_eq!(
         check(&without, &fixture.roots(), &stranger()),
-        Err(missing("file-type"))
+        named("spu-instruction.decoder.model-binding.file-type")
     );
 }
 
@@ -1025,5 +1033,108 @@ fn the_walk_reads_each_directory_s_names_in_byte_order() {
         &sha(b"c"),
         &sha(b"b"),
         &artifact.join("a/b"),
+    );
+}
+
+/// **The custody gids hold the group of the agent's name**, the one the
+/// start step runs the worker under, beside the passwd primary and the
+/// supplementary set. Perturbation: leave the named gid out of the join and
+/// a file the worker's group can write passes custody.
+#[test]
+fn the_custody_gids_hold_the_named_group() {
+    assert_eq!(account_gids(100, 2001, &[100, 300]), vec![100, 300, 2001]);
+    assert_eq!(account_gids(2001, 2001, &[]), vec![2001]);
+}
+
+/// **A split's later shard whose header is of the other format refuses
+/// `header-unparsed`**: the first container fixes the format. Perturbation:
+/// let each header set the format and the GGUF bytes behind a
+/// `.safetensors` name are judged as GGUF and the check answers.
+#[test]
+fn a_shard_of_the_other_format_refuses_header_unparsed() {
+    let fixture = fixture("mixed");
+    let first = safetensors(&["BF16"]);
+    let second = gguf(Some(32), None);
+    let named = fixture.write("m-00001-of-00002.safetensors", &first);
+    let later = fixture.write("m-00002-of-00002.safetensors", &second);
+    refused_unread(
+        fixture.check(&named, list(&[&first, &second]), FileType::Bf16),
+        &later,
+        Reason::HeaderUnparsed,
+    );
+}
+
+/// **A reference with a trailing slash names a directory**, as the SPU's
+/// look reads it: a file named so refuses `unresolved`, and a directory
+/// named so is checked. Perturbation: drop the slash's judgment and the
+/// file is checked.
+#[test]
+fn a_trailing_slash_names_a_directory() {
+    let fixture = fixture("slash");
+    let bytes = gguf(Some(32), None);
+    let file = fixture.write("base.gguf", &bytes);
+    let slashed = PathBuf::from(format!("{}/", file.display()));
+    refused_unread(
+        fixture.check(&slashed, one(&bytes), FileType::Bf16),
+        &slashed,
+        Reason::Unresolved,
+    );
+    fixture.write("dir/base.gguf", &bytes);
+    let directory = PathBuf::from(format!("{}/", fixture.root.join("dir").display()));
+    checked(
+        fixture.check(&directory, one(&bytes), FileType::Bf16),
+        1,
+        &directory,
+    );
+}
+
+/// **A directory holding one shard of a larger split refuses `unresolved`
+/// at a shard it lacks**, as the SPU's pin does. Perturbation: take the one
+/// container as the whole base and the check answers.
+#[test]
+fn a_directory_holding_part_of_a_split_refuses() {
+    let fixture = fixture("partial");
+    let bytes = gguf(Some(32), Some((0, 2)));
+    fixture.write("dir/m-00001-of-00002.gguf", &bytes);
+    refused_unread(
+        fixture.check(&fixture.root.join("dir"), one(&bytes), FileType::Bf16),
+        &fixture.root.join("dir/m-00002-of-00002.gguf"),
+        Reason::Unresolved,
+    );
+}
+
+/// **A `dtype` outside the format's spelling, or more distinct `dtype`s than
+/// the bound, refuses `header-unparsed`**, so `found` stays within the
+/// service's answer. Perturbation: drop the token rule and the long `dtype`
+/// refuses `ModelMismatch` naming it whole, or drop the bound and the
+/// seventeen refuse `ModelMismatch`.
+#[test]
+fn a_dtype_out_of_its_spelling_refuses_header_unparsed() {
+    let fixture = fixture("dtype");
+    let long = "X".repeat(17);
+    let model = safetensors(&[long.as_str()]);
+    let artifact = fixture.write("long.safetensors", &model);
+    refused_unread(
+        fixture.check(&artifact, one(&model), FileType::Bf16),
+        &artifact,
+        Reason::HeaderUnparsed,
+    );
+    let names: Vec<String> = (0..17).map(|index| format!("T{index}")).collect();
+    let spelled: Vec<&str> = names.iter().map(String::as_str).collect();
+    let model = safetensors(&spelled);
+    let artifact = fixture.write("many.safetensors", &model);
+    refused_unread(
+        fixture.check(&artifact, one(&model), FileType::Bf16),
+        &artifact,
+        Reason::HeaderUnparsed,
+    );
+    let model = safetensors(&["BF16", "F8_E4M3"]);
+    let artifact = fixture.write("short.safetensors", &model);
+    refused_mismatch(
+        fixture.check(&artifact, one(&model), FileType::Bf16),
+        ModelCheck::FileType,
+        "bf16",
+        "BF16,F8_E4M3",
+        &artifact,
     );
 }

@@ -289,6 +289,10 @@ done
 # `check-model`'s to judge, since the script reads no model file.
 [ -n "$BASE_SHA256" ] || die "name the base's SHA-256 the check confirms: --sha256 <hex>, or <hex>,<hex>,... for a split or a directory"
 [ -n "$FILE_TYPE" ] || die "name the base's precision: --file-type bf16, f16 or q8_0"
+# A line break would end the read at the first line and drop the rest
+# unjudged, so the whole argument is judged for one first.
+[[ "$BASE_SHA256" != *$'\n'* && "$BASE_SHA256" != *$'\r'* ]] \
+  || die "--sha256 is 64 lowercase hexadecimal characters, or several comma-separated, on one line"
 IFS=, read -r -a BASE_DIGESTS <<<"$BASE_SHA256"
 [[ "$BASE_SHA256" != *, && "$BASE_SHA256" != ,* && "$BASE_SHA256" != *,,* ]] \
   || die "--sha256 is 64 lowercase hexadecimal characters, or several comma-separated: '$BASE_SHA256'"

@@ -63,6 +63,20 @@ pub(crate) fn run(
     crate::require_unloaded(config)?;
     let source = crate::read_declaration(config)?;
     let declaration = crate::inventory::parse_declaration(&source)?;
+    // A diagnostic declaration has no serving decode binding to confirm
+    // (operator contract section 8.13, not opened), though its parse admits
+    // both members. Absence of the kind means serving.
+    if matches!(
+        declaration.binding_kind,
+        Some(weaver_types::BindingKind::Diagnostic)
+    ) {
+        diag!(
+            "weaver-admin: check-model: the declaration is diagnostic, and the check confirms a serving binding alone"
+        );
+        return Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("binding-kind".into())),
+        });
+    }
     let binding = &declaration.spu_instruction.decoder.model_binding;
     let roots = Roots {
         roots: models_roots(&config.worker),
@@ -86,9 +100,11 @@ fn models_roots(worker: &Path) -> Vec<PathBuf> {
     roots
 }
 
-/// **The agent's account by name**, its uid, primary group and every
-/// supplementary group. An account that does not resolve refuses
-/// `BoundaryUnverified`, since custody cannot be judged without it.
+/// **The agent's account by name**, its uid, the group of its own name the
+/// start step runs the worker under, its passwd primary group and every
+/// supplementary group. An account or a named group that does not resolve
+/// refuses `BoundaryUnverified`, since custody cannot be judged without it:
+/// a gid too few admits a file the worker can write.
 fn agent_account(name: &str) -> Result<Account, LifecycleRefusal> {
     let unresolved = |what: &str| {
         diag!("weaver-admin: check-model: the account {name} {what}");
@@ -101,14 +117,26 @@ fn agent_account(name: &str) -> Result<Account, LifecycleRefusal> {
     let c_name = std::ffi::CString::new(name).map_err(|_| unresolved("is not a name"))?;
     let held = nix::unistd::getgrouplist(&c_name, user.gid)
         .map_err(|_| unresolved("has groups that do not read"))?;
-    let mut gids = vec![user.gid.as_raw()];
-    gids.extend(held.into_iter().map(|gid| gid.as_raw()));
-    gids.sort_unstable();
-    gids.dedup();
+    let named = nix::unistd::Group::from_name(name)
+        .ok()
+        .flatten()
+        .ok_or_else(|| unresolved("has no group of its name"))?;
+    let held: Vec<u32> = held.into_iter().map(|gid| gid.as_raw()).collect();
     Ok(Account {
         uid: user.uid.as_raw(),
-        gids,
+        gids: account_gids(user.gid.as_raw(), named.gid.as_raw(), &held),
     })
+}
+
+/// The gids custody is judged against: the passwd primary, the named group
+/// the worker runs under, and the supplementary set, sorted and distinct.
+/// Apart from the lookups so the join is watched.
+fn account_gids(primary: u32, named: u32, held: &[u32]) -> Vec<u32> {
+    let mut gids = vec![primary, named];
+    gids.extend_from_slice(held);
+    gids.sort_unstable();
+    gids.dedup();
+    gids
 }
 
 /// The model mount, `weaver-admin-Spec-vm-environment` section 1.
@@ -293,6 +321,12 @@ fn check_watched(
         directories: Vec::new(),
     };
     let top = walk.resolve(&relative)?;
+    // A reference written with a trailing slash names a directory: the SPU's
+    // look at it refuses `NotADirectory` as unresolvable where it is a file,
+    // though the components as written carry no slash.
+    if binding.artifact.0.ends_with('/') && matches!(top, Resolved::File(_)) {
+        return Err(unread(artifact, Reason::Unresolved));
+    }
     let plan = match top {
         Resolved::Directory(directory) => {
             let mut stack = vec![directory.identity];
@@ -325,6 +359,16 @@ fn check_watched(
         let path = root.join(&file.relative);
         let size = file.size;
         let (sha256, header) = read_once(&mut file.read, size, role, &path)?;
+        // The first container's header fixes the format, and a later shard
+        // whose header is of the other format is no shard of that split.
+        let this = match &header {
+            Some(Header::Gguf(_)) => Some(Format::Gguf),
+            Some(Header::Safetensors(_)) => Some(Format::Safetensors),
+            None => None,
+        };
+        if this.is_some() && format.is_some() && this != format {
+            return Err(unread(&path, Reason::HeaderUnparsed));
+        }
         match header {
             Some(Header::Gguf(value)) => {
                 format = Some(Format::Gguf);
@@ -783,7 +827,16 @@ impl Walk<'_> {
         let ambiguous = || unread(&self.path(relative), Reason::Ambiguous);
         let containers = match top.len() {
             0 => return Err(ambiguous()),
-            1 => top,
+            // One shard of a larger split is a partial set, which the SPU's
+            // pin refuses as unresolvable at the missing shard.
+            1 => match split_pattern(&self.files[top[0]].relative) {
+                Some((stem, count, suffix, position)) if count > 1 => {
+                    let missing = if position == 1 { 2 } else { 1 };
+                    let name = shard_name(&stem, missing, count, suffix);
+                    return Err(unread(&self.path(&name), Reason::Unresolved));
+                }
+                _ => top,
+            },
             _ => {
                 let mut shards = Vec::with_capacity(top.len());
                 for index in &top {
@@ -1214,9 +1267,29 @@ fn parse_safetensors(bytes: &[u8]) -> Parse {
         let Some(dtype) = tensor.get("dtype").and_then(serde_json::Value::as_str) else {
             return Parse::Bad;
         };
+        if !dtype_token(dtype) {
+            return Parse::Bad;
+        }
         dtypes.insert(dtype.to_owned());
+        if dtypes.len() > DTYPES_BOUND {
+            return Parse::Bad;
+        }
     }
     Parse::Done(Header::Safetensors(dtypes))
+}
+
+/// **How many distinct `dtype`s one shard's header may name**, so `found`,
+/// which lists them, stays far within the service's 64 KiB answer: at most
+/// 16 tokens of at most 16 bytes. The safetensors format names fewer than 20.
+const DTYPES_BOUND: usize = 16;
+
+/// **A `dtype` as the format spells one**: 1 to 16 bytes of ASCII capitals,
+/// digits and `_`. Any other string does not parse as a header.
+fn dtype_token(dtype: &str) -> bool {
+    (1..=16).contains(&dtype.len())
+        && dtype
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// **A GGUF's precision against the binding's name**: `general.file_type`

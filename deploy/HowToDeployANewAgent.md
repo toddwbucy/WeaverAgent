@@ -231,6 +231,8 @@ def digest(path):
 artifact = sys.argv[1]
 split = re.fullmatch(r"(.+)-([0-9]{5})-of-([0-9]{5})(\.gguf|\.safetensors)",
                      os.path.basename(artifact))
+if split and not 1 <= int(split.group(2)) <= int(split.group(3)):
+    split = None
 if os.path.isdir(artifact):
     files = list(walk(artifact))
 elif split:

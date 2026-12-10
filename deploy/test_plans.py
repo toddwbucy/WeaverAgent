@@ -2090,8 +2090,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # The same layout and order are held against admin's walk by
         # the_walk_reads_each_directory_s_names_in_byte_order. A split named by
         # its second shard lists both shards in split order, and a file lists
-        # itself. Perturbation: sort whole paths in the command and the
-        # directory's list puts a-c first.
+        # itself, one whose index passes its count among them, as admin's
+        # split_pattern reads no split there. Perturbations: sort whole paths
+        # in the command and the directory's list puts a-c first, and drop the
+        # index's check and the odd name hashes shards that are not there.
         text = (DEPLOY / "HowToDeployANewAgent.md").read_text()
         opening = "```sh\npython3 -I - /opt/weaver/models/<artifact> <<'EOF'\n"
         self.assertEqual(text.count(opening), 1)
@@ -2101,14 +2103,15 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             root = Path(scratch)
             files = {"dir/a/b": b"b", "dir/a-c": b"c", "dir/base.gguf": b"g", "dir/.hidden": b"h",
                      "split/base-00001-of-00002.gguf": b"one", "split/base-00002-of-00002.gguf": b"two",
-                     "one.gguf": b"single"}
+                     "one.gguf": b"single", "odd/base-00003-of-00002.gguf": b"odd"}
             for name, data in files.items():
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_bytes(data)
             for artifact, expected in (
                     ("dir", [b"b", b"c", b"g"]),
                     ("split/base-00002-of-00002.gguf", [b"one", b"two"]),
-                    ("one.gguf", [b"single"])):
+                    ("one.gguf", [b"single"]),
+                    ("odd/base-00003-of-00002.gguf", [b"odd"])):
                 with self.subTest(artifact):
                     run = subprocess.run(["python3", "-I", "-", str(root / artifact)], input=block + "\n",
                                          capture_output=True, text=True, timeout=60)
@@ -2129,6 +2132,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             (("--sha256", "c" * 63, "--file-type", "bf16"), "--sha256 is 64 lowercase"),
             (("--sha256", BASE_DIGEST + ",", "--file-type", "bf16"), "--sha256 is 64 lowercase"),
             (("--sha256", BASE_DIGEST + ",," + BASE_DIGEST, "--file-type", "bf16"), "--sha256 is 64 lowercase"),
+            (("--sha256", BASE_DIGEST + "\ninvalid", "--file-type", "bf16"), "--sha256 is 64 lowercase"),
             (("--sha256", BASE_DIGEST, "--file-type", "fp32"), "--file-type is bf16, f16 or q8_0"),
         ]
         self.install_stack()
@@ -6147,8 +6151,9 @@ esac
                 self.assertIn(f"existing: its declaration {decl} lacks "
                               f"spu-instruction.decoder.model-binding.{member}, which the admin this "
                               "installs requires of a serving binding", result.stderr)
-                self.assertIn("Recreate existing with deploy/create-agent.sh after its take-down by "
-                              "deploy/HowToDeployANewAgent.md section 7", result.stderr)
+                self.assertIn("Take existing down by deploy/HowToDeployANewAgent.md section 7, "
+                              "rerun this update with its root absent, then recreate it with "
+                              "deploy/create-agent.sh.", result.stderr)
                 self.assertEqual(decl.read_text(), text)
                 self.assertFalse(any(c[0] == "cargo" for c in self.calls()))
         for label, text in (

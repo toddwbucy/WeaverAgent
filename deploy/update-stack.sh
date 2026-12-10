@@ -654,7 +654,7 @@ for agent in $AGENTS; do
     declared_in "$decl" "spu-instruction.decoder.model-binding.$key" any >/dev/null || rc=$?
     case $rc in
       0) ;;
-      3) die "$agent: its declaration $decl lacks spu-instruction.decoder.model-binding.$key, which the admin this installs requires of a serving binding, and the build standing now refuses it as an unknown field. $(recreate "$agent")" ;;
+      3) die "$agent: its declaration $decl lacks spu-instruction.decoder.model-binding.$key, which the admin this installs requires of a serving binding, and the build standing now refuses it as an unknown field, so a recreation before this update fails at its connector probe. Take $agent down by deploy/HowToDeployANewAgent.md section 7, rerun this update with its root absent, then recreate it with deploy/create-agent.sh." ;;
       *) die "$agent: the declaration's spu-instruction.decoder.model-binding does not read, see above" ;;
     esac
   done

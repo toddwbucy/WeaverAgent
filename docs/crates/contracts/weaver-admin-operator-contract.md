@@ -1723,7 +1723,7 @@ sections 2 and 4).
   the `file-type` confirmed, the count of files whose digests matched and the artifact,
   no digest among them, so it stays inside the 64 KiB bound whatever the count. At exit
   1 it is a refusal: `NoSuchAgent`, `ConfigInvalid` where the declaration does not parse
-  or lacks a member, `ModelUnread` naming a file that could not be read as root, or a
+  or lacks a member, or naming `binding-kind` where it is diagnostic, `ModelUnread` naming a file that could not be read as root, or a
   directory whose containers are ambiguous, and why, `ModelMismatch` naming the check
   (`file-type` or `base-sha256`), the declared value, the value found and the path,
   `AgentRunning` or `InvocationInFlight` (`weaver-types-Spec` section 4).
@@ -1732,7 +1732,8 @@ sections 2 and 4).
   roots), `custody` (a directory above the root is not root's or is writable by its
   group or others, a file has a second hard link, or a file or directory of the
   artifact is one the agent's account owns or can write, or carries an access ACL),
-  `unresolved` (a path does not resolve), `not-regular` (a file is not a regular file),
+  `unresolved` (a path does not resolve, a file is named with a trailing slash, or a
+  split lacks a shard), `not-regular` (a file is not a regular file),
   `off-root` (a path leads off the root: an escape, a crossed mount, or an absolute or
   magic link), `loop` (a link loops, or a directory of the walk is one already open on
   its path), `unreadable` (a file resolved and could not be opened or read), `changed`
@@ -1740,11 +1741,13 @@ sections 2 and 4).
   listings, or a file ended before the size `fstat` gave at its open or held a byte
   past it), `replaced` (a path no longer names the object the check opened),
   `header-bound` (a header runs past 100,000,000 bytes), `header-unparsed` (a header does
-  not parse) and `ambiguous` (a directory's top level holds no container, or several
+  not parse, a split's later shard carries the other format's header, or a safetensors
+  `dtype` is not 1 to 16 bytes of capitals, digits and `_`, or one shard names more than
+  16 distinct `dtype`s) and `ambiguous` (a directory's top level holds no container, or several
   that are not one split). A word outside the list is never sent.
 - **`ModelMismatch`'s `found`** is a GGUF's `general.file_type` as decimal text, or
   `absent` where it carries none, a safetensors artifact's distinct `dtype`s sorted and
-  comma-joined, and at a digest of the wrong shape, `declared` and `found` are the count
+  comma-joined, or `absent` where its headers name no tensor, and at a digest of the wrong shape, `declared` and `found` are the count
   of digests and the count of files, in decimal.
 - **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a

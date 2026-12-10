@@ -1930,7 +1930,9 @@ stands: the inventory, `validate` and `load` open no model file.
 down (section 3). It takes the parse alone, not the inventory: no boundary is judged and
 no store is asked. An agent with no config root refuses `NoSuchAgent`, and a declaration
 that does not parse refuses `ConfigInvalid` as the parse names it, a serving decode
-binding without the members among them.
+binding without the members among them. A diagnostic declaration refuses `ConfigInvalid`
+naming `binding-kind`, though its parse admits both members: the check confirms a
+serving binding alone, and a declaration naming no kind is serving.
 2. **The artifact is read beneath one models root alone.** The artifact path must be
    absolute and lie under one of two roots, judged on its components as written, with no
    `.` or `..` among them: the model mount, `/mnt/weaver/model`
@@ -1981,7 +1983,12 @@ binding without the members among them.
    directory selects, at the directory's top level alone, the regular files, dot-entries
    aside, whose names end `.gguf` or `.safetensors`: one such file, or the shards of one
    split sharing a stem and a count. Any other set is ambiguous, which the load refuses
-   `ArtifactUnresolvable` and this check refuses `ModelUnread` naming the directory. On
+   `ArtifactUnresolvable` and this check refuses `ModelUnread` naming the directory. One
+   such file that is one shard of a larger split is a partial set, which the SPU's pin
+   refuses at the missing shard, and this check refuses `ModelUnread` with the reason
+   `unresolved` naming a shard it lacks. A reference written with a trailing slash names
+   a directory: one that resolves to a file refuses `ModelUnread` with the reason
+   `unresolved`, as the SPU's look refuses it `NotADirectory`. On
    a GGUF the precision is `general.file_type`, read from the file, or from the first
    shard where it is split, since a split's later shards carry its `split.*` keys alone.
    It is compared with the value the binding's name stands for. On safetensors it is the
@@ -1993,7 +2000,12 @@ binding without the members among them.
    precision and the digest describe one read of the same bytes, and a change in place
    between two reads cannot be confirmed as a pair. The header read stops at 100,000,000
    bytes, the safetensors format's own header bound, on either format, and a header past
-   it or one that does not parse refuses `ModelUnread`. A mismatch, a GGUF with no
+   it or one that does not parse refuses `ModelUnread`. **The first container's header
+   fixes the format**, and a later shard whose header is of the other format does not
+   parse. A safetensors `dtype` that is not 1 to 16 bytes of ASCII capitals, digits and
+   `_`, or a shard naming more than 16 distinct `dtype`s, does not parse either, so
+   `found`, which lists them, stays within the service's 64 KiB answer. A safetensors
+   artifact whose headers name no tensor is found `absent`. A mismatch, a GGUF with no
    `general.file_type`, or a name with no safetensors spelling over a safetensors
    artifact refuses `ModelMismatch` naming `file-type`, the declared name, what was
    found and the path.

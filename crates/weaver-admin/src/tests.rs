@@ -7124,6 +7124,30 @@ fn check_model_judges_the_declaration_before_anything_is_read() {
     );
 }
 
+/// **A diagnostic declaration refuses `ConfigInvalid` naming
+/// `binding-kind`** before any file is looked at, though its parse admits
+/// both members: the check confirms a serving binding alone (operator
+/// contract section 8.13). Perturbation: drop the kind's judgment and it
+/// reads on to `off-mount`.
+#[test]
+fn check_model_refuses_a_diagnostic_declaration() {
+    let declaration = check_model_declaration("/elsewhere/x.gguf");
+    let gate = declaration.find("[gate-instruction.access-rule]").unwrap();
+    let sink = declaration.find("[trace-sink]").unwrap();
+    let diagnostic = format!(
+        "binding-kind = \"diagnostic\"\n{}{}",
+        &declaration[..gate],
+        &declaration[sink..]
+    );
+    let (config, _base) = check_model_config("diagnostic", &diagnostic);
+    assert_eq!(
+        model_check::run(&config, &AgentName("alpha".into())),
+        Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("binding-kind".into())),
+        })
+    );
+}
+
 /// **The line is `check-model <agent>`, with no further argument** (Spec
 /// section 2), and an agent other than the root's refuses `NoSuchAgent` at
 /// the dispatch. Perturbation: drop the parse arm and the line is
