@@ -605,6 +605,7 @@ fn every_exclusive_verb_records_its_name() {
         HolderVerb::Seed,
         HolderVerb::BindState,
         HolderVerb::PlanUpdate,
+        HolderVerb::CheckModel,
     ] {
         // Exhaustive: a new verb fails to compile here until it is listed.
         match verb {
@@ -620,7 +621,8 @@ fn every_exclusive_verb_records_its_name() {
             | HolderVerb::GateAdopt
             | HolderVerb::Seed
             | HolderVerb::BindState
-            | HolderVerb::PlanUpdate => {}
+            | HolderVerb::PlanUpdate
+            | HolderVerb::CheckModel => {}
         }
         let mode = format!("take:{}", verb.spelled());
         let mut child = holding_invocation(&dir, &[("WEAVER_ADMIN_HOLDER_MODE", &mode)]);

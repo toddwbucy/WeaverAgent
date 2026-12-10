@@ -45,6 +45,7 @@ mod gate_con;
 mod inventory;
 mod log;
 mod loop_folder;
+mod model_check;
 mod name_rule;
 mod prompt_seed;
 mod prompts;
@@ -530,6 +531,7 @@ fn dispatch_answer(
         surface::Request::SavePoint(agent) => ("save-point", save_point(config, &agent)),
         surface::Request::ForceUnload(_) => ("force-unload", force_unload(config)),
         surface::Request::PlanUpdate(agent) => ("plan-update", plan(config, &agent)),
+        surface::Request::CheckModel(agent) => ("check-model", model_check::run(config, &agent)),
         surface::Request::InstallLoop(_)
         | surface::Request::Seed(_)
         | surface::Request::Restore(_)

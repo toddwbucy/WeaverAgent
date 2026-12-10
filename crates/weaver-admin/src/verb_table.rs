@@ -52,6 +52,9 @@ pub enum HolderVerb {
     BindState,
     /// Root plan driver, held for the coupled command cutover.
     PlanUpdate,
+    /// `check-model`, which reads the declared base as root with the agent
+    /// down (`weaver-admin-Spec` section 4, the model's check at pairing).
+    CheckModel,
 }
 
 impl HolderVerb {
@@ -72,6 +75,7 @@ impl HolderVerb {
             HolderVerb::Seed => "seed",
             HolderVerb::BindState => "bind-state",
             HolderVerb::PlanUpdate => "plan-update",
+            HolderVerb::CheckModel => "check-model",
         }
     }
 
@@ -94,6 +98,7 @@ impl HolderVerb {
             "seed" => HolderVerb::Seed,
             "bind-state" => HolderVerb::BindState,
             "plan-update" => HolderVerb::PlanUpdate,
+            "check-model" => HolderVerb::CheckModel,
             _ => return None,
         };
         (verb.spelled() == spelled).then_some(verb)
@@ -228,7 +233,8 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::GateAdopt
             | HolderVerb::Seed
             | HolderVerb::BindState
-            | HolderVerb::PlanUpdate,
+            | HolderVerb::PlanUpdate
+            | HolderVerb::CheckModel,
         ) => AdminView::HeldByOther,
         Seen::RunLockFree => AdminView::Down,
         Seen::RunLockHeld(WorkerSeen::Idle | WorkerSeen::Active) => AdminView::Serving,

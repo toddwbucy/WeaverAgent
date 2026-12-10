@@ -7020,3 +7020,131 @@ fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame
         "nothing is laid"
     );
 }
+
+/// A scratch agent `alpha` whose declaration is `declaration`, read as the
+/// verbs read it, its run directory under a scratch coordination root.
+fn check_model_config(tag: &str, declaration: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+    use std::os::unix::fs::PermissionsExt;
+    let me = nix::unistd::getuid().as_raw();
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-check-{tag}-{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&base.0);
+    let root = base.0.join("alpha");
+    let territory = write_root(&root);
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(territory.join("agent.toml"), declaration).unwrap();
+    let mut config =
+        load_service_config_at(&base.0, "alpha", me, nix::unistd::getegid().as_raw()).unwrap();
+    config.coordination_root = base.0.join("coordination");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    (config, base)
+}
+
+/// A serving declaration whose decode binding names `artifact`.
+fn check_model_declaration(artifact: &str) -> String {
+    format!(
+        concat!(
+            "session = \"s-1\"\n",
+            "tool-set = []\n",
+            "\n",
+            "[spu-instruction.decoder]\n",
+            "residual-readout-election = false\n",
+            "tunable-values = {{}}\n",
+            "\n",
+            "[spu-instruction.decoder.model-binding]\n",
+            "artifact = \"{}\"\n",
+            "devices = [0]\n",
+            "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+            "file-type = \"bf16\"\n",
+            "\n",
+            "[gate-instruction.access-rule]\n",
+            "allowed-uids = [0]\n",
+            "allowed-gids = []\n",
+            "denied-uids = [1701]\n",
+            "\n",
+            "[trace-sink]\n",
+            "kind = \"file\"\n",
+            "path = \"/nonexistent/territory/trace.ndjson\"\n",
+            "create = true\n",
+        ),
+        artifact
+    )
+}
+
+/// **`check-model` is answered only while the agent is down** (Spec
+/// section 4, the model's check at pairing, and section 3's table): while a
+/// run holds the run lock it refuses `AgentRunning` before the declaration
+/// is read. Perturbation: drop the run lock's probe and it reads on.
+#[test]
+fn check_model_refuses_while_a_run_holds_the_run_lock() {
+    let (config, _base) = check_model_config("running", &check_model_declaration("/srv/x.gguf"));
+    let mut holder = stand_in_holder(&config);
+    let answered = model_check::run(&config, &AgentName("alpha".into()));
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert_eq!(answered, Err(LifecycleRefusal::AgentRunning));
+}
+
+/// **`check-model` refuses `InvocationInFlight` while an invocation holds
+/// the lock** (section 3's table). Perturbation: take no invocation lock and
+/// it reads on.
+#[test]
+fn check_model_refuses_while_an_invocation_holds_the_lock() {
+    let (config, _base) = check_model_config("in-flight", &check_model_declaration("/srv/x.gguf"));
+    let holder = holding_as(&config, "load");
+    let answered = model_check::run(&config, &AgentName("alpha".into()));
+    end(holder);
+    assert_eq!(answered, Err(LifecycleRefusal::InvocationInFlight));
+}
+
+/// **A declaration that does not parse refuses `ConfigInvalid` as the parse
+/// names it** (step 1), and one whose artifact lies off both models roots
+/// refuses `ModelUnread` with the reason `off-mount` (step 2), before any
+/// account is looked up, so it answers alike on a box with no agent account.
+/// Perturbation: look the account up first and the second refuses
+/// `BoundaryUnverified` here.
+#[test]
+fn check_model_judges_the_declaration_before_anything_is_read() {
+    let (config, _base) = check_model_config("parse", "session = \"s-1\"\n");
+    assert!(matches!(
+        model_check::run(&config, &AgentName("alpha".into())),
+        Err(LifecycleRefusal::ConfigInvalid { field: Some(_) })
+    ));
+    let (config, _base) = check_model_config("off-mount", &check_model_declaration("/srv/x.gguf"));
+    assert_eq!(
+        model_check::run(&config, &AgentName("alpha".into())),
+        Err(LifecycleRefusal::ModelUnread {
+            path: "/srv/x.gguf".into(),
+            reason: "off-mount".into(),
+        })
+    );
+}
+
+/// **The line is `check-model <agent>`, with no further argument** (Spec
+/// section 2), and an agent other than the root's refuses `NoSuchAgent` at
+/// the dispatch. Perturbation: drop the parse arm and the line is
+/// `Malformed`.
+#[test]
+fn check_model_parses_as_its_line_alone() {
+    assert_eq!(
+        surface::parse_arguments(["check-model".to_string(), "alpha".to_string()]),
+        Ok(surface::Request::CheckModel(AgentName("alpha".into())))
+    );
+    assert_eq!(
+        surface::parse_arguments(["check-model".to_string()]),
+        Err(LifecycleRefusal::Malformed)
+    );
+    assert_eq!(
+        surface::parse_arguments(["check-model", "alpha", "/srv/x.gguf"].map(String::from)),
+        Err(LifecycleRefusal::Malformed)
+    );
+    let (config, _base) = check_model_config("other", &check_model_declaration("/srv/x.gguf"));
+    assert_eq!(
+        dispatch(
+            &config,
+            surface::Request::CheckModel(AgentName("bravo".into()))
+        ),
+        Err(LifecycleRefusal::NoSuchAgent)
+    );
+}
