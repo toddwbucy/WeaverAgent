@@ -13752,6 +13752,8 @@ class DeployedCopyTests(unittest.TestCase):
                 self.assertEqual([s for s in pc.siblings(DEPLOY / name) if s not in listed], [])
         self.assertEqual(pc.siblings(DEPLOY / "create-agent.sh"), ["account-drop.sh", "admin-service.sh", "retired-python.sh"])
         self.assertEqual(pc.siblings(DEPLOY / "verify-load.sh"), ["account-drop.sh", "agent_tuple.py"])
+        self.assertEqual(pc.siblings(DEPLOY / "program_check.py"),
+                         ["program_check_reader.py", "program_check_siblings.py", "program_check_tables.py"])
 
     def test_a_new_sibling_is_read(self):
         """A source or a run from the script's own directory, in each spelling
@@ -13811,40 +13813,43 @@ class DeployedCopyTests(unittest.TestCase):
     def test_every_module_a_listed_file_imports_from_beside_it_is_listed(self):
         """A listed Python file that imports a module standing beside it in
         deploy/ needs that module in the copy, or the copy fails on the
-        import: program_check.py imports program_check_tables.py,
-        program_check_siblings.py and program_check_reader.py. siblings()
-        reads path joins, not imports, so this test reads the imports.
-        Perturbation: drop program_check_reader.py from the list, and it
-        fails naming it."""
+        import. siblings() reads path joins, not imports, so this test reads
+        the imports. No listed file imports one today (program_check.py runs
+        its three files by path joins, which the test above reads), so a
+        scratch pair holds the reading. Perturbation: read only `import`
+        lines, and the scratch `from` import is missed."""
         import ast
         pc = program_check()
         listed = pc.read_names(DEPLOY / "deployed-copy.txt")
 
-        def imported_beside(name):
+        def imported_beside(directory, name):
             modules = set()
-            for node in ast.walk(ast.parse((DEPLOY / name).read_text())):
+            for node in ast.walk(ast.parse((directory / name).read_text())):
                 if isinstance(node, ast.Import):
                     modules |= {alias.name.split(".")[0] for alias in node.names}
                 elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                     modules.add(node.module.split(".")[0])
-            return sorted(m + ".py" for m in modules if (DEPLOY / (m + ".py")).is_file())
+            return sorted(m + ".py" for m in modules if (directory / (m + ".py")).is_file())
 
         for name in listed:
             if name.endswith(".py"):
                 with self.subTest(file=name):
-                    self.assertEqual([m for m in imported_beside(name) if m not in listed], [])
-        self.assertEqual(imported_beside("program_check.py"),
-                         ["program_check_reader.py", "program_check_siblings.py", "program_check_tables.py"])
-        self.assertEqual(imported_beside("program_check_reader.py"),
-                         ["program_check_siblings.py", "program_check_tables.py"])
+                    self.assertEqual([m for m in imported_beside(DEPLOY, name) if m not in listed], [])
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch = Path(scratch)
+            for name in ("one.py", "two.py", "three.py"):
+                (scratch / name).write_text("")
+            (scratch / "a.py").write_text("import os, one\nfrom two import x\nfrom . import three\n")
+            self.assertEqual(imported_beside(scratch, "a.py"), ["one.py", "two.py"])
 
 
 class ProgramCheckNamesTests(unittest.TestCase):
-    """**program_check.py keeps its names across its split into files**: its
-    tables, its sibling reader and its shell reader stand in
-    program_check_tables.py, program_check_siblings.py and
-    program_check_reader.py, and program_check.py stays the entry point that
-    every caller imports, re-exporting each name."""
+    """**program_check.py is one module across four files**: its tables, its
+    sibling reader and its shell reader stand in program_check_tables.py,
+    program_check_siblings.py and program_check_reader.py, which
+    program_check.py, the entry every caller runs or imports, runs inside its
+    own namespace, so every name is the module's own as when it was one
+    file."""
 
     # Every name not starting with an underscore that is not an imported module.
     PUBLIC = frozenset((
@@ -13859,30 +13864,44 @@ class ProgramCheckNamesTests(unittest.TestCase):
     def test_the_public_names_are_unchanged(self):
         """program_check.py's public names are the set PUBLIC holds, so a name
         added, removed or renamed fails here and is changed on purpose.
-        Perturbations: drop Tok from the entry's import, or add a public
-        constant to it, and it fails."""
+        Perturbations: rename Tok in the reader, or add a public constant to
+        the entry, and it fails."""
         import types
         pc = program_check()
         names = {n for n, v in vars(pc).items() if not n.startswith("_") and not isinstance(v, types.ModuleType)}
         self.assertEqual(sorted(names - self.PUBLIC), [])
         self.assertEqual(sorted(self.PUBLIC - names), [])
 
-    def test_each_moved_name_is_the_object_its_file_holds(self):
-        """Every public name a program_check_*.py file holds, program_check.py
-        holds as the same object, so its callers and the moved code read one
-        table, one class and one function. Perturbation: give
-        program_check.py its own copy of OPTIONS, and it fails."""
-        import types
+    def test_the_three_files_run_in_its_namespace(self):
+        """Every name each program_check_*.py file defines at its top level is
+        program_check.py's own: each function, and each method of each class,
+        runs in program_check's globals, each class says program_check is its
+        module, and no file stands as a module of its own. Perturbation: run
+        one file in a namespace of its own, and its names fail here."""
+        import ast
         pc = program_check()
         files = sorted(p.name for p in DEPLOY.glob("program_check_*.py"))
         self.assertEqual(files, ["program_check_reader.py", "program_check_siblings.py", "program_check_tables.py"])
         for name in files:
-            module = sys.modules[name[:-len(".py")]]
-            for attribute, value in vars(module).items():
-                if attribute.startswith("_") or isinstance(value, types.ModuleType):
+            self.assertNotIn(name[:-len(".py")], sys.modules)
+            for node in ast.parse((DEPLOY / name).read_text()).body:
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                    defined = [node.name]
+                elif isinstance(node, ast.Assign):
+                    defined = [t.id for t in node.targets if isinstance(t, ast.Name)]
+                else:
                     continue
-                with self.subTest(file=name, name=attribute):
-                    self.assertIs(getattr(pc, attribute, None), value)
+                for attribute in defined:
+                    with self.subTest(file=name, name=attribute):
+                        self.assertIn(attribute, vars(pc))
+                        value = vars(pc)[attribute]
+                        if isinstance(node, ast.FunctionDef):
+                            self.assertIs(value.__globals__, vars(pc))
+                        elif isinstance(node, ast.ClassDef):
+                            self.assertEqual(value.__module__, pc.__name__)
+                            for method in vars(value).values():
+                                if hasattr(method, "__globals__"):
+                                    self.assertIs(method.__globals__, vars(pc))
 
     def test_it_runs_with_its_directory_off_the_path(self):
         """Run as `python3 -I`, which leaves the script's directory off
@@ -13948,9 +13967,9 @@ class ProgramCheckNamesTests(unittest.TestCase):
     def test_a_checker_from_another_directory_loads_its_own_files(self):
         """Two copies loaded in one interpreter each hold the files beside
         their own entry: the second does not take the first one's tables and
-        reader, which a module kept by its name alone would hand it.
-        Perturbation: keep any module already loaded under the name, and the
-        second copy holds the first one's objects."""
+        reader. Perturbation: load the three files as modules kept by their
+        names in sys.modules, and the second copy holds the first one's
+        objects."""
         with tempfile.TemporaryDirectory() as scratch:
             for side in ("a", "b"):
                 (Path(scratch) / side).mkdir()
@@ -13969,6 +13988,36 @@ class ProgramCheckNamesTests(unittest.TestCase):
                                   str(Path(scratch) / "b")], text=True, capture_output=True, timeout=60)
         self.assertEqual((run.returncode, run.stderr), (0, ""), run.stderr)
         self.assertEqual(run.stdout, "False False False\nTrue\n")
+
+    def test_a_name_rebound_on_program_check_reaches_the_reader(self):
+        """CodeRabbit's case on #756: pc.OPTIONS rebound to a table that adds
+        `command -V` reaches the shell reader as it did when program_check.py
+        was one file, so a script running `command -V hostname`, with hostname
+        carried, has no finding; an entry added to pc.OPTIONS in place reaches
+        it the same way. Run in a child, so this process's tables stay as they
+        are. Perturbation: run the three files as modules of their own whose
+        names the entry imports, and the rebound table reaches check_shell but
+        not the reader, which refuses the spelling while check_shell names
+        the row unused."""
+        code = ("import sys, os, tempfile, importlib.util\n"
+                "spec = importlib.util.spec_from_file_location('program_check', sys.argv[1])\n"
+                "pc = importlib.util.module_from_spec(spec)\n"
+                "spec.loader.exec_module(pc)\n"
+                "path = os.path.join(tempfile.mkdtemp(), 'x.sh')\n"
+                "open(path, 'w').write('command -V hostname\\n')\n"
+                "row = ('lookup', 'x.sh:1')\n"
+                "kept = pc.OPTIONS\n"
+                "pc.OPTIONS = {**kept, ('command', '-V'): row}\n"
+                "print([why for _, _, why in pc.check_shell(path, {'hostname'})[1]])\n"
+                "pc.OPTIONS = kept\n"
+                "kept[('command', '-V')] = row\n"
+                "print([why for _, _, why in pc.check_shell(path, {'hostname'})[1]])\n"
+                "os.remove(path)\n"
+                "os.rmdir(os.path.dirname(path))\n")
+        run = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(DEPLOY / "program_check.py")],
+                             text=True, capture_output=True, timeout=60)
+        self.assertEqual((run.returncode, run.stderr), (0, ""), run.stderr)
+        self.assertEqual(run.stdout, "[]\n[]\n")
 
 
 class LifecycleTeardownTests(unittest.TestCase):

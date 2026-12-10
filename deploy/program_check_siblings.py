@@ -4,7 +4,8 @@ the anchors a script names its own directory by (HERE), the sibling names it
 joins to them (SIBLING_NAME), `siblings`, and `moves_to_itself`, which
 refuses a change to the script's own directory.
 
-program_check.py is the entry point and imports every name here.
+It is no module of its own: program_check.py runs it inside its namespace,
+after program_check_tables.py.
 """
 import os
 import re

@@ -5,8 +5,9 @@ LEAVES and OPTIONS a copied script may use, DYNAMIC, the code variables, the
 REMEDIES a finding prints, the scripts' own wrapper functions, the reader's
 bounds and its regular expressions.
 
-program_check.py is the entry point and imports every name here. GUARDED
-stays there, beside check_shell, the one function that reads it.
+It is no module of its own: program_check.py runs it inside its namespace,
+first of the three files. GUARDED stays there, beside check_shell, the one
+function that reads it.
 """
 import re
 

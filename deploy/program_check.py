@@ -63,6 +63,15 @@ spelling a copied script uses, with its reading), DYNAMIC (a command word it
 cannot name), GUARDED and OWN_WRAPPERS, and an entry no line uses is named.
 It never reads a tool's whole grammar: a spelling OPTIONS does not hold is
 refused, so a shape none of the copied scripts uses is refused, never read.
+
+**It stands in four files and is one module**: this one, the entry, runs
+program_check_tables.py, program_check_siblings.py and
+program_check_reader.py, in that order, inside its own namespace, as if their
+text stood here. Every name they define is this module's own, as when it was
+one file, so a name changed or rebound on this module reaches all the code
+that reads it. Each file is found beside the file this one resolves to,
+whatever sys.path holds, and its source is compiled and run as a script's
+is, reading and writing no bytecode.
 """
 import argparse
 import bisect
@@ -76,50 +85,18 @@ import threading
 import time
 
 
-def _load_beside(name):
-    """Load deploy/<name>.py from the directory this file resolves to, by its
-    path, so the checker runs as it did as one file: under `python3 -I`, `-P`
-    or PYTHONSAFEPATH, which leave the script's directory off sys.path, and
-    through a link to it from another directory. Its source is compiled and
-    run as a script's is, reading and writing no bytecode, so a check leaves
-    the copy it reads as it found it. A module already imported under the
-    name is kept only when it is that same file, so a checker from another
-    directory loads its own."""
-    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), name + ".py")
-    loaded = sys.modules.get(name)
-    if loaded is not None and os.path.realpath(getattr(loaded, "__file__", None) or "") == path:
-        return
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    with open(path, "rb") as f:
-        code = compile(f.read(), path, "exec")
-    sys.modules[name] = module
-    try:
-        exec(code, module.__dict__)
-    except BaseException:
-        if loaded is None:
-            del sys.modules[name]
-        else:
-            sys.modules[name] = loaded
-        raise
-
-
-for _name in ("program_check_tables", "program_check_siblings", "program_check_reader"):
-    _load_beside(_name)
-del _name
-
-from program_check_tables import (  # noqa: E402,F401  (re-exported: program_check.py's public names)
-    BUILTINS, KEYWORDS, BIN_DIRS, UNREAD_RUNNERS, WRAPPERS, LEAVES, LEAF_NAMES, OPTIONS,
-    ANYWHERE, FENCED, DYNAMIC, CODE_VARIABLES, REMEDIES, remedy, OWN_WRAPPERS,
-    MAX_APPENDS, MAX_DEPTH, ASSIGNMENT, NAME, CASE_ENDS, REDIRECT, POSITIONAL,
-)
-from program_check_siblings import (  # noqa: E402,F401  (re-exported: program_check.py's public names)
-    beside, HERE, SIBLING_NAME, siblings, moves_to_itself,
-)
-from program_check_reader import (  # noqa: E402,F401  (re-exported: program_check.py's public names)
-    Refused, Word, Tok, Command, Script, Reader,
-)
+# **The three other files run here, in this namespace**, in the order their
+# names depend on: the tables, the sibling reader, then the shell reader. Each
+# file's own docstring would become this module's, so this one's is kept.
+_DOC = __doc__
+_HERE = os.path.dirname(os.path.realpath(__file__))
+for _path in (os.path.join(_HERE, "program_check_tables.py"),
+              os.path.join(_HERE, "program_check_siblings.py"),
+              os.path.join(_HERE, "program_check_reader.py")):
+    with open(_path, "rb") as _file:
+        exec(compile(_file.read(), _path, "exec"))
+__doc__ = _DOC
+del _DOC, _HERE, _path, _file
 
 # **A program the image lacks, allowed only inside its guard**: (script,
 # program, the guard's text, which holds the program's word, what the guard

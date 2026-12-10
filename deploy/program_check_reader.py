@@ -5,17 +5,13 @@ heredocs and arrays, and name each program it runs or refuse the line
 are in program_check_tables.py, and the files a script reaches beside itself
 in program_check_siblings.py.
 
-program_check.py is the entry point and imports every name here.
+It is no module of its own: program_check.py runs it inside its namespace,
+after program_check_tables.py and program_check_siblings.py, whose names it
+reads there.
 """
 import bisect
 import os
 import re
-
-from program_check_tables import (
-    ANYWHERE, ASSIGNMENT, BIN_DIRS, BUILTINS, CASE_ENDS, FENCED, KEYWORDS, MAX_APPENDS,
-    MAX_DEPTH, NAME, OPTIONS, POSITIONAL, REDIRECT, UNREAD_RUNNERS, WRAPPERS,
-)
-from program_check_siblings import beside
 
 
 class Refused(Exception):
