@@ -77,21 +77,32 @@ import time
 
 
 def _load_beside(name):
-    """Load deploy/<name>.py from this file's own directory, by its path, so
-    the checker runs as it did as one file under `python3 -I`, `-P` or
-    PYTHONSAFEPATH, which leave the script's directory off sys.path. A module
-    already imported under the name is kept."""
-    if name not in sys.modules:
-        import importlib.util
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        try:
-            spec.loader.exec_module(module)
-        except BaseException:
+    """Load deploy/<name>.py from the directory this file resolves to, by its
+    path, so the checker runs as it did as one file: under `python3 -I`, `-P`
+    or PYTHONSAFEPATH, which leave the script's directory off sys.path, and
+    through a link to it from another directory. Its source is compiled and
+    run as a script's is, reading and writing no bytecode, so a check leaves
+    the copy it reads as it found it. A module already imported under the
+    name is kept only when it is that same file, so a checker from another
+    directory loads its own."""
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), name + ".py")
+    loaded = sys.modules.get(name)
+    if loaded is not None and os.path.realpath(getattr(loaded, "__file__", None) or "") == path:
+        return
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    with open(path, "rb") as f:
+        code = compile(f.read(), path, "exec")
+    sys.modules[name] = module
+    try:
+        exec(code, module.__dict__)
+    except BaseException:
+        if loaded is None:
             del sys.modules[name]
-            raise
+        else:
+            sys.modules[name] = loaded
+        raise
 
 
 for _name in ("program_check_tables", "program_check_siblings", "program_check_reader"):

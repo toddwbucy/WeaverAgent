@@ -13900,6 +13900,76 @@ class ProgramCheckNamesTests(unittest.TestCase):
         self.assertEqual((run.returncode, run.stderr), (1, ""), run.stdout + run.stderr)
         self.assertEqual(run.stdout.splitlines()[0].split(": ")[:2], [f"{script}:2", "hostname"])
 
+    def test_it_runs_through_a_link_from_another_directory(self):
+        """Run through a link to it that stands in another directory, as
+        `python3 -I` and as plain `python3`, program_check.py finds its files
+        beside the file the link names, and answers as when run by its own
+        path. Perturbation: find them beside the link's own path, and both
+        runs fail on the load."""
+        with tempfile.TemporaryDirectory() as scratch:
+            script, programs = Path(scratch) / "x.sh", Path(scratch) / "programs.txt"
+            script.write_text("#!/usr/bin/env bash\nhostname\n")
+            programs.write_text("")
+            link = Path(scratch) / "elsewhere" / "program_check.py"
+            link.parent.mkdir()
+            link.symlink_to(DEPLOY / "program_check.py")
+            runs = {}
+            for name, path, flags in (("direct", DEPLOY / "program_check.py", ["-I"]),
+                                      ("link, -I", link, ["-I"]), ("link, plain", link, [])):
+                runs[name] = subprocess.run([sys.executable, *flags, "-B", str(path), "--programs", str(programs),
+                                             str(script)], cwd=scratch, text=True, capture_output=True, timeout=60)
+        self.assertEqual((runs["direct"].returncode, runs["direct"].stderr), (1, ""), runs["direct"].stderr)
+        for name in ("link, -I", "link, plain"):
+            with self.subTest(run=name):
+                self.assertEqual((runs[name].returncode, runs[name].stdout, runs[name].stderr),
+                                 (1, runs["direct"].stdout, ""))
+
+    def test_a_check_writes_no_bytecode_beside_it(self):
+        """A run leaves the directory it was run from as it found it, as the
+        one file did: no __pycache__ appears beside a copy of its files, which
+        a carry set's own check would refuse. Perturbation: load the three
+        files through importlib's loader, which caches their bytecode, and a
+        __pycache__ appears."""
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / "deploy"
+            copy.mkdir()
+            for path in DEPLOY.glob("program_check*.py"):
+                shutil.copy(path, copy / path.name)
+            before = sorted(p.name for p in copy.iterdir())
+            programs = Path(scratch) / "programs.txt"
+            programs.write_text("")
+            env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+            run = subprocess.run([sys.executable, str(copy / "program_check.py"), "--programs", str(programs),
+                                  str(copy / "program_check.py")], cwd=scratch, env=env, text=True,
+                                 capture_output=True, timeout=60)
+            self.assertEqual((run.returncode, run.stderr), (0, ""), run.stdout + run.stderr)
+            self.assertEqual(sorted(p.name for p in copy.iterdir()), before)
+
+    def test_a_checker_from_another_directory_loads_its_own_files(self):
+        """Two copies loaded in one interpreter each hold the files beside
+        their own entry: the second does not take the first one's tables and
+        reader, which a module kept by its name alone would hand it.
+        Perturbation: keep any module already loaded under the name, and the
+        second copy holds the first one's objects."""
+        with tempfile.TemporaryDirectory() as scratch:
+            for side in ("a", "b"):
+                (Path(scratch) / side).mkdir()
+                for path in DEPLOY.glob("program_check*.py"):
+                    shutil.copy(path, Path(scratch) / side / path.name)
+            code = ("import importlib.util, sys\n"
+                    "def load(name, d):\n"
+                    "    spec = importlib.util.spec_from_file_location(name, d + '/program_check.py')\n"
+                    "    module = importlib.util.module_from_spec(spec)\n"
+                    "    spec.loader.exec_module(module)\n"
+                    "    return module\n"
+                    "a, b = load('pc_a', sys.argv[1]), load('pc_b', sys.argv[2])\n"
+                    "print(a.OPTIONS is b.OPTIONS, a.Reader is b.Reader, a.siblings is b.siblings)\n"
+                    "print(b.Reader.__init__.__code__.co_filename == sys.argv[2] + '/program_check_reader.py')\n")
+            run = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(Path(scratch) / "a"),
+                                  str(Path(scratch) / "b")], text=True, capture_output=True, timeout=60)
+        self.assertEqual((run.returncode, run.stderr), (0, ""), run.stderr)
+        self.assertEqual(run.stdout, "False False False\nTrue\n")
+
 
 class LifecycleTeardownTests(unittest.TestCase):
     """**The take-down's unload is admin's answer, unload else force-unload**:
