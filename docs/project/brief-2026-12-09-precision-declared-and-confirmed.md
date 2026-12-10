@@ -87,8 +87,10 @@ is at 16 bits.
   and `st_ino`, else `ModelUnread`. It and the load trust one boundary, stated once in
   `weaver-admin-Spec` section 4: no writer but the console changes the model's files
   from the end of the pull to the first load and through each load, and neither detects
-  an in-place change by another writer. The console's half is its duty to change nothing
-  along any path the check resolves until the first load.
+  an in-place change by another writer. After the first load nothing in this act binds
+  any writer, the console included. The custody rule still narrows who can write, and
+  each load's BLAKE3 weights hash names only what that load hashed. The console's half
+  is its duty to change nothing along any path the check resolves until the first load.
 - **The SPU carries the members unjudged**, and admission adds no check
   (`weaver-spu-Spec` section 3, `weaver-harness-spu-contract` section 7). Admin's parse
   judges their shape (`weaver-admin-Spec` section 4).

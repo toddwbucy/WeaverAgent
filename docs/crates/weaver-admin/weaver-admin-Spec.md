@@ -2024,46 +2024,49 @@ is about 58.6 GB.
 
 **It confirms each file's bytes as its one read found them, inside one trust boundary.**
 The check and the load trust that no writer but the console changes the model's files
-from the end of the pull to the first load and through each load. Neither detects an
-in-place change by another writer: not during the check's hashing, where the entries and
-the inodes stay the same, not between the check and a load, and not between the SPU's
-hash and the decoder's read. The custody rule, that no file is one the agent's own
-account owns or can write (`custody`), narrows who can write, and nothing in this act
-goes further. Step 4's second listing and final resolutions refuse an entry added,
-removed or renamed before them and an object put in another's place under the same name,
-and nothing past them. The console's half of the boundary is its duty: from the end of
-its pull until the first load it changes nothing along any path the check resolves, no
-file, no directory entry and no link on the way, by writing, renaming, linking or
-removing (`weaver-admin-operator-contract` section 8.13). The BLAKE3 weights hash each
-load records names the bytes the SPU read when it hashed them, not the bytes the decoder
-read, and the check answers SHA-256, so the record has no check-time BLAKE3 to compare
-with: it identifies a later read and does not by itself show that a change happened.
-**This check's known limit is the gap the #456 ruling named.** It reads as root, so a
-check passed here does not prove that the agent's own account can read the file: a file
-root reads under a directory the agent's account cannot traverse passes here. The SPU's
-resolution at a load, under the agent's identity, answers that reach as it always has,
-and no second check is added for it, on the operator's choice. **The check also holds at
-pairing alone**: no file is confirmed again after it, and a change past it falls to the
-trust boundary above. **It reads nothing off its models root**: step 2's open beneath
-the root and step 3's header bound keep the root read the ruling grants to the directory
-models are laid in, whichever account writes beneath it. The instruments are owed with
-the code act, each perturbation-verified by removing its check: a fixture artifact under
-a declared `file-type` it does not carry, under a `sha256` one byte off, under one
-digest where it is split, and under a list where it is one file, each refusing
-`ModelMismatch`. A split GGUF whose later shard has no `general.file_type` answers
-`ModelChecked`. A relative path or one off both roots, an absolute link, a link inside
-the artifact whose target lies off the root, a filesystem mounted beneath the root, a
-file the agent's uid owns or can write, a device node, a named pipe, a directory link
-back to its ancestor, a file with a second hard link, a sidecar added after the walk
-listed its directory, a directory whose top level holds two containers that are not one
-split, and a safetensors header past the bound each refuse `ModelUnread`. A split
-safetensors artifact named by its first shard with an `F16` tensor in a later shard
-refuses `ModelMismatch`, and a GGUF cache snapshot under the root whose files are
-relative links into a blob store under the root, its names carrying the split pattern
-and its targets none, answers `ModelChecked`, with renames running beside the walk. A
-running agent refuses `AgentRunning`, and a fixture that matches answers `ModelChecked`.
-The operator's sudo rule that `deploy/create-agent.sh` writes owes the `check-model`
-line, and the observer's rule does not take it.
+from the end of the pull to the first load and through each load. After the first load
+nothing in this act binds any writer, the console included. The custody rule still
+narrows who can write, and each load's BLAKE3 weights hash names only what that load
+hashed. Neither detects an in-place change by another writer: not during the check's
+hashing, where the entries and the inodes stay the same, not between the check and a
+load, and not between the SPU's hash and the decoder's read. The custody rule, that no
+file is one the agent's own account owns or can write (`custody`), narrows who can
+write, and nothing in this act goes further. Step 4's second listing and final
+resolutions refuse an entry added, removed or renamed before them and an object put in
+another's place under the same name, and nothing past them. The console's half of the
+boundary is its duty: from the end of its pull until the first load it changes nothing
+along any path the check resolves, no file, no directory entry and no link on the way,
+by writing, renaming, linking or removing (`weaver-admin-operator-contract` section
+8.13). The BLAKE3 weights hash each load records names the bytes the SPU read when it
+hashed them, not the bytes the decoder read, and the check answers SHA-256, so the
+record has no check-time BLAKE3 to compare with: it identifies a later read and does not
+by itself show that a change happened. **This check's known limit is the gap the #456
+ruling named.** It reads as root, so a check passed here does not prove that the agent's
+own account can read the file: a file root reads under a directory the agent's account
+cannot traverse passes here. The SPU's resolution at a load, under the agent's identity,
+answers that reach as it always has, and no second check is added for it, on the
+operator's choice. **The check also holds at pairing alone**: no file is confirmed again
+after it, and a change past it falls to the trust boundary above. **It reads nothing off
+its models root**: step 2's open beneath the root and step 3's header bound keep the
+root read the ruling grants to the directory models are laid in, whichever account
+writes beneath it. The instruments are owed with the code act, each
+perturbation-verified by removing its check: a fixture artifact under a declared
+`file-type` it does not carry, under a `sha256` one byte off, under one digest where it
+is split, and under a list where it is one file, each refusing `ModelMismatch`. A split
+GGUF whose later shard has no `general.file_type` answers `ModelChecked`. A relative
+path or one off both roots, an absolute link, a link inside the artifact whose target
+lies off the root, a filesystem mounted beneath the root, a file the agent's uid owns or
+can write, a device node, a named pipe, a directory link back to its ancestor, a file
+with a second hard link, a sidecar added after the walk listed its directory, a
+directory whose top level holds two containers that are not one split, and a safetensors
+header past the bound each refuse `ModelUnread`. A split safetensors artifact named by
+its first shard with an `F16` tensor in a later shard refuses `ModelMismatch`, and a
+GGUF cache snapshot under the root whose files are relative links into a blob store
+under the root, its names carrying the split pattern and its targets none, answers
+`ModelChecked`, with renames running beside the walk. A running agent refuses
+`AgentRunning`, and a fixture that matches answers `ModelChecked`. The operator's sudo
+rule that `deploy/create-agent.sh` writes owes the `check-model` line, and the
+observer's rule does not take it.
 
 **Gate-con's enrollment.** On the operator's rulings of 2026-11-25, "Pairing is admincon
 only" and gate-con "is not started, enrolled or tested at pairing. It is created at loop

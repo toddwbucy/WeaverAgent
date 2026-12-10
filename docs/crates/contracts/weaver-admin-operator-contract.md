@@ -1750,14 +1750,16 @@ its one read found them, and the answer is about the objects each path named at 
 final resolution. It and the load trust one boundary, stated once in `weaver-admin-Spec`
 section 4 (the model's check at pairing): no writer but the console changes the model's
 files from the end of the pull to the first load and through each load, and neither
-detects an in-place change by another writer. The console's half is its duty above. The
-BLAKE3 weights hash a load records identifies the bytes the SPU read when it hashed, and
-does not by itself show that a change happened. The read stays beneath one models root,
-the model mount `/mnt/weaver/model` or the stack's `<prefix>/models`: an artifact off
-both refuses `ModelUnread` with the reason `off-mount`, and every file opens beneath a
-descriptor held on the root, so no link and no account that writes beneath it leads the
-read off it, with its header read bounded (`weaver-admin-Spec` section 4), so the ruling
-widens no other root read.
+detects an in-place change by another writer. After the first load nothing in this act
+binds any writer, the console included. The custody rule still narrows who can write,
+and each load's BLAKE3 weights hash names only what that load hashed. The console's half
+is its duty above. The BLAKE3 weights hash a load records identifies the bytes the SPU
+read when it hashed, and does not by itself show that a change happened. The read stays
+beneath one models root, the model mount `/mnt/weaver/model` or the stack's
+`<prefix>/models`: an artifact off both refuses `ModelUnread` with the reason
+`off-mount`, and every file opens beneath a descriptor held on the root, so no link and
+no account that writes beneath it leads the read off it, with its header read bounded
+(`weaver-admin-Spec` section 4), so the ruling widens no other root read.
 
 **The grants.** Version 5's list is sixteen: the fifteen of version 4, then
 `check-model`. An operator's rule grants it, and an observer's does not.

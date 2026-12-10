@@ -654,11 +654,13 @@ the check resolved resolves again to the object it opened, and the check confirm
 file's bytes as its one read found them. It and the load trust one boundary, stated once
 in `weaver-admin-Spec` section 4: no writer but the console changes the model's files
 from the end of the pull to the first load and through each load, and neither detects an
-in-place change by another writer. The override is that one check's alone. The rest of
-the #456 ruling stands: the inventory, `validate` and the load open no model file, and
-no other root read of an agent's files is added. **The gap the #456 ruling named is this
-check's known limit**: a check passed as root does not prove that the agent's own
-account can read the file. No second check closes it.
+in-place change by another writer. After the first load nothing in this act binds any
+writer, the console included. The custody rule still narrows who can write, and each
+load's BLAKE3 weights hash names only what that load hashed. The override is that one
+check's alone. The rest of the #456 ruling stands: the inventory, `validate` and the
+load open no model file, and no other root read of an agent's files is added. **The gap
+the #456 ruling named is this check's known limit**: a check passed as root does not
+prove that the agent's own account can read the file. No second check closes it.
 
 Reached as the front half of a load, a clean inventory flows into step 4 and a failure
 refuses before any process exists, a failed data-mount check among them. Invoked
