@@ -2992,10 +2992,12 @@ nothing; attaches the state tee, as a serving enter attaches it, before it autho
 anything, so the prompt reaches state and not the record alone; authors `load`; authors
 the prompt, one `system` message of the text verbatim, turnless through the identity
 door, so the record and the tee carry it, the tee carrying it whole under every election
-by the turnless `message.system` floor (`weaver-trace-Spec` section 11); and answers
-`Ready`. Admin directs the clean leave at once, and the leave is a serving leave with no
-turn, no drain and no wind-down: the save point is taken and the `Left` names it, its
-`prompt` the text's sha256 (`weaver-admin-harness-contract` section 3). **The prefix the
+by the turnless `message.system` floor (`weaver-trace-Spec` section 11); where the
+enter names entries, writes them (below); and answers `Ready`. Admin directs the clean
+leave at once, and the leave is a serving leave with no turn, no drain and no wind-down:
+the save point is taken and the `Left` names it, its `prompt` the text's sha256 and,
+where the run wrote entries, its `entries` their count and digest
+(`weaver-admin-harness-contract` section 3). **The prefix the
 next load seats is the member's `identity` answer**, every turnless `message.system` of
 the newest run that holds any, so the `Seeding` run's prompt replaces whatever an
 earlier run held, and it stands alone, since the run seated nothing first. **The prompt
@@ -3298,6 +3300,46 @@ edge: asserts
 from: weaver-harness
 to: harness-identity-door-writes-system-only
 ```
+
+**A `Seeding` run writes the seed's named entries**, on the operator's ruling of
+2026-12-10, whose pick on the hub reads "Admin's seed writes each entry as a write event
+in its one run and publishes the save point" (`weaver-admin-Spec` section 4). Where the
+enter names entries, admin hands the worker a sealed memfd holding their canonical form,
+and the enter names its digest and count (`weaver-admin-harness-contract` section 3).
+**Before `load`**, this crate reads the memfd whole, judges that its seals stand, that its
+bytes digest to the enter's `sha256`, and that they parse as the canonical form with the
+enter's count of entries, each within the write's grammar and bounds
+(`weaver-harness-loop-contract` section 2.2). Any of these that fails refuses the enter
+before `load`, as a prompt out of its bounds does, and nothing is authored. **After the
+prompt's `message.system`**, for each entry in order, this crate authors one turnless
+`state.write` with the entry's `key` and `value`, the value's spelling as the canonical
+form holds it, and then asks the member a `read` of that key (`weaver-harness-state-contract`
+section 2). The read must answer `found` true, the value spelled exactly as written, and
+`written` naming this run and that `state.write`'s sequence. Only then is the next entry
+written. **The read drains the tee's socket between writes**: the member answers asks
+after every distillate before them, so no burst of entries can fill the send buffer and
+lose the tee (`weaver-harness-loop-contract` section 2.2, the burst limit). The read is a
+seam ask this crate makes for its own pacing and authors no event: each write already
+stands on the record, and the save point carries it. A read that answers otherwise, or
+`null`, or not at all within the serving ask's bound, refuses the enter after `load` and
+before `Ready`, as the door's refusal does (below), and admin rolls the run back with
+nothing published. A seed's writes open no turn, and none of them reaches a loop: the
+run forks none.
+
+| State | Event | Next | Note |
+| --- | --- | --- | --- |
+| E0, enter received | the memfd's seals, digest, count and grammar judge | E1 | nothing authored yet |
+| E0 | any of them fails | refused before `load` | nothing on the record |
+| E1, `load` and the prompt authored | entries remain | W(k), entry k written | one turnless `state.write` |
+| E1 | no entry remains | R, `Ready` | a prompt-form seed passes straight through |
+| W(k) | the read answers the value written, under this run and the write's sequence | W(k+1), or R after the last | the next write only now |
+| W(k) | the read answers otherwise, `null`, or late | refused after `load` | rolled back, nothing published |
+| W(k) | the recorder refuses the `state.write` | refused after `load` | as an unrecordable event |
+
+Invariants: no `state.write` is authored before the memfd judges, and at most one stands
+unread at the member at any time; `Ready` follows the last entry's read and never comes
+before it; the entries are written in the canonical form's order and nowhere else; the
+`Left` reports the entries only where every one read back.
 
 **The door's refusal in a `Seeding` run is the enter's refusal**, naming the rule, per
 section 6.1, after `load` and before `Ready`: admin rolls the run back and publishes

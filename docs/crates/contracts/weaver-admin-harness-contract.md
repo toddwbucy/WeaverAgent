@@ -219,7 +219,10 @@ run and sequence, and `prompt`, the sha256 of the prompt the run seated at its l
 entered as a `Seeding` run, `null` where it held none, and absent where the save point
 holds more than one prompt message, this run's own seedings where it entered any and
 otherwise what it seated, since no one sha256 names them (the planning seat's decision
-of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`)
+of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`), and
+`entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form seed's
+`Seeding` run that wrote and read back every entry, absent otherwise (`weaver-admin-Spec`
+section 4, the manifest line's `entries`)
 (`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
 run whose unload stopped at its save point taking one at rest as any other does). It
 refuses `ActivityNotAtRest` where a turn runs (S3 x save-point), `SavePointNotTaken`
@@ -246,7 +249,18 @@ point and seats nothing, so the new prompt replaces the old. The harness authors
 enters the text as one turnless `message.system` through the identity door, and answers
 `Ready`. Admin then directs the clean leave at once. The harness answers `Left` with the
 save point taken, as a serving leave with no turn and no wind-down does, and its
-`prompt` is the text's sha256. A refusal at any step is the load's or the leave's, and
+`prompt` is the text's sha256. **A state-form seed's enter also names its entries**, on
+the operator's ruling of 2026-12-10 (`weaver-admin-Spec` section 4): `entries`, carrying
+the `sha256` of their canonical form and their `count`, beside the prompt. The entries
+themselves cross not on this channel but in a memfd admin hands the worker at its start
+with the trace sink, holding exactly the canonical form and sealed against every write,
+growth, shrink and further seal before it is handed, since the enter must fit one
+coordination envelope and the prompt takes up to half of it. The harness judges the
+memfd against the enter's two before `load`, refusing the enter where they differ, and
+after the prompt writes each entry as a turnless `state.write`, reading each back before
+the next and answering `Ready` only after the last (`weaver-harness-Spec` section 6.1).
+Its `Left` then carries `entries` with the same two values. A prompt-form seed's enter
+names no `entries` and is handed no memfd. A refusal at any step is the load's or the leave's, and
 admin publishes nothing of the seeding run's at the `seed` (`weaver-harness-Spec`
 section 6.1), though a save point the run took before it ended stays in the member's
 room and the next recovery publishes it as any run's (`weaver-admin-Spec` section 4). The

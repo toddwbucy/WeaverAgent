@@ -1259,8 +1259,15 @@ distillate kept under a third of the default send buffer (the loop contract's
 arithmetic, section 2.2). The
 recorder refuses a `state.write` whose value passes the bound, or whose key is empty or
 past 255 bytes, before the line takes a sequence, so the record holds no write the
-member could not hold whole. **It has no digest form.** The event requires a turn: the
-recorder refuses one without. **It crosses the state tee whole under every election**
+member could not hold whole. **It has no digest form.** The event requires a turn, and
+the recorder refuses one without, **save in a `Seeding` run**, on the operator's ruling of
+2026-12-10, whose pick on the hub reads "Admin's seed writes each entry as a write event
+in its one run and publishes the save point": there the harness authors one turnless
+`state.write` for each of the seed's named entries, after the run's turnless
+`message.system` (`weaver-harness-Spec` section 6.1), and the recorder admits it turnless
+in that run alone. **A seed's writes are marked by where they stand**, with no kind or
+member of their own: a turnless `state.write` stands only in a `Seeding` run, and a
+loop's always stands in a turn beside its `loop.ask`. **It crosses the state tee whole under every election**
 (section 11): it is the one kind a loop's ask authors whose payload reaches state
 whatever the operator elected, so a loop's write reaches the store wherever a tee
 stands and takes it, and no other ask's value does. The write's `loop.ask` names the
@@ -1452,7 +1459,8 @@ to: trace-unrecovered-call-is-its-own-fact
 **The run's record order is `weaver-admin-Spec` section 3, I9**, the lifecycle state
 table's, and this crate's kinds carry it without a kind of their own. Within a run,
 `load` is first. Under the `Seeding` binding the run's one turnless `message.system`
-comes directly after `load`, and the run opens no turn (`weaver-harness-Spec` section
+comes directly after `load`, then a state-form seed's turnless `state.write` events, one
+per entry in the entries' order, and the run opens no turn (`weaver-harness-Spec` section
 6.1). `save_point` comes before `unload`. A `fault` met in
 the SPU's release, and a recorder-pressure `fault`, come before `unload`, the release
 coming first. `unload` is last, the terminal event, carrying the release outcome,

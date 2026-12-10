@@ -419,7 +419,12 @@ writer exists." `R` and `N` are that event's run and sequence, which name its
 which orders the writes within the holdings the answer was read from
 (`weaver-state-Spec` section 3). The harness records
 `written` on the read's `loop.ask`, so a replay reads back the write a read chose and
-does not rerun the order that timing produced. **Landing order is the member's**, and
+does not rerun the order that timing produced. **A `Seeding` run asks it too**, on the
+operator's ruling of 2026-12-10 (`weaver-harness-Spec` section 6.1): after each of a
+seed's turnless `state.write` events the harness reads the key back and requires the
+value written under this run and that write's sequence, which drains the tee's socket
+between writes. That read is the harness's own and records no `loop.ask`, since no loop
+asked it. The member answers it as any `read`, the write's turn absent. **Landing order is the member's**, and
 with one tee it is the order the recorder sequenced the writes in. The ordinal records
 it, so a reader of the record needs no second writer's absence to know which write a
 read saw. **Keyed, and the newest

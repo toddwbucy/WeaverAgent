@@ -1551,6 +1551,7 @@ pub enum LifecycleAnswer {
     GateRequest { request: String },
     GateAdopted { agent: String, agent_id: String, sha256: String },
     PromptSeeded { sha256: String, bytes: u64, save_point: String },
+    StateSeeded { sha256: String, bytes: u64, save_point: String, entries: Vec<SeededEntry> },
     PromptHeld { sha256: String, bytes: u64, save_point: String },
     NoPrompt,
     PromptUnkept { sha256: String, save_point: String },
@@ -1579,6 +1580,12 @@ pub enum Loadable {
     No { reason: String },
 }
 
+pub struct SeededEntry {
+    pub key: String,
+    pub sha256: String,
+    pub bytes: u64,
+}
+
 pub struct SavePointReport {
     pub save_point: String,
     pub name: String,
@@ -1588,6 +1595,12 @@ pub struct SavePointReport {
     pub event_run: RunId,
     pub position: u64,
     pub prompt: HeldPrompt,
+    pub entries: Option<SeedEntries>,
+}
+
+pub struct SeedEntries {
+    pub sha256: String,
+    pub count: u64,
 }
 
 pub enum HeldPrompt {
@@ -1711,8 +1724,13 @@ prompt and the save points, and `weaver-admin-operator-contract` section 8.12), 
 operator's ruling of 2026-12-02. The three new command lines add no directive: `seed`'s
 run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
 `read-prompt` and `list-save-points` reach no worker.
-- **`PromptSeeded`** answers `seed`: the prompt's `sha256` and byte count, and the save
-  point its run published.
+- **`PromptSeeded`** answers `seed`'s prompt form: the prompt's `sha256` and byte count,
+  and the save point its run published.
+- **`StateSeeded`** answers `seed`'s state form, on the operator's ruling of 2026-12-10:
+  the same three, and `entries`, one `SeededEntry` per entry in write order, naming its
+  `key`, the `sha256` of its value's spelling as the record holds it, and that
+  spelling's `bytes`. No value crosses. At most 32 entries keep the answer within the
+  64 KiB a verb's answer carries (`weaver-admin-Spec` section 4).
 - **`PromptHeld`** answers `read-prompt` where the manifest's latest line holds a prompt
   whose copy is kept. It names the `sha256`, the byte count and the save point, and is
   followed on standard output by exactly `bytes` raw bytes after its line, as
@@ -1728,8 +1746,10 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   sha256 of the prompt the save point holds, or null where it holds none or its line
   carries no `prompt` member, which `PromptUnknown` tells apart for the latest line alone.
 - **`PromptRefused`** refuses `seed`'s input before any lock. `cause` is `frame`,
-  `digest` and `encoding` as `LoopRefused` names them, or `identity`, a prompt whose
-  identity answer would pass the state seam's answer bound.
+  `digest` and `encoding` as `LoopRefused` names them, `identity`, a prompt whose
+  identity answer would pass the state seam's answer bound, or `entries`, a state-form
+  entry outside the write's grammar or bounds, a key named twice, or more than 32
+  entries (`weaver-admin-Spec` section 4).
 - **`RestoreUnnamed`** refuses a `restore` whose standard input names no save point, or
   is out of its one-line shape.
 - **`ModelChecked`** answers `check-model`, on the operator's ruling of 2026-12-09: the
@@ -1761,6 +1781,12 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   save point holds more than one prompt message: there it is absent, since no one
   sha256 names them, and admin writes no member (the planning seat's decision of
   2026-12-04). The Rust type is `HeldPrompt`: `One(sha256)`, `None`, or `Several`.
+- **`SavePointReport.entries`** is the count and digest of the entries a state-form
+  seed's `Seeding` run wrote and read back, absent on every other report, which admin
+  writes on that run's manifest line (`weaver-admin-Spec` section 4). **`EnterBinding::Seeding`'s
+  `entries`** names the same two for the memfd admin hands the worker, absent under the
+  prompt form. Both are absent on the wire where `None`, so a prompt-form seed's enter
+  and report keep their earlier bytes.
 
 **`spu_instruction` is absent under the `Seeding` binding alone**: that run stands no
 SPU, so the enter carries no instruction for one, and a `Seeding` enter carrying one, or
@@ -1840,6 +1866,7 @@ pub enum PromptInput {
     Digest,
     Encoding,
     Identity,
+    Entries,
 }
 
 pub enum LoopInput {
@@ -1921,7 +1948,7 @@ pub enum ResetReason {
 pub enum EnterBinding {
     Serving { gate_instruction: GateInstruction, shell: Option<ShellGrant> },
     Diagnostic,
-    Seeding { prompt: String },
+    Seeding { prompt: String, entries: Option<SeedEntries> },
 }
 
 pub struct FaultReport {
@@ -2201,7 +2228,7 @@ two, `InTransition` where another invocation holds the invocation lock, per
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
 `LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
-is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `seed` `PromptSeeded`,
+is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `seed` `PromptSeeded` or `StateSeeded`,
 `read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points`
 `SavePoints`, and `check-model` `ModelChecked`, per `weaver-admin-Spec`
 section 4. A before-load

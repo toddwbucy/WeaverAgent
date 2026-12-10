@@ -563,7 +563,7 @@ section 3 states where that obligation lands now.
 
 **A diagnostic binding has no gate** (the operator's ruling of 2026-10-09 on #1; `weaver-agent-PRD` section 6.1): its Gate column reads absent in every state, every gate step (the raise, `ToolInterrupt`, the quiesce, the drain's refusals through the gate, the lower) is skipped, and each state's other columns hold as written, but for three states its harness column does not follow: **it runs no wind-down, so it goes from S4 straight to S6, skipping S5** (`weaver-harness-Spec` section 6, item 3); **it takes no save point, so S6 is the lower alone and S9 is unreachable**; and S3 has no tool call out through a gate. It keeps no state, so its `Left` carries `no_state` true and concludes by the no-state row (`Closed`), graceful or forced.
 
-**A `Seeding` binding has no gate, no SPU and no loop** (the operator's ruling of 2026-12-02; section 4, the prompt and the save points): its Gate column reads absent in every state and every gate step is skipped, as for a diagnostic binding. It serves no turn, so S3 is unreachable, and `seed` drives it through one path alone: S1, S2, then the leave `seed` directs at once, from S4 straight to S6 with no wind-down (S5 skipped), S6 being the save point alone with no lower, then S7, S8a and S0, the save point published the latest. It keeps state, so its `Left` carries the save point and `no_state` false. A run that does not reach S8a by that path publishes nothing new at its `seed`, though a save point it took stays in the room and the next recovery publishes it as any run's (section 4).
+**A `Seeding` binding has no gate, no SPU and no loop** (the operator's ruling of 2026-12-02; section 4, the prompt and the save points): its Gate column reads absent in every state and every gate step is skipped, as for a diagnostic binding. It serves no turn, so S3 is unreachable, and `seed` drives it through one path alone: S1, S2, then the leave `seed` directs at once, from S4 straight to S6 with no wind-down (S5 skipped), S6 being the save point alone with no lower, then S7, S8a and S0, the save point published the latest. It keeps state, so its `Left` carries the save point and `no_state` false. **A state-form seed's entries are written inside S2**: the harness writes and reads back each entry before it answers the enter, so S4 is reached only with every entry landed, and an entry that does not read back is the enter's refusal, rolled back as any enter's (`weaver-harness-Spec` section 6.1). A run that does not reach S8a by that path publishes nothing new at its `seed`, though a save point it took stays in the room and the next recovery publishes it as any run's (section 4).
 
 **Transitions: the operator's verbs.** Each cell is the next state, what is recorded and what is answered. "Refuse X" leaves the state unchanged. The lock rule precedes the state (`weaver-agent-PRD` section 6.1, commands one at a time): a verb that needs the invocation lock while another invocation holds it refuses `InvocationInFlight`, whatever the state, `show` alone reading beside a holder (and `read-loop`, `read-prompt` and `list-save-points`, which take no lock and are no column of this table) and `force-unload` alone joining one, and only a holder that is an `unload` (the forced unload, joining, below). The cells of S1 and S4 to S11 are for that holder living; a verb that finds the invocation lock free there, its holder killed, is outside the envelope and gets the conservative answer below (outside the envelope).
 
@@ -1797,10 +1797,33 @@ refuses every `system` line (`weaver-gate-world-contract` section 2). Admin-con 
 it through the operator contract's `install_prompt` (section 8.12), and an operator at
 the box runs the same line from a root shell.
 
+**`seed` also enters the agent's named state entries beside the prompt**, on the
+operator's ruling of 2026-12-10 that an agent's path is pairing, then Prepare state, then
+the loop, and his pick on the hub of the same day, "fill the store as it is now, with
+seed widened to carry named entries", whose design reads "Admin's seed writes each entry
+as a write event in its one run and publishes the save point" (hub choice c-mxhwirb2-2).
+Admin-con reaches it through `seed_state` (section 8.14), on the same root line. **A seed
+replaces all of state**: its `Seeding` run restores no save point, so the next load holds
+the seed's prompt and entries alone, and whatever a loop wrote since the last seed is
+gone from the next load, though it stays in the trace. An entry is removed by seeding
+without it.
+
 **Its standard input is the operator contract's frame**, as `install-loop`'s: one line
-of at most 4096 bytes with its newline, exactly `{"length":N,"sha256":"<hex>"}`, `N` an
-integer from 1 to 32768, then exactly `N` bytes and the end of input, read as
-`install-loop` reads it, within 30 seconds of its start. Then, in order:
+of at most 4096 bytes with its newline, then exactly `N` bytes and the end of input, read
+as `install-loop` reads it, within 30 seconds of its start. The line takes one of two
+forms:
+- **The prompt form**, exactly `{"length":N,"sha256":"<hex>"}`, `N` an integer from 1 to
+  32768. The bytes are the prompt's text, and the seed enters no entry.
+- **The state form**, exactly `{"length":N,"sha256":"<hex>","form":"state"}`, `N` an
+  integer from 1 to 262144. The bytes are one JSON object with two members, `prompt` then
+  `entries`: `prompt` the prompt's text as a JSON string, and `entries` an array of at
+  most 32 objects, each with two members, `key` then `value`. The entries' order is the
+  order the run writes them in.
+
+**The entries' canonical form** is the `entries` array spelled compactly, in the loop
+contract's spelling of a written value (`weaver-harness-loop-contract` section 2.2), its
+objects' members `key` then `value`, in the order given. Its sha256 is the entries'
+digest, and the count is the array's length. Then, in order:
 
 1. **The input is judged**, each refusing `PromptRefused` naming its cause before any
    lock is taken: `frame`, `digest` and `encoding` (not UTF-8, or holding a NUL), as
@@ -1810,6 +1833,22 @@ integer from 1 to 32768, then exactly `N` bytes and the end of input, read as
      carriage return;
    - `frame`: an escaped length past 32768, the bytes of the text's JSON string form
      with the quotes excluded, as the contract counts it.
+
+   **The state form's object is judged next**, still before any lock. It refuses
+   `PromptRefused` naming `frame` where it does not parse as one object, holds a member
+   other than `prompt` and `entries` or either twice or out of order, or where `prompt` is
+   not a non-empty string or `entries` not an array. The prompt is then judged as the
+   prompt form's text is, above. Each entry refuses `PromptRefused` naming `entries`
+   where it is not an object with exactly `key` then `value`, where `key` is not a string
+   of 1 to 255 bytes, where `value` is absent, `null` as the whole value, or outside the
+   loop contract's write grammar (section 2.2 there: no fraction or exponent, nesting at
+   most 64 deep, no member named twice, no lone surrogate), or where its spelling passes
+   61440 bytes (`STATE_WRITE_VALUE_BOUND`). The array refuses `entries` where it holds
+   more than 32 entries or names one key twice. **Why 32**: the answer names each entry's
+   key and digest, and a verb's answer stays within 64 KiB (operator contract section 3).
+   The worst key, 255 characters each U+0001, spells 1530 bytes escaped, so an entry's
+   member in the answer is at most about 1640 bytes, and 32 of them about 52.5 KB beside
+   the answer's other members.
 2. **The agent is judged** as the load's inventory judges it (this section), its
    declaration, boundary files and territory included, with one exception named for
    `seed`: the loop is not judged, neither the agent's folder beside the config base
@@ -1852,17 +1891,39 @@ integer from 1 to 32768, then exactly `N` bytes and the end of input, read as
    prompt's text (`weaver-admin-harness-contract` section 3). The harness seats nothing,
    authors the run's `load`, enters the prompt as one turnless `message.system` through
    the identity door (`weaver-harness-Spec` section 6.1), and answers the enter.
+   **Under the state form the start step also hands the worker the entries**, in a
+   memfd holding exactly their canonical form, sealed against every write, growth and
+   shrink and against further seals (`F_SEAL_WRITE`, `F_SEAL_GROW`, `F_SEAL_SHRINK`,
+   `F_SEAL_SEAL`) before it is handed, beside the sink it already hands. The enter names
+   the entries' digest and count. It cannot carry the entries themselves: it fits one
+   coordination envelope of 64 KiB, and the prompt takes up to half of it. After the
+   prompt's `message.system`, the harness writes each entry as a turnless `state.write`,
+   in the entries' order, reads each back from the member before the next, and answers
+   the enter only once every entry has read back as written (`weaver-harness-Spec`
+   section 6.1). An entry that does not read back refuses the enter, and the run rolls
+   back with nothing published, as the prompt's own refusal at the door does.
 6. **The run leaves cleanly at once**, as a graceful unload with no turn and no
    wind-down: its save point is taken and published, and holds the prompt as the newest
    run's turnless `message.system`. Every later load's `identity` answer carries that
-   run's messages, and the harness seats them as the prefix.
+   run's messages, and the harness seats them as the prefix. It also holds each entry
+   as that run's `state.write`, so a loop's `read` of the key answers the seeded value
+   at every later load until a write of its own under the key is newer
+   (`weaver-harness-loop-contract` section 2.2, the newest write wins). The harness
+   reports the entries' digest and count beside the prompt (`weaver-admin-harness-contract`
+   section 3), and the published manifest line carries them (section 6).
 7. **The outcome is recorded and answered.** The `admin.log` line names the prompt's
-   sha256 and byte count and the save point published. The answer is `PromptSeeded`,
-   naming `sha256`, `bytes` and `save_point`.
+   sha256 and byte count and the save point published, and under the state form the
+   entries' count and digest. The answer to the prompt form is `PromptSeeded`, naming
+   `sha256`, `bytes` and `save_point`. The answer to the state form is `StateSeeded`,
+   naming the same three and `entries`: for each entry in write order its `key`, the
+   `sha256` of its value's spelling and that spelling's `bytes` (`weaver-types-Spec`
+   section 4). A save point whose reported entries' digest or count is not the frame's
+   is no seed, as one whose prompt is not the frame's is not.
 
 **A run that does not leave cleanly publishes nothing new at its `seed`.** Its failure
 is the load's or the leave's refusal, named as those verbs name it, and a half-entered
-prompt is never seated: the save point is taken only after the enter is answered. **A
+prompt is never seated, nor a part of the entries: the save point is taken only after
+the enter is answered, and the enter is answered only once every entry has read back. **A
 save point the run took and did not publish is recovered as any run's** (the Planner's
 ruling of 2026-12-02 on #715): where the run ended after step 6 took its save point and
 before its publication, the file stays in the member's room, and the next `load`,
@@ -1915,6 +1976,15 @@ whose save point holds more than one prompt message** (the planning seat's decis
 2026-12-04): an agent seeded by more than one seeding line before the prompt went
 through admin holds several turnless `message.system` events, which no one sha256
 names, so the harness's report leaves `prompt` out and admin writes no member.
+
+**The manifest line's `entries`** is `{"count":N,"sha256":"<hex>"}`, the count and digest
+of the entries a state-form seed's `Seeding` run wrote, taken from the `entries` member of
+the harness's `SavePointTaken` or `Left` (`weaver-admin-harness-contract` section 3). It
+stands on that run's line alone. A serving run's line carries no `entries` member, since
+its holdings are the seed's entries and whatever its loop wrote, which no one digest
+names, and so does a prompt-form seed's line and every line written before the member
+existed. `list-save-points` and the operator contract's `save_points` do not carry it in
+this version.
 
 **The model's check at pairing.** On the operator's ruling of 2026-12-09, who chose
 "admin-con checks at pairing as root, with a new ask, overriding the #456 rule for this

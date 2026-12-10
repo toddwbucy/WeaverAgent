@@ -568,7 +568,10 @@ answers `{"answer":{"read":{"found":true,"value":V,"written":{"run":R,"sequence"
 `V` that row's `value` pair spliced as it crossed through the one reader every answer
 uses, and `R`, `N` and `L` that row's `run`, `sequence` and `id` (section 3), or
 `{"answer":{"read":{"found":false}}}` where there is none, per the contract's eighth ask
-of 2026-12-03. **No table is added**: a write lands as an event row and its two pairs
+of 2026-12-03. **A seed's turnless `state.write` lands and reads as any other**
+(`weaver-trace-Spec` section 3, on the operator's ruling of 2026-12-10): the rule names no
+turn, so a loop's `read` at a later load answers the seeded value until a write of the
+key is newer, and a bounded recall, which carries no turnless row, never carries it. **No table is added**: a write lands as an event row and its two pairs
 like any distillate, the tee carrying both pairs whatever the election, and a save
 point's image holds it with every other row, so a restored load reads it back. A
 malformed ask is dropped whole the way a malformed distillate is, and the resulting
