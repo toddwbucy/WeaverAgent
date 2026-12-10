@@ -742,7 +742,21 @@ the devices are a set.**
 pub struct ModelBinding {
     pub artifact: ArtifactRef,
     pub devices: Vec<DeviceOrdinal>,
+    pub sha256: Option<BaseDigest>,
+    pub file_type: Option<FileType>,
     pub adapter: Option<Box<AdapterBinding>>,
+}
+
+#[serde(untagged)]
+pub enum BaseDigest {
+    File(String),
+    Shards(Vec<String>),
+}
+
+pub enum FileType {
+    #[serde(rename = "bf16")] Bf16,
+    #[serde(rename = "f16")] F16,
+    #[serde(rename = "q8_0")] Q8_0,
 }
 
 pub struct AdapterBinding {
@@ -763,6 +777,79 @@ the placement decision this crate exists not to make. Whether the devices
 exist, whether they can reach each other, and whether the backend can shard
 across that many are all admission's, per `weaver-spu-Spec` section 3, and
 this crate answers well-formed and nothing more.
+
+**The decode binding declares its base's bytes and its precision**, on the operator's
+ruling of 2026-12-09: "the binding gains a sha256 for the base and an explicit expected
+file type, so the check compares data, not a filename." `sha256` is the SHA-256 of the
+artifact's bytes, 64 lowercase hexadecimal characters. It is one digest where the
+artifact is one file, and a list where it is several: one digest per shard in split
+order for a split, or one per regular file in the canonical walk's order for a
+directory, the orders the weights hash reads them in (`weaver-spu-Spec` section 3).
+Where Hugging Face publishes a file's SHA-256, as it does for a file kept in large-file
+storage, that is the value. Every other file of the artifact, a directory's small
+sidecars among them, whose published identifier is a git object id and not a SHA-256, is
+digested by the operator over its bytes. Where the operator builds the file, as a
+locally converted base is built, the operator digests it once when it is built.
+`file-type` is the precision the operator chose, a name from a closed list. Each name
+stands for one value of the GGUF key `general.file_type`, the engine's `llama_ftype`,
+and, where it has one, one safetensors tensor type:
+
+| `file-type` | `general.file_type` | safetensors `dtype` |
+| --- | --- | --- |
+| `bf16` | 32 | `BF16` |
+| `f16` | 1 | none |
+| `q8_0` | 7 | none |
+
+A safetensors artifact is served by the native engine, which computes in BF16
+(`weaver-spu-Spec` section 3.1.5), so `bf16` is the one name it takes. That is the
+engine's capability, not a rule about which precision an operator may choose.
+
+A decode binding at 16 bits, on one file across two devices, reads:
+
+```toml
+[spu-instruction.decoder.model-binding]
+artifact = "<base GGUF>"
+devices = [0, 1]
+sha256 = "<64 lowercase hex>"
+file-type = "bf16"
+```
+
+The list grows by addition, one row in the act that brings a precision into WeaverTools'
+support. **Precision is the operator's choice, and this crate carries no rule about
+it**, on the operator's word of 2026-12-08 that it "doesn't have anything to do with
+Weaver Agent or Weaver Tools itself". The members state which bytes and which precision
+the operator chose, so that a check compares data. Both members are required on the
+serving decode binding. **On the diagnostic binding they are optional**: WeaverAnalysis
+derives that declaration from the record, which carries the BLAKE3 weights hash and no
+SHA-256, no pairing stands a diagnostic load, and the replay's input identity already
+holds the artifact to the record's weights hash (`diagnostic-replay-loop` section 3). A
+missing member refuses `MissingField` naming it, as
+`spu-instruction.decoder.model-binding.sha256` or
+`spu-instruction.decoder.model-binding.file-type`, and a digest of another shape, an
+empty list or a name outside the list refuses `BadValue` naming the member. Nothing
+defaults. The two are the operator's claims, judged here for shape alone. Admin's
+`check-model` confirms both against the artifact as root, at pairing or from a root
+shell on a stack no console pairs, on the operator's ruling of 2026-12-09
+(`weaver-admin-Spec` section 4), and the SPU carries them unjudged (`weaver-spu-Spec`
+section 3). **The classify binding carries neither for now.** The ruling's subject is
+the model the agent decodes with, and the classify act decides whether its binding is
+confirmed the same way, so either member there refuses `BadValue` naming
+`classify.model-binding.<member>` until that act. **The STE100 instruction's binding
+carries neither**: its artifact is a manifest file that `model-artifact-sha256` digests,
+checked at SPU admission (the state-management `weaver-types-Spec-amendment`), so either
+member there refuses `BadValue` naming `state-management.ste100.model-binding.<member>`.
+**A serving declaration written before the members carries neither, and refuses**, on
+the operator's ruling of 2026-10-08 that no old layout is carried forward, and the
+agent's declaration takes the two members by `sudoedit`. A load that restores a save
+point reads the current declaration (`weaver-admin-Spec` section 4), so the edit is all
+such a save point needs. Where a save point binds the declaration it was published
+under, as the state-management foundation's format does
+(`state-management-foundation-Spec`, PERSIST-FORMAT), that bound declaration predates
+the members and refuses, and its holdings are rebuilt from the trace. The instruments
+are the parse's tests, each perturbation-verified: a serving decode binding missing each
+member, a diagnostic binding missing both and parsing, a digest of 63 characters and one
+in upper case, an empty list, a name outside the list, and each member on the classify
+binding and on the STE100 binding.
 
 **The binding may carry one LoRA adapter**, per the weaver-spu adapter binding
 amendment ADP-1: the optional table `[spu-instruction.decoder.model-binding.adapter]`
@@ -1469,6 +1556,7 @@ pub enum LifecycleAnswer {
     PromptUnkept { sha256: String, save_point: String },
     PromptUnknown { save_point: String },
     SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
+    ModelChecked { file_type: FileType, files: u64, artifact: String },
 }
 
 pub struct SavePointLine {
@@ -1644,6 +1732,29 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   identity answer would pass the state seam's answer bound.
 - **`RestoreUnnamed`** refuses a `restore` whose standard input names no save point, or
   is out of its one-line shape.
+- **`ModelChecked`** answers `check-model`, on the operator's ruling of 2026-12-09: the
+  serving decode binding's `file-type` the artifact was confirmed against, the count of
+  files whose SHA-256 matched the binding's `sha256`, and the artifact as the
+  declaration names it. It carries no digest, so it stays inside the root program's 64
+  KiB bound (`weaver-admin-operator-contract` section 8) however many files the artifact
+  holds (`weaver-admin-Spec` section 4, the model's check at pairing). `check-model`
+  adds no directive and reaches no worker.
+- **`ModelMismatch`** refuses `check-model` where the artifact differs from the binding.
+  `check` is `file-type` or `base-sha256`. `declared` and `found` are the two values as
+  text: the name and the header's value or `dtype`s, or the two digests, or the digest
+  count and the file count where the digest's shape is not the artifact's. A GGUF with
+  no `general.file_type` is found `absent`. `path` is the file judged.
+- **`ModelUnread`** refuses `check-model` where a file of the artifact could not be read
+  as root: the artifact path is relative or off both models roots (`off-mount`), the
+  path to the root is not root's, a file has more than one hard link or the agent's own
+  account owns or can write a file (`custody`), or the file does not resolve, leads off
+  the root, is not a regular file, closes a loop, or was added, removed or renamed in a
+  directory of the walk during the check, or a path the check resolved no longer names
+  the object it opened, or its header passes the read's bound or does not parse, or
+  where a directory's containers are ambiguous. `path` is the file, or the directory in
+  the last case, and `reason` says which. It is admin's own refusal, apart from the
+  SPU's `ArtifactUnresolvable` and `ArtifactUnreadable`, which judge under the agent's
+  identity.
 - **`SavePointReport.prompt`** is the sha256 of the prompt the save point's run seated
   or entered, null where it held none, which admin writes on the manifest line.
   It is required on the wire, as the report's other members are, except where the
@@ -1715,6 +1826,13 @@ pub enum LifecycleRefusal {
     GateRefused { cause: GateCause, exit: Option<i32>, reason: Option<String> },
     PromptRefused { cause: PromptInput },
     RestoreUnnamed,
+    ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
+    ModelUnread { path: String, reason: String },
+}
+
+pub enum ModelCheck {
+    #[serde(rename = "file-type")] FileType,
+    #[serde(rename = "base-sha256")] BaseSha256,
 }
 
 pub enum PromptInput {
@@ -2084,8 +2202,8 @@ pending, during pending Diagnostic setup, or while a refused partial Diagnostic 
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
 `LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
 is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `seed` `PromptSeeded`,
-`read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, and `list-save-points`
-`SavePoints`, per `weaver-admin-Spec`
+`read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points`
+`SavePoints`, and `check-model` `ModelChecked`, per `weaver-admin-Spec`
 section 4. A before-load
 refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
 a `LifecycleRefusal` instead, which is the second half of what one answer per request

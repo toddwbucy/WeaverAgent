@@ -642,6 +642,26 @@ under the operator's ruling of 2026-10-22 on #235. That syntax check opens no mo
 and judges no filesystem property. The SPU's refusal is the one that names the path and
 the identity it was judged under, per that charter's section 7.
 
+**One check overrides that rule, on the operator's ruling of 2026-12-09**, who chose
+"admin-con checks at pairing as root, with a new ask, overriding the #456 rule for this
+one check". At pairing, admin's `check-model` line reads the serving decode binding's
+base as root, and confirms its precision against the binding's `file-type` and its bytes
+against the binding's `sha256` (`weaver-admin-Spec` section 4,
+`weaver-admin-operator-contract` section 8.13). It reads beneath one models root alone,
+the model mount or the stack's models directory, every file opened beneath a descriptor
+held on that root, so no other account can steer the root read off it. Last, every path
+the check resolved resolves again to the object it opened, and the check confirms each
+file's bytes as its one read found them. It and the load trust one boundary, stated once
+in `weaver-admin-Spec` section 4: no writer but the console changes the model's files
+from the end of the pull to the first load and through each load, and neither detects an
+in-place change by another writer. After the first load nothing in this act binds any
+writer, the console included. The custody rule still narrows who can write, and each
+load's BLAKE3 weights hash names only what that load hashed. The override is that one
+check's alone. The rest of the #456 ruling stands: the inventory, `validate` and the
+load open no model file, and no other root read of an agent's files is added. **The gap
+the #456 ruling named is this check's known limit**: a check passed as root does not
+prove that the agent's own account can read the file. No second check closes it.
+
 Reached as the front half of a load, a clean inventory flows into step 4 and a failure
 refuses before any process exists, a failed data-mount check among them. Invoked
 alone, it stops at the result and reports, which is the cheap way to test an operator's
@@ -1233,7 +1253,11 @@ VM's console before the first SSH and can read the host key's fingerprints there
 **The appliance listens for no console.** The console begins pairing, and the
 appliance's connectors dial the console's link port, since the console is the network
 service whose work is to listen. The console fetches models, and the appliance dials the
-console for them.
+console for them. **The pairing confirms the model**, on the operator's ruling of
+2026-12-09: once the model's pull has landed and the agent's declaration names it, and
+before the agent's first load, the console asks admin-con's `check_model`, which runs
+admin's `check-model` line as root (section 4.3). The pairing goes on only on its
+`ModelChecked`, and every other answer, either mismatch among them, refuses it.
 
 **What an appliance reaches outbound is the operator's**, on the operator's ruling of
 2026-11-15. A carry set carries no egress limit.

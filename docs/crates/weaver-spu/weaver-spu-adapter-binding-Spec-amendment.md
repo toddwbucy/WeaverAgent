@@ -69,6 +69,8 @@ declaration's grammar:
 [spu-instruction.decoder.model-binding]
 artifact = "<base GGUF>"
 devices = [0, 1]
+sha256 = "<64 lowercase hex>"
+file-type = "bf16"
 
 [spu-instruction.decoder.model-binding.adapter]
 artifact = "<adapter GGUF>"
@@ -76,6 +78,10 @@ sha256 = "<64 lowercase hex>"
 base-blake3 = "<64 lowercase hex>"
 scale = 1.0
 ```
+
+The base table's `sha256` and `file-type` are the binding's own members, the base's
+digest and precision, on the operator's ruling of 2026-12-09 (`weaver-types-Spec`
+section 2). The adapter's `sha256` below is the adapter file's.
 
 | Member | Meaning and parse rule |
 | --- | --- |
