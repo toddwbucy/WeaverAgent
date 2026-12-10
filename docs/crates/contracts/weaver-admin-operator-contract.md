@@ -675,12 +675,14 @@ relay's alone** (section 8.5), so a line there is never read by this paragraph.
 **One form carries raw bytes**, section 8.9's frame: a line whose body names `length`
 and `sha256`, followed by exactly `length` raw bytes. Version 2 uses it both ways, on the
 `install_loop` ask and on the `loop` answer, version 3 on the `gate_adopt` ask, at
-its own bound (section 8.11), and version 4 on the `install_prompt` ask and the `prompt`
-answer (section 8.12). A service refuses an opening above its own version
+its own bound (section 8.11), version 4 on the `install_prompt` ask and the `prompt`
+answer (section 8.12), and version 6 on the `seed_state` ask, at its own bound (section
+8.14). A service refuses an opening above its own version
 `version_unknown`. An ask whose body names `length` is refused `ask_malformed` on a
 version 1 connection, in any ask but `install_loop` on a version 2 connection, in any
-ask but `install_loop` and `gate_adopt` on a version 3 connection, and in any ask but
-those two and `install_prompt` on a connection of version 4 or later.
+ask but `install_loop` and `gate_adopt` on a version 3 connection, in any ask but
+those two and `install_prompt` on a connection of version 4 or 5, and in any ask but
+those three and `seed_state` on a connection of version 6 or later.
 
 **Each connection opens with one line from the connector**, at most 4096 bytes with its
 newline, within 10 seconds of the connect:

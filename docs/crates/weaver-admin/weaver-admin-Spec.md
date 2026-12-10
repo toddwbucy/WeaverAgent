@@ -142,7 +142,9 @@ and `stat`, are all covered, as are the calls section 6.1's containment adds (`s
 `mkdirat`, `openat`, `fchmod`, `fchown`, `unlinkat`, `renameat`, `fsync`, and `read`
 and `write` on cgroup files), and the gate lines' (`killpg` for the bound's kill of
 the command's group, `prctl`'s no-new-privileges and `geteuid` in the account's pre-exec,
-through `nix`'s `signal` and `process` features). **The raw `libc` calls this crate makes
+through `nix`'s `signal` and `process` features), and the state-form seed's
+(`memfd_create` and `fcntl`'s `F_ADD_SEALS`, through `nix`'s `memfd` and `fs`
+features, section 4). **The raw `libc` calls this crate makes
 are listed here, all of them**, each made through `nix`'s re-exported `libc`, adding no
 dependency, and each descriptor a raw call opens wrapped at once as an owned one:
 - **Not wrapped by `nix` 0.31**: `fgetxattr`, for the delegate mark section 6.1 reads
@@ -721,7 +723,7 @@ A join after step 2 finds no socket and waits for the unload's conclusion (the f
 | I6 | **Only what this crate published loads.** A save point is loadable only with a manifest line, judged by its bytes; a finished name exists only for an acknowledged save point; the latest is the manifest's highest ordinal that judges sound. | section 6 |
 | I7 | **Cache and state agree.** A load or a restore seats only the state member's identity answer and replays nothing; the KV cache is built from it. | the rulings of 2026-10-06 |
 | I8 | **A load never ends a run.** A held run lock refuses it and changes nothing. | this section |
-| I9 | **Record order.** Within a run: `load` first; under the `Seeding` binding, the prompt's turnless system message next, and no turn; `save_point` before `unload`; the release's faults and any recorder pressure before `unload`; `unload` last, the terminal event, nothing authored after it, the depth check after it skipped: the SPU and the member are released first and `unload` carries the release outcome. | `weaver-harness-Spec` section 6 |
+| I9 | **Record order.** Within a run: `load` first; under the `Seeding` binding, the prompt's turnless system message next, then a state-form seed's turnless `state.write` events, one per entry in the entries' order, and no turn; `save_point` before `unload`; the release's faults and any recorder pressure before `unload`; `unload` last, the terminal event, nothing authored after it, the depth check after it skipped: the SPU and the member are released first and `unload` carries the release outcome. | `weaver-harness-Spec` section 6 |
 
 **The bounds (I3)**, on the operator's ruling of 2026-10-09 recorded on #1. The drain (S4) and the wind-down (S5) are unbounded by default, and `force-unload` is the recourse. An agent may declare a drain bound and a wind-down bound, in seconds, in its declaration's `[lifecycle]` table (`drain-bound`, `wind-down-bound`, per `weaver-types-Spec` section 2), which this crate parses and passes to the harness on the enter (`EnterPayload.drain_bound`, `wind_down_bound`, each absent where the declaration is silent), the harness's only source; **the harness answers them back on `Observe`, on `LoadFacts`** (`weaver-types-Spec` section 4.2), and this crate's unload reads its graceful deadline from that observation before it directs the leave and never parses the declaration again, so its deadline and the harness's timing agree by construction (the Planner's ruling of 2026-10-12, B3), a missing word reading as undeclared; where it does, a leg past its bound turns the leave forced from where it stands, with no `forced_by`, the cause staying the graceful caller's. This crate's wait follows: with no bounds declared, a graceful unload waits for `Left` without a deadline, a force joining lock-free so I3 holds; with one declared alone, it waits without a deadline too, the other phase being unbounded; with both declared, its bound is the drain's plus the wind-down's plus 150 seconds. **Where the observation taught no bounds**, the harness silent (`Unanswered`), the leave is directed as above under the forced bound, 150 seconds from its dial, so a graceful unload against a silent harness is bounded (I3). Each declared bound is a whole number of seconds above zero. The drain is the wait for `GateQuiesced` and the turn's finish together, so a declared drain bound covers both. The legs from the lower on (the lower, the save point's four legs, `unload`, the release) are bounded each, as `weaver-harness-Spec` section 6 names them, and sum inside 150 seconds. A join's escalation bound is the leave's 150 seconds: a joined forced leave still takes its save point, whose answer leg is 120 seconds. These bounds run from the moment the force can act.
 
@@ -1867,8 +1869,9 @@ digest, and the count is the array's length. Then, in order:
    escaped bound of step 1 no prompt reaches the 1 MiB, and the check stands as the
    seam's own. **Then the enter is rendered** (#743): the enter that will carry the
    prompt to the harness, at its widest (the run's reference of the length every minted
-   one has, the largest ordinal, a reset for the longer reason, and every binary a run
-   may hand named in the stack), must fit one coordination envelope of 64 KiB
+   one has, the largest ordinal, a reset for the longer reason, every binary a run may
+   hand named in the stack, and under the state form the `entries` member at its widest,
+   a 64-hex digest and a count of 32), must fit one coordination envelope of 64 KiB
    (`weaver-types-Spec` section 4), else `PromptRefused` naming `frame`. The escaped
    bound keeps the prompt to half the envelope. The enter carries the declaration's
    digest, not its text, so this refuses only a declaration whose parse hands on a member
@@ -1884,18 +1887,22 @@ digest, and the count is the array's length. Then, in order:
 4. **The copy is laid.** `prompts/<sha256>` in the territory, `root:weaver-<agent>-admin
    0640`, written, synced and renamed into place atomically as `install-loop` lays the
    wire file, so `read-prompt` can answer the text a save point holds. A copy of the
-   same digest already standing is judged by its bytes and kept.
+   same digest already standing is judged by its bytes and kept. **Under the state form
+   the copy is the prompt's text alone**, decoded from the object's `prompt` member and
+   named by that text's own sha256, which the manifest line's `prompt` names, not the
+   frame's bytes or digest.
 5. **One run stands under the `Seeding` binding** (section 6). The start step stands the
    worker and the state member, and no gate, no SPU and no loop: the run makes no
    generation, so it needs no device and no model resident. The enter carries the
    prompt's text (`weaver-admin-harness-contract` section 3). The harness seats nothing,
    authors the run's `load`, enters the prompt as one turnless `message.system` through
    the identity door (`weaver-harness-Spec` section 6.1), and answers the enter.
-   **Under the state form the start step also hands the worker the entries**, in a
-   memfd holding exactly their canonical form, sealed against every write, growth and
-   shrink and against further seals (`F_SEAL_WRITE`, `F_SEAL_GROW`, `F_SEAL_SHRINK`,
-   `F_SEAL_SEAL`) before it is handed, beside the sink it already hands. The enter names
-   the entries' digest and count. It cannot carry the entries themselves: it fits one
+   **Under the state form the enter also carries the entries**, in a memfd holding
+   exactly their canonical form, sealed against every write, growth and shrink and
+   against further seals (`F_SEAL_WRITE`, `F_SEAL_GROW`, `F_SEAL_SHRINK`, `F_SEAL_SEAL`)
+   before it is sent. It crosses as the enter's third `SCM_RIGHTS` descriptor, after the
+   sink and the state channel's end (section 5), so nothing more crosses at the exec and
+   section 10's allowlist stands. The enter names the entries' digest and count. It cannot carry the entries themselves: it fits one
    coordination envelope of 64 KiB, and the prompt takes up to half of it. After the
    prompt's `message.system`, the harness writes each entry as a turnless `state.write`,
    in the entries' order, reads each back from the member before the next, and answers
@@ -4117,7 +4124,8 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 **The enter directive and its ancillary payload are one message.** The
 envelope is rendered to JSON and sent with the sink's descriptor, and the
 state channel's end where the member stands, as `SCM_RIGHTS` control data on
-the same `sendmsg`, which is what makes each descriptor cross once, in the
+the same `sendmsg`, and under a state-form seed the sealed memfd of the
+entries third (section 4), which is what makes each descriptor cross once, in the
 enter exchange, with no separate delivery to order against anything, the
 receiver telling the two apart by position per the contract's supply order.
 The exchange identity is the floor's `ExchangeId { opener: Admin, ordinal }`,

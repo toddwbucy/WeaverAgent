@@ -1539,9 +1539,10 @@ crate's interior, which no invariant is about. **The sink's count is one under
 either kind**, both kinds receiving a sink and authoring into it, and since
 the operator's ruling of 2026-08-26 the enter's ancillary payload is not that
 count alone: the state channel's end rides beside the sink where the member
-stands, so the test that reaches this claim discriminates by what a
-descriptor is for rather than counting the payload, one sink always and one
-state end where the leg stands, and the node below states the claim its name
+stands, and under a state-form seed the entries' sealed memfd rides third
+(section 6.1), so the test that reaches this claim discriminates by what a
+descriptor is for rather than counting the payload, one sink always, one
+state end where the leg stands and one memfd where a seed carries entries, and the node below states the claim its name
 always stated, the sink's. An act earlier on 2026-08-24 made the count follow the
 kind, on a reading the ruling of the same date replaced.
 
@@ -3304,8 +3305,9 @@ to: harness-identity-door-writes-system-only
 **A `Seeding` run writes the seed's named entries**, on the operator's ruling of
 2026-12-10, whose pick on the hub reads "Admin's seed writes each entry as a write event
 in its one run and publishes the save point" (`weaver-admin-Spec` section 4). Where the
-enter names entries, admin hands the worker a sealed memfd holding their canonical form,
-and the enter names its digest and count (`weaver-admin-harness-contract` section 3).
+enter names entries, it carries a sealed memfd holding their canonical form as its third
+`SCM_RIGHTS` descriptor, after the sink and the state channel's end, and names its digest
+and count (`weaver-admin-harness-contract` section 3).
 **Before `load`**, this crate reads the memfd whole, judges that its seals stand, that its
 bytes digest to the enter's `sha256`, and that they parse as the canonical form with the
 enter's count of entries, each within the write's grammar and bounds

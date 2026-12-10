@@ -1784,7 +1784,7 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
 - **`SavePointReport.entries`** is the count and digest of the entries a state-form
   seed's `Seeding` run wrote and read back, absent on every other report, which admin
   writes on that run's manifest line (`weaver-admin-Spec` section 4). **`EnterBinding::Seeding`'s
-  `entries`** names the same two for the memfd admin hands the worker, absent under the
+  `entries`** names the same two for the memfd the enter carries, absent under the
   prompt form. Both are absent on the wire where `None`, so a prompt-form seed's enter
   and report keep their earlier bytes.
 
