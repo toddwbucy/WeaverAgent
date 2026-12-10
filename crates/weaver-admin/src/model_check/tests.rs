@@ -947,3 +947,83 @@ fn a_name_cut_inside_a_character_is_no_split() {
         &artifact,
     );
 }
+
+/// **The kernel's own wall, without the route's walk**: `open_beneath` from
+/// the root's descriptor refuses `EXDEV` for a relative link whose `..`
+/// leaves the root and for an absolute link, and opens a file inside. The
+/// route refuses both first in a check, so this calls the open alone.
+/// Perturbation: drop `RESOLVE_BENEATH` and the relative link opens, and
+/// drop it with `RESOLVE_NO_XDEV` and the absolute one opens too (either
+/// flag alone refuses the absolute link, since the jump to `/` crosses
+/// filesystems here).
+#[test]
+fn the_open_beneath_the_root_refuses_a_link_off_it() {
+    let fixture = fixture("beneath");
+    let outside = fixture.scratch.0.join("outside.gguf");
+    std::fs::write(&outside, b"x").unwrap();
+    symlink("../outside.gguf", fixture.root.join("up.gguf")).unwrap();
+    symlink(&outside, fixture.root.join("absolute.gguf")).unwrap();
+    fixture.write("inside.gguf", b"x");
+    let root = open_root(&fixture.root, &fixture.roots()).unwrap();
+    for name in ["up.gguf", "absolute.gguf"] {
+        assert_eq!(
+            open_beneath(root.as_fd(), Path::new(name), OFlag::O_PATH).err(),
+            Some(Errno::EXDEV),
+            "{name}"
+        );
+    }
+    assert!(open_beneath(root.as_fd(), Path::new("inside.gguf"), OFlag::O_PATH).is_ok());
+}
+
+/// **The read stops at the size `fstat` gave**: a file that holds a byte
+/// past that size, or ends before it, changed during the read and refuses
+/// `changed`, so a file another account keeps appending to cannot hold the
+/// invocation lock. Perturbation: read to the end of the file, and the two
+/// short and long sizes answer the whole file's digest.
+#[test]
+fn the_read_stops_at_the_size_fstat_gave() {
+    let fixture = fixture("bound");
+    let bytes = b"0123456789".to_vec();
+    let path = fixture.write("sidecar", &bytes);
+    let open = || std::fs::File::open(&path).unwrap();
+    assert_eq!(
+        read_once(&mut open(), 10, Role::Bytes, &path),
+        Ok((sha(&bytes), None))
+    );
+    for size in [9, 11] {
+        assert_eq!(
+            read_once(&mut open(), size, Role::Bytes, &path),
+            Err(unread(&path, Reason::Changed)),
+            "{size}"
+        );
+    }
+}
+
+/// **The canonical walk orders each directory's names as bytes, one
+/// directory at a time**, so `a/b` is read before `a-c`, where a sort of
+/// whole paths puts `a-c` first (`-` sorts before `/`). The runbook's digest
+/// command is held to the same layout and order in `deploy/test_plans.py`.
+/// Perturbation: sort the walk's files by whole path and the list in
+/// walk order refuses.
+#[test]
+fn the_walk_reads_each_directory_s_names_in_byte_order() {
+    let fixture = fixture("order");
+    let container = gguf(Some(32), None);
+    fixture.write("dir/a/b", b"b");
+    fixture.write("dir/a-c", b"c");
+    fixture.write("dir/base.gguf", &container);
+    fixture.write("dir/.hidden", b"h");
+    let artifact = fixture.root.join("dir");
+    checked(
+        fixture.check(&artifact, list(&[b"b", b"c", &container]), FileType::Bf16),
+        3,
+        &artifact,
+    );
+    refused_mismatch(
+        fixture.check(&artifact, list(&[b"c", b"b", &container]), FileType::Bf16),
+        ModelCheck::BaseSha256,
+        &sha(b"c"),
+        &sha(b"b"),
+        &artifact.join("a/b"),
+    );
+}

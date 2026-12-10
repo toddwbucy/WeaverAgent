@@ -1737,7 +1737,8 @@ sections 2 and 4).
   magic link), `loop` (a link loops, or a directory of the walk is one already open on
   its path), `unreadable` (a file resolved and could not be opened or read), `changed`
   (an entry was added, removed or renamed in a directory of the walk between its two
-  listings), `replaced` (a path no longer names the object the check opened),
+  listings, or a file ended before the size `fstat` gave at its open or held a byte
+  past it), `replaced` (a path no longer names the object the check opened),
   `header-bound` (a header runs past 100,000,000 bytes), `header-unparsed` (a header does
   not parse) and `ambiguous` (a directory's top level holds no container, or several
   that are not one split). A word outside the list is never sent.

@@ -1999,7 +1999,11 @@ binding without the members among them.
    found and the path.
 4. **The bytes are hashed**: each file's SHA-256, over the one read step 3 parses its
 header from, is compared with the binding's `sha256`, the one digest with a one-file
-artifact and the list entry by entry with several. A mismatch refuses `ModelMismatch`
+artifact and the list entry by entry with several. **Each file is read to the size
+`fstat` gave at the open its bytes are read through, and no further**: a file that ends
+before that size, or holds a byte past it, refuses `ModelUnread` with the reason
+`changed`, so a file its writer keeps appending to cannot keep the check reading while
+the invocation lock holds every verb of the agent. A mismatch refuses `ModelMismatch`
 naming `base-sha256`, both digests and the file. **After the last digest, each directory
 the walk listed is listed again through its descriptor**, and an entry added, removed or
 renamed since the first listing refuses `ModelUnread` naming it, so an entry added

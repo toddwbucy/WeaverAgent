@@ -323,7 +323,8 @@ fn check_watched(
     for (index, file) in walk.files.iter_mut().enumerate() {
         let role = plan.role(index, format);
         let path = root.join(&file.relative);
-        let (sha256, header) = read_once(&mut file.read, role, &path)?;
+        let size = file.size;
+        let (sha256, header) = read_once(&mut file.read, size, role, &path)?;
         match header {
             Some(Header::Gguf(value)) => {
                 format = Some(Format::Gguf);
@@ -501,6 +502,9 @@ impl Identity {
 struct ArtifactFile {
     relative: PathBuf,
     identity: Identity,
+    /// The size `fstat` gave at the open the bytes are read through, where
+    /// the read stops.
+    size: u64,
     read: std::fs::File,
 }
 
@@ -622,6 +626,7 @@ impl Walk<'_> {
         Ok(Resolved::File(ArtifactFile {
             relative: relative.to_path_buf(),
             identity: Identity::of(&opened),
+            size: opened.st_size as u64,
             read: std::fs::File::from(fd),
         }))
     }
@@ -956,6 +961,7 @@ enum Header {
 /// digest describe one read of the same bytes.
 fn read_once(
     file: &mut std::fs::File,
+    size: u64,
     role: Role,
     path: &Path,
 ) -> Result<(String, Option<Header>), LifecycleRefusal> {
@@ -963,14 +969,26 @@ fn read_once(
     let mut opening = Vec::new();
     let mut header = None;
     let mut buffer = vec![0u8; CHUNK];
+    let mut remaining = size;
+    // **Read to the size `fstat` gave and no further**: a file that ends
+    // before it, or holds a byte past it, changed during the read and
+    // refuses, so a file its writer keeps appending to cannot hold the
+    // invocation lock.
     loop {
-        let read = match file.read(&mut buffer) {
+        let want = if remaining == 0 {
+            1
+        } else {
+            remaining.min(CHUNK as u64) as usize
+        };
+        let read = match file.read(&mut buffer[..want]) {
             Ok(read) => read,
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => return Err(unread(path, Reason::Unreadable)),
         };
-        if read == 0 {
-            break;
+        match (remaining, read) {
+            (0, 0) => break,
+            (0, _) | (_, 0) => return Err(unread(path, Reason::Changed)),
+            _ => remaining -= read as u64,
         }
         hasher.update(&buffer[..read]);
         if role == Role::Container && header.is_none() {
