@@ -1727,6 +1727,24 @@ sections 2 and 4).
   directory whose containers are ambiguous, and why, `ModelMismatch` naming the check
   (`file-type` or `base-sha256`), the declared value, the value found and the path,
   `AgentRunning` or `InvocationInFlight` (`weaver-types-Spec` section 4).
+- **`ModelUnread`'s `reason` is one word of a closed list**, so a console can draw each:
+  `off-mount` (the artifact path is relative, holds `.` or `..`, or lies off both models
+  roots), `custody` (a directory above the root is not root's or is writable by its
+  group or others, a file has a second hard link, or a file or directory of the
+  artifact is one the agent's account owns or can write, or carries an access ACL),
+  `unresolved` (a path does not resolve), `not-regular` (a file is not a regular file),
+  `off-root` (a path leads off the root: an escape, a crossed mount, or an absolute or
+  magic link), `loop` (a link loops, or a directory of the walk is one already open on
+  its path), `unreadable` (a file resolved and could not be opened or read), `changed`
+  (an entry was added, removed or renamed in a directory of the walk between its two
+  listings), `replaced` (a path no longer names the object the check opened),
+  `header-bound` (a header runs past 100,000,000 bytes), `header-unparsed` (a header does
+  not parse) and `ambiguous` (a directory's top level holds no container, or several
+  that are not one split). A word outside the list is never sent.
+- **`ModelMismatch`'s `found`** is a GGUF's `general.file_type` as decimal text, or
+  `absent` where it carries none, a safetensors artifact's distinct `dtype`s sorted and
+  comma-joined, and at a digest of the wrong shape, `declared` and `found` are the count
+  of digests and the count of files, in decimal.
 - **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.

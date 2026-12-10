@@ -739,9 +739,13 @@ with anything half-made, so a name that already has an account, a group, a direc
 an agent root, a sudo rule or a declaration must be cleaned up first.
 
 ```sh
-deploy/create-agent.sh m1 --artifact /opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf
-deploy/create-agent.sh m1 --artifact /opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf --apply
+deploy/create-agent.sh m1 --artifact /opt/weaver/models/<base>.gguf --sha256 <hex> --file-type bf16
+deploy/create-agent.sh m1 --artifact /opt/weaver/models/<base>.gguf --sha256 <hex> --file-type bf16 --apply
 ```
+
+The base is declared by its SHA-256 and its precision, `bf16`, `f16` or `q8_0`, both
+required, and `weaver-admin check-model m1` confirms them against the file as root before
+the first load (`HowToDeployANewAgent.md` sections 2 and 4).
 
 The store is the embedded sqlite engine, the default (the service engine retired on the
 operator's ruling of 2026-10-02 on #1). The script lays the box's two connector accounts
