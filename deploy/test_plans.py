@@ -35,6 +35,10 @@ import unittest
 
 
 DEPLOY = Path(__file__).resolve().parent
+# **The base's two members every create-agent.sh run declares** (weaver-types-Spec
+# section 2): one digest and a precision, judged for their shape alone.
+BASE_DIGEST = "c" * 64
+BASE_FLAGS = ("--sha256", BASE_DIGEST, "--file-type", "bf16")
 ADMIN_UNITS = ("weaver-admin.socket", "weaver-admin.service")
 # The text create-agent.sh's `allows` hands `sh -c` for a look as an account
 # (#577), and the call it makes.
@@ -1890,7 +1894,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def create_naming(self, *args):
         self.install_stack()
-        return self.run_script("create-agent.sh", "m1", "--artifact", str(self.artifact), *args)
+        return self.run_script("create-agent.sh", "m1", "--artifact", str(self.artifact), *BASE_FLAGS, *args)
 
     def assert_no_printed_root_command(self, result):
         # No script prints a root command for the operator to copy, every
@@ -2029,7 +2033,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             for mode in ((), ("--apply",)):
                 with self.subTest(flag=flag, value=value, mode=mode):
                     self.log.unlink(missing_ok=True)
-                    args = ["m1", "--artifact", str(self.artifact)] if flag == "--session" else ["m1"]
+                    args = ["m1", "--artifact", str(self.artifact), *BASE_FLAGS] if flag == "--session" else ["m1"]
                     result = self.run_script("create-agent.sh", *args, flag, value, *mode)
                     self.assertEqual(result.returncode, 1, result.stderr)
                     self.assertIn("cannot hold as written", result.stderr)
@@ -2056,6 +2060,55 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual(binding["adapter"], {"artifact": values["--adapter"], "sha256": "a" * 64,
                                               "base-blake3": "b" * 64, "scale": 0.7})
         self.assertEqual(binding["artifact"], str(self.artifact))
+
+    def test_the_base_members_are_written_as_declared(self):
+        # weaver-types-Spec section 2: one --sha256 digest is written as the
+        # binding's string, several comma-separated as its list in the given
+        # order, and --file-type as given, and the plan names the base. No
+        # model file is read: the artifact here is never opened. Perturbations:
+        # write the list as one string, or drop file-type, and the read below
+        # fails.
+        import tomllib
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("base            file-type bf16, 1 declared sha256", result.stdout)
+        binding = tomllib.loads((self.decl / "agent.toml").read_text())["spu-instruction"]["decoder"]["model-binding"]
+        self.assertEqual((binding["sha256"], binding["file-type"]), (BASE_DIGEST, "bf16"))
+        self.reset_made()
+        split = ["d" * 64, "e" * 64]
+        result = self.run_script("create-agent.sh", "m1", "--artifact", str(self.artifact),
+                                 "--sha256", ",".join(split), "--file-type", "q8_0", "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        binding = tomllib.loads((self.decl / "agent.toml").read_text())["spu-instruction"]["decoder"]["model-binding"]
+        self.assertEqual((binding["sha256"], binding["file-type"]), (split, "q8_0"))
+
+    def test_a_missing_or_malformed_base_member_refuses_before_anything(self):
+        # weaver-types-Spec section 2: both members are required on the
+        # serving decode binding this script writes, and each refuses here as
+        # the parse would refuse it, in both modes, before any command: a
+        # digest not 64 lowercase hexadecimal characters, an empty entry in
+        # the list, and a precision off the list. Perturbations: default
+        # either flag, or write a value unchecked, and the plan runs.
+        cases = [
+            ((("--file-type", "bf16")), "name the base's SHA-256"),
+            ((("--sha256", BASE_DIGEST)), "name the base's precision"),
+            (("--sha256", "C" * 64, "--file-type", "bf16"), "--sha256 is 64 lowercase"),
+            (("--sha256", "c" * 63, "--file-type", "bf16"), "--sha256 is 64 lowercase"),
+            (("--sha256", BASE_DIGEST + ",", "--file-type", "bf16"), "--sha256 is 64 lowercase"),
+            (("--sha256", BASE_DIGEST + ",," + BASE_DIGEST, "--file-type", "bf16"), "--sha256 is 64 lowercase"),
+            (("--sha256", BASE_DIGEST, "--file-type", "fp32"), "--file-type is bf16, f16 or q8_0"),
+        ]
+        self.install_stack()
+        for flags, said in cases:
+            for mode in ((), ("--apply",)):
+                with self.subTest(flags=flags, mode=mode):
+                    self.log.unlink(missing_ok=True)
+                    result = self.run_script("create-agent.sh", "m1", "--artifact", str(self.artifact),
+                                             *flags, *mode)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(said, result.stderr)
+                    self.assertEqual(self.calls(), [])
 
     def test_a_partial_or_malformed_adapter_refuses_before_anything(self):
         # ADP-5's guards, in both modes, before any command: three of the
@@ -2089,7 +2142,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 with self.subTest(given=given, mode=mode):
                     self.log.unlink(missing_ok=True)
                     args = [a for flag, value in given.items() for a in (flag, value)]
-                    result = self.run_script("create-agent.sh", "m1", "--artifact", str(self.artifact),
+                    result = self.run_script("create-agent.sh", "m1", "--artifact", str(self.artifact), *BASE_FLAGS,
                                              *args, *mode)
                     self.assertEqual(result.returncode, 1, result.stderr)
                     self.assertIn(said, result.stderr)
@@ -2163,7 +2216,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             for mode in ((), ("--apply",)):
                 with self.subTest(given=given, mode=mode):
                     self.log.unlink(missing_ok=True)
-                    result = self.run_script("create-agent.sh", "m1", "--artifact", str(self.artifact),
+                    result = self.run_script("create-agent.sh", "m1", "--artifact", str(self.artifact), *BASE_FLAGS,
                                              *mode, *given)
                     self.assertEqual(result.returncode, 1, result.stderr)
                     self.assertIn(said, result.stderr)
@@ -2519,7 +2572,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.env["SETQUOTA_HOLD"] = str(hold)
                 try:
                     run = subprocess.Popen(["bash", str(self.repo / "deploy" / "create-agent.sh"), "m1",
-                                            "--artifact", str(self.artifact), "--engine", "sqlite",
+                                            "--artifact", str(self.artifact), *BASE_FLAGS, "--engine", "sqlite",
                                             "--home-quota", "64G", "--apply"],
                                            env=self.env, text=True, stdin=subprocess.DEVNULL,
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
@@ -2878,7 +2931,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertTrue(any(c[:12] == look_as("weaver-m1", "-x", "")[:12] for c in calls))
         self.assert_rule(["show", "validate", "load", "unload", "stop", "save-point", "restore", "force-unload",
                           "read-loop", "install-loop", "gate-request", "gate-adopt", "seed", "read-prompt",
-                          "list-save-points"])
+                          "list-save-points", "check-model"])
         # **No loop is installed, and the closing lines say so** (the
         # operator's ruling of 2026-12-08): the first loop is built in Weaver
         # Web, and validate follows it, since validate refuses an agent with
@@ -3087,16 +3140,18 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_the_connector_role_chooses_the_rules_lines(self):
         # weaver-admin-Spec section 2: the observer's rule grants `show`,
         # `read-loop`, `read-prompt` and `list-save-points`, the operator's
-        # adds the eleven that change the agent, lay its loop, enroll its
-        # gate-con or seed its prompt, each a fixed line (the operator
-        # contract sections 2, 8.11 and 8.12, fifteen in all). An observer is
-        # never granted `seed`. Perturbation: ignore --connector-role and the
-        # observer gets all fifteen.
+        # adds the twelve that change the agent, lay its loop, enroll its
+        # gate-con, seed its prompt or check its model as root, each a fixed
+        # line (the operator contract sections 2, 8.11, 8.12 and 8.13,
+        # sixteen in all). An observer is never granted `seed` or
+        # `check-model`. Perturbation: ignore --connector-role and the
+        # observer gets all sixteen.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--connector-role", "observer", "--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_rule(["show", "read-loop", "read-prompt", "list-save-points"])
         self.assertNotIn(" seed m1", self.rule.read_text())
+        self.assertNotIn(" check-model m1", self.rule.read_text())
         self.assertNotIn(" load m1", self.rule.read_text())
         self.assertNotIn(" install-loop m1", self.rule.read_text())
         self.assertNotIn(" gate-request m1", self.rule.read_text())
@@ -3682,7 +3737,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         for reserved in ("gatecon", "admincon"):
             with self.subTest(reserved=reserved):
                 self.install_stack()
-                result = self.run_script("create-agent.sh", reserved, "--artifact", str(self.artifact))
+                result = self.run_script("create-agent.sh", reserved, "--artifact", str(self.artifact), *BASE_FLAGS)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"'{reserved}' is reserved", result.stderr)
         self.assertEqual(self.calls(), [])
@@ -3698,7 +3753,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         for name in ("a", "M1", "1m", "m-1", "m_1", "m1-gate", "m1.x", "a" * 17, "m1 "):
             with self.subTest(refused=name):
                 self.install_stack()
-                result = self.run_script("create-agent.sh", name, "--artifact", str(self.artifact))
+                result = self.run_script("create-agent.sh", name, "--artifact", str(self.artifact), *BASE_FLAGS)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(said, result.stderr)
         self.assertEqual(self.calls(), [])
@@ -3707,7 +3762,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         for name in ("m1", "ab", "a" * 16):
             with self.subTest(admitted=name):
                 self.install_stack()
-                result = self.run_script("create-agent.sh", name, "--artifact", str(self.artifact))
+                result = self.run_script("create-agent.sh", name, "--artifact", str(self.artifact), *BASE_FLAGS)
                 self.assertNotIn(said, result.stderr)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("plan only", result.stdout)
@@ -3723,7 +3778,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         for reserved in ("admin", "adminx", "admin1", "stack"):
             with self.subTest(reserved=reserved):
                 self.install_stack()
-                result = self.run_script("create-agent.sh", reserved, "--artifact", str(self.artifact))
+                result = self.run_script("create-agent.sh", reserved, "--artifact", str(self.artifact), *BASE_FLAGS)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"'{reserved}' is reserved", result.stderr)
                 self.assertIn("/etc/weaver/admin*", result.stderr)
@@ -3901,7 +3956,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     try:
                         # update/create use the recorded binary directory.
                         scripts = [("update-stack.sh", ()), ("create-agent.sh", (
-                            "m1", "--artifact", str(self.artifact)))]
+                            "m1", "--artifact", str(self.artifact), *BASE_FLAGS))]
                         # bootstrap uses prefix/bin, as its layout requires.
                         if relative == "bin/pyworker":
                             scripts = [("bootstrap-stack.sh", ())]
@@ -9850,14 +9905,14 @@ esac
         # Perturbation: drop any one refusal, and its case fails.
         archive = self.root / "archive"
         archive.mkdir()
-        apply = ["--apply", "--archive", str(archive), "--artifact", str(self.artifact)]
+        apply = ["--apply", "--archive", str(archive), "--artifact", str(self.artifact), *BASE_FLAGS]
         # **An archive directory another principal writes refuses** (the
         # commit security review of 36f1374): root's tar would follow a link
         # planted at the archive's name. Perturbation: drop the closed walk.
         open_archive = self.root / "open-archive"
         open_archive.mkdir()
         open_archive.chmod(0o777)
-        open_apply = ["--apply", "--archive", str(open_archive), "--artifact", str(self.artifact)]
+        open_apply = ["--apply", "--archive", str(open_archive), "--artifact", str(self.artifact), *BASE_FLAGS]
         # **A sticky one refuses too**, /tmp's shape: sticky stops another
         # user removing a name, never creating one. A sticky directory above
         # a closed one is allowed (the suite's own scratch sits under /tmp).
@@ -9865,7 +9920,7 @@ esac
         sticky_archive = self.root / "sticky-archive"
         sticky_archive.mkdir()
         sticky_archive.chmod(0o1777)
-        sticky_apply = ["--apply", "--archive", str(sticky_archive), "--artifact", str(self.artifact)]
+        sticky_apply = ["--apply", "--archive", str(sticky_archive), "--artifact", str(self.artifact), *BASE_FLAGS]
         marker = self.stack / "verify-lifecycle-m1"
         cases = (
             ("bad name", {}, None, ["--agent", "M1"], "lowercase letters and digits"),
@@ -10029,7 +10084,7 @@ esac
                 self.env[fail] = "nobody"
                 try:
                     result = self.lifecycle("--root-operator", "--apply", "--archive", str(archive),
-                                            "--artifact", str(self.artifact))
+                                            "--artifact", str(self.artifact), *BASE_FLAGS)
                 finally:
                     self.env.pop(fail)
                 self.assertNotEqual(result.returncode, 0, result.stdout)

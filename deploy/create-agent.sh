@@ -5,8 +5,17 @@
 # runs its verbs through, laying the box's three accounts where they are
 # absent.
 #
-#   ./deploy/create-agent.sh fred --engine sqlite --artifact /path/to.gguf            plan only
-#   ./deploy/create-agent.sh fred --engine sqlite --artifact /path/to.gguf --apply    act
+#   ./deploy/create-agent.sh fred --artifact /path/to.gguf --sha256 <hex> --file-type bf16            plan only
+#   ./deploy/create-agent.sh fred --artifact /path/to.gguf --sha256 <hex> --file-type bf16 --apply    act
+#
+# **The base's sha256 and file-type are required** (weaver-types-Spec section
+# 2): --sha256 takes the SHA-256 of the artifact's one file, or for a split
+# or a directory, the files' digests comma-separated in the weights hash's
+# order, and --file-type takes bf16, f16 or q8_0. Both are written into the
+# decode binding as the operator declares them, judged for their shape alone:
+# the script reads no model file. `weaver-admin check-model <name>` confirms
+# them against the files as root (weaver-admin-Spec section 4, the model's
+# check at pairing).
 #
 # Options: --engine sqlite (the default, and the one engine since the service
 # engine retired on the operator's ruling of 2026-10-02 on #1), --session <name>
@@ -120,8 +129,9 @@
 # observer role grants `show`, `read-loop`, `read-prompt` and
 # `list-save-points`, and the operator role adds `validate`, `load`,
 # `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
-# `gate-request`, `gate-adopt` and `seed`, the fifteen lines `VERBS` below
-# names (the operator contract sections 2, 8.11 and 8.12). The rule is checked with
+# `gate-request`, `gate-adopt`, `seed` and `check-model`, the sixteen lines
+# `VERBS` below names (the operator contract sections 2, 8.11, 8.12 and
+# 8.13). The rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
@@ -156,6 +166,8 @@ shift || true
 APPLY=0
 ROOT_OPERATOR=0
 ARTIFACT=""
+BASE_SHA256=""
+FILE_TYPE=""
 SESSION=""
 # **The engine is an election and not a constant**, written into the
 # declaration, which `deploy/update-stack.sh` reconciles against what the build
@@ -191,6 +203,8 @@ while [ $# -gt 0 ]; do
     # exits with no message at all, which is a worse answer than the refusal
     # below.
     --artifact) [ $# -ge 2 ] || die "--artifact needs a path"; ARTIFACT=$2; shift ;;
+    --sha256)    [ $# -ge 2 ] || die "--sha256 needs a digest, or digests comma-separated"; BASE_SHA256=$2; shift ;;
+    --file-type) [ $# -ge 2 ] || die "--file-type needs bf16, f16 or q8_0"; FILE_TYPE=$2; shift ;;
     --session)  [ $# -ge 2 ] || die "--session needs a name"; SESSION=$2; shift ;;
     --member-identity) die "--member-identity is retired as of 2026-09-15, issue #545. The
    member's account is weaver-<name>-state, derived by weaver-admin from the
@@ -218,7 +232,7 @@ done
 
 # The name is a unix user, a group and a directory, so it is bounded to what
 # all three accept without quoting.
-[ -n "$NAME" ] || die "name the agent: create-agent.sh <name> --artifact <path>"
+[ -n "$NAME" ] || die "name the agent: create-agent.sh <name> --artifact <path> --sha256 <hex> --file-type <name>"
 [[ "$NAME" =~ ^[a-z][a-z0-9]{1,15}$ ]] || die "the name is lowercase letters and digits, 2 to 16 characters: '$NAME'"
 # **The box's connector accounts' names are not agents'** (weaver-admin-Spec
 # section 4): an agent named gatecon would own weaver-gatecon, the caller of
@@ -267,6 +281,29 @@ for pair in "${TOML_STRINGS[@]}"; do
     die "the $field '$value' carries a double quote, a backslash or a control character, which the declaration's TOML string cannot hold as written"
   fi
 done
+# **The base's two members, judged for their shape and nothing more**
+# (weaver-types-Spec section 2), each refused here as the parse refuses it.
+# One digest is written as a string, several as a list, each 64 lowercase
+# hexadecimal characters. How many files the artifact holds is
+# `check-model`'s to judge, since the script reads no model file.
+[ -n "$BASE_SHA256" ] || die "name the base's SHA-256 the check confirms: --sha256 <hex>, or <hex>,<hex>,... for a split or a directory"
+[ -n "$FILE_TYPE" ] || die "name the base's precision: --file-type bf16, f16 or q8_0"
+IFS=, read -r -a BASE_DIGESTS <<<"$BASE_SHA256"
+[[ "$BASE_SHA256" != *, && "$BASE_SHA256" != ,* && "$BASE_SHA256" != *,,* ]] \
+  || die "--sha256 is 64 lowercase hexadecimal characters, or several comma-separated: '$BASE_SHA256'"
+for digest in "${BASE_DIGESTS[@]}"; do
+  [[ "$digest" =~ ^[0-9a-f]{64}$ ]] \
+    || die "--sha256 is 64 lowercase hexadecimal characters, or several comma-separated: '$BASE_SHA256'"
+done
+case "$FILE_TYPE" in
+  bf16|f16|q8_0) ;;
+  *) die "--file-type is bf16, f16 or q8_0: '$FILE_TYPE'" ;;
+esac
+if [ "${#BASE_DIGESTS[@]}" -eq 1 ]; then
+  SHA256_TOML="\"${BASE_DIGESTS[0]}\""
+else
+  SHA256_TOML="[$(printf '"%s", ' "${BASE_DIGESTS[@]}" | sed 's/, $//')]"
+fi
 if [ "$ADAPTER_GIVEN" -eq 4 ]; then
   # The digests are written as the parse requires them, 64 lowercase
   # hexadecimal characters. The scale is written bare into TOML, which would
@@ -287,7 +324,7 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model" ;;
   observer) VERBS="show read-loop read-prompt list-save-points" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac
@@ -818,7 +855,9 @@ tunable-values = { context-capacity = $CONTEXT_CAPACITY, max-tokens-per-turn = $
 
 [spu-instruction.decoder.model-binding]
 artifact = "$ARTIFACT"
-devices = [$DEVICES_TOML]$ADAPTER_TABLE
+devices = [$DEVICES_TOML]
+sha256 = $SHA256_TOML
+file-type = "$FILE_TYPE"$ADAPTER_TABLE
 
 [gate-instruction.access-rule]
 allowed-uids = [${GATECON_UID:-65534}]
@@ -1104,6 +1143,7 @@ plan "roles.toml      trace-reader = $ADMIN_USER"
 plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
 plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION, artifact $ARTIFACT; edited with sudoedit"
 plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, turn-context $TURN_CONTEXT_SHOWN"
+plan "base            file-type $FILE_TYPE, ${#BASE_DIGESTS[@]} declared sha256; confirmed against the files by check-model as root"
 [ "$ADAPTER_GIVEN" -eq 0 ] || plan "adapter         $ADAPTER at scale $ADAPTER_SCALE, declared sha256 $ADAPTER_SHA256 over base blake3 $BASE_BLAKE3; checked by the SPU at admission"
 plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft, entered by admin's seed verb while the agent is unloaded (weaver-admin-Spec section 4)"
 plan "logs            $HOME_DIR/admin.log and worker.log, made by admin at the first verb"

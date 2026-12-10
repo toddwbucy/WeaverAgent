@@ -14,7 +14,7 @@
 #
 #   ./deploy/verify-lifecycle.sh --agent vtest1                          plan only
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --artifact <gguf> \
-#       --archive <dir> --apply                                          act
+#       --sha256 <hex> --file-type bf16 --archive <dir> --apply         act
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --cleanup                plan the take-down
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --cleanup --archive <dir> --apply
 #
@@ -86,6 +86,11 @@ on a single-purpose appliance where root is the operator, as root with
 
   --agent <name>          the throwaway agent; refused if it already exists
   --artifact <path>       the model the agent's decoder binds (required with --apply)
+  --sha256 <hex>[,<hex>...]
+                          the base's SHA-256, one per file, which step 1 passes
+                          to create-agent.sh (required with --apply)
+  --file-type <name>      the base's precision, bf16, f16 or q8_0, passed the
+                          same way (required with --apply)
   --archive <dir>         where step 9 archives the territory and the root
                           before removing them (default: ~/.weaver-archive,
                           made 0700 if absent); it must be writable by you
@@ -132,6 +137,8 @@ die()  { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
 
 AGENT=""
 ARTIFACT=""
+BASE_SHA256=""
+FILE_TYPE=""
 ARCHIVE=""
 CHECKOUT=""
 ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
@@ -146,6 +153,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --agent)        [ $# -ge 2 ] || die "--agent needs a name"; AGENT=$2; shift ;;
     --artifact)     [ $# -ge 2 ] || die "--artifact needs a path"; ARTIFACT=$2; shift ;;
+    --sha256)       [ $# -ge 2 ] || die "--sha256 needs a digest, or digests comma-separated"; BASE_SHA256=$2; shift ;;
+    --file-type)    [ $# -ge 2 ] || die "--file-type needs bf16, f16 or q8_0"; FILE_TYPE=$2; shift ;;
     --archive)      [ $# -ge 2 ] || die "--archive needs a directory"; ARCHIVE=$2; shift ;;
     --checkout)     [ $# -ge 2 ] || die "--checkout needs a directory"; CHECKOUT=$2; shift ;;
     --admin-base)   [ $# -ge 2 ] || die "--admin-base needs a directory"; ADMIN_BASE=$2; shift ;;
@@ -377,6 +386,8 @@ if [ "$APPLY" -eq 1 ]; then
   ARCHIVE=$(realpath -e -- "$ARCHIVE")
   if [ "$CLEANUP" -eq 0 ]; then
     [ -n "$ARTIFACT" ] || die "--apply needs --artifact <path>: step 1's create-agent.sh binds it"
+    [ -n "$BASE_SHA256" ] || die "--apply needs --sha256 <hex>: step 1's create-agent.sh declares it"
+    [ -n "$FILE_TYPE" ] || die "--apply needs --file-type <name>: step 1's create-agent.sh declares it"
     [ -n "${CARGO_TARGET_DIR:-}" ] || die "set CARGO_TARGET_DIR to a private directory: step 0 runs update-stack.sh's plan, which builds the tree"
   fi
 fi
@@ -954,9 +965,9 @@ step_0() {
 
 step_1() {
   begin_step 1 "weaver-admin-Spec sections 2 and 9; weaver-state-PRD section 4" "create the agent and judge its layout"
-  run_line "deploy/create-agent.sh $A$ROOT_FLAG --artifact ${ARTIFACT:-<--artifact>}"
+  run_line "deploy/create-agent.sh $A$ROOT_FLAG --artifact ${ARTIFACT:-<--artifact>} --sha256 ${BASE_SHA256:-<--sha256>} --file-type ${FILE_TYPE:-<--file-type>}"
   run_line "write the creation marker $MARKER (root, 0644)"
-  run_line "deploy/create-agent.sh $A$ROOT_FLAG --artifact ${ARTIFACT:-<--artifact>} --apply"
+  run_line "deploy/create-agent.sh $A$ROOT_FLAG --artifact ${ARTIFACT:-<--artifact>} --sha256 ${BASE_SHA256:-<--sha256>} --file-type ${FILE_TYPE:-<--file-type>} --apply"
   want "the plan ends PENDING --apply and == plan only"
   want "the apply prints == accounts, == territory, == declaration, the wall lines, == sudo rule, == admission, == made, in order"
   if [ "$ROOT_OPERATOR" -eq 1 ]; then
@@ -968,12 +979,13 @@ step_1() {
   want "$T root:$AU-state 710 directory; state/ $AU-state:$AU-state 700; save-points/ root:$AU-admin 750; trace.ndjson root:$AU-trace 640 empty; agent.toml and system-prompt.md root:$AU-admin 640"
   want "$F root:root 755 holding the territory and the home; $H $AU:$AU 2750; $R root:root 755 with every key root:root 644; $RULE root:root 440"
   want "no access entry on the territory, save-points/, the trace or the declaration"
-  want "territory names $T, operator is $OPERATOR_UID, roles.toml is trace-reader = \"$ADMIN_ACCOUNT\"; the rule grants $ADMIN_ACCOUNT the eight verbs"
+  want "territory names $T, operator is $OPERATOR_UID, roles.toml is trace-reader = \"$ADMIN_ACCOUNT\"; the rule grants $ADMIN_ACCOUNT the operator's sixteen lines"
   want "the declaration's allowed-uids names $GATECON's uid alone"
   want "$AU cannot pass the territory; $AU-state reads neither the trace nor the declaration"
   [ "$APPLY" -eq 1 ] || return 0
   local rc=0 out="$LOGDIR/step1-create"
-  script_env bash "$CHECKOUT/deploy/create-agent.sh" "$A" $ROOT_FLAG --artifact "$ARTIFACT" >"$out.plan" 2>&1 || rc=$?
+  script_env bash "$CHECKOUT/deploy/create-agent.sh" "$A" $ROOT_FLAG --artifact "$ARTIFACT" \
+    --sha256 "$BASE_SHA256" --file-type "$FILE_TYPE" >"$out.plan" 2>&1 || rc=$?
   expect_eq "create-agent.sh's plan exits 0" 0 "$rc"
   expect_in_order "create-agent.sh's plan ends PENDING --apply, then == plan only" "$out.plan" "PENDING --apply" "== plan only"
   # The marker before the act, so a create that stops part way is ours to clean.
@@ -981,7 +993,8 @@ step_1() {
   root chmod 0644 -- "$MARKER"
   CREATED=1
   rc=0
-  script_env bash "$CHECKOUT/deploy/create-agent.sh" "$A" $ROOT_FLAG --artifact "$ARTIFACT" --apply >"$out.apply" 2>&1 || rc=$?
+  script_env bash "$CHECKOUT/deploy/create-agent.sh" "$A" $ROOT_FLAG --artifact "$ARTIFACT" \
+    --sha256 "$BASE_SHA256" --file-type "$FILE_TYPE" --apply >"$out.apply" 2>&1 || rc=$?
   sed 's/^/     /' "$out.apply"
   expect_eq "create-agent.sh --apply exits 0" 0 "$rc"
   local -a needles=("== accounts" "== territory" "== declaration"
@@ -1747,6 +1760,7 @@ plan "creation mark   $MARKER"
 plan "archive         ${ARCHIVE:-<--archive, default ~/.weaver-archive made 0700>}"
 if [ "$CLEANUP" -eq 0 ]; then
   plan "artifact        ${ARTIFACT:-<--artifact, required with --apply>}"
+  plan "base            sha256 ${BASE_SHA256:-<--sha256, required with --apply>}, file-type ${FILE_TYPE:-<--file-type, required with --apply>}"
 fi
 
 if [ "$APPLY" -eq 1 ]; then
@@ -1825,7 +1839,7 @@ if [ "$KEEP" -eq 1 ]; then
   if [ "$APPLY" -eq 1 ]; then
     say "PASS: every step of $A's lifecycle before the take-down answered as expected"
   else
-    say "plan only: nothing was acted on; rerun with --artifact <path> --apply --keep to act"
+    say "plan only: nothing was acted on; rerun with --artifact <path> --sha256 <hex> --file-type <name> --apply --keep to act"
   fi
   exit 0
 fi
@@ -1837,5 +1851,5 @@ if [ "$APPLY" -eq 1 ]; then
   say "PASS: every step of $A's lifecycle answered as expected"
 else
   say "plan only"
-  plan "nothing was acted on; rerun with --artifact <path> --archive <dir> --apply to act"
+  plan "nothing was acted on; rerun with --artifact <path> --sha256 <hex> --file-type <name> --archive <dir> --apply to act"
 fi
