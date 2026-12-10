@@ -1047,9 +1047,11 @@ fn the_custody_gids_hold_the_named_group() {
 }
 
 /// **A split's later shard whose header is of the other format refuses
-/// `header-unparsed`**: the first container fixes the format. Perturbation:
-/// let each header set the format and the GGUF bytes behind a
-/// `.safetensors` name are judged as GGUF and the check answers.
+/// `header-unparsed`**: the first container fixes the format, either way.
+/// Perturbations: let each header set the format and the GGUF bytes behind a
+/// `.safetensors` name are judged as GGUF and the check answers, and read a
+/// later GGUF shard's bytes with no magic and the safetensors bytes behind a
+/// `.gguf` name answer.
 #[test]
 fn a_shard_of_the_other_format_refuses_header_unparsed() {
     let fixture = fixture("mixed");
@@ -1059,6 +1061,22 @@ fn a_shard_of_the_other_format_refuses_header_unparsed() {
     let later = fixture.write("m-00002-of-00002.safetensors", &second);
     refused_unread(
         fixture.check(&named, list(&[&first, &second]), FileType::Bf16),
+        &later,
+        Reason::HeaderUnparsed,
+    );
+    let first = gguf(Some(32), Some((0, 2)));
+    let second = safetensors(&["BF16"]);
+    let named = fixture.write("g-00001-of-00002.gguf", &first);
+    let later = fixture.write("g-00002-of-00002.gguf", &second);
+    refused_unread(
+        fixture.check(&named, list(&[&first, &second]), FileType::Bf16),
+        &later,
+        Reason::HeaderUnparsed,
+    );
+    let short = b"GG".to_vec();
+    let later = fixture.write("g-00002-of-00002.gguf", &short);
+    refused_unread(
+        fixture.check(&named, list(&[&first, &short]), FileType::Bf16),
         &later,
         Reason::HeaderUnparsed,
     );

@@ -582,10 +582,14 @@ struct Plan {
 /// What a file's read parses from its opening bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Role {
-    /// No header: a sidecar, or a later GGUF shard.
+    /// No header: a sidecar.
     Bytes,
     /// A container, whose format its first bytes say.
     Container,
+    /// A later shard of a GGUF split: its header is not parsed, since it
+    /// carries the split's keys alone, but its first four bytes must be the
+    /// GGUF magic, so a shard of the other format is no shard of the split.
+    LaterGguf,
 }
 
 impl Plan {
@@ -593,13 +597,16 @@ impl Plan {
     /// format, then every later shard's of a safetensors split. A GGUF's
     /// precision is read from its first shard alone, since a split's later
     /// shards carry its `split.*` keys alone, and is confirmed for them by
-    /// their digests. The walk's order reads the first shard before the
+    /// their digests, each later shard's magic read to hold the format. The
+    /// walk's order reads the first shard before the
     /// later ones, their zero-padded names sorting in split order.
     fn role(&self, index: usize, format: Option<Format>) -> Role {
         let first = self.containers.first() == Some(&index);
         let later = !first && self.containers.contains(&index);
         if first || (later && format == Some(Format::Safetensors)) {
             Role::Container
+        } else if later && format == Some(Format::Gguf) {
+            Role::LaterGguf
         } else {
             Role::Bytes
         }
@@ -1044,6 +1051,13 @@ fn read_once(
             _ => remaining -= read as u64,
         }
         hasher.update(&buffer[..read]);
+        if role == Role::LaterGguf && opening.len() < 4 {
+            let take = (4 - opening.len()).min(read);
+            opening.extend_from_slice(&buffer[..take]);
+            if opening.len() == 4 && opening != b"GGUF" {
+                return Err(unread(path, Reason::HeaderUnparsed));
+            }
+        }
         if role == Role::Container && header.is_none() {
             opening.extend_from_slice(&buffer[..read]);
             match parse_header(&opening) {
@@ -1061,7 +1075,9 @@ fn read_once(
             }
         }
     }
-    if role == Role::Container && header.is_none() {
+    if (role == Role::Container && header.is_none())
+        || (role == Role::LaterGguf && opening.len() < 4)
+    {
         return Err(unread(path, Reason::HeaderUnparsed));
     }
     Ok((format!("{:x}", hasher.finalize()), header))

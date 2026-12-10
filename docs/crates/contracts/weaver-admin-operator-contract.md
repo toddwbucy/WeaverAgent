@@ -1741,7 +1741,7 @@ sections 2 and 4).
   listings, or a file ended before the size `fstat` gave at its open or held a byte
   past it), `replaced` (a path no longer names the object the check opened),
   `header-bound` (a header runs past 100,000,000 bytes), `header-unparsed` (a header does
-  not parse, a split's later shard carries the other format's header, or a safetensors
+  not parse, a split's later shard is of the other format, or a safetensors
   `dtype` is not 1 to 16 bytes of capitals, digits and `_`, or one shard names more than
   16 distinct `dtype`s) and `ambiguous` (a directory's top level holds no container, or several
   that are not one split). A word outside the list is never sent.

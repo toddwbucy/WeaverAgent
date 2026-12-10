@@ -2001,8 +2001,9 @@ serving binding alone, and a declaration naming no kind is serving.
    between two reads cannot be confirmed as a pair. The header read stops at 100,000,000
    bytes, the safetensors format's own header bound, on either format, and a header past
    it or one that does not parse refuses `ModelUnread`. **The first container's header
-   fixes the format**, and a later shard whose header is of the other format does not
-   parse. A safetensors `dtype` that is not 1 to 16 bytes of ASCII capitals, digits and
+   fixes the format**, and a later shard of the other format does not parse: a later
+   safetensors shard's header is parsed, and a later GGUF shard's opening four bytes
+   must be the GGUF magic, its keys unread. A safetensors `dtype` that is not 1 to 16 bytes of ASCII capitals, digits and
    `_`, or a shard naming more than 16 distinct `dtype`s, does not parse either, so
    `found`, which lists them, stays within the service's 64 KiB answer. A safetensors
    artifact whose headers name no tensor is found `absent`. A mismatch, a GGUF with no
