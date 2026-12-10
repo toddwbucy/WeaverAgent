@@ -15,4 +15,5 @@ install-carry.sh
 carry_set.py
 program_check.py
 program_check_tables.py
+program_check_siblings.py
 loop-grant.sh
