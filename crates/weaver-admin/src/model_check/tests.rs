@@ -429,7 +429,9 @@ fn a_link_leading_off_the_root_refuses() {
 
 /// **A file the agent's account owns, or can write by its group or as
 /// others, refuses `custody`**, and so does such a directory of the
-/// artifact. Perturbation: answer `false` from `held_by` and each answers.
+/// artifact. The owner case owns the root too, the fixture having one
+/// owner, so it refuses at the root, the first directory its route passes.
+/// Perturbation: answer `false` from `held_by` and each answers.
 #[test]
 fn a_file_the_agent_holds_refuses_custody() {
     let fixture = fixture("custody");
@@ -444,7 +446,7 @@ fn a_file_the_agent_holds_refuses_custody() {
     };
     refused_unread(
         check(&binding, &fixture.roots(), &owner),
-        &artifact,
+        &fixture.root,
         Reason::Custody,
     );
     std::fs::set_permissions(&artifact, std::fs::Permissions::from_mode(0o664)).unwrap();
@@ -832,7 +834,8 @@ fn a_filesystem_mounted_beneath_the_root_refuses_as_root() {
     // Unmounted before the judgment, so the scratch is removed whole.
     // SAFETY: a C string this test owns, valid for the call.
     assert_eq!(unsafe { nix::libc::umount2(target.as_ptr(), 0) }, 0);
-    refused_unread(answer, &artifact, Reason::OffRoot);
+    // The route meets the mount at its mount point and names it.
+    refused_unread(answer, &mounted, Reason::OffRoot);
 }
 
 /// **The watch that runs on an ordinary `cargo test`**: re-executes the
@@ -873,5 +876,74 @@ fn a_filesystem_mounted_beneath_the_root_is_watched_inside_a_namespace() {
     assert!(
         output.status.success() && stdout.contains("test result: ok. 1 passed"),
         "the mount-beneath instrument failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+}
+
+/// **Every directory the path's resolution passes is judged for custody**:
+/// the root itself, a directory between the root and the file, and the
+/// directory a link's target is reached through, each one the agent's
+/// account could write by its mode bits, refuses `custody` naming it, since
+/// a rename there would put another file under the confirmed name.
+/// Perturbation: drop `judge_route` from `resolve` and each answers.
+#[test]
+fn a_directory_on_the_route_the_agent_can_write_refuses_custody() {
+    let fixture = fixture("route");
+    let bytes = gguf(Some(32), None);
+    let mode = |path: &Path, bits: u32| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap();
+    };
+    let artifact = fixture.write("org/base.gguf", &bytes);
+    let org = fixture.root.join("org");
+    checked(
+        fixture.check(&artifact, one(&bytes), FileType::Bf16),
+        1,
+        &artifact,
+    );
+    mode(&fixture.root, 0o757);
+    refused_unread(
+        fixture.check(&artifact, one(&bytes), FileType::Bf16),
+        &fixture.root,
+        Reason::Custody,
+    );
+    mode(&fixture.root, 0o755);
+    mode(&org, 0o757);
+    refused_unread(
+        fixture.check(&artifact, one(&bytes), FileType::Bf16),
+        &org,
+        Reason::Custody,
+    );
+    mode(&org, 0o755);
+    fixture.write("blobs/one", &bytes);
+    let blobs = fixture.root.join("blobs");
+    let link = org.join("linked.gguf");
+    symlink("../blobs/one", &link).unwrap();
+    checked(fixture.check(&link, one(&bytes), FileType::Bf16), 1, &link);
+    mode(&blobs, 0o757);
+    refused_unread(
+        fixture.check(&link, one(&bytes), FileType::Bf16),
+        &blobs,
+        Reason::Custody,
+    );
+}
+
+/// **A name whose split fields would be cut inside a character is no
+/// split**, and the check answers for it rather than panic: the pattern's
+/// fixed offsets fall inside the two bytes of U+00E9 in each name below.
+/// Perturbation: slice with `split_at` and the test panics.
+#[test]
+fn a_name_cut_inside_a_character_is_no_split() {
+    for name in [
+        "aaaaaaaaaaaa\u{e9}12345678.gguf",
+        "abc\u{e9}1234-of-00002.gguf",
+    ] {
+        assert_eq!(split_pattern(Path::new(name)), None, "{name}");
+    }
+    let fixture = fixture("character");
+    let bytes = gguf(Some(32), None);
+    let artifact = fixture.write("aaaaaaaaaaaa\u{e9}12345678.gguf", &bytes);
+    checked(
+        fixture.check(&artifact, one(&bytes), FileType::Bf16),
+        1,
+        &artifact,
     );
 }

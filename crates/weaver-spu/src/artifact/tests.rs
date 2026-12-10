@@ -92,6 +92,9 @@ fn the_split_pattern_is_exact() {
         // An index outside the set it claims membership of.
         "/m/model-00000-of-00002.gguf",
         "/m/model-00003-of-00002.gguf",
+        // A field's fixed offset inside a character's bytes, refused, not a panic.
+        "/m/aaaaaaaaaaaa\u{e9}12345678.gguf",
+        "/m/abc\u{e9}1234-of-00002.gguf",
     ] {
         assert!(
             super::split_pattern(Path::new(miss)).is_none(),

@@ -294,7 +294,7 @@ fn split_pattern(path: &Path) -> Option<(PathBuf, u32, &'static str)> {
     if rest.len() < 15 {
         return None;
     }
-    let (head, of_part) = rest.split_at(rest.len() - 9);
+    let (head, of_part) = rest.split_at_checked(rest.len() - 9)?;
     let count_digits = of_part.strip_prefix("-of-")?;
     // **Every character of both fields is a digit, checked rather than left
     // to the integer parse**, which accepts a leading sign the pattern does
@@ -306,7 +306,7 @@ fn split_pattern(path: &Path) -> Option<(PathBuf, u32, &'static str)> {
     if head.len() < 6 {
         return None;
     }
-    let (stem_dash, index_digits) = head.split_at(head.len() - 5);
+    let (stem_dash, index_digits) = head.split_at_checked(head.len() - 5)?;
     if !index_digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }

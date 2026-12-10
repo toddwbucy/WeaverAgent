@@ -33,7 +33,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use nix::errno::Errno;
-use nix::fcntl::{OFlag, OpenHow, ResolveFlag, openat2};
+use nix::fcntl::{OFlag, OpenHow, ResolveFlag, openat2, readlinkat};
 use nix::sys::stat::{FileStat, SFlag, fstat};
 use sha2::{Digest as _, Sha256};
 use weaver_types::{
@@ -125,6 +125,9 @@ const EAGAIN_RETRIES: u32 = 8;
 
 /// The read's chunk.
 const CHUNK: usize = 1 << 20;
+
+/// The links one route may follow, the kernel's own bound (`MAXSYMLINKS`).
+const ROUTE_HOPS: u32 = 40;
 
 /// **Why a file of the artifact could not be read as root**: the closed list
 /// `weaver-admin-operator-contract` section 8.13 names (the election's point
@@ -575,6 +578,7 @@ impl Walk<'_> {
     /// opened again read-only, each judged for custody before it is read.
     fn resolve(&mut self, relative: &Path) -> Result<Resolved, LifecycleRefusal> {
         let path = self.path(relative);
+        self.judge_route(relative)?;
         let pinned = open_beneath(self.root, relative, OFlag::O_PATH)
             .map_err(|errno| unread(&path, reason_of(errno)))?;
         let stat = fstat(&pinned).map_err(|_| unread(&path, Reason::Unreadable))?;
@@ -620,6 +624,85 @@ impl Walk<'_> {
             identity: Identity::of(&opened),
             read: std::fs::File::from(fd),
         }))
+    }
+
+    /// **Every directory the path's resolution passes, judged for custody**:
+    /// the root, each directory between it and the file, and each directory
+    /// a link's target is reached through, so no directory the agent's
+    /// account can write lets it put another file under a name the check
+    /// confirmed. The path is resolved by hand one component at a time
+    /// beneath the root, each relative link's target read and resolved in
+    /// its place, up to [`ROUTE_HOPS`] links. A `..` that would leave the
+    /// root refuses `off-root`, as do an absolute link and a crossed mount.
+    fn judge_route(&self, relative: &Path) -> Result<(), LifecycleRefusal> {
+        let root = open_beneath(
+            self.root,
+            Path::new("."),
+            OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NONBLOCK,
+        )
+        .map_err(|errno| unread(self.root_path, reason_of(errno)))?;
+        let stat = fstat(&root).map_err(|_| unread(self.root_path, Reason::Unreadable))?;
+        self.judge_custody(&stat, root.as_fd(), self.root_path)?;
+        let mut chain: Vec<(OwnedFd, PathBuf)> = vec![(root, PathBuf::new())];
+        let mut pending: std::collections::VecDeque<OsString> = relative
+            .components()
+            .map(|component| component.as_os_str().to_owned())
+            .collect();
+        let mut hops = 0;
+        while let Some(name) = pending.pop_front() {
+            if name == "." {
+                continue;
+            }
+            let (here_fd, here) = chain.last().expect("the root stays on the chain");
+            if name == ".." {
+                if chain.len() == 1 {
+                    return Err(unread(&self.path(relative), Reason::OffRoot));
+                }
+                chain.pop();
+                continue;
+            }
+            let at = here.join(&name);
+            let path = self.path(&at);
+            let pinned = open_beneath(
+                here_fd.as_fd(),
+                Path::new(&name),
+                OFlag::O_PATH | OFlag::O_NOFOLLOW,
+            )
+            .map_err(|errno| unread(&path, reason_of(errno)))?;
+            let stat = fstat(&pinned).map_err(|_| unread(&path, Reason::Unreadable))?;
+            let kind = SFlag::from_bits_truncate(stat.st_mode & SFlag::S_IFMT.bits());
+            if kind == SFlag::S_IFLNK {
+                hops += 1;
+                if hops > ROUTE_HOPS {
+                    return Err(unread(&path, Reason::Loop));
+                }
+                let target =
+                    readlinkat(&pinned, "").map_err(|_| unread(&path, Reason::Unreadable))?;
+                let target = PathBuf::from(target);
+                if target.is_absolute() {
+                    return Err(unread(&path, Reason::OffRoot));
+                }
+                for component in target.components().rev() {
+                    pending.push_front(component.as_os_str().to_owned());
+                }
+            } else if kind == SFlag::S_IFDIR {
+                let fd = open_beneath(
+                    pinned.as_fd(),
+                    Path::new("."),
+                    OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NONBLOCK,
+                )
+                .map_err(|errno| unread(&path, reason_of(errno)))?;
+                let opened = fstat(&fd).map_err(|_| unread(&path, Reason::Unreadable))?;
+                if Identity::of(&opened) != Identity::of(&stat) {
+                    return Err(unread(&path, Reason::Replaced));
+                }
+                self.judge_custody(&opened, fd.as_fd(), &path)?;
+                chain.push((fd, at));
+            } else if !pending.is_empty() {
+                return Err(unread(&path, Reason::Unresolved));
+            }
+        }
+        Ok(())
     }
 
     /// **The agent's own account must not hold it** (Spec section 4, step 2):
@@ -1181,7 +1264,7 @@ fn split_pattern(path: &Path) -> Option<(PathBuf, u32, &'static str, u32)> {
     if rest.len() < 15 {
         return None;
     }
-    let (head, of_part) = rest.split_at(rest.len() - 9);
+    let (head, of_part) = rest.split_at_checked(rest.len() - 9)?;
     let count_digits = of_part.strip_prefix("-of-")?;
     if !count_digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -1190,7 +1273,7 @@ fn split_pattern(path: &Path) -> Option<(PathBuf, u32, &'static str, u32)> {
     if head.len() < 6 {
         return None;
     }
-    let (stem_dash, index_digits) = head.split_at(head.len() - 5);
+    let (stem_dash, index_digits) = head.split_at_checked(head.len() - 5)?;
     if !index_digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
