@@ -1807,8 +1807,9 @@ as a write event in its one run and publishes the save point" (hub choice c-mxhw
 Admin-con reaches it through `seed_state` (section 8.14), on the same root line. **A seed
 replaces all of state**: its `Seeding` run restores no save point, so the next load holds
 the seed's prompt and entries alone, and whatever a loop wrote since the last seed is
-gone from the next load, though it stays in the trace. An entry is removed by seeding
-without it.
+gone from the next load, though it stays in the trace, and a rebuild from the trace
+honours the seed, landing from its run's `load` onward (`weaver-state-Spec` section 3).
+An entry is removed by seeding without it.
 
 **Its standard input is the operator contract's frame**, as `install-loop`'s: one line
 of at most 4096 bytes with its newline, then exactly `N` bytes and the end of input, read
