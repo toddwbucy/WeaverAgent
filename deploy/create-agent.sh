@@ -11,7 +11,8 @@
 # **The base's sha256 and file-type are required** (weaver-types-Spec section
 # 2): --sha256 takes the SHA-256 of the artifact's one file, or for a split
 # or a directory, the files' digests comma-separated in the weights hash's
-# order, and --file-type takes bf16, f16 or q8_0. Both are written into the
+# order, which HowToDeployANewAgent.md section 2's command prints (a sort of
+# whole paths does not give it), and --file-type takes bf16, f16 or q8_0. Both are written into the
 # decode binding as the operator declares them, judged for their shape alone:
 # the script reads no model file. `weaver-admin check-model <name>` confirms
 # them against the files as root (weaver-admin-Spec section 4, the model's

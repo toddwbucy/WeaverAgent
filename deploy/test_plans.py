@@ -2083,6 +2083,38 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         binding = tomllib.loads((self.decl / "agent.toml").read_text())["spu-instruction"]["decoder"]["model-binding"]
         self.assertEqual((binding["sha256"], binding["file-type"]), (split, "q8_0"))
 
+    def test_the_runbooks_digest_command_lists_the_files_in_the_walks_order(self):
+        # HowToDeployANewAgent.md section 2's command, run as written, prints
+        # the digests in the canonical walk's order: each directory's names as
+        # bytes, one directory at a time, so a/b before a-c, dot-entries aside.
+        # The same layout and order are held against admin's walk by
+        # the_walk_reads_each_directory_s_names_in_byte_order. A split named by
+        # its second shard lists both shards in split order, and a file lists
+        # itself. Perturbation: sort whole paths in the command and the
+        # directory's list puts a-c first.
+        text = (DEPLOY / "HowToDeployANewAgent.md").read_text()
+        opening = "```sh\npython3 -I - /opt/weaver/models/<artifact> <<'EOF'\n"
+        self.assertEqual(text.count(opening), 1)
+        block = text.split(opening, 1)[1].split("\nEOF\n```", 1)[0]
+        digest = lambda data: hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            files = {"dir/a/b": b"b", "dir/a-c": b"c", "dir/base.gguf": b"g", "dir/.hidden": b"h",
+                     "split/base-00001-of-00002.gguf": b"one", "split/base-00002-of-00002.gguf": b"two",
+                     "one.gguf": b"single"}
+            for name, data in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(data)
+            for artifact, expected in (
+                    ("dir", [b"b", b"c", b"g"]),
+                    ("split/base-00002-of-00002.gguf", [b"one", b"two"]),
+                    ("one.gguf", [b"single"])):
+                with self.subTest(artifact):
+                    run = subprocess.run(["python3", "-I", "-", str(root / artifact)], input=block + "\n",
+                                         capture_output=True, text=True, timeout=60)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(run.stdout, ",".join(digest(d) for d in expected) + "\n")
+
     def test_a_missing_or_malformed_base_member_refuses_before_anything(self):
         # weaver-types-Spec section 2: both members are required on the
         # serving decode binding this script writes, and each refuses here as

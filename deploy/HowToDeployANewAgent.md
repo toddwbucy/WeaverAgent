@@ -108,7 +108,8 @@ apply: `newgrp` selects one group in one shell.
   (`REDEPLOY.md` section 3a). The carry set carries the loop runner and its install
   computes the grant on the box. It carries no loop, and `create-agent.sh` lays none
   there, as on any box.
-- The artifact is on the box, under `/opt/weaver/models`, and its hash is known. An
+- The artifact is on the box, under `/opt/weaver/models`, and its hash is known, for a
+  split or a directory the list section 2's command prints. An
   agent's identity is its artifact as much as its prompt, so record the sha256 in the
   run log with the declaration's.
 - The name collides with nothing and is neither `gatecon` nor `admincon` nor one
@@ -199,6 +200,48 @@ in the order the weights hash reads them. `--file-type` is the precision the ope
 chose: `bf16`, `f16` or `q8_0`, and a safetensors artifact takes `bf16` alone. The script
 judges their shape and reads no model file. `check-model` confirms them against the files
 before the first load (section 4).
+
+**The list is in the canonical walk's order**, each directory's names sorted as bytes,
+one directory at a time, dot-entries and all under them aside, links followed. A sort of
+whole paths does not give it: `find | sort` puts `a-c` before `a/b`, since `-` sorts
+before `/`, and `check-model` then refuses `ModelMismatch`. This prints the list for a
+file, a split named by any of its shards, or a directory, reading each file once:
+
+```sh
+python3 -I - /opt/weaver/models/<artifact> <<'EOF'
+import hashlib, os, re, sys
+
+def walk(directory):
+    for name in sorted(os.listdir(directory), key=os.fsencode):
+        if name.startswith("."):
+            continue
+        path = os.path.join(directory, name)
+        if os.path.isdir(path):
+            yield from walk(path)
+        elif os.path.isfile(path):
+            yield path
+
+def digest(path):
+    sha = hashlib.sha256()
+    with open(path, "rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            sha.update(chunk)
+    return sha.hexdigest()
+
+artifact = sys.argv[1]
+split = re.fullmatch(r"(.+)-([0-9]{5})-of-([0-9]{5})(\.gguf|\.safetensors)",
+                     os.path.basename(artifact))
+if os.path.isdir(artifact):
+    files = list(walk(artifact))
+elif split:
+    stem, _, count, suffix = split.groups()
+    files = [os.path.join(os.path.dirname(artifact), f"{stem}-{index:05d}-of-{count}{suffix}")
+             for index in range(1, int(count) + 1)]
+else:
+    files = [artifact]
+print(",".join(digest(path) for path in files))
+EOF
+```
 
 **On a single-purpose appliance root is the operator**, and root runs both lines with
 `--root-operator` added (the operator's ruling of 2026-11-16, #576). The root's
