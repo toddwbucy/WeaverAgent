@@ -7078,7 +7078,8 @@ fn check_model_declaration(artifact: &str) -> String {
 /// is read. Perturbation: drop the run lock's probe and it reads on.
 #[test]
 fn check_model_refuses_while_a_run_holds_the_run_lock() {
-    let (config, _base) = check_model_config("running", &check_model_declaration("/srv/x.gguf"));
+    let (config, _base) =
+        check_model_config("running", &check_model_declaration("/elsewhere/x.gguf"));
     let mut holder = stand_in_holder(&config);
     let answered = model_check::run(&config, &AgentName("alpha".into()));
     let _ = holder.kill();
@@ -7091,7 +7092,8 @@ fn check_model_refuses_while_a_run_holds_the_run_lock() {
 /// it reads on.
 #[test]
 fn check_model_refuses_while_an_invocation_holds_the_lock() {
-    let (config, _base) = check_model_config("in-flight", &check_model_declaration("/srv/x.gguf"));
+    let (config, _base) =
+        check_model_config("in-flight", &check_model_declaration("/elsewhere/x.gguf"));
     let holder = holding_as(&config, "load");
     let answered = model_check::run(&config, &AgentName("alpha".into()));
     end(holder);
@@ -7111,11 +7113,12 @@ fn check_model_judges_the_declaration_before_anything_is_read() {
         model_check::run(&config, &AgentName("alpha".into())),
         Err(LifecycleRefusal::ConfigInvalid { field: Some(_) })
     ));
-    let (config, _base) = check_model_config("off-mount", &check_model_declaration("/srv/x.gguf"));
+    let (config, _base) =
+        check_model_config("off-mount", &check_model_declaration("/elsewhere/x.gguf"));
     assert_eq!(
         model_check::run(&config, &AgentName("alpha".into())),
         Err(LifecycleRefusal::ModelUnread {
-            path: "/srv/x.gguf".into(),
+            path: "/elsewhere/x.gguf".into(),
             reason: "off-mount".into(),
         })
     );
@@ -7136,10 +7139,11 @@ fn check_model_parses_as_its_line_alone() {
         Err(LifecycleRefusal::Malformed)
     );
     assert_eq!(
-        surface::parse_arguments(["check-model", "alpha", "/srv/x.gguf"].map(String::from)),
+        surface::parse_arguments(["check-model", "alpha", "/elsewhere/x.gguf"].map(String::from)),
         Err(LifecycleRefusal::Malformed)
     );
-    let (config, _base) = check_model_config("other", &check_model_declaration("/srv/x.gguf"));
+    let (config, _base) =
+        check_model_config("other", &check_model_declaration("/elsewhere/x.gguf"));
     assert_eq!(
         dispatch(
             &config,
