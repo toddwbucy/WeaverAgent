@@ -696,7 +696,8 @@ for _name in _IMAGE_LISTED:
         (IMAGE_VIEW / _name).symlink_to(_link)
 _BOX_BIN_REAL = frozenset(os.path.realpath(d) for d in _BOX_BINS)
 _DEPLOY_FILES = sorted(p.name for p in DEPLOY.iterdir()
-                       if p.suffix in (".sh", ".py") and p.name not in ("test_plans.py", "program_check.py"))
+                       if p.suffix in (".sh", ".py") and p.name != "test_plans.py"
+                       and not p.name.startswith("program_check"))
 _DEPLOY_PATHS = re.compile(r"/(" + "|".join(map(re.escape, _DEPLOY_FILES)) + r")(?![\w.-])")
 _DEPLOY_NAMES = frozenset(_DEPLOY_FILES)
 _DEPLOY_LINES = {}

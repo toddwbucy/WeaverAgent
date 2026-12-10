@@ -14,4 +14,5 @@ turn.py
 install-carry.sh
 carry_set.py
 program_check.py
+program_check_tables.py
 loop-grant.sh
