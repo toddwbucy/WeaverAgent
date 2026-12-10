@@ -624,6 +624,42 @@ if [ ${#SAMPLING_SHORT[@]} -gt 0 ]; then
     || die "an --install refuses while an agent's declaration lacks a sampling default, named above. Add the keys, then rerun."
 fi
 
+# **A serving declaration whose base binding lacks its digest or precision
+# refuses by name** (weaver-types-Spec section 2): the admin this installs
+# requires `sha256` and `file-type` on the serving decode binding at every
+# verb, and the build standing now refuses both as unknown fields, so neither
+# can be added before the install. Such an agent was made under an earlier
+# declaration, and is recreated (the operator's ruling of 2026-10-08 on #1),
+# its base declared with create-agent.sh's `--sha256` and `--file-type`. A
+# diagnostic declaration is passed, the two being optional there, and a
+# declaration with no binding refuses at the parse for that.
+for agent in $AGENTS; do
+  decl=$(declaration_of "$agent") || exit 1
+  rc=0
+  kind=$(declared_in "$decl" binding-kind string) || rc=$?
+  case $rc in
+    0) [ "$kind" != diagnostic ] || continue ;;
+    3) ;;
+    *) die "$agent: the declaration's binding-kind does not read, see above" ;;
+  esac
+  rc=0
+  declared_in "$decl" "spu-instruction.decoder.model-binding.artifact" any >/dev/null || rc=$?
+  case $rc in
+    0) ;;
+    3) continue ;;
+    *) die "$agent: the declaration's spu-instruction.decoder.model-binding does not read, see above" ;;
+  esac
+  for key in sha256 file-type; do
+    rc=0
+    declared_in "$decl" "spu-instruction.decoder.model-binding.$key" any >/dev/null || rc=$?
+    case $rc in
+      0) ;;
+      3) die "$agent: its declaration $decl lacks spu-instruction.decoder.model-binding.$key, which the admin this installs requires of a serving binding, and the build standing now refuses it as an unknown field. $(recreate "$agent")" ;;
+      *) die "$agent: the declaration's spu-instruction.decoder.model-binding does not read, see above" ;;
+    esac
+  done
+done
+
 # **Every agent's territory and sink are judged as the admin this installs
 # judges them, before anything is built** (#99 area 2 review, N1): admin
 # refuses at every verb a territory that is not root's, grouped to the state

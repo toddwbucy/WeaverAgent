@@ -6085,6 +6085,49 @@ esac
                 self.assertFalse((decl.parent / "system-prompt.md").exists())
                 self.assertFalse(any(c[0] == "cargo" for c in self.calls()))
 
+    def test_stack_refuses_a_serving_binding_lacking_a_base_member(self):
+        # The admin this installs requires sha256 and file-type on the
+        # serving decode binding, and the build standing now refuses both as
+        # unknown fields, so a declaration lacking either refuses by name
+        # before the build, naming the agent, the member and the remedy, the
+        # declaration unchanged (the operator's ruling of 2026-10-08 on #1).
+        # The controls: with both members, and as a diagnostic declaration
+        # lacking both, it is not refused for them. Perturbation: drop the
+        # refusal and the plan runs on to the build.
+        decl = self.existing_territory / "agent.toml"
+        bare = self.KARL.replace(
+            '[[spu-instruction.decoder.identity]]\nrole = "system"\n\n'
+            '[[spu-instruction.decoder.identity.content]]\ntype = "text"\ntext = """\n'
+            'You are Karl, a small local agent.\nAnswer plainly."""\n\n', "").replace(
+            'permission-mode = "ask"\n', "")
+        devices = "devices = [0]\n"
+        self.assertIn(devices, bare)
+        digest = 'sha256 = "' + "c" * 64 + '"\n'
+        for label, text, member in (
+                ("neither", bare, "sha256"),
+                ("sha256 alone", bare.replace(devices, devices + digest), "file-type"),
+                ("file-type alone", bare.replace(devices, devices + 'file-type = "bf16"\n'), "sha256")):
+            with self.subTest(label):
+                decl.write_text(text)
+                self.log.unlink(missing_ok=True)
+                result = self.run_script("update-stack.sh")
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"existing: its declaration {decl} lacks "
+                              f"spu-instruction.decoder.model-binding.{member}, which the admin this "
+                              "installs requires of a serving binding", result.stderr)
+                self.assertIn("Recreate existing with deploy/create-agent.sh after its take-down by "
+                              "deploy/HowToDeployANewAgent.md section 7", result.stderr)
+                self.assertEqual(decl.read_text(), text)
+                self.assertFalse(any(c[0] == "cargo" for c in self.calls()))
+        for label, text in (
+                ("both", bare.replace(devices, devices + digest + 'file-type = "bf16"\n')),
+                ("diagnostic", 'binding-kind = "diagnostic"\n' + bare)):
+            with self.subTest(label):
+                decl.write_text(text)
+                self.log.unlink(missing_ok=True)
+                result = self.run_script("update-stack.sh")
+                self.assertNotIn("lacks spu-instruction.decoder.model-binding", result.stderr)
+
     def test_stack_refuses_a_declaration_carrying_permission_mode(self):
         # #29 retired permission-mode, and the admin this installs refuses it
         # as an unknown field, so the plan refuses it by name before the

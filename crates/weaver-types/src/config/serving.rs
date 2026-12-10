@@ -120,6 +120,9 @@ pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
     // foundation's serving path judges the key as the declaration parse does,
     // and nothing on that path reads it yet.
     super::check_turn_context(source)?;
+    // The base's members, required and shape-judged as the declaration parse
+    // judges them (`weaver-types-Spec` section 2).
+    super::check_base_members(source)?;
     let agent: AgentConfig = document
         .try_into()
         .map_err(|error: toml::de::Error| super::classify_toml_error(error.message()))?;

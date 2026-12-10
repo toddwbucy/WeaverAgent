@@ -733,3 +733,45 @@ fn a_base_member_on_the_ste100_binding_refuses() {
         assert_bad(&source, &field);
     }
 }
+
+/// **The serving draft judges the base's members as the declaration parse
+/// does** (`weaver-types-Spec` section 2): a serving decode binding missing
+/// either refuses `MissingField` naming it, one of another shape refuses
+/// `BadValue`, and either on the classify binding refuses `BadValue`.
+/// Perturbation: drop the members check from `parse_serving_draft` and each
+/// case parses.
+#[test]
+fn the_serving_draft_judges_the_base_members() {
+    for member in ["sha256", "file-type"] {
+        let field = format!("spu-instruction.decoder.model-binding.{member}");
+        let source: String = full()
+            .lines()
+            .filter(|line| !line.starts_with(&format!("{field} =")))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        let error = parse_serving_draft(&source).expect_err(&field);
+        assert_eq!(
+            error.kind,
+            ConfigErrorKind::MissingField,
+            "{field}: {error}"
+        );
+        assert_eq!(error.field, Some(FieldName(field.clone())));
+    }
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    assert_bad(
+        &full().replace(&format!("\"{digest}\""), "\"nothex\""),
+        "spu-instruction.decoder.model-binding.sha256",
+    );
+    assert_bad(
+        &full().replace("file-type = \"bf16\"", "file-type = \"fp32\""),
+        "spu-instruction.decoder.model-binding.file-type",
+    );
+    let classify = "spu-instruction.classify.model-binding.devices = [2]";
+    assert_bad(
+        &full().replace(
+            classify,
+            &format!("{classify}\nspu-instruction.classify.model-binding.file-type = \"bf16\""),
+        ),
+        "classify.model-binding.file-type",
+    );
+}
