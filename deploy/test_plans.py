@@ -13808,6 +13808,82 @@ class DeployedCopyTests(unittest.TestCase):
                             "sh -c 'cd \"$1\" && ls' _ /tmp\n")
             self.assertEqual(pc.siblings(path), ["x.sh"])
 
+    def test_every_module_a_listed_file_imports_from_beside_it_is_listed(self):
+        """A listed Python file that imports a module standing beside it in
+        deploy/ needs that module in the copy, or the copy fails on the
+        import: program_check.py imports program_check_tables.py,
+        program_check_siblings.py and program_check_reader.py. siblings()
+        reads path joins, not imports, so this test reads the imports.
+        Perturbation: drop program_check_reader.py from the list, and it
+        fails naming it."""
+        import ast
+        pc = program_check()
+        listed = pc.read_names(DEPLOY / "deployed-copy.txt")
+
+        def imported_beside(name):
+            modules = set()
+            for node in ast.walk(ast.parse((DEPLOY / name).read_text())):
+                if isinstance(node, ast.Import):
+                    modules |= {alias.name.split(".")[0] for alias in node.names}
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    modules.add(node.module.split(".")[0])
+            return sorted(m + ".py" for m in modules if (DEPLOY / (m + ".py")).is_file())
+
+        for name in listed:
+            if name.endswith(".py"):
+                with self.subTest(file=name):
+                    self.assertEqual([m for m in imported_beside(name) if m not in listed], [])
+        self.assertEqual(imported_beside("program_check.py"),
+                         ["program_check_reader.py", "program_check_siblings.py", "program_check_tables.py"])
+        self.assertEqual(imported_beside("program_check_reader.py"),
+                         ["program_check_siblings.py", "program_check_tables.py"])
+
+
+class ProgramCheckNamesTests(unittest.TestCase):
+    """**program_check.py keeps its names across its split into files**: its
+    tables, its sibling reader and its shell reader stand in
+    program_check_tables.py, program_check_siblings.py and
+    program_check_reader.py, and program_check.py stays the entry point that
+    every caller imports, re-exporting each name."""
+
+    # Every name not starting with an underscore that is not an imported module.
+    PUBLIC = frozenset((
+        "ANYWHERE", "ASSIGNMENT", "BIN_DIRS", "BOUND_BYTES", "BOUND_SECONDS", "BUILTINS", "BoundReached",
+        "CASE_ENDS", "CODE_VARIABLES", "Command", "DYNAMIC", "FENCED", "GUARDED", "HERE", "KEYWORDS",
+        "LEAF_NAMES", "LEAVES", "MAX_APPENDS", "MAX_DEPTH", "NAME", "OPTIONS", "OWN_WRAPPERS", "POSITIONAL",
+        "PYTHON_RUNS", "READING", "REDIRECT", "REMEDIES", "Reader", "Refused", "SIBLING_NAME", "Script", "Tok",
+        "UNREAD_RUNNERS", "WRAPPERS", "Word", "beside", "bound", "bound_refusal", "check_python", "check_shell",
+        "main", "moves_to_itself", "python_runs", "read_names", "read_script", "remedy", "run", "siblings",
+        "sourced_functions", "sourcer_functions", "unheld_rows"))
+
+    def test_the_public_names_are_unchanged(self):
+        """program_check.py's public names are the set PUBLIC holds, so a name
+        added, removed or renamed fails here and is changed on purpose.
+        Perturbations: drop Tok from the entry's import, or add a public
+        constant to it, and it fails."""
+        import types
+        pc = program_check()
+        names = {n for n, v in vars(pc).items() if not n.startswith("_") and not isinstance(v, types.ModuleType)}
+        self.assertEqual(sorted(names - self.PUBLIC), [])
+        self.assertEqual(sorted(self.PUBLIC - names), [])
+
+    def test_each_moved_name_is_the_object_its_file_holds(self):
+        """Every public name a program_check_*.py file holds, program_check.py
+        holds as the same object, so its callers and the moved code read one
+        table, one class and one function. Perturbation: give
+        program_check.py its own copy of OPTIONS, and it fails."""
+        import types
+        pc = program_check()
+        files = sorted(p.name for p in DEPLOY.glob("program_check_*.py"))
+        self.assertEqual(files, ["program_check_reader.py", "program_check_siblings.py", "program_check_tables.py"])
+        for name in files:
+            module = sys.modules[name[:-len(".py")]]
+            for attribute, value in vars(module).items():
+                if attribute.startswith("_") or isinstance(value, types.ModuleType):
+                    continue
+                with self.subTest(file=name, name=attribute):
+                    self.assertIs(getattr(pc, attribute, None), value)
+
 
 class LifecycleTeardownTests(unittest.TestCase):
     """**The take-down's unload is admin's answer, unload else force-unload**:
