@@ -75,15 +75,38 @@ import sys
 import threading
 import time
 
-from program_check_tables import (  # noqa: F401  (re-exported: program_check.py's public names)
+
+def _load_beside(name):
+    """Load deploy/<name>.py from this file's own directory, by its path, so
+    the checker runs as it did as one file under `python3 -I`, `-P` or
+    PYTHONSAFEPATH, which leave the script's directory off sys.path. A module
+    already imported under the name is kept."""
+    if name not in sys.modules:
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            del sys.modules[name]
+            raise
+
+
+for _name in ("program_check_tables", "program_check_siblings", "program_check_reader"):
+    _load_beside(_name)
+del _name
+
+from program_check_tables import (  # noqa: E402,F401  (re-exported: program_check.py's public names)
     BUILTINS, KEYWORDS, BIN_DIRS, UNREAD_RUNNERS, WRAPPERS, LEAVES, LEAF_NAMES, OPTIONS,
     ANYWHERE, FENCED, DYNAMIC, CODE_VARIABLES, REMEDIES, remedy, OWN_WRAPPERS,
     MAX_APPENDS, MAX_DEPTH, ASSIGNMENT, NAME, CASE_ENDS, REDIRECT, POSITIONAL,
 )
-from program_check_siblings import (  # noqa: F401  (re-exported: program_check.py's public names)
+from program_check_siblings import (  # noqa: E402,F401  (re-exported: program_check.py's public names)
     beside, HERE, SIBLING_NAME, siblings, moves_to_itself,
 )
-from program_check_reader import (  # noqa: F401  (re-exported: program_check.py's public names)
+from program_check_reader import (  # noqa: E402,F401  (re-exported: program_check.py's public names)
     Refused, Word, Tok, Command, Script, Reader,
 )
 

@@ -13884,6 +13884,22 @@ class ProgramCheckNamesTests(unittest.TestCase):
                 with self.subTest(file=name, name=attribute):
                     self.assertIs(getattr(pc, attribute, None), value)
 
+    def test_it_runs_with_its_directory_off_the_path(self):
+        """Run as `python3 -I`, which leaves the script's directory off
+        sys.path, from another directory, program_check.py still loads the
+        files beside it and checks as it did as one file: a call to a program
+        the list lacks is named, exit 1, with nothing on standard error.
+        Perturbation: import the three files through sys.path alone, and it
+        fails on the import."""
+        with tempfile.TemporaryDirectory() as scratch:
+            script, programs = Path(scratch) / "x.sh", Path(scratch) / "programs.txt"
+            script.write_text("#!/usr/bin/env bash\nhostname\n")
+            programs.write_text("")
+            run = subprocess.run([sys.executable, "-I", str(DEPLOY / "program_check.py"), "--programs", str(programs),
+                                  str(script)], cwd=scratch, text=True, capture_output=True, timeout=60)
+        self.assertEqual((run.returncode, run.stderr), (1, ""), run.stdout + run.stderr)
+        self.assertEqual(run.stdout.splitlines()[0].split(": ")[:2], [f"{script}:2", "hostname"])
+
 
 class LifecycleTeardownTests(unittest.TestCase):
     """**The take-down's unload is admin's answer, unload else force-unload**:
