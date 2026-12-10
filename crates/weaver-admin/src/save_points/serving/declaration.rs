@@ -12,9 +12,9 @@ use weaver_types::state_flow::{
     StateStartConfig, Ste100Instruction, ToolPolicies, ToolPolicy,
 };
 use weaver_types::{
-    AccessRule, AdapterBinding, AgentConfig, BindingKind, ClassifyInstruction, DecoderInstruction,
-    FieldElection, GateInstruction, Lifecycle, ModelBinding, ServingDeclaration, SpuInstruction,
-    StateStore, StoreEngine, TraceSink, TurnContext,
+    AccessRule, AdapterBinding, AgentConfig, BaseDigest, BindingKind, ClassifyInstruction,
+    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding,
+    ServingDeclaration, SpuInstruction, StateStore, StoreEngine, TraceSink, TurnContext,
 };
 
 #[derive(Debug)]
@@ -252,6 +252,8 @@ impl Writer {
         let ModelBinding {
             artifact,
             devices,
+            sha256,
+            file_type,
             adapter,
         } = value;
         self.string(&format!("{prefix}.artifact"), &artifact.0)?;
@@ -259,6 +261,20 @@ impl Writer {
             &format!("{prefix}.devices"),
             devices.iter().map(|value| value.0),
         );
+        // The base's digest and precision (`weaver-types-Spec` section 2) are
+        // rendered as declared, one digest as a string and several as a list,
+        // and an absent member writes no key.
+        match sha256 {
+            Some(BaseDigest::File(digest)) => self.string(&format!("{prefix}.sha256"), digest)?,
+            Some(BaseDigest::Shards(digests)) => self.strings(
+                &format!("{prefix}.sha256"),
+                digests.iter().map(String::as_str),
+            )?,
+            None => {}
+        }
+        if let Some(file_type) = file_type {
+            self.string(&format!("{prefix}.file-type"), file_type.name())?;
+        }
         // ADP-1: a declared adapter is rendered member for member, and an
         // absent one writes no key, so the saved declaration loads what the
         // operator declared.

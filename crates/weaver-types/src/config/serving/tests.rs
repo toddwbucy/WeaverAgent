@@ -13,6 +13,8 @@ spu-instruction.decoder.column-permission = false
 spu-instruction.decoder.tunable-values = { temperature = 0.5, top-k = 20.0 }
 spu-instruction.decoder.model-binding.artifact = "decoder-fixture"
 spu-instruction.decoder.model-binding.devices = [1, 0]
+spu-instruction.decoder.model-binding.sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+spu-instruction.decoder.model-binding.file-type = "bf16"
 spu-instruction.classify.model-binding.artifact = "label-fixture"
 spu-instruction.classify.model-binding.devices = [2]
 gate-instruction.access-rule.allowed-uids = [1000]
@@ -711,4 +713,23 @@ fn the_serving_draft_checks_the_turn_context_value() {
         &format!("turn-context = \"fresh\"\n{}", full()),
         "turn-context",
     );
+}
+
+/// **The STE100 binding carries neither base member**, per
+/// `weaver-types-Spec` section 2: its artifact is a manifest that
+/// `model-artifact-sha256` digests, so either refuses `BadValue` naming
+/// `state-management.ste100.model-binding.<member>`, not the closed list's
+/// `UnknownField`. Perturbation: drop the loop over the two members in the
+/// grammar and each refuses `UnknownField`.
+#[test]
+fn a_base_member_on_the_ste100_binding_refuses() {
+    let devices = "state-management.ste100.model-binding.devices = [3, 4]";
+    for (member, value) in [
+        ("sha256", format!("\"{}\"", "a".repeat(64))),
+        ("file-type", "\"bf16\"".to_owned()),
+    ] {
+        let field = format!("state-management.ste100.model-binding.{member}");
+        let source = full().replace(devices, &format!("{devices}\n{field} = {value}"));
+        assert_bad(&source, &field);
+    }
 }

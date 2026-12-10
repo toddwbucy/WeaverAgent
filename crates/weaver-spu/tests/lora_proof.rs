@@ -584,6 +584,8 @@ fn the_serving_binary_admits_a_declared_adapter_and_records_it() {
                     model_binding: ModelBinding {
                         artifact: ArtifactRef(inputs.base.to_string_lossy().into_owned()),
                         devices: inputs.devices.clone(),
+                        sha256: None,
+                        file_type: None,
                         adapter: Some(Box::new(declared)),
                     },
                     residual_readout_election: false,

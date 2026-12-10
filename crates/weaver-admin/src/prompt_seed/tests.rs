@@ -183,6 +183,8 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
         "[spu-instruction.decoder.model-binding]\n",
         "artifact = \"qwen3-4b-instruct\"\n",
         "devices = [0]\n",
+        "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+        "file-type = \"bf16\"\n",
         "\n",
         "[trace-sink]\n",
         "kind = \"file\"\n",

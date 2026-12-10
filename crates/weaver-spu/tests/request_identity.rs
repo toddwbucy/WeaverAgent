@@ -179,6 +179,8 @@ fn record_one_turn_through_the_binary() {
                     model_binding: ModelBinding {
                         artifact: ArtifactRef(artifact.to_string_lossy().into_owned()),
                         devices: ordinals.iter().map(|o| DeviceOrdinal(*o)).collect(),
+                        sha256: None,
+                        file_type: None,
                         adapter: None,
                     },
                     residual_readout_election: false,

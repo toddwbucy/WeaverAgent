@@ -835,6 +835,8 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef("/models/a.gguf".into()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,
@@ -1307,6 +1309,8 @@ fn an_absent_adapter_is_an_omitted_key_and_null_refuses() {
     let base = weaver_types::ModelBinding {
         artifact: weaver_types::ArtifactRef("/models/a.gguf".into()),
         devices: vec![weaver_types::DeviceOrdinal(0)],
+        sha256: None,
+        file_type: None,
         adapter: None,
     };
     let text = serde_json::to_string(&base).unwrap();
@@ -1317,6 +1321,8 @@ fn an_absent_adapter_is_an_omitted_key_and_null_refuses() {
     );
 
     let adapted = weaver_types::ModelBinding {
+        sha256: None,
+        file_type: None,
         adapter: Some(Box::new(weaver_types::AdapterBinding {
             artifact: weaver_types::ArtifactRef("/models/adapter.gguf".into()),
             sha256: "a".repeat(64),
@@ -1388,4 +1394,71 @@ fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
     let mut bare = sample_enter_payload();
     bare.spu_instruction = None;
     assert!(!bare.well_formed(), "Serving without an instruction");
+}
+
+/// **`check-model`'s answer and refusals keep the shapes the operator
+/// contract's section 8.13 and Weaver Web's side read**, byte for byte, and
+/// decode back to themselves. The lines are the ones Weaver Web's version 5
+/// tests expect of the root program's object (`model_checked`, and
+/// `model_mismatch` and `model_unread` at exit 1). Perturbation: rename a
+/// member, or drop `rename = "file-type"` from `ModelCheck`, and its line
+/// differs.
+#[test]
+fn check_model_answers_keep_their_wire_shapes() {
+    use weaver_types::{FileType, LifecycleAnswer, LifecycleRefusal, ModelCheck};
+    let path = "/mnt/weaver/model/base.gguf";
+    let checked = LifecycleAnswer::ModelChecked {
+        file_type: FileType::Bf16,
+        files: 1,
+        artifact: path.to_owned(),
+    };
+    let line = serde_json::to_string(&checked).unwrap();
+    assert_eq!(
+        line,
+        r#"{"kind":"model_checked","file_type":"bf16","files":1,"artifact":"/mnt/weaver/model/base.gguf"}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<LifecycleAnswer>(&line).unwrap(),
+        checked
+    );
+    let refusals = [
+        (
+            LifecycleRefusal::ModelMismatch {
+                check: ModelCheck::FileType,
+                declared: "bf16".to_owned(),
+                found: "1".to_owned(),
+                path: path.to_owned(),
+            },
+            r#"{"kind":"model_mismatch","check":"file-type","declared":"bf16","found":"1","path":"/mnt/weaver/model/base.gguf"}"#,
+        ),
+        (
+            LifecycleRefusal::ModelMismatch {
+                check: ModelCheck::BaseSha256,
+                declared: "a".repeat(64),
+                found: "b".repeat(64),
+                path: path.to_owned(),
+            },
+            concat!(
+                r#"{"kind":"model_mismatch","check":"base-sha256","declared":"#,
+                r#""aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","#,
+                r#""found":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","#,
+                r#""path":"/mnt/weaver/model/base.gguf"}"#
+            ),
+        ),
+        (
+            LifecycleRefusal::ModelUnread {
+                path: path.to_owned(),
+                reason: "off-mount".to_owned(),
+            },
+            r#"{"kind":"model_unread","path":"/mnt/weaver/model/base.gguf","reason":"off-mount"}"#,
+        ),
+    ];
+    for (refusal, expected) in refusals {
+        let line = serde_json::to_string(&refusal).unwrap();
+        assert_eq!(line, expected);
+        assert_eq!(
+            serde_json::from_str::<LifecycleRefusal>(&line).unwrap(),
+            refusal
+        );
+    }
 }

@@ -79,6 +79,7 @@
 //!         LifecycleAnswer::PromptUnkept { .. } => "prompt_unkept",
 //!         LifecycleAnswer::PromptUnknown { .. } => "prompt_unknown",
 //!         LifecycleAnswer::SavePoints { .. } => "save_points",
+//!         LifecycleAnswer::ModelChecked { .. } => "model_checked",
 //!     }
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
@@ -114,6 +115,8 @@
 //!         LifecycleRefusal::GateEnrolled => "gate_enrolled",
 //!         LifecycleRefusal::GateNotRequested => "gate_not_requested",
 //!         LifecycleRefusal::GateRefused { .. } => "gate_refused",
+//!         LifecycleRefusal::ModelMismatch { .. } => "model_mismatch",
+//!         LifecycleRefusal::ModelUnread { .. } => "model_unread",
 //!     }
 //! }
 //! ```
@@ -124,11 +127,11 @@ pub mod state_flow;
 mod wire;
 
 pub use config::{
-    AdapterBinding, AgentConfig, ArtifactRef, BindingKind, ClassifyInstruction, ConfigError,
-    ConfigErrorKind, DecoderInstruction, DeviceOrdinal, ElectedKindConfig, FieldElection,
-    FieldName, GateInstruction, Lifecycle, ModelBinding, REGISTERED_TOOLS, SAMPLING_DEFAULT_NAMES,
-    SHELL_TOOL, ShellGrant, SpuInstruction, StateElection, StateStore, StoreEngine, ToolName,
-    TraceSink, TurnContext,
+    AdapterBinding, AgentConfig, ArtifactRef, BaseDigest, BindingKind, ClassifyInstruction,
+    ConfigError, ConfigErrorKind, DecoderInstruction, DeviceOrdinal, ElectedKindConfig,
+    FieldElection, FieldName, FileType, GateInstruction, Lifecycle, ModelBinding, REGISTERED_TOOLS,
+    SAMPLING_DEFAULT_NAMES, SHELL_TOOL, ShellGrant, SpuInstruction, StateElection, StateStore,
+    StoreEngine, ToolName, TraceSink, TurnContext,
 };
 #[cfg(feature = "config")]
 pub use config::{
@@ -145,11 +148,11 @@ pub use wire::{
     FaultReport, Finish, GateCause, Generation, HeldPrompt, InputRefusal, InvalidUtf8, KillCause,
     LEAVE_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS,
     LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
-    LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, Opened, Opener,
-    OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload, Position, PromptInput, RefusalRecord,
-    RefusingOrgan, Reset, ResetReason, RunId, SAMPLING_COUNT_CEILING, Sampling, SamplingMember,
-    SavePointHow, SavePointLeg, SavePointLine, SavePointReport, ScoredLabel, SegmentPreamble,
-    SessionId, TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution, ToolOutcome,
-    TurnFrame, TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason, WiresElection, echoed,
-    field_below_cutoff, is_sha256_hex, prompt_admits, prompt_escaped_length,
+    LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck,
+    Opened, Opener, OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload, Position, PromptInput,
+    RefusalRecord, RefusingOrgan, Reset, ResetReason, RunId, SAMPLING_COUNT_CEILING, Sampling,
+    SamplingMember, SavePointHow, SavePointLeg, SavePointLine, SavePointReport, ScoredLabel,
+    SegmentPreamble, SessionId, TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution,
+    ToolOutcome, TurnFrame, TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason,
+    WiresElection, echoed, field_below_cutoff, is_sha256_hex, prompt_admits, prompt_escaped_length,
 };

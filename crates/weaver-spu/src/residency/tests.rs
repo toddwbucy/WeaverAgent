@@ -116,6 +116,8 @@ fn a_second_admit_refuses_on_the_ordering() {
     let binding = ModelBinding {
         artifact: ArtifactRef("/nonexistent/artifact".into()),
         devices: vec![DeviceOrdinal(0)],
+        sha256: None,
+        file_type: None,
         adapter: None,
     };
     let first = residency
@@ -226,6 +228,8 @@ fn a_duplicate_ordinal_refuses_on_the_admit_path() {
     let binding = ModelBinding {
         artifact: ArtifactRef(fixture.path.to_string_lossy().into_owned()),
         devices: vec![DeviceOrdinal(0), DeviceOrdinal(0)],
+        sha256: None,
+        file_type: None,
         adapter: None,
     };
     assert_eq!(
@@ -307,6 +311,8 @@ fn bound(fixture: &Fixture, devices: &[u32]) -> ModelBinding {
     ModelBinding {
         artifact: ArtifactRef(fixture.path.to_string_lossy().into_owned()),
         devices: devices.iter().copied().map(DeviceOrdinal).collect(),
+        sha256: None,
+        file_type: None,
         adapter: None,
     }
 }
@@ -583,6 +589,8 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
     let binding = ModelBinding {
         artifact: ArtifactRef(snapshot.to_string_lossy().into_owned()),
         devices: vec![DeviceOrdinal(0)],
+        sha256: None,
+        file_type: None,
         adapter: None,
     };
     let refusal = refusal_on(

@@ -41,7 +41,11 @@ impl Ste100Instruction {
         let mut devices = BTreeSet::new();
         // The checker's binding takes no adapter, as the serving grammar
         // writes it: the adapter binding amendment serves decode alone (ADP-0).
+        // Nor either base member, whose manifest `model-artifact-sha256`
+        // digests (`weaver-types-Spec` section 2).
         if self.model_binding.adapter.is_some()
+            || self.model_binding.sha256.is_some()
+            || self.model_binding.file_type.is_some()
             || self.model_binding.devices.is_empty()
             || self
                 .model_binding
@@ -724,6 +728,8 @@ mod tests {
             model_binding: ModelBinding {
                 artifact: crate::ArtifactRef("/models/checker".into()),
                 devices: vec![crate::DeviceOrdinal(0)],
+                sha256: None,
+                file_type: None,
                 adapter: None,
             },
             model_artifact_sha256: digest(),
@@ -739,6 +745,20 @@ mod tests {
             )
             .unwrap(),
         }
+    }
+
+    /// **The checker's binding carries neither base member on the wire
+    /// either** (`weaver-types-Spec` section 2). Perturbation: drop the two
+    /// member arms of `validate` and both pass.
+    #[test]
+    fn a_base_member_on_the_checker_binding_fails_validation() {
+        let mut digest = instruction();
+        digest.model_binding.sha256 = Some(crate::BaseDigest::File("a".repeat(64)));
+        assert!(digest.validate().is_err());
+        let mut precision = instruction();
+        precision.model_binding.file_type = Some(crate::FileType::Bf16);
+        assert!(precision.validate().is_err());
+        assert!(instruction().validate().is_ok());
     }
 
     #[test]

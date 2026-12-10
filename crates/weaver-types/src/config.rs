@@ -424,11 +424,23 @@ crate::state_flow::codec::closed_object! {
     /// stated absence and the binding does not. The table is boxed so a
     /// binding stays the size it was, since it rides inside the organ
     /// channel's payload enums.
+    ///
+    /// **`sha256` and `file-type` declare the base's bytes and precision**, on
+    /// the operator's ruling of 2026-12-09 (`weaver-types-Spec` section 2):
+    /// required on the serving decode binding, optional on the diagnostic one
+    /// and refused on the classify and STE100 bindings, all judged at the
+    /// parse (`check_base_members`). Absent, neither writes a key. The harness
+    /// and the SPU carry both unjudged, and admin's `check-model` confirms them
+    /// against the artifact.
     #[derive(Debug, Clone, PartialEq, Serialize)]
     #[serde(rename_all = "kebab-case")]
     pub struct ModelBinding {
         pub artifact: ArtifactRef,
         pub devices: Vec<DeviceOrdinal>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub sha256: Option<BaseDigest>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub file_type: Option<FileType>,
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
@@ -459,6 +471,80 @@ crate::state_flow::codec::closed_object! {
         pub base_blake3: String,
         /// Read from a TOML float or integer and stored as f32. No default.
         pub scale: f32,
+    }
+}
+
+/// **The base's SHA-256**, per `weaver-types-Spec` section 2: one digest where
+/// the artifact is one file, and a list where it is several, one per shard in
+/// split order or one per regular file in the canonical walk's order. Each is
+/// 64 lowercase hexadecimal characters, judged at the parse.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BaseDigest {
+    File(String),
+    Shards(Vec<String>),
+}
+
+impl BaseDigest {
+    /// The digests in their declared order: one for a file, the list's
+    /// otherwise.
+    pub fn digests(&self) -> Vec<&str> {
+        match self {
+            BaseDigest::File(one) => vec![one.as_str()],
+            BaseDigest::Shards(list) => list.iter().map(String::as_str).collect(),
+        }
+    }
+}
+
+/// **The precision the operator chose**, from a closed list, per
+/// `weaver-types-Spec` section 2. Each name stands for one value of the GGUF
+/// key `general.file_type` and, where it has one, one safetensors tensor type.
+/// The list grows by addition, one row in the act that brings a precision into
+/// the suite's support.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FileType {
+    #[serde(rename = "bf16")]
+    Bf16,
+    #[serde(rename = "f16")]
+    F16,
+    #[serde(rename = "q8_0")]
+    Q8_0,
+}
+
+impl FileType {
+    /// Every name, in the table's order.
+    pub const ALL: [FileType; 3] = [FileType::Bf16, FileType::F16, FileType::Q8_0];
+
+    /// The name as the declaration writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            FileType::Bf16 => "bf16",
+            FileType::F16 => "f16",
+            FileType::Q8_0 => "q8_0",
+        }
+    }
+
+    /// The name's value of the GGUF key `general.file_type`, the engine's
+    /// `llama_ftype`.
+    pub fn gguf_file_type(self) -> u64 {
+        match self {
+            FileType::Bf16 => 32,
+            FileType::F16 => 1,
+            FileType::Q8_0 => 7,
+        }
+    }
+
+    /// The name's safetensors `dtype`, where it has one.
+    pub fn safetensors_dtype(self) -> Option<&'static str> {
+        match self {
+            FileType::Bf16 => Some("BF16"),
+            FileType::F16 | FileType::Q8_0 => None,
+        }
+    }
+
+    /// The name a declaration writes, or nothing outside the list.
+    pub fn from_name(name: &str) -> Option<FileType> {
+        FileType::ALL.into_iter().find(|kind| kind.name() == name)
     }
 }
 
@@ -617,6 +703,7 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     check_provided_engine(source)?;
     check_lifecycle_bounds(source)?;
     check_turn_context(source)?;
+    check_base_members(source)?;
     let config: AgentConfig =
         toml::from_str(source).map_err(|e| classify_toml_error(e.message()))?;
     if config
@@ -741,6 +828,83 @@ fn check_turn_context(source: &str) -> Result<(), ConfigError> {
         });
     }
     Ok(())
+}
+
+/// The two members that declare a base, in the order a refusal names them.
+#[cfg(feature = "config")]
+const BASE_MEMBERS: [&str; 2] = ["sha256", "file-type"];
+
+/// **The decode binding declares its base's bytes and precision**, per
+/// `weaver-types-Spec` section 2, judged on the source so a refusal names the
+/// member's whole path: on the serving decode binding both are required, a
+/// missing one refusing `MissingField` naming
+/// `spu-instruction.decoder.model-binding.<member>`, and on the diagnostic one
+/// both are optional. A present member of another shape refuses `BadValue`
+/// naming it: a digest that is not 64 lowercase hexadecimal characters, a list
+/// that is empty, or a name outside [`FileType`]'s list. Nothing
+/// defaults. **The classify binding carries neither** until the classify act,
+/// either refusing `BadValue` naming `classify.model-binding.<member>`.
+#[cfg(feature = "config")]
+fn check_base_members(source: &str) -> Result<(), ConfigError> {
+    let Ok(table) = source.parse::<toml::Table>() else {
+        return Ok(());
+    };
+    let refused = |field: String, kind: ConfigErrorKind| ConfigError {
+        field: Some(FieldName(field)),
+        kind,
+    };
+    let diagnostic = table.get("binding-kind").and_then(toml::Value::as_str) == Some("diagnostic");
+    let spu = table.get("spu-instruction").and_then(toml::Value::as_table);
+    let binding_of = |role: &str| {
+        spu.and_then(|spu| spu.get(role))
+            .and_then(toml::Value::as_table)
+            .and_then(|role| role.get("model-binding"))
+            .and_then(toml::Value::as_table)
+    };
+    if let Some(binding) = binding_of("decoder") {
+        for member in BASE_MEMBERS {
+            let path = format!("spu-instruction.decoder.model-binding.{member}");
+            match binding.get(member) {
+                None if diagnostic => {}
+                None => return Err(refused(path, ConfigErrorKind::MissingField)),
+                Some(value) if !base_member_shaped(member, value) => {
+                    return Err(refused(path, ConfigErrorKind::BadValue));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    if let Some(binding) = binding_of("classify")
+        && let Some(member) = BASE_MEMBERS
+            .into_iter()
+            .find(|member| binding.contains_key(*member))
+    {
+        return Err(refused(
+            format!("classify.model-binding.{member}"),
+            ConfigErrorKind::BadValue,
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a present base member has its shape: `sha256` one digest or a
+/// non-empty list of them, `file-type` a name on the list.
+#[cfg(feature = "config")]
+fn base_member_shaped(member: &str, value: &toml::Value) -> bool {
+    // The state flow's own digest rule, so the two cannot drift.
+    let digest = |value: &toml::Value| {
+        value
+            .as_str()
+            .is_some_and(|text| crate::state_flow::Digest::new(text).is_ok())
+    };
+    if member == "sha256" {
+        digest(value)
+            || value
+                .as_array()
+                .is_some_and(|list| !list.is_empty() && list.iter().all(digest))
+    } else {
+        value.as_str().and_then(FileType::from_name).is_some()
+    }
 }
 
 /// **An adapter is the decoder's alone**, per the adapter binding amendment

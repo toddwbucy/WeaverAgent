@@ -110,6 +110,8 @@ fn record_one_generation_on_the_lane() {
     let binding = ModelBinding {
         artifact: ArtifactRef(artifact.to_string_lossy().into_owned()),
         devices: devices.clone(),
+        sha256: None,
+        file_type: None,
         adapter: None,
     };
     let resident = residency

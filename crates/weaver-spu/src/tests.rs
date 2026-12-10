@@ -178,6 +178,8 @@ fn binding() -> ModelBinding {
     ModelBinding {
         artifact: ArtifactRef("/nonexistent/artifact".into()),
         devices: vec![DeviceOrdinal(0)],
+        sha256: None,
+        file_type: None,
         adapter: None,
     }
 }

@@ -251,6 +251,8 @@ fn a_real_admit_holds_the_device_and_release_frees_it_child() {
     let binding = ModelBinding {
         artifact: ArtifactRef(model.to_string_lossy().into_owned()),
         devices,
+        sha256: None,
+        file_type: None,
         adapter: None,
     };
 
@@ -379,6 +381,8 @@ mod seam_success {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                             devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
                             adapter: None,
                         },
                         residual_readout_election: true,
@@ -468,6 +472,8 @@ mod seam_success {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                             devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
                             adapter: None,
                         },
                         residual_readout_election: false,
@@ -577,6 +583,8 @@ mod seam_success {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                             devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
                             adapter: None,
                         },
                         residual_readout_election: false,
@@ -710,6 +718,8 @@ mod seam_success {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                             devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
                             adapter: None,
                         },
                         residual_readout_election: false,
@@ -864,6 +874,8 @@ mod seam_success {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                             devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
                             adapter: None,
                         },
                         residual_readout_election: false,
@@ -1003,6 +1015,8 @@ mod seam_success {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                             devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
                             adapter: None,
                         },
                         residual_readout_election: false,
@@ -1249,6 +1263,8 @@ mod seam_success {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                             devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
                             adapter: None,
                         },
                         residual_readout_election: false,
@@ -1405,6 +1421,8 @@ mod seam_success {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                             devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
                             adapter: None,
                         },
                         residual_readout_election: false,
@@ -1631,6 +1649,8 @@ mod seam_success {
                 model_binding: ModelBinding {
                     artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                     devices: vec![DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,
@@ -1939,6 +1959,8 @@ mod seam_success {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                             devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
                             adapter: None,
                         },
                         residual_readout_election: true,
@@ -2082,6 +2104,8 @@ mod seam_success {
                 model_binding: ModelBinding {
                     artifact: ArtifactRef(model.to_string_lossy().into_owned()),
                     devices: vec![DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: readout,

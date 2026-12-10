@@ -324,6 +324,8 @@ fn an_enter_whose_instruction_disagrees_with_its_binding_refuses_malformed() {
             model_binding: weaver_types::ModelBinding {
                 artifact: weaver_types::ArtifactRef("unreachable".into()),
                 devices: vec![weaver_types::DeviceOrdinal(0)],
+                sha256: None,
+                file_type: None,
                 adapter: None,
             },
             residual_readout_election: false,

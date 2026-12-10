@@ -532,6 +532,8 @@ fn the_declared_election_reaches_the_tee() {
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef("unreachable".into()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,
@@ -634,6 +636,8 @@ fn loop_enter(
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef("unreachable".into()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,
@@ -1394,6 +1398,8 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef("unreachable".into()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,
@@ -1562,6 +1568,8 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                     model_binding: weaver_types::ModelBinding {
                         artifact: weaver_types::ArtifactRef("unreachable".into()),
                         devices: vec![weaver_types::DeviceOrdinal(0)],
+                        sha256: None,
+                        file_type: None,
                         adapter: None,
                     },
                     residual_readout_election: false,
@@ -1698,6 +1706,8 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef("unreachable".into()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,
@@ -1764,6 +1774,8 @@ fn sampling_decoder(
         model_binding: weaver_types::ModelBinding {
             artifact: weaver_types::ArtifactRef("unreachable".into()),
             devices: vec![weaver_types::DeviceOrdinal(0)],
+            sha256: None,
+            file_type: None,
             adapter: None,
         },
         residual_readout_election: false,
@@ -2157,6 +2169,8 @@ fn enter_against_a_member_seating(
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef("unreachable".into()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,
@@ -3531,6 +3545,8 @@ fn an_enter_with_no_member_seats_no_prefix() {
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef("unreachable".into()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,
@@ -3639,6 +3655,8 @@ fn the_declared_elections_reach_the_load_record() {
                     model_binding: weaver_types::ModelBinding {
                         artifact: weaver_types::ArtifactRef("unreachable".into()),
                         devices: vec![weaver_types::DeviceOrdinal(0)],
+                        sha256: None,
+                        file_type: None,
                         adapter: None,
                     },
                     residual_readout_election: elected,
@@ -3805,6 +3823,8 @@ fn the_diagnostic_enter_forks_no_gate() {
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef(fixture.to_string_lossy().into_owned()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,
@@ -3944,6 +3964,8 @@ fn the_turn_rehearses_on_the_device() {
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef(fixture.to_string_lossy().into_owned()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,

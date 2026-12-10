@@ -169,6 +169,8 @@ fn normal_admission_does_not_validate_or_acquire_an_adapter() {
     let binding = ModelBinding {
         artifact: ArtifactRef(files.path("absent-base").to_string_lossy().into_owned()),
         devices: vec![DeviceOrdinal(0)],
+        sha256: None,
+        file_type: None,
         adapter: None,
     };
     let mut normal = Residency::new();
@@ -187,6 +189,8 @@ fn normal_admission_does_not_validate_or_acquire_an_adapter() {
     );
     table.scale = f32::NAN;
     let declaring = ModelBinding {
+        sha256: None,
+        file_type: None,
         adapter: Some(Box::new(table)),
         ..binding.clone()
     };
@@ -1068,6 +1072,8 @@ fn window_phase(phase: &str) {
             .split(',')
             .map(|d| DeviceOrdinal(d.trim().parse().expect("an ordinal")))
             .collect(),
+        sha256: None,
+        file_type: None,
         adapter: Some(Box::new(AdapterBinding {
             artifact: ArtifactRef(var("WEAVER_LORA_ADAPTER")),
             sha256: var("WEAVER_LORA_ADAPTER_SHA256"),
