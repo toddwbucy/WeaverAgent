@@ -93,10 +93,20 @@ _HERE = os.path.dirname(os.path.realpath(__file__))
 for _path in (os.path.join(_HERE, "program_check_tables.py"),
               os.path.join(_HERE, "program_check_siblings.py"),
               os.path.join(_HERE, "program_check_reader.py")):
-    with open(_path, "rb") as _file:
-        exec(compile(_file.read(), _path, "exec"))
+    # **One of them that cannot be read ends a run with 2**, as any file the
+    # checker cannot read does (run), never with 1, which a caller reads as a
+    # finding. Imported, the error itself is raised.
+    try:
+        with open(_path, "rb") as _file:
+            _source = _file.read()
+    except OSError as _error:
+        if __name__ != "__main__":
+            raise
+        print(f"program_check: {_error}", file=sys.stderr)
+        sys.exit(2)
+    exec(compile(_source, _path, "exec"))
 __doc__ = _DOC
-del _DOC, _HERE, _path, _file
+del _DOC, _HERE, _path, _file, _source
 
 # **A program the image lacks, allowed only inside its guard**: (script,
 # program, the guard's text, which holds the program's word, what the guard

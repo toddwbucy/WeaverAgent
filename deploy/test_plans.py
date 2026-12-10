@@ -13919,6 +13919,24 @@ class ProgramCheckNamesTests(unittest.TestCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""), run.stderr)
         self.assertIn(" ".join(own.split("\n\n")[0].split()), " ".join(run.stdout.split()))
 
+    def test_one_of_its_files_missing_ends_the_run_with_2(self):
+        """A copy that lacks one of the three files (program_check_reader.py
+        here) ends a run with 2 and one `program_check:` line naming the file,
+        as for any file the checker cannot read, never with 1, which
+        install-carry.sh reads as a finding. Perturbation: read the files
+        with no handling of the error, and the run ends with 1 and a
+        traceback."""
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / "deploy"
+            copy.mkdir()
+            for name in ("program_check.py", "program_check_tables.py", "program_check_siblings.py"):
+                shutil.copy(DEPLOY / name, copy / name)
+            run = subprocess.run([sys.executable, "-I", "-B", str(copy / "program_check.py"), "--help"],
+                                 cwd=scratch, text=True, capture_output=True, timeout=60)
+        missing = copy / "program_check_reader.py"
+        self.assertEqual((run.returncode, run.stdout, run.stderr),
+                         (2, "", f"program_check: [Errno 2] No such file or directory: {str(missing)!r}\n"))
+
     def test_it_runs_with_its_directory_off_the_path(self):
         """Run as `python3 -I`, which leaves the script's directory off
         sys.path, from another directory, program_check.py still loads the
