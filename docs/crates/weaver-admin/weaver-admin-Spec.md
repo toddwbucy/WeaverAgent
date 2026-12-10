@@ -1908,7 +1908,8 @@ digest, and the count is the array's length. Then, in order:
    in the entries' order, reads each back from the member before the next, and answers
    the enter only once every entry has read back as written (`weaver-harness-Spec`
    section 6.1). An entry that does not read back refuses the enter, and the run rolls
-   back with nothing published, as the prompt's own refusal at the door does.
+   back, the seeding run publishing no save point, as the prompt's own refusal at the
+   door does.
 6. **The run leaves cleanly at once**, as a graceful unload with no turn and no
    wind-down: its save point is taken and published, and holds the prompt as the newest
    run's turnless `message.system`. Every later load's `identity` answer carries that
@@ -1990,7 +1991,8 @@ the harness's `SavePointTaken` or `Left` (`weaver-admin-harness-contract` sectio
 stands on that run's line alone. A serving run's line carries no `entries` member, since
 its holdings are the seed's entries and whatever its loop wrote, which no one digest
 names, and so does a prompt-form seed's line and every line written before the member
-existed. `list-save-points` and the operator contract's `save_points` do not carry it in
+existed. **So does a seed's line published as recovered** (section 6): no report names
+its entries, so admin writes no member, and the save point's holdings stand as taken. `list-save-points` and the operator contract's `save_points` do not carry it in
 this version.
 
 **The model's check at pairing.** On the operator's ruling of 2026-12-09, who chose

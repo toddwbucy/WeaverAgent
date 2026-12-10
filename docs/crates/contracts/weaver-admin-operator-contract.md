@@ -1804,7 +1804,11 @@ caller-chosen argument (`weaver-admin-Spec` sections 2 and 4).
   {"prompt":"You are a careful assistant.","entries":[{"key":"approved-verbs","value":{"verbs":["add","check"]}},{"key":"rules","value":"Answer in one sentence."}]}
   ```
 
-  A frame of another shape is refused `ask_malformed` and closes the connection.
+  A frame of another shape, the ask line's, is refused `ask_malformed` and closes the
+  connection. The service judges the frame alone and carries the bytes untouched: an
+  object of another shape, its members out of order among them, reaches the root
+  program, which refuses it `PromptRefused` naming `frame` (`weaver-admin-Spec` section
+  4).
 - **The prompt** is a non-empty string judged as `install_prompt`'s text is (section
   8.12): no control character but tab, line feed and carriage return, and at most 32768
   bytes escaped. A seed always carries one, since a seed replaces all of state.
@@ -1849,7 +1853,7 @@ caller-chosen argument (`weaver-admin-Spec` sections 2 and 4).
   names its `key`, the sha256 of its value's compact spelling and that spelling's byte
   count, in write order. No value crosses. At exit 1 it is a refusal, as
   `install_prompt`'s are, `PromptRefused` naming `entries` among them, or the run's own
-  refusal where an entry did not read back, nothing published.
+  refusal where an entry did not read back, the seeding run publishing no save point.
 
 **The grants.** Version 6's list is version 5's sixteen. `seed_state` reads the grant of
 `seed`, which an operator's rule grants and an observer's never does.

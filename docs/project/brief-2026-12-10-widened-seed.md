@@ -25,7 +25,8 @@ run and publishes the save point" (hub choice c-mxhwirb2-2, report
   the entries' order. The harness authors them, and after each it reads the key back
   from the member and requires the value written, which drains the tee's socket between
   writes and confirms each landing before the save point. A miss refuses the enter, and
-  nothing is published. No turn is opened, and no new trace kind is added: a turnless
+  the seeding run publishes no save point, though save points a seed from S0d first
+  recovered stand. No turn is opened, and no new trace kind is added: a turnless
   `state.write` stands only in a `Seeding` run, which is how the record marks it.
 - **A seed replaces all of state.** The `Seeding` run restores no save point, so the next
   load holds the seed's prompt and entries alone. Whatever a loop wrote since the last

@@ -562,11 +562,14 @@ JSON value under the loop's write grammar (no fraction or exponent, nesting at m
 deep, not `null` as the whole value), at most 61440 bytes compact. No key twice, and the
 frame at most 262144 bytes. The run writes each entry into state as a `state.write` after
 the prompt, in the order given, and a loop's `read` of the key answers it at every later
-load until the loop writes the key itself. From a JSON file holding the object:
+load while that seed's state is the one loaded, until the loop writes the key itself: a
+restore of a save point from before the seed loads that older state, and a later seed
+without the key removes it. From a file holding the object, framed as its bytes stand so
+admin judges them unchanged (a parse here would drop a member named twice and hide it):
 
 ```sh
 sudo cat -- "$T/state-draft.json" \
-| python3 -c 'import hashlib, json, sys; b = json.dumps(json.load(sys.stdin), ensure_ascii=False, separators=(",", ":")).encode(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\",\"form\":\"state\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' \
+| python3 -c 'import hashlib, sys; b = sys.stdin.buffer.read(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\",\"form\":\"state\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' \
 | sudo "$ADMIN" seed $N
 ```
 

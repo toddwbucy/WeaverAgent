@@ -2997,7 +2997,8 @@ by the turnless `message.system` floor (`weaver-trace-Spec` section 11); where t
 enter names entries, writes them (below); and answers `Ready`. Admin directs the clean
 leave at once, and the leave is a serving leave with no turn, no drain and no wind-down:
 the save point is taken and the `Left` names it, its `prompt` the text's sha256 and,
-where the run wrote entries, its `entries` their count and digest
+where the enter named entries, its `entries` their count and digest, a count of zero
+included
 (`weaver-admin-harness-contract` section 3). **The prefix the
 next load seats is the member's `identity` answer**, every turnless `message.system` of
 the newest run that holds any, so the `Seeding` run's prompt replaces whatever an
@@ -3311,7 +3312,9 @@ and count (`weaver-admin-harness-contract` section 3).
 **Before `load`**, this crate reads the memfd whole, judges that its seals stand, that its
 bytes digest to the enter's `sha256`, and that they parse as the canonical form with the
 enter's count of entries, each within the write's grammar and bounds
-(`weaver-harness-loop-contract` section 2.2). Any of these that fails refuses the enter
+(`weaver-harness-loop-contract` section 2.2). Under the `Seeding` binding this crate
+receives its recorder with turnless writes admitted (`weaver-trace-Spec` section 5), and
+under every other binding refused. Any of these that fails refuses the enter
 before `load`, as a prompt out of its bounds does, and nothing is authored. **After the
 prompt's `message.system`**, for each entry in order, this crate authors one turnless
 `state.write` with the entry's `key` and `value`, the value's spelling as the canonical
@@ -3324,8 +3327,8 @@ lose the tee (`weaver-harness-loop-contract` section 2.2, the burst limit). The 
 seam ask this crate makes for its own pacing and authors no event: each write already
 stands on the record, and the save point carries it. A read that answers otherwise, or
 `null`, or not at all within the serving ask's bound, refuses the enter after `load` and
-before `Ready`, as the door's refusal does (below), and admin rolls the run back with
-nothing published. A seed's writes open no turn, and none of them reaches a loop: the
+before `Ready`, as the door's refusal does (below), and admin rolls the run back, the
+seeding run publishing no save point. A seed's writes open no turn, and none of them reaches a loop: the
 run forks none.
 
 | State | Event | Next | Note |
@@ -3335,13 +3338,14 @@ run forks none.
 | E1, `load` and the prompt authored | entries remain | W(k), entry k written | one turnless `state.write` |
 | E1 | no entry remains | R, `Ready` | a prompt-form seed passes straight through |
 | W(k) | the read answers the value written, under this run and the write's sequence | W(k+1), or R after the last | the next write only now |
-| W(k) | the read answers otherwise, `null`, or late | refused after `load` | rolled back, nothing published |
+| W(k) | the read answers otherwise, `null`, or late | refused after `load` | rolled back, the seeding run publishing no save point |
 | W(k) | the recorder refuses the `state.write` | refused after `load` | as an unrecordable event |
 
 Invariants: no `state.write` is authored before the memfd judges, and at most one stands
 unread at the member at any time; `Ready` follows the last entry's read and never comes
 before it; the entries are written in the canonical form's order and nowhere else; the
-`Left` reports the entries only where every one read back.
+`Left` reports `entries` wherever the enter named them, a count of zero included, and
+only once every one read back.
 
 **The door's refusal in a `Seeding` run is the enter's refusal**, naming the rule, per
 section 6.1, after `load` and before `Ready`: admin rolls the run back and publishes

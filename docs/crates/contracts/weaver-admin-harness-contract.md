@@ -221,7 +221,8 @@ holds more than one prompt message, this run's own seedings where it entered any
 otherwise what it seated, since no one sha256 names them (the planning seat's decision
 of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`), and
 `entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form seed's
-`Seeding` run that wrote and read back every entry, absent otherwise (`weaver-admin-Spec`
+`Seeding` run that wrote and read back every entry, a count of zero included, absent
+otherwise (`weaver-admin-Spec`
 section 4, the manifest line's `entries`)
 (`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
 run whose unload stopped at its save point taking one at rest as any other does). It

@@ -1265,7 +1265,9 @@ the recorder refuses one without, **save in a `Seeding` run**, on the operator's
 in its one run and publishes the save point": there the harness authors one turnless
 `state.write` for each of the seed's named entries, after the run's turnless
 `message.system` (`weaver-harness-Spec` section 6.1), and the recorder admits it turnless
-in that run alone. **A seed's writes are marked by where they stand**, with no kind or
+in that run alone: the harness receives the run's recorder with `TurnlessWrites::Admitted`
+under the `Seeding` binding and `TurnlessWrites::Refused` under every other (section 5),
+and the turn rule reads that and nothing in the event. **A seed's writes are marked by where they stand**, with no kind or
 member of their own: a turnless `state.write` stands only in a `Seeding` run, and a
 loop's always stands in a turn beside its `loop.ask`. **It crosses the state tee whole under every election**
 (section 11): it is the one kind a loop's ask authors whose payload reaches state
@@ -1782,8 +1784,12 @@ pub struct Recorder { /* private */ }
 
 impl Recorder {
     /// The crate's one constructor and its one receive site.
-    pub fn receive(sink: OwnedFd, run: RunRef, session: SessionRef)
-        -> Result<Self, Failure>
+    pub fn receive(
+        sink: OwnedFd,
+        run: RunRef,
+        session: SessionRef,
+        turnless_writes: TurnlessWrites,
+    ) -> Result<Self, Failure>
 
     pub fn submit(&mut self, event: Event) -> Result<Sequence, Failure>
     pub fn structure(&self) -> &WorkingStructure
@@ -1794,6 +1800,10 @@ impl Recorder {
 }
 
 pub enum Drained { Emptied, Expired { queued: usize } }
+
+/// Whether the run's turn rule admits a turnless `state.write`: `Admitted`
+/// for a `Seeding` run alone (section 3).
+pub enum TurnlessWrites { Refused, Admitted }
 ```
 
 **`Recorder` is the crate's principal type and owns both sinks.** The emit path
@@ -1993,7 +2003,7 @@ description from admin's open. Neither flag is a type property of this crate, so
 neither is pinned here: what the pin reaches is the shape, one constructor
 returning a `Recorder` the rest of the crate cannot build another way.
 **That shape takes its pin in section 10, and the flag prohibition itself stays
-review's,** a call with the three declared arguments compiling being mechanical
+review's,** a call with the four declared arguments compiling being mechanical
 where the absence of every argument a flag could arrive as is not. The two are
 two records for that reason, per the split this document already makes for the
 path shapes, and the pin's record sits with the bullet that argues it.
@@ -2119,8 +2129,8 @@ to: trace-append-failed-no-recovery
   section 4 states.
 - The failure enum is exhaustive, so a new case reaches every caller.
 - The receive shape of section 5 is read by a doctest: a call passing an
-  `OwnedFd`, a `RunRef`, and a `SessionRef` and binding a `Recorder`
-  compiles, so an argument added to the one constructor stops the build loudly.
+  `OwnedFd`, a `RunRef`, a `SessionRef` and a `TurnlessWrites` and binding a
+  `Recorder` compiles, so an argument added to the one constructor stops the build loudly.
   This is the pinned half of section 7's no-flag claim, the prohibition itself
   staying review's per the split stated there, an absence being what a positive
   doctest structurally cannot demonstrate.
