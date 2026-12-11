@@ -375,9 +375,8 @@ and denies every other action and every other read, a read of the store's own ta
 (`event`, `field` and the rest, whose serve restriction binds reads to the opener's
 session) and of the engine's own (`sqlite_schema`, `sqlite_sequence`, `sqlite_stat*`)
 among them. The engine raises `SQLITE_RECURSIVE` for every `WITH
-RECURSIVE`, so a recursive common table expression proves, as the state-management
-amendment's own queries need (`WITH RECURSIVE descendants`,
-`weaver-state-Spec-amendment`), and the engine raises no `SQLITE_READ` for a column of a
+RECURSIVE`, so a recursive common table expression over declared tables proves, a laid
+query walking a declared table's hierarchy, and the engine raises no `SQLITE_READ` for a column of a
 common table expression or a subquery, only for the tables beneath it. The table-valued
 functions `json_each` and `json_tree` are admitted as `SQLITE_READ`, the engine raising
 their columns' reads as reads of a table of that name, and a scalar function beside
@@ -1059,9 +1058,12 @@ the `preload_door` suite beside the room's own unit tests.
   `json_each` query is perturbed apart by an authorizer that allows a read only of the
   declared tables, and it is refused, since the engine raises its reads as reads of a
   table named `json_each`. The read allowed by name is watched by one more laid schema,
-  whose queries are `SELECT name FROM pragma_table_info('event')` and `SELECT key FROM
-  field`, each of which must answer `query-refused: <name>`. The perturbation is an
-  authorizer that allows a read of any table, and both queries stand.
+  whose query is `SELECT name FROM pragma_table_info('event')`, and by another, apart,
+  whose query is `SELECT key FROM field`, each laid schema's load answering
+  `query-refused: <name>`, since a refused query refuses the opener before a second is
+  proved. The perturbations are an authorizer that allows a read of any table, under
+  which both stand, and one that also allows a read of the store's own tables, under
+  which `SELECT key FROM field` stands while the `pragma_*` query is still refused.
 - A save point is never overwritten, watched by two `snapshot` asks on unchanged
   holdings answering two names with both files standing. The perturbation writes
   to a fixed name, and the first file is lost.
