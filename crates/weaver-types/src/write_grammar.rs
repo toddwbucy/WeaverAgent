@@ -33,6 +33,12 @@ pub const WRITTEN_BOUND: usize = 61440;
 /// within 64 KiB.
 pub const SEED_ENTRIES_BOUND: usize = 32;
 
+/// **The state form's frame bound** (`weaver-admin-Spec` section 4): the
+/// bytes of a state-form seed, prompt and entries together, are at most this
+/// many. It bounds the entries' canonical form too, which respells what the
+/// frame held with no white space and no escape the strict parse requires.
+pub const SEED_FRAME_BOUND: usize = 262_144;
+
 /// **A JSON value as the contract reads it**: an integer only where it was
 /// written as digits within 0 to 2^64 - 1, a negative integer kept exact apart
 /// from it, every other number kept apart as a double, and every object's

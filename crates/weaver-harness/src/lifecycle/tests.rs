@@ -327,6 +327,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
             session,
             seated: false,
             held_prompt: Vec::new(),
+            seeded_entries: None,
             run: weaver_types::RunId("r-1".into()),
             spu: Some(SpuChannels {
                 lifecycle,

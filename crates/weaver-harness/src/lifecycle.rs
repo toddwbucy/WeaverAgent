@@ -409,6 +409,12 @@ struct Run {
     /// the identity answer carrying the newest run's turnless
     /// `message.system` events alone.
     held_prompt: Vec<String>,
+    /// **The entries a state-form seed wrote and read back**, their digest
+    /// and count as the enter named them, set only once the last read
+    /// answered (`weaver-harness-Spec` section 6.1), for the report's
+    /// `entries` (`weaver-admin-harness-contract` section 3). `None` on every
+    /// other run.
+    seeded_entries: Option<weaver_types::SeedEntries>,
     /// **The run's turn-context election**, from the enter alone (#423,
     /// `weaver-harness-Spec` section 6's turn-context read): resolved by
     /// admin, lent to every seat and named on the load event.
@@ -676,6 +682,62 @@ fn gate_raise(
 /// (`weaver-types-Spec` section 4.2, #743): at most 32768 bytes escaped.
 const SEEDING_PROMPT_BOUND: usize = weaver_types::PROMPT_ESCAPED_BOUND;
 
+/// **A state-form seed's memfd, judged before `load`** (`weaver-harness-Spec`
+/// section 6.1, E0 of its state table): its four seals stand, it holds at
+/// most the state form's frame bound, its bytes digest to the enter's
+/// `sha256`, and they read back as the canonical form, every entry within the
+/// write's grammar and bounds, with the enter's count. Answers the entries in
+/// the canonical form's order, or why the memfd is refused.
+fn judge_entries_memfd(
+    memfd: &OwnedFd,
+    named: &weaver_types::SeedEntries,
+) -> Result<Vec<weaver_types::write_grammar::SeedEntry>, String> {
+    use nix::fcntl::{FcntlArg, SealFlag, fcntl};
+    use sha2::{Digest, Sha256};
+    let sealed = SealFlag::F_SEAL_WRITE
+        | SealFlag::F_SEAL_GROW
+        | SealFlag::F_SEAL_SHRINK
+        | SealFlag::F_SEAL_SEAL;
+    let seals = fcntl(memfd, FcntlArg::F_GET_SEALS)
+        .map_err(|e| format!("the entries' descriptor holds no seals: {e}"))?;
+    if !SealFlag::from_bits_truncate(seals).contains(sealed) {
+        return Err("the entries' memfd lacks one of its four seals".into());
+    }
+    let size = nix::sys::stat::fstat(memfd)
+        .map_err(|e| format!("the entries' memfd does not stat: {e}"))?
+        .st_size;
+    let size = usize::try_from(size).map_err(|_| "the entries' memfd has no size".to_string())?;
+    if size > weaver_types::write_grammar::SEED_FRAME_BOUND {
+        return Err(format!(
+            "the entries' memfd holds {size} bytes, past the state form's bound of {}",
+            weaver_types::write_grammar::SEED_FRAME_BOUND
+        ));
+    }
+    let mut bytes = vec![0u8; size];
+    let mut read = 0;
+    while read < size {
+        match nix::sys::uio::pread(memfd, &mut bytes[read..], read as i64) {
+            Ok(0) => return Err("the entries' memfd ended early".into()),
+            Ok(n) => read += n,
+            Err(nix::errno::Errno::EINTR) => {}
+            Err(e) => return Err(format!("the entries' memfd does not read: {e}")),
+        }
+    }
+    if format!("{:x}", Sha256::digest(&bytes)) != named.sha256 {
+        return Err("the entries' bytes do not digest to the enter's sha256".into());
+    }
+    let entries = weaver_types::write_grammar::read_canonical_form(&bytes)
+        .ok_or("the entries' bytes are not their canonical form")?;
+    if entries.len() as u64 != named.count {
+        return Err(format!(
+            "the entries' memfd holds {} entries, the enter names {}",
+            entries.len(),
+            named.count
+        ));
+    }
+    Ok(entries)
+}
+
 /// The one `system` message a `Seeding` run enters, the prompt's text
 /// verbatim in one text block.
 fn seeding_message(prompt: &str) -> weaver_traits::Message {
@@ -793,7 +855,7 @@ impl Harness {
                 Ok(Wake::Connection) => {
                     let connection = pending.take().expect("the wake proved a connection");
                     let received = connection.recv_with_descriptor();
-                    let (envelope, sink, state_end) = match received {
+                    let (envelope, sink, state_end, entries) = match received {
                         Ok(received) => received,
                         // The verb answered and admin closed. Ordinary, and
                         // not an ending: the run is held across connections,
@@ -821,7 +883,14 @@ impl Harness {
                             return Err(ChannelFault::Undecodable);
                         }
                     };
-                    match self.dispatch_on(&connection, exchange, directive, sink, state_end) {
+                    match self.dispatch_handed(
+                        &connection,
+                        exchange,
+                        directive,
+                        sink,
+                        state_end,
+                        entries,
+                    ) {
                         Ok(Some(outcome)) => return Ok(outcome),
                         // The verb answered and the run stands: the same
                         // connection may carry another directive, so it
@@ -1780,6 +1849,7 @@ impl Harness {
     /// ends. The exchange the directive opened is carried through, because an
     /// answer closes the exchange the directive named rather than one this
     /// crate invents.
+    #[cfg(test)]
     fn dispatch_on(
         &mut self,
         connection: &OrganChannel,
@@ -1788,13 +1858,30 @@ impl Harness {
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
     ) -> Result<Option<Outcome>, ChannelFault> {
+        self.dispatch_handed(connection, exchange, directive, sink, state_end, None)
+    }
+
+    /// [`Self::dispatch_on`] with the third descriptor the message carried,
+    /// a state-form seed's entries memfd (`weaver-admin-harness-contract`
+    /// section 3), which only a `Seeding` enter reads. Under every other
+    /// directive and binding it is closed unread, as a surplus descriptor
+    /// always was.
+    fn dispatch_handed(
+        &mut self,
+        connection: &OrganChannel,
+        exchange: ExchangeId,
+        directive: LifecycleDirective,
+        sink: Option<OwnedFd>,
+        state_end: Option<OwnedFd>,
+        entries: Option<OwnedFd>,
+    ) -> Result<Option<Outcome>, ChannelFault> {
         match (&mut self.state, directive) {
             (ChannelState::BeforeEnter, LifecycleDirective::Enter { payload }) => {
                 if matches!(payload.binding, weaver_types::EnterBinding::Diagnostic) {
                     return self
                         .enter_diagnostic_managed(connection, exchange, *payload, sink, state_end);
                 }
-                match self.enter(*payload, sink, state_end) {
+                match self.enter_handed(*payload, sink, state_end, entries) {
                     Ok(mut run) => {
                         if let Some(seat) = run.diagnostic.as_mut() {
                             seat.admitted = true;
@@ -1989,13 +2076,26 @@ impl Harness {
     /// binding, per `weaver-harness-Spec` section 3: the serving case runs
     /// the whole walk and the diagnostic case ends it at the SPU's
     /// confirmation, forking no gate.
+    #[cfg(test)]
     fn enter(
         &mut self,
         payload: weaver_types::EnterPayload,
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
     ) -> Result<Run, EnterFailure> {
-        self.enter_with_setup(payload, sink, state_end, None)
+        self.enter_with_setup(payload, sink, state_end, None, None)
+    }
+
+    /// [`Self::enter`] with a state-form seed's entries memfd, the enter's
+    /// third descriptor (`weaver-admin-harness-contract` section 3).
+    fn enter_handed(
+        &mut self,
+        payload: weaver_types::EnterPayload,
+        sink: Option<OwnedFd>,
+        state_end: Option<OwnedFd>,
+        entries: Option<OwnedFd>,
+    ) -> Result<Run, EnterFailure> {
+        self.enter_with_setup(payload, sink, state_end, entries, None)
     }
 
     fn enter_with_setup(
@@ -2003,6 +2103,7 @@ impl Harness {
         payload: weaver_types::EnterPayload,
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
+        entries_memfd: Option<OwnedFd>,
         mut setup: Option<&mut diagnostic_setup::Setup<'_>>,
     ) -> Result<Run, EnterFailure> {
         let state_member = state_end.is_some();
@@ -2063,6 +2164,39 @@ impl Harness {
                 return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
             }
         }
+        // **A state-form seed's memfd judges before anything is authored**
+        // (`weaver-harness-Spec` section 6.1, E0): where the enter names
+        // entries, the memfd stands, a member stands to read each entry back,
+        // and the memfd's seals, digest, count and grammar hold. Any that
+        // fails refuses the enter before `load`, as a prompt out of its
+        // bounds does. A memfd no enter names is closed unread.
+        let seed_entries = match &payload.binding {
+            weaver_types::EnterBinding::Seeding {
+                entries: Some(named),
+                ..
+            } => {
+                let judged = match entries_memfd.as_ref() {
+                    None => Err("the enter names entries and carries no memfd".to_string()),
+                    Some(_) if !state_member => Err(
+                        "the enter names entries and stands no member to read them back"
+                            .to_string(),
+                    ),
+                    Some(memfd) => judge_entries_memfd(memfd, named),
+                };
+                match judged {
+                    Ok(entries) => Some((named.clone(), entries)),
+                    Err(why) => {
+                        eprintln!(
+                            "{}",
+                            serde_json::json!({"organ": "harness", "refusal": "seeding-entries", "why": why})
+                        );
+                        return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
+                    }
+                }
+            }
+            _ => None,
+        };
+        drop(entries_memfd);
         // **A loop this worker cannot start, and a serving run with none,
         // are refused before the load**, per `weaver-harness-Spec` section
         // 2.5: an enter that names a wire file to a worker handed no
@@ -2438,6 +2572,7 @@ impl Harness {
             session,
             seated: false,
             held_prompt: Vec::new(),
+            seeded_entries: None,
             turn_context: payload.turn_context,
             run: payload.run.clone(),
             spu: None,
@@ -2560,6 +2695,73 @@ impl Harness {
                 Ok(Err(_)) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
             }
             run.held_prompt = crate::state::seated_digests(std::slice::from_ref(&message));
+            // **Each entry is written turnless and read back before the
+            // next** (`weaver-harness-Spec` section 6.1, W(k)): the read must
+            // answer the value as spelled and `written` naming this run and
+            // the write's sequence. It drains the tee's socket between writes,
+            // so no burst of entries loses the tee, and authors no event.
+            // `Ready` follows the last read, and the report names the entries
+            // only then.
+            if let Some((named, entries)) = seed_entries {
+                for entry in &entries {
+                    let value = serde_json::value::RawValue::from_string(entry.spelling.clone())
+                        .expect("a canonical spelling is JSON");
+                    let written = run.author.author(
+                        &mut run.recorder,
+                        weaver_trace::Kind::StateWrite,
+                        weaver_trace::Subsystem::Harness,
+                        None,
+                        Some(weaver_trace::Payload::StateWrite(
+                            weaver_trace::StateWrite {
+                                key: entry.key.clone(),
+                                value,
+                            },
+                        )),
+                    );
+                    let Ok(sequence) = written else {
+                        after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+                    };
+                    let lost = run
+                        .recorder
+                        .serving()
+                        .is_some_and(weaver_trace::Recorder::tee_lost);
+                    let answer = if lost {
+                        None
+                    } else {
+                        run.state
+                            .as_mut()
+                            .and_then(|state| state.ask_read(&entry.key))
+                    };
+                    let why = match answer {
+                        Some(crate::state::ReadAnswer::Found { value, written })
+                            if value.get() == entry.spelling
+                                && written.run == run.run.0
+                                && written.sequence == sequence.0 =>
+                        {
+                            None
+                        }
+                        Some(crate::state::ReadAnswer::Found { .. }) => {
+                            Some("the read answered another write")
+                        }
+                        Some(crate::state::ReadAnswer::Absent) => Some("the read found nothing"),
+                        None if lost => Some("the tee was lost"),
+                        None => Some("the read was not answered"),
+                    };
+                    if let Some(why) = why {
+                        eprintln!(
+                            "{}",
+                            serde_json::json!({
+                                "organ": "harness",
+                                "refusal": "seeding-read-back",
+                                "key": entry.key,
+                                "why": why,
+                            })
+                        );
+                        after_load!(run, LifecycleRefusal::Malformed);
+                    }
+                }
+                run.seeded_entries = Some(named);
+            }
             return Ok(run);
         }
         // Past the `Seeding` run, every enter carries its SPU instruction.
@@ -4792,7 +4994,7 @@ fn take_save_point(
         event_run: run.run.clone(),
         position: position.0,
         prompt: weaver_types::HeldPrompt::of(&run.held_prompt),
-        entries: None,
+        entries: run.seeded_entries.clone(),
     }))
 }
 
