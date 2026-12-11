@@ -8,6 +8,17 @@ fn sha(bytes: &[u8]) -> String {
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
 
+/// A state-form frame of `bytes` under the digest `digest`.
+fn state_framed(bytes: &[u8], digest: &str) -> Vec<u8> {
+    let mut input = format!(
+        "{{\"length\":{},\"sha256\":\"{digest}\",\"form\":\"state\"}}\n",
+        bytes.len()
+    )
+    .into_bytes();
+    input.extend_from_slice(bytes);
+    input
+}
+
 /// A frame of `bytes` under the digest `digest`.
 fn framed(bytes: &[u8], digest: &str) -> Vec<u8> {
     let mut input =
@@ -44,7 +55,7 @@ fn seeds_input_is_judged_before_any_lock() {
     let refused = |input: Vec<u8>, cause: PromptInput, what: &str| {
         let mut laid = None;
         assert_eq!(
-            seed(&config, &agent, &input[..], &mut laid),
+            seed(&config, &agent, &input[..], &mut laid, &mut None),
             Err(LifecycleRefusal::PromptRefused { cause }),
             "{what}"
         );
@@ -89,6 +100,7 @@ fn seeds_input_is_judged_before_any_lock() {
             &agent,
             &framed(&passing, &sha(&passing))[..],
             &mut laid,
+            &mut None,
         );
         assert!(
             !matches!(answered, Err(LifecycleRefusal::PromptRefused { .. })),
@@ -212,7 +224,7 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
             sha256: "a".repeat(64),
         }),
     };
-    seeding_inventory(&mut inventory, "You are Ada.");
+    seeding_inventory(&mut inventory, "You are Ada.", None);
     assert_eq!(
         inventory.binding,
         weaver_types::EnterBinding::Seeding {
@@ -282,7 +294,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
     };
     let held = weaver_types::HeldPrompt::One(frame.sha256.clone());
     assert_eq!(
-        answer_of(&config, owner, &frame, None),
+        answer_of(&config, owner, &frame, None, None),
         Err(published.clone())
     );
     assert_eq!(
@@ -290,23 +302,354 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
             &config,
             owner,
             &frame,
+            None,
             Some(report(weaver_types::HeldPrompt::One(sha(b"other"))))
         ),
         Err(LifecycleRefusal::Malformed)
     );
     manifest(serde_json::json!(sha(b"other")));
     assert_eq!(
-        answer_of(&config, owner, &frame, Some(report(held.clone()))),
+        answer_of(&config, owner, &frame, None, Some(report(held.clone()))),
         Err(published.clone()),
         "the manifest holds the name with another prompt"
     );
     manifest(serde_json::json!(frame.sha256));
     assert_eq!(
-        answer_of(&config, owner, &frame, Some(report(held))),
+        answer_of(&config, owner, &frame, None, Some(report(held))),
         Ok(weaver_types::LifecycleAnswer::PromptSeeded {
             sha256: frame.sha256.clone(),
             bytes: text.len() as u64,
             save_point: "n1.save-point".into(),
         })
     );
+}
+
+/// **A state form's input is judged before any lock**, per
+/// `weaver-admin-Spec` section 4, step 1: the line at its own bound of
+/// 262144, past which it refuses `frame` though the prompt form's 32768 does
+/// not bind it; the object's shape (`frame`); the prompt judged as the prompt
+/// form's text is, before any entry, so a control character in the prompt
+/// beside a bad entry reads `encoding`; then each entry (`entries`). Nothing
+/// is laid and no lock is taken, and a form that judges goes on to step 2.
+///
+/// Perturbations: judge the entries before the prompt, and the control row
+/// reads `entries`; bound the state form at the prompt's 32768, and the
+/// 40000-byte form refuses `frame`; map an entry's member named twice to
+/// `frame`, and its row reads `frame`.
+#[test]
+fn a_state_forms_input_is_judged_before_any_lock() {
+    let (config, _base) = log_config("seed-state-input");
+    let agent = AgentName("alpha".into());
+    let refused = |bytes: &[u8], cause: PromptInput, what: &str| {
+        let mut laid = None;
+        let mut entries_laid = None;
+        assert_eq!(
+            seed(
+                &config,
+                &agent,
+                &state_framed(bytes, &sha(bytes))[..],
+                &mut laid,
+                &mut entries_laid
+            ),
+            Err(LifecycleRefusal::PromptRefused { cause }),
+            "{what}"
+        );
+        assert_eq!(laid, None, "{what} lays nothing");
+        assert_eq!(entries_laid, None, "{what} names no entries");
+    };
+    let passes = |bytes: &[u8], what: &str| {
+        let answered = seed(
+            &config,
+            &agent,
+            &state_framed(bytes, &sha(bytes))[..],
+            &mut None,
+            &mut None,
+        );
+        assert!(
+            !matches!(answered, Err(LifecycleRefusal::PromptRefused { .. })),
+            "{what}: {answered:?}"
+        );
+    };
+    // The line: its bound is the Spec's number, written out, and its form
+    // exactly.
+    let past = vec![b' '; 262_145];
+    refused(&past, PromptInput::Frame, "a count past 262144");
+    let mut other_form = format!(
+        "{{\"length\":2,\"sha256\":\"{}\",\"form\":\"prompt\"}}\n",
+        sha(b"{}")
+    )
+    .into_bytes();
+    other_form.extend_from_slice(b"{}");
+    assert_eq!(
+        seed(&config, &agent, &other_form[..], &mut None, &mut None),
+        Err(LifecycleRefusal::PromptRefused {
+            cause: PromptInput::Frame
+        }),
+        "a form of another name"
+    );
+    // The object's shape.
+    for (bytes, what) in [
+        (&br#"[]"#[..], "an array"),
+        (br#"{"entries":[],"prompt":"p"}"#, "members out of order"),
+        (br#"{"prompt":"p","entries":[],"x":1}"#, "a third member"),
+        (br#"{"prompt":"","entries":[]}"#, "an empty prompt"),
+        (br#"{"prompt":"p","entries":{}}"#, "entries not an array"),
+    ] {
+        refused(bytes, PromptInput::Frame, what);
+    }
+    // The prompt, before any entry.
+    refused(
+        br#"{"prompt":"a\u0001b","entries":[{"key":"k","value":null}]}"#,
+        PromptInput::Encoding,
+        "a control character in the prompt beside a bad entry",
+    );
+    let escaped = format!(r#"{{"prompt":"{}a","entries":[]}}"#, "\\\"".repeat(16_384));
+    refused(
+        escaped.as_bytes(),
+        PromptInput::Frame,
+        "a prompt one byte past its escaped bound",
+    );
+    // Each entry.
+    for (bytes, what) in [
+        (
+            br#"{"prompt":"p","entries":[{"key":"k","value":null}]}"#.to_vec(),
+            "a null value",
+        ),
+        (
+            br#"{"prompt":"p","entries":[{"key":"k","value":{"a":1,"a":2}}]}"#.to_vec(),
+            "a member named twice inside a value",
+        ),
+        (
+            br#"{"prompt":"p","entries":[{"key":"k","value":1},{"key":"k","value":2}]}"#.to_vec(),
+            "a key named twice",
+        ),
+        (
+            br#"{"prompt":"p","entries":[{"key":"","value":1}]}"#.to_vec(),
+            "an empty key",
+        ),
+        (
+            br#"{"prompt":"p","entries":[{"value":1,"key":"k"}]}"#.to_vec(),
+            "value before key",
+        ),
+        (
+            br#"{"prompt":"p","entries":[{"key":"k","value":1.5}]}"#.to_vec(),
+            "a fraction",
+        ),
+        (
+            format!(
+                r#"{{"prompt":"p","entries":[{}]}}"#,
+                (0..33)
+                    .map(|i| format!(r#"{{"key":"k{i}","value":{i}}}"#))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
+            .into_bytes(),
+            "33 entries",
+        ),
+    ] {
+        refused(&bytes, PromptInput::Entries, what);
+    }
+    // Forms that judge go on to the agent's judgment: no entries, 32, and a
+    // form past the prompt form's 32768 bytes.
+    passes(br#"{"prompt":"You are Ada.","entries":[]}"#, "no entries");
+    let thirty_two = format!(
+        r#"{{"prompt":"p","entries":[{}]}}"#,
+        (0..32)
+            .map(|i| format!(r#"{{"key":"k{i}","value":{i}}}"#))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    passes(thirty_two.as_bytes(), "32 entries");
+    let wide = format!(
+        r#"{{"prompt":"p","entries":[{{"key":"k","value":"{}"}}]}}"#,
+        "x".repeat(40_000)
+    );
+    assert!(wide.len() > 32_768);
+    passes(wide.as_bytes(), "a form past 32768 bytes");
+    let lock_files: Vec<_> = std::fs::read_dir(config.run_directory())
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|e| e.file_name())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(lock_files.is_empty(), "no lock file: {lock_files:?}");
+    assert!(
+        !config.territory.join("prompts").exists(),
+        "no prompts/ is made"
+    );
+}
+
+/// **`StateSeeded` names a save point holding this seed's prompt and
+/// entries**, per `weaver-admin-Spec` section 4, steps 6 and 7: a report
+/// whose entries are not the frame's is no seed (`Malformed`), as one whose
+/// prompt is not, a prompt-form seed's report naming entries included; a
+/// manifest line naming other entries is no publication; and the answer names
+/// each entry's key and its spelling's sha256 and byte count in write order.
+///
+/// Perturbations: drop the report's entries check, and the second case reads
+/// the manifest; drop the line's, and the fourth answers.
+#[test]
+fn state_seeded_names_a_save_point_holding_the_entries() {
+    use std::os::unix::fs::PermissionsExt;
+    let (mut config, _base) = log_config("seed-state-answer");
+    let points = config.territory.join("save-points");
+    std::fs::create_dir_all(&points).unwrap();
+    config.save_points = Some(crate::save_points::open_directory(&points).unwrap());
+    let owner = crate::save_points::Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let text = b"You are Ada.";
+    let frame = crate::loop_folder::Frame {
+        sha256: sha(text),
+        bytes: text.to_vec(),
+    };
+    let (_, judged) = weaver_types::write_grammar::read_state_form(
+        br#"{"prompt":"p","entries":[{"key":"verbs","value":["add","check"]},{"key":"rules","value":"Answer briefly."}]}"#,
+    )
+    .unwrap();
+    let state = super::StateEntries::of(judged.unwrap());
+    assert_eq!(
+        state.canonical,
+        r#"[{"key":"verbs","value":["add","check"]},{"key":"rules","value":"Answer briefly."}]"#
+    );
+    assert_eq!(state.named.sha256, sha(state.canonical.as_bytes()));
+    assert_eq!(state.named.count, 2);
+    let report = |entries: Option<weaver_types::SeedEntries>| weaver_types::SavePointReport {
+        save_point: "ab".into(),
+        name: "n1.save-point".into(),
+        run: weaver_types::RunId("r".into()),
+        sequence: 1,
+        turn: 0,
+        event_run: weaver_types::RunId("r".into()),
+        position: 4,
+        prompt: weaver_types::HeldPrompt::One(frame.sha256.clone()),
+        entries,
+    };
+    let manifest = |entries: Option<serde_json::Value>| {
+        let mut line = serde_json::json!({
+            "ordinal": 1,
+            "digest": "ab",
+            "name": "n1.save-point",
+            "stamp": {"run": "r", "sequence": 1, "turn": 0, "schema": ""},
+            "taken": {"wall_ns": "0"},
+            "arrived": "leave",
+            "prompt": frame.sha256,
+        });
+        if let Some(entries) = entries {
+            line["entries"] = entries;
+        }
+        let path = points.join("save-points.manifest");
+        std::fs::write(&path, format!("{line}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    };
+    let other = weaver_types::SeedEntries {
+        sha256: sha(b"other"),
+        count: 2,
+    };
+    for (entries, reported, what) in [
+        (
+            Some(&state),
+            None,
+            "a state seed's report naming no entries",
+        ),
+        (
+            Some(&state),
+            Some(other.clone()),
+            "a report naming other entries",
+        ),
+        (
+            None,
+            Some(state.named.clone()),
+            "a prompt seed's report naming entries",
+        ),
+    ] {
+        assert_eq!(
+            answer_of(&config, owner, &frame, entries, Some(report(reported))),
+            Err(LifecycleRefusal::Malformed),
+            "{what}"
+        );
+    }
+    manifest(Some(
+        serde_json::json!({"count": 2, "sha256": other.sha256}),
+    ));
+    assert_eq!(
+        answer_of(
+            &config,
+            owner,
+            &frame,
+            Some(&state),
+            Some(report(Some(state.named.clone())))
+        ),
+        Err(LifecycleRefusal::SavePointNotTaken {
+            missed: weaver_types::SavePointLeg::Published,
+        }),
+        "the manifest names the save point with other entries"
+    );
+    manifest(Some(
+        serde_json::json!({"count": 2, "sha256": state.named.sha256}),
+    ));
+    assert_eq!(
+        answer_of(
+            &config,
+            owner,
+            &frame,
+            Some(&state),
+            Some(report(Some(state.named.clone())))
+        ),
+        Ok(weaver_types::LifecycleAnswer::StateSeeded {
+            sha256: frame.sha256.clone(),
+            bytes: text.len() as u64,
+            save_point: "n1.save-point".into(),
+            entries: vec![
+                weaver_types::SeededEntry {
+                    key: "verbs".into(),
+                    sha256: sha(br#"["add","check"]"#),
+                    bytes: 15,
+                },
+                weaver_types::SeededEntry {
+                    key: "rules".into(),
+                    sha256: sha(br#""Answer briefly.""#),
+                    bytes: 17,
+                },
+            ],
+        })
+    );
+}
+
+/// **The entries' memfd holds exactly their canonical form under all four
+/// seals** (`weaver-admin-Spec` section 4, step 5): close-on-exec, its bytes
+/// the form, and `F_SEAL_WRITE`, `F_SEAL_GROW`, `F_SEAL_SHRINK` and
+/// `F_SEAL_SEAL` standing, so a write and a further seal both fail. An empty
+/// form (no entries spells `[]`) is sealed the same way. Perturbation: leave
+/// `F_SEAL_SEAL` out, and the seals read short.
+#[test]
+fn the_entries_memfd_holds_the_form_under_every_seal() {
+    use nix::fcntl::{FcntlArg, FdFlag, SealFlag, fcntl};
+    use std::os::fd::AsRawFd;
+    for form in [r#"[{"key":"k","value":1}]"#, "[]"] {
+        let memfd = crate::sealed_entries(form).expect("the memfd");
+        let seals = SealFlag::from_bits_truncate(fcntl(&memfd, FcntlArg::F_GET_SEALS).unwrap());
+        assert_eq!(
+            seals,
+            SealFlag::F_SEAL_WRITE
+                | SealFlag::F_SEAL_GROW
+                | SealFlag::F_SEAL_SHRINK
+                | SealFlag::F_SEAL_SEAL,
+            "{form}"
+        );
+        let flags = FdFlag::from_bits_truncate(fcntl(&memfd, FcntlArg::F_GETFD).unwrap());
+        assert!(flags.contains(FdFlag::FD_CLOEXEC), "{form}");
+        let mut held = vec![0_u8; form.len() + 1];
+        let read = nix::sys::uio::pread(&memfd, &mut held, 0).unwrap();
+        assert_eq!(&held[..read], form.as_bytes());
+        assert!(nix::unistd::write(&memfd, b"x").is_err(), "a write fails");
+        assert!(
+            fcntl(&memfd, FcntlArg::F_ADD_SEALS(SealFlag::F_SEAL_FUTURE_WRITE)).is_err(),
+            "a further seal fails"
+        );
+        let _ = memfd.as_raw_fd();
+    }
 }

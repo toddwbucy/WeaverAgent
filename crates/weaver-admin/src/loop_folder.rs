@@ -122,6 +122,12 @@ pub(crate) struct Frame {
 /// with no leading zero, `<hex>` 64 lowercase hex characters, and nothing
 /// else, so the one form the service writes is the one form admitted.
 fn frame_line(line: &[u8], bound: u64) -> Option<(u64, String)> {
+    frame_line_ending(line, bound, br#""}"#)
+}
+
+/// [`frame_line`] with what follows the digest named: `"}` for the one form,
+/// `","form":"state"}` for `seed`'s state form.
+fn frame_line_ending(line: &[u8], bound: u64, ending: &[u8]) -> Option<(u64, String)> {
     let rest = line.strip_prefix(br#"{"length":"#)?;
     let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
     let (number, rest) = rest.split_at(digits);
@@ -137,7 +143,7 @@ fn frame_line(line: &[u8], bound: u64) -> Option<(u64, String)> {
     if !hex.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return None;
     }
-    if &rest[64..] != br#""}"# {
+    if &rest[64..] != ending {
         return None;
     }
     Some((length, String::from_utf8(hex.to_vec()).ok()?))
@@ -155,6 +161,51 @@ pub(crate) fn read_frame(input: impl std::io::Read) -> Result<Frame, LoopInput> 
 /// frame at its own bound of 64 KiB (`weaver-admin-Spec` section 4,
 /// gate-con's enrollment).
 pub(crate) fn read_frame_within(input: impl std::io::Read, bound: u64) -> Result<Frame, LoopInput> {
+    read_frame_judged(input, |line| {
+        frame_line(line, bound).map(|(n, h)| (n, h, ()))
+    })
+    .map(|(frame, ())| frame)
+}
+
+/// **Which of `seed`'s two forms a frame's line took** (`weaver-admin-Spec`
+/// section 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SeedForm {
+    /// `{"length":N,"sha256":"<hex>"}`, `N` from 1 to `prompt_bound`: the
+    /// bytes are the prompt's text.
+    Prompt,
+    /// `{"length":N,"sha256":"<hex>","form":"state"}`, `N` from 1 to the
+    /// state form's frame bound: the bytes are one object of `prompt` then
+    /// `entries`.
+    State,
+}
+
+/// **`seed`'s frame**, read as [`read_frame_within`] reads one, its line
+/// either form, each at its own bound (`weaver-admin-Spec` section 4).
+pub(crate) fn read_seed_frame(
+    input: impl std::io::Read,
+    prompt_bound: u64,
+) -> Result<(Frame, SeedForm), LoopInput> {
+    read_frame_judged(input, |line| {
+        frame_line(line, prompt_bound)
+            .map(|(n, h)| (n, h, SeedForm::Prompt))
+            .or_else(|| {
+                frame_line_ending(
+                    line,
+                    weaver_types::write_grammar::SEED_FRAME_BOUND as u64,
+                    br#"","form":"state"}"#,
+                )
+                .map(|(n, h)| (n, h, SeedForm::State))
+            })
+    })
+}
+
+/// The frame read with its line judged by `judge`, which names the count,
+/// the digest and what else the line said.
+fn read_frame_judged<T>(
+    input: impl std::io::Read,
+    judge: impl Fn(&[u8]) -> Option<(u64, String, T)>,
+) -> Result<(Frame, T), LoopInput> {
     // A buffer of one byte, so the line is read a byte at a time and the
     // count's read goes straight to the input: nothing past the one byte the
     // Spec allows is taken from the descriptor.
@@ -167,7 +218,7 @@ pub(crate) fn read_frame_within(input: impl std::io::Read, bound: u64) -> Result
     let Some(line) = line.strip_suffix(b"\n") else {
         return Err(LoopInput::Frame);
     };
-    let (length, sha256) = frame_line(line, bound).ok_or(LoopInput::Frame)?;
+    let (length, sha256, said) = judge(line).ok_or(LoopInput::Frame)?;
     let mut bytes = Vec::new();
     (&mut reader)
         .take(length + 1)
@@ -182,7 +233,7 @@ pub(crate) fn read_frame_within(input: impl std::io::Read, bound: u64) -> Result
     if std::str::from_utf8(&bytes).is_err() || bytes.contains(&0) {
         return Err(LoopInput::Encoding);
     }
-    Ok(Frame { sha256, bytes })
+    Ok((Frame { sha256, bytes }, said))
 }
 
 /// **Why an install did not answer installed**, and whether the old file was

@@ -405,7 +405,7 @@ fn the_opening_refusals_carry_their_words() {
         ),
         (long, "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":6,"purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":7,"purpose":"control","agent":"a1"}}"#.into(),
             "version_unknown",
         ),
         (
@@ -426,7 +426,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5])
+                    serde_json::json!([1, 2, 3, 4, 5, 6])
                 )
             }
             "purpose_unknown" => {
@@ -1429,7 +1429,7 @@ fn the_transcript_is_the_services_own() {
     for (case, line) in [
         (
             "opening refused: version",
-            r#"{"weaver_admin":{"version":6,"purpose":"control","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":7,"purpose":"control","agent":"a1"}}"#.to_string(),
         ),
         (
             "opening refused: purpose",
@@ -1614,6 +1614,50 @@ fn the_transcript_is_the_services_own() {
     r.answer("check model at version 4", &mut q);
     r.ask("check model at version 4", &mut q, CHECK_MODEL_ASK);
     r.answer("check model at version 4", &mut q);
+    // Version 6's one ask, after version 5's: the state seeded, refused for
+    // its entries, the ask on a version 5 connection, and `length` outside
+    // the four framed asks.
+    fx.put("granted", "seed\n");
+    let mut z = fx.client();
+    r.ask("control at version 6", &mut z, &opening_v6("control"));
+    r.answer("control at version 6", &mut z);
+    r.ask("grants at version 6", &mut z, r#"{"grants":{}}"#);
+    r.answer("grants at version 6", &mut z);
+    for (case, script) in [
+        (
+            "state seeded",
+            format!(
+                "cat >/dev/null; printf '%s\\n' '{}'; exit 0",
+                state_seeded_answer()
+            ),
+        ),
+        (
+            "state refused: entries",
+            r#"cat >/dev/null; printf '%s\n' '{"kind":"prompt_refused","cause":"entries"}'; exit 1"#
+                .to_string(),
+        ),
+    ] {
+        fx.put("run-seed", &format!("{script}\n"));
+        r.ask(case, &mut z, &seed_state_ask(STATE));
+        let _ = z.stream.write_all(STATE);
+        r.answer(case, &mut z);
+        r.answer(case, &mut z);
+    }
+    r.ask(
+        "length outside the four framed asks",
+        &mut z,
+        r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#,
+    );
+    r.answer("length outside the four framed asks", &mut z);
+    let mut y = fx.client();
+    r.ask("seed state at version 5", &mut y, &opening_v5("control"));
+    r.answer("seed state at version 5", &mut y);
+    r.ask(
+        "seed state at version 5",
+        &mut y,
+        r#"{"seed_state":{"principal":{"kind":"server"}}}"#,
+    );
+    r.answer("seed state at version 5", &mut y);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
@@ -2959,11 +3003,63 @@ fn send_install_prompt(client: &mut Client, bytes: &[u8]) {
     client.stream.write_all(bytes).unwrap();
 }
 
+fn opening_v6(purpose: &str) -> String {
+    format!(r#"{{"weaver_admin":{{"version":6,"purpose":"{purpose}","agent":"a1"}}}}"#)
+}
+
+/// A state form's bytes as the contract writes them (section 8.14).
+const STATE: &[u8] = br#"{"prompt":"You are a careful assistant.","entries":[{"key":"approved-verbs","value":{"verbs":["add","check"]}},{"key":"rules","value":"Answer in one sentence."}]}"#;
+
+/// The `seed_state` ask for `bytes`, as the contract writes it.
+fn seed_state_ask(bytes: &[u8]) -> String {
+    format!(
+        r#"{{"seed_state":{{"length":{},"sha256":"{}","principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#,
+        bytes.len(),
+        sha(bytes)
+    )
+}
+
+fn send_seed_state(client: &mut Client, bytes: &[u8]) {
+    client
+        .stream
+        .write_all(format!("{}\n", seed_state_ask(bytes)).as_bytes())
+        .unwrap();
+    client.stream.write_all(bytes).unwrap();
+}
+
+/// The root program's `StateSeeded` for [`STATE`], as section 8.14 writes it.
+fn state_seeded_answer() -> String {
+    let prompt = b"You are a careful assistant.";
+    let first = br#"{"verbs":["add","check"]}"#;
+    let second = br#""Answer in one sentence.""#;
+    format!(
+        r#"{{"kind":"state_seeded","sha256":"{}","bytes":{},"save_point":"{PUBLISHED}","entries":[{{"key":"approved-verbs","sha256":"{}","bytes":{}}},{{"key":"rules","sha256":"{}","bytes":{}}}]}}"#,
+        sha(prompt),
+        prompt.len(),
+        sha(first),
+        first.len(),
+        sha(second),
+        second.len()
+    )
+}
+
 fn opening_v5(purpose: &str) -> String {
     format!(r#"{{"weaver_admin":{{"version":5,"purpose":"{purpose}","agent":"a1"}}}}"#)
 }
 
 impl Fixture {
+    /// A control connection opened at version 6, its `open` read.
+    fn opened_v6(&self) -> Client {
+        let mut client = self.client();
+        client.send(&opening_v6("control"));
+        assert_eq!(
+            client.line(),
+            format!(r#"{{"open":{{"version":6,"instance":"{INSTANCE}"}}}}"#),
+            "a version 6 opening is answered open at version 6"
+        );
+        client
+    }
+
     /// A control connection opened at version 5, its `open` read.
     fn opened_v5(&self) -> Client {
         let mut client = self.client();
@@ -3779,4 +3875,113 @@ fn an_older_connection_sees_a_seed_by_its_name() {
     one.send(RUN_ASK);
     let ended = one.value();
     assert_eq!(ended["run"]["ended"]["ran"]["verb"], "seed", "{ended}");
+}
+
+/// **`seed_state` is version 6's alone**, sections 8.2 and 8.14: at version
+/// 5 one not naming `length` is `ask_unknown` and the connection stands, and
+/// one naming `length` is `ask_malformed` and closes it. At version 6 an ask
+/// naming `length` other than the four framed asks closes it, and the grants
+/// are version 5's sixteen. Nothing is run. Perturbations: judge `seed_state`
+/// at version 5, and it reads a grant; let it pass at version 6 without a
+/// frame, and nothing closes.
+#[test]
+fn seed_state_is_version_6_s_alone() {
+    let fx = fixture("asks-v6");
+    fx.put("granted", "seed\n");
+    let mut c = fx.opened_v5();
+    c.send(r#"{"seed_state":{"principal":{"kind":"server"}}}"#);
+    assert_eq!(word(&c.value()), "ask_unknown");
+    c.send(&seed_state_ask(STATE));
+    assert_eq!(word(&c.value()), "ask_malformed");
+    assert!(c.closed());
+    let mut c = fx.opened_v6();
+    c.send(r#"{"grants":{}}"#);
+    assert_eq!(c.line(), r#"{"grants":{"verbs":["seed"]}}"#);
+    let reads = fx.argv().len();
+    assert_eq!(reads, 16, "version 6 reads version 5's sixteen grants");
+    c.send(r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#);
+    let refused = c.value();
+    assert_eq!(word(&refused), "ask_malformed");
+    assert_eq!(
+        refused["refused"]["detail"],
+        "an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone"
+    );
+    assert!(c.closed());
+    let mut c = fx.opened_v6();
+    c.send(r#"{"seed_state":{"principal":{"kind":"server"}}}"#);
+    assert_eq!(
+        word(&c.value()),
+        "ask_malformed",
+        "a seed_state frames its bytes"
+    );
+    assert!(c.closed());
+    assert_eq!(fx.argv().len(), reads, "no run and no further read");
+}
+
+/// **A `seed_state`'s frame is judged at its own bound**, section 8.14: a
+/// length out of 1 to 262144 is `ask_malformed` and closes, and a frame of 1
+/// or of 262144 bytes is taken, its grant read on the `seed` line. The
+/// service judges neither the object nor its digest. Perturbation: judge it
+/// at `install_prompt`'s bound, and the 262144 row is refused.
+#[test]
+fn a_seed_states_frame_is_judged_at_its_own_bound() {
+    let fx = fixture("state-shape");
+    let good = sha(STATE);
+    for length in ["0", "262145"] {
+        let mut c = fx.opened_v6();
+        c.send(&format!(
+            r#"{{"seed_state":{{"length":{length},"sha256":"{good}","principal":{{"kind":"server"}}}}}}"#
+        ));
+        assert_eq!(word(&c.value()), "ask_malformed", "{length}");
+        assert!(c.closed(), "{length}");
+    }
+    assert!(fx.argv().is_empty());
+    for length in [1, 262_144] {
+        let bytes = vec![b'#'; length];
+        let mut c = fx.opened_v6();
+        send_seed_state(&mut c, &bytes);
+        let refused = c.value();
+        assert_eq!(word(&refused), "not_granted", "a frame of {length}");
+        assert_eq!(
+            refused["refused"]["detail"],
+            "the grant read of the root line seed answers not granted"
+        );
+    }
+    assert_eq!(fx.argv(), vec![fx.read_line("seed"), fx.read_line("seed")]);
+}
+
+/// **A `seed_state`'s bytes reach `seed` under the state form's line**,
+/// section 8.14: the root program's standard input is exactly
+/// `{"length":N,"sha256":"<hex>","form":"state"}`, a newline, the bytes
+/// untouched, then its end, the principal left out, and its `StateSeeded`
+/// comes back as `ran`. Perturbation: write `install_prompt`'s line, and the
+/// standard input differs.
+#[test]
+fn a_seed_state_hands_seed_the_state_forms_line() {
+    let fx = fixture("seed-state");
+    fx.put("granted", "seed\n");
+    fx.put(
+        "run-seed",
+        &format!(
+            "cat >\"$d/stdin\"\nprintf '%s\\n' '{}'\nexit 0\n",
+            state_seeded_answer()
+        ),
+    );
+    let mut c = fx.opened_v6();
+    send_seed_state(&mut c, STATE);
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "seed");
+    assert_eq!(ran["ran"]["exit_code"], 0);
+    assert_eq!(ran["ran"]["answer"]["kind"], "state_seeded");
+    assert_eq!(ran["ran"]["answer"]["entries"][1]["key"], "rules");
+    let mut want = format!(
+        "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"state\"}}\n",
+        STATE.len(),
+        sha(STATE)
+    )
+    .into_bytes();
+    want.extend_from_slice(STATE);
+    assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
+    assert_eq!(fx.argv(), vec![fx.read_line("seed"), fx.run_line("seed")]);
 }

@@ -10,6 +10,7 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
         outcome: outcome.into(),
         spu: spu.map(str::to_string),
         laid: None,
+        entries: None,
         after: Vec::new(),
     }
 }
@@ -65,6 +66,41 @@ fn an_install_line_names_what_was_laid() {
     assert_eq!(line["sha256"], "ab".repeat(32));
     assert_eq!(line["bytes"], 5120);
     assert!(line.get("after").is_none(), "{line:?}");
+    assert!(line.get("entries").is_none(), "{line:?}");
+}
+
+/// **A state-form `seed`'s line names the entries' count and digest**, per
+/// Spec section 4, step 7, beside the prompt's sha256 and byte count, count
+/// then sha256. Perturbation: leave `entries` out of the rendering and this
+/// fails.
+#[test]
+fn a_state_seed_line_names_the_entries() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-entries-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut seeded = act("seed", "{\"kind\":\"state_seeded\"}", None);
+    seeded.laid = Some(("ab".repeat(32), 12));
+    seeded.entries = Some(weaver_types::SeedEntries {
+        sha256: "cd".repeat(32),
+        count: 2,
+    });
+    log.record(&seeded).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains(&format!(
+            r#""entries":{{"count":2,"sha256":"{}"}}"#,
+            "cd".repeat(32)
+        )),
+        "{text}"
+    );
+    let line: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!(line["sha256"], "ab".repeat(32));
+    assert_eq!(line["bytes"], 12);
 }
 
 /// **A `gate-adopt`'s line names what failed after its commit**, per Spec

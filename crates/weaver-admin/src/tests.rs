@@ -3790,6 +3790,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
         },
         position: None,
         arrived: save_points::Arrival::Leave,
+        entries: None,
     };
     let reports = vec![(report(), save_points::Arrival::Leave)];
     assert_eq!(unpublished_leave(&reports, &Ok(vec![line])), None);
@@ -6435,7 +6436,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         }),
         "the load's inventory refuses naming loop"
     );
-    let seeded = judged_inventory(&config, &agent, fresh(), Some("You are Ada."))
+    let seeded = judged_inventory(&config, &agent, fresh(), Some(("You are Ada.", None)))
         .expect("seed's inventory passes with no loop laid");
     assert_eq!(
         seeded.binding,
@@ -6734,6 +6735,7 @@ fn record_after(config: &ServiceConfig) -> String {
         "gate-adopt",
         "{\"ok\":true}",
         None,
+        None,
         AFTER.iter().map(|s| s.to_string()).collect(),
         &mut lost,
     );
@@ -6910,7 +6912,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         shell: None,
         wires: None,
     };
-    prompt_seed::seeding_inventory(&mut inventory, prompt);
+    prompt_seed::seeding_inventory(&mut inventory, prompt, None);
     inventory
 }
 
@@ -6978,6 +6980,39 @@ fn a_prompt_at_the_escaped_bound_fits_one_enter() {
     .expect("the enter builds");
     let sent = serde_json::to_vec(&sent).expect("renders").len();
     assert!(size >= sent, "the widest {size} against a sent {sent}");
+}
+
+/// **Under the state form the enter is judged with its `entries` member at
+/// its widest** (`weaver-admin-Spec` section 4, step 2): a 64-hex digest and
+/// a count of 32, whatever the seed's own count, so a seed of no entries and
+/// one of 32 are judged at one size, wider than the prompt form's by exactly
+/// the member. Perturbation: render the seed's own count, and the two sizes
+/// differ.
+#[test]
+fn a_state_forms_enter_is_judged_at_its_widest_entries() {
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let session = "fixture-session";
+    let with = |count: u64| {
+        let mut inventory = seeding_over(session, "You are Ada.");
+        prompt_seed::seeding_inventory(
+            &mut inventory,
+            "You are Ada.",
+            Some(&weaver_types::SeedEntries {
+                sha256: "a".repeat(64),
+                count,
+            }),
+        );
+        seeding_enter_fits(&config, &agent, &inventory)
+            .expect("the enter renders")
+            .0
+    };
+    let (prompt_form, _) =
+        seeding_enter_fits(&config, &agent, &seeding_over(session, "You are Ada."))
+            .expect("the enter renders");
+    assert_eq!(with(0), with(32));
+    let member = format!(r#","entries":{{"sha256":"{}","count":32}}"#, "0".repeat(64));
+    assert_eq!(with(0) - prompt_form, member.len());
 }
 
 /// **A declaration whose session carries the enter past one envelope refuses
