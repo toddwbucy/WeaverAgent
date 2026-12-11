@@ -4414,10 +4414,15 @@ hands the record arrives.
   on the queue's open descriptor**, and an appender that takes the lock then confirms its
   descriptor still names the path, the device and inode of `fstat` matching those of the
   path's `lstat`, and reopens and locks again where they do not, so no record lands in a
-  queue a replacement has already read. Under the lock, an appender whose queue does not
-  end in a line feed (a write cut short) writes one line feed first, so a fragment stands
-  on a line of its own and never joins the next record. Each record is one line, written
-  in one `write`.
+  queue a replacement has already read. Under the lock, the appender reads the queue's
+  length, and where the queue does not end in a line feed (a fragment an earlier death
+  left) it writes one line feed first, so a fragment stands on a line of its own and
+  never joins the next record. Each record is one line, written in one `write`. **A
+  write that fails or writes short is undone under the same lock**, the queue truncated
+  back to the length read before it, so no part of an unqueued record stays to be
+  handed. Where the truncate fails too, the act's line names `unqueued` with both
+  reasons, and a fragment that later passes the judgment and reaches the trace is told
+  by its `act`.
 - **A record that cannot be queued never changes the act's answer.** The act has already
   answered or refused by its end, and a load that stands or a save point that published
   stays so. Where the record passes `admin.act`'s bound, 4096 bytes compact, or the queue

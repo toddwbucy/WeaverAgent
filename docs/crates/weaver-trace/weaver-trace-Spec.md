@@ -1980,7 +1980,10 @@ Charter section 4.2 makes the loss bound a property of the deployment and gives
 this crate no policy field to tune it, so the depth is supplied by the worker's
 composition root at construction rather than read from the agent config. That keeps
 it a deployment fact without making it an operator election, which is the
-distinction the charter draws.
+distinction the charter draws. **The depth less the `unload` reserve exceeds 257**, so a
+run's `load` and the at most 256 `admin.act` records authored directly after it are
+admitted without a submit's wait however the sink stalls (`weaver-harness-Spec` section
+6.1).
 
 ```graph
 node: trace-queue-depth-not-config

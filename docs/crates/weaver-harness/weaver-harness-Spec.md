@@ -3362,8 +3362,13 @@ the identity door, a seed's `message.system` or anything else, it authors one tu
 refuses is an unrecordable event, as any is. **This crate answers `Ready` only once the
 writer's committed boundary has reached the last record's sequence** (`weaver-trace-Spec`
 section 6), so admin's removal of the records on `Ready` never loses one still in the
-writer's queue. **The wait is bounded**: before `Ready` this crate calls the writer's
-`drain_by` with a deadline 10 seconds after the last record's submit. Where it answers
+writer's queue. **No act record's submit waits on the writer's queue**: they are
+submitted while the queue holds at most `load`, so at most 257 records stand queued, and
+the composition root constructs the writer with a depth that leaves more than 257 below
+its `unload` reserve (`weaver-trace-Spec` section 6). **The wait is bounded**: directly
+after the last act record, before the identity door, a seed's `message.system` or
+anything else, this crate calls the writer's `drain_by` with a deadline 10 seconds after
+that record's submit. Where it answers
 `Expired`, the sink has stopped taking writes, and the enter is refused after `load` and
 before `Ready` with `DescriptorsUnusable`, the sink being the descriptor that did not take
 them. Admin then rolls the run back as for any refusal after `load`, and keeps the
