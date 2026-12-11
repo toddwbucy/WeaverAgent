@@ -3115,7 +3115,8 @@ fn report() -> weaver_types::SavePointReport {
 /// the escalation ending what still holds the lock. Perturbations: treat
 /// the refusal as silence and the first case escalates, the holder
 /// ending; send `forced: false` from `force_unload` and the second
-/// assertion fails.
+/// assertion fails; note no run before the leave and the refused unload's
+/// record names none (Spec section 8, the record's `run`).
 #[test]
 fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
     if crate::test_isolation::isolated!(
@@ -3125,6 +3126,11 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
     }
     let (config, _scratch) = scratch_config("unload-stops");
     let mut holder = stand_in_holder(&config);
+    let open = save_points::Marker::Open {
+        run: "run-directed".into(),
+    };
+    save_points::write_marker(&config.root, Some(&open)).unwrap();
+    let _ = acts::ActStart::draw();
     let worker = recording_worker(
         &config,
         vec![
@@ -3150,6 +3156,11 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
         directed[1],
         weaver_types::Payload::Directive(LifecycleDirective::Leave { forced: false, .. })
     ));
+    assert_eq!(
+        acts::noted_run().as_deref(),
+        Some("run-directed"),
+        "the refused leave's record names the run it was directed at"
+    );
     assert!(
         start::run_lock_held(&config.run_directory()).unwrap(),
         "the run stays open, its lock held"

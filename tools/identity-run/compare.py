@@ -451,15 +451,14 @@ def run(folders):
         return answer(CONTROL_DIFFERS, difference=counts,
                       reason="the two compiled arms hold different counts of admin.act events after a "
                       "load, so the wires are not compared")
-    counts = act_counts_differ(arms[0]["events"], arms[2]["events"])
-    if counts:
-        return answer(FAILS, difference=counts,
-                      reason="the wires arm holds a different count of admin.act events after a load")
-
     difference = first_difference(c1, c2)
     if difference:
         return answer(CONTROL_DIFFERS, difference=difference,
                       reason="the two compiled arms differ, so the wires are not compared")
+    counts = act_counts_differ(arms[0]["events"], arms[2]["events"])
+    if counts:
+        return answer(FAILS, difference=counts,
+                      reason="the wires arm holds a different count of admin.act events after a load")
     difference = first_difference(c1, wires)
     if difference:
         return answer(FAILS, difference=difference, reason="the wires arm differs from the compiled arms")

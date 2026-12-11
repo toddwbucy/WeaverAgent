@@ -4404,7 +4404,9 @@ hands the record arrives.
   wall reading. **The final line gains `act`, `started_ms` and `elapsed_ms`**: the act's
   identifier, its start's wall reading, and its duration in whole milliseconds rounded
   down, the difference of its two monotonic readings, which a wall-clock step cannot
-  move. So `admin.log` holds the act's start, end and duration at once.
+  move. So `admin.log` holds the act's start, end and duration at once. **A monotonic
+  reading that fails is never read as zero**: the line then carries no `elapsed_ms`, and
+  the record is not composed, the line naming `unqueued` with the reason.
 - **The queue.** The territory holds `acts.ndjson`, opened and judged as `admin.log` is:
   root's, grouped to the access group, mode `0640`, opened with `O_APPEND`, `O_NOFOLLOW`,
   `O_NONBLOCK` and `O_CLOEXEC`, and refused unless it is a regular file with one link,
@@ -4450,7 +4452,10 @@ hands the record arrives.
   the first read it did not hand, then those appended bytes. It syncs the new queue's
   descriptor, renames it into place within the territory and syncs the territory, as
   section 4 lays a file (written, synced, renamed into place, the folder synced), then
-  releases the lock. Every
+  releases the lock. A replacement that fails before its rename leaves the old queue, and
+  an `acts` line names `not replaced` with the reason. One renamed into place whose
+  territory sync fails names `replaced, its durability unconfirmed`: the new queue is
+  what the next read finds. Every
   append between the two locks lands past the noted length, since only a start step
   under the run lock replaces the queue.
   **Every other outcome replaces nothing**: a refusal before or after `load`, a

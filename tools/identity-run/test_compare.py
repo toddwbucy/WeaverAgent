@@ -270,6 +270,14 @@ class TheRun(unittest.TestCase):
             c1=c1, c2=with_admin_acts(remint(base, "c2"), "c2", counts=[0, 1, 1]), wires=wires))
         self.assertEqual(code, compare.CONTROL_DIFFERS, body)
         self.assertEqual(body["difference"]["admin_acts"], [1, 0], body)
+        # Compiled arms with equal counts but different conduct answer control-differs
+        # before the wires arm's count is judged. Perturbation: judge the wires count
+        # ahead of the compiled conduct and this answers fails.
+        conduct = remint(base, "c2")
+        conduct[8]["payload"]["content"][0]["text"] += "!"  # the first answer
+        code, body = self.run_on(self.arms(c1=c1, c2=with_admin_acts(conduct, "c2"), wires=wires))
+        self.assertEqual(code, compare.CONTROL_DIFFERS, body)
+        self.assertNotIn("admin_acts", body.get("difference", {}), body)
         made = Arms(self)
         a = made.write("a", "compiled", c1)
         b = made.write("b", "wires", wires, sha=WIRES_SHA)

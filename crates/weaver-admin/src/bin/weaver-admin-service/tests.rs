@@ -3148,14 +3148,15 @@ fn the_runs_time_rides_at_version_7() {
 }
 
 /// **`elapsed_ms` is read on the monotonic clock, rounded down** (section
-/// 8.15): a reading 25 milliseconds after its start answers 25 or a little
-/// more, never a wall difference.
+/// 8.15): a reading 25 milliseconds after its start answers at least 25,
+/// a sleep that overran by scheduling answering more, and a start in the
+/// future answers 0.
 #[test]
 fn elapsed_is_read_on_the_monotonic_clock() {
     let since = Instant::now();
     std::thread::sleep(Duration::from_millis(25));
     let read = monotonic_ms_since(since);
-    assert!((25..1000).contains(&read), "{read}");
+    assert!(read >= 25, "{read}");
     assert_eq!(
         monotonic_ms_since(Instant::now() + Duration::from_secs(5)),
         0

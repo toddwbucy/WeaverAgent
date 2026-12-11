@@ -2001,6 +2001,10 @@ fn run_load(
     // constituent forks** (Spec section 3, the order within a load; 6.1).
     let cgroup = make_agent_cgroup(config, verb, agent, &run_reference.0, &account)?;
     standing.cgroup_run = Some(run_reference.0.clone());
+    // **The act's record names the run from here** (Spec section 8): a load
+    // refused after its cgroup stands still stood that run, and one refused
+    // before it stood none.
+    acts::note_run(&run_reference.0);
     // **The commands directory is rebuilt at every load where the shell is
     // granted** (#29, Spec section 6), after the agent's cgroup so the
     // rollback's run end removes it, and before any constituent forks. A
@@ -2120,7 +2124,6 @@ fn run_load(
     // Held before the enter goes, so a rollback after it names the run
     // whatever the answer was (K1).
     standing.run_reference = Some(run_reference.0.clone());
-    acts::note_run(&run_reference.0);
     let handing = hand_queue(config, &inventory.binding);
     let acts_named = handing.as_ref().and_then(acts::Handing::named);
     let envelope = enter_envelope(
@@ -2214,10 +2217,20 @@ fn replace_handed(config: &ServiceConfig, handing: &acts::Handing) {
     }
     let replaced = config
         .territory_fd()
-        .map_err(|_| "the territory was not opened".to_string())
+        .map_err(|_| acts::Unreplaced::Kept("the territory was not opened".into()))
         .and_then(|territory| acts::replace_after_ready(territory, config.file_owner(), handing));
-    if let Err(why) = replaced {
-        record(config, "acts", &format!("not replaced: {why}"));
+    match replaced {
+        Ok(()) => {}
+        Err(acts::Unreplaced::Kept(why)) => {
+            record(config, "acts", &format!("not replaced: {why}"));
+        }
+        Err(acts::Unreplaced::Unsynced(why)) => {
+            record(
+                config,
+                "acts",
+                &format!("replaced, its durability unconfirmed: {why}"),
+            );
+        }
     }
 }
 
@@ -3810,6 +3823,14 @@ fn leave_within(
     escalate_out_of_order: bool,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
+    // **The run the leave is directed at is noted before it goes** (Spec
+    // section 8, the record's `run`), so a refused leave, which leaves the run
+    // open, still names it. A marker that does not read here notes nothing
+    // and stops nothing: every conclusion below reads it again and refuses as
+    // before.
+    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
+        acts::note_run(&run);
+    }
     match direct_leave_within(config, window, LeaveDirected::of_unload(forced)) {
         Ok(left) => {
             // **A leave whose lock outlives the after-left wait keeps its

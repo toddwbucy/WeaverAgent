@@ -222,3 +222,42 @@ fn a_log_owned_by_a_stranger_is_refused() {
     );
     assert!(log_standing(2, 0, 0, None).is_err(), "two links");
 }
+
+/// **A timed line's `wall_ms` is the act's end reading, never a second
+/// reading** (Spec section 8, the two clocks): the end reading handed in is
+/// far from the wall clock now, so a line that read the clock again
+/// differs. A duration that was not measured is left out rather than
+/// written as zero. Perturbations, each watched to fail: take `wall_ms`
+/// from a fresh reading and the first line reads today's clock; write an
+/// unmeasured duration as zero and the second line carries `elapsed_ms`.
+#[test]
+fn a_timed_line_carries_its_end_reading_and_omits_an_unmeasured_duration() {
+    let path = std::env::temp_dir().join(format!(
+        "weaver-admin-log-timed-{}.ndjson",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&path);
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    for elapsed_ms in [Some(4), None] {
+        let mut timed = act("plan-update", "validated", None);
+        timed.timed = Some(Timed {
+            act: Some("00112233aabbccdd".into()),
+            started_ms: 3,
+            elapsed_ms,
+            ended_wall_ms: 7,
+        });
+        log.record(&timed).unwrap();
+    }
+    let text = std::fs::read_to_string(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines[0]["wall_ms"], 7, "{}", lines[0]);
+    assert_eq!(lines[0]["started_ms"], 3);
+    assert_eq!(lines[0]["elapsed_ms"], 4);
+    assert_eq!(lines[0]["act"], "00112233aabbccdd");
+    assert_eq!(lines[1]["wall_ms"], 7);
+    assert!(lines[1].get("elapsed_ms").is_none(), "{}", lines[1]);
+}

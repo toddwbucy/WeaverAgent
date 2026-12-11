@@ -41,7 +41,7 @@ const REOPENS: usize = 8;
 pub(crate) struct ActStart {
     pub(crate) act: Result<String, String>,
     pub(crate) wall_ms: u64,
-    pub(crate) monotonic_ns: u64,
+    pub(crate) monotonic_ns: Result<u64, String>,
     pub(crate) boot: Result<String, String>,
 }
 
@@ -62,10 +62,10 @@ impl ActStart {
 }
 
 /// **The act's end**, both clocks read directly before the final line.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct ActEnd {
     pub(crate) wall_ms: u64,
-    pub(crate) monotonic_ns: u64,
+    pub(crate) monotonic_ns: Result<u64, String>,
 }
 
 impl ActEnd {
@@ -79,9 +79,13 @@ impl ActEnd {
 
 /// **The act's duration in whole milliseconds, rounded down**, the
 /// difference of its two monotonic readings, which a wall-clock step cannot
-/// move.
-pub(crate) fn elapsed_ms(start: &ActStart, end: &ActEnd) -> u64 {
-    end.monotonic_ns.saturating_sub(start.monotonic_ns) / 1_000_000
+/// move. None where either reading failed, so no duration is measured from
+/// the clock's origin.
+pub(crate) fn elapsed_ms(start: &ActStart, end: &ActEnd) -> Option<u64> {
+    let (Ok(started), Ok(ended)) = (&start.monotonic_ns, &end.monotonic_ns) else {
+        return None;
+    };
+    Some(ended.saturating_sub(*started) / 1_000_000)
 }
 
 /// Milliseconds since the epoch.
@@ -92,17 +96,20 @@ pub(crate) fn wall_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// The kernel's monotonic clock in nanoseconds.
-pub(crate) fn monotonic_ns() -> u64 {
+/// The kernel's monotonic clock in nanoseconds, or why it did not read.
+pub(crate) fn monotonic_ns() -> Result<u64, String> {
     let mut now = nix::libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,
     };
     // SAFETY: clock_gettime writes one timespec this frame owns.
     if unsafe { nix::libc::clock_gettime(nix::libc::CLOCK_MONOTONIC, &mut now) } != 0 {
-        return 0;
+        return Err(format!(
+            "the monotonic clock did not read: {}",
+            std::io::Error::last_os_error()
+        ));
     }
-    (now.tv_sec as u64) * 1_000_000_000 + now.tv_nsec as u64
+    Ok((now.tv_sec as u64) * 1_000_000_000 + now.tv_nsec as u64)
 }
 
 /// The sha256 hex of `bytes`, lowercase.
@@ -142,6 +149,12 @@ pub(crate) fn note_declaration(bytes: &[u8]) {
 /// Notes the run the act stood or directed, the record's `run`.
 pub(crate) fn note_run(run: &str) {
     CAPTURED.with(|captured| captured.borrow_mut().run = Some(run.to_string()));
+}
+
+/// The run this thread's act has noted so far, for a test of a verb's path.
+#[cfg(test)]
+pub(crate) fn noted_run() -> Option<String> {
+    CAPTURED.with(|captured| captured.borrow().run.clone())
 }
 
 fn take_captured() -> Captured {
@@ -213,6 +226,8 @@ pub(crate) fn compose(
     let captured = take_captured();
     let act = start.act.clone()?;
     let boot = start.boot.clone()?;
+    let started_monotonic = start.monotonic_ns.clone()?;
+    let ended_monotonic = end.monotonic_ns.clone()?;
     let (answer, refused) = match outcome {
         Ok(answer) => (Some(word(serde_json::to_value(answer))), None),
         Err(refusal) => (None, Some(word(serde_json::to_value(refusal)))),
@@ -245,8 +260,8 @@ pub(crate) fn compose(
         save_point,
         started_wall_ms: start.wall_ms,
         ended_wall_ms: end.wall_ms,
-        started_monotonic_ns: start.monotonic_ns.to_string(),
-        ended_monotonic_ns: end.monotonic_ns.to_string(),
+        started_monotonic_ns: started_monotonic.to_string(),
+        ended_monotonic_ns: ended_monotonic.to_string(),
         boot,
     };
     let rendered = record.render();
@@ -286,8 +301,15 @@ pub(crate) enum Queuing {
 /// territory's descriptor, created `0640` where absent, read and written for
 /// appending, never through a link, non-blocking until judged a regular file
 /// with one link, this crate's own, carrying no access entry beyond its mode,
-/// then set to `owner` and `0640`.
-fn open_queue(territory: BorrowedFd<'_>, owner: (u32, u32)) -> Result<std::fs::File, String> {
+/// then set to `owner` and `0640`. None where the descriptor opened has
+/// already lost its last link, a replacement having renamed the queue away
+/// between the open and the judgment, so the caller opens again. `hook`
+/// runs at the two places a replacement can land, which a test uses.
+fn open_queue(
+    territory: BorrowedFd<'_>,
+    owner: (u32, u32),
+    hook: &mut dyn FnMut(Opening),
+) -> Result<Option<std::fs::File>, String> {
     use nix::fcntl::OFlag;
     use std::os::unix::fs::MetadataExt;
     let fd = nix::fcntl::openat(
@@ -303,11 +325,15 @@ fn open_queue(territory: BorrowedFd<'_>, owner: (u32, u32)) -> Result<std::fs::F
     )
     .map_err(|e| format!("the queue does not open: {e}"))?;
     let file = std::fs::File::from(fd);
+    hook(Opening::Opened);
     let metadata = file
         .metadata()
         .map_err(|e| format!("the queue does not stat: {e}"))?;
     if !metadata.is_file() {
         return Err("the queue is not a regular file".into());
+    }
+    if metadata.nlink() == 0 {
+        return Ok(None);
     }
     if metadata.nlink() != 1 {
         return Err("the queue has more than one link".into());
@@ -331,7 +357,15 @@ fn open_queue(territory: BorrowedFd<'_>, owner: (u32, u32)) -> Result<std::fs::F
         nix::fcntl::FcntlArg::F_SETFL(OFlag::from_bits_truncate(status) - OFlag::O_NONBLOCK),
     )
     .map_err(|e| format!("the queue's flags are not set: {e}"))?;
-    Ok(file)
+    Ok(Some(file))
+}
+
+/// Where in the queue's opening a test's hook runs: once the descriptor is
+/// open and before it is judged, and once it is judged and before its lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Opening {
+    Opened,
+    Judged,
 }
 
 /// **The queue opened and locked, its descriptor still naming the path**
@@ -340,8 +374,20 @@ fn open_queue(territory: BorrowedFd<'_>, owner: (u32, u32)) -> Result<std::fs::F
 /// queue reopened and locked again where a replacement renamed it away. The
 /// lock is released when the file drops.
 fn locked_queue(territory: BorrowedFd<'_>, owner: (u32, u32)) -> Result<std::fs::File, String> {
+    locked_queue_with(territory, owner, &mut |_| {})
+}
+
+/// [`locked_queue`], with the opening's `hook`.
+fn locked_queue_with(
+    territory: BorrowedFd<'_>,
+    owner: (u32, u32),
+    hook: &mut dyn FnMut(Opening),
+) -> Result<std::fs::File, String> {
     for _ in 0..REOPENS {
-        let file = open_queue(territory, owner)?;
+        let Some(file) = open_queue(territory, owner, hook)? else {
+            continue;
+        };
+        hook(Opening::Judged);
         loop {
             // SAFETY: flock on a descriptor this function owns.
             if unsafe { nix::libc::flock(file.as_raw_fd(), nix::libc::LOCK_EX) } == 0 {
@@ -465,10 +511,10 @@ pub(crate) fn hand_from(bytes: &[u8]) -> Handing {
         fragment: !bytes.is_empty() && !bytes.ends_with(b"\n"),
         ..Handing::default()
     };
-    let body = bytes.strip_suffix(b"\n").unwrap_or(bytes);
-    if body.is_empty() && bytes.len() <= 1 {
+    if bytes.is_empty() {
         return handing;
     }
+    let body = bytes.strip_suffix(b"\n").unwrap_or(bytes);
     for line in body.split(|byte| *byte == b'\n') {
         let Ok(record) = judge(line) else {
             handing.unhandled.push((digest(line), line.len() as u64));
@@ -529,17 +575,17 @@ pub(crate) fn replace_after_ready(
     territory: BorrowedFd<'_>,
     owner: (u32, u32),
     handing: &Handing,
-) -> Result<(), String> {
-    let held = locked_queue(territory, owner)?;
+) -> Result<(), Unreplaced> {
+    let held = locked_queue(territory, owner).map_err(Unreplaced::Kept)?;
     let length = held
         .metadata()
-        .map_err(|e| format!("the queue's length does not read: {e}"))?
+        .map_err(|e| Unreplaced::Kept(format!("the queue's length does not read: {e}")))?
         .len();
     if length < handing.noted {
-        return Err(format!(
+        return Err(Unreplaced::Kept(format!(
             "the queue holds {length} bytes, fewer than the {} noted",
             handing.noted
-        ));
+        )));
     }
     let mut appended = vec![0u8; (length - handing.noted) as usize];
     let mut read = 0;
@@ -549,10 +595,10 @@ pub(crate) fn replace_after_ready(
             &mut appended[read..],
             (handing.noted + read as u64) as i64,
         ) {
-            Ok(0) => return Err("the queue ended early".into()),
+            Ok(0) => return Err(Unreplaced::Kept("the queue ended early".into())),
             Ok(n) => read += n,
             Err(nix::Error::EINTR) => {}
-            Err(e) => return Err(format!("the queue does not read: {e}")),
+            Err(e) => return Err(Unreplaced::Kept(format!("the queue does not read: {e}"))),
         }
     }
     let mut replaced = Vec::new();
@@ -571,9 +617,45 @@ pub(crate) fn replace_after_ready(
     Ok(())
 }
 
+/// **Why the queue was not replaced, or not durably** (Spec section 8, the
+/// handing).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Unreplaced {
+    /// Nothing was renamed: the old queue stands, its handed records queued
+    /// for the next enter.
+    Kept(String),
+    /// The new queue was renamed into place and is what the next read finds,
+    /// but the territory's sync failed, so its durability is unconfirmed.
+    Unsynced(String),
+}
+
 /// The new queue, written under its temporary name, given its owner and
 /// `0640`, synced, renamed into place and the territory synced.
-fn lay_queue(territory: BorrowedFd<'_>, owner: (u32, u32), bytes: &[u8]) -> Result<(), String> {
+fn lay_queue(territory: BorrowedFd<'_>, owner: (u32, u32), bytes: &[u8]) -> Result<(), Unreplaced> {
+    lay_queue_with(territory, owner, bytes, |territory| {
+        nix::unistd::fsync(territory)
+    })
+}
+
+/// [`lay_queue`], the territory synced through `sync`, which a test replaces
+/// to fail.
+fn lay_queue_with(
+    territory: BorrowedFd<'_>,
+    owner: (u32, u32),
+    bytes: &[u8],
+    sync: impl FnOnce(BorrowedFd<'_>) -> nix::Result<()>,
+) -> Result<(), Unreplaced> {
+    let renamed = rename_new_queue(territory, owner, bytes).map_err(Unreplaced::Kept)?;
+    sync(renamed).map_err(|e| Unreplaced::Unsynced(format!("the territory is not synced: {e}")))
+}
+
+/// The new queue written, synced and renamed into place, answering the
+/// territory to sync.
+fn rename_new_queue<'a>(
+    territory: BorrowedFd<'a>,
+    owner: (u32, u32),
+    bytes: &[u8],
+) -> Result<BorrowedFd<'a>, String> {
     use nix::fcntl::OFlag;
     use std::io::Write as _;
     match nix::unistd::unlinkat(
@@ -602,8 +684,7 @@ fn lay_queue(territory: BorrowedFd<'_>, owner: (u32, u32), bytes: &[u8]) -> Resu
         .map_err(|e| format!("the new queue is not synced: {e}"))?;
     nix::fcntl::renameat(territory, QUEUE_PARTIAL, territory, QUEUE)
         .map_err(|e| format!("the new queue is not renamed into place: {e}"))?;
-    nix::unistd::fsync(territory).map_err(|e| format!("the territory is not synced: {e}"))?;
-    Ok(())
+    Ok(territory)
 }
 
 #[cfg(test)]

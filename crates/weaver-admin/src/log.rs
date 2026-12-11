@@ -63,7 +63,8 @@ pub struct Timed {
     /// Absent where the act's identifier was not drawn.
     pub act: Option<String>,
     pub started_ms: u64,
-    pub elapsed_ms: u64,
+    /// Absent where either monotonic reading failed.
+    pub elapsed_ms: Option<u64>,
     pub ended_wall_ms: u64,
 }
 
@@ -194,7 +195,9 @@ impl OperationsLog {
                 line.insert("act".into(), id.clone().into());
             }
             line.insert("started_ms".into(), timed.started_ms.into());
-            line.insert("elapsed_ms".into(), timed.elapsed_ms.into());
+            if let Some(elapsed) = timed.elapsed_ms {
+                line.insert("elapsed_ms".into(), elapsed.into());
+            }
         }
         line.insert("command".into(), act.command.clone().into());
         line.insert("uid".into(), act.uid.into());
