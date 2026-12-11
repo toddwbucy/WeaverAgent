@@ -1386,8 +1386,8 @@ fn holdings_at(rows: &[Value], run: &str, sequence: u64) -> Vec<usize> {
 /// handed that save point at its spawn and answers `restored` with its stamp;
 /// the second then lands the next run, whose
 /// `load` names the lineage and a reset of the prior run; and a third member
-/// rebuilds the whole record through the preload door, honouring the reset,
-/// to the same holdings, ask for ask and table by table, the typed tables
+/// rebuilds the whole record through the preload door, following the lineage
+/// that `load` names, to the same holdings, ask for ask and table by table, the typed tables
 /// and the elected index included. Two `snapshot` asks on unchanged holdings
 /// give two files.
 ///
@@ -1523,7 +1523,8 @@ fn a_reloaded_store_equals_a_full_replay() {
     }
     restored.feed(&next);
 
-    // The rebuild through the door, honouring the reset.
+    // The rebuild through the door, following the lineage the next run's
+    // load names.
     let whole: Vec<String> = lines[..r_two]
         .iter()
         .cloned()

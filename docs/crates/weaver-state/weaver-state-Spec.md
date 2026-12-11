@@ -891,8 +891,8 @@ the `preload_door` suite beside the room's own unit tests.
   second and third to answer every ask alike and to hold the same rows, table by
   table, the loop's schema included. The perturbations are the stamp written one
   position late and one position early, each naming a position the holdings do not
-  cover, and a rebuild that ignores a reset the record names: each must fail the
-  equality. Across a seed, the same instrument stands a save point from a seed's
+  cover, and a rebuild that lands the record whole, ignoring the lineage the next
+  run's `load` names: each must fail the equality. Across a seed, the same instrument stands a save point from a seed's
   turnless writes, restores it at a later load, and requires the rebuild to follow the
   lineage chain and to answer every key's `read` alike, `written` included. It is
   perturbed by a rebuild that lands what lies off the lineage chain of the position
