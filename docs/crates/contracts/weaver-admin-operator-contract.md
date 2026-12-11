@@ -1917,9 +1917,12 @@ no ask, no grant and no root line is added, and the grants are version 6's sixte
   two wall readings, in whole milliseconds rounded down, an integer from 0. **It is
   sudo's duration as the service saw it**, sudo's own time included, and never the
   operator's whole wait: the grant's read comes before sudo starts (section 8.4), and
-  its time is in neither member. **The root program's own time is the act's record**, its
-  start and end on both clocks, carried on the agent's trace at a later load and on its
-  `admin.log` line at once (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8).
+  its time is in neither member. **The root program's own time is the act's record**
+  for every admitted act but the four reads, `show`, `read-loop`, `read-prompt` and
+  `list-save-points`: its start and end on both clocks, carried on the agent's trace at a
+  later load where its record was queued, and on its `admin.log` line at once. The four
+  reads write their `admin.log` line, timed as every act's is, and no trace record
+  (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8).
   The service reads neither.
 - **`ended` keeps the line as it was rendered at version 7**, and a `run` answer renders
   it at the asking connection's version: on a connection of version 6 or below the two

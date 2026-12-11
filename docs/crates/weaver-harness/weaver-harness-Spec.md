@@ -3361,8 +3361,15 @@ the identity door, a seed's `message.system` or anything else, it authors one tu
 `load`'s sequence, each record's payload as the memfd holds it. A record the recorder
 refuses is an unrecordable event, as any is. **This crate answers `Ready` only once the
 writer's committed boundary has reached the last record's sequence** (`weaver-trace-Spec`
-section 6), draining the writer before the answer, so admin's removal of the records on
-`Ready` never loses one still in the writer's queue. These records reach no loop and open no turn,
+section 6), so admin's removal of the records on `Ready` never loses one still in the
+writer's queue. **The wait is bounded**: before `Ready` this crate calls the writer's
+`drain_by` with a deadline 10 seconds after the last record's submit. Where it answers
+`Expired`, the sink has stopped taking writes, and the enter is refused after `load` and
+before `Ready` with `DescriptorsUnusable`, the sink being the descriptor that did not take
+them. Admin then rolls the run back as for any refusal after `load`, and keeps the
+records queued for the next enter. **No rollback `Leave` meets this drain**: admin directs
+nothing on the channel until the enter answers, so the rollback comes after the refusal,
+and its leave drains under its own shared deadline (section 6). These records reach no loop and open no turn,
 and no `admin.act` is authored anywhere else in a run. A diagnostic enter naming `acts` is
 refused before anything.
 

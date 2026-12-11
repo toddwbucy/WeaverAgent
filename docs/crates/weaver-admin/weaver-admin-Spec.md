@@ -4321,9 +4321,11 @@ the harness, per section 2. Boundary activity that changes nothing in the agent 
 here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
 `install-loop`, a `gate-request` and a `gate-adopt`, a `stop` answered at rest, and the trace
 relay's connects, replacements, refusals and disconnects, never a line per streamed
-record. **Every act but the four reads also reaches the trace, timed, at a later load**,
-as the `admin.act` record this crate composes and the harness writes (below), so the
-boundary's acts stand on the agent's record as well as here. Each such line carries the wall time, the command line, the caller's uid, what
+record. **Every act but the four reads whose record is queued also reaches the trace,
+timed, at a later load**, as the `admin.act` record this crate composes and the harness
+writes (below), so the boundary's acts stand on the agent's record as well as here. An
+act whose record could not be queued names `unqueued` on its line here and reaches no
+trace. Each such line carries the wall time, the command line, the caller's uid, what
 was asked, the boundary file's digest in force, and the outcome. **An `install-loop`'s
 line also names the sha256 and the byte count it laid**, and a `gate-adopt`'s the sha256
 of the config it laid. An install changes nothing in a running

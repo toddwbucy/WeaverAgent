@@ -707,6 +707,9 @@ ask, because admin answers nothing. The cases:
 - an enter naming `acts` whose memfd is absent, lacks one of its four seals, or holds
   bytes that do not digest to the enter's `sha256` or parse as the canonical form with
   its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
+- a sink that did not commit the handed act records within 10 seconds of the last one's
+  submit, refused after `load` and before `Ready` as `DescriptorsUnusable`, the records
+  staying queued (`weaver-harness-Spec` section 6.1)
 - an organ the enter fans out to refused, and the refusal names which organ and
   carries its reason, so the aggregate answer is one refusal rather than a report to
   parse
