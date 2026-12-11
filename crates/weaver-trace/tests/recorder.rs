@@ -2223,6 +2223,7 @@ fn loop_ask(
         value: value.map(|v| raw_payload(v).unwrap()),
         value_sha256: value_digest.then(|| "b".repeat(64)),
         value_bytes: value_digest.then_some(11),
+        written: None,
     })
 }
 

@@ -377,6 +377,7 @@ impl Seat for Recording {
         _tag: u64,
         _arguments: &serde_json::value::RawValue,
         _value: &serde_json::value::RawValue,
+        _written: Option<&weaver_trace::Written>,
     ) -> bool {
         true
     }

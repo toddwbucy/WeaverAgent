@@ -305,7 +305,11 @@ impl Author {
     /// caller owes the compact spelling**, which the digest forms are taken
     /// over: the relay renders its own values with `serde_json`, and a
     /// written value reaches here only after the relay has checked it against
-    /// the contract's fixed spelling.
+    /// the contract's fixed spelling. **`written` is a found read's alone**
+    /// (`weaver-trace-Spec` section 3) and stands whole in every form; the
+    /// payload's members arrive in the order the event spells them, so a
+    /// bundle would only rename the list.
+    #[allow(clippy::too_many_arguments)]
     pub fn author_loop_ask(
         &self,
         recorder: &mut Record,
@@ -314,6 +318,7 @@ impl Author {
         tag: u64,
         arguments: &serde_json::value::RawValue,
         value: &serde_json::value::RawValue,
+        written: Option<&weaver_trace::Written>,
     ) -> Result<Sequence, RecordFailure> {
         let arguments = arguments.get();
         let value = value.get();
@@ -339,6 +344,7 @@ impl Author {
                 value: whole(value),
                 value_sha256: None,
                 value_bytes: None,
+                written: written.cloned(),
             },
             weaver_trace::LoopAsk {
                 ask: ask.to_owned(),
@@ -349,6 +355,7 @@ impl Author {
                 value: None,
                 value_sha256: Some(value_sha256.clone()),
                 value_bytes: Some(value_bytes),
+                written: written.cloned(),
             },
             weaver_trace::LoopAsk {
                 ask: ask.to_owned(),
@@ -359,6 +366,7 @@ impl Author {
                 value: None,
                 value_sha256: Some(value_sha256),
                 value_bytes: Some(value_bytes),
+                written: written.cloned(),
             },
         ];
         let mut chosen = None;
@@ -378,8 +386,9 @@ impl Author {
             }
         }
         // The last form, digests alone, is submitted even unmeasured: its
-        // line is far under the bound, and a recorder that refuses it latches
-        // as at any refused submission.
+        // line is far under the bound but for a found read's `written`, whose
+        // `run` is the member's to name and which no document bounds, and a
+        // recorder that refuses it latches as at any refused submission.
         recorder.submit(chosen.expect("three forms"))
     }
 

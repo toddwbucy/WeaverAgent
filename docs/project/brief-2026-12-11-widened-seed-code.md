@@ -53,12 +53,14 @@ All four are drafts against this act's base, stacked in this order:
 
 1. **C1, the floor and the recorder.** In `weaver-types`: `SeedEntries`, `SeededEntry`,
    `StateSeeded`, `PromptInput::Entries`, `Seeding.entries`, `SavePointReport.entries` and
-   the write grammar. In `weaver-trace`: `TurnlessWrites` and the turn rule's exception.
-2. **C2, the state member.** It answers `written`, and gains the `written` instrument and
-   the three off-chain perturbations.
+   the write grammar, which the relay calls in place of its own copy. In `weaver-trace`:
+   `TurnlessWrites` and the turn rule's exception.
+2. **C2, the state member and `written`.** The member answers `written`, the harness's read
+   port carries it, and the relay records it on the read's `loop.ask`, so no read answers
+   nothing between children. It gains the `written` instrument and the three off-chain
+   perturbations.
 3. **C3, the harness.** It receives and judges the memfd, writes the entries and reads them
-   back, reports `entries`, carries `written` and records it. The relay calls the floor's
-   grammar.
+   back, and reports `entries`.
 4. **C4, admin and the service.** It reads and judges the state form, seals and hands the
    memfd, answers `StateSeeded`, writes the manifest line's and `admin.log`'s `entries`,
    adds `seed_state` at version 6, and regenerates the transcript.

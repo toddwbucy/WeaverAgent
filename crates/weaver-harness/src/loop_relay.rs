@@ -242,6 +242,8 @@ impl<W: Write> LoopRelay<W> {
                     let rendered = |member: &Value| {
                         serde_json::value::to_raw_value(member).expect("a JSON value renders")
                     };
+                    // A found read's `written`, for its `loop.ask` alone.
+                    let mut written: Option<weaver_trace::Written> = None;
                     let (name, arguments, value): (&str, Box<RawValue>, Box<RawValue>) = match ask {
                         Ask::End(reply) => {
                             return match reply {
@@ -331,7 +333,10 @@ impl<W: Write> LoopRelay<W> {
                         }
                         // **A read carries the member's value as it served it**
                         // (row 9), spliced, never parsed, into the `loop.ask` and
-                        // the `return` alike.
+                        // the `return` alike. **A found read's `loop.ask` names
+                        // the write it answered** (`weaver-trace-Spec` section
+                        // 3, #751's state half), and the `return` the loop reads
+                        // does not carry it (the contract's section 2.2).
                         Ask::Read { key } => {
                             let arguments = spelled(format!(r#"{{"key":{}}}"#, quoted(&key)));
                             let value = match seat.read(&key) {
@@ -339,7 +344,11 @@ impl<W: Write> LoopRelay<W> {
                                 Some(ReadAnswer::Absent) => {
                                     spelled(r#"{"found":false}"#.to_string())
                                 }
-                                Some(ReadAnswer::Found(value)) => {
+                                Some(ReadAnswer::Found {
+                                    value,
+                                    written: chosen,
+                                }) => {
+                                    written = Some(chosen);
                                     spelled(format!(r#"{{"found":true,"value":{}}}"#, value.get()))
                                 }
                             };
@@ -368,7 +377,7 @@ impl<W: Write> LoopRelay<W> {
                     // One `loop.ask` per answered ask, after the port's own
                     // events and before the `return` (the contract's 2.2).
                     // A value the record did not take never reaches the loop.
-                    if !seat.record_ask(name, tag, &arguments, &value) {
+                    if !seat.record_ask(name, tag, &arguments, &value, written.as_ref()) {
                         return Ok(None);
                     }
                     // The `return`'s members in the order `serde_json` writes

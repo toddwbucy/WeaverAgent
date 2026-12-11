@@ -1517,6 +1517,7 @@ impl<'a> Ports<'a> {
         tag: u64,
         arguments: &serde_json::value::RawValue,
         value: &serde_json::value::RawValue,
+        written: Option<&weaver_trace::Written>,
     ) -> bool {
         let Some(turn) = self.pass.as_ref().map(|pass| pass.turn.clone()) else {
             return false;
@@ -1524,7 +1525,7 @@ impl<'a> Ports<'a> {
         if self.recorder.failed()
             || self
                 .author
-                .author_loop_ask(self.recorder, &turn, ask, tag, arguments, value)
+                .author_loop_ask(self.recorder, &turn, ask, tag, arguments, value, written)
                 .is_err()
         {
             self.halt_lost();

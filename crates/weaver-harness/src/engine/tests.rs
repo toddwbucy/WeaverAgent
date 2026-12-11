@@ -7322,6 +7322,7 @@ fn a_loop_ask_answers_whether_the_record_took_it() {
             0,
             &raw(serde_json::json!({})),
             &raw(serde_json::json!(true)),
+            None,
         );
         ports.open_pass("ask me").expect("the pass opens");
         let took = ports.record_ask(
@@ -7329,6 +7330,7 @@ fn a_loop_ask_answers_whether_the_record_took_it() {
             0,
             &raw(serde_json::json!({})),
             &raw(serde_json::json!(true)),
+            None,
         );
         ports.latch_record();
         let latched = ports.record_ask(
@@ -7336,6 +7338,7 @@ fn a_loop_ask_answers_whether_the_record_took_it() {
             1,
             &raw(serde_json::json!({})),
             &raw(serde_json::json!(true)),
+            None,
         );
         let halted = ports.pass_halted();
         let _ = ports.close_pass(PassEnd::Ended);
@@ -7360,18 +7363,21 @@ fn a_loop_ask_gives_way_value_first() {
             0,
             &raw(serde_json::json!({})),
             &raw(serde_json::json!(true)),
+            None,
         );
         ports.record_ask(
             "recall",
             1,
             &raw(serde_json::json!({"last_turns": 4})),
             &raw(serde_json::json!(big)),
+            None,
         );
         ports.record_ask(
             "decode",
             2,
             &raw(serde_json::json!({"delta": big})),
             &raw(serde_json::json!(big)),
+            None,
         );
         ports.close_pass(PassEnd::Ended)
     });
@@ -7396,6 +7402,59 @@ fn a_loop_ask_gives_way_value_first() {
     assert_eq!(p(1)["value_bytes"], big.len() + 2, "the rendering's length");
     assert!(p(2).get("arguments").is_none() && p(2).get("value").is_none());
     assert_eq!(p(2)["arguments_bytes"], big.len() + 12);
+}
+
+/// **A found read's `loop.ask` names the write it answered, whole in either
+/// form of the value** (`weaver-trace-Spec` section 3, #751's state half):
+/// `written` stands beside a whole value and beside a digested one, and no
+/// `loop.ask` handed none carries the member. Perturbation: drop `written`
+/// from the digest forms in `author_loop_ask`; this fails.
+#[test]
+fn a_found_reads_loop_ask_names_the_write_in_either_form() {
+    let big = "v".repeat(weaver_trace::LOOP_ASK_LINE_BOUND);
+    let chosen = weaver_trace::Written {
+        run: "r-seed".into(),
+        sequence: 2,
+        landed: 9,
+    };
+    let (_, run) = with_pass(vec![], false, |ports| {
+        ports.open_pass("ask me").expect("the pass opens");
+        ports.record_ask(
+            "read",
+            0,
+            &raw(serde_json::json!({"key": "k"})),
+            &raw(serde_json::json!({"found": true, "value": 1})),
+            Some(&chosen),
+        );
+        ports.record_ask(
+            "read",
+            1,
+            &raw(serde_json::json!({"key": "k"})),
+            &raw(serde_json::json!({"found": true, "value": big})),
+            Some(&chosen),
+        );
+        ports.record_ask(
+            "read",
+            2,
+            &raw(serde_json::json!({"key": "never"})),
+            &raw(serde_json::json!({"found": false})),
+            None,
+        );
+        ports.close_pass(PassEnd::Ended)
+    });
+    let asks = run.of("loop.ask");
+    assert_eq!(asks.len(), 3);
+    let named = serde_json::json!({"run": "r-seed", "sequence": 2, "landed": 9});
+    assert_eq!(asks[0]["payload"]["written"], named, "beside a whole value");
+    assert!(
+        asks[1]["payload"].get("value").is_none(),
+        "the value digested"
+    );
+    assert_eq!(
+        asks[1]["payload"]["written"], named,
+        "beside a digested value"
+    );
+    assert!(asks[2]["payload"].get("written").is_none(), "{}", asks[2]);
 }
 
 /// **A failure heard while the relay waits halts the pass `"lost"` whatever
@@ -7484,6 +7543,7 @@ fn an_existing_rows_loop_ask_keeps_its_bytes() {
             3,
             &raw(serde_json::json!({})),
             &raw(serde_json::json!({"resident": 7, "capacity": 100})),
+            None,
         );
         ports.record_ask(
             "recall",
@@ -7492,6 +7552,7 @@ fn an_existing_rows_loop_ask_keeps_its_bytes() {
             &raw(serde_json::json!([{"kind": "message.user", "run": "r-1",
                 "turn": "t-2", "sequence": "9",
                 "pairs": {"content": "[{\"type\":\"text\",\"text\":\"hi\"}]"}}])),
+            None,
         );
         ports.close_pass(PassEnd::Ended)
     });
@@ -7519,6 +7580,7 @@ fn a_loop_ask_value_keeps_its_members_in_the_order_sent() {
             5,
             &raw_text(r#"{"key":"k"}"#),
             &raw_text(r#"{"found":true,"value":{"b":1,"a":[2,{"d":3,"c":4}]}}"#),
+            None,
         );
         ports.close_pass(PassEnd::Ended)
     });
@@ -7824,7 +7886,7 @@ fn the_read_port_carries_the_members_value_as_it_crossed() {
             let before = ports.recorder.structure().expect("serving").iter().count();
             member
                 .write_all(
-                    b"{\"answer\":{\"read\":{\"found\":true,\"value\":{\"b\":1,\"a\":[2,{\"d\":3,\"c\":4}]}}}}\n",
+                    b"{\"answer\":{\"read\":{\"found\":true,\"value\":{\"b\":1,\"a\":[2,{\"d\":3,\"c\":4}]},\"written\":{\"run\":\"r-1\",\"sequence\":4,\"landed\":2}}}}\n",
                 )
                 .expect("the member answers");
             let found = ports.read("k");
@@ -7838,8 +7900,17 @@ fn the_read_port_carries_the_members_value_as_it_crossed() {
         },
     );
     match found {
-        Some(crate::state::ReadAnswer::Found(value)) => {
-            assert_eq!(value.get(), r#"{"b":1,"a":[2,{"d":3,"c":4}]}"#)
+        Some(crate::state::ReadAnswer::Found { value, written }) => {
+            assert_eq!(value.get(), r#"{"b":1,"a":[2,{"d":3,"c":4}]}"#);
+            assert_eq!(
+                written,
+                weaver_trace::Written {
+                    run: "r-1".into(),
+                    sequence: 4,
+                    landed: 2
+                },
+                "the port carries the write the member chose"
+            );
         }
         other => panic!("found: {other:?}"),
     }
