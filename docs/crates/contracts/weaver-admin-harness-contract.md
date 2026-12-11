@@ -306,7 +306,11 @@ enter (`weaver-admin-Spec` section 4). **A diagnostic enter never names `schema`
 diagnostic declaration carries no `[state-schema]`, the parse refusing one
 (`weaver-types-Spec` section 2), so its inventory skips the schema's judgment and
 resolves the default election, and the schema a replay's member stands crosses on the
-preload door's opener instead (`weaver-state-Spec` section 4). Nothing on this seam
+preload door's opener instead (`weaver-state-Spec` section 4). **A diagnostic member's
+election is the preload opener's schema's `[election]`**, so a replay distills what the
+serving run distilled: the default election this enter carries governs a diagnostic
+member only until a preload opener stands a schema, and never overrides it
+(`weaver-state-Spec` sections 3 and 4). Nothing on this seam
 writes the file or changes the schema: admin lays it once through `lay-schema`, outside
 any run, and writes the
 declaration's `[state-schema]` beside it.
@@ -351,7 +355,8 @@ binding, the sealed memfd of the queued
 act records where admin hands any, the SPU instruction, the gate instruction where the
 kind declares a Gate, the state election the tee applies, which admin resolves from the
 laid schema's `[election]` since the declaration's `[state-election]` retired on the
-operator's ruling of 2026-12-11, the default election under a diagnostic binding, the
+operator's ruling of 2026-12-11, the default election under a diagnostic binding, which
+governs the member only until a preload opener stands a schema, the
 store election
 the member stands on, resolved to the embedded engine where the declaration is silent,
 per `weaver-state-PRD` section 4, the lineage of the save point the load restores, the
@@ -650,7 +655,8 @@ sink handle, the state channel's end where the member stands, the SPU instructio
 fan-out admits, the gate instruction the fan-out starts where the kind declares a Gate,
 the state election the tee applies, resolved from the laid schema's `[election]`, every
 kind with no payload path where the file carries none and under a diagnostic binding,
-the laid schema's bytes in a
+where it governs the member only until a preload opener stands a schema, whose
+`[election]` then holds (section 3), the laid schema's bytes in a
 sealed memfd with their sha256 and byte count where the declaration names a schema and
 the member stands under a serving or `Seeding` binding, none under a diagnostic one, the
 store election the member stands on, resolved to the embedded

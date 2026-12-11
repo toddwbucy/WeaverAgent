@@ -1073,7 +1073,12 @@ enter and never read from the deployment. Every `load` this crate writes names i
 serving and a `Seeding` run each standing under a declaration that binds a schema, and
 it rides the `Elections` payload on the drift reason above, so a record older than this
 act lacks the member, which reads as the schema being unrecoverable from the record and
-never as none. The declaration's digest covers the `[state-schema]` text, and the
+never as none. **A rebuild counts such a `load` as a schema of its own**
+(`weaver-state-Spec` section 3): a record mixing it with loads that name a schema names
+more than one and is refused whole, and a record whose loads name none anywhere is
+outside this act, since an agent made before it is recreated (no old layout is carried
+forward, the operator's ruling of 2026-10-08). The declaration's digest covers the
+`[state-schema]` text, and the
 member is named apart because the record carries no declaration bytes, so a reader
 finds which schema stood, and which template it came from, off the record alone. **The
 schema file's bytes are not on the record**: a rebuild, and a preload driver, take the
@@ -2715,7 +2720,13 @@ an opener grown by the schema to up to 65536 bytes plus their escapes is never a
 nonblocking write, which a socket buffer smaller than the opener would answer in part
 and the tee would read as a broken peer before the member had read a byte. `open` runs
 at the attach, before any turn, so the wait costs no turn, and a timeout that passes
-fails `open` as a refusal does. `feed` takes one canonical line
+fails `open` as a refusal does. **A send that fails, times out or returns short shuts the
+channel down for both directions** (`shutdown(2)`) before `open` fails, so every clone
+of the descriptor, the state seam's included, meets the end: the member never waits on
+half an opener, and refuses what reached it as a malformed opener. The ten seconds are
+spent inside the load bound admin holds for `Ready` (`weaver-admin-Spec` section 2,
+`load-bound-seconds`, 900 by default), and a load bound below the opener's timeout is
+the operator's to avoid. `feed` takes one canonical line
 and answers `false` where the seam is broken and the tee is done. The holder is
 the recorder: section 6's writer carries the applied tee beside the stream,
 feeds it each admitted line at the fan-out, and detaches it on `false`, so the

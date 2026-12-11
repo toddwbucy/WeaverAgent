@@ -579,7 +579,9 @@ kind but the save-point kinds**, which no election matches, per
 `EnterPayload` carries the election resolved, admin resolving it at inventory from the
 laid file it judged against the declaration's digest and filling that ruled default
 where the file has no `[election]` and for a diagnostic declaration, which names no
-schema, so the worker never re-derives an absence. When `[election]` is present,
+schema, so the worker never re-derives an absence. A diagnostic member holds that
+default only until a preload opener stands a schema, whose `[election]` is then the
+member's (`weaver-state-Spec` section 4). When `[election]` is present,
 both its members are required, the required-field discipline resuming inside it.
 `state_store` may be absent because `weaver-state-PRD` section 4
 rules what absence means, the embedded engine with the state member standing. Present, its
@@ -1190,11 +1192,14 @@ what needs an engine.** Admin links no engine, so its judgment at the lay and at
 serving and `Seeding` inventory is this parse beside the digest. What the parse cannot
 see is the member's at open, against the tables it stood (`weaver-state-Spec` section
 3): each query prepares against the stood schema as exactly one statement under an
-authorizer that allows only the `SQLITE_SELECT`, `SQLITE_READ` and `SQLITE_FUNCTION`
-actions, the engine reports it writes nothing and is no `EXPLAIN`, and the parameters
-it names are exactly the declared ones. The authorizer is what holds a query to a
-`SELECT`, since the engine reports `ATTACH`, `DETACH`, `BEGIN` and `SAVEPOINT`
-read-only. A query that fails any of these
+authorizer that allows only the `SQLITE_SELECT`, `SQLITE_READ`, `SQLITE_FUNCTION` and
+`SQLITE_RECURSIVE` actions, the engine reports it writes nothing and is no `EXPLAIN`,
+and the parameters it names are exactly the declared ones. So a recursive common table
+expression, for which the engine raises `SQLITE_RECURSIVE`, proves, and a table-valued
+function such as `json_each` is admitted as an `SQLITE_READ` of a table of that name,
+a scalar function such as `json_extract` as `SQLITE_FUNCTION`.
+The authorizer is what holds a query to a `SELECT`, since the engine reports `ATTACH`,
+`DETACH`, `BEGIN` and `SAVEPOINT` read-only. A query that fails any of these
 refuses the open, naming the query. Admin judges a table's Install
 state entry against the table's columns and its bound (`weaver-admin-operator-contract`
 section 8.16).
@@ -1218,7 +1223,11 @@ from `event` and `field` by the write's key (`weaver-state-Spec` section 4), and
 finds a row by the named query ask, a later act's. So until that ask lands, the
 recreated agent's entries are installed as keyed entries, keys that name no table, which
 `read` finds as today, and once it lands they may be installed as rows of `entries`,
-found by the query `entry` below. The file in full, with the election
+found by the query `entry` below. **An existing entry whose key is a declared table's
+name is that table's rows**: Install state judges its value as the table's rows, so
+under template 1 an existing entry keyed `entries` whose value is not an array of rows
+of `entries` refuses (`weaver-admin-Spec` section 4). The carry renames such an entry
+before the install. The file in full, with the election
 `deploy/create-agent.sh` writes and one query:
 
 ```toml

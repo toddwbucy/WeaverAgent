@@ -45,8 +45,10 @@ tee's landings per table) and the drop order if this act slips.
   - The election is today's `[state-election]` grammar, unchanged, under `[election]`.
   - A query has a `name`, an `about` sentence, one `SELECT` statement in `sql`, and its
     named parameters, each with a type. The state member proves each query at open: it
-    prepares it against the stood schema under an authorizer that allows only reading,
-    and refuses one that does not prepare as one statement, writes, takes any other
+    prepares it against the stood schema under an authorizer that allows only reading
+    (`SQLITE_SELECT`, `SQLITE_READ`, `SQLITE_FUNCTION` and `SQLITE_RECURSIVE`, so a
+    `WITH RECURSIVE` and a table-valued function such as `json_each` prove), and refuses
+    one that does not prepare as one statement, writes, takes any other
     action (an `ATTACH`, a `BEGIN`, a `PRAGMA`), is an `EXPLAIN`, or names parameters
     other than those declared.
   - The agent ignores every `about`. Weaver Web shows them, and a copied file keeps them.
@@ -92,7 +94,10 @@ tee's landings per table) and the drop order if this act slips.
   and `field` by the write's key, and a loop finds a row by the named query ask (S2,
   C3). So until the query ask lands, the agent's entries are installed as keyed entries,
   keys that name no table, which `read` finds as today. Once it lands they may be
-  installed as rows of `entries`, found by the template's named query.
+  installed as rows of `entries`, found by the template's named query. An existing entry
+  whose key is a declared table's name, `entries` under template 1, is judged as that
+  table's rows, and refused `PromptRefused` naming `entries` where it is not, so the
+  carry renames it before the install.
 - **The live sentences that gave the schema to the loop retire**, and the cleared set's
   "no caller DDL" and "never caller SQL" are narrowed, not removed: the file supplies the
   DDL and the named SELECTs, and the loop still supplies neither.

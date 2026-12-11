@@ -3043,8 +3043,15 @@ channel's opener (`weaver-harness-state-contract` section 2), under the serving 
 opener blocking, under a send timeout of ten seconds, before the channel turns
 nonblocking
 (`weaver-trace-Spec` section 11), since the schema grows it by up to 65536 bytes plus
-their escapes. A diagnostic enter names no schema (`weaver-admin-harness-contract`
-section 3), and its opener carries none. **Every serving or `Seeding` enter
+their escapes. A send that fails, times out or returns short shuts the channel down for
+both directions (`shutdown(2)`), so every clone of the descriptor, the state seam's
+included, meets the end: the member never waits on half an opener and refuses what
+reached it as a malformed opener, and the `restored` ask below meets the same end, so
+the enter refuses before `load`. The ten seconds are spent inside admin's load bound
+(`load-bound-seconds`, `weaver-admin-Spec` section 2, 900 by default), and a load bound
+below the opener's timeout is the operator's to avoid. A diagnostic enter names no
+schema (`weaver-admin-harness-contract` section 3), and its opener carries none. **Every
+serving or `Seeding` enter
 where the member stands asks `restored` before it authors `load`**, per
 `weaver-harness-state-contract` section 2 on the ruling of 2026-10-02 on #58's fourth
 review round, the `Seeding` enter since the rulings of 2026-12-11, so a named query of

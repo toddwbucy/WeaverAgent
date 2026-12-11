@@ -1414,7 +1414,9 @@ a diagnostic declaration carries no `[state-schema]`, the parse refusing one `Ba
 naming `state-schema` (`weaver-types-Spec` section 2), so a diagnostic inventory skips
 the schema's judgment, opens no `schema.toml`, resolves the default election below and
 hands an enter naming no `schema`. The schema a diagnostic replay's member stands
-crosses on the preload door's opener instead (`weaver-state-Spec` section 4). Under a
+crosses on the preload door's opener instead (`weaver-state-Spec` section 4), and its
+`[election]` is that member's election from then on, the default governing the member
+only until a preload opener stands a schema. Under a
 serving or `Seeding` binding, the inventory refuses `ConfigInvalid` naming
 `state-schema` where the declaration names no schema, the parse taking one without
 `[state-schema]`, since a new agent's declaration carries none until its schema is laid
@@ -2096,10 +2098,15 @@ digest, and the count is the array's length. Then, in order:
    spelling is held to the 61440 bytes every entry's is (step 1), so a table's rows are
    at most one entry's bound. An entry out of these rules refuses `PromptRefused` naming
    `entries`, as step 1's entries refuse, and an entry whose key names no table is
-   judged by step 1 alone and lands as before. **Then the enter is rendered** (#743):
-   the enter that will carry the prompt to the harness, at its widest (the run's
-   reference of the length every minted one has, the largest ordinal, a reset for the
-   longer reason, every binary a run may hand named in the stack, the `schema` member at
+   judged by step 1 alone and lands as before. **The key alone decides**: an existing
+   agent's entry carried into a schema whose table bears its key's name, `entries` under
+   template 1 (`weaver-types-Spec` section 2.1), is judged as that table's rows, and one
+   holding a string, or any value that is not those rows, refuses `PromptRefused` naming
+   `entries`. So the carry renames such an entry before the install. **Then the enter
+   is rendered** (#743): the enter that will carry the prompt to the harness, at its
+   widest (the run's reference of the length every minted one has, the largest
+   ordinal, a reset for the longer reason, every binary a run may hand named in the
+   stack, the `schema` member at
    its widest with all four of its members, a 64-hex `sha256`, `bytes` 65536, `version`
    2^63 - 1 and an `origin` of 255 bytes each escaped, 510 bytes with every byte a `"`
    spelled `\"`, and under the state form the `entries` member at its widest, a 64-hex
@@ -2160,8 +2167,9 @@ digest, and the count is the array's length. Then, in order:
    answers the entry's value as written, the rows whole, and a loop finds one row by the
    named query ask, a later act's (`weaver-state-Spec` section 4). So until that ask
    lands, an existing agent recreated under template 1 has its entries installed as
-   keyed entries, and once it lands they may be installed as rows of `entries`
-   (`weaver-types-Spec` section 2.1). The harness
+   keyed entries, an entry keyed `entries` renamed first (step 2), and once it lands
+   they may be installed as rows of `entries` (`weaver-types-Spec` section 2.1). The
+   harness
    reports the entries' digest and count beside the prompt
    (`weaver-admin-harness-contract` section 3), and the published manifest line carries
    them (section 6).
@@ -2186,6 +2194,12 @@ may still become the latest. `install-state`'s refusal says so in that case, bes
 naming the step that failed, and the `admin.log` line names the file left in the room.
 Otherwise the next load restores the save point that was latest before. The copy laid at
 step 4 stays, read by no load until a recovered save point names it.
+
+**The rows' judgment is watched by perturbation.** Under template 1, a state-form frame
+whose one entry is keyed `entries` and holds a string refuses `PromptRefused` naming
+`entries` before any lock, nothing laid and no run stood. The perturbation drops step
+2's look for the key among the laid schema's tables, and the string, judged by step 1
+alone, passes to the run.
 
 **The value is one across four places**: the frame's `sha256`, the `admin.log` line, the
 `Seeding` run's `message.system`, whose text it digests, and the identity recall's

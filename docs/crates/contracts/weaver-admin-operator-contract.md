@@ -2111,7 +2111,10 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   entries table of template 1, a table `entries` keyed by `key` with a required `json`
   column `value`, an existing agent recreated under it has its entries installed as
   keyed entries, keys that name no table, which `read` finds, until the query ask lands,
-  and section 8.14's frame carries them. Once that ask lands they may cross as that
+  and section 8.14's frame carries them. An existing entry whose key is a declared
+  table's name, `entries` under template 1, is judged as that table's rows and refused
+  `PromptRefused` naming `entries` where it is not, so the carry renames it before the
+  install. Once that ask lands they may cross as that
   table's rows, found by the template's named query, and this is that frame:
 
   ```json
