@@ -13,6 +13,8 @@ spu-instruction.decoder.column-permission = false
 spu-instruction.decoder.tunable-values = { temperature = 0.5, top-k = 20.0 }
 spu-instruction.decoder.model-binding.artifact = "decoder-fixture"
 spu-instruction.decoder.model-binding.devices = [1, 0]
+spu-instruction.decoder.model-binding.sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+spu-instruction.decoder.model-binding.file-type = "bf16"
 spu-instruction.classify.model-binding.artifact = "label-fixture"
 spu-instruction.classify.model-binding.devices = [2]
 gate-instruction.access-rule.allowed-uids = [1000]
@@ -710,5 +712,66 @@ fn the_serving_draft_checks_the_turn_context_value() {
     assert_bad(
         &format!("turn-context = \"fresh\"\n{}", full()),
         "turn-context",
+    );
+}
+
+/// **The STE100 binding carries neither base member**, per
+/// `weaver-types-Spec` section 2: its artifact is a manifest that
+/// `model-artifact-sha256` digests, so either refuses `BadValue` naming
+/// `state-management.ste100.model-binding.<member>`, not the closed list's
+/// `UnknownField`. Perturbation: drop the loop over the two members in the
+/// grammar and each refuses `UnknownField`.
+#[test]
+fn a_base_member_on_the_ste100_binding_refuses() {
+    let devices = "state-management.ste100.model-binding.devices = [3, 4]";
+    for (member, value) in [
+        ("sha256", format!("\"{}\"", "a".repeat(64))),
+        ("file-type", "\"bf16\"".to_owned()),
+    ] {
+        let field = format!("state-management.ste100.model-binding.{member}");
+        let source = full().replace(devices, &format!("{devices}\n{field} = {value}"));
+        assert_bad(&source, &field);
+    }
+}
+
+/// **The serving draft judges the base's members as the declaration parse
+/// does** (`weaver-types-Spec` section 2): a serving decode binding missing
+/// either refuses `MissingField` naming it, one of another shape refuses
+/// `BadValue`, and either on the classify binding refuses `BadValue`.
+/// Perturbation: drop the members check from `parse_serving_draft` and each
+/// case parses.
+#[test]
+fn the_serving_draft_judges_the_base_members() {
+    for member in ["sha256", "file-type"] {
+        let field = format!("spu-instruction.decoder.model-binding.{member}");
+        let source: String = full()
+            .lines()
+            .filter(|line| !line.starts_with(&format!("{field} =")))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        let error = parse_serving_draft(&source).expect_err(&field);
+        assert_eq!(
+            error.kind,
+            ConfigErrorKind::MissingField,
+            "{field}: {error}"
+        );
+        assert_eq!(error.field, Some(FieldName(field.clone())));
+    }
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    assert_bad(
+        &full().replace(&format!("\"{digest}\""), "\"nothex\""),
+        "spu-instruction.decoder.model-binding.sha256",
+    );
+    assert_bad(
+        &full().replace("file-type = \"bf16\"", "file-type = \"fp32\""),
+        "spu-instruction.decoder.model-binding.file-type",
+    );
+    let classify = "spu-instruction.classify.model-binding.devices = [2]";
+    assert_bad(
+        &full().replace(
+            classify,
+            &format!("{classify}\nspu-instruction.classify.model-binding.file-type = \"bf16\""),
+        ),
+        "classify.model-binding.file-type",
     );
 }

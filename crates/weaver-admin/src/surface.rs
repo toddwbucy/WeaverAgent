@@ -55,6 +55,10 @@ pub enum Request {
     GateAdopt(AgentName),
     /// Root-only replacement command, admitted by the foundation parser.
     PlanUpdate(AgentName),
+    /// Confirm the serving decode binding's base against its declared
+    /// `file-type` and `sha256`, reading as root with the agent down, per
+    /// `weaver-admin-Spec` section 4, the model's check at pairing.
+    CheckModel(AgentName),
 }
 
 impl Request {
@@ -76,7 +80,8 @@ impl Request {
             | Request::ListSavePoints(agent)
             | Request::GateKey(agent)
             | Request::GateAdopt(agent)
-            | Request::PlanUpdate(agent) => agent,
+            | Request::PlanUpdate(agent)
+            | Request::CheckModel(agent) => agent,
         }
     }
 }
@@ -140,6 +145,7 @@ where
         "list-save-points" => Ok(Request::ListSavePoints(named(rest)?)),
         "gate-request" => Ok(Request::GateKey(named(rest)?)),
         "gate-adopt" => Ok(Request::GateAdopt(named(rest)?)),
+        "check-model" => Ok(Request::CheckModel(named(rest)?)),
         "plan-update" if foundation => Ok(Request::PlanUpdate(named(rest)?)),
         _ => Err(LifecycleRefusal::Malformed),
     }

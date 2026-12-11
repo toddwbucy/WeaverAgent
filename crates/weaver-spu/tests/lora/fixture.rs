@@ -168,6 +168,8 @@ impl Inputs {
         ModelBinding {
             artifact: ArtifactRef(self.base.to_string_lossy().into_owned()),
             devices: self.devices.clone(),
+            sha256: None,
+            file_type: None,
             adapter: adapted.then(|| Box::new(self.declared())),
         }
     }

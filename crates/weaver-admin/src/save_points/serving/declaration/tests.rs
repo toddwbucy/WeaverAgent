@@ -7,6 +7,8 @@ use super::*;
 const GOLDEN: &str = r#"session = "fixture-session"
 spu-instruction.decoder.model-binding.artifact = "/models/decoder.gguf"
 spu-instruction.decoder.model-binding.devices = [0]
+spu-instruction.decoder.model-binding.sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+spu-instruction.decoder.model-binding.file-type = "bf16"
 spu-instruction.decoder.residual-readout-election = false
 spu-instruction.decoder.surprisal-election = false
 spu-instruction.decoder.refeed-permission = false
@@ -91,7 +93,7 @@ fn canonical_bytes_follow_parser_order_and_have_one_hash() {
     );
     assert_eq!(
         format!("{:x}", Sha256::digest(rendered.as_bytes())),
-        "77baddbc836abba6c5d10f96b41726f55320bc99027a66b4834a9733778376c4"
+        "d812d1012ad5b4c196b7e7631b76edd511a57ab4503e3e218b630114ba4b395a"
     );
 }
 
@@ -357,9 +359,9 @@ fn impossible_native_values_refuse_without_reinterpreting_their_type() {
 fn a_declared_adapter_survives_the_published_declaration() {
     let adapted = |scale: &str| {
         GOLDEN.replace(
-            "spu-instruction.decoder.model-binding.devices = [0]\n",
+            "spu-instruction.decoder.model-binding.file-type = \"bf16\"\n",
             &format!(
-                "spu-instruction.decoder.model-binding.devices = [0]\n\
+                "spu-instruction.decoder.model-binding.file-type = \"bf16\"\n\
                  spu-instruction.decoder.model-binding.adapter.artifact = \"/models/adapter.gguf\"\n\
                  spu-instruction.decoder.model-binding.adapter.sha256 = \"{}\"\n\
                  spu-instruction.decoder.model-binding.adapter.base-blake3 = \"{}\"\n\

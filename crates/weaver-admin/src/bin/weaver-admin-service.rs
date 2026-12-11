@@ -14,7 +14,9 @@
 //! framed as an `install_loop` is and run as the verb `seed`, `prompt` and
 //! `save_points`, run as `read-prompt` and `list-save-points` beside any run,
 //! and `restore_named`, run as the verb `restore` with the save point on its
-//! standard input, and its grants name fifteen. It runs the
+//! standard input, and its grants name fifteen. Version 5 adds the model's
+//! check at pairing (section 8.13): `check_model`, a verb ask by the root
+//! line `check-model`, and its grants name sixteen. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -48,7 +50,7 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
-const VERSION: u64 = 4;
+const VERSION: u64 = 5;
 
 /// Every version spoken, `[1,...,VERSION]`, a `version_unknown`'s `versions`.
 fn versions() -> String {
@@ -73,6 +75,12 @@ const GATE_LINES: [&str; 2] = ["gate-request", "gate-adopt"];
 /// `save_points` run. `restore_named` runs the verb `restore`, among the
 /// eight. None of the three is a verb of the `verb` ask.
 const PROMPT_LINES: [&str; 3] = ["seed", "read-prompt", "list-save-points"];
+
+/// **Version 5's one line** (section 8.13), named after the prompt's three
+/// in a grants answer of a version 5 connection: `check-model`, which
+/// `check_model` runs, one of machine A's runs as a verb's is. It is no verb
+/// of the `verb` ask.
+const CHECK_LINES: [&str; 1] = ["check-model"];
 
 /// A `restore_named`'s save point, section 8.12: a published name or a
 /// 64-hex digest, at most 255 bytes, the root program's bound on the name.
@@ -901,9 +909,9 @@ enum Ask {
         sha256: String,
         principal: String,
     },
-    /// Version 2's `loop`, version 3's `gate_request`, or version 4's
-    /// `prompt` or `save_points`: the root line `line`, a verb ask in
-    /// everything else.
+    /// Version 2's `loop`, version 3's `gate_request`, version 4's
+    /// `prompt` or `save_points`, or version 5's `check_model`: the root line
+    /// `line`, a verb ask in everything else.
     RootLine {
         line: &'static str,
         principal: String,
@@ -955,7 +963,7 @@ fn hex64(text: &str) -> bool {
 /// an ask whose body names `length` is malformed but an `install_loop` at
 /// version 2 or later, a `gate_adopt` at version 3 or later and an
 /// `install_prompt` at version 4 or later, and an ask of a later version is
-/// unknown.
+/// unknown, `check_model` among them below version 5.
 fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let malformed = |detail: &str| Judged::Close(Refusal::new("ask_malformed", detail));
     let value: Value =
@@ -970,6 +978,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let loop_asks = version >= 2;
     let gate_asks = version >= 3;
     let prompt_asks = version >= 4;
+    let check_asks = version >= 5;
     let framed = (loop_asks && tag == "install_loop")
         || (gate_asks && tag == "gate_adopt")
         || (prompt_asks && tag == "install_prompt");
@@ -1020,6 +1029,14 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             Ok(Ask::RootLine {
                 line: "read-loop",
+                principal,
+            })
+        }
+        "check_model" if check_asks => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            Ok(Ask::RootLine {
+                line: "check-model",
                 principal,
             })
         }
@@ -1799,20 +1816,22 @@ impl Service {
 
     /// **The grants ask**, section 8.3: the reads of the version opened, the
     /// eight, at version 2 the loop's two lines after them, at version 3
-    /// gate-con's two after those, and at version 4 the prompt's three after
-    /// those, all by 10 seconds from the ask, or `grants_unread`, never a
-    /// shorter list.
+    /// gate-con's two after those, at version 4 the prompt's three after
+    /// those, and at version 5 `check-model` after those, all by 10 seconds
+    /// from the ask, or `grants_unread`, never a shorter list.
     fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
         let deadline = asked + self.timing.grant;
         let mut granted = Vec::new();
         let loop_lines: &[&str] = if version >= 2 { &LOOP_LINES } else { &[] };
         let gate_lines: &[&str] = if version >= 3 { &GATE_LINES } else { &[] };
         let prompt_lines: &[&str] = if version >= 4 { &PROMPT_LINES } else { &[] };
+        let check_lines: &[&str] = if version >= 5 { &CHECK_LINES } else { &[] };
         for verb in VERBS
             .iter()
             .chain(loop_lines)
             .chain(gate_lines)
             .chain(prompt_lines)
+            .chain(check_lines)
         {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
@@ -1911,6 +1930,7 @@ impl Service {
                 let detail = if LOOP_LINES.contains(&verb)
                     || GATE_LINES.contains(&verb)
                     || PROMPT_LINES.contains(&verb)
+                    || CHECK_LINES.contains(&verb)
                 {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {

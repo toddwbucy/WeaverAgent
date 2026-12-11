@@ -849,6 +849,8 @@ mod device {
                 &ModelBinding {
                     artifact: ArtifactRef(path.to_string_lossy().into_owned()),
                     devices: vec![DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 Headroom(64 * 1024 * 1024),

@@ -168,14 +168,23 @@ fn take_inventory_against(
     boundary: &Boundary,
     group: Option<&ResolvedGroup>,
 ) -> Result<Inventory, LifecycleRefusal> {
-    let config = weaver_types::parse(source).map_err(|e| match e.kind {
+    let config = parse_declaration(source)?;
+    judge_config(name, source, config, boundary, group)
+}
+
+/// **The parse alone**, a typed error refusing `ConfigInvalid` naming its
+/// field: the inventory's first step, and the whole of `check-model`'s read
+/// of the declaration (`weaver-admin-Spec` section 4, the model's check at
+/// pairing).
+pub(crate) fn parse_declaration(
+    source: &str,
+) -> Result<weaver_types::AgentConfig, LifecycleRefusal> {
+    weaver_types::parse(source).map_err(|e| match e.kind {
         ConfigErrorKind::MissingField
         | ConfigErrorKind::UnknownField
         | ConfigErrorKind::BadValue
         | ConfigErrorKind::Malformed => LifecycleRefusal::ConfigInvalid { field: e.field },
-    })?;
-
-    judge_config(name, source, config, boundary, group)
+    })
 }
 
 /// The same inventory judgments over the separate serving authoring grammar.

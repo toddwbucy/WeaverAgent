@@ -23,6 +23,8 @@ fn full_config() -> String {
         "[spu-instruction.decoder.model-binding]\n",
         "artifact = \"qwen3-4b-instruct\"\n",
         "devices = [0]\n",
+        "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+        "file-type = \"bf16\"\n",
         "\n",
         "[gate-instruction.access-rule]\n",
         "allowed-uids = [1000]\n",
@@ -61,7 +63,7 @@ fn a_complete_config_parses() {
 /// this pins the already-landed narrowing without changing parser policy.
 #[test]
 fn live_toml_model_binding_refuses_positional_array_as_bad_value() {
-    let table = "[spu-instruction.decoder.model-binding]\nartifact = \"qwen3-4b-instruct\"\ndevices = [0]\n";
+    let table = "[spu-instruction.decoder.model-binding]\nartifact = \"qwen3-4b-instruct\"\ndevices = [0]\nsha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\nfile-type = \"bf16\"\n";
     let source = full_config().replace(table, "").replace(
         "tunable-values = {}\n",
         "tunable-values = {}\nmodel-binding = [\"/m\", [0]]\n",
@@ -78,10 +80,10 @@ fn live_toml_model_binding_refuses_positional_array_as_bad_value() {
 
 #[test]
 fn live_toml_model_binding_accepts_table_and_inline_object_controls() {
-    let table = "[spu-instruction.decoder.model-binding]\nartifact = \"qwen3-4b-instruct\"\ndevices = [0]\n";
+    let table = "[spu-instruction.decoder.model-binding]\nartifact = \"qwen3-4b-instruct\"\ndevices = [0]\nsha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\nfile-type = \"bf16\"\n";
     let inline = full_config().replace(table, "").replace(
         "tunable-values = {}\n",
-        "tunable-values = {}\nmodel-binding = { artifact = \"qwen3-4b-instruct\", devices = [0] }\n",
+        "tunable-values = {}\nmodel-binding = { artifact = \"qwen3-4b-instruct\", devices = [0], sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\", file-type = \"bf16\" }\n",
     );
     for source in [full_config(), inline] {
         let config = parse(&source).expect("both named object spellings remain admitted");
@@ -137,12 +139,12 @@ fn a_refusal_names_the_parsers_field_and_not_the_operators_text() {
     // naming the decoy and omitting its devices.
     let source = full_config()
         .replace(
-            "[spu-instruction.decoder.model-binding]\nartifact = \"qwen3-4b-instruct\"\ndevices = [0]\n",
+            "[spu-instruction.decoder.model-binding]\nartifact = \"qwen3-4b-instruct\"\ndevices = [0]\nsha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\nfile-type = \"bf16\"\n",
             "",
         )
         .replace(
             "tunable-values = {}\n",
-            "tunable-values = {}\nmodel-binding = { artifact = \"missing field `decoy`\" }\n",
+            "tunable-values = {}\nmodel-binding = { artifact = \"missing field `decoy`\", sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\", file-type = \"bf16\" }\n",
         );
     let err = parse(&source).expect_err("refuses");
     assert_eq!(err.kind, ConfigErrorKind::MissingField);
@@ -171,7 +173,7 @@ fn missing_residual_readout_election_refuses() {
 #[test]
 fn missing_model_binding_refuses() {
     let source = full_config().replace(
-        "[spu-instruction.decoder.model-binding]\nartifact = \"qwen3-4b-instruct\"\ndevices = [0]\n",
+        "[spu-instruction.decoder.model-binding]\nartifact = \"qwen3-4b-instruct\"\ndevices = [0]\nsha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\nfile-type = \"bf16\"\n",
         "",
     );
     let err = parse(&source).expect_err("refuses");
@@ -1075,4 +1077,127 @@ fn a_declaration_stating_seeding_refuses() {
     assert_eq!(err.kind, ConfigErrorKind::BadValue);
     parse(&format!("binding-kind = \"diagnostic\"\n{}", full_config()))
         .expect("a stated kind of the two parses");
+}
+
+/// The base members' lines in [`full_config`], one at a time.
+const SHA256_LINE: &str =
+    "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n";
+const FILE_TYPE_LINE: &str = "file-type = \"bf16\"\n";
+
+/// **The serving decode binding requires both base members**, per
+/// `weaver-types-Spec` section 2 on the operator's ruling of 2026-12-09: a
+/// missing one refuses `MissingField` naming its whole path, and nothing
+/// defaults. Perturbation: answer `None => {}` for the serving binding in
+/// `check_base_members` and both cases parse.
+#[test]
+fn a_serving_decode_binding_missing_a_base_member_refuses() {
+    for (line, member) in [(SHA256_LINE, "sha256"), (FILE_TYPE_LINE, "file-type")] {
+        let source = full_config().replace(line, "");
+        let err = parse(&source).expect_err("a serving binding declares its base");
+        assert_eq!(err.kind, ConfigErrorKind::MissingField, "{member}");
+        assert_eq!(
+            err.field,
+            Some(FieldName(format!(
+                "spu-instruction.decoder.model-binding.{member}"
+            ))),
+            "{member}"
+        );
+    }
+}
+
+/// **The diagnostic binding takes neither member and parses**, per
+/// `weaver-types-Spec` section 2: WeaverAnalysis derives it from a record that
+/// carries no SHA-256. Perturbation: drop the `diagnostic` arm in
+/// `check_base_members` and it refuses `MissingField`.
+#[test]
+fn a_diagnostic_binding_missing_both_base_members_parses() {
+    let source = format!(
+        "binding-kind = \"diagnostic\"\n{}",
+        full_config()
+            .replace(SHA256_LINE, "")
+            .replace(FILE_TYPE_LINE, "")
+    );
+    let config = parse(&source).expect("a diagnostic binding needs neither member");
+    let binding = &config.spu_instruction.decoder.model_binding;
+    assert_eq!((&binding.sha256, &binding.file_type), (&None, &None));
+}
+
+/// **A base member of another shape refuses `BadValue` naming it**: a digest
+/// of 63 characters, one in upper case, an empty list, and a name outside the
+/// list. Perturbation: answer `true` from `base_member_shaped` and each
+/// parses (the 63-character digest and the empty list) or refuses without a
+/// field (the upper-case digest and the unlisted name, at serde).
+#[test]
+fn a_base_member_of_another_shape_refuses_naming_it() {
+    let upper = SHA256_LINE.replace("abcdef", "ABCDEF");
+    let short = SHA256_LINE.replacen('0', "", 1);
+    for (line, replacement, member) in [
+        (SHA256_LINE, short.as_str(), "sha256"),
+        (SHA256_LINE, upper.as_str(), "sha256"),
+        (SHA256_LINE, "sha256 = []\n", "sha256"),
+        (FILE_TYPE_LINE, "file-type = \"fp32\"\n", "file-type"),
+    ] {
+        let source = full_config().replace(line, replacement);
+        let err = parse(&source).expect_err("the member's shape is judged");
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{replacement}");
+        assert_eq!(
+            err.field,
+            Some(FieldName(format!(
+                "spu-instruction.decoder.model-binding.{member}"
+            ))),
+            "{replacement}"
+        );
+    }
+}
+
+/// **The digest is one string or a list, and every listed name parses**, per
+/// `weaver-types-Spec` section 2. Perturbation: drop the list arm of
+/// `base_member_shaped` and the list refuses.
+#[test]
+fn a_digest_list_and_every_listed_file_type_parse() {
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let list = full_config().replace(
+        SHA256_LINE,
+        &format!("sha256 = [\"{digest}\", \"{digest}\"]\n"),
+    );
+    let config = parse(&list).expect("a list of digests parses");
+    assert_eq!(
+        config.spu_instruction.decoder.model_binding.sha256,
+        Some(weaver_types::BaseDigest::Shards(vec![
+            digest.to_owned(),
+            digest.to_owned()
+        ]))
+    );
+    for kind in weaver_types::FileType::ALL {
+        let source = full_config().replace(
+            FILE_TYPE_LINE,
+            &format!("file-type = \"{}\"\n", kind.name()),
+        );
+        let config = parse(&source).expect("a listed name parses");
+        assert_eq!(
+            config.spu_instruction.decoder.model_binding.file_type,
+            Some(kind)
+        );
+    }
+}
+
+/// **The classify binding carries neither member**, per `weaver-types-Spec`
+/// section 2, until the classify act: either refuses `BadValue` naming
+/// `classify.model-binding.<member>`. Perturbation: drop the classify arm of
+/// `check_base_members` and both parse.
+#[test]
+fn a_base_member_on_the_classify_binding_refuses() {
+    for (line, member) in [(SHA256_LINE, "sha256"), (FILE_TYPE_LINE, "file-type")] {
+        let source = format!(
+            "{}\n[spu-instruction.classify.model-binding]\nartifact = \"/models/scorer\"\ndevices = [0]\n{line}",
+            full_config()
+        );
+        let err = parse(&source).expect_err("the classify binding carries neither");
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{member}");
+        assert_eq!(
+            err.field,
+            Some(FieldName(format!("classify.model-binding.{member}"))),
+            "{member}"
+        );
+    }
 }

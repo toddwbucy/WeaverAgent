@@ -335,6 +335,8 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
                 model_binding: weaver_types::ModelBinding {
                     artifact: weaver_types::ArtifactRef("stand-in".into()),
                     devices: vec![weaver_types::DeviceOrdinal(0)],
+                    sha256: None,
+                    file_type: None,
                     adapter: None,
                 },
                 residual_readout_election: false,

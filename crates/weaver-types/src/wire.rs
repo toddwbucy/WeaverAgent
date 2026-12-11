@@ -641,6 +641,17 @@ pub enum LifecycleAnswer {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cut: Option<u64>,
     },
+    /// **`check-model`'s answer**, on the operator's ruling of 2026-12-09
+    /// (`weaver-types-Spec` section 4): the serving decode binding's
+    /// `file-type` the artifact was confirmed against, the count of files
+    /// whose SHA-256 matched the binding's `sha256`, and the artifact as the
+    /// declaration names it. It carries no digest, so it stays inside the root
+    /// program's 64 KiB bound however many files the artifact holds.
+    ModelChecked {
+        file_type: crate::FileType,
+        files: u64,
+        artifact: String,
+    },
 }
 
 /// **One line of `list-save-points`**, per `weaver-types-Spec` section 4.
@@ -888,6 +899,38 @@ pub enum LifecycleRefusal {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
+    /// **`check-model` found the artifact other than the binding declares**,
+    /// per `weaver-types-Spec` section 4: `check` names which, `declared` and
+    /// `found` are the two values as text, and `path` is the file judged.
+    ModelMismatch {
+        check: ModelCheck,
+        declared: String,
+        found: String,
+        path: String,
+    },
+    /// **`check-model` could not read a file of the artifact as root**, per
+    /// `weaver-types-Spec` section 4: `path` is the file, or the directory
+    /// whose containers are ambiguous, and `reason` one word of the closed
+    /// list `weaver-admin-operator-contract` section 8.13 names. Admin's own
+    /// refusal, apart from the SPU's `ArtifactUnresolvable` and
+    /// `ArtifactUnreadable`, which judge under the agent's identity.
+    ModelUnread {
+        path: String,
+        reason: String,
+    },
+}
+
+/// **Which of `check-model`'s two comparisons failed**, per
+/// `weaver-types-Spec` section 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ModelCheck {
+    /// The precision the header states against the binding's `file-type`.
+    #[serde(rename = "file-type")]
+    FileType,
+    /// A file's SHA-256 against the binding's `sha256`, or the digest's shape
+    /// against the artifact's count of files.
+    #[serde(rename = "base-sha256")]
+    BaseSha256,
 }
 
 /// **What in an enrollment failed**, per `weaver-admin-Spec` section 4,

@@ -113,6 +113,8 @@ impl Fixture {
                     model_binding: ModelBinding {
                         artifact: ArtifactRef(path.to_str().unwrap().into()),
                         devices: vec![DeviceOrdinal(0)],
+                        sha256: None,
+                        file_type: None,
                         adapter: None,
                     },
                     model_artifact_sha256: sha(&manifest),

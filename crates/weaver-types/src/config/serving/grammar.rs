@@ -298,7 +298,19 @@ fn parse_ste100(root: &Object<'_>) -> Result<Ste100Instruction, ConfigError> {
             "decision-wait",
         ],
     )?;
-    let binding = ste100.child("model-binding", &["artifact", "devices"])?;
+    let binding = ste100.child(
+        "model-binding",
+        &["artifact", "devices", "sha256", "file-type"],
+    )?;
+    // **The checker's binding carries neither base member** (`weaver-types-Spec`
+    // section 2): its artifact is a manifest `model-artifact-sha256` digests,
+    // checked at SPU admission, so either refuses `BadValue` naming it rather
+    // than the closed list's `UnknownField`.
+    for member in ["sha256", "file-type"] {
+        if binding.table.contains_key(member) {
+            return Err(bad(&binding.path(member)));
+        }
+    }
     let artifact: ArtifactRef = binding.get("artifact")?;
     checked(
         &binding.path("artifact"),
@@ -314,6 +326,8 @@ fn parse_ste100(root: &Object<'_>) -> Result<Ste100Instruction, ConfigError> {
     let model_binding = ModelBinding {
         artifact,
         devices,
+        sha256: None,
+        file_type: None,
         adapter: None,
     };
     let instances: u32 = ste100.get("instances")?;

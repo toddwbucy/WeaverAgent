@@ -108,7 +108,8 @@ apply: `newgrp` selects one group in one shell.
   (`REDEPLOY.md` section 3a). The carry set carries the loop runner and its install
   computes the grant on the box. It carries no loop, and `create-agent.sh` lays none
   there, as on any box.
-- The artifact is on the box, under `/opt/weaver/models`, and its hash is known. An
+- The artifact is on the box, under `/opt/weaver/models`, and its hash is known, for a
+  split or a directory the list section 2's command prints. An
   agent's identity is its artifact as much as its prompt, so record the sha256 in the
   run log with the declaration's.
 - The name collides with nothing and is neither `gatecon` nor `admincon` nor one
@@ -188,8 +189,60 @@ apply: `newgrp` selects one group in one shell.
 first. The plan needs no sudo and prints exactly what apply will make.
 
 ```sh
-deploy/create-agent.sh <name> --artifact /opt/weaver/models/<artifact>
-deploy/create-agent.sh <name> --artifact /opt/weaver/models/<artifact> --apply
+deploy/create-agent.sh <name> --artifact /opt/weaver/models/<artifact> --sha256 <hex> --file-type bf16
+deploy/create-agent.sh <name> --artifact /opt/weaver/models/<artifact> --sha256 <hex> --file-type bf16 --apply
+```
+
+**The base's digest and precision are declared here** (`weaver-types-Spec` section 2),
+and both are required. `--sha256` is the SHA-256 of the artifact's one file, as
+`sha256sum` prints it, or for a split or a directory the files' digests comma-separated
+in the order the weights hash reads them. `--file-type` is the precision the operator
+chose: `bf16`, `f16` or `q8_0`, and a safetensors artifact takes `bf16` alone. The script
+judges their shape and reads no model file. `check-model` confirms them against the files
+before the first load (section 4).
+
+**The list is in the canonical walk's order**, each directory's names sorted as bytes,
+one directory at a time, dot-entries and all under them aside, links followed. A sort of
+whole paths does not give it: `find | sort` puts `a-c` before `a/b`, since `-` sorts
+before `/`, and `check-model` then refuses `ModelMismatch`. This prints the list for a
+file, a split named by any of its shards, or a directory, reading each file once:
+
+```sh
+python3 -I - /opt/weaver/models/<artifact> <<'EOF'
+import hashlib, os, re, sys
+
+def walk(directory):
+    for name in sorted(os.listdir(directory), key=os.fsencode):
+        if name.startswith("."):
+            continue
+        path = os.path.join(directory, name)
+        if os.path.isdir(path):
+            yield from walk(path)
+        elif os.path.isfile(path):
+            yield path
+
+def digest(path):
+    sha = hashlib.sha256()
+    with open(path, "rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            sha.update(chunk)
+    return sha.hexdigest()
+
+artifact = sys.argv[1]
+split = re.fullmatch(r"(.+)-([0-9]{5})-of-([0-9]{5})(\.gguf|\.safetensors)",
+                     os.path.basename(artifact))
+if split and not 1 <= int(split.group(2)) <= int(split.group(3)):
+    split = None
+if os.path.isdir(artifact):
+    files = list(walk(artifact))
+elif split:
+    stem, _, count, suffix = split.groups()
+    files = [os.path.join(os.path.dirname(artifact), f"{stem}-{index:05d}-of-{count}{suffix}")
+             for index in range(1, int(count) + 1)]
+else:
+    files = [artifact]
+print(",".join(digest(path) for path in files))
+EOF
 ```
 
 **On a single-purpose appliance root is the operator**, and root runs both lines with
@@ -310,6 +363,7 @@ four flags, all four or none:
 
 ```sh
 deploy/create-agent.sh <name> --artifact /opt/weaver/models/<base> \
+  --sha256 <hex> --file-type bf16 \
   --adapter /opt/weaver/models/<adapter>.gguf --adapter-sha256 <hex> \
   --adapter-scale 1.0 --base-blake3 <hex> --apply
 ```
@@ -369,6 +423,21 @@ f=<the wire file>
 It answers `{"kind":"loop_installed",...}` naming the file's sha256, and `read-loop`
 reads the file back. The loop library's `loop-runner/library/context-keeping.py` is one
 wire file to start from. Seeding the prompt (below) needs no loop.
+
+**Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at
+pairing). With the agent down, `check-model` reads the declared base as root beneath the
+model mount or `/opt/weaver/models` and confirms its precision at the header and its
+bytes against `sha256`, file by file. A console asks it at pairing through admin-con's
+`check_model`. On a standing stack, run it from a root shell:
+
+```sh
+sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin check-model <name>
+```
+
+It answers `{"kind":"model_checked","file_type":"bf16","files":1,...}`, or
+`model_mismatch` naming the check, the declared and the found value and the path, or
+`model_unread` naming the path and the reason (the operator contract section 8.13). It
+reads the whole base, about 58.6 GB for a 30B model at 16 bits, and loads nothing.
 
 ```sh
 sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin validate <name>
@@ -655,10 +724,12 @@ for the box's weaver-admin account, which `weaver-admin-service` runs as:
 
 ```text
 Defaults:weaver-admin !pam_session
-weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>
+weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>
 ```
 
-The observer role's rule grants the `show` line alone. Each grant is one fixed command
+That is the operator role's sixteen lines. The observer role's rule grants `show`,
+`read-loop`, `read-prompt` and `list-save-points` alone, and never `seed` or
+`check-model`. Each grant is one fixed command
 line, so the service can pass no argument of its own, and it runs them with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out
 of the service's unit into the agent's own scope (`weaver-admin-Spec` section 6.1), so

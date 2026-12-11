@@ -590,6 +590,8 @@ fn config_source(sink_dir: &std::path::Path) -> String {
             "[spu-instruction.decoder.model-binding]\n",
             "artifact = \"qwen3-4b-instruct\"\n",
             "devices = [0]\n",
+            "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+            "file-type = \"bf16\"\n",
             "\n",
             "[gate-instruction.access-rule]\n",
             "allowed-uids = [0]\n",
