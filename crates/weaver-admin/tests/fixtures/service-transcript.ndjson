@@ -1,5 +1,5 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":6,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 5\",\"versions\":[1,2,3,4,5]}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":7,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 6\",\"versions\":[1,2,3,4,5,6]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -96,3 +96,19 @@
 {"case":"check model at version 4","from":"service","line":"{\"open\":{\"version\":4,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"check model at version 4","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"check model at version 4","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 4's\"}}"}
+{"case":"control at version 6","from":"connector","line":"{\"weaver_admin\":{\"version\":6,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 6","from":"service","line":"{\"open\":{\"version\":6,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"grants at version 6","from":"connector","line":"{\"grants\":{}}"}
+{"case":"grants at version 6","from":"service","line":"{\"grants\":{\"verbs\":[\"seed\"]}}"}
+{"case":"state seeded","from":"connector","line":"{\"seed_state\":{\"length\":162,\"sha256\":\"e15cdda360dbe4582c7ffe62a86cbb8faf9831a0935676fedcfa73d80440c3ab\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"state seeded","from":"service","line":"{\"started\":{\"run\":\"000000000000000b\"}}"}
+{"case":"state seeded","from":"service","line":"{\"ran\":{\"run\":\"000000000000000b\",\"verb\":\"seed\",\"exit_code\":0,\"answer\":{\"kind\":\"state_seeded\",\"sha256\":\"9c5ab41ee45930a8ce4973daee1d72bc0164db48b195d20a0f21a934ba7974c1\",\"bytes\":28,\"save_point\":\"0003-20261204T231500Z.save-point\",\"entries\":[{\"key\":\"approved-verbs\",\"sha256\":\"746893adf5324bf6abc137ac11afd8754753ba0dfc8b111e5b4a32fe9b5a9af3\",\"bytes\":25},{\"key\":\"rules\",\"sha256\":\"1cceca80d0174a47cc75897521e5eeb23c6290ba52c71e4cd1de6ac89df50f67\",\"bytes\":25}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"state refused: entries","from":"connector","line":"{\"seed_state\":{\"length\":162,\"sha256\":\"e15cdda360dbe4582c7ffe62a86cbb8faf9831a0935676fedcfa73d80440c3ab\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"state refused: entries","from":"service","line":"{\"started\":{\"run\":\"000000000000000c\"}}"}
+{"case":"state refused: entries","from":"service","line":"{\"ran\":{\"run\":\"000000000000000c\",\"verb\":\"seed\",\"exit_code\":1,\"answer\":{\"kind\":\"prompt_refused\",\"cause\":\"entries\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"length outside the four framed asks","from":"connector","line":"{\"prompt\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"length outside the four framed asks","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone\"}}"}
+{"case":"seed state at version 5","from":"connector","line":"{\"weaver_admin\":{\"version\":5,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"seed state at version 5","from":"service","line":"{\"open\":{\"version\":5,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"seed state at version 5","from":"connector","line":"{\"seed_state\":{\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"seed state at version 5","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 5's\"}}"}

@@ -174,3 +174,88 @@ fn only_the_canonical_spelling_reads_back() {
     }
     assert!(read_canonical_form(br#"[{"key":"k","value":1}]"#).is_some());
 }
+
+#[test]
+fn a_state_form_reads_its_prompt_and_entries_in_order() {
+    let read = |bytes: &[u8]| read_state_form(bytes).expect("the shape reads");
+    let (prompt, entries) = read(
+        br#"{"prompt":"You are Ada.","entries":[{"key":"b","value":{"z":1,"a":[true]}},{"key":"a","value":"x"}]}"#,
+    );
+    assert_eq!(prompt, "You are Ada.");
+    assert_eq!(
+        canonical_form(&entries.expect("the entries judge")),
+        r#"[{"key":"b","value":{"z":1,"a":[true]}},{"key":"a","value":"x"}]"#
+    );
+    let (_, none) = read(br#"{"prompt":"p","entries":[]}"#);
+    assert_eq!(none, Ok(Vec::new()));
+    // White space between the members is the frame's to carry.
+    assert!(
+        read(b" { \"prompt\" : \"p\" , \"entries\" : [ ] } ")
+            .1
+            .is_ok()
+    );
+}
+
+#[test]
+fn a_state_form_refuses_its_shape_as_the_frame_and_an_entry_as_the_entries() {
+    for shape in [
+        &b"[]"[..],
+        b"not json",
+        br#"{"prompt":"p","entries":[]} {}"#,
+        br#"{"entries":[],"prompt":"p"}"#,
+        br#"{"prompt":"p"}"#,
+        br#"{"prompt":"p","entries":[],"more":1}"#,
+        br#"{"prompt":"p","prompt":"q","entries":[]}"#,
+        br#"{"prompt":"","entries":[]}"#,
+        br#"{"prompt":7,"entries":[]}"#,
+        br#"{"prompt":"\ud800","entries":[]}"#,
+        br#"{"prompt":"p","entries":{}}"#,
+    ] {
+        assert!(
+            read_state_form(shape).is_err(),
+            "{} read past the shape",
+            String::from_utf8_lossy(shape)
+        );
+    }
+    let entries = |bytes: &[u8]| read_state_form(bytes).expect("the shape reads").1;
+    assert_eq!(
+        entries(br#"{"prompt":"p","entries":[{"key":"k","value":{"a":1,"a":2}}]}"#),
+        Err(StateEntriesBreak::Entry(0, ParseBreak::Twice))
+    );
+    assert_eq!(
+        entries(br#"{"prompt":"p","entries":[{"key":"k","value":"\udc00"}]}"#),
+        Err(StateEntriesBreak::Entry(0, ParseBreak::Surrogate))
+    );
+    assert_eq!(
+        entries(br#"{"prompt":"p","entries":[{"key":"k","value":null}]}"#),
+        Err(StateEntriesBreak::Entries(EntriesBreak::Value(
+            0,
+            WrittenBreak::Null
+        )))
+    );
+    assert_eq!(
+        entries(br#"{"prompt":"p","entries":[{"key":"k","value":1},{"key":"k","value":2}]}"#),
+        Err(StateEntriesBreak::Entries(EntriesBreak::KeyTwice(1)))
+    );
+    let many = format!(
+        r#"{{"prompt":"p","entries":[{}]}}"#,
+        vec![r#"{"key":"k","value":1}"#; 33].join(",")
+    );
+    assert_eq!(
+        entries(many.as_bytes()),
+        Err(StateEntriesBreak::Entries(EntriesBreak::TooMany(33)))
+    );
+    // A value nested past the write's depth is the entries' cause, however
+    // deep: 65 levels and 200 alike.
+    for depth in [65, 200] {
+        let deep = format!(
+            r#"{{"prompt":"p","entries":[{{"key":"k","value":{}{}}}]}}"#,
+            "[".repeat(depth),
+            "]".repeat(depth)
+        );
+        assert!(
+            entries(deep.as_bytes()).is_err(),
+            "a value {depth} deep judged"
+        );
+    }
+}

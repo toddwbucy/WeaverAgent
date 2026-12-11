@@ -3,7 +3,10 @@
 //! 2026-12-02: the frame on standard input judged, the agent judged, the locks
 //! taken and the room recovered as a load takes and recovers them, the copy
 //! laid in `prompts/`, one run stood under the `Seeding` binding with no gate,
-//! no SPU and no loop, its clean leave published, and `PromptSeeded`.
+//! no SPU and no loop, its clean leave published, and `PromptSeeded`. Under
+//! the state form (the operator's ruling of 2026-12-10) the frame's object
+//! carries the prompt and named entries, the run writes each entry and reads
+//! it back, and the answer is `StateSeeded`.
 //!
 //! The dormant foundation module named `seed` (`seed.rs`, ADMIN-SEED of
 //! `weaver-admin-Spec-amendment`) is a different verb and is not reached from
@@ -60,10 +63,14 @@ pub(crate) fn identity_fits(text: &str, session: &str, run: &str) -> bool {
 /// 5): the binding becomes `Seeding` with the prompt's text, and no loop, no
 /// shell and no lineage ride the enter. Every inventory carries the state
 /// member that will hold the prompt, `none` having retired at the parse.
-pub(crate) fn seeding_inventory(inventory: &mut inventory::Inventory, prompt: &str) {
+pub(crate) fn seeding_inventory(
+    inventory: &mut inventory::Inventory,
+    prompt: &str,
+    entries: Option<&weaver_types::SeedEntries>,
+) {
     inventory.binding = weaver_types::EnterBinding::Seeding {
         prompt: prompt.to_string(),
-        entries: None,
+        entries: entries.cloned(),
     };
     inventory.wires = None;
     inventory.shell = None;
@@ -106,6 +113,44 @@ pub(crate) fn judge_seeding(
     Ok(())
 }
 
+/// **A state-form seed's entries, judged** (Spec section 4, step 1): the
+/// entries in write order, their canonical form, and the digest and count the
+/// enter names the memfd by.
+#[derive(Debug, Clone)]
+pub(crate) struct StateEntries {
+    pub entries: Vec<weaver_types::write_grammar::SeedEntry>,
+    pub canonical: String,
+    pub named: weaver_types::SeedEntries,
+}
+
+impl StateEntries {
+    pub(crate) fn of(entries: Vec<weaver_types::write_grammar::SeedEntry>) -> Self {
+        let canonical = weaver_types::write_grammar::canonical_form(&entries);
+        let named = weaver_types::SeedEntries {
+            sha256: loop_folder::hex_digest(canonical.as_bytes()),
+            count: entries.len() as u64,
+        };
+        Self {
+            entries,
+            canonical,
+            named,
+        }
+    }
+
+    /// `StateSeeded`'s `entries`: each entry's key, its spelling's sha256
+    /// and byte count, in write order.
+    fn seeded(&self) -> Vec<weaver_types::SeededEntry> {
+        self.entries
+            .iter()
+            .map(|entry| weaver_types::SeededEntry {
+                key: entry.key.clone(),
+                sha256: loop_folder::hex_digest(entry.spelling.as_bytes()),
+                bytes: entry.spelling.len() as u64,
+            })
+            .collect()
+    }
+}
+
 /// The frame's causes as `seed` names them.
 fn prompt_input(cause: weaver_types::LoopInput) -> PromptInput {
     match cause {
@@ -116,23 +161,39 @@ fn prompt_input(cause: weaver_types::LoopInput) -> PromptInput {
 }
 
 /// **`seed`**, per Spec section 4, steps 1 to 7. `laid` is set to the copy's
-/// digest and size once the copy stands, for the `admin.log` line.
+/// digest and size once the copy stands, for the `admin.log` line, and under
+/// the state form `entries_laid` to the entries' digest and count with it.
 pub(crate) fn seed(
     config: &ServiceConfig,
     agent: &AgentName,
     input: impl std::io::Read,
     laid: &mut Option<(String, u64)>,
+    entries_laid: &mut Option<weaver_types::SeedEntries>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    // Step 1: the frame, before any lock.
-    let frame = loop_folder::read_frame_within(input, prompts::PROMPT_BOUND).map_err(|cause| {
-        LifecycleRefusal::PromptRefused {
-            cause: prompt_input(cause),
+    let refused = |cause: PromptInput| LifecycleRefusal::PromptRefused { cause };
+    // Step 1: the frame, before any lock, in either form.
+    let (frame, form) = loop_folder::read_seed_frame(input, prompts::PROMPT_BOUND)
+        .map_err(|cause| refused(prompt_input(cause)))?;
+    // **The state form's object is read in its shape** (step 1): the
+    // object, then the prompt judged as the prompt form's text, then the
+    // entries. The copy is the prompt's text alone, named by its own sha256.
+    let (copy, entries) = match form {
+        loop_folder::SeedForm::Prompt => (frame, None),
+        loop_folder::SeedForm::State => {
+            let (prompt, entries) = weaver_types::write_grammar::read_state_form(&frame.bytes)
+                .map_err(|why| {
+                    diag!("weaver-admin: seed: the state form's object: {why}");
+                    refused(PromptInput::Frame)
+                })?;
+            let copy = loop_folder::Frame {
+                sha256: loop_folder::hex_digest(prompt.as_bytes()),
+                bytes: prompt.into_bytes(),
+            };
+            (copy, Some(entries))
         }
-    })?;
-    let text = std::str::from_utf8(&frame.bytes)
-        .map_err(|_| LifecycleRefusal::PromptRefused {
-            cause: PromptInput::Encoding,
-        })?
+    };
+    let text = std::str::from_utf8(&copy.bytes)
+        .map_err(|_| refused(PromptInput::Encoding))?
         .to_string();
     // **No control character but tab, line feed and carriage return**, and
     // **the escaped form within its bound** (#743, Spec section 4, step 1):
@@ -142,9 +203,7 @@ pub(crate) fn seed(
             "weaver-admin: seed: the prompt holds the control character U+{:04X}; only tab, line feed and carriage return are admitted",
             c as u32
         );
-        return Err(LifecycleRefusal::PromptRefused {
-            cause: PromptInput::Encoding,
-        });
+        return Err(refused(PromptInput::Encoding));
     }
     let escaped = weaver_types::prompt_escaped_length(&text);
     if escaped > weaver_types::PROMPT_ESCAPED_BOUND {
@@ -152,15 +211,22 @@ pub(crate) fn seed(
             "weaver-admin: seed: the prompt is {escaped} bytes escaped, past {}",
             weaver_types::PROMPT_ESCAPED_BOUND
         );
-        return Err(LifecycleRefusal::PromptRefused {
-            cause: PromptInput::Frame,
-        });
+        return Err(refused(PromptInput::Frame));
     }
+    let entries = entries
+        .map(|judged| {
+            judged.map(StateEntries::of).map_err(|why| {
+                diag!("weaver-admin: seed: the state form's entries: {why}");
+                refused(PromptInput::Entries)
+            })
+        })
+        .transpose()?;
+    let named = entries.as_ref().map(|entries| &entries.named);
     // Step 2: the agent judged as the load's inventory judges it, the loop
     // excepted, still before any lock. The identity cost needs the
     // declaration's session, so it is judged here, after the agent and before
     // the locks.
-    let judged = crate::take_inventory_seeding(config, agent, Some(&text))?;
+    let judged = crate::take_inventory_seeding(config, agent, Some((&text, named)))?;
     judge_seeding(config, agent, &judged, &text)?;
     // Step 3: the invocation lock; the run lock and the recovery are the
     // load's, taken inside the start step below, which lays the copy (step
@@ -171,10 +237,15 @@ pub(crate) fn seed(
     )?;
     let mut standing = Standing::default();
     let seeding = crate::Seeding {
-        frame: &frame,
+        frame: &copy,
         text: &text,
+        entries: entries.as_ref(),
     };
-    if let Err(refusal) = crate::run_load(config, agent, &mut standing, Some(&seeding), laid) {
+    let loaded = crate::run_load(config, agent, &mut standing, Some(&seeding), laid);
+    if laid.is_some() {
+        *entries_laid = named.cloned();
+    }
+    if let Err(refusal) = loaded {
         let (account, contained) = crate::roll_back_as(config, "seed", &mut standing);
         if !account.is_empty() {
             crate::record(config, "seed", &format!("rolled back: {account}"));
@@ -184,20 +255,24 @@ pub(crate) fn seed(
     // Steps 6 and 7: this invocation's copy of the run lock let go, the
     // clean leave, published, and the answer.
     let report = crate::leave_letting_go(config, standing, crate::UNLOAD_BOUNDS)?;
-    answer_of(config, save_points::ROOT, &frame, report)
+    answer_of(config, save_points::ROOT, &copy, entries.as_ref(), report)
 }
 
 /// **The answer once the leave concluded**: the `Seeding` run's save point
 /// stands in the manifest under the name the member gave it, holding this
-/// prompt, and `PromptSeeded` names it. A `Left` with no save point, or one
-/// whose prompt is not this one, is no seed. `owner` is the manifest's,
-/// root's in production.
+/// prompt and, under the state form, these entries, and `PromptSeeded` or
+/// `StateSeeded` names it. A `Left` with no save point, or one whose prompt
+/// or entries are not this seed's, is no seed. `frame` is the copy, the
+/// prompt's text and its own digest. `owner` is the manifest's, root's in
+/// production.
 fn answer_of(
     config: &ServiceConfig,
     owner: save_points::Owner,
     frame: &loop_folder::Frame,
+    entries: Option<&StateEntries>,
     report: Option<weaver_types::SavePointReport>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let named = entries.map(|entries| entries.named.clone());
     let not_published = LifecycleRefusal::SavePointNotTaken {
         missed: weaver_types::SavePointLeg::Published,
     };
@@ -225,10 +300,28 @@ fn answer_of(
         );
         return Err(LifecycleRefusal::Malformed);
     }
+    if report.entries != named {
+        diag!(
+            "weaver-admin: seed: the Seeding run's save point {} reports the entries {:?}, not {:?}; it is published and is now the latest, so the next load holds what it holds",
+            report.name,
+            report.entries,
+            named
+        );
+        crate::record(
+            config,
+            "seed",
+            &format!(
+                "refused: the save point {} does not hold the seeded entries, and is published as the latest",
+                report.name
+            ),
+        );
+        return Err(LifecycleRefusal::Malformed);
+    }
     let lines = save_points::read_manifest(config.save_points_fd()?, owner)?;
     if !lines.iter().any(|line| {
         line.name == report.name
             && line.prompt == save_points::LinePrompt::Digest(frame.sha256.clone())
+            && line.entries == named
     }) {
         diag!(
             "weaver-admin: seed: the save point {} is not on the manifest holding the prompt",
@@ -241,10 +334,18 @@ fn answer_of(
         );
         return Err(not_published);
     }
-    Ok(LifecycleAnswer::PromptSeeded {
-        sha256: frame.sha256.clone(),
-        bytes: frame.bytes.len() as u64,
-        save_point: report.name,
+    Ok(match entries {
+        None => LifecycleAnswer::PromptSeeded {
+            sha256: frame.sha256.clone(),
+            bytes: frame.bytes.len() as u64,
+            save_point: report.name,
+        },
+        Some(entries) => LifecycleAnswer::StateSeeded {
+            sha256: frame.sha256.clone(),
+            bytes: frame.bytes.len() as u64,
+            save_point: report.name,
+            entries: entries.seeded(),
+        },
     })
 }
 

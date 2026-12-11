@@ -371,5 +371,110 @@ pub fn read_canonical_form(bytes: &[u8]) -> Option<Vec<SeedEntry>> {
     (canonical_form(&entries).as_bytes() == bytes).then_some(entries)
 }
 
+/// **Why a state-form seed's entries are refused** (`weaver-admin-Spec`
+/// section 4, step 1, the cause `entries`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StateEntriesBreak {
+    /// The entry at this index does not read as one strict value.
+    Entry(usize, ParseBreak),
+    /// The entries, judged by [`seed_entries`].
+    Entries(EntriesBreak),
+}
+
+impl fmt::Display for StateEntriesBreak {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            StateEntriesBreak::Entry(i, ParseBreak::Twice) => {
+                write!(f, "entry {i} names a member twice in one object")
+            }
+            StateEntriesBreak::Entry(i, ParseBreak::Surrogate) => {
+                write!(f, "entry {i} holds a lone surrogate")
+            }
+            StateEntriesBreak::Entry(i, ParseBreak::NotJson) => {
+                write!(f, "entry {i} is not one JSON value")
+            }
+            StateEntriesBreak::Entries(cause) => cause.fmt(f),
+        }
+    }
+}
+
+/// The top-level object's members in order, each held as its raw text, so a
+/// fault inside one entry is told from a fault in the object's own shape.
+struct RawMembers(Vec<(String, Box<serde_json::value::RawValue>)>);
+
+impl<'de> Deserialize<'de> for RawMembers {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Members;
+        impl<'de> Visitor<'de> for Members {
+            type Value = RawMembers;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("one JSON object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RawMembers, A::Error> {
+                let mut members = Vec::new();
+                let mut names: HashSet<String> = HashSet::new();
+                while let Some(key) = map.next_key::<String>()? {
+                    if !names.insert(key.clone()) {
+                        return Err(de::Error::custom(TWICE));
+                    }
+                    members.push((key, map.next_value()?));
+                }
+                Ok(RawMembers(members))
+            }
+        }
+        deserializer.deserialize_map(Members)
+    }
+}
+
+/// A state-form object read in its shape: the prompt's text, and its entries
+/// judged or why not.
+pub type StateForm = (String, Result<Vec<SeedEntry>, StateEntriesBreak>);
+
+/// **A state-form seed's bytes, read** (`weaver-admin-Spec` section 4, step
+/// 1). The outer refusal is the object's shape, the cause `frame`: not one
+/// object, a member other than `prompt` then `entries` or either twice,
+/// `prompt` not a non-empty string, or `entries` not an array. Past it the
+/// prompt comes back as its text, which the caller judges as the prompt
+/// form's before it looks at the entries, and the entries, each read
+/// strictly on its own and the array judged by [`seed_entries`], in the
+/// array's order or with the cause `entries`.
+pub fn read_state_form(bytes: &[u8]) -> Result<StateForm, &'static str> {
+    const SHAPE: &str = "the object does not hold exactly prompt then entries";
+    let RawMembers(members) = serde_json::from_slice(bytes)
+        .map_err(|_| "not one object, or one naming a member twice")?;
+    let [(first, prompt), (second, entries)] = members.as_slice() else {
+        return Err(SHAPE);
+    };
+    if first != "prompt" || second != "entries" {
+        return Err(SHAPE);
+    }
+    let prompt: String =
+        serde_json::from_str(prompt.get()).map_err(|_| "prompt is not a string")?;
+    if prompt.is_empty() {
+        return Err("prompt is empty");
+    }
+    let items: Vec<Box<serde_json::value::RawValue>> =
+        serde_json::from_str(entries.get()).map_err(|_| "entries is not an array")?;
+    Ok((prompt, judge_raw_entries(&items)))
+}
+
+fn judge_raw_entries(
+    items: &[Box<serde_json::value::RawValue>],
+) -> Result<Vec<SeedEntry>, StateEntriesBreak> {
+    if items.len() > SEED_ENTRIES_BOUND {
+        return Err(StateEntriesBreak::Entries(EntriesBreak::TooMany(
+            items.len(),
+        )));
+    }
+    let parsed = items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| {
+            parse_strict(item.get().as_bytes()).map_err(|cause| StateEntriesBreak::Entry(i, cause))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    seed_entries(&Strict::List(parsed)).map_err(StateEntriesBreak::Entries)
+}
+
 #[cfg(test)]
 mod tests;

@@ -16,7 +16,10 @@
 //! and `restore_named`, run as the verb `restore` with the save point on its
 //! standard input, and its grants name fifteen. Version 5 adds the model's
 //! check at pairing (section 8.13): `check_model`, a verb ask by the root
-//! line `check-model`, and its grants name sixteen. It runs the
+//! line `check-model`, and its grants name sixteen. Version 6 adds the
+//! agent's state, seeded (section 8.14): `seed_state`, framed as an
+//! `install_prompt` is at its own bound and run as the verb `seed` with the
+//! state form's line, and its grants name the same sixteen. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -50,7 +53,7 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
-const VERSION: u64 = 5;
+const VERSION: u64 = 6;
 
 /// Every version spoken, `[1,...,VERSION]`, a `version_unknown`'s `versions`.
 fn versions() -> String {
@@ -98,6 +101,11 @@ const FRAME_BOUND: usize = 262_144;
 /// bound counted raw. The root program counts it escaped as the enter
 /// carries it, and judges the characters, which the service does not.
 const PROMPT_FRAME_BOUND: usize = 32_768;
+
+/// A `seed_state`'s bytes, section 8.14: 1 to 262144, the root program's
+/// bound on the state form. The service judges neither the object nor the
+/// digest.
+const STATE_FRAME_BOUND: usize = 262_144;
 
 /// The eight verbs, in the order a grants answer names them (section 8.3).
 const VERBS: [&str; 8] = [
@@ -900,14 +908,16 @@ enum Ask {
         principal: String,
     },
     Run,
-    /// Version 2's `install_loop`, version 3's `gate_adopt` or version 4's
-    /// `install_prompt`: the frame's line judged, its bytes to come, for the
-    /// root line `line`.
+    /// Version 2's `install_loop`, version 3's `gate_adopt`, version 4's
+    /// `install_prompt` or version 6's `seed_state`: the frame's line judged,
+    /// its bytes to come, for the root line `line`, `state` where the root
+    /// program's line names the state form.
     Framed {
         line: &'static str,
         length: usize,
         sha256: String,
         principal: String,
+        state: bool,
     },
     /// Version 2's `loop`, version 3's `gate_request`, version 4's
     /// `prompt` or `save_points`, or version 5's `check_model`: the root line
@@ -961,9 +971,10 @@ fn hex64(text: &str) -> bool {
 
 /// **An ask judged at the version its connection opened at**, section 8.2:
 /// an ask whose body names `length` is malformed but an `install_loop` at
-/// version 2 or later, a `gate_adopt` at version 3 or later and an
-/// `install_prompt` at version 4 or later, and an ask of a later version is
-/// unknown, `check_model` among them below version 5.
+/// version 2 or later, a `gate_adopt` at version 3 or later, an
+/// `install_prompt` at version 4 or later and a `seed_state` at version 6 or
+/// later, and an ask of a later version is unknown, `check_model` among them
+/// below version 5 and `seed_state` below version 6.
 fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let malformed = |detail: &str| Judged::Close(Refusal::new("ask_malformed", detail));
     let value: Value =
@@ -979,15 +990,22 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let gate_asks = version >= 3;
     let prompt_asks = version >= 4;
     let check_asks = version >= 5;
+    let state_asks = version >= 6;
     let framed = (loop_asks && tag == "install_loop")
         || (gate_asks && tag == "gate_adopt")
-        || (prompt_asks && tag == "install_prompt");
+        || (prompt_asks && tag == "install_prompt")
+        || (state_asks && tag == "seed_state");
     if body.contains_key("length") && !framed {
         return Err(malformed(match version {
             1 => "an ask naming length is not of version 1",
             2 => "an ask naming length is an install_loop alone",
             3 => "an ask naming length is an install_loop or a gate_adopt alone",
-            _ => "an ask naming length is an install_loop, a gate_adopt or an install_prompt alone",
+            4 | 5 => {
+                "an ask naming length is an install_loop, a gate_adopt or an install_prompt alone"
+            }
+            _ => {
+                "an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone"
+            }
         }));
     }
     match tag {
@@ -999,6 +1017,27 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         "install_loop" if loop_asks => judge_frame(body, "install-loop", FRAME_BOUND),
         "gate_adopt" if gate_asks => judge_frame(body, "gate-adopt", GATE_FRAME_BOUND),
         "install_prompt" if prompt_asks => judge_frame(body, "seed", PROMPT_FRAME_BOUND),
+        // **`seed_state` is the verb `seed` with the state form's line**
+        // (section 8.14): the frame judged alone, the object carried
+        // untouched to the root program, which judges it.
+        "seed_state" if state_asks => {
+            judge_frame(body, "seed", STATE_FRAME_BOUND).map(|ask| match ask {
+                Ask::Framed {
+                    line,
+                    length,
+                    sha256,
+                    principal,
+                    ..
+                } => Ask::Framed {
+                    line,
+                    length,
+                    sha256,
+                    principal,
+                    state: true,
+                },
+                other => other,
+            })
+        }
         "prompt" | "save_points" if prompt_asks => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
@@ -1114,6 +1153,7 @@ fn judge_frame(
         length: length as usize,
         sha256: sha256.to_string(),
         principal,
+        state: false,
     })
 }
 
@@ -1247,18 +1287,20 @@ fn control(
                 asked,
                 Some(format!("{}\n", object(&[("save_point", js(&save_point))])).into_bytes()),
             ),
-            // **The ask arrives with its last byte** (sections 8.9, 8.11 and
-            // 8.12, K10), an `install_loop`'s, a `gate_adopt`'s or an
-            // `install_prompt`'s: every
+            // **The ask arrives with its last byte** (sections 8.9, 8.11,
+            // 8.12 and 8.14, K10), an `install_loop`'s, a `gate_adopt`'s, an
+            // `install_prompt`'s or a `seed_state`'s: every
             // byte up to the frame's length is the frame's and none is a
             // line, and the grant's 10 seconds run from the last byte. The
             // root program is handed exactly the frame's two values and the
-            // bytes, the principal left out.
+            // bytes, the principal left out, and a `seed_state`'s line names
+            // the state form.
             Ask::Framed {
                 line,
                 length,
                 sha256,
                 principal,
+                state,
             } => match read_frame(
                 &mut stream,
                 &mut pending,
@@ -1281,7 +1323,8 @@ fn control(
                 // refused ask runs no `sudo -n -l`.
                 Ok(_) if !pending.is_empty() || byte_waiting(&stream) => Flow::Outstanding,
                 Ok(bytes) => {
-                    let header = format!("{{\"length\":{length},\"sha256\":\"{sha256}\"}}\n");
+                    let form = if state { r#","form":"state""# } else { "" };
+                    let header = format!("{{\"length\":{length},\"sha256\":\"{sha256}\"{form}}}\n");
                     let mut input = Vec::with_capacity(header.len() + bytes.len());
                     input.extend_from_slice(header.as_bytes());
                     input.extend_from_slice(&bytes);

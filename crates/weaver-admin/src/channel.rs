@@ -342,12 +342,14 @@ impl Coordination {
     /// data on the same `sendmsg`, which is what makes each descriptor cross
     /// once, in the enter exchange, with no separate delivery to order
     /// against anything, the receiver telling the two apart by position per
-    /// the contract's supply order.
+    /// the contract's supply order. A state-form seed's sealed memfd rides
+    /// third.
     pub fn send_with_sink(
         &self,
         envelope: &OrganEnvelope,
         sink: BorrowedFd<'_>,
         state_end: Option<BorrowedFd<'_>>,
+        entries: Option<BorrowedFd<'_>>,
     ) -> Result<(), ChannelFault> {
         let body = serde_json::to_vec(envelope).map_err(|_| ChannelFault::Undecodable)?;
         if body.len() > MAX_ENVELOPE_BYTES {
@@ -355,7 +357,7 @@ impl Coordination {
                 bound: MAX_ENVELOPE_BYTES,
             });
         }
-        self.send_descriptor_bytes(&body, sink, state_end)
+        self.send_descriptor_bytes(&body, sink, state_end, entries)
     }
 
     fn send_descriptor_bytes(
@@ -363,6 +365,7 @@ impl Coordination {
         body: &[u8],
         sink: BorrowedFd<'_>,
         state_end: Option<BorrowedFd<'_>>,
+        entries: Option<BorrowedFd<'_>>,
     ) -> Result<(), ChannelFault> {
         if body.len() > MAX_ENVELOPE_BYTES {
             return Err(ChannelFault::Truncated {
@@ -372,6 +375,11 @@ impl Coordination {
         let mut fds = vec![sink.as_raw_fd()];
         if let Some(end) = state_end {
             fds.push(end.as_raw_fd());
+        }
+        // A state-form seed's entries ride third, after the sink and the
+        // state channel's end (`weaver-admin-harness-contract` section 3).
+        if let Some(entries) = entries {
+            fds.push(entries.as_raw_fd());
         }
         let control = [ControlMessage::ScmRights(&fds)];
         let slices = [std::io::IoSlice::new(body)];

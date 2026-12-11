@@ -276,7 +276,7 @@ fn the_enter_carries_its_descriptor_in_one_message() {
     let sink = std::fs::File::create(dir.join("sink")).expect("sink");
     let sink = OwnedFd::from(sink);
     admin
-        .send_with_sink(&directive(7, "alpha"), sink.as_fd(), None)
+        .send_with_sink(&directive(7, "alpha"), sink.as_fd(), None, None)
         .expect("one message");
 
     // The worker reads one message and finds the descriptor on it.
@@ -554,4 +554,131 @@ fn a_reset_ahead_of_queued_packets_is_read_past_to_them() {
     assert_eq!(reset_end(0).packet_bytes(), Err(ChannelFault::Closed));
     assert_eq!(observe(&reset_end(0)), Err(ChannelFault::Closed));
     assert!(start.elapsed() < Duration::from_secs(1), "no reader waits");
+}
+
+/// **A state-form seed's memfd rides third** (`weaver-admin-harness-contract`
+/// section 3): the sink, the state channel's end and the entries cross on the
+/// enter's own message in that order, which is how the harness tells them
+/// apart. Perturbation: push the entries before the state end, and the
+/// second and third descriptors trade places.
+#[test]
+fn the_entries_ride_third_after_the_sink_and_the_state_end() {
+    use std::os::fd::AsFd;
+    let dir = scratch("entries-third");
+    let (listener, path) = harness_listener(&dir);
+    let admin = dial(&path, nix::unistd::getuid().as_raw(), &dir.0).expect("dial");
+    let worker_fd = harness_accepts(&listener);
+    let handed: Vec<OwnedFd> = ["sink", "state", "entries"]
+        .iter()
+        .map(|name| OwnedFd::from(std::fs::File::create(dir.join(name)).expect(name)))
+        .collect();
+    admin
+        .send_with_sink(
+            &directive(7, "alpha"),
+            handed[0].as_fd(),
+            Some(handed[1].as_fd()),
+            Some(handed[2].as_fd()),
+        )
+        .expect("one message");
+    let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
+    let mut control = nix::cmsg_space!([std::os::fd::RawFd; 4]);
+    let mut slices = [std::io::IoSliceMut::new(&mut buffer)];
+    let message = nix::sys::socket::recvmsg::<()>(
+        worker_fd.as_raw_fd(),
+        &mut slices,
+        Some(&mut control),
+        MsgFlags::MSG_CMSG_CLOEXEC,
+    )
+    .expect("one message read");
+    let mut received = Vec::new();
+    for cmsg in message.cmsgs().expect("control data") {
+        if let nix::sys::socket::ControlMessageOwned::ScmRights(fds) = cmsg {
+            for fd in fds {
+                // SAFETY: adopting the descriptors the kernel installed so
+                // the test closes them.
+                received.push(unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) });
+            }
+        }
+    }
+    let inode = |fd: &OwnedFd| nix::sys::stat::fstat(fd).expect("fstat").st_ino;
+    assert_eq!(
+        received.iter().map(inode).collect::<Vec<_>>(),
+        handed.iter().map(inode).collect::<Vec<_>>(),
+        "the sink, the state end, then the entries"
+    );
+    drop(worker_fd);
+    drop(listener);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **The start step's enter carries a state-form seed's entries third, as
+/// their sealed canonical form** (`weaver-admin-Spec` section 4, step 5,
+/// through `send_enter`, which the start step calls): the third descriptor
+/// holds exactly the form under all four seals, and a prompt-form seed's
+/// enter carries two. Perturbation: hand `None` for the memfd, and the enter
+/// carries two descriptors.
+#[test]
+fn the_start_steps_enter_hands_the_sealed_entries_third() {
+    use nix::fcntl::{FcntlArg, SealFlag, fcntl};
+    use std::os::fd::AsFd;
+    let (_, judged) = weaver_types::write_grammar::read_state_form(
+        br#"{"prompt":"p","entries":[{"key":"k","value":{"a":[1,2]}}]}"#,
+    )
+    .unwrap();
+    let state = crate::prompt_seed::StateEntries::of(judged.unwrap());
+    for entries in [Some(&state), None] {
+        let dir = scratch("send-enter");
+        let (listener, path) = harness_listener(&dir);
+        let admin = dial(&path, nix::unistd::getuid().as_raw(), &dir.0).expect("dial");
+        let worker_fd = harness_accepts(&listener);
+        let sink = OwnedFd::from(std::fs::File::create(dir.join("sink")).expect("sink"));
+        let state_end = OwnedFd::from(std::fs::File::create(dir.join("state")).expect("state"));
+        crate::send_enter(
+            &admin,
+            &directive(7, "alpha"),
+            sink.as_fd(),
+            Some(state_end.as_fd()),
+            entries,
+        )
+        .expect("the enter is sent");
+        let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
+        let mut control = nix::cmsg_space!([std::os::fd::RawFd; 4]);
+        let mut slices = [std::io::IoSliceMut::new(&mut buffer)];
+        let message = nix::sys::socket::recvmsg::<()>(
+            worker_fd.as_raw_fd(),
+            &mut slices,
+            Some(&mut control),
+            MsgFlags::MSG_CMSG_CLOEXEC,
+        )
+        .expect("one message read");
+        let mut received = Vec::new();
+        for cmsg in message.cmsgs().expect("control data") {
+            if let nix::sys::socket::ControlMessageOwned::ScmRights(fds) = cmsg {
+                for fd in fds {
+                    // SAFETY: adopting the descriptors the kernel installed
+                    // so the test closes them.
+                    received.push(unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) });
+                }
+            }
+        }
+        match entries {
+            None => assert_eq!(received.len(), 2, "a prompt-form enter carries two"),
+            Some(state) => {
+                assert_eq!(received.len(), 3, "a state-form enter carries three");
+                let memfd = &received[2];
+                let mut held = vec![0_u8; state.canonical.len() + 1];
+                let read = nix::sys::uio::pread(memfd, &mut held, 0).unwrap();
+                assert_eq!(&held[..read], state.canonical.as_bytes());
+                assert_eq!(
+                    SealFlag::from_bits_truncate(fcntl(memfd, FcntlArg::F_GET_SEALS).unwrap()),
+                    SealFlag::F_SEAL_WRITE
+                        | SealFlag::F_SEAL_GROW
+                        | SealFlag::F_SEAL_SHRINK
+                        | SealFlag::F_SEAL_SEAL
+                );
+            }
+        }
+        drop(worker_fd);
+        drop(listener);
+    }
 }
