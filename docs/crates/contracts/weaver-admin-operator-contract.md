@@ -631,7 +631,10 @@ two more root lines. **Version 4 adds four control asks, the prompt and a previo
 state** (section 8.12), on the operator's ruling of 2026-12-02, and the grants name three
 more root lines. **Version 5 adds one control ask, the model's check at pairing**
 (section 8.13), on the operator's ruling of 2026-12-09, and the grants name one more
-root line.
+root line. **Version 6 adds one control ask, the agent's state seeded** (section 8.14),
+on the operator's ruling of 2026-12-10, through the `seed` line version 4 granted.
+**Version 7 adds two members to the final lines, the run's time** (section 8.15), on the
+operator's word of 2026-12-11, and no ask and no grant.
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -692,10 +695,11 @@ newline, within 10 seconds of the connect:
 ```
 
 - `version` is the contract version the connector speaks, a positive integer. Version 1
-  is this section without sections 8.9, 8.11, 8.12, 8.13 and 8.14, version 2 adds
+  is this section without sections 8.9, 8.11, 8.12, 8.13, 8.14 and 8.15, version 2 adds
   section 8.9's two asks, version 3 adds section 8.11's two asks to version 2's, version
   4 adds section 8.12's four to version 3's, version 5 adds section 8.13's one to version
-  4's, and version 6 adds section 8.14's one to version 5's.
+  4's, version 6 adds section 8.14's one to version 5's, and version 7 adds section
+  8.15's two members of the final lines to version 6's.
 - `purpose` is one of a closed list, `control`, `trace` and `log`, which only an
   amendment of this contract extends.
 - `agent` is the agent's name, judged by the root program's own name rule
@@ -768,7 +772,7 @@ the opening named.
   `read-prompt` and `list-save-points`, the lines section 8.12's asks run beside
   `restore`. At version 5 it is sixteen: the fifteen, then `check-model`, the line
   section 8.13's ask runs. At version 6 it is the same sixteen, since section 8.14's ask
-  runs the `seed` line.
+  runs the `seed` line, and at version 7 the same sixteen again.
 - **A read that does not answer is not a guess.** Where any of the reads does not
   answer (an exit other than 0 or 1, a read that does not start), or they are not all
   read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
@@ -862,6 +866,9 @@ and nothing is kept as `ended` in its place. When it ends, one final line:
 - **`{"fault":{"run":"...","verb":"...","detail":"..."}}`** where it ended any other
   way: another exit, a signal, no object, more than one value, past 64 KiB, or not
   UTF-8. Whether it acted is read with the next `show`.
+- **On a connection of version 7 or later both lines carry the run's time**,
+  `started_ms` and `elapsed_ms`, after `verb` (section 8.15). On an older connection
+  they carry neither.
 
 **A run goes on when its connection closes.** A close before the grant's read answers
 starts nothing. Once the read answers granted, machine A takes the run, and the service
@@ -1378,8 +1385,8 @@ of the connector account's, and can:
   the next opening.
 - on a log connection, send scripted lines with their flag, markers, and `log_behind`,
   let the newest log connection replace the older when it opens, and close.
-- speak version 1 alone, refusing a later opening `version_unknown`, or version 2, 3, 4
-  or 5, refusing an opening above the version it is set to. At version 2 it answers the
+- speak version 1 alone, refusing a later opening `version_unknown`, or version 2, 3, 4,
+  5, 6 or 7, refusing an opening above the version it is set to. At version 2 it answers the
   ten grants, and at version 2 or later an `install_loop` with `started` and a
   configured object, recording the bytes it took. It answers a `loop` with a configured
   frame, `none`, a refusal or a `fault`. It refuses either `not_granted` or `busy`, and
@@ -1401,6 +1408,10 @@ of the connector account's, and can:
 - at version 6, answer the sixteen grants. It answers a `seed_state` with `started` and a
   configured `StateSeeded` or refusal, recording the bytes it took, and refuses it
   `not_granted` or `busy`, and one whose bytes run late `ask_malformed`.
+- at version 7, answer the sixteen grants, and carry `started_ms`, read from its fixed
+  clock, and a configured `elapsed_ms` on every `ran` and `fault` it sends on a
+  connection of version 7 or later, leaving both out on an older connection and in an
+  `ended` it renders there (section 8.15).
 
 It reaches no agent and no privileged program.
 
@@ -1890,6 +1901,59 @@ manifest line names the entries' count and digest (`weaver-admin-Spec` section 4
 alone, a read-back of the entries, the entries' digest in `save_points`, a schema for
 the entries, and a seed of a running agent.
 
+### 8.15 The run's time (version 7)
+
+**Version 7 adds two members to the final lines and nothing else**, on the operator's
+word of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
+trace, so an operator sees how long each act took. Nothing of versions 1 to 6 changes:
+no ask, no grant and no root line is added, and the grants are version 6's sixteen.
+**On a connection of version 7 or later, `ran` and `fault` carry `started_ms` and
+`elapsed_ms`** after `verb`:
+
+```json
+{"ran":{"run":"0123456789abcdef","verb":"load","started_ms":1795651200000,"elapsed_ms":1840,"exit_code":0,"answer":{...},"stderr":"","stderr_cut":false}}
+```
+
+- **`started_ms`** is the moment `started` names, the same value `standing` lists for
+  the run (section 8.4), in milliseconds since the Unix epoch by the machine's clock.
+- **`elapsed_ms`** is the time from that moment to the moment the service read the
+  run's end, measured on the service's own monotonic clock and never the difference of
+  two wall readings, in whole milliseconds rounded down, an integer from 0. **It is
+  sudo's duration as the service saw it**, sudo's own time included, and never the
+  operator's whole wait: the grant's read comes before sudo starts (section 8.4), and
+  its time is in neither member. **The root program's own time is the act's record**
+  for every admitted act but the four reads, `show`, `read-loop`, `read-prompt` and
+  `list-save-points`: its start and end on both clocks, carried on the agent's trace at a
+  later load where its record was queued, and on its `admin.log` line at once. The four
+  reads write their `admin.log` line, timed as every act's is, and no trace record
+  (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8).
+  The service reads neither.
+- **`ended` keeps the line as it was rendered at version 7**, and a `run` answer renders
+  it at the asking connection's version: on a connection of version 6 or below the two
+  members are left out, so a connector of an older version meets no member it does not
+  know, whatever its reader does with one. A `fault` of a run that never started does not
+  arise, since that run is answered `not_started` (section 8.4).
+- **A `refused` line carries neither**: no root program ran.
+- **The act's `admin.log` line gains `act`, `started_ms` and `elapsed_ms`**, the root
+  program's own start and duration (`weaver-admin-Spec` section 8). A log connection
+  carries them inside `line` untouched at every version, as it carries every member of
+  a line (section 8.6), so a connector reading the log meets them whatever version it
+  opened.
+
+**The transcript gains these lines** (section 8.10): the version 7 control opening and
+its `open`, a `grants` answer at version 7, a granted
+`load` answered `started` then a `ran` carrying both members, a run whose root program
+ends without an object answered `fault` carrying both, and a `run` asked on a version 7
+connection whose `ended` carries them, beside a `run` asked on a version 6 connection
+after the same run whose `ended` carries neither. The opening refused `version_unknown`
+moves from version 7 to version 8. The fake service's clock fixes both members: the
+transcript's `started_ms` is its fixed clock and `elapsed_ms` a fixed value of the
+fake's configuration.
+
+**Not opened by version 7:** the root program's own timings in an answer, a run's time
+in `standing` beyond `started_ms`, and a join between the service's run and the act's
+record on the trace (`weaver-admin-Spec` section 11).
+
 ## 9. What this document changes elsewhere
 
 - `WeaverTools-Document-Format.md`: a party-edge category for an external principal,
@@ -1980,3 +2044,11 @@ the entries, and a seed of a running agent.
   section 4 land in the widened seed's act, docs only. The code act that builds them
   follows it. Weaver Web's half, admin-con's ask and the Prepare state page, is the
   other seat's, against section 8.14.
+- The run's time, version 7, on the operator's word of 2026-12-11. Section 8.15 here, with
+  sections 8, 8.2, 8.4 and 8.10, `weaver-trace-PRD` section 3.1, `weaver-trace-Spec`
+  section 3, `weaver-admin-PRD` sections 2 and 3, `weaver-admin-Spec` sections 8 and 11,
+  `weaver-admin-harness-contract` sections 3 and 5, `weaver-harness-trace-contract`,
+  `weaver-harness-Spec` section 6.1, `weaver-harness-loop-contract` section 6,
+  `weaver-types-Spec` section 4.2 and `weaver-spu-Spec`'s carrier identity land in the admin acts' act, docs only. The code
+  acts that build them follow it. Weaver Web's half, showing `elapsed_ms` and reading
+  `admin.act` from the trace, is the other seat's, against section 8.15.

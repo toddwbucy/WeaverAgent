@@ -1539,10 +1539,11 @@ crate's interior, which no invariant is about. **The sink's count is one under
 either kind**, both kinds receiving a sink and authoring into it, and since
 the operator's ruling of 2026-08-26 the enter's ancillary payload is not that
 count alone: the state channel's end rides beside the sink where the member
-stands, and under a state-form seed the entries' sealed memfd rides third
-(section 6.1), so the test that reaches this claim discriminates by what a
-descriptor is for rather than counting the payload, one sink always, one
-state end where the leg stands and one memfd where a seed carries entries, and the node below states the claim its name
+stands, under a state-form seed the entries' sealed memfd rides third, and where admin
+hands act records their sealed memfd rides last (section 6.1), so the test that reaches
+this claim discriminates by what a descriptor is for rather than counting the payload,
+one sink always, one state end where the leg stands, one memfd where a seed carries
+entries and one where admin hands act records, and the node below states the claim its name
 always stated, the sink's. An act earlier on 2026-08-24 made the count follow the
 kind, on a reading the ruling of the same date replaced.
 
@@ -3346,6 +3347,39 @@ unread at the member at any time; `Ready` follows the last entry's read and neve
 before it; the entries are written in the canonical form's order and nowhere else; the
 `Left` reports `entries` wherever the enter named them, a count of zero included, and
 only once every one read back.
+
+**A serving or `Seeding` run records admin's queued acts first**, on the operator's word
+of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
+trace (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8). Where the enter names
+`acts`, it carries their sealed memfd as its last `SCM_RIGHTS` descriptor and names its
+digest and count (`weaver-admin-harness-contract` section 3). **Before `load`**, this crate
+refuses a `count` of 0 or above 256 and a memfd past 1,048,832 bytes by its `fstat`
+before reading it, then reads the memfd whole and judges its seals, its digest, its count,
+and each record by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2), as it judges a seed's entries, and any failure
+refuses the enter before `load` with nothing authored. **Directly after `load`**, before
+the identity door, a seed's `message.system` or anything else, it authors one turnless
+`admin.act` per record in the memfd's order, `subsystem` `admin` and `causal_parent` the
+`load`'s sequence, each record's payload the floor type's own rendering of the parsed
+record, never the memfd's bytes. The recorder never refuses a record the judgment passed,
+since the judgment holds the recorder's bound and this crate authors each turnless, so a
+recorder's refusal here is a defect, refused after `load` as any unrecordable event is. **This crate answers `Ready` only once the
+writer's committed boundary has reached the last record's sequence** (`weaver-trace-Spec`
+section 6), so admin's removal of the records on `Ready` never loses one still in the
+writer's queue. **No act record's submit waits on the writer's queue**: they are
+submitted while the queue holds at most `load`, so at most 257 records stand queued, and
+the composition root constructs the writer with a depth that leaves more than 257 below
+its `unload` reserve (`weaver-trace-Spec` section 6). **The wait is bounded**: directly
+after the last act record, before the identity door, a seed's `message.system` or
+anything else, this crate calls the writer's `drain_by` with a deadline 10 seconds after
+that record's submit. Where it answers
+`Expired`, the sink has stopped taking writes, and the enter is refused after `load` and
+before `Ready` with `DescriptorsUnusable`, the sink being the descriptor that did not take
+them. Admin then rolls the run back as for any refusal after `load`, and keeps the
+records queued for the next enter. **No rollback `Leave` meets this drain**: admin directs
+nothing on the channel until the enter answers, so the rollback comes after the refusal,
+and its leave drains under its own shared deadline (section 6). These records reach no loop and open no turn,
+and no `admin.act` is authored anywhere else in a run. A diagnostic enter naming `acts` is
+refused before anything.
 
 **The door's refusal in a `Seeding` run is the enter's refusal**, naming the rule, per
 section 6.1, after `load` and before `Ready`: admin rolls the run back and publishes

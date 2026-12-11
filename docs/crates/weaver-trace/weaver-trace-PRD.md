@@ -322,8 +322,9 @@ its closure.
 | `model.unrecovered_call` | a call the emission attempted that the family parse could not recover: the fragment as written, the parse's reason, and the family grammar that judged it, beside the verbatim `model.output` keeps |
 | `loop.ask` | one ask the loop made and the harness answered: its name, its tag, its arguments and the value returned, each named by its digest and length instead where the line would pass the bound, the value first |
 | `state.write` | one value the loop wrote into state under a key: the key and the value whole, bounded so it is never digested, and carried whole by the tee under every election |
+| `admin.act` | one act admin ran on the agent, as admin composed it and handed it at a later enter: the verb, the command line its grant names, the caller's uid, its inputs by digest, its answer or refusal, the run and save point it touched, and its start and end on both clocks |
 
-Twenty-eight kinds. Adding one is an edit to this charter and to every contract whose
+Twenty-nine kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -710,6 +711,19 @@ key and the value whole, authored before the write's `loop.ask`, and the tee car
 whole under every election (section 11). Its value is bounded below every line it
 crosses, so no form of it is ever a digest, and a save point carries it as it carries
 every held event.
+
+**`admin.act` is the twenty-ninth**, on the operator's word of 2026-12-11 that every
+admin act on an agent writes a timed record to that agent's trace, so an operator sees
+how long each act took. Admin composes the record and the harness authors it: admin
+queues each act's record in the agent's territory when the act ends, and hands the oldest
+queued records, at most 256, to the worker at each serving or seeding enter, which
+authors one `admin.act` per record directly after
+`load` (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8), and it never
+crosses the tee into state, whatever the election, so the agent's loop never reads
+admin's record of it. The harness stays
+the record's single writer, as it is of the `cause` admin hands it at every load and
+unload, and admin still links no trace crate. `weaver-trace-Spec` section 3 holds its
+shape.
 
 **A turn ended by a seam refusal gains its own stop reason**, per the
 operator's ruling on the refusal class. The close had two reasons and a

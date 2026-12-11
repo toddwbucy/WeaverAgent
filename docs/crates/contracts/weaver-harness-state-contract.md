@@ -464,7 +464,10 @@ section 7 and does not exist until it merges there.
   kinds are outside every election**, on the operator's rulings of 2026-10-02 on #58:
   taking, restoring and resetting a save point are provenance about the holdings,
   authored after the holdings they name, so no election matches them, `all_kinds`
-  included, and the tee never sends them, per `weaver-trace-PRD` section 3.
+  included, and the tee never sends them, per `weaver-trace-PRD` section 3. **`admin.act`
+  is outside every election too**, on the operator's word of 2026-12-11: it is admin's
+  record of the agent, which the agent's loop must never read back through a holding, so
+  the tee never sends it either (`weaver-trace-Spec` section 3).
 - **The envelope always.** Every distillate carries all five envelope fields
   as the canonical form spelled them. An unattributable distillate is a
   defect in the sender.

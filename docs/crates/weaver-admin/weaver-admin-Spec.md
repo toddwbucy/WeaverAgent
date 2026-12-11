@@ -723,7 +723,7 @@ A join after step 2 finds no socket and waits for the unload's conclusion (the f
 | I6 | **Only what this crate published loads.** A save point is loadable only with a manifest line, judged by its bytes; a finished name exists only for an acknowledged save point; the latest is the manifest's highest ordinal that judges sound. | section 6 |
 | I7 | **Cache and state agree.** A load or a restore seats only the state member's identity answer and replays nothing; the KV cache is built from it. | the rulings of 2026-10-06 |
 | I8 | **A load never ends a run.** A held run lock refuses it and changes nothing. | this section |
-| I9 | **Record order.** Within a run: `load` first; under the `Seeding` binding, the prompt's turnless system message next, then a state-form seed's turnless `state.write` events, one per entry in the entries' order, and no turn; `save_point` before `unload`; the release's faults and any recorder pressure before `unload`; `unload` last, the terminal event, nothing authored after it, the depth check after it skipped: the SPU and the member are released first and `unload` carries the release outcome. | `weaver-harness-Spec` section 6 |
+| I9 | **Record order.** Within a run: `load` first; then the `admin.act` records the enter handed, in the queue's order; under the `Seeding` binding, the prompt's turnless system message next, then a state-form seed's turnless `state.write` events, one per entry in the entries' order, and no turn; `save_point` before `unload`; the release's faults and any recorder pressure before `unload`; `unload` last, the terminal event, nothing authored after it, the depth check after it skipped: the SPU and the member are released first and `unload` carries the release outcome. | `weaver-harness-Spec` section 6 |
 
 **The bounds (I3)**, on the operator's ruling of 2026-10-09 recorded on #1. The drain (S4) and the wind-down (S5) are unbounded by default, and `force-unload` is the recourse. An agent may declare a drain bound and a wind-down bound, in seconds, in its declaration's `[lifecycle]` table (`drain-bound`, `wind-down-bound`, per `weaver-types-Spec` section 2), which this crate parses and passes to the harness on the enter (`EnterPayload.drain_bound`, `wind_down_bound`, each absent where the declaration is silent), the harness's only source; **the harness answers them back on `Observe`, on `LoadFacts`** (`weaver-types-Spec` section 4.2), and this crate's unload reads its graceful deadline from that observation before it directs the leave and never parses the declaration again, so its deadline and the harness's timing agree by construction (the Planner's ruling of 2026-10-12, B3), a missing word reading as undeclared; where it does, a leg past its bound turns the leave forced from where it stands, with no `forced_by`, the cause staying the graceful caller's. This crate's wait follows: with no bounds declared, a graceful unload waits for `Left` without a deadline, a force joining lock-free so I3 holds; with one declared alone, it waits without a deadline too, the other phase being unbounded; with both declared, its bound is the drain's plus the wind-down's plus 150 seconds. **Where the observation taught no bounds**, the harness silent (`Unanswered`), the leave is directed as above under the forced bound, 150 seconds from its dial, so a graceful unload against a silent harness is bounded (I3). Each declared bound is a whole number of seconds above zero. The drain is the wait for `GateQuiesced` and the turn's finish together, so a declared drain bound covers both. The legs from the lower on (the lower, the save point's four legs, `unload`, the release) are bounded each, as `weaver-harness-Spec` section 6 names them, and sum inside 150 seconds. A join's escalation bound is the leave's 150 seconds: a joined forced leave still takes its save point, whose answer leg is 120 seconds. These bounds run from the moment the force can act.
 
@@ -4321,7 +4321,12 @@ the harness, per section 2. Boundary activity that changes nothing in the agent 
 here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
 `install-loop`, a `gate-request` and a `gate-adopt`, a `stop` answered at rest, and the trace
 relay's connects, replacements, refusals and disconnects, never a line per streamed
-record. Each such line carries the wall time, the command line, the caller's uid, what
+record. **Every act but the four reads whose record is queued also reaches the trace,
+timed, at a later load**, as the `admin.act` record this crate composes and the harness
+writes (below), so the boundary's acts stand on the agent's record as well as here. An
+act whose record could not be queued names `unqueued` on its line here and reaches no
+trace, and one whose failed append could not be undone names `unrestored` and may reach
+it (below). Each such line carries the wall time, the command line, the caller's uid, what
 was asked, the boundary file's digest in force, and the outcome. **An `install-loop`'s
 line also names the sha256 and the byte count it laid**, and a `gate-adopt`'s the sha256
 of the config it laid. An install changes nothing in a running
@@ -4370,6 +4375,97 @@ edge: grounds
 from: admin-log-never-records-agent-conduct
 to: axiom-harness-integrates-by-the-loop
 ```
+
+**Every act on an agent leaves a timed record for the agent's trace**, on the operator's
+word of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
+trace, so an operator sees how long each act took. **This crate composes the record and
+the harness writes it**: the harness stays the trace's single writer
+(`weaver-admin-harness-contract` section 5), and this crate links no trace crate. The
+record's shape is `admin.act`'s payload (`weaver-trace-Spec` section 3). The weaver-admin
+account runs the act through its fixed line and this crate, as root, composes the record,
+on the operator's rulings of 2026-11-26 (section 2), whose fixed root program "puts the
+file's digest in the trace": it puts it there through the harness, as every fact admin
+hands the record arrives.
+
+- **Which acts.** Every verb on an admitted agent but the four reads, `show`,
+  `read-loop`, `read-prompt` and `list-save-points`, and a refused act as surely as an
+  answered one, its refusal word in the record. **The record is queued exactly where
+  the act's final `admin.log` line is written**, by the same call, so the two records of
+  an act stand or fall together: a refusal before the agent's root is admitted reaches
+  neither (above), and the intermediate lines a long act writes (a rollback's, a
+  publication's, a marker's) queue nothing. **The four reads are left out** because
+  they change nothing, the service runs them beside any run, and Weaver Web asks them as
+  often as it renders, so recording each would put the reads' volume on the trace ahead
+  of every run. Their `admin.log` line keeps each of them, as today.
+- **The two clocks.** At the act's start, before the agent's root is admitted, this crate
+  draws the act's `act` from the operating system's randomness and reads the wall clock,
+  the kernel's monotonic clock and the kernel's boot identifier. At its end it reads both
+  clocks again, directly before the final `admin.log` line, whose `wall_ms` is the end's
+  wall reading. **The final line gains `act`, `started_ms` and `elapsed_ms`**: the act's
+  identifier, its start's wall reading, and its duration in whole milliseconds rounded
+  down, the difference of its two monotonic readings, which a wall-clock step cannot
+  move. So `admin.log` holds the act's start, end and duration at once.
+- **The queue.** The territory holds `acts.ndjson`, opened and judged as `admin.log` is:
+  root's, grouped to the access group, mode `0640`, opened with `O_APPEND`, `O_NOFOLLOW`,
+  `O_NONBLOCK` and `O_CLOEXEC`, and refused unless it is a regular file with one link,
+  this crate's own, carrying no access-control entry beyond its mode. **It holds only
+  records not yet handed**, one per line, and is this crate's alone: nothing rotates or
+  truncates it by hand, and this crate replaces it only by a rename within the territory
+  (the handing, below). **Every append and every replacement holds an exclusive `flock`
+  on the queue's open descriptor**, and an appender that takes the lock then confirms its
+  descriptor still names the path, the device and inode of `fstat` matching those of the
+  path's `lstat`, and reopens and locks again where they do not, so no record lands in a
+  queue a replacement has already read. Under the lock, the appender reads the queue's
+  length, and where the queue does not end in a line feed (a fragment an earlier death
+  left) it writes one line feed first, so a fragment stands on a line of its own and
+  never joins the next record. Each record is one line, written in one `write`. **A
+  write that fails or writes short is undone under the same lock**, the queue truncated
+  back to the length read before it, so no part of an unqueued record stays to be
+  handed, and the act's line names `unqueued` with the reason. **Where the truncate
+  fails too, the outcome is indeterminate and the line names `unrestored`** with both
+  reasons, never `unqueued`: what the write left may be a whole record lacking only its
+  line feed, which a later append completes, so the record may yet be handed and reach
+  the trace, where its `act` joins it to this line.
+- **A record that cannot be queued never changes the act's answer.** The act has already
+  answered or refused by its end, and a load that stands or a save point that published
+  stays so. Where the record passes `admin.act`'s bound, 4096 bytes compact, or the queue
+  is refused by the judgment above, or the lock or the write fails and is undone, nothing
+  is queued and the act's final `admin.log` line names `unqueued` with the reason, so the
+  act keeps its record of the end there. A failed write that cannot be undone names
+  `unrestored` (above).
+- **The handing.** A start step that stands a serving or `Seeding` run, a `load`'s or a
+  `seed`'s, takes the queue's lock under the run lock, reads the queue whole, notes its
+  length and **releases the lock**, so no act's append waits on a load. It judges each
+  line by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2).
+  It hands at most 256 records that pass, the oldest, in the enter's sealed memfd
+  (`weaver-admin-harness-contract` section 3), so the harness is never handed a record
+  it would refuse. **A line that fails the judgment is never handed and never blocks a
+  load**: this crate writes one `admin.log` line naming `unhandled` with the line's
+  sha256 and length, and drops it at the replacement, **the one way a queued line leaves
+  without a trace record**. **Once the enter answers `Ready`**,
+  beside the marker's write (section 4), and on `Ready` alone, which the harness sends
+  only once every handed record is committed to the sink
+  (`weaver-admin-harness-contract` section 3), it **takes the queue's lock again**, reads
+  the bytes appended past the noted length, and writes a new queue holding the records of
+  the first read it did not hand, then those appended bytes. It syncs the new queue's
+  descriptor, renames it into place within the territory and syncs the territory, as
+  section 4 lays a file (written, synced, renamed into place, the folder synced), then
+  releases the lock. Every
+  append between the two locks lands past the noted length, since only a start step
+  under the run lock replaces the queue.
+  **Every other outcome replaces nothing**: a refusal before or after `load`, a
+  rollback, or a harness gone before `Ready` leaves the handed records queued for the
+  next enter, as does this crate's death between `Ready` and the rename. **A record that
+  passes the judgment is handed at least once and never dropped unwritten**, so a record the harness had
+  already written can stand twice on the record, and a reader tells the repeat by `act`.
+  This crate never reads the trace to decide which records persisted: a pipe or socket
+  sink is not its to read. A diagnostic start step hands nothing.
+- **No act stands outside an agent.** Every verb names an agent and needs its root
+  admitted, `check-model` at pairing included, which names the agent being paired, so
+  every record has an agent's territory and an agent's trace. This crate keeps no
+  box-level record: its reach is one agent, on the operator's ruling of 2026-10-01, and
+  a record no agent's trace holds would be a record of several agents, which is Weaver
+  Web's.
 
 **Retention and rotation are deferred with a named settler.** The charter
 declines to fix a format's lifecycle before a rollback has run, and this
@@ -5337,8 +5433,18 @@ Each names what settles it, and none is this Spec's to settle alone.
   per the common-syntax direction the composability batch recorded on the working list.
   - **`AgentState` and `LoadFacts` field lists.** The floor names the types in
   `lifecycle-answer` and their fields are satellites there, consumed here as drawn.
-  `AgentSummary` left with `list` on the operator's ruling of 2026-10-02. -
-  **The two values the argument vector does not carry.** Section 6's vector carries the
+  `AgentSummary` left with `list` on the operator's ruling of 2026-10-02.
+- **The act queue's bound.** Section 8's `acts.ndjson` holds the acts since the last
+  load, unbounded, and each enter hands at most 256 records. **Settled by:** a
+  measurement of how many acts fall between two loads on a running box, against which a
+  bound and what an act past it leaves on the record are elected.
+- **A join key between the service's run and this crate's act.** The service's answer
+  names its run, and the record names the act's `act`, and neither names the other,
+  since the root line carries no caller-chosen argument (section 2). A reader joins the
+  two by agent, verb and time. **Settled by:** the operator's ruling, since carrying the
+  service's run into the root program is a caller-chosen input to root, whatever its
+  path.
+- **The two values the argument vector does not carry.** Section 6's vector carries the
   socket path, the two placed organ binaries, the SPU's the agent's own, the
   gate's socket in its door, the headroom where the root names it, the derived classify binary where one
   stands, and the derived launcher and grant file where the enter carries a loop, and

@@ -269,10 +269,41 @@ save points a `seed` from S0d first recovers from an ended run are that recovery
 published before the `Seeding` run stands, as a `load` from S0d publishes them, and
 stand whatever the run then answers (`weaver-admin-Spec` section 6).
 
+**A serving or `Seeding` enter hands admin's queued act records**, on the operator's word
+of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
+trace (`weaver-admin-Spec` section 8). Where admin's queue holds records, the enter names
+`acts`, carrying the `sha256` of the handed records' canonical form and their `count`, and
+the records themselves cross in a memfd the enter carries as its last `SCM_RIGHTS`
+descriptor, after the sink, the state channel's end where the member stands and a
+state-form seed's entries memfd, sealed against every write, growth, shrink and further
+seal before it is sent, as the entries memfd is. **The canonical form is the records in
+the queue's order, each one compact JSON object of the floor's `AdminActRecord`
+(`weaver-types-Spec` section 4.2), each followed by one line feed.** An enter hands from 1
+to 256 records, the queue's oldest, and the rest wait for the next, so the memfd holds at
+most 1,048,832 bytes, 256 records of at most 4096 bytes and a line feed each. The harness
+refuses before `load`, and before reading it, a memfd past that bound or an enter whose
+`count` is 0 or above 256, then judges the memfd against the enter's two, refusing the
+enter where they differ, and authors
+one `admin.act` per record directly after `load`, in that order, before anything else the
+run authors. An enter whose queue is empty names no `acts` and is handed no memfd, and a
+diagnostic enter never names one, since a diagnostic run authors no `load`. **The harness
+answers `Ready` only once the writer's committed boundary has reached the last handed
+record's sequence** (`weaver-trace-Spec` section 6), so `Ready` means every handed record
+was handed to the sink. **Admin removes the handed records from its queue on `Ready`
+alone.** On every other outcome, a refusal before or after `load`, a rollback, or a
+harness gone before `Ready`, the records stay queued and are handed again at the next
+enter. **A record that passes the floor's judgment is handed at least once and never
+dropped unwritten**: a record the harness had already written stands twice, and a reader
+tells the repeat by its `act`. **The one way a queued line leaves without a trace record
+is `unhandled`**, a line that fails the floor's judgment, which admin logs and drops
+(`weaver-admin-Spec` section 8).
+Admin never decides from the trace which records persisted, since it cannot read a pipe
+or socket sink (`weaver-admin-Spec` section 8).
+
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle, the
 state channel's end where the member stands, under a state-form seed the sealed memfd of
-the entries, the SPU instruction, the gate instruction
+the entries, the sealed memfd of the queued act records where admin hands any, the SPU instruction, the gate instruction
 where the kind declares a Gate, the state election the tee applies, the store election
 the member stands on, resolved to the embedded engine where the declaration is silent,
 per `weaver-state-PRD` section 4, the lineage of the save point the load restores, the
@@ -595,11 +626,13 @@ a leave is forced (by `force-unload` or by a load's rollback), whether it is a l
 rollback (`Leave.rollback`, which admin sets and the harness never infers from its own
 position, per section 3), the forcing caller's cause on a join, the engine libraries'
 directory where the agent's root names one, and the intent to stop. Admin never writes the trace: it hands these facts to the harness,
-the single writer, as it hands the declaration's digest.
+the single writer, as it hands the declaration's digest, and its own act records the same
+way, queued and handed at the next enter (section 3).
 
 **Admin guarantees** that the trace sink handle it passes refers to the sink the
 session's configuration declares, that a state-form seed's memfd is sealed and holds the
-entries `seed` judged, that the run reference distinguishes this run
+entries `seed` judged, that an act records memfd is sealed and holds only records its
+queue held that passed the floor's `AdminActRecord` judgment, in the queue's order, that the run reference distinguishes this run
 from every other run of that session, distinctness being the guarantee rather
 than any particular rendering of it and the session possibly spanning agents,
 and
@@ -677,6 +710,12 @@ ask, because admin answers nothing. The cases:
   seals, or holds bytes that do not digest to the enter's `sha256` or parse as the
   canonical form with its `count`, refused before `load`; and one whose entry did not
   read back, refused after `load` and before `Ready` (`weaver-harness-Spec` section 6.1)
+- an enter naming `acts` whose `count` is 0 or above 256, or whose memfd is absent, is
+  past 1,048,832 bytes, lacks one of its four seals, or holds bytes that do not digest to the enter's `sha256` or parse as the canonical form with
+  its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
+- a sink that did not commit the handed act records within 10 seconds of the last one's
+  submit, the drain run directly after them, refused after `load` and before `Ready` as `DescriptorsUnusable`, the records
+  staying queued (`weaver-harness-Spec` section 6.1)
 - an organ the enter fans out to refused, and the refusal names which organ and
   carries its reason, so the aggregate answer is one refusal rather than a report to
   parse
@@ -761,7 +800,9 @@ the exchanges above are the whole of what either learns.
 2026-08-05, because the identity the harness reads at every accept is the floor's,
 `model-binding` and `residual-readout-election` as of the route act of 2026-08-10,
 `gate-instruction` as of 2026-08-17, `state-election` as of 2026-08-19, `field-election`
-with `surprisal-election` as of 2026-08-21, and `binding-kind` as of 2026-08-24. The
+with `surprisal-election` as of 2026-08-21, `binding-kind` as of 2026-08-24, and
+`HandedActs` with `AdminActRecord` as of the operator's word of 2026-12-11, the shape of
+the act records an enter hands, which the harness re-renders as `admin.act`'s payload. The
 observation exchange of 2026-09-04 draws nothing further: its directive is a case of
 `lifecycle-directive`, its answer the `State` case of `lifecycle-answer` grown to carry
 the load's facts, both the floor's.

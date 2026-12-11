@@ -223,6 +223,7 @@ pub enum Kind {
     #[serde(rename = "model.unrecovered_call")] ModelUnrecoveredCall,
     #[serde(rename = "loop.ask")]             LoopAsk,
     #[serde(rename = "state.write")]          StateWrite,
+    #[serde(rename = "admin.act")]            AdminAct,
 }
 
 #[serde(untagged)]
@@ -249,6 +250,7 @@ pub enum Payload {
     TurnStarted(TurnStarted),
     LoopAsk(LoopAsk),
     StateWrite(StateWrite),
+    AdminAct(Box<serde_json::value::RawValue>),
 }
 
 pub struct TurnStarted {
@@ -448,7 +450,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-twenty-eight variants, twenty-eight renames, and the wire spelling is the charter's.
+twenty-nine variants, twenty-nine renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -522,7 +524,9 @@ retired: **a case arrives per producing party at the granularity a reader
 needs, with its first emitter, as a floor edit in the same act.** The encoder's
 case, `spu_encoder`, is deliberately absent until the act that builds an
 encoder gives it an emitter, a case with no producer being a reserved slot in
-enum form, per apex section 9.
+enum form, per apex section 9. **`admin` gains its first emitter with `admin.act`**,
+the twenty-ninth kind: admin is the producing party and the harness submits, as a
+tool's result reaches the record, so the case says whose act it was.
 
 ```graph
 node: trace-subsystem-case-set
@@ -534,11 +538,12 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Twenty-eight kinds, exhaustive, matching charter section 3.1 exactly.** `loop.ask`
+**Twenty-nine kinds, exhaustive, matching charter section 3.1 exactly.** `loop.ask`
 joined on the operator's ruling of 2026-12-02 ("Each ask writes an event with its name
-and what it returned"), the charter edited in the same act, and `state.write` on the
+and what it returned"), the charter edited in the same act, `state.write` on the
 planning seat's acceptance of 2026-12-03 of act 4's plan, the charter edited in that
-act. The enum is
+act, and `admin.act` on the operator's word of 2026-12-11 that every admin act on an
+agent writes a timed record to its trace, the charter edited in that act. The enum is
 exhaustive rather than `#[non_exhaustive]` because the set is closed by ruling and
 adding one is an edit to the charter and to every contract naming the set: an
 attribute that let a consumer absorb a further kind into a wildcard would defeat
@@ -748,7 +753,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, twenty-eight kinds and twenty-three dispositions**,
+**The kind-to-payload mapping is total, twenty-nine kinds and twenty-four dispositions**,
 the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
 organ's own account of what it turned away. `session.closed` carries
 `None`, `turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant surface present where a member
@@ -812,10 +817,11 @@ output at all** and reaches the record under `refusal`, so a refusal the exchang
 still the record's fact and never a fabricated answer, carried by the kind the class
 gives it rather than by the outcome's own variant. The tool bracket's two carry
 `Deferred`. `recall` carries `RecallAccount`. `score` carries `TaskScore`. `save_point`
-carries `SavePointTaken`. `loop.ask` carries `LoopAsk` and `state.write` carries
-`StateWrite` (below). Three plus one plus five plus one plus one plus two plus five plus
-two plus two plus one plus one plus one plus one plus one plus one is twenty-eight, which
-is the whole of charter section 3.1's set.
+carries `SavePointTaken`. `loop.ask` carries `LoopAsk`, `state.write` carries
+`StateWrite` (below), and `admin.act` carries `AdminAct`, spliced, the floor's
+`AdminActRecord`. Three plus one plus five plus
+one plus one plus two plus five plus two plus two plus one plus one plus one plus one plus
+one plus one plus one is twenty-nine, which is the whole of charter section 3.1's set.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -828,7 +834,7 @@ like a mapping that is total**, which is why the recount lands as prose here
 and as a member list above rather than as a claim about totality alone.
 
 **The kind count stopped being prose alone on 2026-09-16**, `tests/kinds.rs` checking
-an array of twenty-eight against an exhaustive match over the kind set, so an act that
+an array of every kind against an exhaustive match over the kind set, so an act that
 adds a kind and answers the crate's own matches stops at that test's match. **It does
 not reach an act that writes the new arm there too and leaves the array alone**, both
 of the test's assertions walking the array and so never reaching a kind the array does
@@ -860,7 +866,9 @@ to: trace-kind-payload-mapping-total
 draws the line.** The trace owns the boxes and the organ owns the contents, so
 a payload whose content an organ produced splices, and a payload this crate
 consumes and shapes is the exception. `Fault` splices, `fault-report` being the
-floor's shape the reporting organ renders. `UnrecoveredCall` splices on the `refusal`
+floor's shape the reporting organ renders. `AdminAct` splices the same way,
+`AdminActRecord` being the floor's shape admin composes and the harness judges and
+renders (`weaver-types-Spec` section 4.2). `UnrecoveredCall` splices on the `refusal`
 precedent, the parse's report being the floor's shape the harness renders from the
 decode answer. The classify pair shapes on the
 flush's precedent: plain small data the harness authors from typed wire
@@ -1290,6 +1298,95 @@ answer included, and absent on every read recorded before this act, which carrie
 landing ordinal. `written` stays whole in either form of the value, and the line bound
 counts it (`weaver-harness-loop-contract` section 2.2).
 
+**`admin.act` records one act admin ran on the agent, the twenty-ninth kind**, on the
+operator's word of 2026-12-11 that every admin act on an agent writes a timed record to
+that agent's trace, so an operator sees how long each act took. **Admin composes it and
+the harness authors it.** Admin ends each act by queuing its record in the agent's
+territory, and each serving or `Seeding` enter hands the oldest queued records, at most
+256 that pass the floor's judgment, to the worker in a sealed memfd
+(`weaver-admin-Spec` section 8, `weaver-admin-harness-contract` section 3). The harness
+authors one `admin.act` per record, in the queue's order, directly after the run's
+`load`, each turnless, `subsystem` `admin` and `causal_parent` the `load`'s sequence.
+**The harness stays the single writer** (`weaver-harness-PRD` section 2): admin hands these records as it
+hands the `cause` of every load and unload, writes no line of the record, and links no
+crate of this one. **An act lands on the record at a later load**, never within its own
+act: an act's end falls outside every run's bracket for every verb that ends a run, and
+most acts stand no run at all, so the next `load` is the first place a record can stand
+without a second writer. That is usually the next load, and a later one where more than
+256 records wait ahead of it. A record is handed at least once and never dropped
+unwritten, so it can stand twice where a load wrote it and did not answer `Ready`
+(`weaver-admin-harness-contract` section 3). A queued line that fails the floor's
+judgment is never handed: admin logs it `unhandled` and drops it. The service's answer and the act's `admin.log` line carry the
+time at once (`weaver-admin-operator-contract` section 8.15, `weaver-admin-Spec` section
+8). **The event stands only in a run that authors `load`**, the serving and `Seeding`
+bindings. A diagnostic run authors no `load` and is handed no queue, so the records wait
+for the next serving or seeding load.
+
+**One event per act, never an opened and a closed pair.** A pair would put the opening
+in one run and the close in another for every act that stands or ends a run, and a crash
+between them would leave an opening with no close. One record carries the whole act,
+written once the act has ended, so a reader holds the act's two ends together or holds
+neither. An act whose admin dies before its end queues nothing, as it writes no final
+`admin.log` line.
+
+**Its members** are the floor's `AdminActRecord`'s (`weaver-types-Spec` section 4.2),
+which admin composes and the harness judges, both linking the floor, each the act's as
+admin saw it:
+
+- `act`, 16 lowercase hexadecimal characters admin draws from the operating system's
+  randomness at the act's start, the same on the act's `admin.log` line, so the two
+  records of one act join. A record that stands twice is told by its `act`.
+- `verb`, the verb as admin's command line names it, and `command`, the fixed command
+  line the grant names, `weaver-admin <verb> <agent>`, as `admin.log` spells it.
+- `uid`, the uid sudo reported, or 0 at a root shell: the act's cause, as the `cause` of
+  `load` and `unload` names it. **No principal**: which person asked is the service's
+  and Weaver Web's record and never the agent's (`weaver-admin-operator-contract`
+  section 8.4).
+- `inputs`, what the act read that decided it, each by `name`, `sha256` and `bytes` and
+  never by value: `stdin` for a frame the verb read on standard input (an
+  `install-loop`'s wire file, a `seed`'s prompt or state form, a `gate-adopt`'s config,
+  a `restore`'s name), `declaration` for `agent.toml` as the inventory read it, and
+  `boundary` for `roles.toml` where one was read. Absent where the act read none of the
+  three. A further name is an amendment of this clause.
+- `answer`, the lifecycle answer's `kind` where the act answered (`loaded`,
+  `state_seeded`, ...), or `refused`, the lifecycle refusal's word where it refused,
+  exactly one of the two.
+- `run`, the run reference the act stood (a `load`'s or a `seed`'s run) or directed (an
+  `unload`'s, a `force-unload`'s, a `stop`'s or a `save-point`'s), absent where it
+  touched none. This is how the act relates to the run it started: the record names
+  that run, while the envelope's `causal_parent` names the `load` of the run that
+  carried it.
+- `save_point`, the name of the save point the act published or named, a `seed`'s, an
+  `unload`'s, a `save-point`'s or a `restore`'s, absent where it touched none.
+- `started_wall_ms` and `ended_wall_ms`, the act's start and end on the wall clock in
+  milliseconds since the epoch, and `started_monotonic_ns` and `ended_monotonic_ns`, the
+  same two on the kernel's monotonic clock in nanoseconds, as decimal strings by this
+  section's rule for large integers. **The monotonic pair is the kernel's own reading,
+  not the run's origin**: it compares only with readings of the same boot, so `boot`
+  carries the kernel's boot identifier as the kernel spells it, and a reader takes the
+  act's duration as the difference of the monotonic pair, which a wall-clock step cannot
+  move.
+
+**Its bound is 4096 bytes of the record's compact spelling**, so 256 handed records fit
+the enter's memfd bound of 1,048,832 bytes (`weaver-admin-harness-contract` section 3)
+and no record is ever digested. The harness judges each record against the floor's shape
+before it submits it (`weaver-harness-Spec` section 6.1), and the recorder refuses an
+`admin.act` past the bound or carrying a turn before the line takes a sequence. **The
+envelope's two stamps are the authoring's, never the act's**: they say when the harness
+authored the record at a later load, and the payload's four say when the act ran.
+
+**Readers meet it as any added kind** (section 3's growth by addition). WeaverAnalysis's
+semantic readers skip a kind they do not know and its reconstruction keeps it raw
+(`weaver-analysis-Spec` section 2, this tree's copy), and no `admin.act` precedes `load`,
+so its first-event rule still finds `load` first. **It never crosses the tee into
+state, whatever the election**, as `save_point` does not, and `distill` refuses the kind
+before the election is consulted: it is admin's record of the agent, which the agent's
+loop must never read back through a holding, a `shape` or a `recall`, since the agent
+cannot reach its own record (`weaver-harness-state-contract` section 3). **It stays outside replay
+equality whole**: it records admin's acts around a run, which differ between any two
+runs as the clocks do, so the replay identity sets every `admin.act` event aside
+(`weaver-harness-loop-contract` section 6, step 1).
+
 **`flush` and `recall` carry a turn inside a pass.** A loop's flush or recall, asked in
 a pass, is authored with the pass's turn, since from version 2 of the loop seam on every
 ask falls inside the turn's bracket. Loop 0's own flushes before the wind-down and the
@@ -1463,8 +1560,9 @@ to: trace-unrecovered-call-is-its-own-fact
 
 **The run's record order is `weaver-admin-Spec` section 3, I9**, the lifecycle state
 table's, and this crate's kinds carry it without a kind of their own. Within a run,
-`load` is first. Under the `Seeding` binding the run's one turnless `message.system`
-comes directly after `load`, then a state-form seed's turnless `state.write` events, one
+`load` is first, then the `admin.act` records the enter handed, in the queue's order.
+Under the `Seeding` binding the run's one turnless `message.system` comes directly after
+them, then a state-form seed's turnless `state.write` events, one
 per entry in the entries' order, and the run opens no turn (`weaver-harness-Spec` section
 6.1). `save_point` comes before `unload`. A `fault` met in
 the SPU's release, and a recorder-pressure `fault`, come before `unload`, the release
@@ -1883,7 +1981,10 @@ Charter section 4.2 makes the loss bound a property of the deployment and gives
 this crate no policy field to tune it, so the depth is supplied by the worker's
 composition root at construction rather than read from the agent config. That keeps
 it a deployment fact without making it an operator election, which is the
-distinction the charter draws.
+distinction the charter draws. **The depth less the `unload` reserve exceeds 257**, so a
+run's `load` and the at most 256 `admin.act` records authored directly after it are
+admitted without a submit's wait however the sink stalls (`weaver-harness-Spec` section
+6.1).
 
 ```graph
 node: trace-queue-depth-not-config
@@ -2239,7 +2340,7 @@ arm dropped, the arm widened to any kind, and the render re-encoded through a
 sort rather than an owing.** What it watches is one row of
 `trace-kind-payload-mapping-total` and one payload's reading of
 `trace-splice-or-shape`, both review-tagged claims made over the whole set of
-twenty-eight kinds and of every spliced payload. A `perturbation` tag on either
+kinds and of every spliced payload. A `perturbation` tag on either
 would claim an instrument for a claim the instrument does not reach, a tag
 naming the mechanism its own clause names rather than the nearest test that
 touches it, and a node declared for the single row would be a second authority
@@ -2362,6 +2463,9 @@ the fact exists.
   name and cause, per section 3, authored by the harness before `unload` from the
   member's finished answer, watched to fail when `unload` is authored before the ask, and never
   distilled by the tee, watched to fail when `distill` stops refusing the kind.
+- An admin act is recorded turnless under `admin.act`, directly after `load`, per section
+  3, and never distilled by the tee under any election, `all_kinds` included, watched to
+  fail when `distill` stops refusing the kind.
 - The `unload` event names a joining force apart, per section 3, owed by the lifecycle
   act's code: `forced_by` is absent from a payload no force joined, watched to fail when
   its `skip_serializing_if` is removed, and a joined leave's `unload` carries the
@@ -2509,7 +2613,9 @@ instrument is perturbation: a write under an election that names no kind, `all_k
 false and `keys` empty, distills with both pairs, watched to fail when the floor is
 removed. **A `save_point` line never crosses**, whatever the election, per section 3 and
 the charter's section 3: `distill` refuses the kind before the election is consulted,
-`all_kinds` and an election naming it included. **A `model.unrecovered_call` line takes
+`all_kinds` and an election naming it included. **An `admin.act` line never crosses
+either**, by the same refusal and per section 3: it is admin's record of the agent,
+which the agent's loop must never read back through a holding. **A `model.unrecovered_call` line takes
 the election like every turned kind**, its envelope crossing under the default and its
 payload's paths where an election names them, no rule of its own standing here, per
 section 3, and the fragment reaches state in the conversation's view too, as the
