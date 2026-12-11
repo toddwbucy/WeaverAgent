@@ -3824,12 +3824,17 @@ fn leave_within(
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
     // **The run the leave is directed at is noted before it goes** (Spec
-    // section 8, the record's `run`), so a refused leave, which leaves the run
-    // open, still names it. A marker that does not read here notes nothing
-    // and stops nothing: every conclusion below reads it again and refuses as
-    // before.
-    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
-        acts::note_run(&run);
+    // section 8, the act record's `run`), so a refused leave, which leaves the
+    // run open, still names it. It is the run the agent's cgroup record names,
+    // never the marker's (6.1, ownership is the record's): a load killed
+    // between its `Ready` and its marker leaves the marker on an earlier run
+    // while its worker stands. A record that does not read notes nothing and
+    // stops nothing.
+    if let Ok(directory) = agent_cgroup::open_run_directory(&run_directory)
+        && let Ok(Some(record)) =
+            containment::read_record(std::os::fd::AsFd::as_fd(&directory), &config.agent)
+    {
+        acts::note_run(&record.run);
     }
     match direct_leave_within(config, window, LeaveDirected::of_unload(forced)) {
         Ok(left) => {
