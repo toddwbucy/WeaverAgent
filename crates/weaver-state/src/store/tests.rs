@@ -106,8 +106,8 @@ fn the_read_answer_splices_its_value() {
         "{\"answer\":{\"read\":{\"found\":false}}}\n"
     );
     // At the value's bound the frame is 61,567 with its newline and the run
-    // reference's length, the contract's figure, with `written`'s numbers at
-    // their widest.
+    // reference's spelling inside its quotes, the contract's figure, with
+    // `written`'s numbers at their widest.
     let worst = HeldWrite {
         value: format!("\"{}\"", "x".repeat(61440 - 2)),
         run: String::new(),
@@ -115,4 +115,11 @@ fn the_read_answer_splices_its_value() {
         landed: u64::MAX,
     };
     assert_eq!(render_read_answer(Some(&worst)).len(), 61_567);
+    // And 61,823 at a run id's bound, 128 printable ASCII bytes each JSON
+    // spells in two, the contract's ceiling.
+    let widest = HeldWrite {
+        run: "\"".repeat(128),
+        ..worst
+    };
+    assert_eq!(render_read_answer(Some(&widest)).len(), 61_823);
 }

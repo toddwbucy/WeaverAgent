@@ -442,10 +442,15 @@ section 3). It answers against the holdings the stream carried before it, like `
 so a write the harness recorded before the ask, whose feed the tee took and whose
 landing it held, is in its view, parks never, and is awaited inside the harness's two
 seconds. A missed answer is the dead peer of section 5, which the harness converts into
-an absence. Its answer frame is bounded by the value's bound: a written value's spelling
-is at most 61440 bytes, so the frame is at most 61,567 octets with its newline and the
-length of `written`'s run reference (`weaver-harness-loop-contract` section 2.2), far
-inside the mebibyte of section 3.
+an absence. **`written`'s run is a run id, bounded as a save point stamp's run is**
+(`weaver-state-Spec` section 3, on the operator's ruling of 2026-10-08 on #1): at most
+128 bytes, each printable ASCII. A found answer whose `written` names a run outside that
+bound is malformed, which the harness converts into the same absence. Its answer frame is
+bounded by the value's bound and the run's: a written value's spelling is at most 61440
+bytes, so the frame is at most 61,567 octets with its newline and the run reference's
+spelling inside its quotes, at most 256 bytes with each `"` and `\` escaped in two, so
+61,823 at most (`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of
+section 3.
 
 A further ask name, or a further message such as `acknowledge`, is a change under
 section 7 and does not exist until it merges there.

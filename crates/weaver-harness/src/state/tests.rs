@@ -118,6 +118,37 @@ fn the_read_answer_parses_whole_or_not_at_all() {
     }
 }
 
+/// **A found read's run is held to a run id's bound** (#764,
+/// `weaver-harness-state-contract` section 2, the bound `weaver-state-Spec`
+/// section 3 sets on a stamp's run): a run of 128 printable ASCII bytes, the
+/// two characters JSON escapes among them, is found, and a run of 129 bytes,
+/// or one holding a byte outside printable ASCII, is malformed and answers
+/// nothing, which the read port converts into the absence.
+///
+/// Perturbations: drop the bound from the found arm, or count it at 129, or
+/// admit a control or non-ASCII byte; each fails here.
+#[test]
+fn a_found_reads_run_is_held_to_a_run_ids_bound() {
+    let answer = |run: &str| {
+        format!(
+            r#"{{"answer":{{"read":{{"found":true,"value":1,"written":{{"run":{},"sequence":1,"landed":1}}}}}}}}"#,
+            serde_json::to_string(run).expect("a string renders")
+        )
+    };
+    let widest = format!("{}{}", "\"\\".repeat(2), "~ ".repeat(62));
+    assert_eq!(widest.len(), 128);
+    for sound in ["", " ", widest.as_str()] {
+        match parse_read_answer(&answer(sound)) {
+            Some(ReadAnswer::Found { written, .. }) => assert_eq!(written.run, sound),
+            other => panic!("{sound:?}: {other:?}"),
+        }
+    }
+    let longer = "r".repeat(129);
+    for unsound in [longer.as_str(), "r\u{1f}", "r\u{7f}", "r\t", "r\u{e9}"] {
+        assert!(parse_read_answer(&answer(unsound)).is_none(), "{unsound:?}");
+    }
+}
+
 /// The bounded wait converts a silent peer into a missing answer: a
 /// member that never speaks costs the answer inside the bound, never a
 /// hang. The bound is the constant's, so the test waits it out once.

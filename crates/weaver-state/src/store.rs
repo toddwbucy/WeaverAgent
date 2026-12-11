@@ -470,7 +470,8 @@ pub fn render_identity_answer(events: &[RecalledEvent]) -> String {
 /// write the answer chose, or `{"answer":{"read":{"found":false}}}` where the
 /// session holds no write under the key. The answer carries no envelope, so at
 /// the value's bound of 61440 bytes the frame is 61,567 with its newline and
-/// the run reference's length (the contract's section 2).
+/// the run reference's spelling inside its quotes, 61,823 at most at a run
+/// id's bound (the contract's section 2).
 pub fn render_read_answer(write: Option<&HeldWrite>) -> String {
     match write {
         Some(write) => {
