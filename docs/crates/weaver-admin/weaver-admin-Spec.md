@@ -4325,7 +4325,8 @@ record. **Every act but the four reads whose record is queued also reaches the t
 timed, at a later load**, as the `admin.act` record this crate composes and the harness
 writes (below), so the boundary's acts stand on the agent's record as well as here. An
 act whose record could not be queued names `unqueued` on its line here and reaches no
-trace. Each such line carries the wall time, the command line, the caller's uid, what
+trace, and one whose failed append could not be undone names `unrestored` and may reach
+it (below). Each such line carries the wall time, the command line, the caller's uid, what
 was asked, the boundary file's digest in force, and the outcome. **An `install-loop`'s
 line also names the sha256 and the byte count it laid**, and a `gate-adopt`'s the sha256
 of the config it laid. An install changes nothing in a running
@@ -4420,15 +4421,18 @@ hands the record arrives.
   never joins the next record. Each record is one line, written in one `write`. **A
   write that fails or writes short is undone under the same lock**, the queue truncated
   back to the length read before it, so no part of an unqueued record stays to be
-  handed. Where the truncate fails too, the act's line names `unqueued` with both
-  reasons, and a fragment that later passes the judgment and reaches the trace is told
-  by its `act`.
+  handed, and the act's line names `unqueued` with the reason. **Where the truncate
+  fails too, the outcome is indeterminate and the line names `unrestored`** with both
+  reasons, never `unqueued`: what the write left may be a whole record lacking only its
+  line feed, which a later append completes, so the record may yet be handed and reach
+  the trace, where its `act` joins it to this line.
 - **A record that cannot be queued never changes the act's answer.** The act has already
   answered or refused by its end, and a load that stands or a save point that published
   stays so. Where the record passes `admin.act`'s bound, 4096 bytes compact, or the queue
-  is refused by the judgment above, or the lock or the write fails, nothing is queued and
-  the act's final `admin.log` line names `unqueued` with the reason, so the act keeps its
-  record of the end there.
+  is refused by the judgment above, or the lock or the write fails and is undone, nothing
+  is queued and the act's final `admin.log` line names `unqueued` with the reason, so the
+  act keeps its record of the end there. A failed write that cannot be undone names
+  `unrestored` (above).
 - **The handing.** A start step that stands a serving or `Seeding` run, a `load`'s or a
   `seed`'s, takes the queue's lock under the run lock, reads the queue whole and judges
   each line by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2).
