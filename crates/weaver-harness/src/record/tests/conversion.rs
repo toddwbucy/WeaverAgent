@@ -301,6 +301,7 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
             value: Some(serde_json::value::RawValue::from_string("true".into()).unwrap()),
             value_sha256: None,
             value_bytes: None,
+            written: None,
         })),
     );
     assert!(matches!(

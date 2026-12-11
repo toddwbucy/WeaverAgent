@@ -144,10 +144,15 @@ pub struct Recalled {
 /// newest value the session holds under the key, **carried as the raw JSON the
 /// member served** and never parsed into `serde_json`'s value, which sorts an
 /// object's members, so the loop reads back the bytes it wrote
-/// (`weaver-harness-Spec` section 6); or that the session holds none.
+/// (`weaver-harness-Spec` section 6), with `written`, the write the member
+/// chose (#751's state half, the operator's ruling of 2026-12-09); or that the
+/// session holds none.
 #[derive(Debug, Clone)]
 pub enum ReadAnswer {
-    Found(Box<serde_json::value::RawValue>),
+    Found {
+        value: Box<serde_json::value::RawValue>,
+        written: weaver_trace::Written,
+    },
     Absent,
 }
 
@@ -892,12 +897,13 @@ fn prefix_message(event: &Recalled) -> Option<weaver_traits::Message> {
 }
 
 /// Parse the read answer, per the contract's eighth ask:
-/// `{"answer":{"read":{"found":true,"value":V}}}` or
-/// `{"answer":{"read":{"found":false}}}`, and nothing else. `V` is kept as the
-/// raw JSON that crossed. A found answer without its value or with a `null`
-/// one (a written value holds no top-level `null`), a value beside
-/// `found: false`, a `null` one included, or any further member is malformed
-/// and answers nothing.
+/// `{"answer":{"read":{"found":true,"value":V,"written":{"run":R,"sequence":N,"landed":L}}}}`
+/// or `{"answer":{"read":{"found":false}}}`, and nothing else. `V` is kept as
+/// the raw JSON that crossed. A found answer without its value or with a
+/// `null` one (a written value holds no top-level `null`), or without
+/// `written`, a value or `written` beside `found: false`, a `null` one
+/// included, or any further member, `written`'s own included, is malformed and
+/// answers nothing.
 fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
     use serde_json::value::RawValue;
     #[derive(serde::Deserialize)]
@@ -918,6 +924,20 @@ fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
         // read a `null` as the member's absence.
         #[serde(default, deserialize_with = "present")]
         value: Option<Box<RawValue>>,
+        #[serde(default, deserialize_with = "present_written")]
+        written: Option<Written>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Written {
+        run: String,
+        sequence: u64,
+        landed: u64,
+    }
+    fn present_written<'de, D: serde::Deserializer<'de>>(
+        member: D,
+    ) -> Result<Option<Written>, D::Error> {
+        <Written as serde::Deserialize>::deserialize(member).map(Some)
     }
     fn present<'de, D: serde::Deserializer<'de>>(
         member: D,
@@ -925,9 +945,17 @@ fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
         <Box<RawValue> as serde::Deserialize>::deserialize(member).map(Some)
     }
     let frame: Frame = serde_json::from_str(line).ok()?;
-    match (frame.answer.read.found, frame.answer.read.value) {
-        (true, Some(value)) if value.get() != "null" => Some(ReadAnswer::Found(value)),
-        (false, None) => Some(ReadAnswer::Absent),
+    let body = frame.answer.read;
+    match (body.found, body.value, body.written) {
+        (true, Some(value), Some(written)) if value.get() != "null" => Some(ReadAnswer::Found {
+            value,
+            written: weaver_trace::Written {
+                run: written.run,
+                sequence: written.sequence,
+                landed: written.landed,
+            },
+        }),
+        (false, None, None) => Some(ReadAnswer::Absent),
         _ => None,
     }
 }

@@ -161,7 +161,7 @@ pub use event::{
     RecallAsk, RecallVerb, RecalledIdentity, Release, ReleaseOutcome, Reply, Reset, RunRef,
     STATE_WRITE_VALUE_BOUND, SavePointTaken, ScoreRatio, SessionRef, StateWrite, StopReason,
     StoreIdentity, Subsystem, TaskScore, TurnClose, TurnContext, TurnRef, TurnStarted, UnloadClose,
-    raw_payload,
+    Written, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};

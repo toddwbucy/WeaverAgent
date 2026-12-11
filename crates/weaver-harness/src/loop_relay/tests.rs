@@ -236,6 +236,8 @@ struct Asked {
     value: Value,
     /// The arguments and the value as the relay rendered them, byte for byte.
     rendered: (String, String),
+    /// The write a found read answered, as the relay handed it.
+    written: Option<weaver_trace::Written>,
 }
 
 /// The seat's reads take `&self`, so they are told apart by their answers;
@@ -407,9 +409,14 @@ impl Seat for Stand {
             return None;
         }
         Some(match newest {
-            Some(value) => ReadAnswer::Found(
-                serde_json::value::RawValue::from_string(value).expect("a written value"),
-            ),
+            Some(value) => ReadAnswer::Found {
+                value: serde_json::value::RawValue::from_string(value).expect("a written value"),
+                written: weaver_trace::Written {
+                    run: "r-1".into(),
+                    sequence: 7,
+                    landed: 3,
+                },
+            },
             None => ReadAnswer::Absent,
         })
     }
@@ -489,6 +496,7 @@ impl Seat for Stand {
         tag: u64,
         arguments: &serde_json::value::RawValue,
         value: &serde_json::value::RawValue,
+        written: Option<&weaver_trace::Written>,
     ) -> bool {
         self.asked.push(Asked {
             ask: ask.to_string(),
@@ -496,6 +504,7 @@ impl Seat for Stand {
             arguments: serde_json::from_str(arguments.get()).expect("raw JSON parses"),
             value: serde_json::from_str(value.get()).expect("raw JSON parses"),
             rendered: (arguments.get().to_string(), value.get().to_string()),
+            written: written.cloned(),
         });
         // As `Ports` does: a `loop.ask` the record did not take halts the
         // pass lost.
@@ -787,6 +796,7 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
             arguments: arguments.clone(),
             value: value.clone(),
             rendered: (arguments.to_string(), value.to_string()),
+            written: None,
         })
         .collect();
     assert_eq!(
@@ -1694,11 +1704,15 @@ fn a_member_named_twice_among_many_is_found_in_linear_time() {
 /// white space; the read returns `{"found":true,"value":v}` with `v` spliced
 /// byte for byte, a key never written returns `{"found":false}`, and each
 /// `loop.ask` carries the arguments and the value the `return` carries. An
-/// existing row's `return` keeps its bytes.
+/// existing row's `return` keeps its bytes. **A found read's `loop.ask` names
+/// the write it answered and no other `loop.ask` does**, and the `return` the
+/// loop reads carries no `written` (`weaver-trace-Spec` section 3, #751's
+/// state half).
 ///
 /// Perturbations: hold a negative integer as a double in `Strict`, render
 /// the written value through `serde_json::Value`, or build the `return`
-/// through `serde_json::Value`; each fails here.
+/// through `serde_json::Value`; drop `written` from the found read's
+/// `loop.ask`, or copy it onto the `return`; each fails here.
 #[test]
 fn the_write_and_the_read_reach_their_seat_calls_and_splice_their_values() {
     let (mut relay, far, lines) = made(wide());
@@ -1761,6 +1775,19 @@ fn the_write_and_the_read_reach_their_seat_calls_and_splice_their_values() {
             ("read", r#"{"key":"k"}"#, read_value.as_str()),
             ("read", r#"{"key":"never"}"#, r#"{"found":false}"#),
         ]
+    );
+    let chosen = weaver_trace::Written {
+        run: "r-1".into(),
+        sequence: 7,
+        landed: 3,
+    };
+    assert_eq!(
+        seat.asked
+            .iter()
+            .map(|a| a.written.clone())
+            .collect::<Vec<_>>(),
+        vec![None, None, Some(chosen), None],
+        "the found read alone names the write it answered"
     );
 }
 

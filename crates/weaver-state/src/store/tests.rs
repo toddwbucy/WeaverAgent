@@ -88,15 +88,31 @@ fn the_read_frame_parses_whole_or_not_at_all() {
 /// `serde_json::Value` and the members come out sorted.
 #[test]
 fn the_read_answer_splices_its_value() {
+    let held = |value: &str| HeldWrite {
+        value: value.to_string(),
+        run: "r-1".into(),
+        sequence: 7,
+        landed: 3,
+    };
     let value = r#"{"zeta":-9223372036854775808,"alpha":[1,"\u0001"]}"#;
     assert_eq!(
-        render_read_answer(Some(value)),
-        format!("{{\"answer\":{{\"read\":{{\"found\":true,\"value\":{value}}}}}}}\n")
+        render_read_answer(Some(&held(value))),
+        format!(
+            "{{\"answer\":{{\"read\":{{\"found\":true,\"value\":{value},\"written\":{{\"run\":\"r-1\",\"sequence\":7,\"landed\":3}}}}}}}}\n"
+        )
     );
     assert_eq!(
         render_read_answer(None),
         "{\"answer\":{\"read\":{\"found\":false}}}\n"
     );
-    let worst = format!("\"{}\"", "x".repeat(61440 - 2));
-    assert_eq!(render_read_answer(Some(&worst)).len(), 61_484);
+    // At the value's bound the frame is 61,567 with its newline and the run
+    // reference's length, the contract's figure, with `written`'s numbers at
+    // their widest.
+    let worst = HeldWrite {
+        value: format!("\"{}\"", "x".repeat(61440 - 2)),
+        run: String::new(),
+        sequence: u64::MAX,
+        landed: u64::MAX,
+    };
+    assert_eq!(render_read_answer(Some(&worst)).len(), 61_567);
 }

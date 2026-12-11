@@ -1012,16 +1012,28 @@ fn the_read_ask_answers_the_newest_write_under_its_key() {
     );
     land_pairs(&mut store, "s", "state.write", 6, &[("key", r#""plan""#)]);
     assert_eq!(
-        store.read("s", "plan").expect("answers").as_deref(),
+        store
+            .read("s", "plan")
+            .expect("answers")
+            .map(|w| w.value)
+            .as_deref(),
         Some(newer),
         "the newest write under the key, as it landed"
     );
     assert_eq!(
-        store.read("s", "other").expect("answers").as_deref(),
+        store
+            .read("s", "other")
+            .expect("answers")
+            .map(|w| w.value)
+            .as_deref(),
         Some("9")
     );
     assert_eq!(
-        store.read("t", "plan").expect("answers").as_deref(),
+        store
+            .read("t", "plan")
+            .expect("answers")
+            .map(|w| w.value)
+            .as_deref(),
         Some("\"another session\"")
     );
     assert_eq!(
@@ -1054,9 +1066,63 @@ fn the_read_ask_answers_the_newest_write_under_its_key() {
         &[("key", "\"\\u0001\u{e9}\""), ("value", "2")],
     );
     assert_eq!(
-        store.read("s", "\u{1}\u{e9}").expect("answers").as_deref(),
+        store
+            .read("s", "\u{1}\u{e9}")
+            .expect("answers")
+            .map(|w| w.value)
+            .as_deref(),
         Some("2"),
         "found by its canonical JSON"
+    );
+}
+
+/// **The read names the write it chose**, per the contract's eighth ask and
+/// the operator's ruling of 2026-12-09 (#751's state half): `written` is the
+/// chosen row's `run`, `sequence` and landing ordinal, the event row's `id`.
+/// A seed's turnless write lands and reads as any other (`weaver-state-Spec`
+/// section 4), and landing order, not the sequence, chooses: the newer
+/// landing here carries the lower sequence, as a later run's write does.
+///
+/// Perturbation (`weaver-state-Spec` section 5): answer the first row's `run`,
+/// `sequence` and `id` beside the newest row's value, and this fails.
+#[test]
+fn the_read_names_the_write_it_chose() {
+    let mut store = Sqlite::stand().expect("opens");
+    for (run, turn, sequence, value) in [
+        ("r-loop", Some("t-1"), 9, r#""older""#),
+        ("r-seed", None, 2, r#"{"verbs":["add"]}"#),
+    ] {
+        store
+            .land(&Distillate {
+                session: "s".into(),
+                run: run.into(),
+                turn: turn.map(Into::into),
+                kind: "state.write".into(),
+                sequence,
+                pairs: vec![
+                    ("key".into(), r#""plan""#.into()),
+                    ("value".into(), value.into()),
+                ],
+            })
+            .expect("lands");
+    }
+    let chosen = store.read("s", "plan").expect("answers").expect("found");
+    assert_eq!(
+        chosen,
+        HeldWrite {
+            value: r#"{"verbs":["add"]}"#.into(),
+            run: "r-seed".into(),
+            sequence: 2,
+            landed: 2,
+        }
+    );
+    assert_eq!(
+        crate::store::render_read_answer(Some(&chosen)),
+        concat!(
+            r#"{"answer":{"read":{"found":true,"value":{"verbs":["add"]},"#,
+            r#""written":{"run":"r-seed","sequence":2,"landed":2}}}}"#,
+            "\n"
+        )
     );
 }
 
@@ -1083,7 +1149,11 @@ fn a_write_reads_back_after_a_restore() {
         .adopt(&image, &Election::default())
         .expect("adopts");
     assert_eq!(
-        restored.read("s", "plan").expect("answers").as_deref(),
+        restored
+            .read("s", "plan")
+            .expect("answers")
+            .map(|w| w.value)
+            .as_deref(),
         Some(value)
     );
 }

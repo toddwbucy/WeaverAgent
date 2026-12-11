@@ -12,7 +12,7 @@
 use rusqlite::Connection;
 
 use crate::store::{
-    CustodyFault, Distillate, Election, ImageFacts, RecalledEvent, RunShape, Store,
+    CustodyFault, Distillate, Election, HeldWrite, ImageFacts, RecalledEvent, RunShape, Store,
 };
 use crate::typed::{MeasurementRow, MessageRow, PartRow, SeriesRow, Typed, served, split};
 
@@ -353,16 +353,18 @@ impl Store for Sqlite {
     /// and which carries a `value` pair, per `weaver-state-Spec` section 4's
     /// read ask. The value is read through `pairs_of`, the one reader every
     /// answer uses. A row without its `value` pair, which a preload door's
-    /// election can land, is not a write this store holds.
-    fn read(&self, session: &str, key: &str) -> Result<Option<String>, CustodyFault> {
+    /// election can land, is not a write this store holds. The row's `run`,
+    /// `sequence` and `id` come back beside the value, `written` naming the
+    /// write chosen.
+    fn read(&self, session: &str, key: &str) -> Result<Option<HeldWrite>, CustodyFault> {
         use rusqlite::OptionalExtension;
         let fault = |e: rusqlite::Error| CustodyFault::StoreUnavailable(e.to_string());
         let spelled = serde_json::to_string(key)
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
-        let newest: Option<i64> = self
+        let newest: Option<(i64, String, i64)> = self
             .connection
             .prepare_cached(
-                "SELECT event.id FROM event
+                "SELECT event.id, event.run, event.sequence FROM event
                  JOIN field AS keyed ON keyed.event_id = event.id
                   AND keyed.key = 'key' AND keyed.value = ?2
                  JOIN field AS valued ON valued.event_id = event.id
@@ -371,16 +373,28 @@ impl Store for Sqlite {
                  ORDER BY event.id DESC LIMIT 1",
             )
             .map_err(fault)?
-            .query_row(rusqlite::params![session, spelled], |row| row.get(0))
+            .query_row(rusqlite::params![session, spelled], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
             .optional()
             .map_err(fault)?;
-        let Some(id) = newest else {
+        let Some((id, run, sequence)) = newest else {
             return Ok(None);
         };
+        let unsigned = |n: i64| {
+            u64::try_from(n)
+                .map_err(|_| CustodyFault::StoreUnavailable(format!("a negative event number {n}")))
+        };
+        let (sequence, landed) = (unsigned(sequence)?, unsigned(id)?);
         Ok(pairs_of(&self.connection, id)?
             .into_iter()
             .find(|(member, _)| member == "value")
-            .map(|(_, value)| value))
+            .map(|(_, value)| HeldWrite {
+                value,
+                run,
+                sequence,
+                landed,
+            }))
     }
     /// The whole database through the engine's serialization interface,
     /// per `weaver-state-Spec` sections 1 and 3.
