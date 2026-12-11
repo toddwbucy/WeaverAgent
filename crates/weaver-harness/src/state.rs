@@ -903,7 +903,9 @@ fn prefix_message(event: &Recalled) -> Option<weaver_traits::Message> {
 /// `null` one (a written value holds no top-level `null`), or without
 /// `written`, a value or `written` beside `found: false`, a `null` one
 /// included, or any further member, `written`'s own included, is malformed and
-/// answers nothing.
+/// answers nothing. So is a found answer whose `written` names a run outside
+/// a run id's bound ([`run_id_sound`]), which the record would otherwise carry
+/// whole on the read's `loop.ask`.
 fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
     use serde_json::value::RawValue;
     #[derive(serde::Deserialize)]
@@ -947,17 +949,30 @@ fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
     let frame: Frame = serde_json::from_str(line).ok()?;
     let body = frame.answer.read;
     match (body.found, body.value, body.written) {
-        (true, Some(value), Some(written)) if value.get() != "null" => Some(ReadAnswer::Found {
-            value,
-            written: weaver_trace::Written {
-                run: written.run,
-                sequence: written.sequence,
-                landed: written.landed,
-            },
-        }),
+        (true, Some(value), Some(written))
+            if value.get() != "null" && run_id_sound(&written.run) =>
+        {
+            Some(ReadAnswer::Found {
+                value,
+                written: weaver_trace::Written {
+                    run: written.run,
+                    sequence: written.sequence,
+                    landed: written.landed,
+                },
+            })
+        }
         (false, None, None) => Some(ReadAnswer::Absent),
         _ => None,
     }
+}
+
+/// **A run id's bound**, the one `weaver-state-Spec` section 3 sets on a save
+/// point stamp's run (the operator's ruling of 2026-10-08 on #1, the custody
+/// audit's G2): at most 128 bytes, each printable ASCII. A found read's
+/// `written` names its write's run by the same id, so the same bound holds it
+/// (`weaver-harness-state-contract` section 2).
+fn run_id_sound(run: &str) -> bool {
+    run.len() <= 128 && run.bytes().all(|b| (0x20..=0x7e).contains(&b))
 }
 
 /// The grants answer's surface, or nothing where the frame is not one:

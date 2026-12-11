@@ -386,9 +386,11 @@ impl Author {
             }
         }
         // The last form, digests alone, is submitted even unmeasured: its
-        // line is far under the bound but for a found read's `written`, whose
-        // `run` is the member's to name and which no document bounds, and a
-        // recorder that refuses it latches as at any refused submission.
+        // line is far under the bound, a found read's `written` included,
+        // whose `run` the read port admits only within a run id's bound of
+        // 128 printable ASCII bytes (`weaver-harness-state-contract` section
+        // 2), and a recorder that refuses it latches as at any refused
+        // submission.
         recorder.submit(chosen.expect("three forms"))
     }
 
