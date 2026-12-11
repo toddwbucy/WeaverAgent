@@ -68,15 +68,21 @@ tee's landings per table) and the drop order if this act slips.
 - **Admin lays the file and writes the key, once, and never replaces either.**
   `weaver-admin lay-schema <agent>` reads a frame naming `length`, `sha256`, `version`
   and `origin`, then the bytes, on standard input while the agent is unloaded. It judges
-  the digest against the frame and the bytes against the grammar. Where nothing is laid
-  and the declaration names no schema, it lays `schema.toml` and then appends
-  `[state-schema]` to the declaration, each by a temporary, a sync and a rename. Where
-  both already stand with the frame's values it writes nothing, and where only the file
-  stands with these bytes (a lay stopped between its two writes) it writes the key. Any
-  other case refuses `laid`. So the key and the laid bytes cannot disagree: admin writes
-  both, or refuses. A changed schema is a new agent (ruling 2), so there is no replace
-  verb. Admin-con reaches it by `lay_schema`, service version 8, and `create-agent.sh`
-  may lay a schema file the operator names at creation by running `lay-schema` itself.
+  the digest against the frame and the bytes against the grammar, and proves no named
+  query, since admin links no engine: the state member proves each at its open. So a
+  laid file whose query does not prove refuses the first serving load or
+  `install-state` that stands the member, with `query-refused: <name>` on `restored`,
+  and since a laid schema is never replaced the remedy is a new agent laid with a
+  corrected file (ruling 2). Proving each query before the hand-over is Weaver Web's,
+  the producer's. Where nothing is laid and the declaration names no schema, it lays
+  `schema.toml` and then appends `[state-schema]` to the declaration, each by a
+  temporary, a sync and a rename. Where both already stand with the frame's values it
+  writes nothing, and where only the file stands with these bytes (a lay stopped
+  between its two writes) it writes the key. Any other case refuses `laid`. So the key
+  and the laid bytes cannot disagree: admin writes both, or refuses. A changed schema
+  is a new agent (ruling 2), so there is no replace verb. Admin-con reaches it by
+  `lay_schema`, service version 8, and `create-agent.sh` may lay a schema file the
+  operator names at creation by running `lay-schema` itself.
 - **The load carries the laid schema to the member.** Admin reads the file at the
   inventory, judges it against the declaration's digest, and hands it on the enter. The
   harness carries it in the opener. The member stands each declared table beside `event`
@@ -127,8 +133,11 @@ Each is answered in `weaver-types-Spec` section 2's schema file grammar:
 6. `origin` is an opaque string of 1 to 255 printable ASCII bytes.
 7. `sha256` is of the file's bytes as laid, with no canonical form.
 8. Bounds: at most 32 tables, 32 columns a table, 32 queries, a file of at most 65536
-   bytes, and a table's Install state entry at most 61440 bytes spelled. Admin judges all
-   of them at the lay and at the inventory.
+   bytes, and a table's Install state entry at most 61440 bytes spelled. Admin judges
+   the first four at the lay and at every serving and `Seeding` inventory, by the
+   floor's parse, and the entry's bound at Install state, which judges each table's
+   entry against its columns. A query's statement of at most 8192 bytes is a sixth
+   bound, held by the same parse.
 
 ## What this act does not change
 

@@ -1123,7 +1123,10 @@ for itself**: `event`, `field`, `message`, `part`, `measurement` and `series`, t
 store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event` and
 `series_event`, its indexes, which share the tables' namespace, and any name beginning
 `sqlite_`, the engine's, or `field_elected_`, the election's indexes
-(`weaver-state-Spec` section 3). **Nor a name the cutover engine's catalog creates**:
+(`weaver-state-Spec` section 3). **Nor `json_each` or `json_tree`**: a declared table of
+either name shadows the table-valued function a named query may read, so a query that
+calls it no longer prepares and the agent could not open. **Nor a name the cutover
+engine's catalog creates**:
 state-content/1's tables `store_meta`, `content_block`, `statement_binding`,
 `binding_noun`, `pair_event`, `tool_pair`, `span`, `span_prefix`, `span_member`,
 `observation_run`, `operation_observation`, `plan_revision`, `plan_category`,
@@ -3564,10 +3567,10 @@ holds its `UnknownField` refusal by a perturbation-verified test as `[restore]`'
 lands section 2.1, each perturbation-verified. Template 1 parses whole, and the file
 with no `[election]` parses to no election. Each bound parses at its limit and refuses
 one past it: 32 tables, 32 columns, 32 queries, 65536 bytes and the statement's 8192.
-Each name the store holds refuses, and each the cutover engine's catalog creates, as
-do a name outside the identifier rule, a second use of a name, a key naming no column,
-a key on a column not required, a list as the
-key, a column type outside the four, an absent `required`, an unknown key in each
+Each name the store holds refuses, each the cutover engine's catalog creates, and
+`json_each` and `json_tree`, as do a name outside the identifier rule, a second use of
+a name, a key naming no column, a key on a column not required, a list as the key, a
+column type outside the four, an absent `required`, an unknown key in each
 table, and bytes that are not UTF-8. In the declaration, `[state-election]` refuses
 `UnknownField` naming it, a serving declaration without `[state-schema]` parses to no
 schema and a diagnostic one carrying it refuses `BadValue`, and a digest of 63

@@ -2063,6 +2063,15 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   other case refuses and writes nothing, since a changed schema is a new agent and no
   ask replaces a schema laid. **So the key and the laid bytes cannot disagree: admin
   writes both, or refuses.**
+- **The lay judges the file under the grammar and proves no named query**
+  (`weaver-types-Spec` section 2.1). The root program links no engine, so a query is
+  proved only by the state member at its open (`weaver-state-Spec` section 3). A laid
+  file whose query does not prove refuses the first serving `load` or `install_state`
+  that stands the member, the member answering `restored` with
+  `query-refused: <name>`, and a laid schema is never replaced. The remedy is a new
+  agent laid with a corrected file, on the operator's ruling of 2026-12-11 that a
+  changed schema is a new agent. **Proving each query before the file is handed over is
+  the producer's**, Weaver Web's.
 - **It is answered only while the agent is unloaded** (section 4.1). Where the agent's
   run lock is held it refuses `AgentRunning`, and beside another command
   `InvocationInFlight`. It stands no run and publishes nothing.

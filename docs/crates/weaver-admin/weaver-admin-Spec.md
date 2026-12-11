@@ -1395,11 +1395,9 @@ declined: the leg's standing is the declaration's fact and not the directory's,
 per `weaver-state-PRD` section 4 and issue #381, and a missing binary is never
 read as an absent member. Absent, the election resolves to the embedded engine
 under that same requirement. **Every agent has a member** (the operator's ruling of
-2026-12-02): `none` retires, and once the prompt code act removes it from the grammar a
-declaration electing it refuses `ConfigInvalid` naming `state-store.engine`, per
-`weaver-types-Spec` section 2. Until then `none` declines the member and requires
-nothing, and refuses a schema beside it, `ConfigInvalid` naming `state-schema`, the
-election the tee applies being the schema's (below). An engine
+2026-12-02): `none` is out of the grammar, and a declaration electing it refuses at the
+parse, `ConfigInvalid` naming `state-store.engine`, per `weaver-types-Spec` section 2.
+So every serving agent stands a member and needs a laid schema (below). An engine
 this build does not provide refuses at the declaration's parse, `ConfigInvalid`
 naming `state-store.engine`, per `weaver-types-Spec` section 2, and the walk's
 two questions to the service engine's gates retired with that engine on the
@@ -1912,11 +1910,19 @@ read as `install-loop` reads it, within 30 seconds of its start. Then, in order:
 3. **The declaration and the bytes are judged**, under the locks. It takes the parse
    alone, as `check-model` does (the model's check at pairing, below), the territory
    judged first as every verb's (section 9). A declaration that does not parse refuses
-   `ConfigInvalid` as the parse names it. One whose binding stands no declared table, a
-   diagnostic binding or the `none` election, refuses `ConfigInvalid` naming
-   `state-schema`, since the key would make the parse or the inventory refuse it. Bytes
-   the floor's schema grammar refuses refuse `SchemaRefused` naming the member the parse
-   names, so no file a load would refuse is laid.
+   `ConfigInvalid` as the parse names it, a declaration electing the retired `none`
+   among them (`weaver-types-Spec` section 2). One whose binding stands no declared
+   table, a diagnostic binding, refuses `ConfigInvalid` naming `state-schema`, since the
+   key would make the parse refuse it. Bytes the floor's schema grammar refuses
+   (`weaver-types-Spec` section 2.1) refuse `SchemaRefused` naming the member the parse
+   names. **The lay judges the file under the grammar and proves no named query**: this
+   crate links no engine, so a query is proved only by the state member at its open
+   (`weaver-state-Spec` section 3). A laid file whose query does not prove refuses the
+   first serving load or `install-state` that stands the member, the member answering
+   `restored` with `query-refused: <name>`, and a laid schema is never replaced. The
+   remedy is a new agent laid with a corrected file, on the operator's ruling of
+   2026-12-11 that a changed schema is a new agent. Proving each query before the file
+   is handed over is the producer's, Weaver Web's.
 4. **What stands is read**, and decides what is written. Where `schema.toml` stands in
    the territory, it is opened, judged on its descriptor and read as the inventory
    opens, judges and reads it (above, the schema is judged here too), and a file that
@@ -1959,8 +1965,8 @@ read as `install-loop` reads it, within 30 seconds of its start. Then, in order:
    window left, as narrow as `sudoedit`'s own rename.
 7. **Both are judged again** by the inventory's own judge of the schema, the same code,
    the declaration parsed again from the territory and the file read beneath it, so a
-   lay a load would refuse is never answered laid. A refusal here answers the judge's
-   refusal, with what was written left in place.
+   lay the inventory would refuse is never answered laid. A refusal here answers the
+   judge's refusal, with what was written left in place.
 8. **The outcome is recorded and answered.** The `admin.log` line names the sha256 and
    the byte count, the frame's `version` and `origin`, and which of the two it wrote,
    the file, the key, both or neither, and the act's record is queued as every verb's

@@ -1041,10 +1041,15 @@ the `preload_door` suite beside the room's own unit tests.
 - A named query that does not prove refuses the load, watched by three laid schemas, one
   whose query does not prepare, one whose query writes, and one whose query names a
   parameter it does not declare: each must answer `restored` with
-  `query-refused: <name>`. The perturbation drops the `sqlite3_stmt_readonly` check, and
-  the writing query stands. The query proof admits only a `SELECT`, watched by four more
-  laid schemas, each of whose query the engine reports read-only: an `ATTACH` of an
-  in-memory database, a `BEGIN`, an `EXPLAIN` of a `SELECT` that proves alone, and a
+  `query-refused: <name>`. Two guards each refuse the writing query alone: the
+  authorizer denies its write action (`SQLITE_INSERT`, `SQLITE_UPDATE` or
+  `SQLITE_DELETE`), which is none of the actions it allows, and `sqlite3_stmt_readonly`
+  reports that it writes, whatever action an authorizer admitted. So the perturbation
+  lifts both, an authorizer that also allows the writing query's action with the
+  readonly check dropped, and the writing query stands. Either lifted alone leaves the
+  query refused by the other. The query proof admits only a `SELECT`, watched by four
+  more laid schemas, each of whose query the engine reports read-only: an `ATTACH` of
+  an in-memory database, a `BEGIN`, an `EXPLAIN` of a `SELECT` that proves alone, and a
   `PRAGMA` that only reads. Each must answer `query-refused: <name>`. The `ATTACH`, the
   `BEGIN` and the `PRAGMA` are each perturbed by an authorizer that also allows that
   statement's own action, `SQLITE_ATTACH`, `SQLITE_TRANSACTION` or `SQLITE_PRAGMA`, and

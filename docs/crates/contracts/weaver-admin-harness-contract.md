@@ -300,9 +300,11 @@ and the member stands the declared tables and proves the named queries at its op
 (`weaver-state-Spec` section 3). The election the tee applies crosses apart, already
 resolved by admin from the file's `[election]` (Enter the run, below). An enter whose
 declaration names no schema names no `schema` and is handed no schema memfd, which
-under a serving or `Seeding` binding whose member stands does not arise, admin's
-inventory refusing such a declaration `ConfigInvalid` naming `state-schema` before the
-enter (`weaver-admin-Spec` section 4). **A diagnostic enter never names `schema`**: a
+under a serving or `Seeding` binding does not arise, admin's inventory refusing such a
+declaration `ConfigInvalid` naming `state-schema` before the enter (`weaver-admin-Spec`
+section 4). Every serving agent stands a member and so needs a laid schema, since a
+declaration electing the store `none` refuses at the parse (`weaver-types-Spec`
+section 2). **A diagnostic enter never names `schema`**: a
 diagnostic declaration carries no `[state-schema]`, the parse refusing one
 (`weaver-types-Spec` section 2), so its inventory skips the schema's judgment and
 resolves the default election. A diagnostic member stands no declared table and proves

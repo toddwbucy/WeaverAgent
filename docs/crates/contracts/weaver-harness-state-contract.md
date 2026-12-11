@@ -537,7 +537,13 @@ section 7 and does not exist until it merges there.
   holdings the stream carried before its ask, stamped with the position they cover, and
   is never overwritten. A load from it holds exactly what it holds,
   and a rebuild from the trace through that position, honouring every reset the record
-  names, holds the same. A `state.write` is the one exception until
+  names, holds the same. **The installed declared tables' rows are excepted** while the
+  preload door carries no schema (`weaver-state-Spec` section 4): the record names the
+  laid schema by its sha256 and not its bytes, so a rebuild stands no declared table,
+  holds none of an install's rows and says on its standard error that it rebuilt no
+  declared table, and its save point is refused `schema-mismatch` by a serving load
+  under the laid schema (`weaver-state-Spec` section 3). Bringing the schema to the
+  preload seam is a later act's. A `state.write` is a second exception until
   `weaver-analysis-state-contract` section 3 draws its floor: a rebuild under an election
   that does not carry both its `key` and its `value` holds the write without what a read
   finds it by.
@@ -654,6 +660,6 @@ load, real events landed, the snapshot ask answered with the position of the las
 distillate it carried before the ask and a name no earlier save point holds, a second
 load restoring it through the spawn descriptor holding what the first held at the ask,
 and a rebuild from the record through the stamped position holding the same, ask for
-ask, a `state.write` under an election that does not carry both its `key` and its
-`value` excepted as section 4 states. They land with the code act that stands the store
-primitive.
+ask, the installed declared tables' rows and a `state.write` under an election that
+does not carry both its `key` and its `value` excepted as section 4 states. They land
+with the code act that stands the store primitive.
