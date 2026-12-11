@@ -70,6 +70,17 @@ fn a_written_value_outside_the_grammar_breaks_by_name() {
     assert_eq!(written(&strict(&past)), Err(WrittenBreak::Bound));
 }
 
+/// **A double at the edge of its range parses, and breaks as a number**,
+/// under the floor's own features: the grammar reads it alike in every crate
+/// that calls it, admin built alone included. Perturbation: drop
+/// `float_roundtrip` from the floor's manifest, and the parse refuses it as
+/// no JSON, which fails here under `cargo test -p weaver-types`.
+#[test]
+fn a_double_at_the_edge_of_its_range_breaks_as_a_number() {
+    let edge = parse_strict(b"1.7976931348623158e308").expect("a correctly rounded parse");
+    assert_eq!(written(&edge), Err(WrittenBreak::Number));
+}
+
 #[test]
 fn a_seeds_entries_judge_in_order_and_spell_canonically() {
     let entries = seed_entries(&strict(
