@@ -2506,6 +2506,13 @@ fn save_point(
             return Err(LifecycleRefusal::OutOfOrder);
         }
     }
+    // **The run the save point is directed at, for its record** (Spec
+    // section 8), read quietly from the marker as `stop` and the leave read
+    // it, so a worker's refusal still names the run. The publication below
+    // reads the marker again and refuses there as before.
+    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
+        acts::note_run(&run);
+    }
     let mut coordination = dial_worker(config).map_err(|fault| match fault {
         channel::ChannelFault::WrongPeer { .. } => LifecycleRefusal::BoundaryUnverified,
         _ => LifecycleRefusal::Unanswered,

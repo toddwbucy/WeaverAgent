@@ -3272,6 +3272,52 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
     }
 }
 
+/// **A save point the worker refuses still names its run** (Spec section 8,
+/// the act record's `run`): the open marker's run is noted before the
+/// directive goes, so the refused act's record names the run it was
+/// directed at. Perturbation: drop the note and the record names none.
+#[test]
+fn a_refused_save_point_names_the_run_it_was_directed_at() {
+    if crate::test_isolation::isolated!(a_refused_save_point_names_the_run_it_was_directed_at) {
+        return;
+    }
+    let (config, _scratch) = scratch_config("save-point-refused-run");
+    let agent = AgentName("alpha".into());
+    let mut holder = stand_in_holder(&config);
+    let worker = recording_worker(
+        &config,
+        vec![
+            weaver_types::Payload::Answer(LifecycleAnswer::State {
+                plan: None,
+                state: weaver_types::AgentState::Idle,
+                load: None,
+                constituents: Vec::new(),
+            }),
+            weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
+                missed: weaver_types::SavePointLeg::Finished,
+            }),
+        ],
+    );
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open {
+            run: "run-saved".into(),
+        }),
+    )
+    .unwrap();
+    let _ = acts::ActStart::draw();
+    assert_eq!(
+        save_point(&config, &agent),
+        Err(LifecycleRefusal::SavePointNotTaken {
+            missed: weaver_types::SavePointLeg::Finished,
+        })
+    );
+    let _ = worker.join();
+    assert_eq!(acts::noted_run().as_deref(), Some("run-saved"));
+    let _ = holder.kill();
+    let _ = holder.wait();
+}
+
 /// **The `save-point` verb asks the running worker and answers the
 /// report only once it is published**, per Spec sections 2 and 6: one
 /// directive, one answer, out of order where no run stands, a refusal
