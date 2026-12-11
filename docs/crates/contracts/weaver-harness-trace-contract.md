@@ -278,7 +278,7 @@ stands and takes it, and no other ask's value does (`weaver-trace-Spec` sections
 together, per section 7: `loop.ask` entered the charter on 2026-12-02 without this
 clause, and the act that adds `state.write` writes it for both.
 
-**Every admin act on the agent, recorded at the next load.** On the operator's word of
+**Every admin act on the agent, recorded at a later load.** On the operator's word of
 2026-12-11 that every admin act on an agent writes a timed record to that agent's trace,
 the harness authors one `admin.act` for each record the enter hands it, directly after
 `load` and before anything else the run authors (`weaver-trace-Spec` section 3,

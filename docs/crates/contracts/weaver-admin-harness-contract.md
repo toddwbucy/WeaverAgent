@@ -283,11 +283,16 @@ records, the queue's oldest, and the rest wait for the next. The harness judges 
 against the enter's two before `load`, refusing the enter where they differ, and authors
 one `admin.act` per record directly after `load`, in that order, before anything else the
 run authors. An enter whose queue is empty names no `acts` and is handed no memfd, and a
-diagnostic enter never names one, since a diagnostic run authors no `load`. **Admin
-removes the handed records from its queue once the enter answers `Ready`, or refuses after
-`load`**, which the refusal tells as the load's rollback does (`weaver-admin-Spec`
-sections 3 and 8), so a load refused before `load` keeps them for the next, and one
-rolled back after `load` has recorded them.
+diagnostic enter never names one, since a diagnostic run authors no `load`. **The harness
+answers `Ready` only once the writer's committed boundary has reached the last handed
+record's sequence** (`weaver-trace-Spec` section 6), so `Ready` means every handed record
+was handed to the sink. **Admin removes the handed records from its queue on `Ready`
+alone.** On every other outcome, a refusal before or after `load`, a rollback, or a
+harness gone before `Ready`, the records stay queued and are handed again at the next
+enter. **The records are handed at least once and never dropped unwritten**: a record the
+harness had already written stands twice, and a reader tells the repeat by its `act`.
+Admin never decides from the trace which records persisted, since it cannot read a pipe
+or socket sink (`weaver-admin-Spec` section 8).
 
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle, the

@@ -1302,16 +1302,20 @@ counts it (`weaver-harness-loop-contract` section 2.2).
 operator's word of 2026-12-11 that every admin act on an agent writes a timed record to
 that agent's trace, so an operator sees how long each act took. **Admin composes it and
 the harness authors it.** Admin ends each act by queuing its record in the agent's
-territory, and the next enter hands the queue to the worker in a sealed memfd
+territory, and each serving or `Seeding` enter hands the oldest queued records, at most
+256 that pass the floor's judgment, to the worker in a sealed memfd
 (`weaver-admin-Spec` section 8, `weaver-admin-harness-contract` section 3). The harness
 authors one `admin.act` per record, in the queue's order, directly after the run's
 `load`, each turnless, `subsystem` `admin` and `causal_parent` the `load`'s sequence.
 **The harness stays the single writer** (`weaver-harness-PRD` section 2): admin hands these records as it
 hands the `cause` of every load and unload, writes no line of the record, and links no
-crate of this one. **An act lands on the record at the load after it**, never within it:
-an act's end falls outside every run's bracket for every verb that ends a run, and most
-acts stand no run at all, so the next `load` is the first place a record can stand
-without a second writer. The service's answer and the act's `admin.log` line carry the
+crate of this one. **An act lands on the record at a later load**, never within its own
+act: an act's end falls outside every run's bracket for every verb that ends a run, and
+most acts stand no run at all, so the next `load` is the first place a record can stand
+without a second writer. That is usually the next load, and a later one where more than
+256 records wait ahead of it. A record is handed at least once and never dropped
+unwritten, so it can stand twice where a load wrote it and did not answer `Ready`
+(`weaver-admin-harness-contract` section 3). The service's answer and the act's `admin.log` line carry the
 time at once (`weaver-admin-operator-contract` section 8.15, `weaver-admin-Spec` section
 8). **The event stands only in a run that authors `load`**, the serving and `Seeding`
 bindings. A diagnostic run authors no `load` and is handed no queue, so the records wait
@@ -1330,8 +1334,7 @@ admin saw it:
 
 - `act`, 16 lowercase hexadecimal characters admin draws from the operating system's
   randomness at the act's start, the same on the act's `admin.log` line, so the two
-  records of one act join. A record handed twice, where a load fell after its handing
-  and before admin removed it from the queue, is told by its `act`.
+  records of one act join. A record that stands twice is told by its `act`.
 - `verb`, the verb as admin's command line names it, and `command`, the fixed command
   line the grant names, `weaver-admin <verb> <agent>`, as `admin.log` spells it.
 - `uid`, the uid sudo reported, or 0 at a root shell: the act's cause, as the `cause` of
@@ -1369,7 +1372,7 @@ record is ever digested. The harness judges each record against the floor's shap
 before it submits it (`weaver-harness-Spec` section 6.1), and the recorder refuses an
 `admin.act` past the bound or carrying a turn before the line takes a sequence. **The
 envelope's two stamps are the authoring's, never the act's**: they say when the harness
-authored the record at the next load, and the payload's four say when the act ran.
+authored the record at a later load, and the payload's four say when the act ran.
 
 **Readers meet it as any added kind** (section 3's growth by addition). WeaverAnalysis's
 semantic readers skip a kind they do not know and its reconstruction keeps it raw

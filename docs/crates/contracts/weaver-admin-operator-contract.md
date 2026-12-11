@@ -1914,10 +1914,11 @@ no ask, no grant and no root line is added, and the grants are version 6's sixte
   the run (section 8.4), in milliseconds since the Unix epoch by the machine's clock.
 - **`elapsed_ms`** is the time from that moment to the moment the service read the
   run's end, measured on the service's own monotonic clock and never the difference of
-  two wall readings, in whole milliseconds rounded down, an integer from 0. It is the
-  service's measurement of sudo's run, sudo's own time included, so a connector shows
-  how long the operator waited. **The root program's own time is the act's record**, its
-  start and end on both clocks, carried on the agent's trace at the next load and on its
+  two wall readings, in whole milliseconds rounded down, an integer from 0. **It is
+  sudo's duration as the service saw it**, sudo's own time included, and never the
+  operator's whole wait: the grant's read comes before sudo starts (section 8.4), and
+  its time is in neither member. **The root program's own time is the act's record**, its
+  start and end on both clocks, carried on the agent's trace at a later load and on its
   `admin.log` line at once (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8).
   The service reads neither.
 - **`ended` keeps the line as it was rendered at version 7**, and a `run` answer renders
@@ -1926,6 +1927,11 @@ no ask, no grant and no root line is added, and the grants are version 6's sixte
   know, whatever its reader does with one. A `fault` of a run that never started does not
   arise, since that run is answered `not_started` (section 8.4).
 - **A `refused` line carries neither**: no root program ran.
+- **The act's `admin.log` line gains `act`, `started_ms` and `elapsed_ms`**, the root
+  program's own start and duration (`weaver-admin-Spec` section 8). A log connection
+  carries them inside `line` untouched at every version, as it carries every member of
+  a line (section 8.6), so a connector reading the log meets them whatever version it
+  opened.
 
 **The transcript gains these lines** (section 8.10): the version 7 control opening and
 its `open`, the `grants` answer at version 7 naming version 6's sixteen, a granted

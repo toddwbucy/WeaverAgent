@@ -4321,7 +4321,7 @@ the harness, per section 2. Boundary activity that changes nothing in the agent 
 here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
 `install-loop`, a `gate-request` and a `gate-adopt`, a `stop` answered at rest, and the trace
 relay's connects, replacements, refusals and disconnects, never a line per streamed
-record. **Every act but the four reads also reaches the trace, timed, at the next load**,
+record. **Every act but the four reads also reaches the trace, timed, at a later load**,
 as the `admin.act` record this crate composes and the harness writes (below), so the
 boundary's acts stand on the agent's record as well as here. Each such line carries the wall time, the command line, the caller's uid, what
 was asked, the boundary file's digest in force, and the outcome. **An `install-loop`'s
@@ -4398,9 +4398,10 @@ hands the record arrives.
   draws the act's `act` from the operating system's randomness and reads the wall clock,
   the kernel's monotonic clock and the kernel's boot identifier. At its end it reads both
   clocks again, directly before the final `admin.log` line, whose `wall_ms` is the end's
-  wall reading. **The final line gains `act` and `started_ms`**, the act's identifier and
-  its start's wall reading, so `admin.log` holds the act's start and end, and its
-  duration on the wall clock, at once.
+  wall reading. **The final line gains `act`, `started_ms` and `elapsed_ms`**: the act's
+  identifier, its start's wall reading, and its duration in whole milliseconds rounded
+  down, the difference of its two monotonic readings, which a wall-clock step cannot
+  move. So `admin.log` holds the act's start, end and duration at once.
 - **The queue.** The territory holds `acts.ndjson`, opened and judged as `admin.log` is:
   root's, grouped to the access group, mode `0640`, opened with `O_APPEND`, `O_NOFOLLOW`,
   `O_NONBLOCK` and `O_CLOEXEC`, and refused unless it is a regular file with one link,
@@ -4429,13 +4430,17 @@ hands the record arrives.
   it would refuse. **A line that fails the judgment is never handed and never blocks a
   load**: this crate writes one `admin.log` line naming `unhandled` with the line's
   sha256 and length, and drops it at the replacement. **Once the enter answers `Ready`**,
-  beside the marker's write (section 4), **or refuses after `load`**, which this crate
-  tells as it tells a load's rollback (section 3.0), it writes a new queue holding the
-  records it did not hand, with any appended since, and renames it into place under the
-  lock. A start step refused before `load` replaces nothing, and the records wait for
-  the next. One that dies between `load` and the rename hands the same records again at
-  the next load, and a reader tells the repeat by `act`. A diagnostic start step hands
-  nothing.
+  beside the marker's write (section 4), and on `Ready` alone, which the harness sends
+  only once every handed record is committed to the sink
+  (`weaver-admin-harness-contract` section 3), it writes a new queue holding the records
+  it did not hand, with any appended since, and renames it into place under the lock.
+  **Every other outcome replaces nothing**: a refusal before or after `load`, a
+  rollback, or a harness gone before `Ready` leaves the handed records queued for the
+  next enter, as does this crate's death between `Ready` and the rename. **The records
+  are handed at least once and never dropped unwritten**, so a record the harness had
+  already written can stand twice on the record, and a reader tells the repeat by `act`.
+  This crate never reads the trace to decide which records persisted: a pipe or socket
+  sink is not its to read. A diagnostic start step hands nothing.
 - **No act stands outside an agent.** Every verb names an agent and needs its root
   admitted, `check-model` at pairing included, which names the agent being paired, so
   every record has an agent's territory and an agent's trace. This crate keeps no
