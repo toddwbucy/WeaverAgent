@@ -1333,6 +1333,17 @@ answer included, and absent on every read recorded before this act, which carrie
 landing ordinal. `written` stays whole in either form of the value, and the line bound
 counts it (`weaver-harness-loop-contract` section 2.2).
 
+**A query's `loop.ask` carries its answer whole**, on the operator's ruling of
+2026-12-02 that each ask writes an event with its name and what it returned, so a replay
+answers the query from the record and runs nothing (`weaver-harness-loop-contract`
+version 4, section 2.2). `arguments` are `name` and `params` as the relay parsed them,
+and the value is the one the loop received: `null`, the member's refusal, or the
+columns, the rows and `more`. The answer's spelling is at most `QUERY_ANSWER_BOUND`,
+61440 bytes, and the spelling of `params` at most `QUERY_PARAMS_BOUND`, 4096 bytes, so
+the payload is at most 65,684 bytes and the value stays whole: the line bound is checked
+as for every `loop.ask`, and the loop contract's table states the room it leaves the
+envelope. A query authors no other event, and its `loop.ask` carries no `written`.
+
 **`admin.act` records one act admin ran on the agent, the twenty-ninth kind**, on the
 operator's word of 2026-12-11 that every admin act on an agent writes a timed record to
 that agent's trace, so an operator sees how long each act took. **Admin composes it and
@@ -2483,6 +2494,10 @@ the fact exists.
 - A found read's `loop.ask` carries `written` and no other `loop.ask` does, per section
   3: watched to fail when the relay drops it, when it copies `written` onto the
   `return` the loop reads, and when the value's digest form drops it.
+- A query's `loop.ask` carries `name` and `params` as its arguments and the value the
+  loop received whole, per section 3: watched to fail when the relay drops `params` from
+  the arguments, when it records the member's answer frame in place of the value
+  returned, and when it digests the value of a line that fits the bound.
 - A clean close names its reply and a loop's refusal closes `Stopped { reason: loop }`,
   a break preceded by `loop_broken`, per section 3: watched to fail when the reply is
   dropped and when a break's fault is not authored.

@@ -337,7 +337,10 @@ for the next run, so nothing this crate holds needs an identity it minted itself
 What organizing means at this charter's level: the holdings are queryable by
 the facts the record already carries, the run, the turn, the kind, and the
 keys the tee elected, and by the tables the agent's laid schema declares, on the
-operator's ruling of 2026-12-11.
+operator's ruling of 2026-12-11. **This crate answers a loop's named query over the
+declared tables, read only**, on the operator's rulings of 2026-12-11: the laid schema
+declares each query, this crate proves it at open and runs it when asked, and no query
+writes (`weaver-state-Spec` sections 3 and 4).
 
 **The schema is the agent's, and this crate builds and enforces it**, on the operator's
 ruling of 2026-12-11. Weaver Web writes the schema file, admin lays it in the agent's

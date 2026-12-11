@@ -236,12 +236,12 @@ earlier session stay outside their view: that bound is each ask's own definition
 never the store's wall. An ask that reaches across sessions enters under section 7 like
 any further ask.
 
-**The ask vocabulary is closed and enumerated here, and it holds eight names: `shape`,
-`recall`, `replay`, `grants`, `identity`, `snapshot`, `restored` and `read`.** **The live
-`restore` ask is retired**, on the operator's ruling of 2026-10-08 on #99: a restore is a
-reload of state, made only at a load through the save point admin hands the member at
-spawn, and the live restore belongs to A5 with the decode seam's `Reopen`; a frame
-naming `restore` is an unknown ask and answers nothing. The
+**The ask vocabulary is closed and enumerated here, and it holds nine names: `shape`,
+`recall`, `replay`, `grants`, `identity`, `snapshot`, `restored`, `read` and
+`query`.** **The live `restore` ask is retired**, on the operator's ruling of 2026-10-08
+on #99: a restore is a reload of state, made only at a load through the save point admin
+hands the member at spawn, and the live restore belongs to A5 with the decode seam's
+`Reopen`; a frame naming `restore` is an unknown ask and answers nothing. The
 shape ask carries no members, the session being the opener's, and asks for the session's
 shape - what happened, in what order, in which run, which is the phrase the charter uses
 for what the default election holds. Its answer carries the session's runs in the order
@@ -371,8 +371,8 @@ one that lands while the harness awaits any other ask is dropped and the wait go
 inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
 ruling of 2026-10-08, since the custodian writes the image before it answers and 120
 seconds covers a 1 GiB image; the ask, the `finished` answer and the small asks
-(`shape`, `recall`, `grants`, `read`, a serving `identity`) are awaited inside the
-harness's two seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`,
+(`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`) are awaited inside
+the harness's two seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`,
 or `identity` under a diagnostic load) 600 seconds, per `weaver-harness-Spec` sections 6
 and 6.1. The custodian writes the
 whole of its holdings with the schema they stand under as a part in its own room, the
@@ -474,6 +474,32 @@ spelling inside its quotes, at most 256 bytes with each `"` and `\` escaped in t
 61,823 at most (`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of
 section 3.
 
+**The `query` ask runs a named query of the agent's laid schema**, added 2026-12-12 with
+`weaver-harness-loop-contract` version 4, on the operator's rulings of 2026-12-11 that
+the agent owns its schema and that named queries are in January, against a loop's need
+to read the rows Install state laid in the declared tables. The ask is
+`{"ask":"query","name":N,"params":{...}}`, `N` a query's name as the loop sent it and
+`params` the loop's parameters by name, both present always. The custodian runs the
+query the laid schema declares under that name, the statement it proved at open
+(`weaver-state-Spec` section 3), with the parameters bound by name, and answers
+`{"answer":{"query":{"columns":[...],"rows":[[...],...],"more":B}}}`, or
+`{"answer":{"query":{"refused":R}}}`, `R` one of `unknown-query`, `parameters`,
+`value-type`, `interrupted` and `bound`. These are two of the three forms the loop
+receives, and the harness makes the third, `null`, from a missed answer
+(`weaver-harness-loop-contract` section 2.2, which states each form, the time bound and
+row order). **Declared tables carry no session**, so the query reads the agent's
+declared tables whole and not the declared session's: it reaches across sessions by its
+definition, as the clause on sessions above admits, and reads no event row, since the
+proof admits no read of the store's own tables. It holds no write. It answers against
+the holdings the stream carried before it, like `shape`, parks never, and is awaited
+inside the harness's two seconds, the member's time bound of one second interrupting a
+query that would run on (`weaver-state-Spec` section 4). A missed answer is the dead
+peer of section 5, which the harness converts into an absence, and so is an answer
+outside the two forms. Its answer frame is bounded by `QUERY_ANSWER_BOUND`: the value's
+spelling, its column names included, is at most 61440 bytes, so the frame is at most
+61,462 octets with its newline (`weaver-harness-loop-contract` section 2.2), far inside
+the mebibyte of section 3.
+
 A further ask name, or a further message such as `acknowledge`, is a change under
 section 7 and does not exist until it merges there.
 
@@ -523,7 +549,8 @@ section 7 and does not exist until it merges there.
   allowed for above (#93 holds the exact measure as a cost with no correctness bearing);
   the other asks are bounded by their
   own definitions, `recall` by `last-turns`, `read` by the bound on a written value,
-  and `shape`, `grants`, `snapshot` and `restored` by their shapes.
+  `query` by the bound on its answer, and `shape`, `grants`, `snapshot` and `restored`
+  by their shapes.
 
 ## 4. What state owes
 

@@ -619,7 +619,8 @@ store holds one database for the agent with no boundary of its own between its s
 **So the restriction is each standing ask's definition and not a wall of the store's**:
 the asks that read held events, `shape`, `recall`, `replay`, `identity` and `read`, each
 answer within the declared session because that is what each was elected to answer, and
-a further ask may reach across sessions where its definition says so.
+a further ask may reach across sessions where its definition says so. The `query` ask
+is one: it reads the declared tables, which carry no session, and no event row (below).
 Which sessions an answer reaches is a loop opinion like the typed tables of section 3,
 and it moves with them.
 
@@ -686,20 +687,72 @@ the run's `read` of the key does not find the write and the install refuses
 (`weaver-harness-Spec` section 6.1). **A row of a declared table is not found by
 `read`**, which answers from `event` and `field` by the write's key: a `read` of the
 table's name answers the entry's value as written, the rows whole, and a row's own key
-names no write. A loop finds a row by the named query ask, a later act's. So until that
-ask lands, an existing agent recreated under template 1 has its entries installed as
-keyed entries, keys that name no table, which `read` finds as before, and once it lands
-they may be installed as rows of `entries`, found by the template's named query
-(`weaver-types-Spec` section 2.1). An existing entry whose key is a declared table's
-name, `entries` under template 1, is judged as that table's rows, and admin refuses it
-`PromptRefused` naming `entries`, before any lock, where it is not those rows
-(`weaver-admin-Spec` section 4), a write of it that reached the member landing in the
-table or rolling back. So an agent holding such an entry is not carried under template
-1 until the query ask lands, since a loop that reads that key by `read` would lose it.
-Choosing another template, or another key for the entry, is the operator's and Weaver
-Web's. A turnless write whose key names no table lands as
+names no write. A loop finds a row by the named query ask (`weaver-harness-loop-contract`
+section 2.2, below). So until that ask lands, an existing agent recreated under
+template 1 has its entries installed as keyed entries, keys that name no table, which
+`read` finds as before, and once it lands they may be installed as rows of `entries`,
+found by the template's named query (`weaver-types-Spec` section 2.1). An existing
+entry whose key is a declared table's name, `entries` under template 1, is judged as that
+table's rows, and admin refuses it `PromptRefused` naming `entries`, before any lock,
+where it is not those rows (`weaver-admin-Spec` section 4), a write of it that reached
+the member landing in the table or rolling back. So an agent holding such an entry is
+not carried under template 1 until the query ask lands, since a loop that reads that key
+by `read` would lose it. Choosing another template, or another key for the entry, is
+the operator's and Weaver Web's. A turnless write whose key names no table lands as
 before, and a loop's `write`, which always carries a turn, never lands in a declared
-table, a cut the operator approved on 2026-12-11. A
+table, a cut the operator approved on 2026-12-11.
+
+**The `query` ask runs a named query of the laid schema**, per the contract's ninth ask
+of 2026-12-12 (`weaver-harness-state-contract` section 2). The member finds the query
+the laid schema declares under the ask's `name`, and answers
+`{"answer":{"query":{"refused":"unknown-query"}}}` where none is. It answers the refusal
+`parameters` where `params` does not hold exactly the query's declared parameters, each
+once by name, or where a value is not of its declared type: a `text` parameter a string,
+an `integer` one an integer from -2^63 to 2^63 - 1, and a `boolean` one `true` or
+`false`, bound as 1 or 0 as a `boolean` column holds it (section 3). **It runs the
+statement section 3 proved at open**, prepared on the live connection from the same text
+under the same authorizer, and **binds each parameter by name** to the `:name` the
+statement references, never splicing a value into the statement's text. It maps each
+result value by the engine's type: a null as `null`, an integer as a JSON integer and a
+text as a JSON string, so a `boolean` column answers 0 or 1 and a `json` column its
+compact spelling as a string. A real number, a blob, or a text that is not valid UTF-8
+refuses the answer `value-type`, since no frame of the seam carries one. It holds no
+write: the proof found the statement read-only and the authorizer holds it to a `SELECT`
+of the declared tables. **Declared tables carry no session**, so the query reads them
+whole, and the session restriction of the standing asks above is not its definition. Row
+order is the statement's, the engine's own where it names no `ORDER BY`.
+
+**The answer is bounded at `QUERY_ANSWER_BOUND`, 61440 bytes of its value's spelling**
+(`weaver-harness-loop-contract` section 2.2). The member renders
+`{"columns":[...],"rows":[...],"more":B}` compactly, in the spelling of a written value,
+`columns` the statement's result column names in order. **The column names count inside
+the bound**: where `{"columns":[...],"rows":[],"more":false}` would pass it, the member
+steps the statement not at all and answers `{"answer":{"query":{"refused":"bound"}}}`.
+Otherwise it adds rows as the statement steps while the spelling stays inside the bound,
+and stops at the first row that would pass it, stepping the statement no further, and
+answers `more` true. A first row past the bound answers `rows` empty and `more` true. A
+statement stepped to its end answers `more` false. A value that refuses `value-type`
+refuses only where the member reached it, in a row it rendered or was rendering, so a
+row after the stop is never judged. The answer frame is `{"answer":{"query":V}}`, at
+most 61,462 octets with its newline, or `{"answer":{"query":{"refused":R}}}`.
+
+**The time bound is `QUERY_TIME_BOUND`**, one second, a constant of this crate. The
+member reads the monotonic clock before the ask's first step and registers the engine's
+progress handler (`sqlite3_progress_handler`) for the query's run alone, called every
+1000 virtual-machine steps, and removes it after, so no other ask's statement meets it.
+The handler returns non-zero once one second has passed since that first step, which
+interrupts the statement with `SQLITE_INTERRUPT`, and the member resets the statement
+and answers `{"answer":{"query":{"refused":"interrupted"}}}`. So a recursive query that
+does not end never holds the member, and the next ask is answered in its turn. **The
+bound is a time and not a step count**, because a step is not a time: one step may sort
+or walk a `json` value. The state seam's answer bound is two seconds
+(`weaver-harness-state-contract` section 3), so the query keeps half of it, and the
+rendering and the answer's write the other half. A late answer still retires the seam
+(`weaver-harness-loop-contract` section 2.2). The answer a given store gives may
+therefore differ between machines at the bound, and the record holds what was
+answered.
+
+A
 malformed ask is dropped whole the way a malformed distillate is, and the resulting
 silence is the harness's bound to convert into a missing answer. **The `restored` ask
 answers the load's outcome**, per the contract's `restored` ask of 2026-10-02: the
@@ -743,8 +796,9 @@ order like every ask, so the save point covers exactly the distillates the strea
 carried before it, and a write that failed part way is what the load's check exists to
 catch.
 
-**Three protocol bounds are this crate's elections, each named with what its
-breach means, per the audit of 2026-08-26.** The answer ceiling is one
+**Five protocol bounds are this crate's elections, each named with what its
+breach means, per the audit of 2026-08-26 and, for the last two, the query act of
+2026-12-12.** The answer ceiling is one
 mebibyte: an answer past it is not sent at all, silence the asking side's
 bound converts into the missing answer per `weaver-harness-state-contract`
 section 3, because custody never invents an answer shape for a fault - and
@@ -756,8 +810,14 @@ door that carried it ends as closure, the peer holding a credential and not
 a license to exhaust this process. The answer write deadline is two
 seconds: a peer that takes nothing for that long has stopped reading, and a
 custodian wedged on its behalf would cost the session its custody, so the
-seam retires with the holdings standing. The values are this act's and a
-measurement may move them, the meanings being the elections.
+seam retires with the holdings standing. `QUERY_ANSWER_BOUND` is 61440 bytes of a
+query answer's value: a row past it is left to `more`, and column names past it refuse
+`bound`, so a query answer never nears the ceiling, and the number is equal to
+`STATE_WRITE_VALUE_BOUND` by choice, so every line on the answer's path is the read's.
+`QUERY_TIME_BOUND` is one second of a query's run: a run past it is interrupted and
+answers `interrupted`, so the member answers inside the harness's two seconds and a
+query never holds the serve loop. The values are the acts' and a measurement may move
+them, the meanings being the elections.
 
 **The preload door lands its distillates through the same path the first door does, and
 that is the mechanism of the contract's indistinguishability claim.** A distillate
@@ -950,6 +1010,44 @@ the `preload_door` suite beside the room's own unit tests.
   predicate, which answers another key's value. Its `written` names the chosen row,
   watched by answering the first row's `sequence` or `id` beside the newest row's
   value.
+- The `query` ask refuses by name, by parameters and by value type, per section 4,
+  each watched under template 1 (`weaver-types-Spec` section 2.1), a row keyed `7`
+  among its installed rows, with three more laid queries beside its `entry`. A name the
+  schema does not declare answers `unknown-query`, perturbed by answering an unknown
+  name with `columns` and `rows` empty. `params` missing the declared `key`, carrying a
+  member beside it, or holding the integer 7 for it answers `parameters`, perturbed once
+  by dropping the check for an undeclared member, and the query runs with the extra one
+  ignored, and once by dropping the type check, and the engine's own conversion answers
+  the row keyed `7`. A laid query whose result holds a real number, `SELECT 1.5`, one
+  whose result holds a blob, `SELECT x'00'`, and one whose result holds text that is not
+  valid UTF-8, `SELECT CAST(x'ff' AS TEXT)`, each answer `value-type`, perturbed by
+  rendering a real as a JSON number, a blob as a string and the text with replacement
+  characters, and each answer stands.
+- The `query` answer stays inside `QUERY_ANSWER_BOUND`, per section 4. A declared table
+  whose rows spell past 61440 bytes in total answers the rows that fit, its value's
+  spelling at most 61440 bytes and `more` true, where the next row would have passed the
+  bound, and a query whose first row spells past the bound, a `json` value escaped into
+  a string among them, answers `rows` empty and `more` true. A query stepped to its end
+  answers `more` false. The perturbations check the bound after a row is added rather
+  than before, and the answer passes 61440 bytes, and answer `more` false at the stop.
+- The time bound interrupts a query that does not end, per section 4: a laid query of a
+  recursive common table expression that never ends and answers no row,
+  `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT i FROM n
+  WHERE i < 0`, answers `interrupted` within the harness's answer bound of two seconds,
+  and the member answers the next ask. The test bounds its own wait. The perturbation
+  registers no progress handler, and the answer is late.
+- Column names count inside the answer's bound, per section 4: a laid query
+  `SELECT *` over thirty aliases of a declared table of 32 columns with 63-character
+  names, whose 960 names spell past 61440 bytes, answers `bound` without stepping the
+  statement. The perturbation drops the check, and the answer's spelling passes
+  61440 bytes with `rows` empty.
+- The `query` ask binds its parameters by name and never into the statement's text,
+  per section 4. A `text` parameter holding `' OR '1'='1` answers only the rows whose
+  key equals that string, none under template 1's rows, perturbed by substituting each
+  value into the text as a quoted literal before the prepare, and it answers every row.
+  A laid query whose two parameters are declared in the order
+  opposite to the statement's references answers the rows its values name, perturbed by
+  binding by declared position, and the values swap.
 - The indexes are built at load, watched by naming them positionally: a later
   load's differing election then falls under the earlier name through
   `CREATE INDEX IF NOT EXISTS` and one index stands where the election asks

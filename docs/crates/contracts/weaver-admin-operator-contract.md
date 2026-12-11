@@ -2116,7 +2116,7 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   installs the table with no row. **A row is not found by a loop's `read`**, which
   answers from `event` and `field` by the write's key, so a `read` of the table's name
   answers the entry's value as written, the rows whole, and a loop finds one row by the
-  named query ask, a later act's (`weaver-state-Spec` section 4). So under the one
+  named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So under the one
   entries table of template 1, a table `entries` keyed by `key` with a required `json`
   column `value`, an existing agent recreated under it has its entries installed as
   keyed entries, keys that name no table, which `read` finds, until the query ask lands,
