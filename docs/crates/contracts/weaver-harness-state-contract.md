@@ -13,14 +13,16 @@
 
 - **`weaver-harness`, the feeder and the asker.** Applies the tee of `weaver-trace-PRD`
   section 11 and sends what it elects across this seam. The only party that will ever
-  ask, its loop asking through it. Decides everything: what is elected, the schema the
-  holdings take, what any held fact is worth, when a save point is taken or restored,
-  and what to do with an answer. The loop is state management, per `weaver-agent-PRD`
-  section 5.5, and its schema and its judgments are the harness's to carry and never
-  this seam's to hold an opinion about.
+  ask, its loop asking through it. Decides what any held fact is worth, when a save
+  point is taken or restored, and what to do with an answer, and carries the agent's
+  laid schema, the tee's election among it, which Weaver Web writes and nothing on the
+  agent's side changes, on the operator's rulings of 2026-12-11. The loop is state
+  management, per `weaver-agent-PRD` section 5.5, and its judgments are the harness's
+  to carry and never this seam's to hold an opinion about.
 - **`weaver-state`, the custodian.** Receives the distillate, holds it organized in the
-  shape the loop's schema admits, answers asks, and writes or restores a save point when
-  asked. Transforms as part of organizing, per its charter, and decides nothing.
+  shape the agent's laid schema admits, answers asks, and writes or restores a save
+  point when asked. Transforms as part of organizing, per its charter, and decides
+  nothing.
 
 No third party reaches this seam. The model has no path to it, per
 `weaver-state-PRD` section 2, and no other crate holds an end.
@@ -86,22 +88,22 @@ State reads the three member by member and the floor carries no measurement shap
 the harness consuming none of it.
 
 **This seam's own.** Five terms. The `election`: the seam's opener, the session the load
-declared, the loop's `schema`, and, beside them, three facts the load declared about
-what crosses. Whether every kind crosses carrying its envelope or only the kinds named
-do, which kinds are named, and the payload key paths elected for each. It is sent whole
-at every standing of the channel and never per event. **The same three facts are written
-into the record**, on the `load` event's payload per `weaver-trace-Spec` section 3, so a
-reader of a finished record knows the rule this seam carried without being told it.
-**The first of the three is a term of this seam and not a shorthand for the other two**:
-a deployment electing every kind and no paths is saying something a list of kinds cannot
-say, and the record that flattened it into a list would be recording a different rule.
-The record carries the rule and not the session, which rides the opener by the clause
-below and reaches a reader from the envelope of every event. That matters to nobody
-standing this seam and to everyone replaying it: a replay preloads under the rule the
-record names or it preloads a different session under a rule of its own. **The session
-rides the opener rather than the ask**, per the operator's ruling of 2026-08-20 on the
-custody defect: it is a load-declared fact standing for the channel's life, the same
-shape as the election it sits beside, and a restarted member relearns it with its
+declared, the agent's laid `schema`, and, beside them, three facts the load declared
+about what crosses. Whether every kind crosses carrying its envelope or only the kinds
+named do, which kinds are named, and the payload key paths elected for each. It is sent
+whole at every standing of the channel and never per event. **The same three facts are
+written into the record**, on the `load` event's payload per `weaver-trace-Spec` section
+3, so a reader of a finished record knows the rule this seam carried without being told
+it. **The first of the three is a term of this seam and not a shorthand for the other
+two**: a deployment electing every kind and no paths is saying something a list of kinds
+cannot say, and the record that flattened it into a list would be recording a different
+rule. The record carries the rule and not the session, which rides the opener by the
+clause below and reaches a reader from the envelope of every event. That matters to
+nobody standing this seam and to everyone replaying it: a replay preloads under the rule
+the record names or it preloads a different session under a rule of its own. **The
+session rides the opener rather than the ask**, per the operator's ruling of 2026-08-20
+on the custody defect: it is a load-declared fact standing for the channel's life, the
+same shape as the election it sits beside, and a restarted member relearns it with its
 reopened channel exactly as it relearns the election. An asker naming its own session on
 every question would put the fact on the wire per ask and would make the asking loop
 state something it has no reason to know. What the member does with it is its own, per
@@ -111,12 +113,15 @@ distilled event, carrying the envelope whole and the elected payload pairs besid
 each pair a payload key path and the value the canonical JSON held at it. The `ask`: one
 question the harness puts to the holdings on the standing channel, carrying a name from
 the closed vocabulary section 2 enumerates. The `answer`: the custodian's one reply to
-one well-formed ask, sent only when asked and at no other time. The `schema`: the loop's
-declaration of the tables its state takes, their keys and constraints, and the rows a
-distillate of each kind lands as, carried in the opener, per the operator's ruling of
-2026-10-02 on issue #1. **Its content is the loop's and this contract names only its
-carriage**: what a schema says is the loop act's to write, and a schema the custodian
-cannot stand refuses the opener rather than standing in part.
+one well-formed ask, sent only when asked and at no other time. The `schema`: the
+agent's laid schema, the schema file of `weaver-types-Spec` section 2.1 that Weaver Web
+writes and admin lays in the agent's territory and carries on the enter, declaring the
+tables beside the neutral substrate with their keys and columns, the tee's election and
+the named queries, carried in the opener, on the operator's rulings of 2026-12-11 that
+the agent owns its schema, that nothing on the agent's side changes it, and that a
+changed schema is a new agent. **Its content is Weaver Web's and never the loop's, and
+this contract names only its carriage**: a schema the custodian cannot stand, a named
+query that does not prove among it, refuses the opener rather than standing in part.
 
 ```graph
 edge: draws
@@ -155,12 +160,12 @@ edge: defines
 from: weaver-harness-state-contract
 to: answer
 
-node: loop-schema
+node: laid-schema
 kind: term
 
 edge: defines
 from: weaver-harness-state-contract
-to: loop-schema
+to: laid-schema
 ```
 
 ## 1. What this contract governs
@@ -174,15 +179,15 @@ party owes, how the seam fails, and what neither party may do. It is read alongs
 
 **Ingest, flowing, one direction, and the election opens it.** The first
 traffic on every standing of the channel is the election itself, whole: the
-elected kinds and their payload key paths, as the load declared them, and the loop's
-schema. The custodian needs the election before the first distillate, because its
-indexes are built from it and its schema stood from it at load, and a restarted member
-receives the identical election with its reopened channel, which is what keeps the
-selection deterministic across the processes of one load. After the opener,
-the harness sends a `distillate` per elected event, in sequence order, and per event
-the tee carries whole whatever the election: a turnless `message.system`, a
-`message.restored` and, as of `weaver-harness-loop-contract` version 3, a
-`state.write`, the value a loop wrote, whose whole point is to reach the holdings
+elected kinds and their payload key paths, as the load declared them, and the agent's
+laid schema, which the harness carries from the enter. The custodian needs the election
+before the first distillate, because its indexes are built from it and its schema stood
+from it at load, and a restarted member receives the identical election with its
+reopened channel, which is what keeps the selection deterministic across the processes
+of one load. After the opener, the harness sends a `distillate` per elected event, in
+sequence order, and per event the tee carries whole whatever the election: a turnless
+`message.system`, a `message.restored` and, as of `weaver-harness-loop-contract` version
+3, a `state.write`, the value a loop wrote, whose whole point is to reach the holdings
 (`weaver-trace-Spec` section 11). Each crosses as the distillate's own shape, one pair
 per top-level payload member, so nothing in this seam's vocabulary is added for it. The
 harness is owed nothing back: the fact has one home, state's holdings, and a
@@ -216,7 +221,7 @@ that date that read held events, `shape`, `recall`, `replay` and `identity`, ans
 within the session the opener declared**, because each was elected to, so holdings of an
 earlier session stay outside their view: that bound is each ask's own definition and
 never the store's wall. An ask that reaches across sessions enters under section 7 like
-any further ask, with the loop act that writes the schema it reads.
+any further ask.
 
 **The ask vocabulary is closed and enumerated here, and it holds eight names: `shape`,
 `recall`, `replay`, `grants`, `identity`, `snapshot`, `restored` and `read`.** **The live
@@ -245,8 +250,8 @@ own shape served back - so what returns is exactly what the election kept, no
 more recallable than it was distillable. Ordering is custody's organizing licence and
 every judgment about what to keep, summarize, or drop in the rebuilt context is the
 loop's. **The choice of the message kinds is a loop opinion custody holds for now**, per
-the operator's ruling of 2026-10-02: it leaves into the loop's schema with the act that
-writes it, under section 7, and so does the identity ask's newest-run rule below.
+the operator's ruling of 2026-10-02: it stays custody's until an act moves it, under
+section 7, and so does the identity ask's newest-run rule below.
 
 **The `replay` ask returns the session's elected events whole, in landing
 order**, added 2026-08-24 against the diagnostic replay loop's need: the
@@ -318,10 +323,10 @@ of 2026-10-06 (#1) that the system prompt is state, which supersedes the narrowi
 2026-10-02 to the diagnostic load: the harness asks once at every enter, after this seam
 stands, after `restored` at a serving enter, and before the decode session opens, and
 seats what custody answers (a `Seeding` run asks it never, since it seats nothing and
-enters the new prompt alone, on the operator's answer of 2026-12-02), the prompt admin's `seed` verb entered and a save point
+enters the new prompt alone, on the operator's answer of 2026-12-02), the prompt admin's `install-state` verb entered and a save point
 carried, per `weaver-harness-Spec` section 6.1. The ask carries no members. The answer carries one member, `messages`, the turnless
 `message.system` events of the declared session's most recent run that holds any, in
-landing order, because the seed's run writes the prefix and a load writes no prefix,
+landing order, because the install's run writes the prefix and a load writes no prefix,
 on the operator's rulings of 2026-10-06 (later, #1) and 2026-12-02, so the newest run
 holding any is the last seed's run and its prefix is the one in force, a later seed
 replacing it, each served as the
@@ -384,13 +389,17 @@ crosses this seam.
 **The `restored` ask answers what the load restored**, added 2026-10-02 on the Planner's
 ruling on #58's fourth review round, because the opener is one-way and a schema the
 member refuses would otherwise have no path to the enter. The harness sends it at every
-serving enter, after the opener and before it authors `load`. The ask carries no
+serving or `Seeding` enter, after the opener and before it authors `load`, the `Seeding`
+enter since the operator's rulings of 2026-12-11, so a named query that does not prove
+refuses an install as it refuses a load. The ask carries no
 members. The answer carries either `lineage`, the stamp of the save point the member
 restored, its digest, run, sequence and last turn, which the harness compares with the
 same four members of the enter's lineage and never with the members admin alone
 resolves, or nothing where it stood empty with
 no save point handed to it, or `refused` with a reason string, among them `schema-mismatch`
-where the save point's schema is not the opener's and `stamp disagrees with the image`
+where the save point's schema is not the opener's, `query-refused: <name>` where a named
+query of the laid schema does not prove (`weaver-state-Spec` section 3), and `stamp
+disagrees with the image`
 where the image's own last landing is not the stamp's; the harness refuses the enter on
 any reason. The member judges the save point at the opener,
 seats it, holds the outcome, and answers it once that is done, parking never; the
@@ -432,8 +441,8 @@ wins**, on the operator's ruling of 2026-12-04 between keyed and appended: every
 the member landed stays held as its event row, and the record keeps every write, landed
 or not, so the rule chooses what this ask answers and discards nothing. **The
 newest-write rule is a loop opinion custody holds for now**, like the recall's choice of
-message kinds, and it leaves into the loop's schema with the act that writes it, under
-section 7. **It answers within the declared session**, like every reading ask: a save
+message kinds, and it stays custody's until an act moves it, under section 7. **It
+answers within the declared session**, like every reading ask: a save
 point the member took carries the holdings across loads, so a value written in one load
 of the session is read in the next. A session the preload door landed holds a write only
 where its election carries both of the write's pairs, `key` and `value`, that door's
@@ -476,7 +485,8 @@ section 7 and does not exist until it merges there.
   ranking among them, the harness records the judgment on the trace and it crosses
   this seam as the distillate of that event and in no other form. No ask carries a
   judgment and no answer is ranked by the custodian: **the custodian serves what its
-  schema holds, and the ranking is the loop's**, held where its schema put it.
+  schema holds, and the ranking is the loop's**, held as the distillate of the event
+  that recorded it.
 - **Asks from the enumerated vocabulary only, and a bounded wait.** The
   harness sends no ask this contract does not name, and it does not wait
   unboundedly for an answer: an answer that has not arrived inside the
@@ -507,8 +517,9 @@ section 7 and does not exist until it merges there.
 - **Custody whole.** What arrived is held, organized, and attributable by its
   envelope, and nothing that arrived is judged, ranked, or discarded by any
   policy of the custodian's own. Retention is total across runs and sessions in the
-  neutral substrate, and the loop's tables hold what its schema admits, a
-  distillate the schema refuses landing there alone.
+  neutral substrate, and the laid schema's declared tables hold the Install state rows
+  they admit, a landing whose row a declared table refuses rolling back whole and
+  refusing the install that sent it (`weaver-state-Spec` section 4).
 - **The save point and the restore faithful.** A save point holds exactly the
   holdings the stream carried before its ask, stamped with the position they cover, and
   is never overwritten. A load from it holds exactly what it holds,
@@ -590,9 +601,9 @@ direction's first shape was a change under this protocol and landed
 2026-08-19 with the loop act the charter named, which is the
 sentence above kept as the rule it demonstrated: a second ask name enters
 by the same door. **The schema's content is not a change under this protocol**: what
-the loop's schema says is the loop's, and a new schema is a new load's opener, like a
-new election. Its carriage in the opener is this contract's, and so is any ask that
-serves what a schema holds.
+the agent's laid schema says is Weaver Web's, and a changed schema, a changed election
+among it, is a new agent, on the operator's rulings of 2026-12-11. Its carriage in the
+opener is this contract's, and so is any ask that serves what a schema holds.
 
 ## 8. Conformance
 

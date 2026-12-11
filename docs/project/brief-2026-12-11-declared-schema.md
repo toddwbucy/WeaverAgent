@@ -48,17 +48,29 @@ tee's landings per table) and the drop order if this act slips.
     prepares it against the stood schema, and refuses one that does not prepare, writes,
     or names parameters other than those declared.
   - The agent ignores every `about`. Weaver Web shows them, and a copied file keeps them.
-- **The declaration binds the file by digest.** `[state-schema]` carries `sha256` (the
-  file's bytes as laid, with no canonical form), `version` (Weaver Web's number) and
-  `origin` (an opaque string naming the producer's template). A serving declaration
-  carries it. `[state-election]` in a declaration retires and refuses by name, as
-  `[restore]` does.
-- **Admin lays the file once, and never replaces it.** `weaver-admin lay-schema <agent>`
-  reads the bytes on standard input while the agent is unloaded. It refuses bytes whose
-  sha256 differs from the declaration's, a file the grammar refuses, and any file where
-  one is already laid, unless the bytes are the same. A changed schema is a new agent
-  (ruling 2), so there is no replace verb. Admin-con reaches it by `lay_schema`, service
-  version 8.
+- **The declaration binds the file by digest, and admin writes the binding.**
+  `[state-schema]` carries `sha256` (the file's bytes as laid, with no canonical form),
+  `version` (Weaver Web's number) and `origin` (an opaque string naming the producer's
+  template). Weaver Web writes no agent file (the planning seat's note of 2026-12-11, on
+  a measurement of Weaver Web): it hands over the bytes and names their sha256, version
+  and origin. So the key is written on the agent's side, by admin alone. A new agent's
+  declaration carries none, and the parse takes a serving declaration without it, its
+  absence meaning no schema is laid yet. `validate`, `load` and `install-state` refuse
+  naming `state-schema` until the schema is laid, the loop's judgment running before
+  the schema's so a new agent's `validate` still refuses naming `loop`.
+  `[state-election]` in a declaration retires and refuses by name, as `[restore]` does.
+- **Admin lays the file and writes the key, once, and never replaces either.**
+  `weaver-admin lay-schema <agent>` reads a frame naming `length`, `sha256`, `version`
+  and `origin`, then the bytes, on standard input while the agent is unloaded. It judges
+  the digest against the frame and the bytes against the grammar. Where nothing is laid
+  and the declaration names no schema, it lays `schema.toml` and then appends
+  `[state-schema]` to the declaration, each by a temporary, a sync and a rename. Where
+  both already stand with the frame's values it writes nothing, and where only the file
+  stands with these bytes (a lay stopped between its two writes) it writes the key. Any
+  other case refuses `laid`. So the key and the laid bytes cannot disagree: admin writes
+  both, or refuses. A changed schema is a new agent (ruling 2), so there is no replace
+  verb. Admin-con reaches it by `lay_schema`, service version 8, and `create-agent.sh`
+  may lay a schema file the operator names at creation by running `lay-schema` itself.
 - **The load carries the laid schema to the member.** Admin reads the file at the
   inventory, judges it against the declaration's digest, and hands it on the enter. The
   harness carries it in the opener. The member stands each declared table beside `event`

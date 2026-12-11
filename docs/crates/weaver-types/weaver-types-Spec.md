@@ -56,7 +56,7 @@ document needs no node of its own.
 **Layout.** One module per charter subsection, re-exported at the root.
 
     src/lib.rs        re-exports, and nothing else
-    src/config.rs     the agent config and its eleven fields, section 2
+    src/config.rs     the agent config and the schema file, section 2
     src/identity.rs   peer identity and the authorization predicate, section 3
     src/wire.rs       the organ wire vocabulary and the envelope, section 4
 
@@ -187,10 +187,10 @@ the agent's root names as its `territory`,
 and the access group reads, and never readable by the agent: it is
 `root:weaver-<agent>-admin 0640`, and no uid of the agent holds the access
 group, the state member passing the territory by its state group alone. **The declaration says how the agent is built; state says who it is**:
-the system prompt is an entry in state management, entered through admin's `seed` verb
-on the operator's ruling of 2026-12-02 and carried by the agent's save points, per
-`weaver-admin-Spec` and `weaver-harness-Spec` section 6.1: `seed` reads it on standard
-input while the agent is unloaded, admin-con reaching the verb through
+the system prompt is an entry in state management, entered through admin's
+`install-state` verb on the operator's ruling of 2026-12-02 and carried by the agent's
+save points, per `weaver-admin-Spec` and `weaver-harness-Spec` section 6.1:
+`install-state` reads it on standard input while the agent is unloaded, admin-con reaching the verb through
 `weaver-admin-operator-contract` version 4's `install_prompt` ask, and no load reads
 it from the territory or from any file. The directory's place stays operator
 provisioning, outside what
@@ -210,7 +210,7 @@ pub struct AgentConfig {
     pub binding_kind: Option<BindingKind>,
     pub gate_instruction: Option<GateInstruction>,
     pub trace_sink: TraceSink,
-    pub state_election: Option<StateElection>,
+    pub state_schema: Option<StateSchema>,
     pub state_store: Option<StateStore>,
     pub lifecycle: Option<Lifecycle>,
     pub turn_context: Option<TurnContext>,
@@ -325,13 +325,12 @@ declaration written under either form fails its parse at the first load rather t
 seating a prefix that state does not hold. The system prompt was a string inside the
 declaration, then a file the declaration named; both were a reading of the prompt as
 configuration, and it is state: the prompt enters state management through admin's
-`seed` verb, on the operator's ruling of 2026-12-02, as the turnless `message.system`
-of a run under the `Seeding` binding, per `weaver-admin-Spec` and `weaver-harness-Spec`
-section 6.1, and from then on it is held
-and served by the state member and carried by the agent's save points, the declaration
+`install-state` verb, on the operator's ruling of 2026-12-02, as the turnless
+`message.system` of a run under the `Seeding` binding, per `weaver-admin-Spec` and
+`weaver-harness-Spec` section 6.1, and from then on it is held and served by the state member and carried by the agent's save points, the declaration
 saying how the agent is built and state saying who it is. **The mechanism holds no
 opinion about the prompt's content**, on the operator's rulings of 2026-10-02: the
-operator is assumed competent, and the trace's `message.system` event of the seed's
+operator is assumed competent, and the trace's `message.system` event of the `Seeding`
 run shows, byte for byte, what the model was given. `DecoderInstruction` loses its
 `identity` member with this ruling, per section 4, the open's prefix being the state
 member's answer under every binding.
@@ -362,10 +361,10 @@ decide it.** The `[[spu-instruction.decoder.identity]]` table of before 2026-10-
 the `identity-file` key of #57 are each a key no organ registers, so each refuses
 `UnknownField` naming it under the unknown-key rule below, and a declaration written
 under either fails its parse by name at the first load rather than seating a prefix
-state does not hold. The remedy is the seed: the key or the table is removed, and the
-prompt's text enters state through admin's `seed` verb while the agent is unloaded, per
-`weaver-admin-Spec` and `weaver-harness-Spec` section 6.1, on the operator's ruling of
-2026-12-02.
+state does not hold. The remedy is `install-state`: the key or the table is removed,
+and the prompt's text enters state through admin's `install-state` verb while the agent
+is unloaded, per `weaver-admin-Spec` and `weaver-harness-Spec` section 6.1, on the
+operator's ruling of 2026-12-02.
 
 **`surprisal_election` is a bare `bool` and `field_election` is an
 `Option`, which is a difference in what each has to say rather than an
@@ -467,7 +466,7 @@ at which a field sits changes nothing about what its absence means.
 exchange's source per the harness handoff's first question: the canonical
 messages the identity prefix is rendered from are state rather than
 configuration since the operator's ruling of 2026-10-06 (#1): the operator enters
-them through admin's `seed` verb (the ruling of 2026-12-02), the state
+them through admin's `install-state` verb (the ruling of 2026-12-02), the state
 member holds them, the
 harness seats what the member answers at every load and carries them
 uninterpreted, and the SPU consumes them at the session's open. The declaration
@@ -560,25 +559,35 @@ struct's field list, and the refusal is against that surface rather than against
 type. The property below is unchanged by that and is why the rule exists. Charter
 section 5 rules that absence is never read as a default unless the charter says a field
 is optional and says what its absence means. The fields optional by exactly that rule's
-own terms are named below, each with what its absence means, and one more is an option
-at the parse for a different reason, named after them. `state_election` may be absent because `weaver-state-PRD` section 4 rules
-what absence means, the default election, the envelope of every kind and nothing more,
-so a deployment that elects nothing still holds the session's shape by the charter's
-sentence rather than by a parser's guess. The resolved spelling of that default is fixed
-here so two resolvers cannot disagree: `all_kinds` true and `keys` empty. The empty list
-is only the default's spelling, not a constraint on the pair: `keys` stays meaningful
-beside `all_kinds` true, each named kind adding payload paths on top of the envelope
-every kind already crosses with. **Every kind means every kind but the save-point
-kinds**, which no election matches, per `weaver-harness-state-contract` section 3 on
-the rulings of 2026-10-02 on #58. `EnterPayload` carries the election resolved, admin
-filling that ruled default at inventory, so the worker never re-derives an absence. When
-the block is present, both its members are required, the required-field discipline
-resuming inside it. `state_store` may be absent because `weaver-state-PRD` section 4
+own terms are named below, each with what its absence means, and two more are options
+at the parse for a different reason, named after them. **The tee's election is the
+schema's and not the declaration's**, on the operator's ruling of 2026-12-11 that the
+tee's filter is part of the schema (section 2.1): `[state-election]` retires from the
+declaration, and a declaration carrying it refuses `UnknownField` naming
+`state-election` under the unknown-key rule below, as `[restore]` does. The election
+is the schema file's `[election]`, in the grammar `[state-election]` had, and that table
+may be absent because `weaver-state-PRD` section 4 rules what absence means, the default
+election, the envelope of every kind and nothing more, so a schema that elects nothing
+still holds the session's shape by the charter's sentence rather than by a parser's
+guess. The resolved spelling of that default is fixed here so two resolvers cannot
+disagree: `all_kinds` true and `keys` empty, which is the meaning of a schema file with
+no `[election]`. The empty list is only the default's spelling, not a constraint on the
+pair: `keys` stays meaningful beside `all_kinds` true, each named kind adding payload
+paths on top of the envelope every kind already crosses with. **Every kind means every
+kind but the save-point kinds**, which no election matches, per
+`weaver-harness-state-contract` section 3 on the rulings of 2026-10-02 on #58.
+`EnterPayload` carries the election resolved, admin resolving it at inventory from the
+laid file it judged against the declaration's digest and filling that ruled default
+where the file has no `[election]` and for a diagnostic declaration, which names no
+schema, so the worker never re-derives an absence. When `[election]` is present,
+both its members are required, the required-field discipline resuming inside it.
+`state_store` may be absent because `weaver-state-PRD` section 4
 rules what absence means, the embedded engine with the state member standing. Present, its
 `engine` names which port the deployment elects, as of 2026-09-04: `sqlite` the embedded
 engine. **Every agent has a state member, and `none` retires** (the operator's ruling of
 2026-12-02): an agent's system prompt is state, state is never a flat file, so every
-agent stands a member, however little of its schema the loop uses. `none` is not in the
+agent stands a member, and the member stands the agent's schema however little of it
+the loop reads. `none` is not in the
 grammar, so a declaration electing it refuses `BadValue` naming `state-store.engine`, as
 `[restore]` refuses by name (section 2). **An engine
 this build does not provide refuses at the parse**, `BadValue` naming
@@ -602,7 +611,15 @@ do not share: presence follows the resolved kind rather than standing alone, a s
 binding requiring it and a diagnostic binding excluding it, per the contract's shape
 rule of 2026-08-24. The parse cannot see a cross-field rule, checking each field alone,
 so it parses as an option and the rule is admin's at inventory, before a process exists,
-per `weaver-admin-Spec` section 4. **`trace_sink` is required under either kind**, and
+per `weaver-admin-Spec` section 4. **`state_schema` may be absent because no schema is
+laid yet**: a new agent's declaration carries none, and admin writes `[state-schema]`
+into it when it lays the schema file (section 2.1). So the parse takes a serving
+declaration without it, and admin's inventory refuses a serving agent's `validate`,
+`load` and `install-state` naming `state-schema` until a schema is laid
+(`weaver-admin-Spec` section 4). Its one rule at the parse is by the kind, as the decode binding's `sha256`
+is: a diagnostic declaration carrying it refuses `BadValue` naming `state-schema`, a
+replay standing no declared table.
+**`trace_sink` is required under either kind**, and
 briefly was not: an act of 2026-08-24 made it conditional on the reading that a
 diagnostic binding authors nothing, and the operator's ruling of the same date replaced
 that reading with a composition, every binding authoring a record and the kind selecting
@@ -687,15 +704,15 @@ the two authorities answer different questions rather than one question twice.
 `weaver-trace` holds its own `Election` of the same shape because that crate depends on
 nothing, not even this floor, and cannot spell a type it does not link. From 2026-08-25
 the record carries that second form on the `load` event, per `weaver-trace-Spec` section
-3, which makes four representations of one fact: this declaration, the enter payload,
-the tee's own, and the record's. **Field spellings are each renderer's and are not
-shape**: this declaration renames for the operator's file and the record renders
-`all_kinds`, which `weaver-trace-Spec` section 3 argues cannot be renamed without moving
-a live seam. This side renames for a file rather than a seam, per the kebab-case
-election above. **A divergence of shape among them is a defect against this section**
-rather than a choice a reader makes, per G5, and unifying the types is not owed: it
-would cost `weaver-trace` a no-dependency property that is load bearing for its own
-reasons in order to buy a name.
+3, which makes four representations of one fact: the schema file's `[election]`, the
+enter payload, the tee's own, and the record's. **Field spellings are each renderer's
+and are not shape**: the schema file renames for the file its writers read and the
+record renders `all_kinds`, which `weaver-trace-Spec` section 3 argues cannot be renamed
+without moving a live seam. This side renames for a file rather than a seam, per the
+kebab-case election above. **A divergence of shape among them is a defect against this
+section** rather than a choice a reader makes, per G5, and unifying the types is not
+owed: it would cost `weaver-trace` a no-dependency property that is load bearing for its
+own reasons in order to buy a name.
 
 **`trace-sink` names a sink and not only a path.** A file, a pipe, or a socket are
 all conforming sinks, per `weaver-admin-operator-contract` section 3, so the field
@@ -971,6 +988,252 @@ tag: perturbation
 edge: asserts
 from: weaver-types
 to: types-unknown-key-refuses
+```
+
+### 2.1 The schema file
+
+**The agent owns its schema, and nothing on the agent's side changes it**, on the
+operator's ruling of 2026-12-11: "the agent owns it own schema. HOWEVER that schema is
+created by weaverweb and is stored in weaver web as a versioned number file that can be
+reused for other agents ... we do not allow the agent to edit its own schema". Weaver
+Web writes the file, admin lays it in the agent's territory once, and no verb replaces
+it. **A changed schema is a new agent**, on the operator's ruling of the same date ("a
+changed schema makes a new agent"): no schema migrates in place, and a fork is
+always a new agent, with the schema and the state brought into it. **The tee's filter
+is part of the schema**, on the operator's ruling of the same date ("changing what the
+tee filters are is a change to the schema, so yeah, a new agent"), so the election is
+the file's `[election]` and not the declaration's (section 2). The loop supplies no part
+of the schema: it supplies no table and no SQL, and its `write` and `read` land where
+`weaver-harness-loop-contract` section 2.2 lands them.
+
+**The declaration binds the file by digest, and admin writes the binding.** Weaver Web
+writes no agent file, on the planning seat's note of 2026-12-11 on a measurement of
+Weaver Web: it hands over the file's bytes and names their sha256, version and origin.
+So the declaration's `[state-schema]` is written on the agent's side, and admin is its
+one writer: `lay-schema` writes both the laid file and the table, or refuses
+(`weaver-admin-Spec` section 4, the schema, laid). A new agent's declaration carries no
+table, and its absence means no schema is laid yet (section 2). The table is
+`StateSchema`, closed at three members, every one required where the table stands:
+
+```rust
+pub struct StateSchema {
+    pub sha256: String,
+    pub version: u64,
+    pub origin: String,
+}
+```
+
+`sha256` is the SHA-256 of the file's bytes as laid, 64 lowercase hexadecimal
+characters. **There is no canonical form**: no party reformats, re-renders or
+normalizes the file before digesting it, so Weaver Web digests the bytes it wrote and
+admin digests the bytes it reads, and the two agree exactly where the bytes do (Weaver
+Web's seventh ask). `version` is Weaver Web's number for the file, an integer from 1 to
+2^63 - 1, the largest TOML holds, recorded and never ordered by the agent. `origin`
+names the producer's template, a string of 1 to 255 bytes, each a printable ASCII byte
+(0x20 to 0x7E), recorded and never resolved: Weaver Web's identity for a template with
+its numbered version is one such string, so an agent's declaration names the template
+its schema came from and a fork can find it (Weaver Web's sixth ask). The lay's frame
+carries the three under the same rules (`weaver-admin-operator-contract` section 8.16),
+and admin writes them as the frame names them. A key outside the three refuses
+`UnknownField` naming `state-schema.<key>`, a missing member refuses `MissingField`
+naming `state-schema.<member>`, and a value outside its rule refuses `BadValue` naming
+the member. A serving declaration may carry the table or not, and a diagnostic one
+carrying it refuses (section 2). This crate holds no digest (section 1), so whether the
+laid bytes match `sha256` is admin's judgment, made at the lay and at every inventory
+(`weaver-admin-Spec` section 4), and the `load` event names the three members
+(`weaver-trace-Spec` section 3).
+
+**The file is `schema.toml`: TOML in the declaration's 1.0 grammar, UTF-8, at most 65536
+bytes.** Its parse takes the bytes, so the bound and the encoding are judged before the
+grammar is, and returns the whole file or a typed error, as `parse` does:
+
+```rust
+pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError>
+
+pub struct SchemaFile {
+    pub about: Option<String>,
+    #[serde(default)]
+    pub table: Vec<DeclaredTable>,
+    pub election: Option<StateElection>,
+    #[serde(default)]
+    pub query: Vec<NamedQuery>,
+}
+
+pub struct DeclaredTable {
+    pub name: String,
+    pub about: Option<String>,
+    pub key: String,
+    pub column: Vec<DeclaredColumn>,
+}
+
+pub struct DeclaredColumn {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub column_type: ColumnType,
+    pub required: bool,
+    pub about: Option<String>,
+}
+
+pub enum ColumnType {
+    Text,
+    Integer,
+    Boolean,
+    Json,
+}
+
+pub struct NamedQuery {
+    pub name: String,
+    pub about: Option<String>,
+    pub sql: String,
+    #[serde(default)]
+    pub parameters: Vec<QueryParameter>,
+}
+
+pub struct QueryParameter {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub parameter_type: ParameterType,
+}
+
+pub enum ParameterType {
+    Text,
+    Integer,
+    Boolean,
+}
+```
+
+The file's keys are kebab-case and its enums' spellings lowercase, as the declaration's
+are, and `StateElection` and `ElectedKindConfig` are section 2's types unchanged, parsed
+here from `[election]` rather than from the declaration. A file past 65536 bytes, or
+whose bytes are not UTF-8, refuses `Malformed` naming no field. A key no member names
+refuses `UnknownField` naming it, at the top level and inside every table alike. Every
+refusal inside a list names its place by index from zero, as `identity.<n>.role` does:
+`table.<n>.column.<m>.type`, `query.<n>.parameters.<m>.name`.
+
+**A name is an identifier**: a lowercase ASCII letter, then at most 62 lowercase ASCII
+letters, digits or underscores, `[a-z][a-z0-9_]{0,62}`. The rule holds every table,
+column, query and parameter name, and a name outside it refuses `BadValue` naming the
+member. Table names are unique in the file, column names unique in their table, query
+names unique in the file and parameter names unique in their query, and a second use
+refuses `BadValue` naming the second. **A table never takes a name the store holds
+for itself**: `event`, `field`, `message`, `part`, `measurement` and `series`, the
+store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event` and
+`series_event`, its indexes, which share the tables' namespace, and any name beginning
+`sqlite_`, the engine's, or `field_elected_`, the election's indexes
+(`weaver-state-Spec` section 3). Each refuses `BadValue` naming `table.<n>.name`. A
+name that is an SQL keyword is not refused here, and the member stands every declared
+name quoted.
+
+**A table is a name, an `about`, one key and its columns**, from 0 to 32 tables a file.
+Each table has 1 to 32 columns. A column has a `name`, a `type`, a `required` flag and
+an `about`. `type` is one of four, any other value refusing `BadValue` naming
+`table.<n>.column.<m>.type`: `text`, a UTF-8 string, `integer`, a signed 64-bit integer
+from -2^63 to 2^63 - 1, the engine's range, narrower than the write grammar's -2^63 to
+2^64 - 1, `boolean`, true or false, and `json`, a value under the loop's write grammar
+(`weaver-harness-loop-contract` section 2.2) held as its compact spelling, the spelling
+that section names, so a value of any shape the loop could write is carried whole
+(Weaver Web's second ask). `required` is a plain flag and nothing else: where it is true
+the column is `NOT NULL`, and where it is false a row may leave the column without a
+value, so a reader draws "required" without parsing an expression (Weaver Web's third
+ask). It is itself required: an absent `required` refuses `MissingField` naming it, the
+flag defaulting to neither. **`key` names exactly one of the table's columns**, which is
+the table's key, unique in it and the one index it carries. A key naming no column of
+the table, or a column whose `required` is false, refuses `BadValue` naming
+`table.<n>.key`. A composite key is not in the grammar: `key` is one name, and a list
+there refuses `BadValue` naming it (Weaver Web's first ask). The grammar holds no check
+expression, default, foreign key, trigger, view or index beyond the key, and a later act
+adds any of them by addition.
+
+**`[election]` is `[state-election]`'s grammar unchanged**: `all-kinds` and `keys`, each
+`keys` entry a `kind` and its `paths`, both members required where the table stands, and
+its absence the default election (section 2). A declaration's former `[state-election]`
+moves into the file without translation and reads the same there (Weaver Web's fifth
+ask).
+
+**A query is a name, an `about`, one statement and its parameters**, from 0 to 32
+queries a file. `sql` is one `SELECT` statement, which the member proves below, its text
+1 to 8192 bytes, carrying no control character but tab, line feed and carriage return.
+`parameters` lists the named parameters the statement takes, each a `name` under the
+identifier rule and a `type`, `text`, `integer` or `boolean`, and the statement
+references each as `:name`. Absent, `parameters` is the empty list, a query that takes
+none. The loop names a declared query and never supplies SQL. Which ask runs one, and
+what it answers, is a later act's.
+
+**Every `about` is ignored by the agent and kept by the file** (Weaver Web's fourth
+ask). The file's top-level `about` and each table's, column's and query's are optional
+strings, absent meaning no sentence, and the parse judges each a string and nothing
+more. No organ reads one: none reaches a table, a record or a prompt. The file keeps
+them because the file is its bytes as laid and the digest covers them, so a copied file
+carries its sentences, which Weaver Web shows.
+
+**The parse judges the grammar, the bounds and the names, and the state member judges
+what needs an engine.** Admin links no engine, so its judgment at the lay and at every
+inventory is this parse beside the digest. What the parse cannot see is the member's at
+open, against the tables it stood (`weaver-state-Spec` section 3): each query prepares
+against the stood schema as exactly one statement, the engine reports it writes
+nothing, and the parameters it names are exactly the declared ones. A query that fails
+any of the three refuses the open, naming the query. Admin judges a table's Install
+state entry against the table's columns and its bound (`weaver-admin-operator-contract`
+section 8.16).
+
+**The bounds Weaver Web shows are five**, each of which it refuses before Install state
+(Weaver Web's eighth ask): at most 32 tables a file, 32 columns a table and 32 queries a
+file, each refusing `BadValue` naming the list, a file of at most 65536 bytes, and a
+table's Install state entry of at most 61440 bytes spelled, which is admin's
+(`weaver-admin-operator-contract` section 8.16) and the same number as a `state.write`
+value's bound, since the `Seeding` run writes the entry as one `state.write`
+(`weaver-trace-Spec` section 3). Admin judges the first four at the lay and at every
+inventory, by this parse, and the fifth at Install state. The statement's 8192 bytes is
+a sixth bound, held by the same parse.
+
+**Template 1 is the one entries table**, on the operator's ruling of 2026-12-11 that
+existing agents' entries carry into a schema with one entries table: one table,
+`entries`, keyed by `key`, with `value` a required `json`. An existing agent is
+recreated under it and its entries installed as that table's rows. The file in full,
+with the election `deploy/create-agent.sh` writes and one query:
+
+```toml
+about = "Template 1: one entries table, a value under each key."
+
+[[table]]
+name = "entries"
+about = "One value under each key."
+key = "key"
+
+[[table.column]]
+name = "key"
+type = "text"
+required = true
+about = "The entry's name."
+
+[[table.column]]
+name = "value"
+type = "json"
+required = true
+about = "The entry's value, in its compact spelling."
+
+[election]
+all-kinds = true
+keys = [
+  { kind = "message.user", paths = ["content"] },
+  { kind = "message.assistant", paths = ["content"] },
+]
+
+[[query]]
+name = "entry"
+about = "The value under one key."
+sql = "SELECT value FROM entries WHERE key = :key"
+parameters = [{ name = "key", type = "text" }]
+```
+
+Once admin lays it, the declaration carries its digest beside Weaver Web's two names for
+it, the table admin appended:
+
+```toml
+[state-schema]
+sha256 = "<64 lowercase hex of schema.toml as laid>"
+version = 1
+origin = "<the template's identity>"
 ```
 
 ## 3. Peer identity and the authorization predicate
@@ -1360,7 +1623,7 @@ an unknown member and a missing `text` refuse by name, and `role` crosses as wha
 the line wrote, `null` included, for the harness to refuse every value, naming it, the
 string `system` included: every `system` line is refused, from every dialer, on the
 operator's ruling of 2026-12-02, the system prompt entering state through admin's
-`seed` verb (`weaver-admin-Spec`). The parse is `TurnRequest::parse`, which refuses a
+`install-state` verb (`weaver-admin-Spec`). The parse is `TurnRequest::parse`, which refuses a
 line that does not open an object before the typed decode, since serde reads a struct
 from an array by position and `["x","system"]` would otherwise read as a `system`
 line. Its refusal
@@ -1558,6 +1821,7 @@ pub enum LifecycleAnswer {
     PromptUnknown { save_point: String },
     SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
     ModelChecked { file_type: FileType, files: u64, artifact: String },
+    SchemaLaid { sha256: String, bytes: u64, version: u64, origin: String, again: bool },
 }
 
 pub struct SavePointLine {
@@ -1721,13 +1985,14 @@ gate-con's enrollment (`weaver-admin-Spec` section 4, gate-con's enrollment, and
 **The prompt act (2026-12-02) adds five answers, two refusals and one member**, for the
 system prompt and a previous state through admin (`weaver-admin-Spec` section 4, the
 prompt and the save points, and `weaver-admin-operator-contract` section 8.12), on the
-operator's ruling of 2026-12-02. The three new command lines add no directive: `seed`'s
-run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
-`read-prompt` and `list-save-points` reach no worker.
-- **`PromptSeeded`** answers `seed`'s prompt form: the prompt's `sha256` and byte count,
-  and the save point its run published.
-- **`StateSeeded`** answers `seed`'s state form, on the operator's ruling of 2026-12-10:
-  the same three, and `entries`, one `SeededEntry` per entry in write order, naming its
+operator's ruling of 2026-12-02. The three new command lines add no directive:
+`install-state`'s run, the verb that act named `seed` (`weaver-admin-Spec` section 4,
+`install-state` is `seed` renamed), receives the ordinary `Enter`, under the `Seeding`
+binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
+- **`PromptSeeded`** answers `install-state`'s prompt form: the prompt's `sha256` and
+  byte count, and the save point its run published.
+- **`StateSeeded`** answers `install-state`'s state form, on the operator's ruling of
+  2026-12-10: the same three, and `entries`, one `SeededEntry` per entry in write order, naming its
   `key`, the `sha256` of its value's spelling as the record holds it, and that
   spelling's `bytes`. No value crosses. At most 32 entries keep the answer within the
   64 KiB a verb's answer carries (`weaver-admin-Spec` section 4).
@@ -1745,11 +2010,12 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   within the 64 KiB a verb's answer carries, absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
   sha256 of the prompt the save point holds, or null where it holds none or its line
   carries no `prompt` member, which `PromptUnknown` tells apart for the latest line alone.
-- **`PromptRefused`** refuses `seed`'s input before any lock. `cause` is `frame`,
+- **`PromptRefused`** refuses `install-state`'s input before any lock. `cause` is `frame`,
   `digest` and `encoding` as `LoopRefused` names them, `identity`, a prompt whose
   identity answer would pass the state seam's answer bound, or `entries`, a state-form
-  entry outside the write's grammar or bounds, a key named twice, or more than 32
-  entries (`weaver-admin-Spec` section 4).
+  entry outside the write's grammar or bounds, a key named twice, more than 32 entries,
+  or an entry whose key names a table of the laid schema and whose rows break that
+  table's columns (`weaver-admin-Spec` section 4).
 - **`RestoreUnnamed`** refuses a `restore` whose standard input names no save point, or
   is out of its one-line shape.
 - **`ModelChecked`** answers `check-model`, on the operator's ruling of 2026-12-09: the
@@ -1782,16 +2048,17 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   sha256 names them, and admin writes no member (the planning seat's decision of
   2026-12-04). The Rust type is `HeldPrompt`: `One(sha256)`, `None`, or `Several`.
 - **`SavePointReport.entries`** is the count and digest of the entries a state-form
-  seed's `Seeding` run wrote and read back, present wherever the enter named entries, a
-  count of zero included, and absent on every other report, which admin
-  writes on that run's manifest line (`weaver-admin-Spec` section 4). **`EnterBinding::Seeding`'s
-  `entries`** names the same two for the memfd the enter carries, absent under the
-  prompt form. Both are absent on the wire where `None`, so a prompt-form seed's enter
-  and report keep their earlier bytes.
+  install's `Seeding` run wrote and read back, present wherever the enter named entries,
+  a count of zero included, and absent on every other report, which admin writes on that
+  run's manifest line (`weaver-admin-Spec` section 4). **`EnterBinding::Seeding`'s
+  `entries`** names the same two for the memfd the enter carries as its third
+  descriptor, absent under the prompt form. Both are absent on the wire where `None`, so
+  a prompt-form install's enter and report keep their earlier bytes.
 - **`EnterPayload.acts`** names the `sha256` and `count`, from 1 to 256, of the act
-  records a serving or `Seeding` enter hands in its sealed memfd (`weaver-admin-harness-contract` section 3),
-  absent where admin's queue is empty and always under the diagnostic binding, and absent
-  on the wire where `None`, so an enter that hands none keeps its earlier bytes.
+  records a serving or `Seeding` enter hands in its sealed memfd, its last descriptor
+  (`weaver-admin-harness-contract` section 3), absent where admin's queue is empty and
+  always under the diagnostic binding, and absent on the wire where `None`, so an enter
+  that hands none keeps its earlier bytes.
 - **`AdminActRecord` is the shape of one act's record**, on the operator's word of
   2026-12-11 that every admin act on an agent writes a timed record to that agent's
   trace. Admin renders it and the harness judges it, both through this type, and the
@@ -1812,11 +2079,38 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   word of 2026-12-11 in the widened seed's code act): the strict reading of a JSON value
   that refuses a member named twice and a lone surrogate, a key's rule, a written value's
   judgment and compact spelling (`weaver-harness-loop-contract` section 2.2), and a
-  state-form seed's entries judged and spelled in their canonical form
-  (`weaver-admin-Spec` section 4). They are pure functions over bytes and values, and take
-  no digest. The harness's relay judges a loop's `write` with them, admin judges a seed's
-  entries with them, and the harness reads the seed's memfd back with them, so every
-  digest over a spelling is taken over one implementation's bytes.
+  state-form install's entries judged and spelled in their canonical form
+  (`weaver-admin-Spec` section 4). They are pure functions over bytes and values, and
+  take no digest. The harness's relay judges a loop's `write` with them, admin judges an
+  install's entries with them, and the harness reads the install's memfd back with them,
+  so every digest over a spelling is taken over one implementation's bytes.
+
+**The schema act (2026-12-11) adds one answer and one refusal**, for the schema file
+laid in the agent's territory (`weaver-admin-Spec` section 4, the schema, laid, and
+`weaver-admin-operator-contract` section 8.16), on the operator's rulings of 2026-12-11
+that the agent owns its schema and that a changed schema is a new agent. Its command
+line, `lay-schema`, adds no directive: it stands no run, reaches no worker, and admin
+answers it itself. `install-state` adds no answer: it answers as the verb the prompt act
+named `seed` answers, above (`weaver-admin-Spec` section 4, `install-state` is `seed`
+renamed).
+- **`SchemaLaid`** answers `lay-schema`, `schema_laid` on the wire: the `sha256` and the
+  byte count (`bytes`) of the file as laid, the `version` and `origin` the frame named,
+  which the declaration's `[state-schema]` now names beside the `sha256` (section 2.1),
+  and `again`, true where the file and the table both stood already with these values
+  and nothing was written.
+- **`SchemaRefused`** refuses `lay-schema`, nothing written. `cause` names which part
+  failed:
+  - `frame`, `digest` and `encoding`: the input, as `LoopRefused` names them, before any
+    lock, `frame` also naming a `version` or an `origin` outside section 2.1's rules.
+  - `grammar`: bytes the floor's schema grammar refuses (section 2.1), carrying the
+    member the parse names, absent where it names none.
+  - `laid`: a schema already laid or already named, the file or the declaration's
+    `[state-schema]` holding other values than the frame's, both left as they stood,
+    since a changed schema is a new agent and no verb replaces a laid schema.
+
+  A declaration that does not parse is `ConfigInvalid` as the parse names it, one whose
+  binding stands no declared table is `ConfigInvalid` naming `state-schema`, and a laid
+  file that does not judge is `BoundaryUnverified`, as at a load.
 
 **`spu_instruction` is absent under the `Seeding` binding alone**: that run stands no
 SPU, so the enter carries no instruction for one, and a `Seeding` enter carrying one, or
@@ -1884,6 +2178,7 @@ pub enum LifecycleRefusal {
     RestoreUnnamed,
     ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
     ModelUnread { path: String, reason: String },
+    SchemaRefused { cause: SchemaInput },
 }
 
 pub enum ModelCheck {
@@ -1903,6 +2198,14 @@ pub enum LoopInput {
     Frame,
     Digest,
     Encoding,
+}
+
+pub enum SchemaInput {
+    Frame,
+    Digest,
+    Encoding,
+    Grammar { field: Option<FieldName> },
+    Laid,
 }
 
 pub enum GateCause {
@@ -1944,6 +2247,14 @@ pub struct EnterPayload {
     pub turn_context: TurnContext,
     pub wires: Option<WiresElection>,
     pub acts: Option<HandedActs>,
+    pub schema: Option<CarriedSchema>,
+}
+
+pub struct CarriedSchema {
+    pub sha256: String,
+    pub bytes: u64,
+    pub version: u64,
+    pub origin: String,
 }
 
 pub struct WiresElection {
@@ -2081,10 +2392,10 @@ who could read it without the boundary file joining the tuple or the declaration
 digest. `cause` is section 3.1's `Cause`, which the harness records on the load event,
 as the `Leave` and `Stop` directives' own causes are recorded on the unload and stop
 events. **No prompt rides a load's enter, in bytes or by digest**, on the operator's
-ruling of 2026-10-06 (#1): the system prompt is state, entered through admin's `seed`
+ruling of 2026-10-06 (#1): the system prompt is state, entered through admin's `install-state`
 verb on the operator's ruling of 2026-12-02 (`weaver-admin-Spec`) and held by the
 member, so a load's enter names no file and admin reads none at a load, and the record
-of which prompt was in force is the `message.system` event the seed's run authors, per
+of which prompt was in force is the `message.system` event the `Seeding` run authors, per
 `weaver-trace-Spec` section 3. **`operator` rides the enter as of 2026-10-06**, the uid
 the root's `operator` key names, per `weaver-admin-Spec` section 9; it is admin's
 fact, copied from the root and read from no deployment by
@@ -2098,6 +2409,19 @@ runner's `hello` (`weaver-harness-loop-contract`). It is absent under a diagnost
 alone, never null: a serving binding with no loop folder is refused before the enter. An
 unknown member of it refuses. The interpreter and the grant are not in it: the launcher
 reads them from the grant file the stack laid (`weaver-harness-Spec` section 2.5).
+
+**`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
+the agent owns its schema and nothing on the agent's side changes it: the laid schema
+file's `sha256` and byte count as admin read and judged them, and the declaration's
+`version` and `origin` (section 2.1), which the `load` event names (`weaver-trace-Spec`
+section 3). The file's bytes cross apart, in a sealed memfd after the sink, the state
+channel's end and a state-form install's entries memfd and before the act records'
+memfd (`weaver-admin-harness-contract` section 3), since the file may hold more than the
+envelope does. It is present at every enter whose declaration names a schema and whose
+member stands, and absent, never null, otherwise. A serving or `Seeding` enter whose
+member stands always carries it, since admin refuses either before the enter where the
+declaration names no schema (`weaver-admin-Spec` section 4). An unknown member of it
+refuses.
 
 **`EnterBinding` is the kind resolved, and a directive disagreeing with its
 kind is unrepresentable rather than refused.** The config holds the kind as
@@ -2114,12 +2438,12 @@ a struct that does not exist, on the same ground as the one-case outcome of
 a term of its own, per the standing rule that the draws name the definitions
 and not the grouping, and the vocabulary node stays `binding-kind` alone.
 **`Seeding` carries the prompt's text**, on the operator's ruling of 2026-12-02: the one
-enter that carries a prompt, which only admin's `seed` verb sends
+enter that carries a prompt, which only admin's `install-state` verb sends
 (`weaver-admin-harness-contract` section 3). It is never a kind a declaration states:
 `binding-kind` takes `serving` or `diagnostic`, and `seeding` there refuses `BadValue`.
-Its text is the bytes `seed` judged: UTF-8 with no control character (Unicode category Cc)
-but tab, line feed and carriage return, and at most 32768 bytes in its escaped length,
-the bytes of its JSON string form with the quotes excluded
+Its text is the bytes `install-state` judged: UTF-8 with no control character (Unicode
+category Cc) but tab, line feed and carriage return, and at most 32768 bytes in its
+escaped length, the bytes of its JSON string form with the quotes excluded
 (`weaver-admin-operator-contract` section 8.12, #743). This crate holds the rule once,
 as `prompt_admits`, `prompt_escaped_length` and `PROMPT_ESCAPED_BOUND`, for admin and
 the harness alike. The bound keeps the enter that carries the prompt within one
@@ -2287,7 +2611,9 @@ two, `InTransition` where another invocation holds the invocation lock, per
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
 `LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
-is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `seed` `PromptSeeded` or `StateSeeded`,
+is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `install-state`
+`PromptSeeded` or `StateSeeded`, and its alias `seed` the same, `lay-schema`
+`SchemaLaid`,
 `read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points`
 `SavePoints`, and `check-model` `ModelChecked`, per `weaver-admin-Spec`
 section 4. A before-load
@@ -3189,6 +3515,20 @@ payload copies it into the other field or drops it, each field held independentl
 declaration** (#423) go with the key in the code act that retires it (section 2), which
 holds its `UnknownField` refusal by a perturbation-verified test as `[restore]`'s is.
 
+**The schema file's and `[state-schema]`'s tests are the parse's**, in the code act that
+lands section 2.1, each perturbation-verified. Template 1 parses whole, and the file
+with no `[election]` parses to no election. Each bound parses at its limit and refuses
+one past it: 32 tables, 32 columns, 32 queries, 65536 bytes and the statement's 8192.
+Each name the store holds refuses, as do a name outside the identifier rule, a second
+use of a name, a key naming no column, a key on a column not required, a list as the
+key, a column type outside the four, an absent `required`, an unknown key in each
+table, and bytes that are not UTF-8. In the declaration, `[state-election]` refuses
+`UnknownField` naming it, a serving declaration without `[state-schema]` parses to no
+schema and a diagnostic one carrying it refuses `BadValue`, and a digest of 63
+characters, one in upper case, a `version` of zero, an empty `origin`, one of 256 bytes
+and one carrying a control byte each refuse naming the member. Watched to fail when each
+check is removed from the parse.
+
 **Enforced by a perturbation-verified test at the parse.** Section 2's rule
 that every identity message carries `role: system` is a `BadValue` naming
 `identity.<n>.role`, beside the empty-device-list check. The test declares
@@ -3282,7 +3622,7 @@ already discharged.
   quietly overwritten: an unenforced rule that no section admits is
   indistinguishable from an enforced one. **Since 2026-10-06 no declaration
   carries an identity at all**, so the watches call the check over the messages
-  directly, as the harness's identity door and the seed's run apply it, and
+  directly, as the harness's identity door and the `Seeding` run apply it, and
   keep their perturbations unchanged.
 - In this crate: the declaration carries no identity, per section 2 on the ruling of
   2026-10-06, and both earlier forms refuse `UnknownField` by name, the

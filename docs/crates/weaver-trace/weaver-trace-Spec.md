@@ -329,6 +329,13 @@ pub struct Elections {
     pub cause: Cause,
     pub library_path: Option<String>,
     pub turn_context: TurnContext,
+    pub schema: Option<SchemaIdentity>,
+}
+
+pub struct SchemaIdentity {
+    pub sha256: String,
+    pub version: u64,
+    pub origin: String,
 }
 
 pub enum TurnContext {
@@ -1056,6 +1063,23 @@ member what to seat. A load authors no prefix, on the operator's ruling of 2026-
 once the agent is unloaded. The `identity_file` digest of #57 (2026-10-02) never reached
 a merged build and is not a member.
 
+**The `load` event names the agent's schema**, on the operator's rulings of 2026-12-11
+that the agent owns its schema and that a changed schema is a new agent
+(`weaver-types-Spec` section 2.1). `schema` is `SchemaIdentity`: `sha256`, the sha256
+hex of the schema file's bytes as laid, `version`, Weaver Web's number for it, and
+`origin`, the producer's opaque string, each as the declaration's `[state-schema]`
+names it and admin judged it against the laid bytes at the inventory, copied from the
+enter and never read from the deployment. Every `load` this crate writes names it, a
+serving and a `Seeding` run each standing under a declaration that binds a schema, and
+it rides the `Elections` payload on the drift reason above, so a record older than this
+act lacks the member, which reads as the schema being unrecoverable from the record and
+never as none. The declaration's digest covers the `[state-schema]` text, and the
+member is named apart because the record carries no declaration bytes, so a reader
+finds which schema stood, and which template it came from, off the record alone.
+Enforced by a perturbation-verified test: a load authored through an enter carrying a
+schema names its three members, watched to fail when the member is dropped from the
+shape and when a member is copied from anywhere but the enter.
+
 **`elision` carries its coordinates and `flush` does not need to.** An
 earlier draft of this section gave the elision `FlushCounts` on the reading
 that the two operations report the same two facts. They do not. **A flush is
@@ -1271,16 +1295,17 @@ member could not hold whole. **It has no digest form.** The event requires a tur
 the recorder refuses one without, **save in a `Seeding` run**, on the operator's ruling of
 2026-12-10, whose pick on the hub reads "Admin's seed writes each entry as a write event
 in its one run and publishes the save point": there the harness authors one turnless
-`state.write` for each of the seed's named entries, after the run's turnless
+`state.write` for each of the install's named entries, after the run's turnless
 `message.system` (`weaver-harness-Spec` section 6.1), and the recorder admits it turnless
 in that run alone: the harness receives the run's recorder with `TurnlessWrites::Admitted`
 under the `Seeding` binding and `TurnlessWrites::Refused` under every other (section 5),
-and the turn rule reads that and nothing in the event. **A seed's writes are marked by where they stand**, with no kind or
-member of their own: a turnless `state.write` stands only in a `Seeding` run, and a
-loop's always stands in a turn beside its `loop.ask`. **A `Seeding` run's `load` carries
-no `lineage`**, since a seed restores no save point, and a rebuild follows the lineage the
-record names (`weaver-state-Spec` section 3), so a seed's replacement of all of state
-stands on the record with no kind of its own. **It crosses the state tee whole under every election**
+and the turn rule reads that and nothing in the event. **An install's writes are marked
+by where they stand**, with no kind or member of their own: a turnless `state.write`
+stands only in a `Seeding` run, and a loop's always stands in a turn beside its
+`loop.ask`. **A `Seeding` run's `load` carries no `lineage`**, since an install restores
+no save point, and a rebuild follows the lineage the record names (`weaver-state-Spec`
+section 3), so an install's replacement of all of state stands on the record with no
+kind of its own. **It crosses the state tee whole under every election**
 (section 11): it is the one kind a loop's ask authors whose payload reaches state
 whatever the operator elected, so a loop's write reaches the store wherever a tee
 stands and takes it, and no other ask's value does. The write's `loop.ask` names the
@@ -1344,20 +1369,22 @@ admin saw it:
   section 8.4).
 - `inputs`, what the act read that decided it, each by `name`, `sha256` and `bytes` and
   never by value: `stdin` for a frame the verb read on standard input (an
-  `install-loop`'s wire file, a `seed`'s prompt or state form, a `gate-adopt`'s config,
-  a `restore`'s name), `declaration` for `agent.toml` as the inventory read it, and
-  `boundary` for `roles.toml` where one was read. Absent where the act read none of the
+  `install-loop`'s wire file, an `install-state`'s prompt or state form, a `lay-schema`'s
+  schema file, a `gate-adopt`'s config, a `restore`'s name), `declaration` for
+  `agent.toml` as the inventory read it, and `boundary` for `roles.toml` where one was
+  read. Absent where the act read none of the
   three. A further name is an amendment of this clause.
 - `answer`, the lifecycle answer's `kind` where the act answered (`loaded`,
   `state_seeded`, ...), or `refused`, the lifecycle refusal's word where it refused,
   exactly one of the two.
-- `run`, the run reference the act stood (a `load`'s or a `seed`'s run) or directed (an
-  `unload`'s, a `force-unload`'s, a `stop`'s or a `save-point`'s), absent where it
-  touched none. This is how the act relates to the run it started: the record names
+- `run`, the run reference the act stood (a `load`'s or an `install-state`'s run) or
+  directed (an `unload`'s, a `force-unload`'s, a `stop`'s or a `save-point`'s), absent
+  where it touched none. This is how the act relates to the run it started: the record names
   that run, while the envelope's `causal_parent` names the `load` of the run that
   carried it.
-- `save_point`, the name of the save point the act published or named, a `seed`'s, an
-  `unload`'s, a `save-point`'s or a `restore`'s, absent where it touched none.
+- `save_point`, the name of the save point the act published or named, an
+  `install-state`'s, an `unload`'s, a `save-point`'s or a `restore`'s, absent where it
+  touched none.
 - `started_wall_ms` and `ended_wall_ms`, the act's start and end on the wall clock in
   milliseconds since the epoch, and `started_monotonic_ns` and `ended_monotonic_ns`, the
   same two on the kernel's monotonic clock in nanoseconds, as decimal strings by this
@@ -1562,7 +1589,7 @@ to: trace-unrecovered-call-is-its-own-fact
 table's, and this crate's kinds carry it without a kind of their own. Within a run,
 `load` is first, then the `admin.act` records the enter handed, in the queue's order.
 Under the `Seeding` binding the run's one turnless `message.system` comes directly after
-them, then a state-form seed's turnless `state.write` events, one
+them, then a state-form install's turnless `state.write` events, one
 per entry in the entries' order, and the run opens no turn (`weaver-harness-Spec` section
 6.1). `save_point` comes before `unload`. A `fault` met in
 the SPU's release, and a recorder-pressure `fault`, come before `unload`, the release
@@ -1619,16 +1646,15 @@ crate's own `Election`, which the tee already holds, so the record carries the
 rule in the shape the tee applied it in and no reader reconstructs it from a
 neighbour's spelling.
 
-**The record spells it as the seam spells it, and that is not the declaration's
-spelling.** `weaver-types-Spec` section 2 renames the declared type's fields to
-kebab-case for the operator's file, so the declaration reads `all-kinds` and this
-member renders `all_kinds`. **The difference stands rather than being reconciled,
-because this type is the state seam's opener wire format** and not only the
-record's: `opener` renders it and the custodian parses it by those names. A
-rename here would move a live seam to spell a record more prettily, and the
-custodian's parse would fall back to the default election with nothing reported.
-**Two spellings of one fact is a cost this section names rather than pays to
-avoid**, and the reader that meets both is told which is which here.
+**The record spells it as the seam spells it, and that is not the schema file's
+spelling.** `weaver-types-Spec` section 2.1 renames the declared type's fields to
+kebab-case for the schema file, so the file reads `all-kinds` and this member renders
+`all_kinds`. **The difference stands rather than being reconciled, because this type is
+the state seam's opener wire format** and not only the record's: `opener` renders it and
+the custodian parses it by those names. A rename here would move a live seam to spell a
+record more prettily, and the custodian's parse would fall back to the default election
+with nothing reported. **Two spellings of one fact is a cost this section names rather
+than pays to avoid**, and the reader that meets both is told which is which here.
 
 **A replay reads the rule off the record, which is a deserialization, and this
 crate performs none of that read.** The reader is `weaver-analysis`, whose Spec
@@ -1636,23 +1662,23 @@ is owed, and **the shape it parses is this section's** rather than a spelling it
 invents.
 
 **One fact, four representations, and this act is what names their authorities.** The
-operator declares it as `weaver-types`' `StateElection`, admin resolves it into the
-enter payload, this crate holds it as `Election` for the tee, and the record now carries
-that same form, the tee's. **The duplication between the two types is forced rather than
-sloppy**: this crate depends on nothing, not even the floor, so it cannot spell the
-floor's type, and that no-dependency property is load bearing for its own reasons.
-**Authority splits by what is being asked.** What the term means on the state seam is
-`weaver-harness-state-contract`'s, which defines it there as that seam's vocabulary.
-What its declared shape is, which fields it has and what they mean, is
+schema file declares it as `weaver-types`' `StateElection`, admin resolves it from the
+laid file into the enter payload, this crate holds it as `Election` for the tee, and the
+record now carries that same form, the tee's. **The duplication between the two types is
+forced rather than sloppy**: this crate depends on nothing, not even the floor, so it
+cannot spell the floor's type, and that no-dependency property is load bearing for its
+own reasons. **Authority splits by what is being asked.** What the term means on the
+state seam is `weaver-harness-state-contract`'s, which defines it there as that seam's
+vocabulary. What its declared shape is, which fields it has and what they mean, is
 `weaver-types-Spec` section 2's, and a divergence in this crate's fields is a defect
-against it, per G5. **Field spellings are not in that authority's reach**, the
-declaration renaming for the operator's file and this crate rendering for a seam that
-already parses it, per the paragraph above. What this crate is authoritative for is the
-record's rendering of it, which is this section. Unifying the types is not owed and
-would cost the no-dependency property to buy a name.
+against it, per G5. **Field spellings are not in that authority's reach**, the schema
+file renaming for its writers and this crate rendering for a seam that already parses
+it, per the paragraph above. What this crate is authoritative for is the record's
+rendering of it, which is this section. Unifying the types is not owed and would cost
+the no-dependency property to buy a name.
 
 **It is an `Option` at the read and never absent from a record this crate
-writes.** Every load has an election, a deployment that elects nothing still
+writes.** Every load has an election, a schema file with no `[election]` still
 running under the default per charter section 11, so this crate emits the member
 on every `load` event from this act forward. The `Option` is for the reader, and
 it is what section 3's compatibility rule requires of any added member: **absence
@@ -2412,6 +2438,9 @@ the fact exists.
 - The tee's election on the `load` event: a payload rendered under a
   non-default election carries the rule back off the canonical form, watched to
   fail when the member is dropped from the shape.
+- The schema on the `load` event: a load authored through an enter carrying a
+  schema names its `sha256`, `version` and `origin`, watched to fail when the
+  member is dropped from the shape.
 - The envelope is not electable: a distillate carries the five as the canonical
   form spelled them, confirmed by watching the read fail when an envelope member
   is dropped from the frame's shape.
@@ -2568,18 +2597,22 @@ in.**
         pub paths: Vec<String>,
     }
 
-`Election` is the rule fixed at load, as the contract defines the term. With
-`all_kinds` true every kind crosses with its envelope, with it false only the
-kinds named in `keys` cross at all, and each `ElectedKind` names one kind as
-the canonical form spells it beside the payload key paths elected for it, each
-path dotted from the payload root. An entry with no paths is a meaningful
-election, presence itself being state. `Default` is the charter's default
-election, `all_kinds` true and `keys` empty: the envelope of every kind and
-nothing more. The authority split of section 3 governs these fields, the
+`Election` is the rule fixed at load, as the contract defines the term, and it is the
+agent's schema's, on the operator's ruling of 2026-12-11 that the tee's filter is part
+of the schema: `weaver-types-Spec` section 2.1's schema file declares it as its
+`[election]`, admin resolves it from the laid file at the inventory and hands it on the
+enter, and a changed election is a new agent. Where the rule is written moves none of
+the floors below, each kind that crosses whole or never crosses doing so whatever the
+election. With `all_kinds` true every kind crosses with its envelope, with it false only
+the kinds named in `keys` cross at all, and each `ElectedKind` names one kind as the
+canonical form spells it beside the payload key paths elected for it, each path dotted
+from the payload root. An entry with no paths is a meaningful election, presence itself
+being state. `Default` is the charter's default election, `all_kinds` true and `keys`
+empty: the envelope of every kind and nothing more, and the meaning of a schema file
+with no `[election]`. The authority split of section 3 governs these fields, the
 declared shape being `weaver-types-Spec` section 2's and the term's meaning the
-contract's, and what this section owns is their spelling here, snake_case,
-because this type is the opener's wire form and the custodian parses it by
-these names.
+contract's, and what this section owns is their spelling here, snake_case, because this
+type is the opener's wire form and the custodian parses it by these names.
 
 **`opener` renders the seam's first frame.** One function, over the session and
 the election, rendering an object holding both and the newline that terminates

@@ -179,17 +179,20 @@ they are not two things of a kind:
   against.
 
 **Across sessions one thing holds state, and it is neither of those.** The state
-member's store, per `weaver-state-PRD`, holds what the loop's schema admits of what the
-tee carried, in memory while the agent serves and in save points between loads, each
-stamped with the trace position it covers and never overwritten. It is a derivative of
-the record and never a second account: a load restores a save point, the manifest's latest,
-which admin's `restore` verb sets by name (the operator's ruling of 2026-12-02, the
-declaration's `restore` retired), and with no save point state is to be rebuilt from
-the trace by the offline builder, still to be built, whose save point `restore` names. An unclean stop resets to the latest published save point, the reset
-recorded on the trace, so a rebuild from the record arrives where the reset did; a latest
-that does not stand refuses the load rather than restore an older one. A save point
-named at a restore is an input, entered in admin's manifest as named at a restore and
-marked so on the load event's lineage, per `weaver-state-PRD` section 4.
+member's store, per `weaver-state-PRD`, holds what the agent's laid schema admits of
+what the tee carried, a schema Weaver Web writes and nothing on the agent's side
+changes, on the operator's ruling of 2026-12-11, in memory while the agent serves and in
+save points between loads, each stamped with the trace position it covers and never
+overwritten. It is a derivative of the record and never a second account: a load
+restores a save point, the manifest's latest, which admin's `restore` verb sets by name
+(the operator's ruling of 2026-12-02, the declaration's `restore` retired), and with no
+save point state is to be rebuilt from the trace by the offline builder, still to be
+built, whose save point `restore` names. An unclean stop resets to the latest published
+save point, the reset recorded on the trace, so a rebuild from the record arrives where
+the reset did; a latest that does not stand refuses the load rather than restore an
+older one. A save point named at a restore is an input, entered in admin's manifest as
+named at a restore and marked so on the load event's lineage, per `weaver-state-PRD`
+section 4.
 
 ## 3. One turn, end to end
 
@@ -598,16 +601,18 @@ on the operator's ruling of 2026-12-02: "WeaverAgent declares the taxonomy of a 
 the kinds of thing a turn can contain. It does not declare when a turn ends." One pass
 of the loop is one turn, and the harness closes the bracket however the pass ended. The loop calls on the state member's store and on the SPU's
 classifier through the harness, organs never linking, and both are primitives in the
-sense of section 2: mechanics without motive, the schema and the purpose being the
-loop's. **Its opinions are the operator's to set**: wherever an operator could
-reasonably want a different answer, the loop exposes the choice as a setting in a
-`[state-management]` table of the agent's declaration, each setting with a compiled
-default, and the `load` event records the values in effect, so a record says what its
-loop was told. Which settings exist is a later act's. Custody, the rebuild from the
-trace, and every state write passing through the tee are never settings. **Every
-judgment the loop makes is recorded on the trace**, the model-made ones included, a
-classification or a ranking as surely as a flush, so state stays rebuildable from the
-record without re-asking a model, per `weaver-trace-PRD` section 3.1.
+sense of section 2: mechanics without motive, the purpose being the loop's and the
+schema the agent's laid schema, which Weaver Web writes and the loop never changes, on
+the operator's ruling of 2026-12-11. **Its opinions are the operator's to set**:
+wherever an operator could reasonably want a different answer, the loop exposes the
+choice as a setting in a `[state-management]` table of the agent's declaration, each
+setting with a compiled default, and the `load` event records the values in effect, so a
+record says what its loop was told. Which settings exist is a later act's. Custody, the
+rebuild from the trace, and every state write passing through the tee are never
+settings. **Every judgment the loop makes is recorded on the trace**, the model-made
+ones included, a classification or a ranking as surely as a flush, so state stays
+rebuildable from the record without re-asking a model, per `weaver-trace-PRD` section
+3.1.
 
 **Each organ presents its contracts to the harness and presents nothing to any other
 organ.** A contract is what an organ offers the integrator, being the vocabulary it
@@ -835,8 +840,8 @@ Lifecycle rules:
   at any point in its sequence, auto-evicts another agent. The SPU is the one
   authority on the device and nothing upstream weighs it.
 - No work prompt, turn, task, or run enters through Admin. Work enters only through
-  Gate. The system prompt is state and enters through Admin's `seed` alone, on the
-  operator's ruling of 2026-12-02.
+  Gate. The system prompt is state and enters through Admin's `install-state` alone, on
+  the operator's ruling of 2026-12-02.
 - Activity stop, cancellation, or interruption returns the agent to
   loaded-and-idle. It does not unload the agent.
 

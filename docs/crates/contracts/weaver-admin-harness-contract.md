@@ -220,7 +220,7 @@ entered as a `Seeding` run, `null` where it held none, and absent where the save
 holds more than one prompt message, this run's own seedings where it entered any and
 otherwise what it seated, since no one sha256 names them (the planning seat's decision
 of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`), and
-`entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form seed's
+`entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form install's
 `Seeding` run that wrote and read back every entry, a count of zero included, absent
 otherwise (`weaver-admin-Spec`
 section 4, the manifest line's `entries`)
@@ -243,68 +243,109 @@ marker's run** (#140, S17): the position and order it carries are taken for that
 save point alone.
 
 **The `Seeding` binding**, on the operator's ruling of 2026-12-02. A third kind beside
-serving and diagnostic, which only admin's `seed` verb stands (`weaver-admin-Spec`
-sections 4 and 6). Its enter carries the prompt's text, the bytes `seed` judged, and no
-gate instruction, no SPU instruction, no loop and no lineage: the run restores no save
-point and seats nothing, so the new prompt replaces the old. The harness authors `load`,
-enters the text as one turnless `message.system` through the identity door, and answers
-`Ready`. Admin then directs the clean leave at once. The harness answers `Left` with the
-save point taken, as a serving leave with no turn and no wind-down does, and its
-`prompt` is the text's sha256. **A state-form seed's enter also names its entries**, on
-the operator's ruling of 2026-12-10 (`weaver-admin-Spec` section 4): `entries`, carrying
-the `sha256` of their canonical form and their `count`, beside the prompt. The entries
-themselves cross not in the envelope but in a memfd the enter carries as its third
-`SCM_RIGHTS` descriptor, after the sink and the state channel's end, holding exactly the
-canonical form and sealed against every write, growth, shrink and further seal before it
-is sent, since the envelope must fit 64 KiB and the prompt takes up to half of it. The harness judges the
-memfd against the enter's two before `load`, refusing the enter where they differ, and
-after the prompt writes each entry as a turnless `state.write`, reading each back before
-the next and answering `Ready` only after the last (`weaver-harness-Spec` section 6.1).
-Its `Left` then carries `entries` with the same two values. A prompt-form seed's enter
-names no `entries` and is handed no memfd. A refusal at any step is the load's or the leave's, and
-admin publishes nothing of the seeding run's at the `seed` (`weaver-harness-Spec`
-section 6.1), though a save point the run took before it ended stays in the member's
-room and the next recovery publishes it as any run's (`weaver-admin-Spec` section 4). The
-save points a `seed` from S0d first recovers from an ended run are that recovery's,
+serving and diagnostic, which only admin's `install-state` verb stands, `seed` renamed
+on the operator's ruling of 2026-12-11 and kept as its alias while the service speaks
+version 8 (`weaver-admin-Spec` sections 4 and 6). The binding keeps its name. Its enter
+carries the prompt's text, the bytes `install-state` judged, the laid schema as every
+enter whose member stands carries it (below), and no gate instruction, no SPU
+instruction, no loop and no lineage: the run restores no save point and seats nothing,
+so the new prompt replaces the old. The harness authors `load`, enters the text as one
+turnless `message.system` through the identity door, and answers `Ready`. Admin then
+directs the clean leave at once. The harness answers `Left` with the save point taken,
+as a serving leave with no turn and no wind-down does, and its `prompt` is the text's
+sha256. **A state-form install's enter also names its entries**, on the operator's
+ruling of 2026-12-10 (`weaver-admin-Spec` section 4): `entries`, carrying the `sha256`
+of their canonical form and their `count`, beside the prompt. The entries themselves
+cross not in the envelope but in a memfd the enter carries as its third `SCM_RIGHTS`
+descriptor, after the sink and the state channel's end, holding exactly the canonical
+form and sealed against every write, growth, shrink and further seal before it is sent,
+since the envelope must fit 64 KiB and the prompt takes up to half of it. The harness
+judges the memfd against the enter's two before `load`, refusing the enter where they
+differ, and after the prompt writes each entry as a turnless `state.write`, reading each
+back before the next and answering `Ready` only after the last (`weaver-harness-Spec`
+section 6.1). An entry whose key names a table of the laid schema is written the same
+way, one turnless `state.write` carrying that table's rows, which admin judged against
+the schema before the enter, and the member lands the rows in that table in the same
+transaction (`weaver-state-Spec` section 4). Its `Left` then carries `entries` with the
+same two values. A prompt-form install's enter names no `entries` and is handed no
+entries memfd. A refusal at any step is the load's or the leave's, and admin publishes
+nothing of the `Seeding` run's at the `install-state` (`weaver-harness-Spec` section
+6.1), though a save point the run took before it ended stays in the member's room and
+the next recovery publishes it as any run's (`weaver-admin-Spec` section 4). The save
+points an `install-state` from S0d first recovers from an ended run are that recovery's,
 published before the `Seeding` run stands, as a `load` from S0d publishes them, and
 stand whatever the run then answers (`weaver-admin-Spec` section 6).
 
-**A serving or `Seeding` enter hands admin's queued act records**, on the operator's word
-of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
-trace (`weaver-admin-Spec` section 8). Where admin's queue holds records, the enter names
-`acts`, carrying the `sha256` of the handed records' canonical form and their `count`, and
-the records themselves cross in a memfd the enter carries as its last `SCM_RIGHTS`
-descriptor, after the sink, the state channel's end where the member stands and a
-state-form seed's entries memfd, sealed against every write, growth, shrink and further
-seal before it is sent, as the entries memfd is. **The canonical form is the records in
-the queue's order, each one compact JSON object of the floor's `AdminActRecord`
-(`weaver-types-Spec` section 4.2), each followed by one line feed.** An enter hands from 1
-to 256 records, the queue's oldest, and the rest wait for the next, so the memfd holds at
-most 1,048,832 bytes, 256 records of at most 4096 bytes and a line feed each. The harness
-refuses before `load`, and before reading it, a memfd past that bound or an enter whose
-`count` is 0 or above 256, then judges the memfd against the enter's two, refusing the
-enter where they differ, and authors
-one `admin.act` per record directly after `load`, in that order, before anything else the
+**An enter whose member stands carries the laid schema**, on the operator's rulings of
+2026-12-11 that the agent owns its schema, that nothing on the agent's side changes it,
+and that the tee's filter is part of it (`weaver-admin-Spec` section 4, the schema is
+judged here too). Where the declaration's `[state-schema]` names a file and the member
+stands, under every binding, the enter names `schema`,
+`{"sha256":"<hex>","bytes":N,"version":V,"origin":"<string>"}`, the sha256 and the byte
+count of the bytes admin read from the laid file and judged against the declaration's
+digest, and the declaration's `version` and `origin`, which the `load` event names
+(`weaver-trace-Spec` section 3), and the bytes
+themselves cross in a memfd holding exactly them, sealed against every write, growth,
+shrink and further seal before it is sent, as the entries memfd is. **It crosses as a
+memfd and not in the envelope** because one coordination envelope holds at most 64 KiB
+(`weaver-types-Spec` section 4), the file may hold 65536 bytes before any JSON escape,
+and a `Seeding` enter's prompt takes up to half of the envelope. Its descriptor follows
+the sink, the state channel's end and a state-form install's entries memfd, and precedes
+the act records' memfd, so the entries memfd keeps its third place wherever it crosses.
+The harness refuses before `load`, and before reading it, a memfd past 65536 bytes or an
+enter whose `bytes` is 0 or above 65536, then judges the memfd against the enter's two,
+refusing the enter where they differ. It parses nothing in it: it hands the bytes and
+their sha256 to the member in its opener (`weaver-harness-state-contract` section 2),
+and the member stands the declared tables and proves the named queries at its open
+(`weaver-state-Spec` section 3). The election the tee applies crosses apart, already
+resolved by admin from the file's `[election]` (Enter the run, below). An enter whose
+declaration names no schema names no `schema` and is handed no schema memfd, which
+under a serving or `Seeding` binding whose member stands does not arise, admin's
+inventory refusing such a declaration `ConfigInvalid` naming `state-schema` before the
+enter (`weaver-admin-Spec` section 4). Nothing on this seam writes the file or changes
+the schema: admin lays it once through `lay-schema`, outside any run, and writes the
+declaration's `[state-schema]` beside it.
+
+**A serving or `Seeding` enter hands admin's queued act records**, on the operator's
+word of 2026-12-11 that every admin act on an agent writes a timed record to that
+agent's trace (`weaver-admin-Spec` section 8). Where admin's queue holds records, the
+enter names `acts`, carrying the `sha256` of the handed records' canonical form and
+their `count`, and the records themselves cross in a memfd the enter carries as its last
+`SCM_RIGHTS` descriptor, after the sink, the state channel's end where the member
+stands, a state-form install's entries memfd and the laid schema's memfd, sealed against
+every write, growth, shrink and further seal before it is sent, as the entries memfd is.
+**The canonical form is the records in the queue's order, each one compact JSON object
+of the floor's `AdminActRecord` (`weaver-types-Spec` section 4.2), each followed by one
+line feed.** An enter hands from 1 to 256 records, the queue's oldest, and the rest wait
+for the next, so the memfd holds at most 1,048,832 bytes, 256 records of at most 4096
+bytes and a line feed each. The harness refuses before `load`, and before reading it, a
+memfd past that bound or an enter whose `count` is 0 or above 256, then judges the memfd
+against the enter's two, refusing the enter where they differ, and authors one
+`admin.act` per record directly after `load`, in that order, before anything else the
 run authors. An enter whose queue is empty names no `acts` and is handed no memfd, and a
-diagnostic enter never names one, since a diagnostic run authors no `load`. **The harness
-answers `Ready` only once the writer's committed boundary has reached the last handed
-record's sequence** (`weaver-trace-Spec` section 6), so `Ready` means every handed record
-was handed to the sink. **Admin removes the handed records from its queue on `Ready`
-alone.** On every other outcome, a refusal before or after `load`, a rollback, or a
-harness gone before `Ready`, the records stay queued and are handed again at the next
-enter. **A record that passes the floor's judgment is handed at least once and never
-dropped unwritten**: a record the harness had already written stands twice, and a reader
-tells the repeat by its `act`. **The one way a queued line leaves without a trace record
-is `unhandled`**, a line that fails the floor's judgment, which admin logs and drops
-(`weaver-admin-Spec` section 8).
-Admin never decides from the trace which records persisted, since it cannot read a pipe
-or socket sink (`weaver-admin-Spec` section 8).
+diagnostic enter never names one, since a diagnostic run authors no `load`. **The
+harness answers `Ready` only once the writer's committed boundary has reached the last
+handed record's sequence** (`weaver-trace-Spec` section 6), so `Ready` means every
+handed record was handed to the sink. **Admin removes the handed records from its queue
+on `Ready` alone.** On every other outcome, a refusal before or after `load`, a
+rollback, or a harness gone before `Ready`, the records stay queued and are handed again
+at the next enter. **A record that passes the floor's judgment is handed at least once
+and never dropped unwritten**: a record the harness had already written stands twice,
+and a reader tells the repeat by its `act`. **The one way a queued line leaves without a
+trace record is `unhandled`**, a line that fails the floor's judgment, which admin logs
+and drops (`weaver-admin-Spec` section 8). Admin never decides from the trace which
+records persisted, since it cannot read a pipe or socket sink (`weaver-admin-Spec`
+section 8).
 
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle, the
-state channel's end where the member stands, under a state-form seed the sealed memfd of
-the entries, the sealed memfd of the queued act records where admin hands any, the SPU instruction, the gate instruction
-where the kind declares a Gate, the state election the tee applies, the store election
+state channel's end where the member stands, under a state-form install the sealed
+memfd of the entries, the sealed memfd of the laid schema with its sha256 and byte count
+where the declaration names one and the member stands, the sealed memfd of the queued
+act records where admin hands any, the SPU instruction, the gate instruction where the
+kind declares a Gate, the state election the tee applies, which admin resolves from the
+laid schema's `[election]` since the declaration's `[state-election]` retired on the
+operator's ruling of 2026-12-11, the store election
 the member stands on, resolved to the embedded engine where the declaration is silent,
 per `weaver-state-PRD` section 4, the lineage of the save point the load restores, the
 manifest's latest, marked where it was named at a restore, and none where no save
@@ -600,11 +641,13 @@ this list.
 the kind of the binding, resolved to serving where the declaration is silent, the trace
 sink handle, the state channel's end where the member stands, the SPU instruction the
 fan-out admits, the gate instruction the fan-out starts where the kind declares a Gate,
-the state election the tee applies, resolved to the ruled default where the declaration
-is silent, the store election the member stands on, resolved to the embedded engine
-where the declaration is silent, the turn-context election, resolved to `continuous`
-where the declaration is silent, until a code act retires it (`weaver-types-Spec`
-section 2), the loop it found standing, the wire file's path
+the state election the tee applies, resolved from the laid schema's `[election]`, every
+kind with no payload path where the file carries none, the laid schema's bytes in a
+sealed memfd with their sha256 and byte count where the declaration names a schema and
+the member stands, the store election the member stands on, resolved to the embedded
+engine where the declaration is silent, the turn-context election, resolved to
+`continuous` where the declaration is silent, until a code act retires it
+(`weaver-types-Spec` section 2), the loop it found standing, the wire file's path
 and the digest of the bytes it read, judged on their descriptors, and none under a
 diagnostic binding alone, a serving load with no loop folder standing being refused
 `ConfigInvalid` naming `loop` before the enter (`weaver-admin-Spec` section 4), the
@@ -630,25 +673,26 @@ the single writer, as it hands the declaration's digest, and its own act records
 way, queued and handed at the next enter (section 3).
 
 **Admin guarantees** that the trace sink handle it passes refers to the sink the
-session's configuration declares, that a state-form seed's memfd is sealed and holds the
-entries `seed` judged, that an act records memfd is sealed and holds only records its
-queue held that passed the floor's `AdminActRecord` judgment, in the queue's order, that the run reference distinguishes this run
-from every other run of that session, distinctness being the guarantee rather
-than any particular rendering of it and the session possibly spanning agents,
-and
-that the boundary the worker runs inside exists and is correct, because
-admin verified it before the worker started and is the only party positioned to. The
-guarantee is of verification rather than of authorship, since the boundary is the
+session's configuration declares, that a state-form install's memfd is sealed and holds
+the entries `install-state` judged, a table's rows judged against the laid schema among
+them, that a schema memfd is sealed and holds exactly the bytes the inventory read from
+the laid file and judged against the declaration's digest and the floor's schema
+grammar, that an act records memfd is sealed and holds only records its queue held that
+passed the floor's `AdminActRecord` judgment, in the queue's order, that the run
+reference distinguishes this run from every other run of that session, distinctness
+being the guarantee rather than any particular rendering of it and the session possibly
+spanning agents, and that the boundary the worker runs inside exists and is correct,
+because admin verified it before the worker started and is the only party positioned to.
+The guarantee is of verification rather than of authorship, since the boundary is the
 operator's artifact. It guarantees that no directive carries work of any kind. It
-guarantees that a `force-unload` acting beside a holder of the invocation lock acts
-only through `JoinLeave` or by ending the run's processes, never through publication or
-the marker while the holder holds the lock; that any caller answered `Left` publishes
-and writes the marker only once it holds the invocation lock itself (the conclusion);
-that where it ends the run's processes it writes the marker `Forced` only after they
-are gone; and that every marker write follows `weaver-admin-Spec` section 6's
-marker-write rule, under the invocation lock, the marker read first, one another run's
-or already closed for this run left alone (`weaver-admin-Spec`
-section 3, I1 and I3).
+guarantees that a `force-unload` acting beside a holder of the invocation lock acts only
+through `JoinLeave` or by ending the run's processes, never through publication or the
+marker while the holder holds the lock; that any caller answered `Left` publishes and
+writes the marker only once it holds the invocation lock itself (the conclusion); that
+where it ends the run's processes it writes the marker `Forced` only after they are
+gone; and that every marker write follows `weaver-admin-Spec` section 6's marker-write
+rule, under the invocation lock, the marker read first, one another run's or already
+closed for this run left alone (`weaver-admin-Spec` section 3, I1 and I3).
 
 **The harness supplies** its readiness as the aggregate of the enter fan-out, its
 confirmation of departure naming the leave's save point where it took one and whether
@@ -710,6 +754,11 @@ ask, because admin answers nothing. The cases:
   seals, or holds bytes that do not digest to the enter's `sha256` or parse as the
   canonical form with its `count`, refused before `load`; and one whose entry did not
   read back, refused after `load` and before `Ready` (`weaver-harness-Spec` section 6.1)
+- an enter naming `schema` whose `bytes` is 0 or above 65536, or whose memfd is absent,
+  is past 65536 bytes, lacks one of its four seals, or holds bytes whose count or sha256
+  is not the enter's, refused before `load`, and one whose member refuses the schema at
+  its open, a named query it cannot prove among it, refused as the member's refusal
+  (`weaver-harness-state-contract` section 2)
 - an enter naming `acts` whose `count` is 0 or above 256, or whose memfd is absent, is
   past 1,048,832 bytes, lacks one of its four seals, or holds bytes that do not digest to the enter's `sha256` or parse as the canonical form with
   its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
@@ -917,7 +966,10 @@ never named would leave the interface short of the completeness apex section
 `weaver-types-Spec` section 2's, and the shape's groupings, `StateElection`
 and `ElectedKindConfig`, are representation rather than terms of their own,
 per this section's standing rule: the draws name the definitions and not the
-grouping.
+grouping. Since the operator's ruling of 2026-12-11 that the tee's filter is part of the
+schema, admin resolves the election from the laid schema file's `[election]`, the same
+grammar, and the declaration's `[state-election]` is retired (section 3), so the term
+crosses unchanged and only its source moves.
 
 ```graph
 edge: draws

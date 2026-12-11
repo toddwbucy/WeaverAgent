@@ -79,8 +79,10 @@ mechanical context and matching effect. Context refers to held content, and cann
 unclassified message text as another content feed. Pair filings carry the complete
 request or terminal record and its request-statement reference, without classification.
 A filing identity names the source, not a send attempt. The seed is outside this
-operating exchange. The store owns the schema and confirms its supported filing schema
-when the channel opens. The harness may not supply table definitions. [STORE-2 through
+operating exchange. The store builds and enforces its fixed schema and the agent's laid
+schema (the operator's rulings of 2026-12-11) and confirms its supported filing schema
+when the channel opens. The harness carries the laid schema and supplies no table
+definitions of its own or the loop's. [STORE-2 through
 STORE-5, SEAM-1]
 
 For a recall opening, the store may assume the harness proved recall-key recognition,
@@ -301,7 +303,9 @@ replacement is defined here, with the external party's landing explicitly owed.
 [SCOPE-1, PERSIST-5, October 18 R8]
 
 In harness-state Parties and section 7, the schema is the member's versioned contract.
-The opener names a supported schema ID and never supplies SQL or table definitions.
+The opener names a supported schema ID and carries the agent's laid schema with its
+digest (the operator's rulings of 2026-12-11). The loop names a declared query and never
+supplies SQL or table definitions.
 Serving compatibility changes require both endpoint amendments and schema validation.
 Diagnostic caller schemas remain isolated in their separate mode. [SEAM-1]
 

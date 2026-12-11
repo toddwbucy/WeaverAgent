@@ -1539,12 +1539,14 @@ crate's interior, which no invariant is about. **The sink's count is one under
 either kind**, both kinds receiving a sink and authoring into it, and since
 the operator's ruling of 2026-08-26 the enter's ancillary payload is not that
 count alone: the state channel's end rides beside the sink where the member
-stands, under a state-form seed the entries' sealed memfd rides third, and where admin
-hands act records their sealed memfd rides last (section 6.1), so the test that reaches
-this claim discriminates by what a descriptor is for rather than counting the payload,
-one sink always, one state end where the leg stands, one memfd where a seed carries
-entries and one where admin hands act records, and the node below states the claim its name
-always stated, the sink's. An act earlier on 2026-08-24 made the count follow the
+stands, under a state-form install the entries' sealed memfd rides third, the laid
+schema's sealed memfd follows it where the enter names a schema, and where admin hands
+act records their sealed memfd rides last (section 6.1, `weaver-admin-harness-contract`
+section 3), so the test that reaches this claim discriminates by what a descriptor is for
+rather than counting the payload, one sink always, one state end where the leg stands,
+one memfd where an install carries entries, one where the enter names a schema and one
+where admin hands act records, and the node below states the claim its name always
+stated, the sink's. An act earlier on 2026-08-24 made the count follow the
 kind, on a reading the ruling of the same date replaced.
 
 ```graph
@@ -2442,7 +2444,9 @@ the key and the value's spelling, inside the pass's turn (`weaver-trace-Spec` se
 took it whole, and `false` where the load stood no tee, where the tee was lost before
 the write, or where this write's own feed lost it, the write then standing on the record
 and not in state. `true` reports the tee's taking and not the member's landing, which a
-loop's schema may refuse (`weaver-harness-loop-contract` section 2.2). **The port sends
+fault of the store may fail, and which no declared table of the agent's laid schema
+refuses, a loop's write never landing in one (`weaver-harness-loop-contract` section
+2.2). **The port sends
 the member nothing**: the value reaches state only off the tee, which carries a
 `state.write` whole under every election (`weaver-trace-Spec` section 11), so "nothing
 enters state except off the tee" stays true and the port needs no ask of its own. The
@@ -2468,7 +2472,7 @@ losing feed may stand on the socket the leg shares, so the leg is the dead membe
 R1 (#99), as for the save point (`weaver-harness-loop-contract` section 2.2, #730). The
 ask is written on the serving thread, where the tee's feed runs, so a write the pass
 recorded before it is in its view where the tee took its feed and the member held its
-landing; a write that answered `false`, or whose landing a loop's schema refused, stands
+landing; a write that answered `false`, or whose landing the store failed, stands
 on the record and not in state, and no read finds it. **It authors no event of its
 own**, as `seated` and `fullness` author none: the relay's `loop.ask` carries the answer
 whole, the bound on a written value keeping that line within its own. **The port carries
@@ -2917,11 +2921,11 @@ run the restored holdings carry, in order and with their boundaries, byte for by
 which is the prompt the last `Seeding` run entered, carried by the save point the load
 restored. An empty answer is an agent not yet seeded, which opens with no prefix, its
 turns led by the loop's own prompt (`Loops/basic-inference-loop.md` section 6), until
-admin's `seed` enters one, per the `Seeding` clause below. **A serving load with no
-member elected asks nothing and seats nothing**: a store of `none` is the operator's
-election that nothing holds state across loads, the prompt included, so such an agent
-has no system prompt, `seed` refusing an agent with no member (`weaver-admin-Spec`
-section 4). The load with no state member stands only until `none` retires
+admin's `install-state` enters one, per the `Seeding` clause below. **A serving load
+with no member elected asks nothing and seats nothing**: a store of `none` is the
+operator's election that nothing holds state across loads, the prompt included, so such
+an agent has no system prompt, `install-state` refusing an agent with no member
+(`weaver-admin-Spec` section 4). The load with no state member stands only until `none` retires
 (`weaver-types-Spec` section 2). The declaration carries no identity and the enter
 no prompt, per `weaver-types-Spec` sections 2 and 4, so this crate holds no file, no
 path and no handle into the territory's declaration or draft. **The load writes none of
@@ -2960,8 +2964,8 @@ the prompt's digest at a load finds it there, in `seated`, per `weaver-trace-Spe
 section 3: one sha256 hex per message the open seats, in seating order, each taken over
 the UTF-8 bytes of that message's text blocks joined in order. **A prompt a `Seeding`
 run entered is one message of one text block, so its entry is the sha256 of the
-prompt's text**, the same value as the `seed` frame's `sha256`, which the console holds and can compute for itself. This crate takes
-the digests from the messages the open is built from, after the answer is parsed and
+prompt's text**, the same value as the `install-state` frame's `sha256`, which the
+console holds and can compute for itself. This crate takes the digests from the messages the open is built from, after the answer is parsed and
 before the recall is authored, so the record names the bytes seated and not a claim
 about them. The digest rides the recall and not the `load` event because the load is
 authored before the ask: the member takes the load's distillate before it answers, and
@@ -2984,7 +2988,7 @@ from a record older than #617.
 
 **The `Seeding` run enters the prompt**, on the operator's ruling of 2026-12-02 that the
 prompt enters state through admin and his answers of the same day: "with no generation",
-and "a new prompt replaces the old". Admin's `seed` verb stands the run
+and "a new prompt replaces the old". Admin's `install-state` verb stands the run
 (`weaver-admin-Spec` sections 4 and 6), and its enter, `EnterBinding::Seeding`, carries
 the prompt's text and neither a gate instruction nor an SPU instruction
 (`weaver-types-Spec` section 4). This crate then, in order: forks no gate, no SPU and no
@@ -3027,10 +3031,20 @@ the member answers and nothing more, the loop composing each turn's context from
 restored state as it composes it from any held state. The record restore of issue #432,
 which seated a session's conversation as prefix and wrote it as `message.restored`,
 retires with those rulings: a session branches from a record offline, by a rebuild to a
-cut that writes a save point, per `weaver-state-PRD` section 4. **Every serving enter
+cut that writes a save point, per `weaver-state-PRD` section 4. **The agent's laid
+schema rides the enter into the opener**, on the operator's rulings of 2026-12-11 that
+the agent owns its schema and nothing on the agent's side changes it: admin reads the
+schema file at the inventory and carries it on the enter in its own sealed memfd, after
+the sink, the state channel's end and a state-form install's entries memfd and before
+the act records' memfd (`weaver-admin-Spec` section 4, `weaver-admin-harness-contract`
+section 3), and this crate carries it unchanged in the state channel's opener
+(`weaver-harness-state-contract` section 2), under the serving and the `Seeding` binding
+alike, holding no opinion about what it says. **Every serving or `Seeding` enter
 where the member stands asks `restored` before it authors `load`**, per
 `weaver-harness-state-contract` section 2 on the ruling of 2026-10-02 on #58's fourth
-review round: the answered stamp, the save point's digest, run, sequence and last turn,
+review round, the `Seeding` enter since the rulings of 2026-12-11, so a named query of
+the laid schema that does not prove refuses an install as it refuses a load, a
+`Seeding` enter naming no lineage and its answer carrying none: the answered stamp, the save point's digest, run, sequence and last turn,
 must equal the same four members of the enter's `Lineage`, or be absent where the enter
 names none, the other members, `named_at_restore` and `built_from`, being admin's
 resolution and never the member's to answer, and a refusal, a miss, or a disagreement
@@ -3304,12 +3318,13 @@ from: weaver-harness
 to: harness-identity-door-writes-system-only
 ```
 
-**A `Seeding` run writes the seed's named entries**, on the operator's ruling of
+**A `Seeding` run writes the install's named entries**, on the operator's ruling of
 2026-12-10, whose pick on the hub reads "Admin's seed writes each entry as a write event
 in its one run and publishes the save point" (`weaver-admin-Spec` section 4). Where the
 enter names entries, it carries a sealed memfd holding their canonical form as its third
-`SCM_RIGHTS` descriptor, after the sink and the state channel's end, and names its digest
-and count (`weaver-admin-harness-contract` section 3).
+`SCM_RIGHTS` descriptor, after the sink and the state channel's end, the laid schema's
+memfd and the act records' following it, and names its digest and count
+(`weaver-admin-harness-contract` section 3).
 **Before `load`**, this crate reads the memfd whole, judges that its seals stand, that its
 bytes digest to the enter's `sha256`, and that they parse as the canonical form with the
 enter's count of entries, each within the write's grammar and bounds
@@ -3329,15 +3344,21 @@ seam ask this crate makes for its own pacing and authors no event: each write al
 stands on the record, and the save point carries it. A read that answers otherwise, or
 `null`, or not at all within the serving ask's bound, refuses the enter after `load` and
 before `Ready`, as the door's refusal does (below), and admin rolls the run back, the
-seeding run publishing no save point. A seed's writes open no turn, and none of them reaches a loop: the
-run forks none.
+seeding run publishing no save point. An install's writes open no turn, and none of
+them reaches a loop: the run forks none. **An entry whose key names a declared table is written the same way**,
+on the operator's rulings of 2026-12-11 that Install state sends each table as one
+entry: one turnless `state.write` whose value is that table's rows, then its read,
+unchanged in shape. The member lands the rows in that table in the write's own
+transaction (`weaver-state-Spec` section 4), so a row the table refuses leaves the read
+without the write, which refuses the enter after `load` as any read that answers
+otherwise does.
 
 | State | Event | Next | Note |
 | --- | --- | --- | --- |
 | E0, enter received | the memfd's seals, digest, count and grammar judge | E1 | nothing authored yet |
 | E0 | any of them fails | refused before `load` | nothing on the record |
 | E1, `load` and the prompt authored | entries remain | W(k), entry k written | one turnless `state.write` |
-| E1 | no entry remains | R, `Ready` | a prompt-form seed passes straight through |
+| E1 | no entry remains | R, `Ready` | a prompt-form install passes straight through |
 | W(k) | the read answers the value written, under this run and the write's sequence | W(k+1), or R after the last | the next write only now |
 | W(k) | the read answers otherwise, `null`, or late | refused after `load` | rolled back, the seeding run publishing no save point |
 | W(k) | the recorder refuses the `state.write` | refused after `load` | as an unrecordable event |
@@ -3351,16 +3372,18 @@ only once every one read back.
 **A serving or `Seeding` run records admin's queued acts first**, on the operator's word
 of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
 trace (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8). Where the enter names
-`acts`, it carries their sealed memfd as its last `SCM_RIGHTS` descriptor and names its
-digest and count (`weaver-admin-harness-contract` section 3). **Before `load`**, this crate
-refuses a `count` of 0 or above 256 and a memfd past 1,048,832 bytes by its `fstat`
-before reading it, then reads the memfd whole and judges its seals, its digest, its count,
-and each record by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2), as it judges a seed's entries, and any failure
-refuses the enter before `load` with nothing authored. **Directly after `load`**, before
-the identity door, a seed's `message.system` or anything else, it authors one turnless
-`admin.act` per record in the memfd's order, `subsystem` `admin` and `causal_parent` the
-`load`'s sequence, each record's payload the floor type's own rendering of the parsed
-record, never the memfd's bytes. The recorder never refuses a record the judgment passed,
+`acts`, it carries their sealed memfd as its last `SCM_RIGHTS` descriptor, after the
+sink, the state channel's end, a state-form install's entries memfd and the laid
+schema's memfd, and names its digest and count (`weaver-admin-harness-contract` section
+3). **Before `load`**, this crate refuses a `count` of 0 or above 256 and a memfd past
+1,048,832 bytes by its `fstat` before reading it, then reads the memfd whole and judges
+its seals, its digest, its count, and each record by the floor's `AdminActRecord`
+judgment (`weaver-types-Spec` section 4.2), as it judges an install's entries, and any
+failure refuses the enter before `load` with nothing authored. **Directly after
+`load`**, before the identity door, an install's `message.system` or anything else, it
+authors one turnless `admin.act` per record in the memfd's order, `subsystem` `admin`
+and `causal_parent` the `load`'s sequence, each record's payload the floor type's own
+rendering of the parsed record, never the memfd's bytes. The recorder never refuses a record the judgment passed,
 since the judgment holds the recorder's bound and this crate authors each turnless, so a
 recorder's refusal here is a defect, refused after `load` as any unrecordable event is. **This crate answers `Ready` only once the
 writer's committed boundary has reached the last record's sequence** (`weaver-trace-Spec`
@@ -3369,7 +3392,7 @@ writer's queue. **No act record's submit waits on the writer's queue**: they are
 submitted while the queue holds at most `load`, so at most 257 records stand queued, and
 the composition root constructs the writer with a depth that leaves more than 257 below
 its `unload` reserve (`weaver-trace-Spec` section 6). **The wait is bounded**: directly
-after the last act record, before the identity door, a seed's `message.system` or
+after the last act record, before the identity door, an install's `message.system` or
 anything else, this crate calls the writer's `drain_by` with a deadline 10 seconds after
 that record's submit. Where it answers
 `Expired`, the sink has stopped taking writes, and the enter is refused after `load` and
