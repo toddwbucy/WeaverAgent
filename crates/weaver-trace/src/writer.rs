@@ -43,6 +43,12 @@ pub const QUEUE_DEPTH: usize = 1024;
 /// room, however the sink stalls.
 pub const UNLOAD_RESERVE: usize = 1;
 
+/// **A run's `load` and its at most 256 `admin.act` records are admitted
+/// without a submit's wait** (`weaver-trace-Spec` section 6): the harness
+/// authors them while the queue holds nothing else, so the depth less the
+/// reserve must exceed 257 however the sink stalls.
+const _: () = assert!(QUEUE_DEPTH - UNLOAD_RESERVE > 257);
+
 /// The depth at which pressure is reported rather than the depth of the queue
 /// itself. An open election per section 12, settled by a measurement against a
 /// real sink at a real rate; the interim value keeps the report ahead of the
@@ -620,6 +626,14 @@ fn admit(
     {
         return refuse(SubmitRefusal::PayloadMalformed);
     }
+    // **An `admin.act` payload holds within its bound**, per
+    // `weaver-trace-Spec` section 3, refused before the line takes a
+    // sequence. The turn is `turn_forbidden`'s above.
+    if let Some(Payload::AdminAct(record)) = &event.payload
+        && record.get().len() > crate::event::ADMIN_ACT_BOUND
+    {
+        return refuse(SubmitRefusal::PayloadMalformed);
+    }
     Ok(())
 }
 
@@ -636,6 +650,7 @@ fn turn_forbidden(kind: Kind) -> bool {
             | Kind::MessageRestored
             | Kind::Score
             | Kind::SavePoint
+            | Kind::AdminAct
     )
 }
 
@@ -671,6 +686,9 @@ fn turn_required(kind: Kind) -> bool {
         // A save point is taken at the leave, before `unload`, or on the
         // operator's demand between turns, so it belongs to none.
         | Kind::SavePoint
+        // An admin act ran outside every run's turns, and its record stands
+        // directly after `load`, ahead of every turn.
+        | Kind::AdminAct
         | Kind::ClassifyRequest
         | Kind::ClassifyOutput
         // **`message.system` serves two cases and so is turn-optional**, per
@@ -719,7 +737,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, twenty-eight kinds and twenty-three
+/// The total kind-to-payload mapping, twenty-nine kinds and twenty-four
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -728,7 +746,8 @@ pub struct Pressure {
 /// member stood, the grant surface read back at the leave, so it left the
 /// payload-free set. **`turn.started` carries `TurnStarted` as of
 /// 2026-12-02**, the request the turn was handed, so it left the set too,
-/// `loop.ask` carries `LoopAsk`, and `state.write` carries `StateWrite`.
+/// `loop.ask` carries `LoopAsk`, `state.write` carries `StateWrite`, and
+/// `admin.act` carries `AdminAct`, spliced.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
@@ -738,6 +757,7 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
             | (Kind::TurnStarted, Some(Payload::TurnStarted(_)))
             | (Kind::LoopAsk, Some(Payload::LoopAsk(_)))
             | (Kind::StateWrite, Some(Payload::StateWrite(_)))
+            | (Kind::AdminAct, Some(Payload::AdminAct(_)))
             | (Kind::Unload, Some(Payload::Unload(_)))
             | (Kind::Load, Some(Payload::Elections(_)))
             | (

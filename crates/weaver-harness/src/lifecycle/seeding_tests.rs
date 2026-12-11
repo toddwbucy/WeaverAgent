@@ -41,6 +41,7 @@ fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,
+        acts: None,
     }
 }
 

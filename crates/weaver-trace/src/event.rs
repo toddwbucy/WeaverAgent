@@ -227,7 +227,23 @@ pub enum Kind {
     /// every election (`weaver-trace-Spec` section 11).
     #[serde(rename = "state.write")]
     StateWrite,
+    /// One act admin ran on the agent, per charter section 3.1's twenty-ninth
+    /// kind, on the operator's word of 2026-12-11 that every admin act on an
+    /// agent writes a timed record to that agent's trace: admin composes the
+    /// floor's `AdminActRecord`, the enter hands it, and the harness authors
+    /// it directly after `load`, turnless, `subsystem` `admin`, its payload
+    /// bounded by [`ADMIN_ACT_BOUND`]. It never crosses the tee
+    /// (`weaver-trace-Spec` sections 3 and 11).
+    #[serde(rename = "admin.act")]
+    AdminAct,
 }
+
+/// **The bound on an `admin.act` payload**, 4096 bytes of its compact
+/// spelling, per `weaver-trace-Spec` section 3: the floor's `ADMIN_ACT_BOUND`,
+/// which the harness pins equal at compile time since this crate links no
+/// floor crate. The recorder refuses a payload past it before the line takes
+/// a sequence.
+pub const ADMIN_ACT_BOUND: usize = 4096;
 
 /// **The bound on a `loop.ask` line**, the whole rendered line with its
 /// newline, per `weaver-trace-Spec` section 3's two forms: the author picks
@@ -375,6 +391,9 @@ pub enum Payload {
     LoopAsk(LoopAsk),
     /// One value a loop wrote into state, per `weaver-trace-Spec` section 3.
     StateWrite(StateWrite),
+    /// One admin act's record, spliced: the floor's `AdminActRecord` as the
+    /// harness rendered it, per `weaver-trace-Spec` section 3.
+    AdminAct(Box<RawValue>),
 }
 
 /// `turn.started`'s payload, per `weaver-trace-Spec` section 3: the text the

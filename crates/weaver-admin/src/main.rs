@@ -2563,6 +2563,7 @@ fn enter_envelope(
                 // **The loop admin found standing** (Spec section 4), judged
                 // by the inventory above under a serving binding alone.
                 wires: inventory.wires.clone(),
+                acts: None,
             }),
         }),
     })

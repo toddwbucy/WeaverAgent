@@ -874,6 +874,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,
+        acts: None,
     }
 }
 
@@ -1426,6 +1427,32 @@ fn a_state_form_seeding_enter_names_its_entries() {
         assert_eq!(back, seeding);
         assert!(seeding.well_formed());
     }
+}
+
+/// **An enter names the act records it hands by digest and count**
+/// (`weaver-types-Spec` section 4.2, on the operator's word of 2026-12-11):
+/// the member reads back as written, and an enter that hands none carries no
+/// `acts` member, so it keeps its earlier bytes.
+///
+/// Perturbation: drop `skip_serializing_if` from `EnterPayload`'s `acts`, and
+/// the enter that hands none carries `"acts":null`.
+#[test]
+fn an_enter_names_the_act_records_it_hands() {
+    let none = serde_json::to_value(sample_enter_payload()).unwrap();
+    assert!(none.get("acts").is_none(), "{none}");
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let mut handing = sample_enter_payload();
+    handing.acts = Some(weaver_types::HandedActs {
+        sha256: digest.into(),
+        count: 3,
+    });
+    let json = serde_json::to_value(&handing).unwrap();
+    assert_eq!(
+        json["acts"],
+        serde_json::json!({"sha256": digest, "count": 3})
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
+    assert_eq!(back, handing);
 }
 
 /// **`check-model`'s answer and refusals keep the shapes the operator
