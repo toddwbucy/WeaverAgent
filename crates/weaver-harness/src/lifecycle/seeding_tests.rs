@@ -7,7 +7,7 @@ use super::*;
 use std::io::{BufRead, BufReader, Write};
 
 /// `You are Ada.`, the prompt the tests seed, and its sha256.
-const ADA: &str = "You are Ada.";
+pub(super) const ADA: &str = "You are Ada.";
 
 fn sha(text: &str) -> String {
     use sha2::Digest as _;
@@ -15,7 +15,7 @@ fn sha(text: &str) -> String {
 }
 
 /// A `Seeding` enter's payload: no SPU instruction, no lineage, no loop.
-fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
+pub(super) fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
     weaver_types::EnterPayload {
         session: SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
@@ -48,16 +48,16 @@ fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
 /// What one seeding showed: the record's events, the enter's refusal where it
 /// refused, the member's lines in arrival order, and the leave's answer where
 /// the enter stood.
-struct Seeded {
-    events: Vec<serde_json::Value>,
-    refusal: Option<LifecycleRefusal>,
-    member: Vec<String>,
-    left: Option<weaver_types::Payload>,
+pub(super) struct Seeded {
+    pub(super) events: Vec<serde_json::Value>,
+    pub(super) refusal: Option<LifecycleRefusal>,
+    pub(super) member: Vec<String>,
+    pub(super) left: Option<weaver_types::Payload>,
 }
 
 /// How the member double answers a `read` ask.
 #[derive(Clone, Copy, PartialEq)]
-enum ReadBack {
+pub(super) enum ReadBack {
     /// The newest write it took under the key, as it crossed, with its run,
     /// sequence and landing ordinal.
     Honest,
@@ -81,6 +81,18 @@ fn seed_with(
     payload: weaver_types::EnterPayload,
     member: bool,
     memfd: Option<OwnedFd>,
+    read_back: ReadBack,
+) -> Seeded {
+    seed_handing(payload, member, memfd, None, read_back)
+}
+
+/// [`seed_with`], handing `acts` as the act records' memfd, the enter's last
+/// descriptor.
+pub(super) fn seed_handing(
+    payload: weaver_types::EnterPayload,
+    member: bool,
+    memfd: Option<OwnedFd>,
+    acts: Option<OwnedFd>,
     read_back: ReadBack,
 ) -> Seeded {
     let dir = crate::scratch::dir(format!(
@@ -208,7 +220,7 @@ fn seed_with(
         (None, None)
     };
     let mut left = None;
-    let refusal = match harness.enter_handed(payload, Some(sink), state_end, memfd) {
+    let refusal = match harness.enter_handed(payload, Some(sink), state_end, memfd, acts) {
         Ok(run) => {
             harness.state = ChannelState::Entered(Box::new(run));
             let (connection, admin_peer) = OrganChannel::pair().expect("leave pair");
@@ -256,7 +268,7 @@ fn seed_with(
     }
 }
 
-fn kinds(events: &[serde_json::Value]) -> Vec<String> {
+pub(super) fn kinds(events: &[serde_json::Value]) -> Vec<String> {
     events
         .iter()
         .map(|event| event["kind"].as_str().unwrap_or_default().to_string())
@@ -449,7 +461,7 @@ fn the_seeded_message_renders_in_the_shape_admin_costs() {
 }
 
 /// A memfd holding `bytes`, sealed with `seals`.
-fn memfd_holding(bytes: &[u8], seals: nix::fcntl::SealFlag) -> OwnedFd {
+pub(super) fn memfd_holding(bytes: &[u8], seals: nix::fcntl::SealFlag) -> OwnedFd {
     let memfd = nix::sys::memfd::memfd_create(
         c"weaver-seed-entries",
         nix::sys::memfd::MFdFlags::MFD_CLOEXEC | nix::sys::memfd::MFdFlags::MFD_ALLOW_SEALING,
@@ -463,7 +475,7 @@ fn memfd_holding(bytes: &[u8], seals: nix::fcntl::SealFlag) -> OwnedFd {
     memfd
 }
 
-fn every_seal() -> nix::fcntl::SealFlag {
+pub(super) fn every_seal() -> nix::fcntl::SealFlag {
     use nix::fcntl::SealFlag;
     SealFlag::F_SEAL_WRITE | SealFlag::F_SEAL_GROW | SealFlag::F_SEAL_SHRINK | SealFlag::F_SEAL_SEAL
 }

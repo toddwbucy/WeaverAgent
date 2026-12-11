@@ -10386,6 +10386,9 @@ mod seated;
 #[path = "seeding_tests.rs"]
 mod seeding;
 
+#[path = "acts_tests.rs"]
+mod acts;
+
 /// **A full context is said plainly** (the operator's ruling of 2026-12-02,
 /// Loop Page v0.3 amendment 2, ruling 6): the stopped close an `Overflow`
 /// refusal renders tells the person the context is full, the sentence the
