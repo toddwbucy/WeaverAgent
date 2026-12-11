@@ -10,6 +10,8 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
         outcome: outcome.into(),
         spu: spu.map(str::to_string),
         laid: None,
+        timed: None,
+        queued: None,
         entries: None,
         after: Vec::new(),
     }

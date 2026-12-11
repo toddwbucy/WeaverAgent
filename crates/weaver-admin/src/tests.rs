@@ -1365,6 +1365,7 @@ fn unread_config() -> ServiceConfig {
         boundary: Ok(BoundaryRead {
             digest: "0".repeat(64),
             reader: "weaver-admin".into(),
+            bytes: 0,
         }),
         root: PathBuf::from("/nonexistent/root"),
     }
@@ -6737,6 +6738,8 @@ fn record_after(config: &ServiceConfig) -> String {
         None,
         None,
         AFTER.iter().map(|s| s.to_string()).collect(),
+        None,
+        None,
         &mut lost,
     );
     String::from_utf8(lost).unwrap()
@@ -6819,6 +6822,7 @@ fn the_two_reads_take_no_lock_and_make_nothing() {
             surface::Request::ReadPrompt(agent.clone()),
             serving_plan::update,
             std::io::empty(),
+            &acts::ActStart::draw(),
         ),
         Ok(Said::from(LifecycleAnswer::NoPrompt))
     );
@@ -6976,6 +6980,7 @@ fn a_prompt_at_the_escaped_bound_fits_one_enter() {
         &run,
         None,
         stack,
+        None,
     )
     .expect("the enter builds");
     let sent = serde_json::to_vec(&sent).expect("renders").len();

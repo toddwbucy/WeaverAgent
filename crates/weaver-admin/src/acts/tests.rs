@@ -1,0 +1,552 @@
+//! Test-only: the act records of `weaver-admin-Spec` section 8, composed,
+//! queued, handed and replaced.
+
+use super::*;
+use crate::{AgentName, ServiceConfig, save_points, surface};
+
+/// One record whose `act` is the caller's.
+fn record(act: &str) -> AdminActRecord {
+    AdminActRecord {
+        act: act.into(),
+        verb: "install-loop".into(),
+        command: "weaver-admin install-loop alpha".into(),
+        uid: 1000,
+        inputs: Vec::new(),
+        answer: Some("loop_installed".into()),
+        refused: None,
+        run: None,
+        save_point: None,
+        started_wall_ms: 1_795_651_200_000,
+        ended_wall_ms: 1_795_651_200_040,
+        started_monotonic_ns: "5000000".into(),
+        ended_monotonic_ns: "45000000".into(),
+        boot: "0123abcd-4567-89ab-cdef-0123456789ab".into(),
+    }
+}
+
+/// The `act` of the `n`th record, 16 lowercase hex.
+fn act(n: usize) -> String {
+    format!("{n:016x}")
+}
+
+fn line(act_id: &str) -> String {
+    record(act_id).render()
+}
+
+/// A judged territory and its descriptor, in a configuration whose verbs
+/// write `admin.log` there.
+fn territory(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+    let (mut config, base) = crate::tests::log_config(tag);
+    config.territory_fd = Some(save_points::open_directory(&config.territory).unwrap());
+    (config, base)
+}
+
+fn queue_bytes(config: &ServiceConfig) -> Vec<u8> {
+    std::fs::read(config.territory.join(QUEUE)).unwrap_or_default()
+}
+
+fn log_lines(config: &ServiceConfig) -> Vec<serde_json::Value> {
+    std::fs::read_to_string(config.admin_log())
+        .unwrap_or_default()
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a log line parses"))
+        .collect()
+}
+
+fn fd(config: &ServiceConfig) -> BorrowedFd<'_> {
+    config.territory_fd.as_ref().unwrap().as_fd()
+}
+
+/// **An act queues its record by the call that writes its final line**
+/// (Spec section 8): one line in `acts.ndjson` the floor's judgment passes,
+/// naming the verb, the command line, the outcome's word and the boundary
+/// file in force, and the final `admin.log` line carrying the same `act`,
+/// the start's wall reading as `started_ms`, the duration as `elapsed_ms`
+/// and the end's wall reading as its `wall_ms`. A refusal queues a record
+/// too, its refusal's word in it.
+///
+/// Perturbations, each watched to fail: queue nothing from `record_final`
+/// and the queue is empty; leave the line untimed and it carries no `act`;
+/// take the line's `wall_ms` from a second reading and it differs from the
+/// record's end.
+#[test]
+fn an_act_queues_its_record_beside_its_final_line() {
+    let (config, _base) = territory("acts-queued");
+    let agent = AgentName("alpha".into());
+    let answered = crate::dispatch_with_plan(
+        &config,
+        surface::Request::PlanUpdate(agent.clone()),
+        |_, _| Ok(weaver_types::LifecycleAnswer::Validated),
+    );
+    assert_eq!(answered, Ok(weaver_types::LifecycleAnswer::Validated));
+    let refused =
+        crate::dispatch_with_plan(&config, surface::Request::PlanUpdate(agent), |_, _| {
+            Err(LifecycleRefusal::Malformed)
+        });
+    assert_eq!(refused, Err(LifecycleRefusal::Malformed));
+    let queued = String::from_utf8(queue_bytes(&config)).unwrap();
+    let records: Vec<AdminActRecord> = queued
+        .lines()
+        .map(|line| judge(line.as_bytes()).expect("each queued line judges"))
+        .collect();
+    assert_eq!(records.len(), 2, "{queued}");
+    let lines = log_lines(&config);
+    for (record, line) in records.iter().zip(&lines[lines.len() - 2..]) {
+        assert_eq!(record.verb, "plan-update");
+        assert_eq!(record.command, "weaver-admin plan-update alpha");
+        assert_eq!(
+            record.inputs,
+            vec![ActInput {
+                name: "boundary".into(),
+                sha256: "0".repeat(64),
+                bytes: 0,
+            }]
+        );
+        assert_eq!(line["act"], record.act.as_str(), "{line}");
+        assert_eq!(line["started_ms"], record.started_wall_ms, "{line}");
+        assert_eq!(line["wall_ms"], record.ended_wall_ms, "{line}");
+        assert_eq!(
+            line["elapsed_ms"],
+            record.elapsed_ms().expect("monotonic"),
+            "{line}"
+        );
+        assert!(line.get("unqueued").is_none(), "{line}");
+    }
+    assert_eq!(records[0].answer.as_deref(), Some("validated"));
+    assert_eq!(records[1].refused.as_deref(), Some("malformed"));
+    assert_ne!(records[0].act, records[1].act, "each act draws its own");
+}
+
+/// **A read writes its timed line and queues nothing** (Spec section 8): the
+/// four reads change nothing, so `read-prompt` leaves no record, while its
+/// `admin.log` line carries `act`, `started_ms` and `elapsed_ms` as every
+/// act's does.
+///
+/// Perturbation: drop the reads' exclusion and the queue holds a line.
+#[test]
+fn a_read_writes_its_timed_line_and_queues_nothing() {
+    let (mut config, _base) = territory("acts-read");
+    std::fs::remove_dir_all(config.run_directory()).unwrap();
+    std::fs::create_dir_all(config.territory.join("save-points")).unwrap();
+    config.save_points =
+        Some(save_points::open_directory(&config.territory.join("save-points")).unwrap());
+    assert_eq!(
+        crate::dispatch(
+            &config,
+            surface::Request::ReadPrompt(AgentName("alpha".into()))
+        ),
+        Ok(weaver_types::LifecycleAnswer::NoPrompt)
+    );
+    assert!(queue_bytes(&config).is_empty(), "nothing queued");
+    let line = log_lines(&config).pop().expect("the read's line");
+    assert_eq!(line["verb"], "read-prompt");
+    assert!(
+        line["act"].as_str().is_some_and(|id| id.len() == 16),
+        "{line}"
+    );
+    assert!(line["started_ms"].as_u64().is_some(), "{line}");
+    assert!(line["elapsed_ms"].as_u64().is_some(), "{line}");
+}
+
+/// **A queue that is refused names `unqueued` and changes no answer** (Spec
+/// section 8): a link planted at the queue's name, a queue with a second
+/// link, and a FIFO each refuse the queue, the act's answer stands, and its
+/// final line names `unqueued` with the reason.
+///
+/// Perturbations, each watched to fail: open the queue without
+/// `O_NOFOLLOW`, drop the link count or the regular-file judgment.
+#[test]
+fn a_refused_queue_names_unqueued_and_changes_no_answer() {
+    for plant in ["link", "second-link", "fifo"] {
+        let (config, _base) = territory(&format!("acts-refused-{plant}"));
+        let path = config.territory.join(QUEUE);
+        match plant {
+            "link" => {
+                std::os::unix::fs::symlink(config.territory.join("elsewhere"), &path).unwrap();
+            }
+            "second-link" => {
+                std::fs::write(&path, b"").unwrap();
+                std::fs::hard_link(&path, config.territory.join("other")).unwrap();
+            }
+            _ => {
+                nix::unistd::mkfifo(&path, nix::sys::stat::Mode::from_bits_truncate(0o640)).unwrap()
+            }
+        }
+        let answered = crate::dispatch_with_plan(
+            &config,
+            surface::Request::PlanUpdate(AgentName("alpha".into())),
+            |_, _| Ok(weaver_types::LifecycleAnswer::Validated),
+        );
+        assert_eq!(
+            answered,
+            Ok(weaver_types::LifecycleAnswer::Validated),
+            "{plant}"
+        );
+        let line = log_lines(&config).pop().expect("the final line");
+        assert!(line["unqueued"].as_str().is_some(), "{plant}: {line}");
+        assert!(line["act"].as_str().is_some(), "{plant}: {line}");
+    }
+}
+
+/// **An append writes its line feed first where the queue ends on a
+/// fragment, in the record's one write** (Spec section 8), so the fragment
+/// stands on its own line and never joins the record.
+///
+/// Perturbation: drop the fragment check and the record joins the fragment.
+#[test]
+fn an_append_after_a_fragment_starts_a_line_of_its_own() {
+    let (config, _base) = territory("acts-fragment");
+    std::fs::write(config.territory.join(QUEUE), b"{\"act\":\"0").unwrap();
+    assert_eq!(
+        queue(fd(&config), config.file_owner(), &line(&act(1))),
+        Queuing::Queued
+    );
+    assert_eq!(
+        queue(fd(&config), config.file_owner(), &line(&act(2))),
+        Queuing::Queued
+    );
+    assert_eq!(
+        String::from_utf8(queue_bytes(&config)).unwrap(),
+        format!("{{\"act\":\"0\n{}\n{}\n", line(&act(1)), line(&act(2)))
+    );
+}
+
+/// **A write that fails or writes short is truncated back, `unqueued`, and
+/// one whose truncate fails too is `unrestored`** (Spec section 8): the queue
+/// holds what it held before, and where it cannot be cut back both reasons
+/// are named.
+///
+/// Perturbations, each watched to fail: skip the truncate and the short
+/// write's bytes stay; answer `unqueued` where the truncate failed and the
+/// third case reads `unqueued`.
+#[test]
+fn a_failed_write_is_undone_or_named_unrestored() {
+    let (config, _base) = territory("acts-undone");
+    let path = config.territory.join(QUEUE);
+    std::fs::write(&path, format!("{}\n", line(&act(1)))).unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .open(&path)
+        .unwrap();
+    let failed = queue_into(&file, &line(&act(2)), |_, _| Err(nix::Error::ENOSPC));
+    assert!(
+        matches!(failed, Queuing::Unqueued(ref why) if why.contains("write failed")),
+        "{failed:?}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before, "nothing of it stays");
+    let short = queue_into(&file, &line(&act(2)), |file, bytes| {
+        nix::unistd::write(file, &bytes[..10])
+    });
+    assert!(
+        matches!(short, Queuing::Unqueued(ref why) if why.contains("took 10")),
+        "{short:?}"
+    );
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        before,
+        "the short write is cut back"
+    );
+    let read_only = std::fs::File::open(&path).unwrap();
+    let unrestored = queue_into(&read_only, &line(&act(2)), |_, _| Err(nix::Error::EIO));
+    assert!(
+        matches!(unrestored, Queuing::Unrestored { ref write, ref truncate }
+            if write.contains("write failed") && truncate.contains("not truncated back")),
+        "{unrestored:?}"
+    );
+}
+
+/// **An appender reopens a queue a replacement renamed away beneath it**
+/// (Spec section 8): an append that opened the queue while a replacement
+/// held its lock lands in the new queue once the lock frees, never in the
+/// one renamed away.
+///
+/// Perturbation: drop the identity check from `locked_queue` and the
+/// record lands in the unlinked queue, missing from the new one.
+#[test]
+fn an_appender_reopens_a_queue_replaced_beneath_it() {
+    let (config, _base) = territory("acts-reopen");
+    std::fs::write(config.territory.join(QUEUE), b"").unwrap();
+    let held = locked_queue(fd(&config), config.file_owner()).unwrap();
+    let territory = config.territory_fd.as_ref().unwrap().try_clone().unwrap();
+    let owner = config.file_owner();
+    let appender = std::thread::spawn(move || queue(territory.as_fd(), owner, &line(&act(7))));
+    // The appender opens the old queue and waits on its lock.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    lay_queue(fd(&config), config.file_owner(), b"").unwrap();
+    drop(held);
+    assert_eq!(appender.join().unwrap(), Queuing::Queued);
+    assert_eq!(
+        String::from_utf8(queue_bytes(&config)).unwrap(),
+        format!("{}\n", line(&act(7)))
+    );
+}
+
+/// **The handing judges each line and hands the oldest 256 that pass, in
+/// the floor's own form** (Spec section 8): a line the judgment refuses is
+/// set aside by digest and length, a record spelled otherwise is handed as
+/// the floor renders it, the 257th passing record waits, and the enter
+/// names the handed records' digest and count.
+///
+/// Perturbations, each watched to fail: hand the line as read and the
+/// canonical form keeps its spacing; drop the cap and 300 are handed.
+#[test]
+fn the_handing_hands_the_oldest_256_that_judge() {
+    let spaced = line(&act(0)).replacen(':', ": ", 1);
+    let mut bytes = format!("{spaced}\nnot a record\n");
+    for n in 1..300 {
+        bytes.push_str(&line(&act(n)));
+        bytes.push('\n');
+    }
+    let handing = hand_from(bytes.as_bytes());
+    assert_eq!(handing.noted, bytes.len() as u64);
+    assert_eq!(handing.handed.len(), 256);
+    assert_eq!(handing.kept.len(), 300 - 256);
+    assert_eq!(handing.kept[0], line(&act(256)).into_bytes());
+    assert_eq!(
+        handing.unhandled,
+        vec![(digest(b"not a record"), b"not a record".len() as u64)]
+    );
+    assert!(
+        handing
+            .canonical
+            .starts_with(&format!("{}\n", line(&act(0))))
+    );
+    let named = handing.named().expect("records are handed");
+    assert_eq!(named.count, 256);
+    assert_eq!(named.sha256, digest(handing.canonical.as_bytes()));
+    assert!(!handing.fragment);
+    assert!(
+        hand_from(b"").named().is_none(),
+        "an empty queue hands none"
+    );
+}
+
+/// **The queue is replaced once `Ready` came by what was not handed and what
+/// was appended since** (Spec section 8): the handed records and the lines
+/// that failed are gone, the records past 256 stay ahead of the appended
+/// ones, and an append that closed a fragment the read ended on leaves no
+/// empty line. Reading the queue for a handing alone replaces nothing.
+///
+/// Perturbations, each watched to fail: write the appended bytes alone and
+/// the kept records are lost; keep the fragment's closing line feed and the
+/// new queue opens with an empty line.
+#[test]
+fn the_queue_is_replaced_by_what_was_not_handed_and_what_came_since() {
+    let (config, _base) = territory("acts-replaced");
+    let mut bytes = String::from("broken line\n");
+    for n in 0..258 {
+        bytes.push_str(&line(&act(n)));
+        bytes.push('\n');
+    }
+    std::fs::write(config.territory.join(QUEUE), &bytes).unwrap();
+    let handing = take_for_handing(fd(&config), config.file_owner()).unwrap();
+    assert_eq!(
+        queue_bytes(&config),
+        bytes.as_bytes(),
+        "the read replaces nothing"
+    );
+    assert_eq!(
+        queue(fd(&config), config.file_owner(), &line(&act(900))),
+        Queuing::Queued
+    );
+    replace_after_ready(fd(&config), config.file_owner(), &handing).unwrap();
+    assert_eq!(
+        String::from_utf8(queue_bytes(&config)).unwrap(),
+        format!(
+            "{}\n{}\n{}\n",
+            line(&act(256)),
+            line(&act(257)),
+            line(&act(900))
+        )
+    );
+    // A read that ended on a fragment, the next append closing it.
+    std::fs::write(
+        config.territory.join(QUEUE),
+        format!("{}\n{}", line(&act(1)), line(&act(2))),
+    )
+    .unwrap();
+    let handing = take_for_handing(fd(&config), config.file_owner()).unwrap();
+    assert!(handing.fragment);
+    assert_eq!(handing.handed.len(), 2);
+    assert_eq!(
+        queue(fd(&config), config.file_owner(), &line(&act(3))),
+        Queuing::Queued
+    );
+    replace_after_ready(fd(&config), config.file_owner(), &handing).unwrap();
+    assert_eq!(
+        String::from_utf8(queue_bytes(&config)).unwrap(),
+        format!("{}\n", line(&act(3)))
+    );
+}
+
+/// **A line that fails the judgment is logged `unhandled` and dropped at the
+/// replacement** (Spec section 8): the start step's handing writes one
+/// `admin.log` line naming `unhandled` with the line's sha256 and length, and
+/// a diagnostic start step hands nothing and logs nothing.
+///
+/// Perturbations, each watched to fail: skip the log line and none names
+/// `unhandled`; hand under a diagnostic binding and it returns a handing.
+#[test]
+fn a_failing_line_is_logged_unhandled_and_dropped() {
+    let (config, _base) = territory("acts-unhandled");
+    std::fs::write(
+        config.territory.join(QUEUE),
+        format!("garbage\n{}\n", line(&act(1))),
+    )
+    .unwrap();
+    let diagnostic = crate::hand_queue(&config, &weaver_types::EnterBinding::Diagnostic);
+    assert!(
+        diagnostic.is_none(),
+        "a diagnostic start step hands nothing"
+    );
+    assert!(log_lines(&config).is_empty());
+    let seeding = weaver_types::EnterBinding::Seeding {
+        prompt: "You are Ada.".into(),
+        entries: None,
+    };
+    let handing = crate::hand_queue(&config, &seeding).expect("a handing");
+    assert_eq!(handing.handed.len(), 1);
+    let logged = log_lines(&config).pop().expect("the unhandled line");
+    assert_eq!(logged["outcome"], "unhandled", "{logged}");
+    assert_eq!(logged["sha256"], digest(b"garbage"), "{logged}");
+    assert_eq!(logged["bytes"], 7, "{logged}");
+    crate::replace_handed(&config, &handing);
+    assert!(queue_bytes(&config).is_empty(), "both lines left the queue");
+}
+
+/// **The record names what the act read, its outcome, its run and its save
+/// point** (`weaver-trace-Spec` section 3): `stdin`, `declaration` and
+/// `boundary` in that order; a `Left`'s save point and the run it was taken
+/// in; a noted run over an answer's; and a record past 4096 bytes, or one
+/// whose clock did not read, is not composed.
+///
+/// Perturbations, each watched to fail: prefer the answer's run and the
+/// noted one is lost; drop the bound and the long record's refusal names
+/// its judgment instead.
+#[test]
+fn the_record_names_its_inputs_outcome_run_and_save_point() {
+    let start = ActStart {
+        act: Ok(act(5)),
+        wall_ms: 10,
+        monotonic_ns: 1_000,
+        boot: Ok("0123abcd-4567-89ab-cdef-0123456789ab".into()),
+    };
+    let end = ActEnd {
+        wall_ms: 9,
+        monotonic_ns: 2_999_999,
+    };
+    assert_eq!(
+        elapsed_ms(&start, &end),
+        2,
+        "rounded down, the wall step ignored"
+    );
+    let report: weaver_types::SavePointReport = serde_json::from_value(serde_json::json!({
+        "save_point": "ab",
+        "name": "20261211T000000Z-ab.save-point",
+        "run": "run-left",
+        "sequence": 3,
+        "turn": 1,
+        "event_run": "run-left",
+        "position": 3
+    }))
+    .expect("a report");
+    let left = Ok(weaver_types::LifecycleAnswer::Left {
+        save_point: Some(report),
+        forced: false,
+        no_state: false,
+    });
+    let _ = ActStart::draw();
+    note_declaration(b"[agent]\n");
+    let composed = compose(
+        "unload",
+        "weaver-admin unload alpha".into(),
+        0,
+        &start,
+        &end,
+        Some(input("stdin", b"x")),
+        Some(input("boundary", b"roles")),
+        &left,
+    )
+    .expect("composes");
+    assert_eq!(
+        composed
+            .inputs
+            .iter()
+            .map(|i| i.name.as_str())
+            .collect::<Vec<_>>(),
+        ["stdin", "declaration", "boundary"]
+    );
+    assert_eq!(composed.answer.as_deref(), Some("left"));
+    assert_eq!(composed.run.as_deref(), Some("run-left"));
+    assert_eq!(
+        composed.save_point.as_deref(),
+        Some("20261211T000000Z-ab.save-point")
+    );
+    note_run("run-noted");
+    let noted = compose("unload", "c".into(), 0, &start, &end, None, None, &left).unwrap();
+    assert_eq!(noted.run.as_deref(), Some("run-noted"));
+    let long = compose(
+        "unload",
+        "x".repeat(ADMIN_ACT_BOUND),
+        0,
+        &start,
+        &end,
+        None,
+        None,
+        &left,
+    );
+    assert!(
+        matches!(long, Err(ref why) if why.contains("past its bound of 4096")),
+        "{long:?}"
+    );
+    let unbooted = ActStart {
+        boot: Err("the boot identifier did not read: gone".into()),
+        ..start.clone()
+    };
+    assert!(compose("unload", "c".into(), 0, &unbooted, &end, None, None, &left).is_err());
+}
+
+/// **The act's start reads the kernel's boot identifier and a fresh `act`**
+/// (Spec section 8, the two clocks), each the floor's shape.
+#[test]
+fn the_start_draws_an_act_and_reads_the_boot() {
+    let start = ActStart::draw();
+    let id = start.act.expect("drawn");
+    assert_eq!(id.len(), 16);
+    assert!(
+        id.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    );
+    let boot = start.boot.expect("read");
+    assert_eq!(
+        boot.split('-').map(str::len).collect::<Vec<_>>(),
+        [8, 4, 4, 4, 12]
+    );
+    assert_ne!(ActStart::draw().act.unwrap(), id);
+}
+
+/// **The handed records' memfd holds their canonical form under all four
+/// seals** (`weaver-admin-harness-contract` section 3).
+///
+/// Perturbation: drop a seal and the check fails.
+#[test]
+fn the_handed_memfd_is_sealed() {
+    use nix::fcntl::{FcntlArg, SealFlag, fcntl};
+    let canonical = format!("{}\n", line(&act(1)));
+    let memfd = sealed_memfd(c"weaver-admin-acts", canonical.as_bytes()).unwrap();
+    let seals = SealFlag::from_bits_truncate(fcntl(&memfd, FcntlArg::F_GET_SEALS).unwrap());
+    assert!(seals.contains(
+        SealFlag::F_SEAL_WRITE
+            | SealFlag::F_SEAL_GROW
+            | SealFlag::F_SEAL_SHRINK
+            | SealFlag::F_SEAL_SEAL
+    ));
+    let mut held = vec![0u8; canonical.len()];
+    assert_eq!(
+        nix::sys::uio::pread(&memfd, &mut held, 0).unwrap(),
+        canonical.len()
+    );
+    assert_eq!(held, canonical.as_bytes());
+}

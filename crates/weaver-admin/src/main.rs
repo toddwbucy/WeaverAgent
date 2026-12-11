@@ -37,6 +37,7 @@ macro_rules! diag {
     }};
 }
 
+mod acts;
 mod agent_cgroup;
 mod channel;
 mod conclusion;
@@ -156,6 +157,8 @@ struct ServiceConfig {
 struct BoundaryRead {
     digest: String,
     reader: String,
+    /// The file's length as read, for the act's record (Spec section 8).
+    bytes: u64,
 }
 
 /// The enter's bound where the root names none, per Spec section 2.
@@ -380,6 +383,9 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
     if !surface::running_as_root() {
         return Err(LifecycleRefusal::Unauthorized);
     }
+    // **The act's start, before the agent's root is admitted** (Spec section
+    // 8, the two clocks).
+    let start = acts::ActStart::draw();
     // The cause is judged before any verb, so a malformed one refuses having
     // touched nothing.
     let cause = cause_from(std::env::var_os("SUDO_UID").as_deref())?;
@@ -409,6 +415,7 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
         request,
         serving_plan::update,
         input_of(standard_input.as_fd()),
+        &start,
     )
 }
 
@@ -434,7 +441,14 @@ fn dispatch_with_plan(
     request: surface::Request,
     plan: impl FnOnce(&ServiceConfig, &AgentName) -> Result<LifecycleAnswer, LifecycleRefusal>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    dispatch_said(config, request, plan, std::io::empty()).map(|said| said.answer)
+    dispatch_said(
+        config,
+        request,
+        plan,
+        std::io::empty(),
+        &acts::ActStart::draw(),
+    )
+    .map(|said| said.answer)
 }
 
 /// **One verb, dispatched and recorded**, with `input` the standard input
@@ -445,8 +459,13 @@ fn dispatch_said(
     request: surface::Request,
     plan: impl FnOnce(&ServiceConfig, &AgentName) -> Result<LifecycleAnswer, LifecycleRefusal>,
     input: impl std::io::Read,
+    start: &acts::ActStart,
 ) -> Result<Said, LifecycleRefusal> {
     admissible(config, request.agent())?;
+    // **What the act reads on standard input is tallied** for its record's
+    // `stdin` (Spec section 8).
+    let tally = std::rc::Rc::new(std::cell::RefCell::new(acts::Tally::default()));
+    let input = acts::Tallied::new(input, tally.clone());
     // **The run directory is made before either lock is taken**, every verb's
     // first act after the root's admission, per Spec section 3, under a
     // coordination root judged closed first. `read-loop`, `read-prompt` and
@@ -490,18 +509,98 @@ fn dispatch_said(
             (verb, outcome.map(Said::from))
         }
     };
-    record_laid(
+    let answered = outcome
+        .as_ref()
+        .map(|said| said.answer.clone())
+        .map_err(Clone::clone);
+    record_final(
         config,
         verb,
-        &match &outcome {
-            Ok(said) => logged_answer(&said.answer),
-            Err(refusal) => surface::render_refusal(refusal),
+        &answered,
+        Final {
+            laid,
+            entries: entries_laid,
+            after,
+            start,
+            stdin: acts::Tally::input(&tally),
         },
-        laid,
-        entries_laid,
-        after,
     );
     outcome
+}
+
+/// What an act's final line carries beside its verb and outcome.
+struct Final<'a> {
+    laid: Option<(String, u64)>,
+    entries: Option<weaver_types::SeedEntries>,
+    after: Vec<String>,
+    start: &'a acts::ActStart,
+    stdin: Option<weaver_types::admin_act::ActInput>,
+}
+
+/// **An act's final line and its record, by the one call** (Spec section 8):
+/// both clocks read directly before the line, then the record composed and
+/// queued, every verb's but the four reads', and the line written with the
+/// act's time and, where the record was not queued, why. A queue failure
+/// never changes the act's answer.
+fn record_final(
+    config: &ServiceConfig,
+    verb: &'static str,
+    outcome: &Result<LifecycleAnswer, LifecycleRefusal>,
+    act: Final<'_>,
+) {
+    let end = acts::ActEnd::read();
+    let command = format!("weaver-admin {verb} {}", config.agent);
+    let queued = (!weaver_types::admin_act::READ_VERBS.contains(&verb)).then(|| {
+        let boundary =
+            config
+                .boundary
+                .as_ref()
+                .ok()
+                .map(|read| weaver_types::admin_act::ActInput {
+                    name: "boundary".into(),
+                    sha256: read.digest.clone(),
+                    bytes: read.bytes,
+                });
+        let composed = acts::compose(
+            verb,
+            command.clone(),
+            invocation_cause().uid,
+            act.start,
+            &end,
+            act.stdin.clone(),
+            boundary,
+            outcome,
+        );
+        match composed {
+            Err(why) => acts::Queuing::Unqueued(why),
+            Ok(_) if config.territory_unjudged => {
+                acts::Queuing::Unqueued("the territory did not judge".into())
+            }
+            Ok(record) => match config.territory_fd() {
+                Ok(territory) => acts::queue(territory, config.file_owner(), &record.render()),
+                Err(_) => acts::Queuing::Unqueued("the territory was not opened".into()),
+            },
+        }
+    });
+    record_laid_into(
+        config,
+        verb,
+        &match outcome {
+            Ok(answer) => logged_answer(answer),
+            Err(refusal) => surface::render_refusal(refusal),
+        },
+        act.laid,
+        act.entries,
+        act.after,
+        Some(log::Timed {
+            act: act.start.act.clone().ok(),
+            started_ms: act.start.wall_ms,
+            elapsed_ms: acts::elapsed_ms(act.start, &end),
+            ended_wall_ms: end.wall_ms,
+        }),
+        queued,
+        &mut std::io::stderr(),
+    );
 }
 
 /// **The answer as admin.log records it**: the answer's own rendering, but
@@ -1145,6 +1244,8 @@ fn read_declaration(config: &ServiceConfig) -> Result<String, LifecycleRefusal> 
         );
         LifecycleRefusal::BoundaryUnverified
     })?;
+    // The record's `declaration`, as the inventory read it (Spec section 8).
+    acts::note_declaration(source.as_bytes());
     Ok(source)
 }
 
@@ -2004,6 +2105,9 @@ fn run_load(
     // Held before the enter goes, so a rollback after it names the run
     // whatever the answer was (K1).
     standing.run_reference = Some(run_reference.0.clone());
+    acts::note_run(&run_reference.0);
+    let handing = hand_queue(config, &inventory.binding);
+    let acts_named = handing.as_ref().and_then(acts::Handing::named);
     let envelope = enter_envelope(
         config,
         &inventory,
@@ -2011,6 +2115,7 @@ fn run_load(
         &run_reference,
         save_points::reset_from(prior_marker.as_ref()),
         stack,
+        acts_named.clone(),
     )?;
     use std::os::fd::AsFd;
     send_enter(
@@ -2019,6 +2124,10 @@ fn run_load(
         sink.as_fd(),
         state_end.as_ref().map(|end| end.as_fd()),
         seeding.and_then(|seeding| seeding.entries),
+        handing
+            .as_ref()
+            .filter(|_| acts_named.is_some())
+            .map(|handing| handing.canonical.as_str()),
     )?;
     standing.entered = true;
     match coordination.recv_within(config.load_bound) {
@@ -2028,12 +2137,72 @@ fn run_load(
                 // Spec section 4 on A3.0 item 5: after the enter answers,
                 // its prior state kept for the rollback of any later step,
                 // so a load that never authored `load` never opened a run.
-                open_marker(&config.root, standing, &run_reference.0)
+                let opened = open_marker(&config.root, standing, &run_reference.0);
+                if let Some(handing) = handing.as_ref() {
+                    replace_handed(config, handing);
+                }
+                opened
             }
             weaver_types::Payload::Refusal(refusal) => Err(refusal),
             _ => Err(LifecycleRefusal::Malformed),
         },
         Err(_) => Err(LifecycleRefusal::NoResidency),
+    }
+}
+
+/// **A serving or `Seeding` start step hands the oldest queued act records**
+/// (Spec section 8, the handing): the queue read whole under its lock, the
+/// lock released, each line judged, and each failing line logged `unhandled`
+/// with its sha256 and length. A queue that does not read hands nothing and
+/// refuses nothing, its reason logged. A diagnostic start step hands nothing.
+fn hand_queue(
+    config: &ServiceConfig,
+    binding: &weaver_types::EnterBinding,
+) -> Option<acts::Handing> {
+    if matches!(binding, weaver_types::EnterBinding::Diagnostic) {
+        return None;
+    }
+    let read = config
+        .territory_fd()
+        .map_err(|_| "the territory was not opened".to_string())
+        .and_then(|territory| acts::take_for_handing(territory, config.file_owner()));
+    match read {
+        Ok(handing) => {
+            for (sha256, bytes) in &handing.unhandled {
+                record_laid(
+                    config,
+                    "acts",
+                    "unhandled",
+                    Some((sha256.clone(), *bytes)),
+                    None,
+                    Vec::new(),
+                );
+            }
+            Some(handing)
+        }
+        Err(why) => {
+            record(config, "acts", &format!("not handed: {why}"));
+            None
+        }
+    }
+}
+
+/// **The handed records leave the queue on `Ready` alone** (Spec section 8):
+/// the queue replaced by what was not handed and what was appended since,
+/// the unhandled lines dropped. Called only once the enter answered `Ready`.
+/// A replacement that fails leaves the records queued, to be handed again,
+/// and refuses nothing, its reason logged. A handing that handed nothing and
+/// dropped nothing replaces nothing.
+fn replace_handed(config: &ServiceConfig, handing: &acts::Handing) {
+    if handing.handed.is_empty() && handing.unhandled.is_empty() {
+        return;
+    }
+    let replaced = config
+        .territory_fd()
+        .map_err(|_| "the territory was not opened".to_string())
+        .and_then(|territory| acts::replace_after_ready(territory, config.file_owner(), handing));
+    if let Err(why) = replaced {
+        record(config, "acts", &format!("not replaced: {why}"));
     }
 }
 
@@ -2058,10 +2227,21 @@ fn send_enter(
     sink: std::os::fd::BorrowedFd<'_>,
     state_end: Option<std::os::fd::BorrowedFd<'_>>,
     entries: Option<&prompt_seed::StateEntries>,
+    acts: Option<&str>,
 ) -> Result<(), LifecycleRefusal> {
     use std::os::fd::AsFd;
     let memfd = entries
         .map(|entries| sealed_entries(&entries.canonical))
+        .transpose()?;
+    // **The handed act records ride last** (`weaver-admin-harness-contract`
+    // section 3), in a memfd sealed as the entries' is.
+    let acts = acts
+        .map(|canonical| {
+            acts::sealed_memfd(c"weaver-admin-acts", canonical.as_bytes()).map_err(|why| {
+                diag!("weaver-admin: the act records' memfd: {why}");
+                LifecycleRefusal::DescriptorsUnusable
+            })
+        })
         .transpose()?;
     coordination
         .send_with_sink(
@@ -2069,6 +2249,7 @@ fn send_enter(
             sink,
             state_end,
             memfd.as_ref().map(|memfd| memfd.as_fd()),
+            acts.as_ref().map(|memfd| memfd.as_fd()),
         )
         .map_err(|_| LifecycleRefusal::DescriptorsUnusable)
 }
@@ -2078,38 +2259,10 @@ fn send_enter(
 /// and against further seals before it is sent. One that cannot be made,
 /// written or sealed refuses as a descriptor the enter cannot carry.
 fn sealed_entries(canonical: &str) -> Result<std::os::fd::OwnedFd, LifecycleRefusal> {
-    use nix::fcntl::{FcntlArg, SealFlag, fcntl};
-    use nix::sys::memfd::{MFdFlags, memfd_create};
-    let unusable = |what: &str, e: nix::Error| {
-        diag!("weaver-admin: seed: the entries' memfd: {what}: {e}");
+    acts::sealed_memfd(c"weaver-seed-entries", canonical.as_bytes()).map_err(|why| {
+        diag!("weaver-admin: seed: the entries' memfd: {why}");
         LifecycleRefusal::DescriptorsUnusable
-    };
-    let memfd = memfd_create(
-        c"weaver-seed-entries",
-        MFdFlags::MFD_CLOEXEC | MFdFlags::MFD_ALLOW_SEALING,
-    )
-    .map_err(|e| unusable("made", e))?;
-    let bytes = canonical.as_bytes();
-    let mut written = 0;
-    while written < bytes.len() {
-        match nix::unistd::write(&memfd, &bytes[written..]) {
-            Ok(0) => return Err(unusable("written", nix::Error::EIO)),
-            Ok(n) => written += n,
-            Err(nix::Error::EINTR) => {}
-            Err(e) => return Err(unusable("written", e)),
-        }
-    }
-    fcntl(
-        &memfd,
-        FcntlArg::F_ADD_SEALS(
-            SealFlag::F_SEAL_WRITE
-                | SealFlag::F_SEAL_GROW
-                | SealFlag::F_SEAL_SHRINK
-                | SealFlag::F_SEAL_SEAL,
-        ),
-    )
-    .map_err(|e| unusable("sealed", e))?;
-    Ok(memfd)
+    })
 }
 
 /// **`seed` lets go of its run lock description, then leaves** (Spec
@@ -2491,6 +2644,7 @@ fn enter_envelope(
     run_reference: &weaver_types::RunId,
     reset: Option<weaver_types::Reset>,
     stack: std::collections::BTreeMap<String, String>,
+    acts: Option<weaver_types::HandedActs>,
 ) -> Result<weaver_types::OrganEnvelope, LifecycleRefusal> {
     Ok(weaver_types::OrganEnvelope {
         exchange: weaver_types::ExchangeId {
@@ -2563,7 +2717,7 @@ fn enter_envelope(
                 // **The loop admin found standing** (Spec section 4), judged
                 // by the inventory above under a serving binding alone.
                 wires: inventory.wires.clone(),
-                acts: None,
+                acts,
             }),
         }),
     })
@@ -2626,7 +2780,21 @@ pub(crate) fn seeding_enter_fits(
             count: weaver_types::write_grammar::SEED_ENTRIES_BOUND as u64,
         };
     }
-    let envelope = enter_envelope(config, &widest, u64::MAX, &probe, reset, stack)?;
+    // **And the act records' `acts` at its widest** (Spec section 8): a
+    // 64-hex digest and a count of 256.
+    let widest_acts = weaver_types::HandedActs {
+        sha256: "0".repeat(64),
+        count: weaver_types::admin_act::HANDED_ACTS_MAX,
+    };
+    let envelope = enter_envelope(
+        config,
+        &widest,
+        u64::MAX,
+        &probe,
+        reset,
+        stack,
+        Some(widest_acts),
+    )?;
     // A rendering that fails is no size: it refuses as the channel's send
     // would answer it, never as a prompt past the envelope.
     let size = serde_json::to_vec(&envelope)
@@ -3940,7 +4108,12 @@ fn write_by_rule(
 /// otherwise.
 fn open_run(config: &ServiceConfig) -> Result<Option<String>, LifecycleRefusal> {
     Ok(match read_marker_or_refuse(config)? {
-        Some(save_points::Marker::Open { run }) => Some(run),
+        Some(save_points::Marker::Open { run }) => {
+            // The run a directed verb touches, the record's `run` (Spec
+            // section 8).
+            acts::note_run(&run);
+            Some(run)
+        }
         _ => None,
     })
 }
@@ -4250,6 +4423,12 @@ fn direct_leave_within(
 fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::Stop)?;
+    // **The run a stop is directed at, for its record** (Spec section 8),
+    // read quietly: the stop is a conveyance, and the marker refuses it
+    // nothing.
+    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
+        acts::note_run(&run);
+    }
     let mut coordination = dial_worker(config).map_err(|fault| match fault {
         channel::ChannelFault::WrongPeer { .. } => LifecycleRefusal::BoundaryUnverified,
         _ => LifecycleRefusal::NoResidency,
@@ -4281,6 +4460,8 @@ fn record_laid(
         laid,
         entries,
         after,
+        None,
+        None,
         &mut std::io::stderr(),
     );
 }
@@ -4292,6 +4473,7 @@ fn record_laid(
 /// `after` line is written to `lost` (standard error), since it may be the
 /// only word that a committed config is not yet durable. Standard output and
 /// the answer are the caller's and do not change.
+#[allow(clippy::too_many_arguments)]
 fn record_laid_into(
     config: &ServiceConfig,
     verb: &'static str,
@@ -4299,6 +4481,8 @@ fn record_laid_into(
     laid: Option<(String, u64)>,
     entries: Option<weaver_types::SeedEntries>,
     after: Vec<String>,
+    timed: Option<log::Timed>,
+    queued: Option<acts::Queuing>,
     lost: &mut dyn std::io::Write,
 ) {
     let mut lose = |why: String| {
@@ -4332,6 +4516,8 @@ fn record_laid_into(
         laid,
         entries,
         after: after.clone(),
+        timed,
+        queued,
     });
     if let Err(e) = recorded {
         lose(format!("admin.log did not take the {verb} line ({e})"));
@@ -5106,6 +5292,7 @@ fn read_boundary(root: &std::path::Path) -> Result<BoundaryRead, String> {
     Ok(BoundaryRead {
         digest,
         reader: parsed.trace_reader,
+        bytes: bytes.len() as u64,
     })
 }
 
