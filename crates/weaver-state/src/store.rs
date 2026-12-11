@@ -103,8 +103,10 @@ pub trait Store {
     /// `read` ask of 2026-12-03 and `weaver-state-Spec` section 4: the
     /// `value` pair, as it crossed, of the `state.write` row of greatest `id`
     /// in the session whose `key` pair is the key's canonical JSON and which
-    /// carries a `value` pair, or `None` where the session holds none.
-    fn read(&self, session: &str, key: &str) -> Result<Option<String>, CustodyFault>;
+    /// carries a `value` pair, or `None` where the session holds none, with
+    /// the row's `run`, `sequence` and `id`, which name the write the answer
+    /// chose (`weaver-harness-state-contract` section 2, `written`).
+    fn read(&self, session: &str, key: &str) -> Result<Option<HeldWrite>, CustodyFault>;
     /// The whole database serialized, the save point's image, per
     /// `weaver-state-Spec` section 3.
     fn image(&self) -> Result<Vec<u8>, CustodyFault>;
@@ -279,6 +281,19 @@ pub fn is_shape_ask(frame: &str) -> bool {
     matches!(parse_ask(frame), Some(Ask::Shape))
 }
 
+/// **The write a `read` chose**, per the contract's eighth ask and the
+/// operator's ruling of 2026-12-09 that "State records the order it admits
+/// writes in": the `value` pair as it crossed, and the row's `run` and
+/// `sequence`, which name its `state.write` in the record, and its landing
+/// ordinal, the event row's `id` (`weaver-state-Spec` section 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldWrite {
+    pub value: String,
+    pub run: String,
+    pub sequence: u64,
+    pub landed: u64,
+}
+
 /// One recalled event, the recall answer's material: the envelope's facts
 /// and the elected pairs as custody kept them.
 #[derive(Debug, Clone, PartialEq)]
@@ -449,15 +464,21 @@ pub fn render_identity_answer(events: &[RecalledEvent]) -> String {
 }
 
 /// The read answer, per the contract's eighth ask:
-/// `{"answer":{"read":{"found":true,"value":V}}}`, `V` the held `value` pair
-/// spliced exactly as it crossed and never re-rendered, so the loop reads back
-/// the bytes it wrote, or `{"answer":{"read":{"found":false}}}` where the
+/// `{"answer":{"read":{"found":true,"value":V,"written":{"run":R,"sequence":N,"landed":L}}}}`,
+/// `V` the held `value` pair spliced exactly as it crossed and never
+/// re-rendered, so the loop reads back the bytes it wrote, and `written` the
+/// write the answer chose, or `{"answer":{"read":{"found":false}}}` where the
 /// session holds no write under the key. The answer carries no envelope, so at
-/// the value's bound of 61440 bytes the frame is 61,484 with its newline.
-pub fn render_read_answer(value: Option<&str>) -> String {
-    match value {
-        Some(value) => {
-            format!(r#"{{"answer":{{"read":{{"found":true,"value":{value}}}}}}}"#) + "\n"
+/// the value's bound of 61440 bytes the frame is 61,567 with its newline and
+/// the run reference's length (the contract's section 2).
+pub fn render_read_answer(write: Option<&HeldWrite>) -> String {
+    match write {
+        Some(write) => {
+            let run = serde_json::to_string(&write.run).expect("a string renders");
+            format!(
+                r#"{{"answer":{{"read":{{"found":true,"value":{},"written":{{"run":{run},"sequence":{},"landed":{}}}}}}}}}"#,
+                write.value, write.sequence, write.landed
+            ) + "\n"
         }
         None => "{\"answer\":{\"read\":{\"found\":false}}}\n".to_string(),
     }

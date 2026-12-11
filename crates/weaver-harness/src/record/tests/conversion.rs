@@ -301,6 +301,7 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
             value: Some(serde_json::value::RawValue::from_string("true".into()).unwrap()),
             value_sha256: None,
             value_bytes: None,
+            written: None,
         })),
     );
     assert!(matches!(
@@ -735,6 +736,7 @@ fn diagnostic_shared_door_cannot_submit_to_the_legacy_serving_arm() {
                 scratch_sink("new-diagnostic-door"),
                 t::RunRef("r-1".into()),
                 t::SessionRef("s-1".into()),
+                t::TurnlessWrites::Refused,
             )
             .unwrap(),
         );

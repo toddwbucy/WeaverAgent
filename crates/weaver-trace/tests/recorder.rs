@@ -74,8 +74,13 @@ fn sink() -> (OwnedFd, Scratch) {
 
 fn recorder() -> (Recorder, Scratch) {
     let (fd, path) = sink();
-    let r =
-        Recorder::receive(fd, RunRef("r-1".into()), SessionRef("s-1".into())).expect("receives");
+    let r = Recorder::receive(
+        fd,
+        RunRef("r-1".into()),
+        SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Refused,
+    )
+    .expect("receives");
     (r, path)
 }
 
@@ -787,6 +792,7 @@ fn failed_write_is_terminal_and_named() {
         OwnedFd::from(file),
         RunRef("r-1".into()),
         SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Refused,
     )
     .expect("receives");
     r.submit(event(Kind::Load, None, Some(elections())))
@@ -834,6 +840,7 @@ fn high_water_reports_on_recorded_events() {
         OwnedFd::from(pipe_writer),
         RunRef("r-1".into()),
         SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Refused,
     )
     .expect("receives");
     r.submit(event(Kind::Load, None, Some(elections())))
@@ -891,6 +898,7 @@ fn the_pressure_reading_keeps_the_runs_peak_depth() {
         OwnedFd::from(pipe_writer),
         RunRef("r-1".into()),
         SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Refused,
     )
     .expect("receives");
     r.submit(event(Kind::Load, None, Some(elections())))
@@ -939,6 +947,7 @@ fn a_drain_by_a_deadline_returns_at_it_naming_the_queued() {
         OwnedFd::from(pipe_writer),
         RunRef("r-1".into()),
         SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Refused,
     )
     .expect("receives");
     r.submit(event(Kind::Load, None, Some(elections())))
@@ -985,6 +994,7 @@ fn a_recorder_whose_drain_expired_drops_without_waiting_on_its_writer() {
         OwnedFd::from(pipe_writer),
         RunRef("r-1".into()),
         SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Refused,
     )
     .expect("receives");
     r.submit(event(Kind::Load, None, Some(elections())))
@@ -1043,6 +1053,7 @@ fn stalled_at_the_reserve() -> (Recorder, std::io::PipeReader) {
             OwnedFd::from(pipe_writer),
             RunRef("r-1".into()),
             SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("receives");
         r.submit(event(Kind::Load, None, Some(elections())))
@@ -1891,6 +1902,7 @@ fn a_submission_past_the_mark_still_answers_ok() {
         OwnedFd::from(pipe_writer),
         RunRef("r-1".into()),
         SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Refused,
     )
     .expect("receives");
     r.submit(event(Kind::Load, None, Some(elections())))
@@ -2211,6 +2223,7 @@ fn loop_ask(
         value: value.map(|v| raw_payload(v).unwrap()),
         value_sha256: value_digest.then(|| "b".repeat(64)),
         value_bytes: value_digest.then_some(11),
+        written: None,
     })
 }
 
@@ -2510,8 +2523,13 @@ fn a_state_write_past_its_bounds_is_refused_unsequenced() {
 /// A recorder for the empty session and run, the worst case's identifiers.
 fn empty_recorder() -> (Recorder, Scratch) {
     let (fd, path) = sink();
-    let r =
-        Recorder::receive(fd, RunRef(String::new()), SessionRef(String::new())).expect("receives");
+    let r = Recorder::receive(
+        fd,
+        RunRef(String::new()),
+        SessionRef(String::new()),
+        weaver_trace::TurnlessWrites::Refused,
+    )
+    .expect("receives");
     (r, path)
 }
 
@@ -2679,4 +2697,75 @@ fn the_worst_state_write_crosses_an_undrained_tee_whole() {
     assert!(held.starts_with(opener.as_bytes()), "the opener first");
     let first = &held[opener.len()..opener.len() + frame.len()];
     assert_eq!(first, frame.as_bytes(), "the first distillate whole");
+}
+
+/// **A `Seeding` run's recorder admits a turnless `state.write`, and every
+/// other recorder refuses one** (`weaver-trace-Spec` sections 3 and 5, the
+/// operator's ruling of 2026-12-10): the harness receives the run's recorder
+/// with `TurnlessWrites::Admitted` under the `Seeding` binding alone, and the
+/// turn rule reads that and nothing in the event. The exception is the write's
+/// alone: a turnless `loop.ask` still refuses under `Admitted`.
+///
+/// Perturbations: drop the exception from `admit`, and the admitted write
+/// refuses; make it ignore `turnless_writes`, and the refused recorder admits
+/// the write; widen it past `Kind::StateWrite`, and the turnless `loop.ask`
+/// is admitted.
+#[test]
+fn a_turnless_state_write_is_admitted_in_a_seeding_run_alone() {
+    let (fd, _path) = sink();
+    let mut seeding = Recorder::receive(
+        fd,
+        RunRef("r-1".into()),
+        SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Admitted,
+    )
+    .expect("receives");
+    seeding
+        .submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    seeding
+        .submit(event(
+            Kind::StateWrite,
+            None,
+            Some(state_write("approved-verbs", r#"{"verbs":["add"]}"#)),
+        ))
+        .expect("a seeded write stands with no turn");
+    let line = seeding
+        .structure()
+        .by_kind(Kind::StateWrite)
+        .next()
+        .unwrap()
+        .line
+        .to_string();
+    assert!(
+        !line.contains("\"turn\""),
+        "the write names no turn: {line}"
+    );
+    assert!(
+        matches!(
+            seeding.submit(event(
+                Kind::LoopAsk,
+                None,
+                Some(loop_ask(Some("{}"), false, None, true)),
+            )),
+            Err(Failure::RefusedOnSubmit {
+                reason: SubmitRefusal::RequiredFieldAbsent { .. }
+            })
+        ),
+        "the exception is the write's alone"
+    );
+
+    let (mut serving, _path) = recorder();
+    serving
+        .submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    assert!(
+        matches!(
+            serving.submit(event(Kind::StateWrite, None, Some(state_write("k", "1")))),
+            Err(Failure::RefusedOnSubmit {
+                reason: SubmitRefusal::RequiredFieldAbsent { .. }
+            })
+        ),
+        "a recorder received with turnless writes refused refuses one"
+    );
 }

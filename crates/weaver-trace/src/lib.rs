@@ -15,15 +15,15 @@
 //! section 10.
 //!
 //! The receive shape is read by a compiling call
-//! (`trace-receive-shape-pinned-by-doctest`): an `OwnedFd`, a `RunRef`,
-//! and a `SessionRef` binding a `Recorder`, so an argument added to the one
-//! constructor stops the build loudly.
+//! (`trace-receive-shape-pinned-by-doctest`): an `OwnedFd`, a `RunRef`, a
+//! `SessionRef` and a `TurnlessWrites` binding a `Recorder`, so an argument
+//! added to the one constructor stops the build loudly.
 //!
 //! ```
 //! use std::os::fd::OwnedFd;
-//! use weaver_trace::{Failure, Recorder, RunRef, SessionRef};
-//! fn shape(sink: OwnedFd, run: RunRef, session: SessionRef) {
-//!     let _recorder: Result<Recorder, Failure> = Recorder::receive(sink, run, session);
+//! use weaver_trace::{Failure, Recorder, RunRef, SessionRef, TurnlessWrites};
+//! fn shape(sink: OwnedFd, run: RunRef, session: SessionRef, writes: TurnlessWrites) {
+//!     let _recorder: Result<Recorder, Failure> = Recorder::receive(sink, run, session, writes);
 //! }
 //! ```
 //!
@@ -117,22 +117,23 @@
 //! because there is no call that takes what it learned.
 //!
 //! ```compile_fail
-//! use weaver_trace::{Recorder, RunRef, SessionRef};
+//! use weaver_trace::{Recorder, RunRef, SessionRef, TurnlessWrites};
 //! let _ = Recorder::receive("/var/lib/weaver/trace.ndjson", RunRef("r-1".into()),
-//!     SessionRef("s".into()));
+//!     SessionRef("s".into()), TurnlessWrites::Refused);
 //! ```
 //!
 //! ```compile_fail
-//! use weaver_trace::{Recorder, RunRef, SessionRef};
+//! use weaver_trace::{Recorder, RunRef, SessionRef, TurnlessWrites};
 //! let path = String::from("/var/lib/weaver/trace.ndjson");
-//! let _ = Recorder::receive(path, RunRef("r-1".into()), SessionRef("s".into()));
+//! let _ = Recorder::receive(path, RunRef("r-1".into()), SessionRef("s".into()),
+//!     TurnlessWrites::Refused);
 //! ```
 //!
 //! ```compile_fail
 //! use std::path::PathBuf;
-//! use weaver_trace::{Recorder, RunRef, SessionRef};
+//! use weaver_trace::{Recorder, RunRef, SessionRef, TurnlessWrites};
 //! let _ = Recorder::receive(PathBuf::from("/tmp/t"), RunRef("r-1".into()),
-//!     SessionRef("s".into()));
+//!     SessionRef("s".into()), TurnlessWrites::Refused);
 //! ```
 //!
 //! `Payload` derives no `Deserialize` (`trace-payload-serialize-only`): this
@@ -160,12 +161,12 @@ pub use event::{
     RecallAsk, RecallVerb, RecalledIdentity, Release, ReleaseOutcome, Reply, Reset, RunRef,
     STATE_WRITE_VALUE_BOUND, SavePointTaken, ScoreRatio, SessionRef, StateWrite, StopReason,
     StoreIdentity, Subsystem, TaskScore, TurnClose, TurnContext, TurnRef, TurnStarted, UnloadClose,
-    raw_payload,
+    Written, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};
 pub use tee::{ElectedKind, Election, Tee, distill, opener};
 pub use writer::{
-    Boundary, Drained, HIGH_WATER_MARK, Pressure, QUEUE_DEPTH, Recorder, UNLOAD_RESERVE,
-    payload_pairing_licensed,
+    Boundary, Drained, HIGH_WATER_MARK, Pressure, QUEUE_DEPTH, Recorder, TurnlessWrites,
+    UNLOAD_RESERVE, payload_pairing_licensed,
 };

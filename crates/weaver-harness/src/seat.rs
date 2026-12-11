@@ -48,7 +48,8 @@ pub trait Seat {
     /// Whether the open pass has halted.
     fn halted(&self) -> bool;
     /// One answered ask's `loop.ask`, each member the raw JSON the relay
-    /// rendered, spliced as it stands. Answers whether the record took it:
+    /// rendered, spliced as it stands, and `written` where it is a found read
+    /// (`weaver-trace-Spec` section 3). Answers whether the record took it:
     /// where it did not, the relay sends the loop nothing more
     /// (`weaver-harness-loop-contract` section 3.2).
     fn record_ask(
@@ -57,6 +58,7 @@ pub trait Seat {
         tag: u64,
         arguments: &serde_json::value::RawValue,
         value: &serde_json::value::RawValue,
+        written: Option<&weaver_trace::Written>,
     ) -> bool;
     /// **The relay's wait on the loop's end**, until `until`. A stand-in
     /// waits on the end alone; [`Ports`] keeps the harness's ear open beside
@@ -134,8 +136,9 @@ impl Seat for Ports<'_> {
         tag: u64,
         arguments: &serde_json::value::RawValue,
         value: &serde_json::value::RawValue,
+        written: Option<&weaver_trace::Written>,
     ) -> bool {
-        Ports::record_ask(self, ask, tag, arguments, value)
+        Ports::record_ask(self, ask, tag, arguments, value, written)
     }
     fn wait_loop(&mut self, end: BorrowedFd<'_>, events: PollFlags, until: Instant) -> LoopWait {
         Ports::wait_loop(self, end, events, until)

@@ -61,22 +61,34 @@ fn the_shape_answer_parses_whole_or_not_at_all() {
 /// **The read answer parses whole or not at all** (`weaver-harness-state-contract`
 /// section 2, the eighth ask): a found value is kept as the raw JSON that
 /// crossed, its members unsorted and its numbers as spelled, and the
-/// not-found frame is the absence. A found answer without its value, a value
-/// beside `found: false` (a `null` one included), a value of `null` (a written value holds no
-/// top-level `null`), a `found` that is not a boolean, any further member at
-/// any level, or another ask's answer is malformed and answers nothing.
+/// not-found frame is the absence, and a found answer names the write the
+/// member chose as `written` (#751's state half). A found answer without its
+/// value or without `written`, a value or `written` beside `found: false` (a
+/// `null` one included), a value of `null` (a written value holds no top-level
+/// `null`), a `found` that is not a boolean, any further member at any level,
+/// `written`'s own included, or another ask's answer is malformed and answers
+/// nothing.
 ///
 /// Perturbations: accept a further member (drop `deny_unknown_fields` from
-/// the body), or answer the absence for a found answer without its value;
-/// each fails here.
+/// the body or from `written`), answer the absence for a found answer without
+/// its value, or accept a found answer without `written`; each fails here.
 #[test]
 fn the_read_answer_parses_whole_or_not_at_all() {
-    let found = parse_read_answer(
-        r#"{"answer":{"read":{"found":true,"value":{"b":1.50,"a":[-0,{"d":3,"c":4}]}}}}"#,
-    );
+    let found = parse_read_answer(concat!(
+        r#"{"answer":{"read":{"found":true,"value":{"b":1.50,"a":[-0,{"d":3,"c":4}]},"#,
+        r#""written":{"run":"r-seed","sequence":2,"landed":9}}}}"#
+    ));
     match found {
-        Some(ReadAnswer::Found(value)) => {
-            assert_eq!(value.get(), r#"{"b":1.50,"a":[-0,{"d":3,"c":4}]}"#)
+        Some(ReadAnswer::Found { value, written }) => {
+            assert_eq!(value.get(), r#"{"b":1.50,"a":[-0,{"d":3,"c":4}]}"#);
+            assert_eq!(
+                written,
+                weaver_trace::Written {
+                    run: "r-seed".into(),
+                    sequence: 2,
+                    landed: 9
+                }
+            );
         }
         other => panic!("found: {other:?}"),
     }
@@ -86,11 +98,16 @@ fn the_read_answer_parses_whole_or_not_at_all() {
     ));
     for malformed in [
         r#"{"answer":{"read":{"found":true}}}"#,
+        r#"{"answer":{"read":{"found":true,"value":1}}}"#,
+        r#"{"answer":{"read":{"found":true,"value":1,"written":{"run":"r","sequence":1}}}}"#,
+        r#"{"answer":{"read":{"found":true,"value":1,"written":{"run":"r","sequence":1,"landed":1,"x":1}}}}"#,
+        r#"{"answer":{"read":{"found":true,"value":1,"written":null}}}"#,
+        r#"{"answer":{"read":{"found":false,"written":{"run":"r","sequence":1,"landed":1}}}}"#,
         r#"{"answer":{"read":{"found":false,"value":1}}}"#,
         r#"{"answer":{"read":{"found":false,"value":null}}}"#,
-        r#"{"answer":{"read":{"found":true,"value":null}}}"#,
-        r#"{"answer":{"read":{"found":"true","value":1}}}"#,
-        r#"{"answer":{"read":{"found":true,"value":1,"key":"k"}}}"#,
+        r#"{"answer":{"read":{"found":true,"value":null,"written":{"run":"r","sequence":1,"landed":1}}}}"#,
+        r#"{"answer":{"read":{"found":"true","value":1,"written":{"run":"r","sequence":1,"landed":1}}}}"#,
+        r#"{"answer":{"read":{"found":true,"value":1,"written":{"run":"r","sequence":1,"landed":1},"key":"k"}}}"#,
         r#"{"answer":{"read":{"found":false},"shape":{}}}"#,
         r#"{"answer":{"read":{"found":false}},"more":1}"#,
         r#"{"answer":{"read":{}}}"#,

@@ -827,9 +827,9 @@ the `preload_door` suite beside the room's own unit tests.
   4, and it moves with the asks when the loop's schema takes them.
 - The `read` ask answers the newest write under its key, watched by ordering the rows
   by ascending `id`, which answers the oldest of two writes, and by dropping the key
-  predicate, which answers another key's value. Owed with the code act: its `written`
-  names the chosen row, watched by answering the first row's `run`, `sequence` and
-  `id` beside the newest row's value.
+  predicate, which answers another key's value. Its `written` names the chosen row,
+  watched by answering the first row's `sequence` or `id` beside the newest row's
+  value.
 - The indexes are built at load, watched by naming them positionally: a later
   load's differing election then falls under the earlier name through
   `CREATE INDEX IF NOT EXISTS` and one index stands where the election asks
@@ -891,12 +891,14 @@ the `preload_door` suite beside the room's own unit tests.
   second and third to answer every ask alike and to hold the same rows, table by
   table, the loop's schema included. The perturbations are the stamp written one
   position late and one position early, each naming a position the holdings do not
-  cover, and a rebuild that ignores a reset the record names: each must fail the
-  equality. **Owed with the widened seed's code act**: the same instrument perturbed by a
-  rebuild that lands what lies off the lineage chain of the position rebuilt, once with a
-  run before a seed's `load`, once with a refused seed's run, and once with the record
-  between a restored save point's position and the load that named it, each of which
-  must fail the equality. Today's test covers the reset alone.
+  cover, and a rebuild that lands the record whole, ignoring the lineage the next
+  run's `load` names: each must fail the equality. Across a seed, the same instrument stands a save point from a seed's
+  turnless writes, restores it at a later load, and requires the rebuild to follow the
+  lineage chain and to answer every key's `read` alike, `written` included. It is
+  perturbed by a rebuild that lands what lies off the lineage chain of the position
+  rebuilt, once with a run before a seed's `load`, once with a refused seed's run, and
+  once with the record between a restored save point's position and the load that named
+  it, each of which must fail the equality, and by a rebuild that ignores the lineage.
 - A save point that fails its check is not loaded, watched at the load by one truncated
   part way and by one with a byte flipped, each handed at the spawn, each of which must
   refuse the member's start. They are admin's to refuse first, per `weaver-admin-Spec`

@@ -380,7 +380,11 @@ impl weaver_state::Store for RefusingLand {
     ) -> Result<Vec<weaver_state::RecalledEvent>, weaver_state::CustodyFault> {
         self.0.identity(s)
     }
-    fn read(&self, s: &str, k: &str) -> Result<Option<String>, weaver_state::CustodyFault> {
+    fn read(
+        &self,
+        s: &str,
+        k: &str,
+    ) -> Result<Option<weaver_state::HeldWrite>, weaver_state::CustodyFault> {
         self.0.read(s, k)
     }
     fn image(&self) -> Result<Vec<u8>, weaver_state::CustodyFault> {
@@ -831,7 +835,10 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
     };
     assert_eq!(
         read(&mut custody, "plan"),
-        format!("{{\"answer\":{{\"read\":{{\"found\":true,\"value\":{newer}}}}}}}\n")
+        format!(
+            "{{\"answer\":{{\"read\":{{\"found\":true,\"value\":{newer},\"written\":{{\"run\":\"r-1\",\"sequence\":2,\"landed\":2}}}}}}}}\n"
+        ),
+        "the value as it crossed, and the write the answer chose"
     );
     assert_eq!(
         read(&mut custody, "absent"),

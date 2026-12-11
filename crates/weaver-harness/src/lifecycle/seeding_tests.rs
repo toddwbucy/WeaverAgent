@@ -22,6 +22,7 @@ fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         spu_instruction: None,
         binding: weaver_types::EnterBinding::Seeding {
             prompt: prompt.to_string(),
+            entries: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -53,11 +54,34 @@ struct Seeded {
     left: Option<weaver_types::Payload>,
 }
 
+/// How the member double answers a `read` ask.
+#[derive(Clone, Copy, PartialEq)]
+enum ReadBack {
+    /// The newest write it took under the key, as it crossed, with its run,
+    /// sequence and landing ordinal.
+    Honest,
+    /// The same, naming a sequence one past the write's.
+    OtherSequence,
+    /// Nothing at all.
+    Silent,
+}
+
 /// Enters `payload` against a member double where `member` holds, and, where
 /// the enter stands, directs a graceful leave and reads its answer. The SPU
 /// and gate binaries do not exist, so a run that reached either fork would
 /// refuse.
 fn seed(payload: weaver_types::EnterPayload, member: bool) -> Seeded {
+    seed_with(payload, member, None, ReadBack::Honest)
+}
+
+/// [`seed`], handing `memfd` as the enter's third descriptor, and the member
+/// double answering each `read` as `read_back` says.
+fn seed_with(
+    payload: weaver_types::EnterPayload,
+    member: bool,
+    memfd: Option<OwnedFd>,
+    read_back: ReadBack,
+) -> Seeded {
     let dir = crate::scratch::dir(format!(
         "weaver-seeding-{}-{:?}",
         std::process::id(),
@@ -85,10 +109,64 @@ fn seed(payload: weaver_types::EnterPayload, member: bool) -> Seeded {
         let double = std::thread::spawn(move || {
             let mut answers = far.try_clone().expect("clone");
             let mut echoed: String;
+            // The writes the tee carried, by key: the value as it crossed,
+            // the run, the sequence and the landing ordinal.
+            let mut held: std::collections::HashMap<String, (String, String, u64, u64)> =
+                Default::default();
+            let mut landed = 0;
             for line in BufReader::new(far).lines() {
                 let Ok(line) = line else { break };
                 seen.lock().unwrap().push(line.clone());
-                let answer = if line.starts_with(r#"{"ask":{"grants""#) {
+                if line.starts_with(r#"{"envelope""#) {
+                    #[derive(serde::Deserialize)]
+                    struct Frame {
+                        envelope: serde_json::Value,
+                        pairs: std::collections::BTreeMap<String, Box<serde_json::value::RawValue>>,
+                    }
+                    let frame: Frame = serde_json::from_str(&line).expect("a distillate");
+                    landed += 1;
+                    if frame.envelope["kind"] == "state.write" {
+                        let key: String =
+                            serde_json::from_str(frame.pairs["key"].get()).expect("a key");
+                        held.insert(
+                            key,
+                            (
+                                frame.pairs["value"].get().to_string(),
+                                frame.envelope["run"].as_str().unwrap().to_string(),
+                                frame.envelope["sequence"]
+                                    .as_str()
+                                    .unwrap()
+                                    .parse()
+                                    .unwrap(),
+                                landed,
+                            ),
+                        );
+                    }
+                    continue;
+                }
+                let answer = if line.starts_with(r#"{"ask":{"read""#) {
+                    let key = serde_json::from_str::<serde_json::Value>(&line).unwrap()["ask"]
+                        ["read"]["key"]
+                        .as_str()
+                        .unwrap()
+                        .to_string();
+                    echoed = match (read_back, held.get(&key)) {
+                        (ReadBack::Silent, _) => continue,
+                        (_, None) => r#"{"answer":{"read":{"found":false}}}"#.to_string(),
+                        (_, Some((value, run, sequence, landed))) => {
+                            let sequence = if read_back == ReadBack::OtherSequence {
+                                sequence + 1
+                            } else {
+                                *sequence
+                            };
+                            format!(
+                                r#"{{"answer":{{"read":{{"found":true,"value":{value},"written":{{"run":{},"sequence":{sequence},"landed":{landed}}}}}}}}}"#,
+                                serde_json::to_string(run).unwrap()
+                            )
+                        }
+                    };
+                    echoed.as_str()
+                } else if line.starts_with(r#"{"ask":{"grants""#) {
                     r#"{"answer":{"grants":{"surface":[]}}}"#
                 } else if line.starts_with(r#"{"ask":{"snapshot""#) {
                     let ordinal = serde_json::from_str::<serde_json::Value>(&line)
@@ -129,7 +207,7 @@ fn seed(payload: weaver_types::EnterPayload, member: bool) -> Seeded {
         (None, None)
     };
     let mut left = None;
-    let refusal = match harness.enter(payload, Some(sink), state_end) {
+    let refusal = match harness.enter_handed(payload, Some(sink), state_end, memfd) {
         Ok(run) => {
             harness.state = ChannelState::Entered(Box::new(run));
             let (connection, admin_peer) = OrganChannel::pair().expect("leave pair");
@@ -367,4 +445,278 @@ fn the_seeded_message_renders_in_the_shape_admin_costs() {
         serde_json::to_string(&seeding_message("x\"y")).unwrap(),
         r#"{"role":"system","content":[{"type":"text","text":"x\"y"}]}"#
     );
+}
+
+/// A memfd holding `bytes`, sealed with `seals`.
+fn memfd_holding(bytes: &[u8], seals: nix::fcntl::SealFlag) -> OwnedFd {
+    let memfd = nix::sys::memfd::memfd_create(
+        c"weaver-seed-entries",
+        nix::sys::memfd::MFdFlags::MFD_CLOEXEC | nix::sys::memfd::MFdFlags::MFD_ALLOW_SEALING,
+    )
+    .expect("a memfd");
+    let mut written = 0;
+    while written < bytes.len() {
+        written += nix::unistd::write(&memfd, &bytes[written..]).expect("written");
+    }
+    nix::fcntl::fcntl(&memfd, nix::fcntl::FcntlArg::F_ADD_SEALS(seals)).expect("sealed");
+    memfd
+}
+
+fn every_seal() -> nix::fcntl::SealFlag {
+    use nix::fcntl::SealFlag;
+    SealFlag::F_SEAL_WRITE | SealFlag::F_SEAL_GROW | SealFlag::F_SEAL_SHRINK | SealFlag::F_SEAL_SEAL
+}
+
+/// The canonical form of `entries`, given as key and value spelling.
+fn canonical(entries: &[(&str, &str)]) -> String {
+    weaver_types::write_grammar::canonical_form(
+        &entries
+            .iter()
+            .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                key: key.to_string(),
+                spelling: spelling.to_string(),
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// A state-form seed's payload, naming `bytes`' digest and `count`.
+fn state_form_payload(bytes: &[u8], count: u64) -> weaver_types::EnterPayload {
+    let mut payload = seeding_payload(ADA);
+    payload.binding = weaver_types::EnterBinding::Seeding {
+        prompt: ADA.into(),
+        entries: Some(weaver_types::SeedEntries {
+            sha256: {
+                use sha2::Digest as _;
+                format!("{:x}", sha2::Sha256::digest(bytes))
+            },
+            count,
+        }),
+    };
+    payload
+}
+
+const ENTRIES: &[(&str, &str)] = &[
+    ("plan", r#"{"verbs":["add"],"n":-9223372036854775808}"#),
+    ("goal", r#""ship""#),
+    ("\u{e9}t\u{e9}", "[1,{\"b\":2,\"a\":3}]"),
+];
+
+/// **A state-form seed writes each entry turnless and reads it back before
+/// the next** (`weaver-harness-Spec` section 6.1, W(k)): after the prompt's
+/// `message.system`, one turnless `state.write` per entry in the canonical
+/// form's order, each value spelled as the form holds it; the member sees
+/// each write's distillate and then the read of its key before the next
+/// write, so at most one stands unread; and the report names the entries.
+/// A seed of no entries reports a count of zero.
+///
+/// Perturbations: skip the read-back, and the member sees three writes and
+/// no read; report no entries, and the `Left` carries none.
+#[test]
+fn a_state_form_seed_writes_each_entry_turnless_and_reads_it_back() {
+    let form = canonical(ENTRIES);
+    let seeded = seed_with(
+        state_form_payload(form.as_bytes(), 3),
+        true,
+        Some(memfd_holding(form.as_bytes(), every_seal())),
+        ReadBack::Honest,
+    );
+    assert_eq!(seeded.refusal, None, "{:?}", seeded.member);
+    let kinds = kinds(&seeded.events);
+    assert_eq!(
+        kinds[..5],
+        [
+            "load",
+            "message.system",
+            "state.write",
+            "state.write",
+            "state.write"
+        ],
+        "{kinds:?}"
+    );
+    for ((key, spelling), event) in ENTRIES.iter().zip(&seeded.events[2..5]) {
+        assert!(event.get("turn").is_none(), "turnless: {event}");
+        assert_eq!(event["payload"]["key"], *key);
+        let line = serde_json::to_string(&event["payload"]["value"]).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&line).unwrap(),
+            serde_json::from_str::<serde_json::Value>(spelling).unwrap()
+        );
+    }
+    // The member's lines after the opener: each write's distillate, then the
+    // read of its key, before the next.
+    let order: Vec<String> = seeded
+        .member
+        .iter()
+        .filter_map(|line| {
+            if line.contains(r#""kind":"state.write""#) {
+                Some("write".to_string())
+            } else if line.starts_with(r#"{"ask":{"read""#) {
+                Some("read".to_string())
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(
+        order,
+        ["write", "read", "write", "read", "write", "read"],
+        "one write stands unread at a time"
+    );
+    match seeded.left {
+        Some(weaver_types::Payload::Answer(weaver_types::LifecycleAnswer::Left {
+            save_point: Some(report),
+            ..
+        })) => assert_eq!(
+            report.entries,
+            Some(weaver_types::SeedEntries {
+                sha256: sha(&form),
+                count: 3
+            })
+        ),
+        other => panic!("a graceful Left with its save point: {other:?}"),
+    }
+
+    let none = seed_with(
+        state_form_payload(b"[]", 0),
+        true,
+        Some(memfd_holding(b"[]", every_seal())),
+        ReadBack::Honest,
+    );
+    assert_eq!(none.refusal, None);
+    assert_eq!(kinds_of(&none), ["load", "message.system"]);
+    match none.left {
+        Some(weaver_types::Payload::Answer(weaver_types::LifecycleAnswer::Left {
+            save_point: Some(report),
+            ..
+        })) => assert_eq!(
+            report.entries,
+            Some(weaver_types::SeedEntries {
+                sha256: sha("[]"),
+                count: 0
+            }),
+            "a count of zero is reported"
+        ),
+        other => panic!("a graceful Left with its save point: {other:?}"),
+    }
+}
+
+/// The kinds a seeding recorded, the save point's own event left out.
+fn kinds_of(seeded: &Seeded) -> Vec<String> {
+    kinds(&seeded.events)
+        .into_iter()
+        .filter(|kind| kind != "save_point" && kind != "unload")
+        .collect()
+}
+
+/// **A state-form seed's memfd is judged before `load`** (`weaver-harness-Spec`
+/// section 6.1, E0): no memfd, a memfd lacking any one of its four seals,
+/// bytes that digest otherwise, a count otherwise, bytes that are not the
+/// canonical form though their digest matches, an entry past the grammar, and
+/// no member standing to read back each refuse `Malformed` with nothing on
+/// the record and nothing sent the member.
+///
+/// Perturbations: drop the seal check, the digest check, the count check, or
+/// the member check; each fails here.
+#[test]
+fn a_state_form_seeds_memfd_is_judged_before_load() {
+    use nix::fcntl::SealFlag;
+    let form = canonical(ENTRIES);
+    let loose = r#"[ {"key":"plan","value":1} ]"#;
+    let past = canonical(&[("k", "1.5")]);
+    let mut cases: Vec<(&str, weaver_types::EnterPayload, Option<OwnedFd>, bool)> = vec![
+        (
+            "no memfd",
+            state_form_payload(form.as_bytes(), 3),
+            None,
+            true,
+        ),
+        (
+            "a digest otherwise",
+            state_form_payload(b"[]", 3),
+            Some(memfd_holding(form.as_bytes(), every_seal())),
+            true,
+        ),
+        (
+            "a count otherwise",
+            state_form_payload(form.as_bytes(), 2),
+            Some(memfd_holding(form.as_bytes(), every_seal())),
+            true,
+        ),
+        (
+            "not the canonical form",
+            state_form_payload(loose.as_bytes(), 1),
+            Some(memfd_holding(loose.as_bytes(), every_seal())),
+            true,
+        ),
+        (
+            "an entry past the grammar",
+            state_form_payload(past.as_bytes(), 1),
+            Some(memfd_holding(past.as_bytes(), every_seal())),
+            true,
+        ),
+        (
+            "no member",
+            state_form_payload(form.as_bytes(), 3),
+            Some(memfd_holding(form.as_bytes(), every_seal())),
+            false,
+        ),
+    ];
+    for (name, missing) in [
+        ("no write seal", SealFlag::F_SEAL_WRITE),
+        ("no grow seal", SealFlag::F_SEAL_GROW),
+        ("no shrink seal", SealFlag::F_SEAL_SHRINK),
+        ("no seal seal", SealFlag::F_SEAL_SEAL),
+    ] {
+        cases.push((
+            name,
+            state_form_payload(form.as_bytes(), 3),
+            Some(memfd_holding(form.as_bytes(), every_seal() - missing)),
+            true,
+        ));
+    }
+    for (name, payload, memfd, member) in cases {
+        let seeded = seed_with(payload, member, memfd, ReadBack::Honest);
+        assert_eq!(seeded.refusal, Some(LifecycleRefusal::Malformed), "{name}");
+        assert!(seeded.events.is_empty(), "{name}: nothing recorded");
+        assert!(
+            !seeded
+                .member
+                .iter()
+                .any(|line| line.starts_with(r#"{"envelope""#)),
+            "{name}: nothing sent the member"
+        );
+    }
+}
+
+/// **A read-back that answers otherwise refuses after `load`, before
+/// `Ready`** (`weaver-harness-Spec` section 6.1, W(k)): a `written` naming
+/// another sequence, and a member that does not answer within the serving
+/// ask's bound, each refuse the enter `Malformed` after the first entry's
+/// write, and no second write follows.
+///
+/// Perturbations: accept any `written`, or take a missed read as read; each
+/// fails here.
+#[test]
+fn a_read_back_that_answers_otherwise_refuses_after_load() {
+    let form = canonical(ENTRIES);
+    for read_back in [ReadBack::OtherSequence, ReadBack::Silent] {
+        let seeded = seed_with(
+            state_form_payload(form.as_bytes(), 3),
+            true,
+            Some(memfd_holding(form.as_bytes(), every_seal())),
+            read_back,
+        );
+        assert_eq!(seeded.refusal, Some(LifecycleRefusal::Malformed));
+        assert!(seeded.left.is_none(), "the enter never stood");
+        assert_eq!(
+            kinds(&seeded.events)
+                .iter()
+                .filter(|kind| *kind == "state.write")
+                .count(),
+            1,
+            "no write after the first entry's read: {:?}",
+            kinds(&seeded.events)
+        );
+    }
 }

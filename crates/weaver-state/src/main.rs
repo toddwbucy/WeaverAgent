@@ -822,7 +822,7 @@ fn answer_frame(
         Ask::Read { key } => custody
             .store
             .read(session, key)
-            .map(|value| render_read_answer(value.as_deref())),
+            .map(|write| render_read_answer(write.as_ref())),
     }
 }
 

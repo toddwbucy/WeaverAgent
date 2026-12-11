@@ -33,7 +33,7 @@ use crate::tee::Tee;
 /// The queue's depth. A construction parameter of the deployment rather than a
 /// configuration field, per `weaver-trace-Spec` section 6 - the composition
 /// root supplies it when that root exists, and the receive shape's pin holds
-/// the constructor to its three declared arguments until then. Generous
+/// the constructor to its four declared arguments until then. Generous
 /// against loop 0's traffic.
 pub const QUEUE_DEPTH: usize = 1024;
 
@@ -333,15 +333,38 @@ pub struct Recorder {
     /// socket, still answers, so the harness asks this before it takes a
     /// save point and refuses one over holdings that stopped growing.
     tee_lost: bool,
+    /// **Whether this run's turn rule admits a turnless `state.write`**,
+    /// fixed at the receive (`weaver-trace-Spec` section 3).
+    turnless_writes: TurnlessWrites,
+}
+
+/// **Whether the run's turn rule admits a turnless `state.write`**
+/// (`weaver-trace-Spec` sections 3 and 5, on the operator's ruling of
+/// 2026-12-10): `Admitted` for a `Seeding` run alone, whose harness authors one
+/// turnless write per seeded entry, and `Refused` under every other binding.
+/// The rule reads this and nothing in the event, so no event can claim the
+/// exception for itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnlessWrites {
+    Refused,
+    Admitted,
 }
 
 impl Recorder {
     /// The crate's one constructor and its one receive site. It accepts an
     /// `OwnedFd` and nothing that could name a path, and it takes no flag
-    /// argument: close-on-exec is supplied by the harness at its own receive,
-    /// and append-only rides the open file description from admin's open.
-    pub fn receive(sink: OwnedFd, run: RunRef, session: SessionRef) -> Result<Self, Failure> {
+    /// argument about the file: close-on-exec is supplied by the harness at
+    /// its own receive, and append-only rides the open file description from
+    /// admin's open. `turnless_writes` is the run's, the harness's from the
+    /// binding it entered.
+    pub fn receive(
+        sink: OwnedFd,
+        run: RunRef,
+        session: SessionRef,
+        turnless_writes: TurnlessWrites,
+    ) -> Result<Self, Failure> {
         Ok(Recorder {
+            turnless_writes,
             session,
             run,
             next: 0,
@@ -415,7 +438,7 @@ impl Recorder {
     /// never reads the depth meets backpressure as latency rather than as a
     /// value.
     pub fn submit(&mut self, mut event: Event) -> Result<Sequence, Failure> {
-        admit(&event, &self.session, &self.run)?;
+        admit(&event, &self.session, &self.run, self.turnless_writes)?;
         if let Some(failure) = self.writer.standing_failure() {
             return Err(failure);
         }
@@ -531,7 +554,12 @@ pub enum Drained {
 /// construction. What admission may judge is bounded: the interior of a
 /// message is the harness's, and a recorder that parsed one would have taken a
 /// judgment the charter denies it.
-fn admit(event: &Event, session: &SessionRef, run: &RunRef) -> Result<(), Failure> {
+fn admit(
+    event: &Event,
+    session: &SessionRef,
+    run: &RunRef,
+    turnless_writes: TurnlessWrites,
+) -> Result<(), Failure> {
     let refuse = |reason| Err(Failure::RefusedOnSubmit { reason });
     if event.envelope.session != *session || event.envelope.run != *run {
         // A submission bound to another run's identity is missing this run's:
@@ -541,7 +569,11 @@ fn admit(event: &Event, session: &SessionRef, run: &RunRef) -> Result<(), Failur
         });
     }
     let kind = event.envelope.kind;
-    if turn_required(kind) && event.envelope.turn.is_none() {
+    // **A `Seeding` run's turnless `state.write`** is the one exception
+    // (`weaver-trace-Spec` section 3): the run's receive admitted it, and no
+    // other kind's turn rule moves.
+    let seeded_write = kind == Kind::StateWrite && turnless_writes == TurnlessWrites::Admitted;
+    if turn_required(kind) && event.envelope.turn.is_none() && !seeded_write {
         return refuse(SubmitRefusal::RequiredFieldAbsent {
             field: FieldName("turn".to_string()),
         });

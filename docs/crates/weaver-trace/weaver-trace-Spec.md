@@ -2341,8 +2341,8 @@ the fact exists.
   and the harness authors the event before the `loop.ask`, watched to fail when the
   order is reversed or the event is dropped.
 - A found read's `loop.ask` carries `written` and no other `loop.ask` does, per section
-  3, owed with the code act: watched to fail when the relay drops it, and when it
-  copies `written` onto the `return` the loop reads.
+  3: watched to fail when the relay drops it, when it copies `written` onto the
+  `return` the loop reads, and when the value's digest form drops it.
 - A clean close names its reply and a loop's refusal closes `Stopped { reason: loop }`,
   a break preceded by `loop_broken`, per section 3: watched to fail when the reply is
   dropped and when a break's fault is not authored.

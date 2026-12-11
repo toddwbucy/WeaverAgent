@@ -46,6 +46,11 @@ pub(crate) mod managed;
 /// adopted and closed before that fault returns.
 const CONTROL_BYTES: usize = 256;
 
+/// **One received message and its descriptors**, by the contract's supply
+/// order: the sink, the state channel's end, and a state-form seed's entries
+/// memfd (`weaver-admin-harness-contract` section 3).
+pub type Received<T> = (T, Option<OwnedFd>, Option<OwnedFd>, Option<OwnedFd>);
+
 /// The operator line an undecodable envelope leaves behind, per
 /// `weaver-harness-Spec` section 7 and issue #404: the decoder's own error
 /// names the specifics - a mixed-version deployment refuses on
@@ -520,14 +525,14 @@ impl OrganChannel {
     /// The one receive site that takes descriptors: the trace sink crosses
     /// once as ancillary data on the enter directive's own message, and the
     /// state channel's end rides beside it where the member stands, per the
-    /// ruling of 2026-08-26, the two told apart by position per the
-    /// contract's supply order. The call asks for `MSG_CMSG_CLOEXEC` in the
+    /// ruling of 2026-08-26, and under a state-form seed the sealed memfd of
+    /// its entries third (`weaver-admin-harness-contract` section 3), told
+    /// apart by position per the contract's supply order. A descriptor past
+    /// the third is closed unread. The call asks for `MSG_CMSG_CLOEXEC` in the
     /// receive itself. A descriptor received without the flag arrives clear,
     /// which is the window `weaver-organ-channel` section 2 describes and
     /// the reason the obligation is the receiver's.
-    pub fn recv_with_descriptor(
-        &self,
-    ) -> Result<(OrganEnvelope, Option<OwnedFd>, Option<OwnedFd>), ChannelFault> {
+    pub fn recv_with_descriptor(&self) -> Result<Received<OrganEnvelope>, ChannelFault> {
         self.recv_with_decoder(|bytes| {
             serde_json::from_slice(bytes).map_err(|error| {
                 use std::io::Write as _;
@@ -544,7 +549,7 @@ impl OrganChannel {
     fn recv_with_decoder<T>(
         &self,
         decode: impl FnOnce(&[u8]) -> Result<T, ChannelFault>,
-    ) -> Result<(T, Option<OwnedFd>, Option<OwnedFd>), ChannelFault> {
+    ) -> Result<Received<T>, ChannelFault> {
         let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
         let mut control = [0u8; CONTROL_BYTES];
 
@@ -586,6 +591,7 @@ impl OrganChannel {
         // owns.
         let mut sink = None;
         let mut state_end = None;
+        let mut entries = None;
         let mut surplus = Vec::new();
         // SAFETY: the walk reads only headers the kernel wrote into this
         // frame's control buffer, bounded by the length it reported, and each
@@ -629,6 +635,8 @@ impl OrganChannel {
                             sink = Some(owned);
                         } else if state_end.is_none() {
                             state_end = Some(owned);
+                        } else if entries.is_none() {
+                            entries = Some(owned);
                         } else {
                             surplus.push(owned);
                         }
@@ -654,7 +662,7 @@ impl OrganChannel {
             return Err(ChannelFault::Closed);
         }
         let envelope = decode(&buffer[..read])?;
-        Ok((envelope, sink, state_end))
+        Ok((envelope, sink, state_end, entries))
     }
 
     /// Sends one envelope carrying one descriptor as ancillary data, the
@@ -697,14 +705,35 @@ impl OrganChannel {
         sink: BorrowedFd<'_>,
         state_end: BorrowedFd<'_>,
     ) -> Result<(), ChannelFault> {
+        self.send_rights(envelope, &[sink.as_raw_fd(), state_end.as_raw_fd()])
+    }
+
+    /// Sends one envelope carrying three descriptors, the sending side of a
+    /// state-form seed's enter: the sink, the state channel's end, and the
+    /// sealed memfd of the entries, per the contract's supply order
+    /// (`weaver-admin-harness-contract` section 3). Used by the tests that
+    /// stand a coordination peer up.
+    pub fn send_with_entries(
+        &self,
+        envelope: &OrganEnvelope,
+        sink: BorrowedFd<'_>,
+        state_end: BorrowedFd<'_>,
+        entries: BorrowedFd<'_>,
+    ) -> Result<(), ChannelFault> {
+        self.send_rights(
+            envelope,
+            &[sink.as_raw_fd(), state_end.as_raw_fd(), entries.as_raw_fd()],
+        )
+    }
+
+    fn send_rights(&self, envelope: &OrganEnvelope, fds: &[RawFd]) -> Result<(), ChannelFault> {
         let body = serde_json::to_vec(envelope).map_err(|_| ChannelFault::Undecodable)?;
         if body.len() > MAX_ENVELOPE_BYTES {
             return Err(ChannelFault::Truncated {
                 bound: MAX_ENVELOPE_BYTES,
             });
         }
-        let fds = [sink.as_raw_fd(), state_end.as_raw_fd()];
-        let control = [ControlMessage::ScmRights(&fds)];
+        let control = [ControlMessage::ScmRights(fds)];
         let slices = [IoSlice::new(&body)];
         sendmsg::<()>(
             self.end.as_raw_fd(),

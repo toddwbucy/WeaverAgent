@@ -47,6 +47,7 @@ fn recorder() -> Record {
             OwnedFd::from(file),
             RunRef("r-1".into()),
             SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("receives"),
     )

@@ -461,6 +461,7 @@ fn dispatch_said(
         prepare_run_directory(config, 0)?;
     }
     let mut laid = None;
+    let mut entries_laid = None;
     let mut after = Vec::new();
     let (verb, outcome): (&'static str, Result<Said, LifecycleRefusal>) = match request {
         surface::Request::InstallLoop(agent) => (
@@ -469,7 +470,7 @@ fn dispatch_said(
         ),
         surface::Request::Seed(agent) => (
             "seed",
-            prompt_seed::seed(config, &agent, input, &mut laid).map(Said::from),
+            prompt_seed::seed(config, &agent, input, &mut laid, &mut entries_laid).map(Said::from),
         ),
         surface::Request::GateKey(_) => ("gate-request", gate_request(config).map(Said::from)),
         surface::Request::GateAdopt(_) => (
@@ -497,6 +498,7 @@ fn dispatch_said(
             Err(refusal) => surface::render_refusal(refusal),
         },
         laid,
+        entries_laid,
         after,
     );
     outcome
@@ -1219,12 +1221,17 @@ fn take_inventory(
 fn take_inventory_seeding(
     config: &ServiceConfig,
     agent: &AgentName,
-    seeding: Option<&str>,
+    seeding: Option<SeedingBinding<'_>>,
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
     judge_reader(&config.require_boundary()?.reader, agent)?;
     let inventory = room_inventory(config, agent)?;
     judged_inventory(config, agent, inventory, seeding)
 }
+
+/// **What a `Seeding` binding carries into the inventory**: the prompt's
+/// text, and under the state form the digest and count the enter names the
+/// entries' memfd by.
+type SeedingBinding<'a> = (&'a str, Option<&'a weaver_types::SeedEntries>);
 
 /// **The inventory's last judgment, the loop's**: the reader and the room's
 /// inventory are judged before it, for every verb alike. Where the verb is
@@ -1237,10 +1244,10 @@ fn judged_inventory(
     config: &ServiceConfig,
     agent: &AgentName,
     mut inventory: inventory::Inventory,
-    seeding: Option<&str>,
+    seeding: Option<SeedingBinding<'_>>,
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
-    if let Some(prompt) = seeding {
-        prompt_seed::seeding_inventory(&mut inventory, prompt);
+    if let Some((prompt, entries)) = seeding {
+        prompt_seed::seeding_inventory(&mut inventory, prompt, entries);
     }
     judge_loop(config, agent, &mut inventory)?;
     Ok(inventory)
@@ -1785,7 +1792,11 @@ fn run_load(
             },
         );
     };
-    let mut inventory = take_inventory_seeding(config, agent, seeding.map(|seeding| seeding.text))?;
+    let mut inventory = take_inventory_seeding(
+        config,
+        agent,
+        seeding.map(|seeding| (seeding.text, seeding.entries.map(|entries| &entries.named))),
+    )?;
     // **The prompt is judged again on the inventory taken under the run
     // lock** (#743, Spec section 4, step 2), before the room is touched or
     // the copy laid: a declaration saved larger since step 2 would carry the
@@ -2002,13 +2013,13 @@ fn run_load(
         stack,
     )?;
     use std::os::fd::AsFd;
-    coordination
-        .send_with_sink(
-            &envelope,
-            sink.as_fd(),
-            state_end.as_ref().map(|end| end.as_fd()),
-        )
-        .map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
+    send_enter(
+        &coordination,
+        &envelope,
+        sink.as_fd(),
+        state_end.as_ref().map(|end| end.as_fd()),
+        seeding.and_then(|seeding| seeding.entries),
+    )?;
     standing.entered = true;
     match coordination.recv_within(config.load_bound) {
         Ok(answer) => match answer.payload {
@@ -2026,11 +2037,79 @@ fn run_load(
     }
 }
 
-/// **What `seed` hands the start step**: the frame it judged and the text
-/// the `Seeding` run enters (Spec section 4, steps 4 and 5).
+/// **What `seed` hands the start step**: the copy it lays, the prompt's text
+/// and its own digest, the text the `Seeding` run enters, and under the state
+/// form the entries the enter's memfd carries (Spec section 4, steps 4 and
+/// 5).
 struct Seeding<'a> {
     frame: &'a loop_folder::Frame,
     text: &'a str,
+    entries: Option<&'a prompt_seed::StateEntries>,
+}
+
+/// **The enter crosses with its descriptors on one message** (Spec section
+/// 4, step 5, and section 5): the sink, the state channel's end where the
+/// member stands, and under the state form the entries third, in a memfd
+/// sealed before it is sent and closed here once it has crossed. A send that
+/// fails refuses `DescriptorsUnusable`.
+fn send_enter(
+    coordination: &channel::Coordination,
+    envelope: &weaver_types::OrganEnvelope,
+    sink: std::os::fd::BorrowedFd<'_>,
+    state_end: Option<std::os::fd::BorrowedFd<'_>>,
+    entries: Option<&prompt_seed::StateEntries>,
+) -> Result<(), LifecycleRefusal> {
+    use std::os::fd::AsFd;
+    let memfd = entries
+        .map(|entries| sealed_entries(&entries.canonical))
+        .transpose()?;
+    coordination
+        .send_with_sink(
+            envelope,
+            sink,
+            state_end,
+            memfd.as_ref().map(|memfd| memfd.as_fd()),
+        )
+        .map_err(|_| LifecycleRefusal::DescriptorsUnusable)
+}
+
+/// **The entries' memfd** (Spec section 4, step 5): exactly their canonical
+/// form, close-on-exec, then sealed against every write, growth and shrink
+/// and against further seals before it is sent. One that cannot be made,
+/// written or sealed refuses as a descriptor the enter cannot carry.
+fn sealed_entries(canonical: &str) -> Result<std::os::fd::OwnedFd, LifecycleRefusal> {
+    use nix::fcntl::{FcntlArg, SealFlag, fcntl};
+    use nix::sys::memfd::{MFdFlags, memfd_create};
+    let unusable = |what: &str, e: nix::Error| {
+        diag!("weaver-admin: seed: the entries' memfd: {what}: {e}");
+        LifecycleRefusal::DescriptorsUnusable
+    };
+    let memfd = memfd_create(
+        c"weaver-seed-entries",
+        MFdFlags::MFD_CLOEXEC | MFdFlags::MFD_ALLOW_SEALING,
+    )
+    .map_err(|e| unusable("made", e))?;
+    let bytes = canonical.as_bytes();
+    let mut written = 0;
+    while written < bytes.len() {
+        match nix::unistd::write(&memfd, &bytes[written..]) {
+            Ok(0) => return Err(unusable("written", nix::Error::EIO)),
+            Ok(n) => written += n,
+            Err(nix::Error::EINTR) => {}
+            Err(e) => return Err(unusable("written", e)),
+        }
+    }
+    fcntl(
+        &memfd,
+        FcntlArg::F_ADD_SEALS(
+            SealFlag::F_SEAL_WRITE
+                | SealFlag::F_SEAL_GROW
+                | SealFlag::F_SEAL_SHRINK
+                | SealFlag::F_SEAL_SEAL,
+        ),
+    )
+    .map_err(|e| unusable("sealed", e))?;
+    Ok(memfd)
 }
 
 /// **`seed` lets go of its run lock description, then leaves** (Spec
@@ -2533,7 +2612,20 @@ pub(crate) fn seeding_enter_fits(
         )
     })
     .collect();
-    let envelope = enter_envelope(config, inventory, u64::MAX, &probe, reset, stack)?;
+    // **Under the state form the `entries` member at its widest** (Spec
+    // section 4, step 2): a 64-hex digest and a count of 32.
+    let mut widest = inventory.clone();
+    if let weaver_types::EnterBinding::Seeding {
+        entries: Some(entries),
+        ..
+    } = &mut widest.binding
+    {
+        *entries = weaver_types::SeedEntries {
+            sha256: "0".repeat(64),
+            count: weaver_types::write_grammar::SEED_ENTRIES_BOUND as u64,
+        };
+    }
+    let envelope = enter_envelope(config, &widest, u64::MAX, &probe, reset, stack)?;
     // A rendering that fails is no size: it refuses as the channel's send
     // would answer it, never as a prompt past the envelope.
     let size = serde_json::to_vec(&envelope)
@@ -4169,7 +4261,7 @@ fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
 /// digest in force, and the outcome. A log that cannot open costs the line,
 /// never the verb.
 fn record(config: &ServiceConfig, verb: &'static str, outcome: &str) {
-    record_laid(config, verb, outcome, None, Vec::new())
+    record_laid(config, verb, outcome, None, None, Vec::new())
 }
 
 /// [`record`], with an install's laid sha256 and byte count.
@@ -4178,9 +4270,18 @@ fn record_laid(
     verb: &'static str,
     outcome: &str,
     laid: Option<(String, u64)>,
+    entries: Option<weaver_types::SeedEntries>,
     after: Vec<String>,
 ) {
-    record_laid_into(config, verb, outcome, laid, after, &mut std::io::stderr());
+    record_laid_into(
+        config,
+        verb,
+        outcome,
+        laid,
+        entries,
+        after,
+        &mut std::io::stderr(),
+    );
 }
 
 /// [`record_laid`], what the line cannot carry written to `lost`. **What
@@ -4195,6 +4296,7 @@ fn record_laid_into(
     verb: &'static str,
     outcome: &str,
     laid: Option<(String, u64)>,
+    entries: Option<weaver_types::SeedEntries>,
     after: Vec<String>,
     lost: &mut dyn std::io::Write,
 ) {
@@ -4227,6 +4329,7 @@ fn record_laid_into(
         outcome: outcome.to_string(),
         spu: (verb == "load").then(|| config.spu.display().to_string()),
         laid,
+        entries,
         after: after.clone(),
     });
     if let Err(e) = recorded {

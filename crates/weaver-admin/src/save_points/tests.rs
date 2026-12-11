@@ -121,6 +121,7 @@ fn a_manifest_whose_creation_fails_is_unmade_and_the_next_append_succeeds() {
         },
         position: None,
         arrived: Arrival::Leave,
+        entries: None,
     };
     let mut failing =
         |_: BorrowedFd<'_>, _: u32, _: u32| -> nix::Result<()> { Err(nix::errno::Errno::EPERM) };
@@ -179,6 +180,7 @@ fn a_new_manifest_takes_its_owner_and_group_explicitly() {
         },
         position: None,
         arrived: Arrival::Leave,
+        entries: None,
     };
     let mut chowned = Vec::new();
     let mut counting = |_: BorrowedFd<'_>, uid: u32, gid: u32| -> nix::Result<()> {
@@ -566,6 +568,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         turn: 2,
         event_run: weaver_types::RunId("r-2".into()),
         position: 9,
+        entries: None,
     };
     let lines = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -621,6 +624,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         turn: 1,
         event_run: weaver_types::RunId("r-1".into()),
         position: 4,
+        entries: None,
     };
     let lines = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -678,6 +682,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         turn: 1,
         event_run: weaver_types::RunId("r-1".into()),
         position: 4,
+        entries: None,
     };
     let lines = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -1165,6 +1170,7 @@ fn recovered_save_points_order_by_the_members_count_and_two_processes_refuse() {
         turn: 1,
         event_run: weaver_types::RunId("r-1".into()),
         position: 6,
+        entries: None,
     };
     assert_eq!(
         publish(
@@ -1368,6 +1374,7 @@ fn the_room_is_copied_from_bytes_judged_in_the_same_read() {
         turn: 0,
         event_run: weaver_types::RunId("r-1".into()),
         position: 7,
+        entries: None,
     };
     let (lines, deferred) = publish_with(
         open_directory(&room).unwrap().as_fd(),
@@ -1618,6 +1625,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
             } else {
                 Arrival::Leave
             },
+            entries: None,
         };
         append_line(dir_fd.as_fd(), mine, &line).unwrap();
         lines.push(line);
@@ -1924,6 +1932,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
             stamp: sound_judged.stamp.clone(),
             position: None,
             arrived: Arrival::Leave,
+            entries: None,
         },
     )
     .unwrap();
@@ -2270,6 +2279,7 @@ fn a_fifo_at_the_manifest_is_refused_without_blocking() {
         },
         position: None,
         arrived: Arrival::Leave,
+        entries: None,
     };
     let (sent, answered) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -2366,6 +2376,7 @@ fn a_published_copy_that_does_not_read_back_gets_no_line() {
         turn: 1,
         event_run: weaver_types::RunId("r-1".into()),
         position: 3,
+        entries: None,
     };
     let dir_fd = open_directory(&dir).unwrap();
     let mut corrupted = None;
@@ -2651,6 +2662,7 @@ fn a_manifest_lines_prompt_reads_back_in_three_states() {
             position: None,
             arrived: Arrival::Leave,
             prompt: prompt.clone(),
+            entries: None,
         };
         let text = render_line(&line);
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -2665,6 +2677,62 @@ fn a_manifest_lines_prompt_reads_back_in_three_states() {
     assert!(parse_line(&shaped("null")).is_some());
     for bad in ["\"AB\"", "1", "{}", &format!("\"{}\"", "C".repeat(64))] {
         assert_eq!(parse_line(&shaped(bad)), None, "{bad} is no prompt");
+    }
+}
+
+/// **A manifest line's `entries` is a count and a digest, or absent**
+/// (`weaver-admin-Spec` section 6): a seed's line renders
+/// `{"count":N,"sha256":"<hex>"}` and reads back to itself, a line with none
+/// renders no member, and a member of any other shape is a line out of
+/// shape. Perturbation: parse `entries` loosely, and an extra member reads.
+#[test]
+fn a_manifest_lines_entries_read_back_or_refuse() {
+    let digest = "e".repeat(64);
+    let line = |entries: Option<weaver_types::SeedEntries>| ManifestLine {
+        ordinal: 3,
+        digest: "ab".into(),
+        name: "ab.save-point".into(),
+        stamp: Stamp {
+            run: "r-1".into(),
+            sequence: 1,
+            turn: 0,
+            schema: String::new(),
+            wall_ns: 0,
+        },
+        position: None,
+        arrived: Arrival::Leave,
+        prompt: LinePrompt::Digest("c".repeat(64)),
+        entries,
+    };
+    let seeded = line(Some(weaver_types::SeedEntries {
+        sha256: digest.clone(),
+        count: 32,
+    }));
+    let text = render_line(&seeded);
+    assert!(
+        text.contains(&format!(r#""entries":{{"count":32,"sha256":"{digest}"}}"#)),
+        "{text}"
+    );
+    assert_eq!(parse_line(&text), Some(seeded));
+    let none = line(None);
+    let text = render_line(&none);
+    assert!(!text.contains("entries"), "{text}");
+    assert_eq!(parse_line(&text), Some(none));
+    let shaped = |entries: &str| {
+        format!(
+            r#"{{"ordinal":1,"digest":"ab","name":"ab.save-point","stamp":{{"run":"r","sequence":1,"turn":0,"schema":""}},"taken":{{"wall_ns":"0"}},"arrived":"leave","entries":{entries}}}"#
+        )
+    };
+    assert!(parse_line(&shaped(&format!(r#"{{"count":0,"sha256":"{digest}"}}"#))).is_some());
+    for bad in [
+        "null".to_string(),
+        "{}".to_string(),
+        r#"{"count":1}"#.to_string(),
+        format!(r#"{{"count":-1,"sha256":"{digest}"}}"#),
+        format!(r#"{{"count":1,"sha256":"{}"}}"#, "E".repeat(64)),
+        format!(r#"{{"count":1,"sha256":"{digest}","more":1}}"#),
+    ] {
+        assert_eq!(parse_line(&shaped(&bad)), None, "{bad} is no entries");
     }
 }
 
@@ -2724,6 +2792,7 @@ fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
             event_run: weaver_types::RunId("r-1".into()),
             position: 10 + at,
             prompt: held,
+            entries: None,
         };
         published.extend(
             publish(
@@ -2797,6 +2866,93 @@ fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
     );
 }
 
+/// **A seed's line carries the entries the harness reported, and no other
+/// line does** (`weaver-admin-Spec` section 6): a report naming entries
+/// reaches its published line, the manifest reads them back, a file no report
+/// names (recovered) carries none, and a restore's line naming the seed's
+/// file carries none, the entries standing on the seed's own line alone.
+///
+/// Perturbations: drop the report's entries from the line, or keep the
+/// source's on a restore's line; each fails here.
+#[test]
+fn a_seeds_line_carries_its_entries_and_no_other_line_does() {
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-entries-line-{}", std::process::id())),
+    );
+    let room = scratch.0.join("room");
+    let dir = scratch.0.join("decl");
+    std::fs::create_dir_all(&room).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir_fd = open_directory(&dir).unwrap();
+    let me = nix::unistd::getuid().as_raw();
+    let mine = Owner {
+        uid: me,
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let owner = (me, mine.gid);
+    let named = weaver_types::SeedEntries {
+        sha256: "e".repeat(64),
+        count: 2,
+    };
+    let bytes = save_point("r-1", 10, 0, 10_000_000_000, b"seeded");
+    let judged = judge(&bytes).unwrap().digest;
+    std::fs::write(room.join(format!("{judged}{SUFFIX}")), &bytes).unwrap();
+    let report = weaver_types::SavePointReport {
+        save_point: judged.clone(),
+        name: format!("{judged}{SUFFIX}"),
+        run: weaver_types::RunId("r-1".into()),
+        sequence: 10,
+        turn: 0,
+        event_run: weaver_types::RunId("r-1".into()),
+        position: 10,
+        prompt: weaver_types::HeldPrompt::One("d".repeat(64)),
+        entries: Some(named.clone()),
+    };
+    let mut published = publish(
+        open_directory(&room).unwrap().as_fd(),
+        me,
+        dir_fd.as_fd(),
+        owner,
+        mine,
+        &[(report, Arrival::Leave)],
+    )
+    .unwrap();
+    let recovered = save_point("r-1", 20, 1, 20_000_000_000, b"recovered");
+    std::fs::write(
+        room.join(format!("{}{SUFFIX}", judge(&recovered).unwrap().digest)),
+        &recovered,
+    )
+    .unwrap();
+    published.extend(
+        publish(
+            open_directory(&room).unwrap().as_fd(),
+            me,
+            dir_fd.as_fd(),
+            owner,
+            mine,
+            &[],
+        )
+        .unwrap(),
+    );
+    let entries: Vec<_> = published.iter().map(|line| line.entries.clone()).collect();
+    assert_eq!(entries, vec![Some(named.clone()), None]);
+    let read: Vec<_> = read_manifest(dir_fd.as_fd(), mine)
+        .unwrap()
+        .into_iter()
+        .map(|line| line.entries)
+        .collect();
+    assert_eq!(read, entries, "the manifest reads each back");
+    let again = name_at_restore(
+        dir_fd.as_fd(),
+        (mine.uid, mine.gid),
+        &published[0].name,
+        mine,
+    )
+    .unwrap();
+    assert_eq!(again.arrived, Arrival::Restore);
+    assert_eq!(again.entries, None, "a restore's line carries no entries");
+}
+
 /// **`taken` is RFC 3339 in UTC to the second** (`weaver-types-Spec`
 /// section 4.2), by the same civil arithmetic as the published name's stamp:
 /// the epoch, a leap day, a time of day, and the last second of a century.
@@ -2867,6 +3023,7 @@ fn list_save_points_names_every_line_and_judges_each() {
             event_run: weaver_types::RunId("r-1".into()),
             position: 10 + at,
             prompt: held,
+            entries: None,
         };
         publish(
             open_directory(&room).unwrap().as_fd(),
@@ -2954,6 +3111,7 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
             position: None,
             arrived: Arrival::Leave,
             prompt: LinePrompt::Null,
+            entries: None,
         })
         .collect();
     let whole = list_within(dir_fd.as_fd(), owner, &lines, ANSWER_BOUND).unwrap();

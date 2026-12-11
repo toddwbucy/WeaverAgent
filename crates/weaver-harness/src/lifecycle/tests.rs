@@ -264,8 +264,13 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
     let sink = OwnedFd::from(crate::scratch::exclusive_file(&path));
     let session = SessionId("s-1".to_string());
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -322,6 +327,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
             session,
             seated: false,
             held_prompt: Vec::new(),
+            seeded_entries: None,
             run: weaver_types::RunId("r-1".into()),
             spu: Some(SpuChannels {
                 lifecycle,
@@ -2961,6 +2967,7 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
                 position,
                 // The digest of `You are Karl.`, the one message seated.
                 prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
+                entries: None,
             }),
             forced: false,
             no_state: false,
@@ -3172,6 +3179,7 @@ fn a_save_point_on_demand_is_taken_at_rest_recorded_and_reported() {
                     position,
                     // The digest of `You are Karl.`, the one message seated.
                     prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
+                    entries: None,
                 },
             }
         ))
@@ -5065,6 +5073,7 @@ fn stalled_writer(run: &mut Run, events: usize, octets: usize) -> std::io::PipeR
             OwnedFd::from(writer),
             RunRef("r-1".into()),
             SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("recorder"),
     );
@@ -8376,7 +8385,13 @@ fn an_organ_death_met_with_the_record_broken_ends_service() {
             .expect("the full device"),
     );
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(full, RunRef("r-1".into()), SessionRef("s-1".into())).expect("recorder"),
+        Recorder::receive(
+            full,
+            RunRef("r-1".into()),
+            SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let _ = run.author.author_fault(
         &mut recorder,
@@ -8446,7 +8461,13 @@ fn a_gate_dying_at_rest_with_the_record_broken_ends_service() {
             .expect("the full device"),
     );
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(full, RunRef("r-1".into()), SessionRef("s-1".into())).expect("recorder"),
+        Recorder::receive(
+            full,
+            RunRef("r-1".into()),
+            SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let _ = run.author.author_fault(
         &mut recorder,
@@ -9050,7 +9071,13 @@ fn break_record(run: &mut Run) {
             .expect("the full device"),
     );
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(full, RunRef("r-1".into()), SessionRef("s-1".into())).expect("recorder"),
+        Recorder::receive(
+            full,
+            RunRef("r-1".into()),
+            SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let _ = run.author.author_fault(
         &mut recorder,

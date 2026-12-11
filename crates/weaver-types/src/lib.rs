@@ -74,6 +74,7 @@
 //!         LifecycleAnswer::GateRequest { .. } => "gate_request",
 //!         LifecycleAnswer::GateAdopted { .. } => "gate_adopted",
 //!         LifecycleAnswer::PromptSeeded { .. } => "prompt_seeded",
+//!         LifecycleAnswer::StateSeeded { .. } => "state_seeded",
 //!         LifecycleAnswer::PromptHeld { .. } => "prompt_held",
 //!         LifecycleAnswer::NoPrompt => "no_prompt",
 //!         LifecycleAnswer::PromptUnkept { .. } => "prompt_unkept",
@@ -125,6 +126,7 @@ mod config;
 mod identity;
 pub mod state_flow;
 mod wire;
+pub mod write_grammar;
 
 pub use config::{
     AdapterBinding, AgentConfig, ArtifactRef, BaseDigest, BindingKind, ClassifyInstruction,
@@ -152,7 +154,8 @@ pub use wire::{
     Opened, Opener, OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload, Position, PromptInput,
     RefusalRecord, RefusingOrgan, Reset, ResetReason, RunId, SAMPLING_COUNT_CEILING, Sampling,
     SamplingMember, SavePointHow, SavePointLeg, SavePointLine, SavePointReport, ScoredLabel,
-    SegmentPreamble, SessionId, TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution,
-    ToolOutcome, TurnFrame, TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason,
-    WiresElection, echoed, field_below_cutoff, is_sha256_hex, prompt_admits, prompt_escaped_length,
+    SeedEntries, SeededEntry, SegmentPreamble, SessionId, TokenAnswer, TokenAsk, TokenDirective,
+    TokenRefusal, ToolExecution, ToolOutcome, TurnFrame, TurnKey, TurnRequest, UnrecoveredCall,
+    UnrecoveredReason, WiresElection, echoed, field_below_cutoff, is_sha256_hex, prompt_admits,
+    prompt_escaped_length,
 };

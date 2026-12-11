@@ -1331,37 +1331,52 @@ fn stamp_of(frame: &str, ask: &str) -> Stamped {
 }
 
 /// The offline builder's rule in miniature, per `weaver-state-Spec` section
-/// 3 and `weaver-trace-PRD` section 3: a rebuild reads every `load` event's
-/// `reset` and lands nothing of the prior run past the save point the load
-/// reset to, or nothing of it at all where the load stood empty, so the
-/// rebuild arrives where the store did. Everything else lands in record
-/// order.
+/// 3: **the rebuild follows the lineage the record names**. The holdings at
+/// a position are those the `load` opening its run held, then that run's
+/// own lines up to the position; a `load` whose `lineage` names a save point
+/// held the holdings at that save point's `run` and `sequence`, found the
+/// same way, and a `load` with no `lineage` held nothing. A run on no load's
+/// chain lands nothing. The plan is the rebuild at the record's last line,
+/// in record order.
 fn rebuild_plan(lines: &[String]) -> Vec<String> {
-    let mut planned: Vec<String> = Vec::new();
-    for line in lines {
-        let row: Value = serde_json::from_str(line).unwrap();
-        if row["kind"] == "load"
-            && let Some(reset) = row["payload"].get("reset")
-        {
-            let prior = reset["prior_run"].as_str().unwrap().to_string();
-            let lineage = row["payload"].get("lineage").cloned();
-            planned.retain(|held| {
-                let held: Value = serde_json::from_str(held).unwrap();
-                if held["run"] != prior.as_str() {
-                    return true;
-                }
-                match &lineage {
-                    Some(lineage) if lineage["run"] == prior.as_str() => {
-                        let sequence: u64 = held["sequence"].as_str().unwrap().parse().unwrap();
-                        sequence <= lineage["sequence"].as_u64().unwrap()
-                    }
-                    _ => false,
-                }
-            });
-        }
-        planned.push(line.clone());
-    }
-    planned
+    let rows: Vec<Value> = lines
+        .iter()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let last = rows.last().expect("a record");
+    let mut chain = holdings_at(
+        &rows,
+        last["run"].as_str().unwrap(),
+        last["sequence"].as_str().unwrap().parse().unwrap(),
+    );
+    chain.sort_unstable();
+    chain.into_iter().map(|at| lines[at].clone()).collect()
+}
+
+/// The record's lines, by index, that the holdings at `run`'s `sequence`
+/// came from, per [`rebuild_plan`]'s rule.
+fn holdings_at(rows: &[Value], run: &str, sequence: u64) -> Vec<usize> {
+    let opening = rows
+        .iter()
+        .position(|row| row["run"] == run && row["kind"] == "load")
+        .unwrap_or_else(|| panic!("{run} opens with a load"));
+    let mut held = match rows[opening]["payload"].get("lineage") {
+        Some(lineage) => holdings_at(
+            rows,
+            lineage["run"].as_str().unwrap(),
+            lineage["sequence"].as_u64().unwrap(),
+        ),
+        None => Vec::new(),
+    };
+    let through = rows
+        .iter()
+        .position(|row| {
+            row["run"] == run
+                && row["sequence"].as_str().unwrap().parse::<u64>().unwrap() == sequence
+        })
+        .unwrap_or_else(|| panic!("{run}:{sequence} is on the record"));
+    held.extend((opening..=through).filter(|&at| rows[at]["run"] == run));
+    held
 }
 
 /// **A reloaded store equals a full replay**, the store primitive's
@@ -1371,16 +1386,17 @@ fn rebuild_plan(lines: &[String]) -> Vec<String> {
 /// handed that save point at its spawn and answers `restored` with its stamp;
 /// the second then lands the next run, whose
 /// `load` names the lineage and a reset of the prior run; and a third member
-/// rebuilds the whole record through the preload door, honouring the reset,
-/// to the same holdings, ask for ask and table by table, the typed tables
+/// rebuilds the whole record through the preload door, following the lineage
+/// that `load` names, to the same holdings, ask for ask and table by table, the typed tables
 /// and the elected index included. Two `snapshot` asks on unchanged holdings
 /// give two files.
 ///
 /// Perturbations: stamp the save point one position late or one early in
 /// `Sqlite::position` and the stamp no longer names the last event the
-/// replay serves, the first assertion failing; make `rebuild_plan` ignore
-/// the reset and the rebuilt member holds the prior run's lost tail where
-/// the restored one does not, the table comparison failing.
+/// replay serves, the first assertion failing; make `rebuild_plan` land the
+/// record whole, ignoring the lineage the next run's `load` names, and the
+/// rebuilt member holds the prior run's lost tail where the restored one
+/// does not, the plan's and the table comparison failing.
 #[test]
 #[ignore = "needs the preload credential; run inside a user namespace by the watch below"]
 fn a_reloaded_store_equals_a_full_replay() {
@@ -1507,7 +1523,8 @@ fn a_reloaded_store_equals_a_full_replay() {
     }
     restored.feed(&next);
 
-    // The rebuild through the door, honouring the reset.
+    // The rebuild through the door, following the lineage the next run's
+    // load names.
     let whole: Vec<String> = lines[..r_two]
         .iter()
         .cloned()
@@ -1542,6 +1559,271 @@ fn a_reloaded_store_equals_a_full_replay() {
         rebuilt.tables(),
         "the restored store and the rebuilt one hold the same rows, table by table"
     );
+}
+
+/// A line of the chain instrument's record: `sequence` its place in the
+/// record, the payload as given.
+fn chain_line(sequence: usize, run: &str, turn: Option<&str>, kind: &str, payload: &str) -> String {
+    let turn = turn
+        .map(|t| format!(",\"turn\":{}", json!(t)))
+        .unwrap_or_default();
+    format!(
+        "{{\"session\":{},\"run\":{}{turn},\"kind\":{},\"sequence\":\"{sequence}\",\"subsystem\":\"harness\",\"wall_ms\":1,\"monotonic_ns\":\"{sequence}\",\"payload\":{payload}}}\n",
+        json!(SESSION),
+        json!(run),
+        json!(kind)
+    )
+}
+
+/// **A restore and a rebuild agree across a seed, and the rebuild lands
+/// nothing off the lineage chain**, the store primitive's instrument
+/// widened by the seed's code act (`weaver-state-Spec` sections 3 and 5, on
+/// the operator's ruling of 2026-12-10 that a seed replaces all of state).
+/// The record holds five runs: `r-before`, a loop's run that writes a key
+/// the seed does not carry; `r-refused`, a seed refused before its save
+/// point; `r-seed`, a seed whose turnless writes a fresh member lands and
+/// takes a save point over; `r-mid`, a run that restored the seed's save
+/// point and wrote before it ended with none; and `r-two`, whose `load`
+/// names the seed's save point again at a restore. A member handed that save
+/// point lands `r-two`, and a member rebuilt through the preload door from
+/// the record holds the same rows, table by table, and answers every key's
+/// `read` alike, `written` included. The plan is the seed through its save
+/// point's position and `r-two`, and nothing else.
+///
+/// Perturbations, each a rebuild that lands what lies off the chain, which
+/// the test lands itself and requires to break the equality: the run before
+/// the seed's `load`, the refused seed's run, and the record between the
+/// restored save point's position and the `load` that named it.
+#[test]
+#[ignore = "needs the preload credential; run inside a user namespace by the watch below"]
+fn a_rebuild_across_a_seed_follows_the_lineage_chain() {
+    child_entry();
+    let rule = election();
+    let tee = {
+        let rule = json!({"all_kinds":rule.all_kinds,"keys":rule.keys.iter()
+            .map(|entry| json!({"kind":entry.kind,"paths":entry.paths})).collect::<Vec<_>>()});
+        json!({"tee": rule})
+    };
+    let write = |key: &str, value: &str| format!(r#"{{"key":{},"value":{value}}}"#, json!(key));
+    let mut lines: Vec<String> = Vec::new();
+    let add =
+        |lines: &mut Vec<String>, run: &str, turn: Option<&str>, kind: &str, payload: String| {
+            lines.push(chain_line(lines.len(), run, turn, kind, &payload));
+        };
+    add(&mut lines, "r-before", None, "load", tee.to_string());
+    add(
+        &mut lines,
+        "r-before",
+        Some("t-1"),
+        "turn.started",
+        "{}".into(),
+    );
+    add(
+        &mut lines,
+        "r-before",
+        Some("t-1"),
+        "state.write",
+        write("before", r#""loop""#),
+    );
+    add(
+        &mut lines,
+        "r-before",
+        Some("t-1"),
+        "state.write",
+        write("plan", r#""stale""#),
+    );
+    add(
+        &mut lines,
+        "r-before",
+        Some("t-1"),
+        "turn.closed",
+        r#"{"close":"clean"}"#.into(),
+    );
+    add(&mut lines, "r-refused", None, "load", tee.to_string());
+    add(
+        &mut lines,
+        "r-refused",
+        None,
+        "state.write",
+        write("refused", "1"),
+    );
+    add(
+        &mut lines,
+        "r-refused",
+        None,
+        "state.write",
+        write("plan", r#""refused""#),
+    );
+    let seed_opens = lines.len();
+    add(&mut lines, "r-seed", None, "load", tee.to_string());
+    add(
+        &mut lines,
+        "r-seed",
+        None,
+        "state.write",
+        write("plan", r#"{"verbs":["add"],"n":-1}"#),
+    );
+    add(
+        &mut lines,
+        "r-seed",
+        None,
+        "state.write",
+        write("goal", r#""ship""#),
+    );
+    let seed_ends = lines.len();
+
+    // The seed's member stands fresh, since a seed replaces all of state,
+    // lands the seed's run and takes its save point.
+    let mut seeder = Member::new(rule.clone(), false, SESSION);
+    seeder.feed(&lines[seed_opens..seed_ends]);
+    let taken = stamp_of(&seeder.snapshot(), "snapshot");
+    assert_eq!(
+        (taken.run.as_str(), taken.sequence),
+        ("r-seed", seed_ends as u64 - 1),
+        "the seed's save point covers the seed's last write"
+    );
+    let lineage = json!({
+        "save_point": taken.digest, "run": taken.run, "sequence": taken.sequence,
+        "turn": taken.turn, "named_at_restore": true,
+    });
+    let opened = |tee: &Value| {
+        let mut load = tee.clone();
+        load["lineage"] = lineage.clone();
+        load.to_string()
+    };
+    add(&mut lines, "r-mid", None, "load", opened(&tee));
+    add(
+        &mut lines,
+        "r-mid",
+        Some("t-1"),
+        "turn.started",
+        "{}".into(),
+    );
+    add(
+        &mut lines,
+        "r-mid",
+        Some("t-1"),
+        "state.write",
+        write("mid", "true"),
+    );
+    add(
+        &mut lines,
+        "r-mid",
+        Some("t-1"),
+        "state.write",
+        write("goal", r#""drift""#),
+    );
+    let two_opens = lines.len();
+    add(&mut lines, "r-two", None, "load", opened(&tee));
+    add(
+        &mut lines,
+        "r-two",
+        Some("t-1"),
+        "turn.started",
+        "{}".into(),
+    );
+    add(
+        &mut lines,
+        "r-two",
+        Some("t-1"),
+        "state.write",
+        write("after", "[1]"),
+    );
+    add(
+        &mut lines,
+        "r-two",
+        Some("t-1"),
+        "turn.closed",
+        r#"{"close":"clean"}"#.into(),
+    );
+    for line in &lines {
+        assert!(
+            weaver_trace::distill(line, &Election::default()).is_some(),
+            "the producer's envelope parser admits {line}"
+        );
+    }
+
+    let save_point = seeder.directory.0.join(&taken.name);
+    let mut restored = Member::new_with(rule.clone(), false, SESSION, Some(&save_point));
+    restored.feed(&lines[two_opens..]);
+
+    let plan = rebuild_plan(&lines);
+    let chain: Vec<String> = lines[seed_opens..seed_ends]
+        .iter()
+        .chain(&lines[two_opens..])
+        .cloned()
+        .collect();
+    assert_eq!(
+        plan, chain,
+        "the plan is the seed through its save point and the run that restored it"
+    );
+    let keys = ["before", "refused", "plan", "goal", "mid", "after"];
+    let reads = |member: &mut Member| -> Vec<String> {
+        keys.iter()
+            .map(|key| member.ask_with("read", json!({"key": key})))
+            .collect()
+    };
+    let restored_reads = reads(&mut restored);
+    let restored_tables = restored.tables();
+    let read_of = |at: usize| -> Value { serde_json::from_str(&restored_reads[at]).unwrap() };
+    assert_eq!(
+        read_of(2)["answer"]["read"]["value"],
+        json!({"verbs":["add"],"n":-1}),
+        "the seed replaced the loop's and the refused seed's plan"
+    );
+    assert_eq!(read_of(2)["answer"]["read"]["written"]["run"], "r-seed");
+    assert_eq!(read_of(3)["answer"]["read"]["value"], "ship");
+    for absent in [0, 1, 4] {
+        assert_eq!(
+            read_of(absent)["answer"]["read"],
+            json!({"found": false}),
+            "{} lies off the chain",
+            keys[absent]
+        );
+    }
+    assert_eq!(read_of(5)["answer"]["read"]["written"]["run"], "r-two");
+
+    let rebuild = |plan: &[String]| -> (Vec<String>, Vec<Vec<String>>) {
+        let mut rebuilt = Member::new(rule.clone(), true, SESSION);
+        rebuilt.preload_lines(plan, &rule, SESSION);
+        // A replay ask parks until the preload seal (section 4), so the reads
+        // after it see the sealed holdings.
+        let _ = rebuilt.ask("replay", None);
+        (reads(&mut rebuilt), rebuilt.tables())
+    };
+    let (rebuilt_reads, rebuilt_tables) = rebuild(&plan);
+    assert_eq!(
+        rebuilt_reads, restored_reads,
+        "every key reads alike, written included"
+    );
+    assert_eq!(
+        rebuilt_tables, restored_tables,
+        "the restored store and the rebuilt one hold the same rows, table by table"
+    );
+
+    // Each perturbation lands one stretch off the chain, in record order.
+    for (off_chain, stretch) in [
+        ("a run before a seed's load", 0..5),
+        ("a refused seed's run", 5..seed_opens),
+        (
+            "the record between the restored save point and the load naming it",
+            seed_ends..two_opens,
+        ),
+    ] {
+        let perturbed: Vec<String> = lines
+            .iter()
+            .enumerate()
+            .filter(|(at, line)| stretch.contains(at) || plan.contains(line))
+            .map(|(_, line)| line.clone())
+            .collect();
+        let (reads, tables) = rebuild(&perturbed);
+        assert_ne!(
+            (&reads, &tables),
+            (&restored_reads, &restored_tables),
+            "a rebuild that lands {off_chain} breaks the equality"
+        );
+        println!("CHAIN perturbation caught: {off_chain}");
+    }
 }
 
 /// **A save point that fails its check never reaches the holdings, and one
@@ -1815,7 +2097,7 @@ fn the_preload_door_instruments_are_watched_inside_a_user_namespace() {
         return;
     }
     assert!(
-        output.status.success() && stdout.contains("test result: ok. 8 passed"),
+        output.status.success() && stdout.contains("test result: ok. 9 passed"),
         "the preload door instruments failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }

@@ -407,6 +407,23 @@ pub struct LoopAsk {
     pub value_sha256: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value_bytes: Option<u64>,
+    /// **The write a found `read` answered**, as the state member named it
+    /// (`weaver-trace-Spec` section 3, on the operator's ruling of 2026-12-09
+    /// that state records the order it admits writes in): present on a found
+    /// read's `loop.ask` alone, and whole in either form of the value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub written: Option<Written>,
+}
+
+/// **The write a found `read` answered**, as the state member named it: its
+/// `run` and `sequence`, which name its `state.write` on the record, and
+/// `landed`, its place in the landing order of the holdings the member read
+/// it from (`weaver-harness-state-contract` section 2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Written {
+    pub run: String,
+    pub sequence: u64,
+    pub landed: u64,
 }
 
 impl LoopAsk {
