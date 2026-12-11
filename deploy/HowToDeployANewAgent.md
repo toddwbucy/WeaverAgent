@@ -618,6 +618,36 @@ an agent that stands refuses `agent_running`. Admin keeps the prompt's copy as
 member for it and seats what the member holds, and the draft on disk is only what the
 next `seed` would read. Seeding again replaces the prompt.
 
+**A seed replaces all of state.** The `Seeding` run restores no save point, so the next
+load holds that seed's prompt and entries alone: whatever a loop wrote since the last
+seed is gone from the next load, though it stays in the trace. Seed again only to start
+the agent's state over.
+
+**Seeding named entries beside the prompt** (the operator's ruling of 2026-12-10,
+`weaver-admin-Spec` section 4). The same root line takes the state form: the frame's line
+adds `"form":"state"`, and its bytes are one JSON object, `{"prompt":"...","entries":
+[{"key":"...","value":...},...]}`. Up to 32 entries, each a key of 1 to 255 bytes and a
+JSON value under the loop's write grammar (no fraction or exponent, nesting at most 64
+deep, not `null` as the whole value), at most 61440 bytes compact. No key twice, and the
+frame at most 262144 bytes. The run writes each entry into state as a `state.write` after
+the prompt, in the order given, and a loop's `read` of the key answers it at every later
+load while that seed's state is the one loaded, until the loop writes the key itself: a
+restore of a save point from before the seed loads that older state, and a later seed
+without the key removes it. From a file holding the object, framed as its bytes stand so
+admin judges them unchanged (a parse here would drop a member named twice and hide it):
+
+```sh
+sudo cat -- "$T/state-draft.json" \
+| python3 -c 'import hashlib, sys; b = sys.stdin.buffer.read(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\",\"form\":\"state\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' \
+| sudo "$ADMIN" seed $N
+```
+
+It answers `{"kind":"state_seeded",...}`, naming the prompt as `prompt_seeded` does, the
+save point, and each entry's key with the sha256 and byte count of its value's compact
+spelling. An entry out of those rules refuses `prompt_refused` naming `entries`, before
+any lock. Admin-con reaches it through the service's version 6, `seed_state`
+(`weaver-admin-operator-contract` section 8.14).
+
 Admin-con reaches the same line through the service's version 4
 (`weaver-admin-operator-contract` section 8.12): `install_prompt` runs `seed`, `prompt`
 reads back the prompt the next load seats, `save_points` lists what a load can restore,

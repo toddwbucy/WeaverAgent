@@ -219,7 +219,11 @@ run and sequence, and `prompt`, the sha256 of the prompt the run seated at its l
 entered as a `Seeding` run, `null` where it held none, and absent where the save point
 holds more than one prompt message, this run's own seedings where it entered any and
 otherwise what it seated, since no one sha256 names them (the planning seat's decision
-of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`)
+of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`), and
+`entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form seed's
+`Seeding` run that wrote and read back every entry, a count of zero included, absent
+otherwise (`weaver-admin-Spec`
+section 4, the manifest line's `entries`)
 (`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
 run whose unload stopped at its save point taking one at rest as any other does). It
 refuses `ActivityNotAtRest` where a turn runs (S3 x save-point), `SavePointNotTaken`
@@ -246,7 +250,18 @@ point and seats nothing, so the new prompt replaces the old. The harness authors
 enters the text as one turnless `message.system` through the identity door, and answers
 `Ready`. Admin then directs the clean leave at once. The harness answers `Left` with the
 save point taken, as a serving leave with no turn and no wind-down does, and its
-`prompt` is the text's sha256. A refusal at any step is the load's or the leave's, and
+`prompt` is the text's sha256. **A state-form seed's enter also names its entries**, on
+the operator's ruling of 2026-12-10 (`weaver-admin-Spec` section 4): `entries`, carrying
+the `sha256` of their canonical form and their `count`, beside the prompt. The entries
+themselves cross not in the envelope but in a memfd the enter carries as its third
+`SCM_RIGHTS` descriptor, after the sink and the state channel's end, holding exactly the
+canonical form and sealed against every write, growth, shrink and further seal before it
+is sent, since the envelope must fit 64 KiB and the prompt takes up to half of it. The harness judges the
+memfd against the enter's two before `load`, refusing the enter where they differ, and
+after the prompt writes each entry as a turnless `state.write`, reading each back before
+the next and answering `Ready` only after the last (`weaver-harness-Spec` section 6.1).
+Its `Left` then carries `entries` with the same two values. A prompt-form seed's enter
+names no `entries` and is handed no memfd. A refusal at any step is the load's or the leave's, and
 admin publishes nothing of the seeding run's at the `seed` (`weaver-harness-Spec`
 section 6.1), though a save point the run took before it ended stays in the member's
 room and the next recovery publishes it as any run's (`weaver-admin-Spec` section 4). The
@@ -256,7 +271,8 @@ stand whatever the run then answers (`weaver-admin-Spec` section 6).
 
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle, the
-state channel's end where the member stands, the SPU instruction, the gate instruction
+state channel's end where the member stands, under a state-form seed the sealed memfd of
+the entries, the SPU instruction, the gate instruction
 where the kind declares a Gate, the state election the tee applies, the store election
 the member stands on, resolved to the embedded engine where the declaration is silent,
 per `weaver-state-PRD` section 4, the lineage of the save point the load restores, the
@@ -582,7 +598,8 @@ directory where the agent's root names one, and the intent to stop. Admin never 
 the single writer, as it hands the declaration's digest.
 
 **Admin guarantees** that the trace sink handle it passes refers to the sink the
-session's configuration declares, that the run reference distinguishes this run
+session's configuration declares, that a state-form seed's memfd is sealed and holds the
+entries `seed` judged, that the run reference distinguishes this run
 from every other run of that session, distinctness being the guarantee rather
 than any particular rendering of it and the session possibly spanning agents,
 and
@@ -656,6 +673,10 @@ ask, because admin answers nothing. The cases:
 - the sink handle is absent, unusable, or does not carry the required flags,
   the state channel's end being no refusal ground: its absence is the leg not
   standing, per section 3
+- a `Seeding` enter naming `entries` whose memfd is absent, lacks one of its four
+  seals, or holds bytes that do not digest to the enter's `sha256` or parse as the
+  canonical form with its `count`, refused before `load`; and one whose entry did not
+  read back, refused after `load` and before `Ready` (`weaver-harness-Spec` section 6.1)
 - an organ the enter fans out to refused, and the refusal names which organ and
   carries its reason, so the aggregate answer is one refusal rather than a report to
   parse
