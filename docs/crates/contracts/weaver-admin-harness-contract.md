@@ -269,10 +269,30 @@ save points a `seed` from S0d first recovers from an ended run are that recovery
 published before the `Seeding` run stands, as a `load` from S0d publishes them, and
 stand whatever the run then answers (`weaver-admin-Spec` section 6).
 
+**A serving or `Seeding` enter hands admin's queued act records**, on the operator's word
+of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
+trace (`weaver-admin-Spec` section 8). Where admin's queue holds records, the enter names
+`acts`, carrying the `sha256` of the handed records' canonical form and their `count`, and
+the records themselves cross in a memfd the enter carries as its last `SCM_RIGHTS`
+descriptor, after the sink, the state channel's end where the member stands and a
+state-form seed's entries memfd, sealed against every write, growth, shrink and further
+seal before it is sent, as the entries memfd is. **The canonical form is the records in
+the queue's order, each one compact JSON object of the shape `weaver-trace-Spec` section 3
+gives `admin.act`'s payload, each followed by one line feed.** An enter hands at most 256
+records, the queue's oldest, and the rest wait for the next. The harness judges the memfd
+against the enter's two before `load`, refusing the enter where they differ, and authors
+one `admin.act` per record directly after `load`, in that order, before anything else the
+run authors. An enter whose queue is empty names no `acts` and is handed no memfd, and a
+diagnostic enter never names one, since a diagnostic run authors no `load`. **Admin
+removes the handed records from its queue once the enter answers `Ready`, or refuses after
+`load`**, which the refusal tells as the load's rollback does (`weaver-admin-Spec`
+sections 3 and 8), so a load refused before `load` keeps them for the next, and one
+rolled back after `load` has recorded them.
+
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle, the
 state channel's end where the member stands, under a state-form seed the sealed memfd of
-the entries, the SPU instruction, the gate instruction
+the entries, the sealed memfd of the queued act records where admin hands any, the SPU instruction, the gate instruction
 where the kind declares a Gate, the state election the tee applies, the store election
 the member stands on, resolved to the embedded engine where the declaration is silent,
 per `weaver-state-PRD` section 4, the lineage of the save point the load restores, the
@@ -595,11 +615,13 @@ a leave is forced (by `force-unload` or by a load's rollback), whether it is a l
 rollback (`Leave.rollback`, which admin sets and the harness never infers from its own
 position, per section 3), the forcing caller's cause on a join, the engine libraries'
 directory where the agent's root names one, and the intent to stop. Admin never writes the trace: it hands these facts to the harness,
-the single writer, as it hands the declaration's digest.
+the single writer, as it hands the declaration's digest, and its own act records the same
+way, queued and handed at the next enter (section 3).
 
 **Admin guarantees** that the trace sink handle it passes refers to the sink the
 session's configuration declares, that a state-form seed's memfd is sealed and holds the
-entries `seed` judged, that the run reference distinguishes this run
+entries `seed` judged, that an act records memfd is sealed and holds the records its
+queue held, in the queue's order, that the run reference distinguishes this run
 from every other run of that session, distinctness being the guarantee rather
 than any particular rendering of it and the session possibly spanning agents,
 and
@@ -677,6 +699,9 @@ ask, because admin answers nothing. The cases:
   seals, or holds bytes that do not digest to the enter's `sha256` or parse as the
   canonical form with its `count`, refused before `load`; and one whose entry did not
   read back, refused after `load` and before `Ready` (`weaver-harness-Spec` section 6.1)
+- an enter naming `acts` whose memfd is absent, lacks one of its four seals, or holds
+  bytes that do not digest to the enter's `sha256` or parse as the canonical form with
+  its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
 - an organ the enter fans out to refused, and the refusal names which organ and
   carries its reason, so the aggregate answer is one refusal rather than a report to
   parse

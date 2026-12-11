@@ -3058,10 +3058,14 @@ test.** Set the declaration's defaults to the constants the composition root fro
 before the carrier: `temperature` 0.7, `top-k` 40, `top-p` 0.95, `repetition-penalty`
 1.1 and `repetition-window` 64, with the declaration's own `seed` and
 `max-tokens-per-turn`. For the same artifact, context, seed and turn reference, the
-record is then byte-identical to the record before the carrier, with two exceptions:
+record is then byte-identical to the record before the carrier, with three exceptions:
 - The bytes that differ between any two runs today may differ, and no others: the
   envelope's `session`, `run`, `wall_ms` and `monotonic_ns`, and the measurement's
   `timings`.
+- The `admin.act` events either record holds after its `load` are set aside whole, and
+  the events that remain are compared with their sequences and causal parents counted
+  again from `load`'s 0, as the replay identity does (`weaver-harness-loop-contract`
+  section 6, step 1).
 - The carrier adds two members to the record, and only on a refused append: the
   `refusal` event's ask carries the set and the bound the directive was sent
   (`weaver-types-Spec` section 4.4). A run with no refused append writes no byte that

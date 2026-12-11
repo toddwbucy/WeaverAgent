@@ -1539,10 +1539,11 @@ crate's interior, which no invariant is about. **The sink's count is one under
 either kind**, both kinds receiving a sink and authoring into it, and since
 the operator's ruling of 2026-08-26 the enter's ancillary payload is not that
 count alone: the state channel's end rides beside the sink where the member
-stands, and under a state-form seed the entries' sealed memfd rides third
-(section 6.1), so the test that reaches this claim discriminates by what a
-descriptor is for rather than counting the payload, one sink always, one
-state end where the leg stands and one memfd where a seed carries entries, and the node below states the claim its name
+stands, under a state-form seed the entries' sealed memfd rides third, and where admin
+hands act records their sealed memfd rides last (section 6.1), so the test that reaches
+this claim discriminates by what a descriptor is for rather than counting the payload,
+one sink always, one state end where the leg stands, one memfd where a seed carries
+entries and one where admin hands act records, and the node below states the claim its name
 always stated, the sink's. An act earlier on 2026-08-24 made the count follow the
 kind, on a reading the ruling of the same date replaced.
 
@@ -3346,6 +3347,21 @@ unread at the member at any time; `Ready` follows the last entry's read and neve
 before it; the entries are written in the canonical form's order and nowhere else; the
 `Left` reports `entries` wherever the enter named them, a count of zero included, and
 only once every one read back.
+
+**A serving or `Seeding` run records admin's queued acts first**, on the operator's word
+of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
+trace (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8). Where the enter names
+`acts`, it carries their sealed memfd as its last `SCM_RIGHTS` descriptor and names its
+digest and count (`weaver-admin-harness-contract` section 3). **Before `load`**, this crate
+reads the memfd whole and judges its seals, its digest, its count, and each record by the
+floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2), as it judges a seed's entries, and any failure
+refuses the enter before `load` with nothing authored. **Directly after `load`**, before
+the identity door, a seed's `message.system` or anything else, it authors one turnless
+`admin.act` per record in the memfd's order, `subsystem` `admin` and `causal_parent` the
+`load`'s sequence, each record's payload as the memfd holds it. A record the recorder
+refuses is an unrecordable event, as any is. These records reach no loop and open no turn,
+and no `admin.act` is authored anywhere else in a run. A diagnostic enter naming `acts` is
+refused before anything.
 
 **The door's refusal in a `Seeding` run is the enter's refusal**, naming the rule, per
 section 6.1, after `load` and before `Ready`: admin rolls the run back and publishes

@@ -4321,7 +4321,9 @@ the harness, per section 2. Boundary activity that changes nothing in the agent 
 here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
 `install-loop`, a `gate-request` and a `gate-adopt`, a `stop` answered at rest, and the trace
 relay's connects, replacements, refusals and disconnects, never a line per streamed
-record. Each such line carries the wall time, the command line, the caller's uid, what
+record. **Every act but the four reads also reaches the trace, timed, at the next load**,
+as the `admin.act` record this crate composes and the harness writes (below), so the
+boundary's acts stand on the agent's record as well as here. Each such line carries the wall time, the command line, the caller's uid, what
 was asked, the boundary file's digest in force, and the outcome. **An `install-loop`'s
 line also names the sha256 and the byte count it laid**, and a `gate-adopt`'s the sha256
 of the config it laid. An install changes nothing in a running
@@ -4370,6 +4372,60 @@ edge: grounds
 from: admin-log-never-records-agent-conduct
 to: axiom-harness-integrates-by-the-loop
 ```
+
+**Every act on an agent leaves a timed record for the agent's trace**, on the operator's
+word of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
+trace, so an operator sees how long each act took. **This crate composes the record and
+the harness writes it**: the harness stays the trace's single writer
+(`weaver-admin-harness-contract` section 5), and this crate links no trace crate. The
+record's shape is `admin.act`'s payload (`weaver-trace-Spec` section 3). The weaver-admin
+account runs the act through its fixed line and this crate, as root, composes the record,
+on the operator's rulings of 2026-11-26 (section 2), whose fixed root program "puts the
+file's digest in the trace": it puts it there through the harness, as every fact admin
+hands the record arrives.
+
+- **Which acts.** Every verb on an admitted agent but the four reads, `show`,
+  `read-loop`, `read-prompt` and `list-save-points`, and a refused act as surely as an
+  answered one, its refusal word in the record. **The record is queued exactly where
+  the act's final `admin.log` line is written**, by the same call, so the two records of
+  an act stand or fall together: a refusal before the agent's root is admitted reaches
+  neither (above), and the intermediate lines a long act writes (a rollback's, a
+  publication's, a marker's) queue nothing. **The four reads are left out** because
+  they change nothing, the service runs them beside any run, and Weaver Web asks them as
+  often as it renders, so recording each would put the reads' volume on the trace ahead
+  of every run. Their `admin.log` line keeps each of them, as today.
+- **The two clocks.** At the act's start, before the agent's root is admitted, this crate
+  draws the act's `act` from the operating system's randomness and reads the wall clock,
+  the kernel's monotonic clock and the kernel's boot identifier. At its end it reads both
+  clocks again, directly before the final `admin.log` line, whose `wall_ms` is the end's
+  wall reading. **The final line gains `act` and `started_ms`**, the act's identifier and
+  its start's wall reading, so `admin.log` holds the act's start and end, and its
+  duration on the wall clock, at once.
+- **The queue.** The territory holds `acts.ndjson`, opened and judged as `admin.log` is:
+  root's, grouped to the access group, mode `0640`, opened with `O_APPEND`, `O_NOFOLLOW`,
+  `O_NONBLOCK` and `O_CLOEXEC`, and refused unless it is a regular file with one link,
+  this crate's own, carrying no access-control entry beyond its mode. Each record is one
+  line, written in one `write`, so two acts' records never interleave. **It is
+  append-only**, and `acts.handed` beside it holds one decimal byte offset, the queue's
+  end through which records were handed, root's and `0640`, replaced only by a rename
+  within the territory. A record past `admin.act`'s bound, 4096 bytes compact, is not
+  queued, and its act's `admin.log` line says `unqueued` with the reason. A final line
+  with no line feed is a record still being written and is not handed.
+- **The handing.** A start step that stands a serving or `Seeding` run, a `load`'s or a
+  `seed`'s, reads the queue from `acts.handed`'s offset under the run lock, takes at most
+  256 whole records, the oldest, and hands them in the enter's sealed memfd
+  (`weaver-admin-harness-contract` section 3). **Once the enter answers `Ready`**, beside
+  the marker's write (section 4), **or refuses after `load`**, which this crate tells as
+  it tells a load's rollback (section 3.0), it renames a new `acts.handed` into place
+  naming the end of the last record handed. A start step refused before `load` moves
+  nothing, and the records wait for the next. One that dies between `load` and the rename
+  hands the same records again at the next load, and a reader tells the repeat by `act`. A diagnostic start step hands nothing.
+- **No act stands outside an agent.** Every verb names an agent and needs its root
+  admitted, `check-model` at pairing included, which names the agent being paired, so
+  every record has an agent's territory and an agent's trace. This crate keeps no
+  box-level record: its reach is one agent, on the operator's ruling of 2026-10-01, and
+  a record no agent's trace holds would be a record of several agents, which is Weaver
+  Web's.
 
 **Retention and rotation are deferred with a named settler.** The charter
 declines to fix a format's lifecycle before a rollback has run, and this
@@ -5337,8 +5393,18 @@ Each names what settles it, and none is this Spec's to settle alone.
   per the common-syntax direction the composability batch recorded on the working list.
   - **`AgentState` and `LoadFacts` field lists.** The floor names the types in
   `lifecycle-answer` and their fields are satellites there, consumed here as drawn.
-  `AgentSummary` left with `list` on the operator's ruling of 2026-10-02. -
-  **The two values the argument vector does not carry.** Section 6's vector carries the
+  `AgentSummary` left with `list` on the operator's ruling of 2026-10-02.
+- **The act queue's bound.** Section 8's `acts.ndjson` grows as `admin.log` does, and
+  each enter hands at most 256 records. **Settled by:** a measurement of how many acts
+  fall between two loads on a running box, against which a bound and what an act past
+  it leaves on the record are elected, with `admin.log`'s rotation.
+- **A join key between the service's run and this crate's act.** The service's answer
+  names its run, and the record names the act's `act`, and neither names the other,
+  since the root line carries no caller-chosen argument (section 2). A reader joins the
+  two by agent, verb and time. **Settled by:** the operator's ruling, since carrying the
+  service's run into the root program is a caller-chosen input to root, whatever its
+  path.
+- **The two values the argument vector does not carry.** Section 6's vector carries the
   socket path, the two placed organ binaries, the SPU's the agent's own, the
   gate's socket in its door, the headroom where the root names it, the derived classify binary where one
   stands, and the derived launcher and grant file where the enter carries a loop, and

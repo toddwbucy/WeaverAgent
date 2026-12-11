@@ -268,7 +268,9 @@ are privileged acts that leave nothing behind
 otherwise. A refusal reaching an operator is a typed `lifecycle-refusal` the
 invocation returns before exiting and needs no log to be legible, but an act whose
 invocation was interrupted, or whose rollback ran after the answer, has no reader at
-all. Admin holds a log file for those.
+all. Admin holds a log file for those. The act's timed record on the trace
+reaches the record only at the next load (section 3, trace authorship), so the log
+stays the act's record at once.
 It is admin's own file, admin is its sole author, and it is not the trace and shares no
 schema with it. **It records acts of the supervisor and never conduct of the
 supervised.** The moment it carries a fact about what an agent did, it is a second
@@ -336,8 +338,13 @@ never the mechanics, reaches nothing of the turn's content, and unload still wai
 rest rather than racing it.
 
 **Trace authorship.** The harness is the sole writer of the record. Admin authors no
-event, holds no event kind, and its own first contact is recorded by the harness as
-the `load` event of the session's first run rather than by an entry of its own.
+event, and its own first contact is recorded by the harness as the `load` event of the
+session's first run rather than by an entry of its own. **Admin composes one kind's
+payload and never writes it**: on the operator's word of 2026-12-11 that every admin act
+on an agent writes a timed record to that agent's trace, admin queues each act's record
+and hands the queue at the next enter, and the harness authors each as `admin.act`
+(`weaver-trace-PRD` section 3.1, `weaver-admin-Spec` section 8), as it authors the
+`cause` admin hands it at every load. Admin still links no trace crate.
 
 **Reading the stream as content.** Admin connects the sink, which is custody, and
 custody is not comprehension. Parsing events is the operator's tooling's business

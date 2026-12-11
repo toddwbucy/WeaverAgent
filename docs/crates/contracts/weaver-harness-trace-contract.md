@@ -202,9 +202,9 @@ these fields.
 
 **Monotonic readings compare only within a single run.** Across a run boundary
 monotonic is undefined, and the fallback is wall-clock at millisecond. The three
-fields sort by scope with no overlap: sequence is session-wide and is the order,
-wall-clock is session-wide and is the calendar, monotonic is run-scoped and is the
-microsecond instrument. No field is ever read for the one job it cannot do.
+fields each do one job: sequence is run-scoped and gapless and is the order within a
+run (`weaver-trace-PRD` section 3), wall-clock is session-wide and is the calendar,
+monotonic is run-scoped and is the microsecond instrument. No field is ever read for the one job it cannot do.
 
 **Descriptors, never paths.** Every write target is supplied as an already-open
 handle, obtained from `weaver-admin` in the enter directive. The harness never
@@ -277,6 +277,15 @@ stands and takes it, and no other ask's value does (`weaver-trace-Spec` sections
 11). Adding the two kinds moves `weaver-trace-PRD` section 3.1 and this contract
 together, per section 7: `loop.ask` entered the charter on 2026-12-02 without this
 clause, and the act that adds `state.write` writes it for both.
+
+**Every admin act on the agent, recorded at the next load.** On the operator's word of
+2026-12-11 that every admin act on an agent writes a timed record to that agent's trace,
+the harness authors one `admin.act` for each record the enter hands it, directly after
+`load` and before anything else the run authors (`weaver-trace-Spec` section 3,
+`weaver-admin-harness-contract` section 3). Admin composes each record, `subsystem`
+`admin`, and the harness submits it, so the harness stays the single writer as it is of
+every `cause` admin hands it. Adding the kind moves `weaver-trace-PRD` section 3.1 and
+this contract together, per section 7.
 
 **Faults as the floor's report.** A fault the worker survives is submitted as
 a `fault` event carrying `weaver-types`' `fault-report`, the same shape the
