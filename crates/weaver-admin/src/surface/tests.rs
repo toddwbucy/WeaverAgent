@@ -170,3 +170,17 @@ fn the_root_check_reads_the_real_uid() {
         "the check reads the invocation's own uid"
     );
 }
+
+/// **Each verb's name is the word the command line reads**, so an act's
+/// record carries the verb the grant names (`weaver-admin-Spec` section 8):
+/// every word of the floor's verb set parses to a request whose `verb` is
+/// that word. Perturbation: name `GateKey` by its variant and the
+/// `gate-request` case fails.
+#[test]
+fn every_verb_is_named_by_its_command_word() {
+    for word in weaver_types::admin_act::ADMIN_VERBS {
+        let request = parse_foundation_arguments([word.to_owned(), "alpha".to_owned()])
+            .unwrap_or_else(|refused| panic!("{word} parses: {refused:?}"));
+        assert_eq!(request.verb(), word);
+    }
+}

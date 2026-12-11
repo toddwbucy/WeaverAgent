@@ -117,6 +117,32 @@ fn an_act_queues_its_record_beside_its_final_line() {
     assert_ne!(records[0].act, records[1].act, "each act draws its own");
 }
 
+/// **A refusal after the root's admission is the act's, recorded as any
+/// refusal is** (Spec section 8): a coordination root this crate does not
+/// own refuses the run directory, and the act's final line and its queued
+/// record name the verb and `boundary_unverified`.
+///
+/// Perturbation: return the run directory's refusal before `record_final`
+/// and the queue is empty.
+#[test]
+fn a_refused_run_directory_is_the_acts_refusal_and_recorded() {
+    let (config, _base) = territory("acts-run-directory");
+    assert_eq!(
+        crate::dispatch(
+            &config,
+            surface::Request::Validate(AgentName("alpha".into()))
+        ),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    let queued = String::from_utf8(queue_bytes(&config)).unwrap();
+    let record = judge(queued.trim_end().as_bytes()).expect("one record queued");
+    assert_eq!(record.verb, "validate");
+    assert_eq!(record.refused.as_deref(), Some("boundary_unverified"));
+    let line = log_lines(&config).pop().expect("the final line");
+    assert_eq!(line["act"], record.act.as_str(), "{line}");
+    assert_eq!(line["verb"], "validate", "{line}");
+}
+
 /// **A read writes its timed line and queues nothing** (Spec section 8): the
 /// four reads change nothing, so `read-prompt` leaves no record, while its
 /// `admin.log` line carries `act`, `started_ms` and `elapsed_ms` as every
@@ -150,14 +176,21 @@ fn a_read_writes_its_timed_line_and_queues_nothing() {
 
 /// **A queue that is refused names `unqueued` and changes no answer** (Spec
 /// section 8): a link planted at the queue's name, a queue with a second
-/// link, and a FIFO each refuse the queue, the act's answer stands, and its
-/// final line names `unqueued` with the reason.
+/// link, and a FIFO each refuse the queue by their own wall, the act's answer
+/// stands, and its final line names `unqueued` with the reason: the link at
+/// the open, by `O_NOFOLLOW`, the second link by the link count, the FIFO by
+/// the regular-file judgment.
 ///
 /// Perturbations, each watched to fail: open the queue without
-/// `O_NOFOLLOW`, drop the link count or the regular-file judgment.
+/// `O_NOFOLLOW` (the identity check then refuses the link by another
+/// reason), drop the link count or the regular-file judgment.
 #[test]
 fn a_refused_queue_names_unqueued_and_changes_no_answer() {
-    for plant in ["link", "second-link", "fifo"] {
+    for (plant, reason) in [
+        ("link", "the queue does not open"),
+        ("second-link", "more than one link"),
+        ("fifo", "not a regular file"),
+    ] {
         let (config, _base) = territory(&format!("acts-refused-{plant}"));
         let path = config.territory.join(QUEUE);
         match plant {
@@ -183,7 +216,12 @@ fn a_refused_queue_names_unqueued_and_changes_no_answer() {
             "{plant}"
         );
         let line = log_lines(&config).pop().expect("the final line");
-        assert!(line["unqueued"].as_str().is_some(), "{plant}: {line}");
+        assert!(
+            line["unqueued"]
+                .as_str()
+                .is_some_and(|why| why.contains(reason)),
+            "{plant}: {line}"
+        );
         assert!(line["act"].as_str().is_some(), "{plant}: {line}");
     }
 }

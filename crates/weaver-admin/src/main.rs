@@ -469,15 +469,30 @@ fn dispatch_said(
     // **The run directory is made before either lock is taken**, every verb's
     // first act after the root's admission, per Spec section 3, under a
     // coordination root judged closed first. `read-loop`, `read-prompt` and
-    // `list-save-points` take no lock and make nothing.
+    // `list-save-points` take no lock and make nothing. **Its refusal is the
+    // act's**: the root is admitted, so the act's final line and its record
+    // are written as any refusal's are (Spec section 8).
     if !matches!(
         request,
         surface::Request::PlanUpdate(_)
             | surface::Request::ReadLoop(_)
             | surface::Request::ReadPrompt(_)
             | surface::Request::ListSavePoints(_)
-    ) {
-        prepare_run_directory(config, 0)?;
+    ) && let Err(refusal) = prepare_run_directory(config, 0)
+    {
+        record_final(
+            config,
+            request.verb(),
+            &Err(refusal.clone()),
+            Final {
+                laid: None,
+                entries: None,
+                after: Vec::new(),
+                start,
+                stdin: None,
+            },
+        );
+        return Err(refusal);
     }
     let mut laid = None;
     let mut entries_laid = None;

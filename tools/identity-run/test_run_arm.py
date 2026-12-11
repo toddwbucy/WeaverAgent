@@ -63,7 +63,8 @@ class ThePlan(unittest.TestCase):
         ran = plan("--arm", "compiled", *self.common)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertEqual(steps(ran.stdout), ["create the agent",
-                                             "admit the operator's uid at the gate, for the seeding turn"]
+                                             "admit the operator's uid at the gate, for the seeding turn",
+                                             "admin judges the agent"]
                          + THE_SCRIPT + ["the record, worker.log and the save points copied to %s, with arm.json"
                                          % self.common[-1], "take the arm's agent off the appliance, the stack left standing"])
         self.assertIn("plan only", ran.stdout)
@@ -72,11 +73,22 @@ class ThePlan(unittest.TestCase):
         self.assertRegex(ran.stdout, r"(?m)^\+ \S*/take-down\.sh --agent a1 --archive %s/archive --admin \S+ --apply$"
                          % re.escape(self.common[-1]))
 
+    def test_every_arm_runs_the_same_admin_acts(self):
+        # Each admin act's record reaches the trace as an admin.act event, counted after
+        # each load by the comparison, so every arm runs the same admin lines in the same
+        # order (weaver-harness-loop-contract section 6, step 1). Perturbation: keep
+        # validate inside the wires arms' branch and the compiled arm's lines differ.
+        admin = re.compile(r"(?m)^\+ (?:timeout \d+ )?\S*weaver-admin (\S+) a1$")
+        compiled = admin.findall(plan("--arm", "compiled", *self.common).stdout)
+        wires = admin.findall(plan("--arm", "wires", "--wires", self.wires, *self.common).stdout)
+        self.assertIn("validate", compiled)
+        self.assertEqual(compiled, wires)
+
     def test_a_wires_arm_lays_the_loop_and_has_it_judged_before_the_first_load(self):
         ran = plan("--arm", "wires", "--wires", self.wires, *self.common)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         got = steps(ran.stdout)
-        self.assertEqual(got[2:4], ["lay the loop by hand", "admin judges the loop"])
+        self.assertEqual(got[2:4], ["lay the loop by hand", "admin judges the agent"])
         self.assertEqual(got[4:4 + len(THE_SCRIPT)], THE_SCRIPT)
         self.assertIn("install -d -o root -g weaver-a1 -m 0750 /etc/weaver/a1/loop", ran.stdout)
         self.assertIn("-m 0640 %s /etc/weaver/a1/loop/wires.py" % self.wires, ran.stdout)
