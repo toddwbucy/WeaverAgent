@@ -484,8 +484,9 @@ holdings, as it is out of the seed's save point. A save point from before the se
 a later load names at a restore brings its own holdings back, as the restore does. A run
 on no load's chain, a seed refused before its save point among them, lands nothing. The
 chain needs no kind or event beyond what `load` already carries. A restore and a rebuild to the
-same position arrive at the same holdings by construction, and section 5 names the
-instrument that holds them equal. Which party runs the builder before a serving load
+same position arrive at the same holdings by construction, save the one exception section
+4 names, a `state.write` under a preload election that does not carry both its `key` and
+its `value`, and section 5 names the instrument that holds them equal. Which party runs the builder before a serving load
 whose record holds events and no save point stands is section 6's to elect.
 
 ## 4. The ingest and the serve
@@ -890,10 +891,12 @@ the `preload_door` suite beside the room's own unit tests.
   second and third to answer every ask alike and to hold the same rows, table by
   table, the loop's schema included. The perturbations are the stamp written one
   position late and one position early, each naming a position the holdings do not
-  cover, a rebuild that ignores a reset the record names, and a rebuild that lands what
-  lies off the lineage chain of the position rebuilt (a run before a seed's `load`, a
-  refused seed's run, the record between a restored save point's position and the load
-  that named it): each must fail the equality.
+  cover, and a rebuild that ignores a reset the record names: each must fail the
+  equality. **Owed with the widened seed's code act**: the same instrument perturbed by a
+  rebuild that lands what lies off the lineage chain of the position rebuilt, once with a
+  run before a seed's `load`, once with a refused seed's run, and once with the record
+  between a restored save point's position and the load that named it, each of which
+  must fail the equality. Today's test covers the reset alone.
 - A save point that fails its check is not loaded, watched at the load by one truncated
   part way and by one with a byte flipped, each handed at the spawn, each of which must
   refuse the member's start. They are admin's to refuse first, per `weaver-admin-Spec`
