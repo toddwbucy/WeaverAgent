@@ -28,10 +28,10 @@ use std::time::{Duration, Instant};
 use nix::errno::Errno;
 use nix::poll::{PollFd, PollFlags, poll};
 use nix::sys::socket::{MsgFlags, recvmsg, sendmsg};
-use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use weaver_traits::{ContentBlock, Message, Role};
+use weaver_types::write_grammar::{self, ParseBreak, Strict, WrittenBreak};
 use weaver_types::{LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, MAX_ENVELOPE_BYTES};
 
 use crate::channel::{reassemble_if_series, send_segmented};
@@ -47,13 +47,11 @@ pub const LOOP_VERSION: &str = "weaver-loop/3";
 /// section 2.2).
 const ADAPTER_BYTES: usize = 255;
 
-/// The longest key a `write` or a `read` may carry, in bytes (the contract's
-/// section 2.2).
-const KEY_BYTES: usize = 255;
-
-/// The deepest a written value's arrays and objects may nest (the contract's
-/// section 2.2).
-const WRITTEN_DEPTH: usize = 64;
+/// **The written value's bound is the recorder's** (`weaver-trace-Spec`
+/// section 3): the floor writes the number for admin, which links no trace
+/// crate, and this crate, which links both, pins the two equal.
+const _: () =
+    assert!(weaver_types::write_grammar::WRITTEN_BOUND == weaver_trace::STATE_WRITE_VALUE_BOUND);
 
 /// The relay's bounds: the `hello`'s own wait, the pass's summed waits, and
 /// the asks a pass may make (the contract's sections 3 and 5). Deployed, they
@@ -641,92 +639,9 @@ fn standing(end: BorrowedFd<'_>) -> bool {
 
 // ---- The frames, read strictly (the contract's section 2).
 
-/// A JSON value as the contract reads it: an integer only where it was
-/// written as digits within 0 to 2^64 - 1, a negative integer kept exact
-/// apart from it, every other number kept apart as a double, and every
-/// object's members in order, refused where one is named twice.
-#[derive(Debug, Clone, PartialEq)]
-enum Strict {
-    Null,
-    Bool(bool),
-    Int(u64),
-    /// A negative integer, written with one minus and digits, from -2^63:
-    /// no integer where the frame names one, and exact in a written value
-    /// (the contract's section 2.2).
-    Neg(i64),
-    /// Every other number, as a double: `-0`, a fraction, an exponent, or an
-    /// integer past 2^64 - 1 or below -2^63.
-    Number(f64),
-    Str(String),
-    List(Vec<Strict>),
-    Object(Vec<(String, Strict)>),
-}
-
-const TWICE: &str = "a member named twice in one object";
-
-impl<'de> Deserialize<'de> for Strict {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_any(StrictVisitor)
-    }
-}
-
-struct StrictVisitor;
-
-impl<'de> Visitor<'de> for StrictVisitor {
-    type Value = Strict;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a JSON value")
-    }
-    fn visit_unit<E>(self) -> Result<Strict, E> {
-        Ok(Strict::Null)
-    }
-    fn visit_none<E>(self) -> Result<Strict, E> {
-        Ok(Strict::Null)
-    }
-    fn visit_bool<E>(self, v: bool) -> Result<Strict, E> {
-        Ok(Strict::Bool(v))
-    }
-    // serde_json hands a literal of digits alone to `visit_u64`, a negative
-    // integer from -2^63 to `visit_i64`, and `-0`, a fraction, an exponent or
-    // a number past either end to `visit_f64`.
-    fn visit_u64<E>(self, v: u64) -> Result<Strict, E> {
-        Ok(Strict::Int(v))
-    }
-    fn visit_i64<E>(self, v: i64) -> Result<Strict, E> {
-        Ok(Strict::Neg(v))
-    }
-    fn visit_f64<E>(self, v: f64) -> Result<Strict, E> {
-        Ok(Strict::Number(v))
-    }
-    fn visit_str<E>(self, v: &str) -> Result<Strict, E> {
-        Ok(Strict::Str(v.to_string()))
-    }
-    fn visit_string<E>(self, v: String) -> Result<Strict, E> {
-        Ok(Strict::Str(v))
-    }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Strict, A::Error> {
-        let mut items = Vec::new();
-        while let Some(item) = seq.next_element::<Strict>()? {
-            items.push(item);
-        }
-        Ok(Strict::List(items))
-    }
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Strict, A::Error> {
-        // A set beside the list keeps the check linear: an 8 MiB frame of short members
-        // must not hold the harness's thread, whose time no bound counts.
-        let mut members: Vec<(String, Strict)> = Vec::new();
-        let mut names: HashSet<String> = HashSet::new();
-        while let Some(key) = map.next_key::<String>()? {
-            if !names.insert(key.clone()) {
-                return Err(de::Error::custom(TWICE));
-            }
-            let value = map.next_value::<Strict>()?;
-            members.push((key, value));
-        }
-        Ok(Strict::Object(members))
-    }
-}
+// The strict value, its reading, a key's rule and a written value's spelling
+// are the floor's (`weaver-types-Spec` section 4, `write_grammar`), so admin
+// judges a seed's entries by the same bytes this relay judges a `write` by.
 
 /// One frame's members, in order.
 struct Frame {
@@ -736,18 +651,10 @@ struct Frame {
 
 /// Parse one frame to its object and its known kind, or the break.
 fn parse(raw: &[u8]) -> Result<(String, Vec<(String, Strict)>), Break> {
-    let parsed: Strict = serde_json::from_slice(raw).map_err(|e| {
-        let said = e.to_string();
-        if said.contains(TWICE) {
-            Break::Twice
-        } else if said.contains("surrogate") || said.contains("end of hex escape") {
-            // serde_json says "unexpected end of hex escape" for a leading
-            // surrogate with no escape after it, and names the surrogate
-            // otherwise (`read.rs`:900-960 at 1.0.151).
-            Break::Surrogate
-        } else {
-            Break::NotJson
-        }
+    let parsed = write_grammar::parse_strict(raw).map_err(|cause| match cause {
+        ParseBreak::Twice => Break::Twice,
+        ParseBreak::Surrogate => Break::Surrogate,
+        ParseBreak::NotJson => Break::NotJson,
     })?;
     let Strict::Object(members) = parsed else {
         return Err(Break::NotObject);
@@ -1058,78 +965,35 @@ fn adapter(value: &Strict) -> Result<Option<String>, Break> {
 
 /// A `write`'s or a `read`'s key: a string of 1 to 255 bytes.
 fn key(value: &Strict) -> Result<String, Break> {
-    match value {
-        Strict::Str(key) if !key.is_empty() && key.len() <= KEY_BYTES => Ok(key.clone()),
-        _ => Err(Break::KeyForm),
-    }
+    write_grammar::key(value)
+        .map(str::to_string)
+        .ok_or(Break::KeyForm)
 }
 
-/// **A written value, checked and spelled** (the contract's section 2.2):
-/// objects, arrays, strings, integers from -2^63 to 2^64 - 1, `true`, `false`
-/// and `null`, `null` never the whole value, no number with a fraction or an
-/// exponent and no `-0`, nesting at most 64 levels, written compactly with an
-/// object's members in the order sent and each string as `serde_json` writes
-/// it, and at most `STATE_WRITE_VALUE_BOUND` bytes so spelled. A member named
+/// **A written value, checked and spelled** (the contract's section 2.2), by
+/// the floor's grammar (`write_grammar::written`): objects, arrays, strings,
+/// integers from -2^63 to 2^64 - 1, `true`, `false` and `null`, `null` never the
+/// whole value, no number with a fraction or an exponent and no `-0`, nesting
+/// at most 64 levels, spelled compactly with an object's members in the order
+/// sent, and at most `STATE_WRITE_VALUE_BOUND` bytes so spelled. A member named
 /// twice and a lone surrogate were refused by the frame's parse.
 fn written(value: &Strict) -> Result<Box<RawValue>, Break> {
     // **The reason line names the bound in words**, as the frames file and the
     // board name it, so the bound is pinned to the words at compile time.
     const _: () = assert!(weaver_trace::STATE_WRITE_VALUE_BOUND == 61_440);
-    if *value == Strict::Null {
-        return Err(Break::WrittenNull);
-    }
-    let mut spelling = String::new();
-    spell(value, 0, &mut spelling)?;
-    if spelling.len() > weaver_trace::STATE_WRITE_VALUE_BOUND {
-        return Err(Break::WrittenBound);
-    }
-    Ok(spelled(spelling))
-}
-
-/// One written value's spelling onto `out`, `depth` the containers it sits in.
-fn spell(value: &Strict, depth: usize, out: &mut String) -> Result<(), Break> {
-    match value {
-        Strict::Null => out.push_str("null"),
-        Strict::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Strict::Int(n) => out.push_str(&n.to_string()),
-        Strict::Neg(n) => out.push_str(&n.to_string()),
-        Strict::Number(_) => return Err(Break::WrittenNumber),
-        Strict::Str(text) => out.push_str(&quoted(text)),
-        Strict::List(items) => {
-            if depth >= WRITTEN_DEPTH {
-                return Err(Break::WrittenDepth);
-            }
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                spell(item, depth + 1, out)?;
-            }
-            out.push(']');
-        }
-        Strict::Object(members) => {
-            if depth >= WRITTEN_DEPTH {
-                return Err(Break::WrittenDepth);
-            }
-            out.push('{');
-            for (i, (name, item)) in members.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                out.push_str(&quoted(name));
-                out.push(':');
-                spell(item, depth + 1, out)?;
-            }
-            out.push('}');
-        }
-    }
-    Ok(())
+    write_grammar::written(value)
+        .map(spelled)
+        .map_err(|cause| match cause {
+            WrittenBreak::Null => Break::WrittenNull,
+            WrittenBreak::Number => Break::WrittenNumber,
+            WrittenBreak::Depth => Break::WrittenDepth,
+            WrittenBreak::Bound => Break::WrittenBound,
+        })
 }
 
 /// A string as `serde_json` writes it, quotes and escapes included.
 fn quoted(text: &str) -> String {
-    serde_json::to_string(text).expect("a string renders")
+    write_grammar::quoted(text)
 }
 
 /// A spelling the relay built as raw JSON.
@@ -1281,7 +1145,7 @@ impl fmt::Display for Break {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Break::NotJson => f.write_str("a frame that does not parse as JSON"),
-            Break::Twice => f.write_str(TWICE),
+            Break::Twice => f.write_str("a member named twice in one object"),
             Break::Surrogate => f.write_str("a string holding a lone surrogate"),
             Break::NotObject => f.write_str("a frame that is not one JSON object"),
             Break::Series => f.write_str(

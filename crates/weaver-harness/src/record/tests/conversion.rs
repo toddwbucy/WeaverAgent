@@ -735,6 +735,7 @@ fn diagnostic_shared_door_cannot_submit_to_the_legacy_serving_arm() {
                 scratch_sink("new-diagnostic-door"),
                 t::RunRef("r-1".into()),
                 t::SessionRef("s-1".into()),
+                t::TurnlessWrites::Refused,
             )
             .unwrap(),
         );

@@ -598,7 +598,48 @@ fn report_holding(prompt: HeldPrompt) -> SavePointReport {
         event_run: RunId("r-1".into()),
         position: 7,
         prompt,
+        entries: None,
     }
+}
+
+/// **A report's `entries` is present where the enter named entries and absent
+/// otherwise** (`weaver-types-Spec` section 4, the widened seed): a count of
+/// zero still crosses, an absent member reads back as `None`, so a
+/// prompt-form seed's report keeps its earlier bytes, and a member past the
+/// two the struct names is refused.
+///
+/// Perturbations: drop `skip_serializing_if` from `entries`, and the absent
+/// case fails; drop `deny_unknown_fields` from `SeedEntries`, and the last
+/// assertion fails.
+#[test]
+fn a_reports_entries_are_present_with_the_seed_and_absent_without() {
+    let absent = serde_json::to_value(report_holding(HeldPrompt::None)).unwrap();
+    assert_eq!(absent.get("entries"), None, "no entries, no member");
+    assert_eq!(
+        serde_json::from_value::<SavePointReport>(absent)
+            .unwrap()
+            .entries,
+        None
+    );
+    for count in [0, 32] {
+        let mut report = report_holding(HeldPrompt::One(DIGEST.into()));
+        report.entries = Some(SeedEntries {
+            sha256: DIGEST.into(),
+            count,
+        });
+        let value = serde_json::to_value(&report).unwrap();
+        assert_eq!(
+            value["entries"],
+            serde_json::json!({"sha256": DIGEST, "count": count})
+        );
+        assert_eq!(
+            serde_json::from_value::<SavePointReport>(value).unwrap(),
+            report
+        );
+    }
+    let mut extra = serde_json::to_value(report_holding(HeldPrompt::None)).unwrap();
+    extra["entries"] = serde_json::json!({"sha256": DIGEST, "count": 1, "keys": []});
+    assert!(serde_json::from_value::<SavePointReport>(extra).is_err());
 }
 
 /// **A report's `prompt` has three states on the wire** (the act's one
@@ -676,6 +717,29 @@ fn the_prompt_acts_answers_spell_as_written() {
                 save_point: "s.save-point".into(),
             },
             serde_json::json!({"kind": "prompt_seeded", "sha256": DIGEST, "bytes": 12, "save_point": "s.save-point"}),
+        ),
+        (
+            LifecycleAnswer::StateSeeded {
+                sha256: DIGEST.into(),
+                bytes: 28,
+                save_point: "s.save-point".into(),
+                entries: vec![
+                    SeededEntry {
+                        key: "approved-verbs".into(),
+                        sha256: DIGEST.into(),
+                        bytes: 25,
+                    },
+                    SeededEntry {
+                        key: "rules".into(),
+                        sha256: DIGEST.into(),
+                        bytes: 25,
+                    },
+                ],
+            },
+            serde_json::json!({"kind": "state_seeded", "sha256": DIGEST, "bytes": 28, "save_point": "s.save-point", "entries": [
+                {"key": "approved-verbs", "sha256": DIGEST, "bytes": 25},
+                {"key": "rules", "sha256": DIGEST, "bytes": 25}
+            ]}),
         ),
         (
             LifecycleAnswer::PromptHeld {

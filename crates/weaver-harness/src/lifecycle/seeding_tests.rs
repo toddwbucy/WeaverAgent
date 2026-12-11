@@ -22,6 +22,7 @@ fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         spu_instruction: None,
         binding: weaver_types::EnterBinding::Seeding {
             prompt: prompt.to_string(),
+            entries: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),

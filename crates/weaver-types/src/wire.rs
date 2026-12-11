@@ -394,6 +394,37 @@ pub struct SavePointReport {
         skip_serializing_if = "HeldPrompt::is_several"
     )]
     pub prompt: HeldPrompt,
+    /// **The entries a state-form seed's `Seeding` run wrote and read back**,
+    /// per `weaver-types-Spec` section 4 on the operator's ruling of
+    /// 2026-12-10: their canonical form's sha256 and their count, present
+    /// wherever the enter named entries, a count of zero included, and absent
+    /// on every other report, so a prompt-form seed's report keeps its earlier
+    /// bytes. Admin writes it on that run's manifest line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entries: Option<SeedEntries>,
+}
+
+/// **A state-form seed's entries, named by digest and count**
+/// (`weaver-types-Spec` section 4): the sha256 of their canonical form, the
+/// `entries` array spelled compactly (`weaver-admin-Spec` section 4), and the
+/// array's length. The enter names the memfd it carries by these two, and the
+/// harness's report names the entries it wrote by the same two.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeedEntries {
+    pub sha256: String,
+    pub count: u64,
+}
+
+/// **One entry `StateSeeded` names** (`weaver-types-Spec` section 4): its
+/// key, the sha256 of its value's spelling as the record holds it, and that
+/// spelling's byte count. No value crosses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeededEntry {
+    pub key: String,
+    pub sha256: String,
+    pub bytes: u64,
 }
 
 /// **What a save point holds of a prompt**: the sha256 of its one turnless
@@ -607,6 +638,17 @@ pub enum LifecycleAnswer {
         sha256: String,
         bytes: u64,
         save_point: String,
+    },
+    /// **`seed`'s answer to the state form**, per `weaver-types-Spec` section
+    /// 4 on the operator's ruling of 2026-12-10: the prompt's sha256 and byte
+    /// count and the save point, as `PromptSeeded` names them, and one
+    /// [`SeededEntry`] per entry in write order. At most 32 entries keep the
+    /// answer within the 64 KiB a verb's answer carries.
+    StateSeeded {
+        sha256: String,
+        bytes: u64,
+        save_point: String,
+        entries: Vec<SeededEntry>,
     },
     /// **`read-prompt`'s answer where the manifest's latest line holds a
     /// prompt whose copy is kept**: followed on standard output by exactly
@@ -1010,8 +1052,10 @@ pub fn prompt_escaped_length(text: &str) -> usize {
 /// prompt and the save points: `frame` (the frame's shape, a prompt whose
 /// escaped form passes [`PROMPT_ESCAPED_BOUND`], or an enter that would not
 /// fit one envelope), `digest`, `encoding` (bytes that are not UTF-8, or hold
-/// a character [`prompt_admits`] refuses) and `identity`, a prompt whose
-/// `identity` answer would pass the state seam's answer bound.
+/// a character [`prompt_admits`] refuses), `identity`, a prompt whose
+/// `identity` answer would pass the state seam's answer bound, and `entries`,
+/// a state-form entry outside the write's grammar or bounds, a key named
+/// twice, or more than 32 entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PromptInput {
@@ -1019,6 +1063,7 @@ pub enum PromptInput {
     Digest,
     Encoding,
     Identity,
+    Entries,
 }
 
 type StateManagementRefusalFields = (
@@ -1312,9 +1357,15 @@ pub enum EnterBinding {
     /// **The run `seed` stands to enter a prompt**, on the operator's ruling
     /// of 2026-12-02 (`weaver-admin-harness-contract` section 3): it carries
     /// the prompt's text, the bytes `seed` judged, and stands no gate, no SPU
-    /// and no loop. It is never a kind a declaration states.
+    /// and no loop. It is never a kind a declaration states. **Under the
+    /// state form it names its entries** (the operator's ruling of
+    /// 2026-12-10): the digest and count of the sealed memfd the enter carries
+    /// as its third descriptor, absent under the prompt form, so a prompt-form
+    /// enter keeps its earlier bytes.
     Seeding {
         prompt: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entries: Option<SeedEntries>,
     },
 }
 

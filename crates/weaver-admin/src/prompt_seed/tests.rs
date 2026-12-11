@@ -216,7 +216,8 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
     assert_eq!(
         inventory.binding,
         weaver_types::EnterBinding::Seeding {
-            prompt: "You are Ada.".into()
+            prompt: "You are Ada.".into(),
+            entries: None,
         }
     );
     assert_eq!(inventory.wires, None);
@@ -260,6 +261,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
         event_run: weaver_types::RunId("r".into()),
         position: 4,
         prompt,
+        entries: None,
     };
     let manifest = |prompt: serde_json::Value| {
         let line = serde_json::json!({

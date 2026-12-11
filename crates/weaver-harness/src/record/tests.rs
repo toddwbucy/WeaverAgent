@@ -63,6 +63,7 @@ fn a_writer_that_fails_is_latched_at_the_next_authoring() {
             scratch_sink("fresh"),
             weaver_trace::RunRef("r-1".into()),
             weaver_trace::SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("recorder"),
     );
@@ -72,6 +73,7 @@ fn a_writer_that_fails_is_latched_at_the_next_authoring() {
             full_device(),
             weaver_trace::RunRef("r-1".into()),
             weaver_trace::SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("recorder"),
     );
@@ -83,6 +85,7 @@ fn a_writer_that_fails_is_latched_at_the_next_authoring() {
             full_device(),
             weaver_trace::RunRef("r-1".into()),
             weaver_trace::SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("recorder"),
     );
