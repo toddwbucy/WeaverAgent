@@ -158,6 +158,25 @@ def change_system_prompt(events):
     raise AssertionError("no system message")
 
 
+def with_admin_acts(events, tag, counts=None):
+    """`events` with `admin.act` events directly after each load, as the harness authors
+    the records an enter handed: `counts[i]` after the i-th load (one each by default),
+    each payload this arm's own, as two arms' acts differ in time, uid and inputs."""
+    out, nth = [], 0
+    for event in events:
+        out.append(event)
+        if event["kind"] != "load":
+            continue
+        for i in range(1 if counts is None else counts[nth]):
+            out.append({"session": event["session"], "run": event["run"], "sequence": "%d-%d" % (nth, i),
+                        "kind": "admin.act", "subsystem": "admin", "causal_parent": event["sequence"],
+                        "wall_ms": 1795039200000 + len(tag), "monotonic_ns": str(len(out)),
+                        "payload": {"act": hashlib.sha256((tag + str(i)).encode()).hexdigest()[:16],
+                                    "verb": "install-loop", "uid": 1000 + len(tag), "run": event["run"]}})
+        nth += 1
+    return out
+
+
 class TheRun(unittest.TestCase):
     """`compare.py run` over four arms made from the fixture."""
 
@@ -219,6 +238,44 @@ class TheRun(unittest.TestCase):
         self.assertIn("compare.py run", ran.stderr)
 
     # -- the first negative control: the comparison turns red ---------------------------
+
+    def test_admin_acts_are_set_aside_whole_and_counted_after_each_load(self):
+        # Each arm's acts differ in every member but their count after each load: the run
+        # is identical. Perturbation: keep `admin.act` events in `normalize` and the run
+        # fails or answers control-differs at the first act.
+        base = fixture()
+        code, body = self.run_on(self.arms(
+            c1=with_admin_acts(remint(base, "c1"), "c1"),
+            c2=with_admin_acts(remint(base, "c2"), "c2-other"),
+            wires=set_composer(with_admin_acts(remint(base, "w"), "wires"), wires_composer(WIRES_SHA)),
+            negative=set_composer(with_admin_acts(change_system_prompt(remint(base, "n")), "n"),
+                                  wires_composer(NEGATIVE_SHA))))
+        self.assertEqual(code, compare.IDENTICAL, body)
+        self.assertEqual(body["negative"]["kind"], ["message.system", "message.system"])
+
+    def test_arms_holding_different_counts_of_admin_acts_after_a_load_fail_naming_it(self):
+        # One act more after the wires arm's second load fails the run naming that load,
+        # each arm's run and the two counts, and in a compiled arm answers control-differs.
+        # Perturbation: drop the count check and the run answers identical.
+        base = fixture()
+        c1 = with_admin_acts(remint(base, "c1"), "c1")
+        wires = set_composer(with_admin_acts(remint(base, "w"), "w", counts=[1, 2, 1]),
+                             wires_composer(WIRES_SHA))
+        code, body = self.run_on(self.arms(c1=c1, c2=with_admin_acts(remint(base, "c2"), "c2"), wires=wires))
+        self.assertEqual(code, compare.FAILS, body)
+        self.assertEqual(body["difference"]["load"], 1, body)
+        self.assertEqual(body["difference"]["admin_acts"], [1, 2], body)
+        self.assertEqual(body["difference"]["runs"], [c1[13]["run"], wires[13]["run"]], body)
+        code, body = self.run_on(self.arms(
+            c1=c1, c2=with_admin_acts(remint(base, "c2"), "c2", counts=[0, 1, 1]), wires=wires))
+        self.assertEqual(code, compare.CONTROL_DIFFERS, body)
+        self.assertEqual(body["difference"]["admin_acts"], [1, 0], body)
+        made = Arms(self)
+        a = made.write("a", "compiled", c1)
+        b = made.write("b", "wires", wires, sha=WIRES_SHA)
+        code, body = compare.pair([a, b])
+        self.assertEqual(code, compare.FAILS, body)
+        self.assertEqual(body["difference"]["admin_acts"], [1, 2], body)
 
     def test_a_changed_byte_in_the_wires_arm_fails_the_run_naming_where(self):
         wires = set_composer(remint(fixture(), "w"), wires_composer(WIRES_SHA))
