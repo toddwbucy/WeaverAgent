@@ -3037,9 +3037,14 @@ the agent owns its schema and nothing on the agent's side changes it: admin read
 schema file at the inventory and carries it on the enter in its own sealed memfd, after
 the sink, the state channel's end and a state-form install's entries memfd and before
 the act records' memfd (`weaver-admin-Spec` section 4, `weaver-admin-harness-contract`
-section 3), and this crate carries it unchanged in the state channel's opener
-(`weaver-harness-state-contract` section 2), under the serving and the `Seeding` binding
-alike, holding no opinion about what it says. **Every serving or `Seeding` enter
+section 3), and this crate carries its bytes and their sha256 unchanged in the state
+channel's opener (`weaver-harness-state-contract` section 2), under the serving and the
+`Seeding` binding alike, holding no opinion about what it says. `Tee::open` sends that
+opener blocking, under a send timeout of ten seconds, before the channel turns
+nonblocking
+(`weaver-trace-Spec` section 11), since the schema grows it by up to 65536 bytes plus
+their escapes. A diagnostic enter names no schema (`weaver-admin-harness-contract`
+section 3), and its opener carries none. **Every serving or `Seeding` enter
 where the member stands asks `restored` before it authors `load`**, per
 `weaver-harness-state-contract` section 2 on the ruling of 2026-10-02 on #58's fourth
 review round, the `Seeding` enter since the rulings of 2026-12-11, so a named query of

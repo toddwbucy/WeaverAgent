@@ -45,8 +45,10 @@ tee's landings per table) and the drop order if this act slips.
   - The election is today's `[state-election]` grammar, unchanged, under `[election]`.
   - A query has a `name`, an `about` sentence, one `SELECT` statement in `sql`, and its
     named parameters, each with a type. The state member proves each query at open: it
-    prepares it against the stood schema, and refuses one that does not prepare, writes,
-    or names parameters other than those declared.
+    prepares it against the stood schema under an authorizer that allows only reading,
+    and refuses one that does not prepare as one statement, writes, takes any other
+    action (an `ATTACH`, a `BEGIN`, a `PRAGMA`), is an `EXPLAIN`, or names parameters
+    other than those declared.
   - The agent ignores every `about`. Weaver Web shows them, and a copied file keeps them.
 - **The declaration binds the file by digest, and admin writes the binding.**
   `[state-schema]` carries `sha256` (the file's bytes as laid, with no canonical form),
@@ -85,8 +87,12 @@ tee's landings per table) and the drop order if this act slips.
   `state.write` it writes today, so the rows cross the trace, and the member lands them in
   that table in the same transaction. An entry whose key names no table lands as today.
 - **Template 1 is the one entries table** (ruling 7): one table `entries`, keyed by `key`
-  (`text`), with `value` (`json`, required). An existing agent is recreated under it, and
-  its entries are installed as that table's rows.
+  (`text`), with `value` (`json`, required). An existing agent is recreated under it. A
+  row of a declared table is not found by the loop's `read`, which answers from `event`
+  and `field` by the write's key, and a loop finds a row by the named query ask (S2,
+  C3). So until the query ask lands, the agent's entries are installed as keyed entries,
+  keys that name no table, which `read` finds as today. Once it lands they may be
+  installed as rows of `entries`, found by the template's named query.
 - **The live sentences that gave the schema to the loop retire**, and the cleared set's
   "no caller DDL" and "never caller SQL" are narrowed, not removed: the file supplies the
   DDL and the named SELECTs, and the loop still supplies neither.

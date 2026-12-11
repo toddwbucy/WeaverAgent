@@ -1408,23 +1408,30 @@ enter and again at the leave, per `weaver-trace-PRD` section 3.1.
 
 **The schema is judged here too, as of 2026-12-11**, on the operator's rulings of that
 day that the agent owns its schema, that nothing on the agent's side changes it, and
-that the tee's filter is part of it (the schema, laid, below). **Every binding whose
-member stands needs a laid schema**, a serving binding and `install-state`'s `Seeding`
-binding alike. The inventory refuses `ConfigInvalid` naming `state-schema` where the
-declaration names no schema, the parse taking one without `[state-schema]`, since a new
-agent's declaration carries none until its schema is laid (`weaver-types-Spec` section
-2). Where it names one, the inventory opens `schema.toml` beneath the territory's
-descriptor without following a link and without blocking, judges it on that descriptor
+that the tee's filter is part of it (the schema, laid, below). **A serving binding and
+`install-state`'s `Seeding` binding need a laid schema**, and a diagnostic binding none:
+a diagnostic declaration carries no `[state-schema]`, the parse refusing one `BadValue`
+naming `state-schema` (`weaver-types-Spec` section 2), so a diagnostic inventory skips
+the schema's judgment, opens no `schema.toml`, resolves the default election below and
+hands an enter naming no `schema`. The schema a diagnostic replay's member stands
+crosses on the preload door's opener instead (`weaver-state-Spec` section 4). Under a
+serving or `Seeding` binding, the inventory refuses `ConfigInvalid` naming
+`state-schema` where the declaration names no schema, the parse taking one without
+`[state-schema]`, since a new agent's declaration carries none until its schema is laid
+(`weaver-types-Spec` section 2). Where it names one, the inventory opens `schema.toml`
+beneath the territory's descriptor without following a link and without blocking, judges
+it on that descriptor
 as `agent.toml` is judged (section 9), and reads it through that descriptor alone, at
 most one byte past 65536. It refuses `ConfigInvalid` naming `state-schema` where no file
 stands, where the bytes' sha256 is not `[state-schema].sha256`, or where the floor's
 schema grammar refuses them (`weaver-types-Spec` section 2.1), so a
 schema not laid, or another than the one declared, never stands a member. A file that
 stands and does not judge refuses `BoundaryUnverified` naming it, never read as no file.
-So `validate`, `load`, `restore` and `install-state` refuse naming `state-schema` until
-`lay-schema` has laid the schema, and `check-model` and `lay-schema`, which take the
-parse alone, never meet this judgment. A file standing where the declaration names no
-schema, which a lay stopped between its two writes leaves, refuses as no schema named,
+So `validate`, `load`, `restore` and `install-state` of a serving agent refuse naming
+`state-schema` until `lay-schema` has laid the schema, and `check-model` and
+`lay-schema`, which take the parse alone, never meet this judgment. A file standing
+where the declaration names no schema, which a lay stopped between its two writes
+leaves, refuses as no schema named,
 and the same lay asked again completes it. **The schema's judgment is the inventory's
 last**, after the loop's (below, the loop folder), so a new agent, which holds neither,
 refuses naming `loop`, the answer `deploy/create-agent.sh`'s closing probe owes a new
@@ -1433,7 +1440,8 @@ naming `state-schema`. `install-state` judges no loop and meets the schema's jud
 directly.
 **The election the tee applies is resolved from the file's `[election]`**, whose grammar
 is the retired `[state-election]`'s unchanged, and an absent `[election]` resolves to
-every kind with no payload path, `all_kinds` true and the keys empty. **The enter
+every kind with no payload path, `all_kinds` true and the keys empty, as a diagnostic
+binding, which names no schema, resolves. **A serving or `Seeding` enter
 carries the bytes as read and their sha256** (`weaver-admin-harness-contract` section
 3), and the harness hands them to the member in its opener
 (`weaver-harness-state-contract` section 2). **This crate links no engine**, so it
@@ -1442,7 +1450,8 @@ stands each declared table beside `event` and `field` and proves each named quer
 against the stood schema at its open, and a query it cannot prove refuses the enter
 there (`weaver-state-Spec` section 3). The declaration's `[state-election]` retires and
 refuses `UnknownField` naming `state-election`, as `[restore]` does (`weaver-types-Spec`
-section 2). Nothing is cached between verbs, so every inventory reads the file again.
+section 2). Nothing is cached between verbs, so every serving or `Seeding` inventory
+reads the file again.
 
 **Every election but `none` requires the member's own account too, as of
 2026-09-15**, per issue #545. The account is `weaver-<name>-state`, derived
@@ -1972,9 +1981,11 @@ declaration as they stood, watched to fail when the comparison is dropped. A lay
 new agent's declaration writes the key, which then parses to the frame's three, watched
 to fail when step 6 is dropped. A lay asked again after one stopped between its two
 writes writes the key and answers `SchemaLaid`, watched to fail when that case is
-dropped. A load whose declaration names no schema refuses `ConfigInvalid` naming
-`state-schema`, and so does one whose declared schema is not laid, each watched to fail
-when the inventory's look is dropped.
+dropped. A serving load whose declaration names no schema refuses `ConfigInvalid`
+naming `state-schema`, and so does one whose declared schema is not laid, each watched
+to fail when the inventory's look is dropped. A diagnostic load's inventory opens no
+`schema.toml` and hands an enter naming no `schema`, watched to fail when the look runs
+whatever the kind, and the diagnostic inventory then refuses naming `state-schema`.
 
 **The prompt and the save points.**
 
@@ -2006,9 +2017,9 @@ table as one entry (step 2, below). Admin-con reaches it through the operator co
 (section 8.14) on the alias's. **An install replaces all of state**: its `Seeding` run restores no save point,
 so the next load holds the install's prompt and entries alone, and whatever a loop wrote
 since the last install is gone from the next load, though it stays in the trace, and a
-rebuild from the trace honours the install, following the lineage the record names,
-where the install's `load` names none (`weaver-state-Spec` section 3). An entry is
-removed by an install without it.
+rebuild from the trace and the laid schema it names honours the install, following the
+lineage the record names, where the install's `load` names none (`weaver-state-Spec`
+section 3). An entry is removed by an install without it.
 
 **Its standard input is the operator contract's frame**, as `install-loop`'s: one line
 of at most 4096 bytes with its newline, then exactly `N` bytes and the end of input, read
@@ -2089,11 +2100,13 @@ digest, and the count is the array's length. Then, in order:
    the enter that will carry the prompt to the harness, at its widest (the run's
    reference of the length every minted one has, the largest ordinal, a reset for the
    longer reason, every binary a run may hand named in the stack, the `schema` member at
-   its widest, a 64-hex digest and a byte count of 65536, and under the state form the
-   `entries` member at its widest, a 64-hex digest and a count of 32), must fit one
-   coordination envelope of 64 KiB (`weaver-types-Spec` section 4), else `PromptRefused`
-   naming `frame`. The escaped bound keeps the prompt to half the envelope. The enter
-   carries the declaration's digest, not its text, so this refuses only a declaration
+   its widest with all four of its members, a 64-hex `sha256`, `bytes` 65536, `version`
+   2^63 - 1 and an `origin` of 255 bytes each escaped, 510 bytes with every byte a `"`
+   spelled `\"`, and under the state form the `entries` member at its widest, a 64-hex
+   digest and a count of 32), must fit one coordination envelope of 64 KiB
+   (`weaver-types-Spec` section 4), else `PromptRefused` naming `frame`. The escaped
+   bound keeps the prompt to half the envelope. The enter carries the declaration's
+   digest, not its text, so this refuses only a declaration
    whose parse hands on a member wide enough to carry the enter past it, such as a
    session's name, which the grammar does not bound. Nothing is taken before any of
    these checks, so the order costs nothing, and nothing is laid. The enter is judged
@@ -2113,9 +2126,9 @@ digest, and the count is the array's length. Then, in order:
 5. **One run stands under the `Seeding` binding** (section 6). The start step stands the
    worker and the state member, and no gate, no SPU and no loop: the run makes no
    generation, so it needs no device and no model resident. The enter carries the
-   prompt's text and, as every enter whose member stands, the laid schema in its own
-   sealed memfd (`weaver-admin-harness-contract` section 3), so the member stands the
-   declared tables before the run writes an entry. The harness seats nothing,
+   prompt's text and, as every serving and `Seeding` enter does, the laid schema in its
+   own sealed memfd (`weaver-admin-harness-contract` section 3), so the member stands
+   the declared tables before the run writes an entry. The harness seats nothing,
    authors the run's `load`, enters the prompt as one turnless `message.system` through
    the identity door (`weaver-harness-Spec` section 6.1), and answers the enter.
    **Under the state form the enter also carries the entries**, in a memfd holding
@@ -2139,9 +2152,16 @@ digest, and the count is the array's length. Then, in order:
    wind-down: its save point is taken and published, and holds the prompt as the newest
    run's turnless `message.system`. Every later load's `identity` answer carries that
    run's messages, and the harness seats them as the prefix. It also holds each entry as
-   that run's `state.write`, so a loop's `read` of the key answers the installed value
-   at every later load until a write of its own under the key is newer
-   (`weaver-harness-loop-contract` section 2.2, the newest write wins). The harness
+   that run's `state.write`, so a loop's `read` of a keyed entry, one whose key names no
+   table of the laid schema, answers the installed value at every later load until a
+   write of its own under the key is newer (`weaver-harness-loop-contract` section 2.2,
+   the newest write wins). **A row of a declared table is not found by `read`**, which
+   answers from `event` and `field` by the write's key, so a `read` of the table's name
+   answers the entry's value as written, the rows whole, and a loop finds one row by the
+   named query ask, a later act's (`weaver-state-Spec` section 4). So until that ask
+   lands, an existing agent recreated under template 1 has its entries installed as
+   keyed entries, and once it lands they may be installed as rows of `entries`
+   (`weaver-types-Spec` section 2.1). The harness
    reports the entries' digest and count beside the prompt
    (`weaver-admin-harness-contract` section 3), and the published manifest line carries
    them (section 6).

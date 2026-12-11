@@ -615,10 +615,13 @@ per `weaver-admin-Spec` section 4. **`state_schema` may be absent because no sch
 laid yet**: a new agent's declaration carries none, and admin writes `[state-schema]`
 into it when it lays the schema file (section 2.1). So the parse takes a serving
 declaration without it, and admin's inventory refuses a serving agent's `validate`,
-`load` and `install-state` naming `state-schema` until a schema is laid
-(`weaver-admin-Spec` section 4). Its one rule at the parse is by the kind, as the decode binding's `sha256`
-is: a diagnostic declaration carrying it refuses `BadValue` naming `state-schema`, a
-replay standing no declared table.
+`load`, `restore` and `install-state` naming `state-schema` until a schema is laid
+(`weaver-admin-Spec` section 4). Its one rule at the parse is by the kind, as the decode
+binding's `sha256` is: a diagnostic declaration carrying it refuses `BadValue` naming
+`state-schema`. So the schema's judgment is the serving and `Seeding` inventories'
+alone: a diagnostic inventory skips it, and a diagnostic enter names no schema, the
+schema a replay's member stands crossing on the preload door's opener
+(`weaver-state-Spec` section 4).
 **`trace_sink` is required under either kind**, and
 briefly was not: an act of 2026-08-24 made it conditional on the reading that a
 diagnostic binding authors nothing, and the operator's ruling of the same date replaced
@@ -1039,9 +1042,9 @@ and admin writes them as the frame names them. A key outside the three refuses
 naming `state-schema.<member>`, and a value outside its rule refuses `BadValue` naming
 the member. A serving declaration may carry the table or not, and a diagnostic one
 carrying it refuses (section 2). This crate holds no digest (section 1), so whether the
-laid bytes match `sha256` is admin's judgment, made at the lay and at every inventory
-(`weaver-admin-Spec` section 4), and the `load` event names the three members
-(`weaver-trace-Spec` section 3).
+laid bytes match `sha256` is admin's judgment, made at the lay and at every serving and
+`Seeding` inventory (`weaver-admin-Spec` section 4), and the `load` event names the
+three members (`weaver-trace-Spec` section 3).
 
 **The file is `schema.toml`: TOML in the declaration's 1.0 grammar, UTF-8, at most 65536
 bytes.** Its parse takes the bytes, so the bound and the encoding are judged before the
@@ -1120,7 +1123,20 @@ for itself**: `event`, `field`, `message`, `part`, `measurement` and `series`, t
 store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event` and
 `series_event`, its indexes, which share the tables' namespace, and any name beginning
 `sqlite_`, the engine's, or `field_elected_`, the election's indexes
-(`weaver-state-Spec` section 3). Each refuses `BadValue` naming `table.<n>.name`. A
+(`weaver-state-Spec` section 3). **Nor a name the cutover engine's catalog creates**:
+state-content/1's tables `store_meta`, `content_block`, `statement_binding`,
+`binding_noun`, `pair_event`, `tool_pair`, `span`, `span_prefix`, `span_member`,
+`observation_run`, `operation_observation`, `plan_revision`, `plan_category`,
+`plan_group`, `plan_step` and `plan_group_step`, its indexes `binding_verb`,
+`binding_condition`, `noun_value`, `pair_statement`, `pair_open`, `span_open_root`,
+`span_open_child`, `span_task_prompt`, `span_parent`, `plan_one_unfinished` and
+`plan_one_active`, and state-content/2's tables `governing_version` and
+`governing_current` (the state-management `weaver-state-Spec-amendment`, STATE-SCHEMA,
+STATE-OBSERVATION-SCHEMA, STATE-PLAN-SCHEMA and STATE-GOVERNING). **They are reserved
+before the cutover lands** because a changed schema is a new agent and nothing
+migrates: a schema laid today is the one the agent stands after the cutover too, so a
+template must not collide with the cutover's catalog, where no rename could ever reach
+it. Each refuses `BadValue` naming `table.<n>.name`. A
 name that is an SQL keyword is not refused here, and the member stands every declared
 name quoted.
 
@@ -1142,7 +1158,10 @@ the table, or a column whose `required` is false, refuses `BadValue` naming
 `table.<n>.key`. A composite key is not in the grammar: `key` is one name, and a list
 there refuses `BadValue` naming it (Weaver Web's first ask). The grammar holds no check
 expression, default, foreign key, trigger, view or index beyond the key, and a later act
-adds any of them by addition.
+adds any of them by addition. The store stands each table `STRICT`, with a check holding
+a `boolean` column to 0 and 1 and one holding a `json` column to well-formed JSON, its
+own spelling of the four types and not a check expression of the file's
+(`weaver-state-Spec` section 3).
 
 **`[election]` is `[state-election]`'s grammar unchanged**: `all-kinds` and `keys`, each
 `keys` entry a `kind` and its `paths`, both members required where the table stands, and
@@ -1168,11 +1187,15 @@ carries its sentences, which Weaver Web shows.
 
 **The parse judges the grammar, the bounds and the names, and the state member judges
 what needs an engine.** Admin links no engine, so its judgment at the lay and at every
-inventory is this parse beside the digest. What the parse cannot see is the member's at
-open, against the tables it stood (`weaver-state-Spec` section 3): each query prepares
-against the stood schema as exactly one statement, the engine reports it writes
-nothing, and the parameters it names are exactly the declared ones. A query that fails
-any of the three refuses the open, naming the query. Admin judges a table's Install
+serving and `Seeding` inventory is this parse beside the digest. What the parse cannot
+see is the member's at open, against the tables it stood (`weaver-state-Spec` section
+3): each query prepares against the stood schema as exactly one statement under an
+authorizer that allows only the `SQLITE_SELECT`, `SQLITE_READ` and `SQLITE_FUNCTION`
+actions, the engine reports it writes nothing and is no `EXPLAIN`, and the parameters
+it names are exactly the declared ones. The authorizer is what holds a query to a
+`SELECT`, since the engine reports `ATTACH`, `DETACH`, `BEGIN` and `SAVEPOINT`
+read-only. A query that fails any of these
+refuses the open, naming the query. Admin judges a table's Install
 state entry against the table's columns and its bound (`weaver-admin-operator-contract`
 section 8.16).
 
@@ -1183,14 +1206,20 @@ table's Install state entry of at most 61440 bytes spelled, which is admin's
 (`weaver-admin-operator-contract` section 8.16) and the same number as a `state.write`
 value's bound, since the `Seeding` run writes the entry as one `state.write`
 (`weaver-trace-Spec` section 3). Admin judges the first four at the lay and at every
-inventory, by this parse, and the fifth at Install state. The statement's 8192 bytes is
-a sixth bound, held by the same parse.
+serving and `Seeding` inventory, by this parse, and the fifth at Install state. The
+statement's 8192 bytes is a sixth bound, held by the same parse.
 
 **Template 1 is the one entries table**, on the operator's ruling of 2026-12-11 that
 existing agents' entries carry into a schema with one entries table: one table,
 `entries`, keyed by `key`, with `value` a required `json`. An existing agent is
-recreated under it and its entries installed as that table's rows. The file in full,
-with the election `deploy/create-agent.sh` writes and one query:
+recreated under it. **Which kind of entry its entries are installed as waits on the
+query ask.** A row of a declared table is not found by a loop's `read`, which answers
+from `event` and `field` by the write's key (`weaver-state-Spec` section 4), and a loop
+finds a row by the named query ask, a later act's. So until that ask lands, the
+recreated agent's entries are installed as keyed entries, keys that name no table, which
+`read` finds as today, and once it lands they may be installed as rows of `entries`,
+found by the query `entry` below. The file in full, with the election
+`deploy/create-agent.sh` writes and one query:
 
 ```toml
 about = "Template 1: one entries table, a value under each key."
@@ -3519,8 +3548,9 @@ holds its `UnknownField` refusal by a perturbation-verified test as `[restore]`'
 lands section 2.1, each perturbation-verified. Template 1 parses whole, and the file
 with no `[election]` parses to no election. Each bound parses at its limit and refuses
 one past it: 32 tables, 32 columns, 32 queries, 65536 bytes and the statement's 8192.
-Each name the store holds refuses, as do a name outside the identifier rule, a second
-use of a name, a key naming no column, a key on a column not required, a list as the
+Each name the store holds refuses, and each the cutover engine's catalog creates, as
+do a name outside the identifier rule, a second use of a name, a key naming no column,
+a key on a column not required, a list as the
 key, a column type outside the four, an absent `required`, an unknown key in each
 table, and bytes that are not UTF-8. In the declaration, `[state-election]` refuses
 `UnknownField` naming it, a serving declaration without `[state-schema]` parses to no

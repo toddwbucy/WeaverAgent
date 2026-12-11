@@ -180,7 +180,14 @@ party owes, how the seam fails, and what neither party may do. It is read alongs
 **Ingest, flowing, one direction, and the election opens it.** The first
 traffic on every standing of the channel is the election itself, whole: the
 elected kinds and their payload key paths, as the load declared them, and the agent's
-laid schema, which the harness carries from the enter. The custodian needs the election
+laid schema, its bytes and their sha256, which the harness carries from the enter where
+the enter carried one, a serving or `Seeding` enter (`weaver-admin-harness-contract`
+section 3). **The opener is sent blocking, under a send timeout of ten seconds, before the
+channel turns nonblocking** (`weaver-trace-Spec` section 11), since the schema grows it by up to
+65536 bytes plus their escapes, and an opener that large is never a single nonblocking
+write. The preload door's opener carries the schema the same way, its driver taking the
+laid file out of band by the sha256 the record's `load` names (`weaver-state-Spec`
+section 4). The custodian needs the election
 before the first distillate, because its indexes are built from it and its schema stood
 from it at load, and a restarted member receives the identical election with its
 reopened channel, which is what keeps the selection deterministic across the processes

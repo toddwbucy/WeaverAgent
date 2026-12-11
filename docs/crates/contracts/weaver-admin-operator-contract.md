@@ -1909,7 +1909,8 @@ alias of `install_state`, and version 9 drops it (section 8.16).
   next load holds this seed's prompt and entries alone, and whatever a loop wrote since
   the last seed is gone from the next load, though it stays in the trace. A loop's `read`
   of a seeded key answers the seeded value until a write of its own under that key is
-  newer. An entry is removed by seeding without it.
+  newer, where the key names no table of the agent's laid schema (section 8.16). An
+  entry is removed by seeding without it.
 - **It is answered only while the agent is unloaded** (section 4.1's `install-state`
   column), and refuses `AgentRunning` and `InvocationInFlight` as `install_prompt` does.
 - **`ran` carries the root program's object.** At exit 0 it is `StateSeeded`:
@@ -1996,9 +1997,17 @@ record on the trace (`weaver-admin-Spec` section 11).
 owns its schema, which Weaver Web creates and keeps as a numbered version and nothing on
 the agent's side changes. A changed schema is a new agent, and the tee's filter is part
 of the schema. Install state is `seed` renamed, and sends each table as one entry.
-Nothing of versions 1 to 7 changes, and on an older connection both asks are
-`ask_unknown`. Each goes through a fixed root line under sudo, with no caller-chosen
-argument: `weaver-admin lay-schema <agent>` and `weaver-admin install-state <agent>`
+**What an older connection meets changes, though no ask of versions 1 to 7 changes its
+shape.** On a connection of any version that carries them, the verbs `validate`, `load`
+and `restore` and the asks `install_prompt` and `seed_state` refuse `ConfigInvalid`
+naming `state-schema` for a serving agent with no laid schema (`weaver-admin-Spec`
+section 4), a `validate` or `load` of an agent with no loop installed refusing naming
+`loop` first. On a connection below version 8 both new asks are
+`ask_unknown`, so a connector there cannot lay a schema. The remedy is the operator's:
+`weaver-admin lay-schema <agent>` from a root shell, or `deploy/create-agent.sh` laying
+one at the agent's creation (`weaver-admin-Spec` section 4, the schema, laid). Each new
+ask goes through a fixed root line under sudo, with no caller-chosen argument:
+`weaver-admin lay-schema <agent>` and `weaver-admin install-state <agent>`
 (`weaver-admin-Spec` sections 2 and 4), since the territory and the agent's state are
 root's.
 
@@ -2095,9 +2104,15 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   `json` column's any value of the write grammar. A column that is not required may be
   absent or `null`. No two rows hold the same key value, and the
   entry's compact spelling is at most 61440 bytes, as every entry's is. An empty array
-  installs the table with no row. Under the one entries table of template 1, a table
-  `entries` keyed by `key` with a required `json` column `value`, an agent's entries
-  cross as that table's rows:
+  installs the table with no row. **A row is not found by a loop's `read`**, which
+  answers from `event` and `field` by the write's key, so a `read` of the table's name
+  answers the entry's value as written, the rows whole, and a loop finds one row by the
+  named query ask, a later act's (`weaver-state-Spec` section 4). So under the one
+  entries table of template 1, a table `entries` keyed by `key` with a required `json`
+  column `value`, an existing agent recreated under it has its entries installed as
+  keyed entries, keys that name no table, which `read` finds, until the query ask lands,
+  and section 8.14's frame carries them. Once that ask lands they may cross as that
+  table's rows, found by the template's named query, and this is that frame:
 
   ```json
   {"prompt":"You are a careful assistant.","entries":[{"key":"entries","value":[{"key":"approved-verbs","value":{"verbs":["add","check"]}},{"key":"rules","value":"Answer in one sentence."}]}]}

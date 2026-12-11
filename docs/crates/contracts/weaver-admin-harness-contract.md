@@ -247,7 +247,7 @@ serving and diagnostic, which only admin's `install-state` verb stands, `seed` r
 on the operator's ruling of 2026-12-11 and kept as its alias while the service speaks
 version 8 (`weaver-admin-Spec` sections 4 and 6). The binding keeps its name. Its enter
 carries the prompt's text, the bytes `install-state` judged, the laid schema as every
-enter whose member stands carries it (below), and no gate instruction, no SPU
+serving enter carries it (below), and no gate instruction, no SPU
 instruction, no loop and no lineage: the run restores no save point and seats nothing,
 so the new prompt replaces the old. The harness authors `load`, enters the text as one
 turnless `message.system` through the identity door, and answers `Ready`. Admin then
@@ -276,11 +276,11 @@ points an `install-state` from S0d first recovers from an ended run are that rec
 published before the `Seeding` run stands, as a `load` from S0d publishes them, and
 stand whatever the run then answers (`weaver-admin-Spec` section 6).
 
-**An enter whose member stands carries the laid schema**, on the operator's rulings of
+**A serving or `Seeding` enter carries the laid schema**, on the operator's rulings of
 2026-12-11 that the agent owns its schema, that nothing on the agent's side changes it,
 and that the tee's filter is part of it (`weaver-admin-Spec` section 4, the schema is
 judged here too). Where the declaration's `[state-schema]` names a file and the member
-stands, under every binding, the enter names `schema`,
+stands, under a serving or a `Seeding` binding, the enter names `schema`,
 `{"sha256":"<hex>","bytes":N,"version":V,"origin":"<string>"}`, the sha256 and the byte
 count of the bytes admin read from the laid file and judged against the declaration's
 digest, and the declaration's `version` and `origin`, which the `load` event names
@@ -302,8 +302,13 @@ resolved by admin from the file's `[election]` (Enter the run, below). An enter 
 declaration names no schema names no `schema` and is handed no schema memfd, which
 under a serving or `Seeding` binding whose member stands does not arise, admin's
 inventory refusing such a declaration `ConfigInvalid` naming `state-schema` before the
-enter (`weaver-admin-Spec` section 4). Nothing on this seam writes the file or changes
-the schema: admin lays it once through `lay-schema`, outside any run, and writes the
+enter (`weaver-admin-Spec` section 4). **A diagnostic enter never names `schema`**: a
+diagnostic declaration carries no `[state-schema]`, the parse refusing one
+(`weaver-types-Spec` section 2), so its inventory skips the schema's judgment and
+resolves the default election, and the schema a replay's member stands crosses on the
+preload door's opener instead (`weaver-state-Spec` section 4). Nothing on this seam
+writes the file or changes the schema: admin lays it once through `lay-schema`, outside
+any run, and writes the
 declaration's `[state-schema]` beside it.
 
 **A serving or `Seeding` enter hands admin's queued act records**, on the operator's
@@ -341,11 +346,13 @@ section 8).
 session identity, the run reference, the kind of the binding, the trace sink handle, the
 state channel's end where the member stands, under a state-form install the sealed
 memfd of the entries, the sealed memfd of the laid schema with its sha256 and byte count
-where the declaration names one and the member stands, the sealed memfd of the queued
+where the declaration names one and the member stands under a serving or `Seeding`
+binding, the sealed memfd of the queued
 act records where admin hands any, the SPU instruction, the gate instruction where the
 kind declares a Gate, the state election the tee applies, which admin resolves from the
 laid schema's `[election]` since the declaration's `[state-election]` retired on the
-operator's ruling of 2026-12-11, the store election
+operator's ruling of 2026-12-11, the default election under a diagnostic binding, the
+store election
 the member stands on, resolved to the embedded engine where the declaration is silent,
 per `weaver-state-PRD` section 4, the lineage of the save point the load restores, the
 manifest's latest, marked where it was named at a restore, and none where no save
@@ -642,9 +649,11 @@ the kind of the binding, resolved to serving where the declaration is silent, th
 sink handle, the state channel's end where the member stands, the SPU instruction the
 fan-out admits, the gate instruction the fan-out starts where the kind declares a Gate,
 the state election the tee applies, resolved from the laid schema's `[election]`, every
-kind with no payload path where the file carries none, the laid schema's bytes in a
+kind with no payload path where the file carries none and under a diagnostic binding,
+the laid schema's bytes in a
 sealed memfd with their sha256 and byte count where the declaration names a schema and
-the member stands, the store election the member stands on, resolved to the embedded
+the member stands under a serving or `Seeding` binding, none under a diagnostic one, the
+store election the member stands on, resolved to the embedded
 engine where the declaration is silent, the turn-context election, resolved to
 `continuous` where the declaration is silent, until a code act retires it
 (`weaver-types-Spec` section 2), the loop it found standing, the wire file's path

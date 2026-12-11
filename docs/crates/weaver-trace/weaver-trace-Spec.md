@@ -1075,7 +1075,11 @@ it rides the `Elections` payload on the drift reason above, so a record older th
 act lacks the member, which reads as the schema being unrecoverable from the record and
 never as none. The declaration's digest covers the `[state-schema]` text, and the
 member is named apart because the record carries no declaration bytes, so a reader
-finds which schema stood, and which template it came from, off the record alone.
+finds which schema stood, and which template it came from, off the record alone. **The
+schema file's bytes are not on the record**: a rebuild, and a preload driver, take the
+laid file out of band, named by this `sha256`, and refuse where they hold no file of
+that sha256 (`weaver-state-Spec` sections 3 and 4), so state is rebuildable from the
+record and the laid schema it names, never from the record alone.
 Enforced by a perturbation-verified test: a load authored through an enter carrying a
 schema names its three members, watched to fail when the member is dropped from the
 shape and when a member is copied from anywhere but the enter.
@@ -2614,13 +2618,16 @@ declared shape being `weaver-types-Spec` section 2's and the term's meaning the
 contract's, and what this section owns is their spelling here, snake_case, because this
 type is the opener's wire form and the custodian parses it by these names.
 
-**`opener` renders the seam's first frame.** One function, over the session and
-the election, rendering an object holding both and the newline that terminates
-it. It is the first traffic on every standing of the channel, sent whole and
-never per event, per the contract's ingest clause: the custodian builds its
-indexes from the election before the first distillate, and the session rides
-beside the rule per the ruling of 2026-08-20, both being load-declared facts
-standing for the channel's life.
+**`opener` renders the seam's first frame.** One function, over the session, the
+election and, where the enter carried one, the laid schema, its bytes and their sha256
+as the enter named it, rendering an object holding them and the newline that
+terminates it. The schema's bytes ride as one JSON string, the file being UTF-8
+(`weaver-types-Spec` section 2.1), escaped as the canonical form escapes a string, so
+the opener grows by up to 65536 bytes plus their escapes. It is the first traffic on
+every standing of the channel, sent whole and never per event, per the contract's
+ingest clause: the custodian stands the schema and builds its indexes from the election
+before the first distillate, and the session rides beside the rule per the ruling of
+2026-08-20, all three being load-declared facts standing for the channel's life.
 
 **`distill` applies the rule to one canonical line, and it is selection only.** The
 function takes the line and the election and returns the distillate frame or `None`, and
@@ -2700,17 +2707,24 @@ to: trace-tee-projection-verbatim
 
 **`Tee` is the applied rule: the session, the election, and the seam's end,
 held together from the harness's attach at load.** `open` takes the channel,
-the session, and the election, sends the opener as the channel's first
-traffic, and fails where the seam refuses it. `feed` takes one canonical line
+the session, the election and the laid schema where the enter carried one, sends the
+opener as the channel's first traffic, and fails where the seam refuses it. **The
+opener is sent blocking, under a send timeout (`SO_SNDTIMEO`) of ten seconds, before
+the channel turns nonblocking**, so
+an opener grown by the schema to up to 65536 bytes plus their escapes is never a single
+nonblocking write, which a socket buffer smaller than the opener would answer in part
+and the tee would read as a broken peer before the member had read a byte. `open` runs
+at the attach, before any turn, so the wait costs no turn, and a timeout that passes
+fails `open` as a refusal does. `feed` takes one canonical line
 and answers `false` where the seam is broken and the tee is done. The holder is
 the recorder: section 6's writer carries the applied tee beside the stream,
 feeds it each admitted line at the fan-out, and detaches it on `false`, so the
 conduct this section binds is the writer module's as much as this one's.
 
 **The tee never blocks the turn path.** The channel is set nonblocking at
-`open`, a peer whose buffer is full is treated as the same breakage a closed
-peer is, and under either the distillate is lost and never the turn: no
-buffering, no retry, and no distilling until the next load, per the contract's
+`open`, once the opener is sent, a peer whose buffer is full is treated as the same
+breakage a closed peer is, and under either the distillate is lost and never the turn:
+no buffering, no retry, and no distilling until the next load, per the contract's
 dead-peer clause. A partial write followed by `false` is safe because the
 caller detaches the tee and the drop closes the channel, so the reader meets
 end-of-stream and discards the truncated tail as an unfinished line. The
