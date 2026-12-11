@@ -579,9 +579,7 @@ kind but the save-point kinds**, which no election matches, per
 `EnterPayload` carries the election resolved, admin resolving it at inventory from the
 laid file it judged against the declaration's digest and filling that ruled default
 where the file has no `[election]` and for a diagnostic declaration, which names no
-schema, so the worker never re-derives an absence. A diagnostic member holds that
-default only until a preload opener stands a schema, whose `[election]` is then the
-member's (`weaver-state-Spec` section 4). When `[election]` is present,
+schema, so the worker never re-derives an absence. When `[election]` is present,
 both its members are required, the required-field discipline resuming inside it.
 `state_store` may be absent because `weaver-state-PRD` section 4
 rules what absence means, the embedded engine with the state member standing. Present, its
@@ -621,9 +619,9 @@ declaration without it, and admin's inventory refuses a serving agent's `validat
 (`weaver-admin-Spec` section 4). Its one rule at the parse is by the kind, as the decode
 binding's `sha256` is: a diagnostic declaration carrying it refuses `BadValue` naming
 `state-schema`. So the schema's judgment is the serving and `Seeding` inventories'
-alone: a diagnostic inventory skips it, and a diagnostic enter names no schema, the
-schema a replay's member stands crossing on the preload door's opener
-(`weaver-state-Spec` section 4).
+alone: a diagnostic inventory skips it, and a diagnostic enter names no schema, so a
+diagnostic member stands no declared table, the preload door's opener carrying no schema
+in this act (`weaver-state-Spec` section 4).
 **`trace_sink` is required under either kind**, and
 briefly was not: an act of 2026-08-24 made it conditional on the reading that a
 diagnostic binding authors nothing, and the operator's ruling of the same date replaced
@@ -1192,13 +1190,18 @@ what needs an engine.** Admin links no engine, so its judgment at the lay and at
 serving and `Seeding` inventory is this parse beside the digest. What the parse cannot
 see is the member's at open, against the tables it stood (`weaver-state-Spec` section
 3): each query prepares against the stood schema as exactly one statement under an
-authorizer that allows only the `SQLITE_SELECT`, `SQLITE_READ`, `SQLITE_FUNCTION` and
-`SQLITE_RECURSIVE` actions, the engine reports it writes nothing and is no `EXPLAIN`,
-and the parameters it names are exactly the declared ones. So a recursive common table
-expression, for which the engine raises `SQLITE_RECURSIVE`, proves, and a table-valued
-function such as `json_each` is admitted as an `SQLITE_READ` of a table of that name,
-a scalar function such as `json_extract` as `SQLITE_FUNCTION`.
-The authorizer is what holds a query to a `SELECT`, since the engine reports `ATTACH`,
+authorizer that allows only the `SQLITE_SELECT`, `SQLITE_FUNCTION` and
+`SQLITE_RECURSIVE` actions and `SQLITE_READ` only of a table the laid schema declares, a
+table of the store's own standing schema, or the eponymous `json_each` and `json_tree`,
+the engine reports it writes nothing and is no `EXPLAIN`, and the parameters it names
+are exactly the declared ones. So a recursive common table expression, for which the
+engine raises `SQLITE_RECURSIVE`, proves, the table-valued functions `json_each` and
+`json_tree` are admitted as an `SQLITE_READ` of a table of that name, and a scalar
+function such as `json_extract` as `SQLITE_FUNCTION`. Every other read is denied,
+SQLite's `pragma_*` eponymous virtual tables among them (`pragma_table_info`,
+`pragma_database_list`, `pragma_compile_options`), whose inner `PRAGMA` runs only when
+the statement steps and so passes a proof that denies `SQLITE_PRAGMA` alone. The
+authorizer is what holds a query to a `SELECT`, since the engine reports `ATTACH`,
 `DETACH`, `BEGIN` and `SAVEPOINT` read-only. A query that fails any of these
 refuses the open, naming the query. Admin judges a table's Install
 state entry against the table's columns and its bound (`weaver-admin-operator-contract`
@@ -1225,9 +1228,12 @@ recreated agent's entries are installed as keyed entries, keys that name no tabl
 `read` finds as today, and once it lands they may be installed as rows of `entries`,
 found by the query `entry` below. **An existing entry whose key is a declared table's
 name is that table's rows**: Install state judges its value as the table's rows, so
-under template 1 an existing entry keyed `entries` whose value is not an array of rows
-of `entries` refuses (`weaver-admin-Spec` section 4). The carry renames such an entry
-before the install. The file in full, with the election
+under template 1 admin refuses an existing entry keyed `entries` whose value is not an
+array of rows of `entries`, `PromptRefused` naming `entries`, before any lock
+(`weaver-admin-Spec` section 4). So an agent holding such an entry is not carried under
+template 1 until the query ask lands, since a loop that reads that key by `read` would
+lose it. Choosing another template, or another key for the entry, is the operator's and
+Weaver Web's. The file in full, with the election
 `deploy/create-agent.sh` writes and one query:
 
 ```toml

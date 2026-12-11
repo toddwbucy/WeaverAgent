@@ -46,11 +46,13 @@ tee's landings per table) and the drop order if this act slips.
   - A query has a `name`, an `about` sentence, one `SELECT` statement in `sql`, and its
     named parameters, each with a type. The state member proves each query at open: it
     prepares it against the stood schema under an authorizer that allows only reading
-    (`SQLITE_SELECT`, `SQLITE_READ`, `SQLITE_FUNCTION` and `SQLITE_RECURSIVE`, so a
-    `WITH RECURSIVE` and a table-valued function such as `json_each` prove), and refuses
-    one that does not prepare as one statement, writes, takes any other
-    action (an `ATTACH`, a `BEGIN`, a `PRAGMA`), is an `EXPLAIN`, or names parameters
-    other than those declared.
+    (`SQLITE_SELECT`, `SQLITE_FUNCTION`, `SQLITE_RECURSIVE`, and `SQLITE_READ` only of
+    a declared table, a table of the store's own standing schema, or the eponymous
+    `json_each` and `json_tree`, so a `WITH RECURSIVE` and `json_each` prove), and
+    refuses one that does not prepare as one statement, writes, takes any other action
+    (an `ATTACH`, a `BEGIN`, a `PRAGMA`), reads anything else (a `pragma_*` eponymous
+    table such as `pragma_table_info`, whose inner `PRAGMA` runs only when the statement
+    steps), is an `EXPLAIN`, or names parameters other than those declared.
   - The agent ignores every `about`. Weaver Web shows them, and a copied file keeps them.
 - **The declaration binds the file by digest, and admin writes the binding.**
   `[state-schema]` carries `sha256` (the file's bytes as laid, with no canonical form),
@@ -81,7 +83,15 @@ tee's landings per table) and the drop order if this act slips.
   and `field`, and proves each named query. The save point's stamp names the file's
   sha256, and a save point under another schema refuses as `schema-mismatch` does today.
   The election's indexes stop being exempt from the stamp, since the election is now the
-  schema's (ruling 3).
+  schema's (ruling 3). A diagnostic load carries no schema: its inventory skips the
+  schema's judgment, its enter names no `schema`, and the preload door's opener carries
+  none, so a diagnostic member stands no declared table and proves no query.
+- **A rebuild from the record reproduces the event and field rows, and no declared
+  table's.** The schema file's bytes are not on the record and the preload door does
+  not carry them, so a record whose loads name a schema rebuilds its event and field
+  rows and says it rebuilt no declared table. The builder still refuses a record whose
+  serving and `Seeding` `load` events name more than one schema sha256, such a `load`
+  naming none counting as one of its own.
 - **Install state lands a table's rows.** `seed` is renamed `install-state`, and
   `seed_state` becomes `install_state` at version 8, with `seed_state` kept as an alias for
   version 8 alone. An entry whose key names a declared table carries that table's rows, an
@@ -96,8 +106,11 @@ tee's landings per table) and the drop order if this act slips.
   keys that name no table, which `read` finds as today. Once it lands they may be
   installed as rows of `entries`, found by the template's named query. An existing entry
   whose key is a declared table's name, `entries` under template 1, is judged as that
-  table's rows, and refused `PromptRefused` naming `entries` where it is not, so the
-  carry renames it before the install.
+  table's rows, and admin refuses it `PromptRefused` naming `entries`, before any lock,
+  where it is not. So an agent holding such an entry is not carried under template 1
+  until the query ask lands, since a loop that reads that key by `read` would lose it.
+  Choosing another template, or another key for the entry, is the operator's and Weaver
+  Web's.
 - **The live sentences that gave the schema to the loop retire**, and the cleared set's
   "no caller DDL" and "never caller SQL" are narrowed, not removed: the file supplies the
   DDL and the named SELECTs, and the loop still supplies neither.
@@ -124,3 +137,6 @@ Each is answered in `weaver-types-Spec` section 2's schema file grammar:
 - A loop's `write` and `read`, which keep landing in `event` and `field`.
 - The cut items: a data set copied between agents, loop writes into declared tables, and
   the tee's landings per table.
+- The preload seam. Bringing the schema to the preload door, so a replay's member stands
+  the declared tables and a rebuild reproduces their rows, is a later act's, with
+  WeaverAnalysis.

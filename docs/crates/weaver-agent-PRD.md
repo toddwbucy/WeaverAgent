@@ -186,14 +186,14 @@ save points between loads, each stamped with the trace position it covers and ne
 overwritten. It is a derivative of the record and never a second account: a load
 restores a save point, the manifest's latest, which admin's `restore` verb sets by name
 (the operator's ruling of 2026-12-02, the declaration's `restore` retired), and with no
-save point state is to be rebuilt from the trace and the laid schema it names by the
-offline builder, still to be built, whose save point `restore` names, the schema file's
-bytes being held beside the record and not on it (`weaver-state-Spec` section 3). An
-unclean stop resets to the latest published save point, the reset recorded on the
-trace, so a rebuild from the record and that schema arrives where the reset did; a
-latest that does not stand refuses the load rather than restore an older one. A save
-point named at a restore is an input, entered in admin's manifest as
-named at a restore and marked so on the load event's lineage, per `weaver-state-PRD`
+save point state is to be rebuilt from the trace by the offline builder, still to be
+built, whose save point `restore` names. The rebuild reproduces the event and field
+rows and not yet a declared table's, whose schema file's bytes are not on the record
+(`weaver-state-Spec` section 3). An unclean stop resets to the latest published save
+point, the reset recorded on the trace, so a rebuild from the record arrives where the
+reset did; a latest that does not stand refuses the load rather than restore an older
+one. A save point named at a restore is an input, entered in admin's manifest as named
+at a restore and marked so on the load event's lineage, per `weaver-state-PRD`
 section 4.
 
 ## 3. One turn, end to end
@@ -612,8 +612,8 @@ setting with a compiled default, and the `load` event records the values in effe
 record says what its loop was told. Which settings exist is a later act's. Custody, the
 rebuild from the trace, and every state write passing through the tee are never
 settings. **Every judgment the loop makes is recorded on the trace**, the model-made
-ones included, a classification or a ranking as surely as a flush, so state stays
-rebuildable from the record and the laid schema it names without re-asking a model, per
+ones included, a classification or a ranking as surely as a flush, so the state those
+judgments make stays rebuildable from the record without re-asking a model, per
 `weaver-trace-PRD` section 3.1.
 
 **Each organ presents its contracts to the harness and presents nothing to any other

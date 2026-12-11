@@ -2112,10 +2112,13 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   column `value`, an existing agent recreated under it has its entries installed as
   keyed entries, keys that name no table, which `read` finds, until the query ask lands,
   and section 8.14's frame carries them. An existing entry whose key is a declared
-  table's name, `entries` under template 1, is judged as that table's rows and refused
-  `PromptRefused` naming `entries` where it is not, so the carry renames it before the
-  install. Once that ask lands they may cross as that
-  table's rows, found by the template's named query, and this is that frame:
+  table's name, `entries` under template 1, is judged as that table's rows, and the root
+  program refuses it `PromptRefused` naming `entries`, before any lock, where it is not.
+  So an agent holding such an entry is not carried under template 1 until the query ask
+  lands, since a loop that reads that key by `read` would lose it. Choosing another
+  template, or another key for the entry, is the operator's and Weaver Web's. Once that
+  ask lands the entries may cross as that table's rows, found by the template's named
+  query, and this is that frame:
 
   ```json
   {"prompt":"You are a careful assistant.","entries":[{"key":"entries","value":[{"key":"approved-verbs","value":{"verbs":["add","check"]}},{"key":"rules","value":"Answer in one sentence."}]}]}

@@ -306,15 +306,7 @@ and a new election is a new schema, so a new agent, on the operator's rulings of
 2026-12-11 that the tee's filter is part of the schema and a changed schema is a new
 agent. The engine's automatic
 index machinery is not relied on, because an index that appears when a query
-happens to want it is a cost landing mid-serve rather than at load. **A diagnostic
-member's election is the preload opener's schema's `[election]`**, so a replay
-distills what the serving run distilled and its member holds the indexes the serving
-run's member held. A diagnostic enter names no schema and the harness's opener carries
-the default election (`weaver-admin-harness-contract` section 3), which governs a
-diagnostic member only until a preload opener stands a schema, and never overrides it:
-the default elects no path and so builds no elected index, and the member builds the
-schema's election's indexes when it stands the schema, before any preloaded distillate
-lands (section 4).
+happens to want it is a cost landing mid-serve rather than at load.
 
 ```graph
 node: state-indexes-built-at-load
@@ -377,18 +369,27 @@ nothing on the agent's side changes it: a changed schema is a new agent, so the 
 migrates nothing and rebuilds no holdings under another schema. **The member proves each
 named query at open**: on a scratch connection standing the schema, it prepares the
 query's `sql` under an authorizer (`sqlite3_set_authorizer`) that allows the
-`SQLITE_SELECT`, `SQLITE_READ`, `SQLITE_FUNCTION` and `SQLITE_RECURSIVE` actions and
-denies every other. The engine raises `SQLITE_RECURSIVE` for every `WITH RECURSIVE`, so
-a recursive common table expression proves, as the state-management amendment's own
-queries need (`WITH RECURSIVE descendants`, `weaver-state-Spec-amendment`). A
-table-valued function such as `json_each` is admitted as `SQLITE_READ`, the engine
-raising its columns' reads as reads of a table named `json_each`, and a scalar function
-beside it, such as `json_extract`, as `SQLITE_FUNCTION`. The member refuses the query where it does not prepare as exactly one
-statement, where the authorizer denied an action, where `sqlite3_stmt_readonly` reports
-that it writes, where
-`sqlite3_stmt_isexplain` is non-zero, or where the parameters it names are not exactly
-the declared ones. **The read-only report alone does not make a statement a `SELECT`**:
-`sqlite3_stmt_readonly` is true for `ATTACH`, `DETACH`, `BEGIN` and `SAVEPOINT`, which
+`SQLITE_SELECT`, `SQLITE_FUNCTION` and `SQLITE_RECURSIVE` actions, allows `SQLITE_READ`
+only of a table the laid schema declares, a table of the store's own standing schema
+(this section), or the eponymous `json_each` and `json_tree`, and denies every other
+action and every other read. The engine raises `SQLITE_RECURSIVE` for every `WITH
+RECURSIVE`, so a recursive common table expression proves, as the state-management
+amendment's own queries need (`WITH RECURSIVE descendants`,
+`weaver-state-Spec-amendment`), and the engine raises no `SQLITE_READ` for a column of a
+common table expression or a subquery, only for the tables beneath it. The table-valued
+functions `json_each` and `json_tree` are admitted as `SQLITE_READ`, the engine raising
+their columns' reads as reads of a table of that name, and a scalar function beside
+them, such as `json_extract`, as `SQLITE_FUNCTION`. **The read allowed by name closes
+SQLite's `pragma_*` eponymous virtual tables** (`pragma_table_info`,
+`pragma_database_list`, `pragma_compile_options` and the rest): the engine raises their
+columns' reads as reads of a table of that name, and the `PRAGMA` inside one runs only
+when the statement steps, so a proof that denied `SQLITE_PRAGMA` and allowed every read
+would pass it. The member refuses the query where it does not prepare as exactly one
+statement, where the authorizer denied an action or a read, where
+`sqlite3_stmt_readonly` reports that it writes, where `sqlite3_stmt_isexplain` is
+non-zero, or where the parameters it names are not exactly the declared ones. **The
+read-only report alone does not make a statement a `SELECT`**: `sqlite3_stmt_readonly`
+is true for `ATTACH`, `DETACH`, `BEGIN` and `SAVEPOINT`, which
 change the connection without writing a table, and for a `PRAGMA` that only reads. The
 authorizer refuses each of them by its action, and an `EXPLAIN` of a `SELECT`, whose
 actions are the `SELECT`'s own, is refused by `sqlite3_stmt_isexplain`. A refused
@@ -407,9 +408,10 @@ its stamp naming the schema file's sha256 beside the catalog's digest, and a loa
 opener carries a different schema is a save point that disagrees, so the load refuses
 `schema-mismatch` by the clause below.
 
-**Durability is the save point's, and the charter is the license.** The derivative is
-rebuildable from the record and the laid schema it names, and the session never depends
-on it, per the loss clause, so
+**Durability is the save point's, and the charter is the license.** The derivative's
+event and field rows are rebuildable from the record, a declared table's rows held by
+the install's save point and not rebuilt in this act (the rebuild below), and the
+session never depends on it, per the loss clause, so
 the live store pays no disk write per landing: it holds its rows in memory, and the
 crash cost is what landed since the latest save point, which the record keeps and no
 default replays. **A save point is the whole database serialized**, written as a new
@@ -525,23 +527,26 @@ stands empty**, which is an agent's first load. **A rebuild from the trace is th
 offline save-point builder's**, per `weaver-state-PRD` section 3 and the operator's
 ruling of 2026-10-02 on #58: the builder lands the record through the preload door of
 section 4 by the same path as every other landing, honouring every reset the record
-names, and writes a save point the next load restores. **The builder takes the laid
-schema out of band**: the schema file's bytes are not on the record, whose `load` names
-only their `sha256`, `version` and `origin` (`weaver-trace-Spec` section 3), so the
-builder is handed the laid file beside the record, named by the sha256 the record's
-`load` carries, and refuses where it holds no file of that sha256, rather than rebuild
-under another schema or none. A record whose `load` events name more than one schema
-sha256 is refused whole: a changed schema is a new agent (the operator's ruling of
-2026-12-11), so such a record is not one agent's. **The count reads every serving and
-`Seeding` `load`**: a `load` under a diagnostic binding is not counted, a diagnostic run
-authoring none (`weaver-admin-harness-contract` section 3), and a
-serving or `Seeding` `load` that names no `schema`, one written before this act, counts
-as a value of its own. So a record mixing such a `load` with loads that name a schema is
-refused whole, and a record whose loads name none anywhere is outside this act, since an
-agent made before it is recreated (no old layout is carried forward, the operator's
-ruling of 2026-10-08). It carries the file on the preload door's opener (section
-4), so state is rebuildable from the record and the laid schema it names, and never from
-the record alone. **The rebuild follows the lineage
+names, and writes a save point the next load restores. **A rebuild reproduces the event
+and field rows, and no declared table's rows in this act**: the schema file's bytes are
+not on the record, whose `load` names only their `sha256`, `version` and `origin`
+(`weaver-trace-Spec` section 3), and the preload door does not carry them (section 4),
+so the builder stands no declared table. A record whose loads name a schema rebuilds its
+event and field rows, and the typed rows they land, and the builder says on its
+standard error that it rebuilt no declared table. Its save point stands no declared
+table either, so a serving load under the laid schema refuses it `schema-mismatch`
+(above). Bringing the schema to the preload seam, and with it the declared tables'
+rows, is a later act's, reaching WeaverAnalysis. A record whose `load` events name more
+than one schema sha256 is refused whole: a changed schema is a new agent (the
+operator's ruling of 2026-12-11), so such a record is not one agent's. **The count
+reads every serving and `Seeding` `load`**: a `load` under a diagnostic binding is not
+counted, a diagnostic run authoring none (`weaver-admin-harness-contract` section 3),
+and a serving or `Seeding` `load` that names no `schema`, one written before this act,
+counts as a value of its own. So a record mixing such a `load` with loads that name a
+schema is refused whole, and a record whose loads name none anywhere is outside this
+act, since an agent made before it is recreated (no old layout is carried forward, the
+operator's ruling of 2026-10-08). The count needs no schema bytes, only the `sha256`
+each `load` names. **The rebuild follows the lineage
 the record names**, so a restore and a rebuild agree wherever a load restored something
 other than everything before it, an install's replacement among them (`weaver-admin-Spec`
 section 4, the operator's ruling of 2026-12-10 that a seed replaces all of state): the
@@ -555,8 +560,9 @@ rebuilt holdings, as it is out of the install's save point. A save point from be
 install that a later load names at a restore brings its own holdings back, as the
 restore does. A run on no load's chain, an install refused before its save point among
 them, lands nothing. The chain needs no kind or event beyond what `load` already carries. A restore and a rebuild to the
-same position arrive at the same holdings by construction, save the one exception section
-4 names, a `state.write` under a preload election that does not carry both its `key` and
+same position arrive at the same holdings by construction, save the declared tables'
+rows, which the rebuild does not stand in this act, and the one exception section 4
+names, a `state.write` under a preload election that does not carry both its `key` and
 its `value`, and section 5 names the instrument that holds them equal. Which party runs the builder before a serving load
 whose record holds events and no save point stands is section 6's to elect.
 
@@ -681,10 +687,13 @@ ask lands, an existing agent recreated under template 1 has its entries installe
 keyed entries, keys that name no table, which `read` finds as before, and once it lands
 they may be installed as rows of `entries`, found by the template's named query
 (`weaver-types-Spec` section 2.1). An existing entry whose key is a declared table's
-name, `entries` under template 1, is that table's rows: admin judges it so before the
-run and refuses it where it is not (`weaver-admin-Spec` section 4), and a write of it
-that reached the member would land in the table or roll back, so the carry renames such
-an entry before the install. A turnless write whose key names no table lands as
+name, `entries` under template 1, is judged as that table's rows, and admin refuses it
+`PromptRefused` naming `entries`, before any lock, where it is not those rows
+(`weaver-admin-Spec` section 4), a write of it that reached the member landing in the
+table or rolling back. So an agent holding such an entry is not carried under template
+1 until the query ask lands, since a loop that reads that key by `read` would lose it.
+Choosing another template, or another key for the entry, is the operator's and Weaver
+Web's. A turnless write whose key names no table lands as
 before, and a loop's `write`, which always carries a turn, never lands in a declared
 table, a cut the operator approved on 2026-12-11. A
 malformed ask is dropped whole the way a malformed distillate is, and the resulting
@@ -753,51 +762,35 @@ from the tee, one code path and one store, so nothing marks how a holding arrive
 the serve restriction binds to the preload opener's session the way it binds to the
 harness opener's. **The one act the preload path adds is the opener's retirement**:
 receiving the preload election deletes the declared session's event, field and typed
-rows, and the rows of every declared table that the session's `state.write` events
-landed, each found by its key as the write's value names it, in the same transaction
-that records the opener, before any distillate lands, per the contract's section 2. The
-path is thereby idempotent at the preload grain - re-running it replaces the session's
-holdings rather than appending to them - and a dead driver's prefix needs no cleanup
-act, the next opener being the cleanup, so a prefix that landed a declared table's rows
-leaves none of them behind. The first
+rows in the same transaction that records the opener, before any distillate lands, per
+the contract's section 2. The path is thereby idempotent at the preload grain -
+re-running it replaces the session's holdings rather than appending to them - and a dead
+driver's prefix needs no cleanup act, the next opener being the cleanup. The first
 door's path performs no retirement and gains no branch: the delete hangs on the preload
-opener alone. **The preload opener carries the laid schema as the harness's opener
-does**, its bytes and their sha256 (`weaver-harness-state-contract` section 2), since
-the record carries the schema's identity and never its bytes (`weaver-trace-Spec`
-section 3). The driver, the offline builder among them, takes the laid file out of band,
-named by the sha256 the record's `load` carries, and refuses where it holds no file of
-that sha256, before any opener crosses. The door stands under a diagnostic binding
-alone, whose enter names no schema (`weaver-admin-Spec` section 4), so the member's
-first preload opener brings its schema: the member stands the opener's schema and proves
-its named queries (section 3) before any distillate lands, and a schema it cannot stand
-whole, or a query that does not prove, refuses the opener as a malformed one is refused,
-custody untouched. **The schema's `[election]` is then the member's election**, and the
-member builds its indexes (section 3), so a replay distills what the serving run
-distilled. The harness opener's default election governs the member only until then and
-never overrides the schema's. **A schema the member stood from a first preload opener
-stands for the member's life.** A later opener whose schema's sha256 is not that one's
-is refused as a malformed one is, custody untouched, and one of the same sha256, a
-driver's retry among them, stands the same schema again with nothing re-created.
-`weaver-analysis-state-contract` does not yet carry the schema on this opener,
-and the act that moves it reaches WeaverAnalysis. **A tail, where one is ever elected
-over a save point, is the one preload that must not retire**, landing on top of the save
-point section 3 loaded, so its opener
-names the position it follows and retires nothing, where the builder's rebuild opener
-retires everything the member held and honours every reset the record names.
-`weaver-analysis-state-contract` carries neither the tail opener nor the reset event
-yet, and the charter's section 5 names both owed. What is new is the door's standing and
-its judgment, and both are conditioned facts: the member binds the preload name only
-where the party that stands it names one, and that party names it under a diagnostic
-binding alone, the record restore of issue #432 retiring on the operator's rulings of
-2026-10-02 on #58, holding the resolved kind from the inventory per `weaver-admin-Spec`
-section 4. **That party is `weaver-admin` and the name rides the vector**, per that
-Spec's section 6 as amended 2026-08-25, no exchange this member holds carrying a path.
-**Section 2's choreography is closed**: the numbers are fixed and probed, and what is
-settled here is that a name arrives on the vector and not on a descriptor. The credential judgment is this member's
-one, the first door authenticating by possession per the operator's ruling of
-2026-08-26: the accept on the preload name admits the operator principal and refuses
-every other peer before any byte is read, the agent's among them and no longer knowable
-by number, the vector having dropped the agent's uid with the first door's judgment.
+opener alone. **The preload opener carries no schema in this act**: the door stands
+under a diagnostic binding alone, whose enter names no schema (`weaver-admin-Spec`
+section 4), so the member the door stands holds no declared table and proves no named
+query, and its election is the default the harness's opener carries
+(`weaver-admin-harness-contract` section 3). Bringing the schema to this opener is a
+later act's, reaching WeaverAnalysis (section 3, the rebuild). **A tail, where one is
+ever elected over a save point, is the one preload that must not retire**, landing on
+top of the save point section 3 loaded, so its opener names the position it follows
+and retires nothing, where the builder's rebuild opener retires everything the member
+held and honours every reset the record names. `weaver-analysis-state-contract` carries
+neither the tail opener nor the reset event yet, and the charter's section 5 names both
+owed. What is new is the door's standing and its judgment, and both are conditioned
+facts: the member binds the preload name only where the party that stands it names one,
+and that party names it under a diagnostic binding alone, the record restore of issue
+#432 retiring on the operator's rulings of 2026-10-02 on #58, holding the resolved kind
+from the inventory per `weaver-admin-Spec` section 4. **That party is `weaver-admin` and
+the name rides the vector**, per that Spec's section 6 as amended 2026-08-25, no
+exchange this member holds carrying a path. **Section 2's choreography is closed**: the
+numbers are fixed and probed, and what is settled here is that a name arrives on the
+vector and not on a descriptor. The credential judgment is this member's one, the first
+door authenticating by possession per the operator's ruling of 2026-08-26: the accept on
+the preload name admits the operator principal and refuses every other peer before any
+byte is read, the agent's among them and no longer knowable by number, the vector having
+dropped the agent's uid with the first door's judgment.
 
 **The seal is a per-standing fact, held apart from the transport, and the
 replay ask reads it alone.** The member holds, for its own standing's life,
@@ -985,11 +978,6 @@ the `preload_door` suite beside the room's own unit tests.
   inside a user namespace for the operator credential, by its watch. Perturbed by
   reading no seal (the parked asks never answer) and by an opener naming the
   source session (the reconstruction answers for the wrong session).
-- A dead driver's prefix leaves no declared table's row, watched by the same suite: a
-  preload under a laid schema is killed after a turnless `state.write` of a declared
-  table has landed its rows, then re-run whole, and the table must hold only the re-run's
-  rows. The perturbation skips the declared tables in the opener's retirement, and the
-  re-run's landing of the same keys is refused, the dead prefix's rows standing.
 - A named member lands typed and serves what the record reads, watched by
   `recorded_lines_land_typed`. It distills four recorded lines through
   the tee, lands them, and requires the replay to serve every pair as it crossed,
@@ -1015,10 +1003,10 @@ the `preload_door` suite beside the room's own unit tests.
   instrument**, per the operator's rulings of 2026-10-02 on issue #1 and #58. The
   test lands a recorded session's distillates, takes a save point part way, lands
   the rest, then stands a second store from the save point and a third from the
-  record rebuilt through the save point's stamp with no save point, the rebuild handed
-  the laid schema the record's `load` names, and requires the
-  second and third to answer every ask alike and to hold the same rows, table by
-  table, the laid schema's declared tables included. The perturbations are the stamp
+  record rebuilt through the save point's stamp with no save point, and requires the
+  second and third to answer every ask alike and to hold the same event and field rows,
+  and the same typed rows, table by table. A declared table is not compared, the
+  rebuild standing none in this act (section 3). The perturbations are the stamp
   written one position late and one position early, each naming a position the holdings
   do not cover, and a rebuild that lands the record whole, ignoring the lineage the next
   run's `load` names: each must fail the equality. Across an install, the same
@@ -1028,10 +1016,12 @@ the `preload_door` suite beside the room's own unit tests.
   lies off the lineage chain of the position rebuilt, once with a run before an
   install's `load`, once with a refused install's run, and once with the record between a restored save point's position and the load that named
   it, each of which must fail the equality, and by a rebuild that ignores the lineage.
-  The rebuild's schema is watched by handing the builder no schema file, and a file
-  whose sha256 is not the one the record's `load` names: each must refuse before any
-  opener crosses. The perturbation drops the sha256 comparison, and the rebuild stands
-  under the other schema.
+  The rebuild's schema count is watched by a record whose serving loads name two schema
+  sha256s, and by one mixing a serving load that names no schema with one that names a
+  schema: each must be refused whole before any opener crosses. A record whose loads
+  name one schema rebuilds, and the builder says on its standard error that it rebuilt
+  no declared table. The perturbation drops the count, and both refused records
+  rebuild, and a count that skips a load naming no schema rebuilds the mixed one.
 - A save point that fails its check is not loaded, watched at the load by one truncated
   part way and by one with a byte flipped, each handed at the spawn, each of which must
   refuse the member's start. They are admin's to refuse first, per `weaver-admin-Spec`
@@ -1061,9 +1051,12 @@ the `preload_door` suite beside the room's own unit tests.
   column through `json_each`: each must prove, and the load stand. The perturbation is
   an authorizer that denies `SQLITE_RECURSIVE`, and the recursive query is refused,
   while the `json_each` query, which raises no `SQLITE_RECURSIVE`, still proves. The
-  `json_each` query is perturbed apart by an authorizer that allows `SQLITE_READ` only of
-  a declared table's name, and it is refused, since the engine raises its reads as reads
-  of a table named `json_each`.
+  `json_each` query is perturbed apart by an authorizer that allows a read only of the
+  declared tables, and it is refused, since the engine raises its reads as reads of a
+  table named `json_each`. The read allowed by name is watched by one more laid schema,
+  whose query is `SELECT name FROM pragma_table_info('event')`, which must answer
+  `query-refused: <name>`. The perturbation is an authorizer that allows a read of any
+  table, and that query stands.
 - A save point is never overwritten, watched by two `snapshot` asks on unchanged
   holdings answering two names with both files standing. The perturbation writes
   to a fixed name, and the first file is lost.

@@ -1413,10 +1413,9 @@ that the tee's filter is part of it (the schema, laid, below). **A serving bindi
 a diagnostic declaration carries no `[state-schema]`, the parse refusing one `BadValue`
 naming `state-schema` (`weaver-types-Spec` section 2), so a diagnostic inventory skips
 the schema's judgment, opens no `schema.toml`, resolves the default election below and
-hands an enter naming no `schema`. The schema a diagnostic replay's member stands
-crosses on the preload door's opener instead (`weaver-state-Spec` section 4), and its
-`[election]` is that member's election from then on, the default governing the member
-only until a preload opener stands a schema. Under a
+hands an enter naming no `schema`. A diagnostic member stands no declared table and
+proves no named query, the preload door's opener carrying no schema in this act
+(`weaver-state-Spec` section 4). Under a
 serving or `Seeding` binding, the inventory refuses `ConfigInvalid` naming
 `state-schema` where the declaration names no schema, the parse taking one without
 `[state-schema]`, since a new agent's declaration carries none until its schema is laid
@@ -2019,9 +2018,10 @@ table as one entry (step 2, below). Admin-con reaches it through the operator co
 (section 8.14) on the alias's. **An install replaces all of state**: its `Seeding` run restores no save point,
 so the next load holds the install's prompt and entries alone, and whatever a loop wrote
 since the last install is gone from the next load, though it stays in the trace, and a
-rebuild from the trace and the laid schema it names honours the install, following the
-lineage the record names, where the install's `load` names none (`weaver-state-Spec`
-section 3). An entry is removed by an install without it.
+rebuild from the trace honours the install in the event and field rows it rebuilds,
+following the lineage the record names, where the install's `load` names none, and
+rebuilds no declared table's rows in this act (`weaver-state-Spec` section 3). An entry
+is removed by an install without it.
 
 **Its standard input is the operator contract's frame**, as `install-loop`'s: one line
 of at most 4096 bytes with its newline, then exactly `N` bytes and the end of input, read
@@ -2102,11 +2102,13 @@ digest, and the count is the array's length. Then, in order:
    agent's entry carried into a schema whose table bears its key's name, `entries` under
    template 1 (`weaver-types-Spec` section 2.1), is judged as that table's rows, and one
    holding a string, or any value that is not those rows, refuses `PromptRefused` naming
-   `entries`. So the carry renames such an entry before the install. **Then the enter
-   is rendered** (#743): the enter that will carry the prompt to the harness, at its
-   widest (the run's reference of the length every minted one has, the largest
-   ordinal, a reset for the longer reason, every binary a run may hand named in the
-   stack, the `schema` member at
+   `entries`, before any lock. So an agent holding such an entry is not carried under
+   template 1 until the query ask lands, since a loop that reads that key by `read`
+   would lose it. Choosing another template, or another key for the entry, is the
+   operator's and Weaver Web's. **Then the enter is rendered** (#743): the enter that
+   will carry the prompt to the harness, at its widest (the run's reference of the
+   length every minted one has, the largest ordinal, a reset for the longer reason,
+   every binary a run may hand named in the stack, the `schema` member at
    its widest with all four of its members, a 64-hex `sha256`, `bytes` 65536, `version`
    2^63 - 1 and an `origin` of 255 bytes each escaped, 510 bytes with every byte a `"`
    spelled `\"`, and under the state form the `entries` member at its widest, a 64-hex
@@ -2167,9 +2169,9 @@ digest, and the count is the array's length. Then, in order:
    answers the entry's value as written, the rows whole, and a loop finds one row by the
    named query ask, a later act's (`weaver-state-Spec` section 4). So until that ask
    lands, an existing agent recreated under template 1 has its entries installed as
-   keyed entries, an entry keyed `entries` renamed first (step 2), and once it lands
-   they may be installed as rows of `entries` (`weaver-types-Spec` section 2.1). The
-   harness
+   keyed entries, an agent holding an entry keyed `entries` not carried under it until
+   then (step 2), and once it lands they may be installed as rows of `entries`
+   (`weaver-types-Spec` section 2.1). The harness
    reports the entries' digest and count beside the prompt
    (`weaver-admin-harness-contract` section 3), and the published manifest line carries
    them (section 6).

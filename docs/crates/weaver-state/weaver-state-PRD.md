@@ -141,7 +141,11 @@ ruling carried at `weaver-trace-PRD` section 3.2. Where the two disagree the
 trace is right by construction, because the trace is the account and state is a
 working derivative of the account, and every holding is rebuildable from the trace
 without re-asking a model, the model-made judgments among them standing in the record
-as the events that made them. The distillation surface is the tee over
+as the events that made them. The rows of the tables an agent's laid schema declares
+are the exception for now: the schema file's bytes are not on the record, so a rebuild
+reproduces the event and field rows and no declared table's until the preload door
+carries the schema (`weaver-state-Spec` section 3), on the operator's rulings of
+2026-12-11. The distillation surface is the tee over
 the canonical event stream, ruled by the operator 2026-08-12: the mechanism is
 `weaver-trace`'s, because what is being tee'd is the trace's own rendering,
 and the harness applies it as the one party that writes. Its output is this

@@ -1081,10 +1081,10 @@ forward, the operator's ruling of 2026-10-08). The declaration's digest covers t
 `[state-schema]` text, and the
 member is named apart because the record carries no declaration bytes, so a reader
 finds which schema stood, and which template it came from, off the record alone. **The
-schema file's bytes are not on the record**: a rebuild, and a preload driver, take the
-laid file out of band, named by this `sha256`, and refuse where they hold no file of
-that sha256 (`weaver-state-Spec` sections 3 and 4), so state is rebuildable from the
-record and the laid schema it names, never from the record alone.
+schema file's bytes are not on the record**, and the preload door does not carry them in
+this act, so a rebuild from the record reproduces the event and field rows and no
+declared table's, saying that it rebuilt none (`weaver-state-Spec` section 3). Bringing
+the schema to the preload seam is a later act's, with WeaverAnalysis.
 Enforced by a perturbation-verified test: a load authored through an enter carrying a
 schema names its three members, watched to fail when the member is dropped from the
 shape and when a member is copied from anywhere but the enter.
