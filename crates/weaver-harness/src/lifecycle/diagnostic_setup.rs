@@ -158,12 +158,13 @@ impl<'a> Setup<'a> {
         let channel = self.peers[peer].channel.as_ref().unwrap();
         let incoming = channel
             .recv_with_descriptor()
-            .map(|(request, sink, state)| {
+            .map(|(request, sink, state, entries)| {
                 if request.exchange.opener != Opener::Admin
                     || request.position != Position::Open
                     || !matches!(request.payload, weaver_types::Payload::Directive(_))
                     || sink.is_some()
                     || state.is_some()
+                    || entries.is_some()
                 {
                     DiagnosticRequest::Refused {
                         exchange: request.exchange,
@@ -816,7 +817,7 @@ impl Harness {
         state_end: Option<OwnedFd>,
     ) -> Result<Option<Outcome>, ChannelFault> {
         let mut setup = Setup::new(&self.coordination, connection, exchange.clone())?;
-        let entered = self.enter_with_setup(payload, sink, state_end, Some(&mut setup));
+        let entered = self.enter_with_setup(payload, sink, state_end, None, Some(&mut setup));
         let (mut run, refusal) = match entered {
             Ok(run) => (run, None),
             Err(EnterFailure::AfterLoad(run, refusal)) => (*run, Some(refusal)),

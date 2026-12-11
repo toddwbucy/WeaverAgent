@@ -206,7 +206,12 @@ fn received_descriptors_are_close_on_exec() {
     let state_end = OwnedFd::from(state_end);
     peer.send_with_descriptors(&directive(7, "alpha"), sink.as_fd(), state_end.as_fd())
         .expect("send with descriptors");
-    let (envelope, received_sink, received_end) = near.recv_with_descriptor().expect("receive");
+    let (envelope, received_sink, received_end, received_entries) =
+        near.recv_with_descriptor().expect("receive");
+    assert!(
+        received_entries.is_none(),
+        "two descriptors sent, two received"
+    );
     assert_eq!(envelope.exchange.ordinal, 7);
     let received_sink = received_sink.expect("the sink crossed first");
     let received_end = received_end.expect("the state end crossed second");
@@ -218,6 +223,32 @@ fn received_descriptors_are_close_on_exec() {
         cloexec_set(received_end.as_fd()),
         "the state end arrives close-on-exec, so no tool fork seats itself on the member's seam"
     );
+
+    // **A state-form seed's memfd crosses third** (`weaver-admin-harness-contract`
+    // section 3), close-on-exec as the others, and stays the same file.
+    let memfd = nix::sys::memfd::memfd_create(
+        c"entries",
+        nix::sys::memfd::MFdFlags::MFD_CLOEXEC | nix::sys::memfd::MFdFlags::MFD_ALLOW_SEALING,
+    )
+    .expect("a memfd");
+    nix::unistd::write(&memfd, b"[]").expect("written");
+    peer.send_with_entries(
+        &directive(8, "alpha"),
+        sink.as_fd(),
+        state_end.as_fd(),
+        memfd.as_fd(),
+    )
+    .expect("send with entries");
+    let (envelope, _, _, received_entries) = near.recv_with_descriptor().expect("receive");
+    assert_eq!(envelope.exchange.ordinal, 8);
+    let received_entries = received_entries.expect("the memfd crossed third");
+    assert!(cloexec_set(received_entries.as_fd()));
+    let mut held = [0u8; 2];
+    assert_eq!(
+        nix::sys::uio::pread(&received_entries, &mut held, 0).expect("reads"),
+        2
+    );
+    assert_eq!(&held, b"[]", "the same file crossed");
 }
 
 /// Relocate a descriptor above the range `place_child_ends` overwrites.

@@ -33,11 +33,11 @@ const PROMPT: &str = "You are Ada, and you answer in one sentence.";
 /// whatever the file's size.
 const DECLARATION_DIGEST: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-/// The instrument's bound, over both its compositions together: a harness or
+/// The instrument's bound, over its five compositions together: a harness or
 /// member that keeps its socket open without answering would otherwise hold
 /// a read, and the caller's wait on it, forever. Each composition takes
 /// seconds; the bound is 120 s for each.
-const DEADLINE: std::time::Duration = std::time::Duration::from_secs(240);
+const DEADLINE: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// The members standing, killed by the watchdog at the deadline, since they
 /// inherit the instrument's standard error and would hold its caller's
@@ -208,7 +208,11 @@ fn read(peer: &OwnedFd) -> Payload {
         .payload
 }
 
-fn seeding_enter(prompt: &str, declaration: &str) -> LifecycleDirective {
+fn seeding_enter(
+    prompt: &str,
+    declaration: &str,
+    entries: Option<weaver_types::SeedEntries>,
+) -> LifecycleDirective {
     LifecycleDirective::Enter {
         payload: Box::new(weaver_types::EnterPayload {
             session: weaver_types::SessionId("s-seed".into()),
@@ -216,7 +220,7 @@ fn seeding_enter(prompt: &str, declaration: &str) -> LifecycleDirective {
             spu_instruction: None,
             binding: weaver_types::EnterBinding::Seeding {
                 prompt: prompt.into(),
-                entries: None,
+                entries,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: declaration.into(),
@@ -266,7 +270,51 @@ fn escaped(prompt: &str) -> String {
     json[1..json.len() - 1].to_string()
 }
 
-fn compose(prompt: &str, declaration: &str) {
+/// The sealed memfd of `form`, as admin hands a state-form seed's entries
+/// (`weaver-admin-harness-contract` section 3).
+fn sealed(form: &str) -> OwnedFd {
+    use nix::fcntl::SealFlag;
+    let memfd = nix::sys::memfd::memfd_create(
+        c"weaver-seed-entries",
+        nix::sys::memfd::MFdFlags::MFD_CLOEXEC | nix::sys::memfd::MFdFlags::MFD_ALLOW_SEALING,
+    )
+    .expect("a memfd");
+    let mut written = 0;
+    while written < form.len() {
+        written += nix::unistd::write(&memfd, &form.as_bytes()[written..]).expect("written");
+    }
+    nix::fcntl::fcntl(
+        &memfd,
+        nix::fcntl::FcntlArg::F_ADD_SEALS(
+            SealFlag::F_SEAL_WRITE
+                | SealFlag::F_SEAL_GROW
+                | SealFlag::F_SEAL_SHRINK
+                | SealFlag::F_SEAL_SEAL,
+        ),
+    )
+    .expect("sealed");
+    memfd
+}
+
+/// Seeds `prompt`, and under the state form its entries, through the real
+/// harness and member (`None` is the prompt form, handed no memfd), and
+/// answers the time from the enter's send to its `Ready`: the seed's time
+/// without admin's process start and locks.
+fn compose(
+    prompt: &str,
+    declaration: &str,
+    state_form: Option<&[weaver_types::write_grammar::SeedEntry]>,
+) -> std::time::Duration {
+    let form = state_form.map(weaver_types::write_grammar::canonical_form);
+    let entries = state_form.unwrap_or_default();
+    let named = form.as_ref().map(|form| weaver_types::SeedEntries {
+        sha256: {
+            use sha2::Digest as _;
+            format!("{:x}", sha2::Sha256::digest(form.as_bytes()))
+        },
+        count: entries.len() as u64,
+    });
+    let memfd = form.as_deref().map(sealed);
     watchdog();
     let scratch = Scratch(scratch_path());
     let _ = std::fs::remove_dir_all(&scratch.0);
@@ -299,14 +347,19 @@ fn compose(prompt: &str, declaration: &str) {
     let sink_path = scratch.0.join("trace.ndjson");
     let sink = OwnedFd::from(std::fs::File::create(&sink_path).expect("sink"));
     let peer = dial(&socket);
+    let mut descriptors = vec![sink.as_raw_fd(), near.as_raw_fd()];
+    descriptors.extend(memfd.as_ref().map(AsRawFd::as_raw_fd));
+    let started = std::time::Instant::now();
     send(
         &peer,
         1,
-        seeding_enter(prompt, declaration),
-        &[sink.as_raw_fd(), near.as_raw_fd()],
+        seeding_enter(prompt, declaration, named.clone()),
+        &descriptors,
     );
     drop(near);
+    drop(memfd);
     let entered = read(&peer);
+    let seeded_in = started.elapsed();
     assert_eq!(
         entered,
         Payload::Answer(LifecycleAnswer::Ready),
@@ -335,6 +388,10 @@ fn compose(prompt: &str, declaration: &str) {
         format!("{:x}", sha2::Sha256::digest(prompt.as_bytes()))
     };
     assert_eq!(report.prompt, weaver_types::HeldPrompt::One(sha));
+    assert_eq!(
+        report.entries, named,
+        "the report names the entries the enter named"
+    );
     let outcome = serving.join().expect("service did not panic");
     assert!(matches!(outcome, Ok(Outcome::Left)), "{outcome:?}");
     reap(member);
@@ -360,6 +417,16 @@ fn compose(prompt: &str, declaration: &str) {
         held.contains(&escaped(prompt)),
         "the record carries the text"
     );
+    let writes: Vec<serde_json::Value> = held
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("parses"))
+        .filter(|event| event["kind"] == "state.write")
+        .collect();
+    assert_eq!(writes.len(), entries.len(), "one state.write per entry");
+    for (entry, event) in entries.iter().zip(&writes) {
+        assert!(event.get("turn").is_none(), "turnless");
+        assert_eq!(event["payload"]["key"], entry.key.as_str());
+    }
 
     // The second member, handed the save point at descriptor 4 as a load
     // hands it, answers `identity` with the prompt.
@@ -380,10 +447,33 @@ fn compose(prompt: &str, declaration: &str) {
     asking
         .write_all(b"{\"ask\":{\"identity\":{}}}\n")
         .expect("the ask goes");
+    let mut answers = BufReader::new(&near);
     let mut answer = String::new();
-    BufReader::new(&near)
-        .read_line(&mut answer)
-        .expect("the member answers");
+    answers.read_line(&mut answer).expect("the member answers");
+    // Each entry reads back from the save point as written, naming the
+    // seed's run.
+    for entry in entries {
+        asking
+            .write_all(
+                format!(
+                    "{}\n",
+                    serde_json::json!({"ask": {"read": {"key": entry.key}}})
+                )
+                .as_bytes(),
+            )
+            .expect("the read goes");
+        let mut line = String::new();
+        answers.read_line(&mut line).expect("the member answers");
+        assert!(
+            line.starts_with(&format!(
+                r#"{{"answer":{{"read":{{"found":true,"value":{},"written":{{"run":"r-seed","#,
+                entry.spelling
+            )),
+            "{} reads back from the save point: {}",
+            entry.key,
+            &line[..line.len().min(200)]
+        );
+    }
     drop(asking);
     drop(near);
     reap(member);
@@ -391,6 +481,34 @@ fn compose(prompt: &str, declaration: &str) {
         answer.contains(r#""kind":"message.system""#) && answer.contains(&escaped(prompt)),
         "the restored member's identity carries the prompt: {answer}"
     );
+    seeded_in
+}
+
+/// A state-form seed's body as admin reads it: the prompt and the entries.
+fn state_form(prompt: &str, entries: &[weaver_types::write_grammar::SeedEntry]) -> String {
+    format!(
+        r#"{{"prompt":{},"entries":{}}}"#,
+        serde_json::to_string(prompt).unwrap(),
+        weaver_types::write_grammar::canonical_form(entries)
+    )
+}
+
+/// **The seed at the frame bound**: 32 entries, string values sized so the
+/// state form's body is exactly `SEED_FRAME_BOUND` bytes.
+fn at_the_frame_bound() -> Vec<weaver_types::write_grammar::SeedEntry> {
+    use weaver_types::write_grammar::{SEED_ENTRIES_BOUND, SEED_FRAME_BOUND, SeedEntry};
+    let entry = |index: usize, length: usize| SeedEntry {
+        key: format!("k{index:02}"),
+        spelling: format!("\"{}\"", "x".repeat(length)),
+    };
+    let empty: Vec<SeedEntry> = (0..SEED_ENTRIES_BOUND).map(|i| entry(i, 0)).collect();
+    let room = SEED_FRAME_BOUND - state_form(PROMPT, &empty).len();
+    let (each, spare) = (room / SEED_ENTRIES_BOUND, room % SEED_ENTRIES_BOUND);
+    let entries: Vec<SeedEntry> = (0..SEED_ENTRIES_BOUND)
+        .map(|i| entry(i, each + usize::from(i < spare)))
+        .collect();
+    assert_eq!(state_form(PROMPT, &entries).len(), SEED_FRAME_BOUND);
+    entries
 }
 
 /// **The instrument.** Inside a user namespace (or as root) it runs in place;
@@ -400,7 +518,7 @@ fn compose(prompt: &str, declaration: &str) {
 #[ignore = "an instrument: needs the weaver-state binary built beside it and a user namespace"]
 fn a_seeding_run_composes_with_the_real_member() {
     if nix::unistd::getuid().is_root() {
-        compose(PROMPT, "");
+        compose(PROMPT, "", None);
         // **A prompt at the escaped bound seeds** (#743): 16384 quotes, the
         // worst escape a prompt admits, cross the real coordination listener
         // in one enter beside a declaration's digest.
@@ -411,12 +529,43 @@ fn a_seeding_run_composes_with_the_real_member() {
                 ordinal: 1,
             },
             position: Position::Open,
-            payload: Payload::Directive(seeding_enter(&at_bound, DECLARATION_DIGEST)),
+            payload: Payload::Directive(seeding_enter(&at_bound, DECLARATION_DIGEST, None)),
         })
         .expect("renders")
         .len();
         eprintln!("the Seeding enter at the bound: {enter} bytes of {MAX_ENVELOPE_BYTES}");
-        compose(&at_bound, DECLARATION_DIGEST);
+        compose(&at_bound, DECLARATION_DIGEST, None);
+        // **The widened seed's measurement** (the brief of 2026-12-11): the
+        // seed's time through the real harness and member, from the enter to
+        // `Ready`, without admin's process start and locks. A small seed, a
+        // seed of no entries, and 32 entries at the state form's frame bound.
+        let small = vec![
+            weaver_types::write_grammar::SeedEntry {
+                key: "plan".into(),
+                spelling: r#"{"verbs":["add"],"n":-1}"#.into(),
+            },
+            weaver_types::write_grammar::SeedEntry {
+                key: "goal".into(),
+                spelling: r#""ship""#.into(),
+            },
+        ];
+        let small_time = compose(PROMPT, "", Some(&small));
+        let none_time = compose(PROMPT, "", Some(&[]));
+        let bound = at_the_frame_bound();
+        let bound_time = compose(PROMPT, DECLARATION_DIGEST, Some(&bound));
+        eprintln!(
+            "SEED-TIME small: {} entries, {} bytes of form, {:?} enter to Ready",
+            small.len(),
+            state_form(PROMPT, &small).len(),
+            small_time
+        );
+        eprintln!("SEED-TIME none: 0 entries, {none_time:?} enter to Ready");
+        eprintln!(
+            "SEED-TIME bound: {} entries, {} bytes of form, {:?} enter to Ready",
+            bound.len(),
+            state_form(PROMPT, &bound).len(),
+            bound_time
+        );
         return;
     }
     assert!(
@@ -443,4 +592,10 @@ fn a_seeding_run_composes_with_the_real_member() {
         output.status.success() && stdout.contains("test result: ok. 1 passed"),
         "the composition failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
+    // The measurement, carried out of the namespace.
+    for line in stderr.lines().chain(stdout.lines()) {
+        if line.starts_with("SEED-TIME") || line.starts_with("the Seeding enter at the bound") {
+            eprintln!("{line}");
+        }
+    }
 }
