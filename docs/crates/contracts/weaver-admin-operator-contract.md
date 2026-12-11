@@ -1408,6 +1408,10 @@ of the connector account's, and can:
 - at version 6, answer the sixteen grants. It answers a `seed_state` with `started` and a
   configured `StateSeeded` or refusal, recording the bytes it took, and refuses it
   `not_granted` or `busy`, and one whose bytes run late `ask_malformed`.
+- at version 7, answer the sixteen grants, and carry `started_ms`, read from its fixed
+  clock, and a configured `elapsed_ms` on every `ran` and `fault` it sends on a
+  connection of version 7 or later, leaving both out on an older connection and in an
+  `ended` it renders there (section 8.15).
 
 It reaches no agent and no privileged program.
 
@@ -1937,7 +1941,7 @@ no ask, no grant and no root line is added, and the grants are version 6's sixte
   opened.
 
 **The transcript gains these lines** (section 8.10): the version 7 control opening and
-its `open`, the `grants` answer at version 7 naming version 6's sixteen, a granted
+its `open`, a `grants` answer at version 7, a granted
 `load` answered `started` then a `ran` carrying both members, a run whose root program
 ends without an object answered `fault` carrying both, and a `run` asked on a version 7
 connection whose `ended` carries them, beside a `run` asked on a version 6 connection

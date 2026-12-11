@@ -277,10 +277,13 @@ the records themselves cross in a memfd the enter carries as its last `SCM_RIGHT
 descriptor, after the sink, the state channel's end where the member stands and a
 state-form seed's entries memfd, sealed against every write, growth, shrink and further
 seal before it is sent, as the entries memfd is. **The canonical form is the records in
-the queue's order, each one compact JSON object of the shape `weaver-trace-Spec` section 3
-gives `admin.act`'s payload, each followed by one line feed.** An enter hands at most 256
-records, the queue's oldest, and the rest wait for the next. The harness judges the memfd
-against the enter's two before `load`, refusing the enter where they differ, and authors
+the queue's order, each one compact JSON object of the floor's `AdminActRecord`
+(`weaver-types-Spec` section 4.2), each followed by one line feed.** An enter hands from 1
+to 256 records, the queue's oldest, and the rest wait for the next, so the memfd holds at
+most 1,048,832 bytes, 256 records of at most 4096 bytes and a line feed each. The harness
+refuses before `load`, and before reading it, a memfd past that bound or an enter whose
+`count` is 0 or above 256, then judges the memfd against the enter's two, refusing the
+enter where they differ, and authors
 one `admin.act` per record directly after `load`, in that order, before anything else the
 run authors. An enter whose queue is empty names no `acts` and is handed no memfd, and a
 diagnostic enter never names one, since a diagnostic run authors no `load`. **The harness
@@ -289,8 +292,11 @@ record's sequence** (`weaver-trace-Spec` section 6), so `Ready` means every hand
 was handed to the sink. **Admin removes the handed records from its queue on `Ready`
 alone.** On every other outcome, a refusal before or after `load`, a rollback, or a
 harness gone before `Ready`, the records stay queued and are handed again at the next
-enter. **The records are handed at least once and never dropped unwritten**: a record the
-harness had already written stands twice, and a reader tells the repeat by its `act`.
+enter. **A record that passes the floor's judgment is handed at least once and never
+dropped unwritten**: a record the harness had already written stands twice, and a reader
+tells the repeat by its `act`. **The one way a queued line leaves without a trace record
+is `unhandled`**, a line that fails the floor's judgment, which admin logs and drops
+(`weaver-admin-Spec` section 8).
 Admin never decides from the trace which records persisted, since it cannot read a pipe
 or socket sink (`weaver-admin-Spec` section 8).
 
@@ -704,8 +710,8 @@ ask, because admin answers nothing. The cases:
   seals, or holds bytes that do not digest to the enter's `sha256` or parse as the
   canonical form with its `count`, refused before `load`; and one whose entry did not
   read back, refused after `load` and before `Ready` (`weaver-harness-Spec` section 6.1)
-- an enter naming `acts` whose memfd is absent, lacks one of its four seals, or holds
-  bytes that do not digest to the enter's `sha256` or parse as the canonical form with
+- an enter naming `acts` whose `count` is 0 or above 256, or whose memfd is absent, is
+  past 1,048,832 bytes, lacks one of its four seals, or holds bytes that do not digest to the enter's `sha256` or parse as the canonical form with
   its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
 - a sink that did not commit the handed act records within 10 seconds of the last one's
   submit, the drain run directly after them, refused after `load` and before `Ready` as `DescriptorsUnusable`, the records
@@ -794,7 +800,9 @@ the exchanges above are the whole of what either learns.
 2026-08-05, because the identity the harness reads at every accept is the floor's,
 `model-binding` and `residual-readout-election` as of the route act of 2026-08-10,
 `gate-instruction` as of 2026-08-17, `state-election` as of 2026-08-19, `field-election`
-with `surprisal-election` as of 2026-08-21, and `binding-kind` as of 2026-08-24. The
+with `surprisal-election` as of 2026-08-21, `binding-kind` as of 2026-08-24, and
+`HandedActs` with `AdminActRecord` as of the operator's word of 2026-12-11, the shape of
+the act records an enter hands, which the harness re-renders as `admin.act`'s payload. The
 observation exchange of 2026-09-04 draws nothing further: its directive is a case of
 `lifecycle-directive`, its answer the `State` case of `lifecycle-answer` grown to carry
 the load's facts, both the floor's.

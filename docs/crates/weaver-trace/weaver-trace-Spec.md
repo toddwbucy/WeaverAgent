@@ -867,8 +867,8 @@ draws the line.** The trace owns the boxes and the organ owns the contents, so
 a payload whose content an organ produced splices, and a payload this crate
 consumes and shapes is the exception. `Fault` splices, `fault-report` being the
 floor's shape the reporting organ renders. `AdminAct` splices the same way,
-`AdminActRecord` being the floor's shape admin renders and the harness judges
-(`weaver-types-Spec` section 4.2). `UnrecoveredCall` splices on the `refusal`
+`AdminActRecord` being the floor's shape admin composes and the harness judges and
+renders (`weaver-types-Spec` section 4.2). `UnrecoveredCall` splices on the `refusal`
 precedent, the parse's report being the floor's shape the harness renders from the
 decode answer. The classify pair shapes on the
 flush's precedent: plain small data the harness authors from typed wire
@@ -1315,7 +1315,8 @@ most acts stand no run at all, so the next `load` is the first place a record ca
 without a second writer. That is usually the next load, and a later one where more than
 256 records wait ahead of it. A record is handed at least once and never dropped
 unwritten, so it can stand twice where a load wrote it and did not answer `Ready`
-(`weaver-admin-harness-contract` section 3). The service's answer and the act's `admin.log` line carry the
+(`weaver-admin-harness-contract` section 3). A queued line that fails the floor's
+judgment is never handed: admin logs it `unhandled` and drops it. The service's answer and the act's `admin.log` line carry the
 time at once (`weaver-admin-operator-contract` section 8.15, `weaver-admin-Spec` section
 8). **The event stands only in a run that authors `load`**, the serving and `Seeding`
 bindings. A diagnostic run authors no `load` and is handed no queue, so the records wait
@@ -1366,9 +1367,9 @@ admin saw it:
   act's duration as the difference of the monotonic pair, which a wall-clock step cannot
   move.
 
-**Its bound is 4096 bytes of the record's compact spelling**, so a handed queue's
-records fit the enter's memfd bound (`weaver-admin-harness-contract` section 3) and no
-record is ever digested. The harness judges each record against the floor's shape
+**Its bound is 4096 bytes of the record's compact spelling**, so 256 handed records fit
+the enter's memfd bound of 1,048,832 bytes (`weaver-admin-harness-contract` section 3)
+and no record is ever digested. The harness judges each record against the floor's shape
 before it submits it (`weaver-harness-Spec` section 6.1), and the recorder refuses an
 `admin.act` past the bound or carrying a turn before the line takes a sequence. **The
 envelope's two stamps are the authoring's, never the act's**: they say when the harness
@@ -2462,6 +2463,9 @@ the fact exists.
   name and cause, per section 3, authored by the harness before `unload` from the
   member's finished answer, watched to fail when `unload` is authored before the ask, and never
   distilled by the tee, watched to fail when `distill` stops refusing the kind.
+- An admin act is recorded turnless under `admin.act`, directly after `load`, per section
+  3, and never distilled by the tee under any election, `all_kinds` included, watched to
+  fail when `distill` stops refusing the kind.
 - The `unload` event names a joining force apart, per section 3, owed by the lifecycle
   act's code: `forced_by` is absent from a payload no force joined, watched to fail when
   its `skip_serializing_if` is removed, and a joined leave's `unload` carries the
@@ -2609,7 +2613,9 @@ instrument is perturbation: a write under an election that names no kind, `all_k
 false and `keys` empty, distills with both pairs, watched to fail when the floor is
 removed. **A `save_point` line never crosses**, whatever the election, per section 3 and
 the charter's section 3: `distill` refuses the kind before the election is consulted,
-`all_kinds` and an election naming it included. **A `model.unrecovered_call` line takes
+`all_kinds` and an election naming it included. **An `admin.act` line never crosses
+either**, by the same refusal and per section 3: it is admin's record of the agent,
+which the agent's loop must never read back through a holding. **A `model.unrecovered_call` line takes
 the election like every turned kind**, its envelope crossing under the default and its
 payload's paths where an election names them, no rule of its own standing here, per
 section 3, and the fragment reaches state in the conversation's view too, as the

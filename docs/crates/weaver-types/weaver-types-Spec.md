@@ -1788,8 +1788,8 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   `entries`** names the same two for the memfd the enter carries, absent under the
   prompt form. Both are absent on the wire where `None`, so a prompt-form seed's enter
   and report keep their earlier bytes.
-- **`EnterPayload.acts`** names the `sha256` and `count` of the act records a serving or
-  `Seeding` enter hands in its sealed memfd (`weaver-admin-harness-contract` section 3),
+- **`EnterPayload.acts`** names the `sha256` and `count`, from 1 to 256, of the act
+  records a serving or `Seeding` enter hands in its sealed memfd (`weaver-admin-harness-contract` section 3),
   absent where admin's queue is empty and always under the diagnostic binding, and absent
   on the wire where `None`, so an enter that hands none keeps its earlier bytes.
 - **`AdminActRecord` is the shape of one act's record**, on the operator's word of
@@ -1797,13 +1797,17 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   trace. Admin renders it and the harness judges it, both through this type, and the
   trace carries it spliced as `admin.act`'s payload (`weaver-trace-Spec` section 3, which
   holds what each member means). `inputs` is absent on the wire where empty and each
-  `Option` where `None`. **The judgment refuses** a record whose `act` is not 16
+  `Option` where `None`. **The judgment refuses** a record carrying a member the type
+  does not name, a record whose `act` is not 16
   lowercase hexadecimal characters, whose `answer` and `refused` are not exactly one
   present, whose `started_monotonic_ns` or `ended_monotonic_ns` is not a decimal string
   of a `u64` or whose monotonic end is before its start (the wall clock may step, so
   its two are never compared), whose `boot` is not the
   kernel's 36-character identifier, whose `verb` is not one of admin's verbs, or whose
-  compact spelling passes 4096 bytes.
+  compact spelling passes 4096 bytes. **The harness splices the type's own rendering of
+  the parsed record**, its members in declaration order, never the memfd's bytes, so a
+  record admin spelled another way lands on the trace in the canonical form, while the
+  enter's digest stays over the bytes admin handed.
 - **The loop's write grammar is the floor's** (`write_grammar`, on the planning seat's
   word of 2026-12-11 in the widened seed's code act): the strict reading of a JSON value
   that refuses a member named twice and a lone surrogate, a key's rule, a written value's

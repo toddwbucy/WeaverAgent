@@ -3353,13 +3353,16 @@ of 2026-12-11 that every admin act on an agent writes a timed record to that age
 trace (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8). Where the enter names
 `acts`, it carries their sealed memfd as its last `SCM_RIGHTS` descriptor and names its
 digest and count (`weaver-admin-harness-contract` section 3). **Before `load`**, this crate
-reads the memfd whole and judges its seals, its digest, its count, and each record by the
-floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2), as it judges a seed's entries, and any failure
+refuses a `count` of 0 or above 256 and a memfd past 1,048,832 bytes by its `fstat`
+before reading it, then reads the memfd whole and judges its seals, its digest, its count,
+and each record by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2), as it judges a seed's entries, and any failure
 refuses the enter before `load` with nothing authored. **Directly after `load`**, before
 the identity door, a seed's `message.system` or anything else, it authors one turnless
 `admin.act` per record in the memfd's order, `subsystem` `admin` and `causal_parent` the
-`load`'s sequence, each record's payload as the memfd holds it. A record the recorder
-refuses is an unrecordable event, as any is. **This crate answers `Ready` only once the
+`load`'s sequence, each record's payload the floor type's own rendering of the parsed
+record, never the memfd's bytes. The recorder never refuses a record the judgment passed,
+since the judgment holds the recorder's bound and this crate authors each turnless, so a
+recorder's refusal here is a defect, refused after `load` as any unrecordable event is. **This crate answers `Ready` only once the
 writer's committed boundary has reached the last record's sequence** (`weaver-trace-Spec`
 section 6), so admin's removal of the records on `Ready` never loses one still in the
 writer's queue. **No act record's submit waits on the writer's queue**: they are

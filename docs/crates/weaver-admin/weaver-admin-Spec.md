@@ -4434,21 +4434,29 @@ hands the record arrives.
   act keeps its record of the end there. A failed write that cannot be undone names
   `unrestored` (above).
 - **The handing.** A start step that stands a serving or `Seeding` run, a `load`'s or a
-  `seed`'s, takes the queue's lock under the run lock, reads the queue whole and judges
-  each line by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2).
+  `seed`'s, takes the queue's lock under the run lock, reads the queue whole, notes its
+  length and **releases the lock**, so no act's append waits on a load. It judges each
+  line by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2).
   It hands at most 256 records that pass, the oldest, in the enter's sealed memfd
   (`weaver-admin-harness-contract` section 3), so the harness is never handed a record
   it would refuse. **A line that fails the judgment is never handed and never blocks a
   load**: this crate writes one `admin.log` line naming `unhandled` with the line's
-  sha256 and length, and drops it at the replacement. **Once the enter answers `Ready`**,
+  sha256 and length, and drops it at the replacement, **the one way a queued line leaves
+  without a trace record**. **Once the enter answers `Ready`**,
   beside the marker's write (section 4), and on `Ready` alone, which the harness sends
   only once every handed record is committed to the sink
-  (`weaver-admin-harness-contract` section 3), it writes a new queue holding the records
-  it did not hand, with any appended since, and renames it into place under the lock.
+  (`weaver-admin-harness-contract` section 3), it **takes the queue's lock again**, reads
+  the bytes appended past the noted length, and writes a new queue holding the records of
+  the first read it did not hand, then those appended bytes. It syncs the new queue's
+  descriptor, renames it into place within the territory and syncs the territory, as
+  section 4 lays a file (written, synced, renamed into place, the folder synced), then
+  releases the lock. Every
+  append between the two locks lands past the noted length, since only a start step
+  under the run lock replaces the queue.
   **Every other outcome replaces nothing**: a refusal before or after `load`, a
   rollback, or a harness gone before `Ready` leaves the handed records queued for the
-  next enter, as does this crate's death between `Ready` and the rename. **The records
-  are handed at least once and never dropped unwritten**, so a record the harness had
+  next enter, as does this crate's death between `Ready` and the rename. **A record that
+  passes the judgment is handed at least once and never dropped unwritten**, so a record the harness had
   already written can stand twice on the record, and a reader tells the repeat by `act`.
   This crate never reads the trace to decide which records persisted: a pipe or socket
   sink is not its to read. A diagnostic start step hands nothing.
