@@ -620,8 +620,8 @@ way, queued and handed at the next enter (section 3).
 
 **Admin guarantees** that the trace sink handle it passes refers to the sink the
 session's configuration declares, that a state-form seed's memfd is sealed and holds the
-entries `seed` judged, that an act records memfd is sealed and holds the records its
-queue held, in the queue's order, that the run reference distinguishes this run
+entries `seed` judged, that an act records memfd is sealed and holds only records its
+queue held that passed the floor's `AdminActRecord` judgment, in the queue's order, that the run reference distinguishes this run
 from every other run of that session, distinctness being the guarantee rather
 than any particular rendering of it and the session possibly spanning agents,
 and

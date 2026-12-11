@@ -1374,8 +1374,11 @@ authored the record at the next load, and the payload's four say when the act ra
 **Readers meet it as any added kind** (section 3's growth by addition). WeaverAnalysis's
 semantic readers skip a kind they do not know and its reconstruction keeps it raw
 (`weaver-analysis-Spec` section 2, this tree's copy), and no `admin.act` precedes `load`,
-so its first-event rule still finds `load` first. It crosses the state tee by the
-election like any kind, and no election requires it. **It stays outside replay
+so its first-event rule still finds `load` first. **It never crosses the tee into
+state, whatever the election**, as `save_point` does not, and `distill` refuses the kind
+before the election is consulted: it is admin's record of the agent, which the agent's
+loop must never read back through a holding, a `shape` or a `recall`, since the agent
+cannot reach its own record (`weaver-harness-state-contract` section 3). **It stays outside replay
 equality whole**: it records admin's acts around a run, which differ between any two
 runs as the clocks do, so the replay identity sets every `admin.act` event aside
 (`weaver-harness-loop-contract` section 6, step 1).

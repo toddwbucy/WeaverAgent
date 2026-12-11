@@ -610,14 +610,15 @@ exactly these three steps and no others, and under the digest rule that follows 
    clocks are, taken by the SPU (`weaver-spu` `decoder/session.rs`) and rendered into
    every measurement (`main.rs`). These four and no others: a timing added to the record
    later fails the comparison until this step names it. **Every `admin.act` event is set
-   aside whole**, envelope and payload, and the remaining events' sequences and causal
-   parents are compared as the arms wrote them: the records admin queued before each
-   arm's load are acts around the run, never the run's conduct, and their times, uids
-   and inputs differ between any two arms as the clocks do (`weaver-trace-Spec` section
-   3). Since every `admin.act` stands directly after `load`, an arm handed a different
-   number of them shifts every later sequence, so **each arm's sequences and causal
-   parents are compared after renumbering the events that remain**, from `load`'s 0,
-   in their order.
+   aside whole**, envelope and payload: the records admin queued before each arm's load
+   are acts around the run, never the run's conduct, and their times, uids and inputs
+   differ between any two arms as the clocks do (`weaver-trace-Spec` section 3). Every
+   other event keeps its sequence, and every sequence a payload names (a found read's
+   `written`, a recall's `returned`) is compared as written. **Both arms' runs must hold
+   the same number of `admin.act` events after each `load`**, since each one takes a
+   sequence ahead of the run's conduct. The instrument drives both arms through the same
+   acts, and a pair whose counts differ fails the comparison naming the run and the two
+   counts, rather than being renumbered.
 2. Each arm's load events' `composer` is checked to hold the wires' form with the laid
    wire file's digest, then set aside.
 3. In each arm, every identifier the arm minted is replaced by a name wherever it

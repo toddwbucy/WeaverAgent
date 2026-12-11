@@ -717,7 +717,9 @@ admin act on an agent writes a timed record to that agent's trace, so an operato
 how long each act took. Admin composes the record and the harness authors it: admin
 queues each act's record in the agent's territory when the act ends, and hands the queue
 to the worker at the next enter, which authors one `admin.act` per record directly after
-`load` (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8). The harness stays
+`load` (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8), and it never
+crosses the tee into state, whatever the election, so the agent's loop never reads
+admin's record of it. The harness stays
 the record's single writer, as it is of the `cause` admin hands it at every load and
 unload, and admin still links no trace crate. `weaver-trace-Spec` section 3 holds its
 shape.

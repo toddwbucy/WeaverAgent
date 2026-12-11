@@ -3062,10 +3062,9 @@ record is then byte-identical to the record before the carrier, with three excep
 - The bytes that differ between any two runs today may differ, and no others: the
   envelope's `session`, `run`, `wall_ms` and `monotonic_ns`, and the measurement's
   `timings`.
-- The `admin.act` events either record holds after its `load` are set aside whole, and
-  the events that remain are compared with their sequences and causal parents counted
-  again from `load`'s 0, as the replay identity does (`weaver-harness-loop-contract`
-  section 6, step 1).
+- The `admin.act` events either record holds after its `load` are set aside whole,
+  both records holding the same number of them, as the replay identity requires
+  (`weaver-harness-loop-contract` section 6, step 1).
 - The carrier adds two members to the record, and only on a refused append: the
   `refusal` event's ask carries the set and the bound the directive was sent
   (`weaver-types-Spec` section 4.4). A run with no refused append writes no byte that
