@@ -370,9 +370,11 @@ migrates nothing and rebuilds no holdings under another schema. **The member pro
 named query at open**: on a scratch connection standing the schema, it prepares the
 query's `sql` under an authorizer (`sqlite3_set_authorizer`) that allows the
 `SQLITE_SELECT`, `SQLITE_FUNCTION` and `SQLITE_RECURSIVE` actions, allows `SQLITE_READ`
-only of a table the laid schema declares, a table of the store's own standing schema
-(this section), or the eponymous `json_each` and `json_tree`, and denies every other
-action and every other read. The engine raises `SQLITE_RECURSIVE` for every `WITH
+only of a table the laid schema declares or the eponymous `json_each` and `json_tree`,
+and denies every other action and every other read, a read of the store's own tables
+(`event`, `field` and the rest, whose serve restriction binds reads to the opener's
+session) and of the engine's own (`sqlite_schema`, `sqlite_sequence`, `sqlite_stat*`)
+among them. The engine raises `SQLITE_RECURSIVE` for every `WITH
 RECURSIVE`, so a recursive common table expression proves, as the state-management
 amendment's own queries need (`WITH RECURSIVE descendants`,
 `weaver-state-Spec-amendment`), and the engine raises no `SQLITE_READ` for a column of a
@@ -535,7 +537,10 @@ so the builder stands no declared table. A record whose loads name a schema rebu
 event and field rows, and the typed rows they land, and the builder says on its
 standard error that it rebuilt no declared table. Its save point stands no declared
 table either, so a serving load under the laid schema refuses it `schema-mismatch`
-(above). Bringing the schema to the preload seam, and with it the declared tables'
+(above): **under a laid schema the builder, which is still to be built, writes no save
+point a serving load restores until the preload seam carries the schema**, and until
+then a lost save point is not recovered from the record for such an agent. Bringing the
+schema to the preload seam, and with it the declared tables'
 rows, is a later act's, reaching WeaverAnalysis. A record whose `load` events name more
 than one schema sha256 is refused whole: a changed schema is a new agent (the
 operator's ruling of 2026-12-11), so such a record is not one agent's. **The count
@@ -770,8 +775,8 @@ door's path performs no retirement and gains no branch: the delete hangs on the 
 opener alone. **The preload opener carries no schema in this act**: the door stands
 under a diagnostic binding alone, whose enter names no schema (`weaver-admin-Spec`
 section 4), so the member the door stands holds no declared table and proves no named
-query, and its election is the default the harness's opener carries
-(`weaver-admin-harness-contract` section 3). Bringing the schema to this opener is a
+query, and the election its landings follow is the one the preload opener declares, as
+above. Bringing the schema to this opener is a
 later act's, reaching WeaverAnalysis (section 3, the rebuild). **A tail, where one is
 ever elected over a save point, is the one preload that must not retire**, landing on
 top of the save point section 3 loaded, so its opener names the position it follows
@@ -1054,9 +1059,9 @@ the `preload_door` suite beside the room's own unit tests.
   `json_each` query is perturbed apart by an authorizer that allows a read only of the
   declared tables, and it is refused, since the engine raises its reads as reads of a
   table named `json_each`. The read allowed by name is watched by one more laid schema,
-  whose query is `SELECT name FROM pragma_table_info('event')`, which must answer
-  `query-refused: <name>`. The perturbation is an authorizer that allows a read of any
-  table, and that query stands.
+  whose queries are `SELECT name FROM pragma_table_info('event')` and `SELECT key FROM
+  field`, each of which must answer `query-refused: <name>`. The perturbation is an
+  authorizer that allows a read of any table, and both queries stand.
 - A save point is never overwritten, watched by two `snapshot` asks on unchanged
   holdings answering two names with both files standing. The perturbation writes
   to a fixed name, and the first file is lost.

@@ -47,8 +47,8 @@ tee's landings per table) and the drop order if this act slips.
     named parameters, each with a type. The state member proves each query at open: it
     prepares it against the stood schema under an authorizer that allows only reading
     (`SQLITE_SELECT`, `SQLITE_FUNCTION`, `SQLITE_RECURSIVE`, and `SQLITE_READ` only of
-    a declared table, a table of the store's own standing schema, or the eponymous
-    `json_each` and `json_tree`, so a `WITH RECURSIVE` and `json_each` prove), and
+    a declared table or the eponymous `json_each` and `json_tree`, never the store's
+    own tables or the engine's, so a `WITH RECURSIVE` and `json_each` prove), and
     refuses one that does not prepare as one statement, writes, takes any other action
     (an `ATTACH`, a `BEGIN`, a `PRAGMA`), reads anything else (a `pragma_*` eponymous
     table such as `pragma_table_info`, whose inner `PRAGMA` runs only when the statement

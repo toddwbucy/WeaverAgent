@@ -191,7 +191,8 @@ built, whose save point `restore` names. The rebuild reproduces the event and fi
 rows and not yet a declared table's, whose schema file's bytes are not on the record
 (`weaver-state-Spec` section 3). An unclean stop resets to the latest published save
 point, the reset recorded on the trace, so a rebuild from the record arrives where the
-reset did; a latest that does not stand refuses the load rather than restore an older
+reset did in the event and field rows, and for an agent with a laid schema yields no
+save point a load restores until the preload seam carries the schema; a latest that does not stand refuses the load rather than restore an older
 one. A save point named at a restore is an input, entered in admin's manifest as named
 at a restore and marked so on the load event's lineage, per `weaver-state-PRD`
 section 4.

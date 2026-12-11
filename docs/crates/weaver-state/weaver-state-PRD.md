@@ -373,7 +373,8 @@ one, and the reset is recorded on the trace, so a full rebuild honours it, and t
 is no tail replay by default. **With no save point, state is rebuilt from the trace**,
 by the offline builder landing every distillate the record holds through the preload
 door of section 3 and writing a save point the next load restores, so deleting save
-points never loses state while the record stands, and a fresh state is a new agent, per
+points never loses state while the record stands (for an agent with a laid schema, once
+the preload door carries the schema, `weaver-state-Spec` section 3), and a fresh state is a new agent, per
 the seventh question. **Taking, restoring and resetting each author a trace event**,
 which save point by digest and which position, per the fourth question, so the record
 says where state came from. A restore and a full rebuild to the same position arrive at

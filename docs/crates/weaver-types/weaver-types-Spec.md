@@ -1191,8 +1191,9 @@ serving and `Seeding` inventory is this parse beside the digest. What the parse 
 see is the member's at open, against the tables it stood (`weaver-state-Spec` section
 3): each query prepares against the stood schema as exactly one statement under an
 authorizer that allows only the `SQLITE_SELECT`, `SQLITE_FUNCTION` and
-`SQLITE_RECURSIVE` actions and `SQLITE_READ` only of a table the laid schema declares, a
-table of the store's own standing schema, or the eponymous `json_each` and `json_tree`,
+`SQLITE_RECURSIVE` actions and `SQLITE_READ` only of a table the laid schema declares or
+the eponymous `json_each` and `json_tree`, never of the store's own tables or the
+engine's,
 the engine reports it writes nothing and is no `EXPLAIN`, and the parameters it names
 are exactly the declared ones. So a recursive common table expression, for which the
 engine raises `SQLITE_RECURSIVE`, proves, the table-valued functions `json_each` and
