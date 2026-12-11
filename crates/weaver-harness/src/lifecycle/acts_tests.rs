@@ -363,6 +363,11 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
         None,
     );
     ACTS_DRAIN_BOUND_IN_TEST.with(|bound| bound.set(None));
+    // **The pipe's reader goes before the answer is judged**, so the
+    // writer's blocked write fails and its thread can end: a run dropped
+    // while it waits on a full pipe would wait for ever, and a failing
+    // assertion below would hang the suite rather than fail it.
+    drop(reader);
     let run = match entered {
         Err(EnterFailure::AfterLoad(run, LifecycleRefusal::DescriptorsUnusable)) => run,
         Err(EnterFailure::AfterLoad(_, other)) => panic!("refused otherwise: {other:?}"),
@@ -384,9 +389,6 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
         Some(weaver_trace::Sequence(2)),
         "the last act never reached the sink"
     );
-    // The pipe's reader goes first, so the writer's blocked write fails and
-    // its thread ends before the run drops.
-    drop(reader);
     drop(run);
     drop(far);
     let _ = std::fs::remove_dir_all(&dir);
