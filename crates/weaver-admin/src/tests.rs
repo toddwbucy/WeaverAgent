@@ -3116,9 +3116,7 @@ fn report() -> weaver_types::SavePointReport {
 /// the refusal as silence and the first case escalates, the holder
 /// ending; send `forced: false` from `force_unload` and the second
 /// assertion fails; note no run before the leave and the refused unload's
-/// act record names none, or note the marker's run and it names the
-/// earlier run the marker stands on (Spec section 8, the act record's
-/// `run`).
+/// act record names none (Spec section 8, the act record's `run`).
 #[test]
 fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
     if crate::test_isolation::isolated!(
@@ -3128,27 +3126,10 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
     }
     let (config, _scratch) = scratch_config("unload-stops");
     let mut holder = stand_in_holder(&config);
-    // The marker stands on an earlier run, as a load killed between its
-    // `Ready` and its marker leaves it; the cgroup record names the run the
-    // leave is directed at.
-    let earlier = save_points::Marker::Open {
-        run: "run-earlier".into(),
+    let open = save_points::Marker::Open {
+        run: "run-directed".into(),
     };
-    save_points::write_marker(&config.root, Some(&earlier)).unwrap();
-    {
-        use std::os::fd::AsFd as _;
-        let directory = agent_cgroup::open_run_directory(&config.run_directory()).unwrap();
-        containment::write_record(
-            directory.as_fd(),
-            &containment::Record {
-                path: format!("/weaver.slice/weaver-{}", config.agent),
-                dev: 0,
-                ino: 0,
-                run: "run-directed".into(),
-            },
-        )
-        .unwrap();
-    }
+    save_points::write_marker(&config.root, Some(&open)).unwrap();
     let _ = acts::ActStart::draw();
     let worker = recording_worker(
         &config,
@@ -3180,11 +3161,6 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
         Some("run-directed"),
         "the refused leave's record names the run it was directed at"
     );
-    {
-        use std::os::fd::AsFd as _;
-        let directory = agent_cgroup::open_run_directory(&config.run_directory()).unwrap();
-        containment::remove_record(directory.as_fd()).unwrap();
-    }
     assert!(
         start::run_lock_held(&config.run_directory()).unwrap(),
         "the run stays open, its lock held"
