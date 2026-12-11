@@ -63,6 +63,7 @@ pub(crate) fn identity_fits(text: &str, session: &str, run: &str) -> bool {
 pub(crate) fn seeding_inventory(inventory: &mut inventory::Inventory, prompt: &str) {
     inventory.binding = weaver_types::EnterBinding::Seeding {
         prompt: prompt.to_string(),
+        entries: None,
     };
     inventory.wires = None;
     inventory.shell = None;

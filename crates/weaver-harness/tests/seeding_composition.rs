@@ -216,6 +216,7 @@ fn seeding_enter(prompt: &str, declaration: &str) -> LifecycleDirective {
             spu_instruction: None,
             binding: weaver_types::EnterBinding::Seeding {
                 prompt: prompt.into(),
+                entries: None,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: declaration.into(),

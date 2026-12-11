@@ -23,8 +23,13 @@ fn a_refused_classify_authors_a_refusal_and_no_output() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
 
@@ -97,8 +102,13 @@ fn pressure_reports_once_per_crossing() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     let mut reported = false;
@@ -283,8 +293,13 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -448,8 +463,13 @@ fn a_refused_ask_reaches_the_record() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -581,8 +601,13 @@ fn the_elision_event_carries_the_span_the_loop_named() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -748,8 +773,13 @@ fn a_turn_authors_the_whole_bracket() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -996,8 +1026,13 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -1248,8 +1283,13 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
     let session = SessionId("s-t".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -1495,8 +1535,13 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
     let session = SessionId("s-t".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -1702,8 +1747,13 @@ fn each_field_intermediate_authors_its_event() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -1823,8 +1873,13 @@ fn a_supplied_tool_result_refuses_at_the_door() {
     let session = SessionId("s-f".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     let mut turn_ordinal = 0u64;
@@ -2040,8 +2095,13 @@ fn dial_mid_stream_ending(
     let session = SessionId("s-3".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -2570,6 +2630,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
             tempfile(),
             RunRef("r-1".into()),
             SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("recorder"),
     );
@@ -4070,6 +4131,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
             tempfile(),
             RunRef("r-1".into()),
             SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("recorder"),
     );
@@ -4334,8 +4396,13 @@ fn stop_dialed_mid_stream(latched: bool) {
     let session = SessionId("s-2".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -4503,6 +4570,7 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
             tempfile(),
             RunRef("r-1".into()),
             SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("recorder"),
     );
@@ -4842,6 +4910,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
             tempfile(),
             RunRef("r-1".into()),
             SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
         )
         .expect("recorder"),
     );
@@ -5299,8 +5368,13 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -5563,8 +5637,13 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
     let session = SessionId("s-t".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author
@@ -5795,8 +5874,13 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
     let session = SessionId("s-1".into());
     let sink = tempfile();
     let mut recorder = crate::record::Record::from(
-        Recorder::receive(sink, RunRef("r-1".into()), SessionRef(session.0.clone()))
-            .expect("recorder"),
+        Recorder::receive(
+            sink,
+            RunRef("r-1".into()),
+            SessionRef(session.0.clone()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
     author

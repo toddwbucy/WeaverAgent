@@ -1788,6 +1788,15 @@ run receives the ordinary `Enter`, under the `Seeding` binding, and `Leave`, and
   `entries`** names the same two for the memfd the enter carries, absent under the
   prompt form. Both are absent on the wire where `None`, so a prompt-form seed's enter
   and report keep their earlier bytes.
+- **The loop's write grammar is the floor's** (`write_grammar`, on the planning seat's
+  word of 2026-12-11 in the widened seed's code act): the strict reading of a JSON value
+  that refuses a member named twice and a lone surrogate, a key's rule, a written value's
+  judgment and compact spelling (`weaver-harness-loop-contract` section 2.2), and a
+  state-form seed's entries judged and spelled in their canonical form
+  (`weaver-admin-Spec` section 4). They are pure functions over bytes and values, and take
+  no digest. The harness's relay judges a loop's `write` with them, admin judges a seed's
+  entries with them, and the harness reads the seed's memfd back with them, so every
+  digest over a spelling is taken over one implementation's bytes.
 
 **`spu_instruction` is absent under the `Seeding` binding alone**: that run stands no
 SPU, so the enter carries no instruction for one, and a `Seeding` enter carrying one, or

@@ -3102,6 +3102,7 @@ fn report() -> weaver_types::SavePointReport {
         turn: 1,
         event_run: weaver_types::RunId("r-1".into()),
         position: 7,
+        entries: None,
     }
 }
 
@@ -6439,7 +6440,8 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
     assert_eq!(
         seeded.binding,
         weaver_types::EnterBinding::Seeding {
-            prompt: "You are Ada.".into()
+            prompt: "You are Ada.".into(),
+            entries: None,
         }
     );
     assert_eq!(seeded.wires, None);

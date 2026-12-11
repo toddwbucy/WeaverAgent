@@ -19,8 +19,13 @@ weaver-traits = { path = "../weaver-traits" }
 serde.workspace = true
 # raw_value gates the splicing type section 4.4's measurement crosses as, per
 # weaver-types-Spec section 1: pre-serialized JSON written in place, never a
-# quoted string.
-serde_json = { workspace = true, features = ["raw_value"] }
+# quoted string. `float_roundtrip` makes serde_json's float parse correctly
+# rounded, so the loop's write grammar (`write_grammar`) reads a number at the
+# edge of a double's range alike in every crate that calls it, admin built
+# alone included, and as the loop's wires read it in Python
+# (weaver-harness-loop-contract section 8). Without it the fast parse refuses
+# 1.7976931348623158e308, which rounds to the largest double, as no JSON.
+serde_json = { workspace = true, features = ["raw_value", "float_roundtrip"] }
 toml = { version = "1.1", optional = true, default-features = false, features = ["std", "parse", "serde"] }
 
 [features]

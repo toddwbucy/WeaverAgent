@@ -566,6 +566,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         turn: 2,
         event_run: weaver_types::RunId("r-2".into()),
         position: 9,
+        entries: None,
     };
     let lines = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -621,6 +622,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         turn: 1,
         event_run: weaver_types::RunId("r-1".into()),
         position: 4,
+        entries: None,
     };
     let lines = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -678,6 +680,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         turn: 1,
         event_run: weaver_types::RunId("r-1".into()),
         position: 4,
+        entries: None,
     };
     let lines = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -1165,6 +1168,7 @@ fn recovered_save_points_order_by_the_members_count_and_two_processes_refuse() {
         turn: 1,
         event_run: weaver_types::RunId("r-1".into()),
         position: 6,
+        entries: None,
     };
     assert_eq!(
         publish(
@@ -1368,6 +1372,7 @@ fn the_room_is_copied_from_bytes_judged_in_the_same_read() {
         turn: 0,
         event_run: weaver_types::RunId("r-1".into()),
         position: 7,
+        entries: None,
     };
     let (lines, deferred) = publish_with(
         open_directory(&room).unwrap().as_fd(),
@@ -2366,6 +2371,7 @@ fn a_published_copy_that_does_not_read_back_gets_no_line() {
         turn: 1,
         event_run: weaver_types::RunId("r-1".into()),
         position: 3,
+        entries: None,
     };
     let dir_fd = open_directory(&dir).unwrap();
     let mut corrupted = None;
@@ -2724,6 +2730,7 @@ fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
             event_run: weaver_types::RunId("r-1".into()),
             position: 10 + at,
             prompt: held,
+            entries: None,
         };
         published.extend(
             publish(
@@ -2867,6 +2874,7 @@ fn list_save_points_names_every_line_and_judges_each() {
             event_run: weaver_types::RunId("r-1".into()),
             position: 10 + at,
             prompt: held,
+            entries: None,
         };
         publish(
             open_directory(&room).unwrap().as_fd(),

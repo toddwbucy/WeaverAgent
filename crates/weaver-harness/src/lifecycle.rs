@@ -2023,7 +2023,7 @@ impl Harness {
         // reached, and it stays as the seam's own. It names no lineage, since
         // the run restores no save point.
         let seeding = match &payload.binding {
-            weaver_types::EnterBinding::Seeding { prompt } => Some(prompt.clone()),
+            weaver_types::EnterBinding::Seeding { prompt, .. } => Some(prompt.clone()),
             _ => None,
         };
         if let Some(prompt) = seeding.as_ref() {
@@ -2108,10 +2108,19 @@ impl Harness {
             )
         } else {
             crate::record::Record::from(
+                // **A turnless `state.write` is admitted in a `Seeding` run
+                // alone** (`weaver-trace-Spec` section 5): its seeded entries
+                // are written with no turn, and every other binding's turn
+                // rule stays whole.
                 Recorder::receive(
                     sink,
                     RunRef(payload.run.0.clone()),
                     SessionRef(session.0.clone()),
+                    if seeding.is_some() {
+                        weaver_trace::TurnlessWrites::Admitted
+                    } else {
+                        weaver_trace::TurnlessWrites::Refused
+                    },
                 )
                 .map_err(|_| EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable))?,
             )
@@ -4783,6 +4792,7 @@ fn take_save_point(
         event_run: run.run.clone(),
         position: position.0,
         prompt: weaver_types::HeldPrompt::of(&run.held_prompt),
+        entries: None,
     }))
 }
 

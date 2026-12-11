@@ -1373,6 +1373,7 @@ fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
     let instruction = seeding.spu_instruction.take();
     seeding.binding = weaver_types::EnterBinding::Seeding {
         prompt: "You are Ada.".into(),
+        entries: None,
     };
     let json = serde_json::to_value(&seeding).unwrap();
     assert!(
@@ -1394,6 +1395,37 @@ fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
     let mut bare = sample_enter_payload();
     bare.spu_instruction = None;
     assert!(!bare.well_formed(), "Serving without an instruction");
+}
+
+/// **A state-form seed's enter names its entries by digest and count**
+/// (`weaver-types-Spec` section 4, the widened seed): the member reads back as
+/// written, a count of zero still crosses, and the prompt-form enter above
+/// keeps its earlier bytes, with no `entries` member.
+///
+/// Perturbation: drop `skip_serializing_if` from `Seeding`'s `entries`, and
+/// the prompt-form test above fails on its pinned bytes.
+#[test]
+fn a_state_form_seeding_enter_names_its_entries() {
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    for count in [0, 2] {
+        let mut seeding = sample_enter_payload();
+        seeding.spu_instruction = None;
+        seeding.binding = weaver_types::EnterBinding::Seeding {
+            prompt: "You are Ada.".into(),
+            entries: Some(weaver_types::SeedEntries {
+                sha256: digest.into(),
+                count,
+            }),
+        };
+        let json = serde_json::to_value(&seeding).unwrap();
+        assert_eq!(
+            json["binding"],
+            serde_json::json!({"kind": "seeding", "prompt": "You are Ada.", "entries": {"sha256": digest, "count": count}})
+        );
+        let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
+        assert_eq!(back, seeding);
+        assert!(seeding.well_formed());
+    }
 }
 
 /// **`check-model`'s answer and refusals keep the shapes the operator
