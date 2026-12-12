@@ -547,11 +547,11 @@ The walk never calls it. Three rules hold:
 
 As root, for the agent `<agent>`, by its raw name. This exact form has not been run:
 
-    systemctl stop weaver-web-admin-con@<agent>.service
+    systemctl stop weaver-web-admin-con@<instance>.service
     setpriv --reuid=weaver-admincon --regid=weaver-admincon --init-groups -- \
         sh -c 'umask 022; exec /opt/weaver-web/bin/admin-con setup pull \
             --config /etc/weaver-web/connectors/<agent>/admin/admin-con.toml --into <models_dir>'
-    systemctl start weaver-web-admin-con@<agent>.service
+    systemctl start weaver-web-admin-con@<instance>.service
 
 It writes one JSON line per file, then one for the whole: `pulled` 0, `fault` 1, `usage`
 2, `unreachable` 3, `refused` 4. A run again skips what is right and resumes a cut file.
@@ -645,7 +645,9 @@ step for it yet."
 **`WEAVER_WEB_UNITS` names the connectors' rendered units, and `check-parts` needs it.**
 The connectors' three units are WeaverWeb's, rendered from its templates at the
 connectors' commit, and this folder carries no copy. Name the folder that holds the three
-renders in `WEAVER_WEB_UNITS` for `check-parts`, `finish` and `finish-copy`. Without it,
+renders in `WEAVER_WEB_UNITS` for `check-parts`, `finish` and `finish-copy`, by its whole
+path from `/`: `finish-copy` reads the parts in a unit that starts in `/`, and refuses a
+folder named any other way. Without it,
 I6 reads missing and names the setting. sudo's `env_reset` drops it, so pass it on the
 command line: `sudo WEAVER_WEB_UNITS=<folder> make/finish-copy plan ...`, and the same
 for `finish` and `check-parts`. `finish-copy` names it to the unit that reads the parts
@@ -660,7 +662,10 @@ folder of every service's drop-ins anywhere but the distribution's `/usr/lib`, w
 drop-ins may assign none of the keys it reads.
 
 **`make/check-parts`** prints one line for each part of the appliance's list of parts,
-A1 to I10, and for each item of list 2, 2.1 to 2.23:
+A1 to I10, and for each item of list 2, 2.1 to 2.23. A4 runs the kit's own program check,
+`deploy/program_check.py` of this checkout (or the copy `finish-copy` stages beside it in
+its run folder), never the copy inside the root it reads, whose deployed files it reads as
+data:
 - `ok`, the part stands as the list says;
 - `missing`, and what is missing or wrong;
 - `waits`, the part is the operator's, so nothing is checked (B, C2, C3, D4, I2 and I3,
@@ -763,15 +768,22 @@ MANIFEST's scope. This follows the lean on decision 48 (c), not a ruling.
 named (above):
 - **It refuses** with an argument, not as root, where `MAKE_ROOT` names another root,
   without the stamp or the MANIFEST, where `check-parts` reads any part `missing` or
-  `unread`, or where `check-parts` does not run to its end.
+  `unread`, where `check-parts` does not run to its end, or where the machine is not as
+  its MANIFEST says: a file whose contents changed or that cannot be read, or a link
+  whose target changed, each named, before anything changes. A file added to the scope
+  after `seal` is not read, as the walk's W3 reads none.
 - **Then, in the Arch seal's order:** it stops `systemd-random-seed`, whose stop saves a
-  seed, and removes the seed. It removes the temporary files. It stops auditd, and
-  refuses with auditctl's words where that fails, before any log is emptied, since a
-  running auditd writes its log until the power-off, after the reading below. It moves
-  journald to `/run`, removes the journal's files and the rotated logs, empties the
-  other logs, and removes `wtmp`, which the power-off appends to where it stands.
-- **Where any of these still stands, it says which and does not power off.** Otherwise
-  it powers off, with one call, `systemctl poweroff`.
+  seed, and removes the seed, and refuses with systemctl's words where the stop fails,
+  since a running service saves a seed at the power-off. It removes the temporary files.
+  It stops auditd, and refuses with auditctl's words where that fails, before any log is
+  emptied, since a running auditd writes its log until the power-off, after the reading
+  below. It moves journald to `/run`, and refuses with journalctl's words where that
+  fails, before the journal's files go. It removes the journal's files and the rotated
+  logs, empties the other logs, and removes `wtmp`, which the power-off appends to where
+  it stands.
+- **Where any of these still stands, it says which and does not power off.** A folder
+  `find` could not read whole stands too, so a scan that did not finish never reads as
+  empty. Otherwise it powers off, with one call, `systemctl poweroff`.
 - **It writes nothing in the MANIFEST's scope.** The tests check every file line of the
   MANIFEST after it, and the scope's files, modes and digests.
 - **Its tests' stand-ins write what a real power-off writes** where nothing stopped it:
@@ -820,7 +832,7 @@ copy" gives the procedure.
   the mail spool, the kit's copy, and a `check-parts` that stops, whose first line that
   is not a part's is told. `finish` tells a stopped `check-parts` the same way.
 - **`start`** reads as `plan` does, refuses where the unit `weaver-finish` reads
-  anything but inactive or failed, copies `make/` and `walk/` into `/run/weaver-finish`
+  anything but inactive or failed, copies `make/`, the kit's program check and `walk/` into `/run/weaver-finish`
   (0700), and starts `finish-copy job` from there as the transient system unit
   `weaver-finish`. The operator then logs out.
 - **The job** reads the parts again, waits up to 120 seconds for every session of
@@ -834,10 +846,13 @@ copy" gives the procedure.
   rules, step 2's files, every authorized key, the host keys, the machine identity,
   NetworkManager's and chrony's state, and the timers' stamps. Then SSH off:
   `sshd.service` and `sshd.socket`, each disabled where it is enabled (2.23). `dnf clean
-  all`, each `systemctl stop` and each disable run under `timeout 120`. Then `seal` and
+  all`, each `systemctl stop` and each disable run under `timeout 120`, killed 10 seconds
+  after where one does not end at the TERM. Then `seal` and
   `finish`, which powers off. Each line goes to `/dev/ttyS0`, where it stands, and to the
   unit's output. A refusal says the copy stays running, and whether the cut is made.
   Before it, every step is safe to run twice, and a second `start` finishes the copy.
+  After it, no account can log in over SSH, and `start` refuses, since `ACCOUNT` is gone.
+  A copy refused after the cut is discarded, and a new copy is made from the build target.
 - **Its tests' stand-ins** keep the accounts in the scratch root's `passwd`, `shadow`
   and `group`, writing each file's backup first as the real ones do, count down two
   sessions of one login and the processes, and have NetworkManager and chronyd write
@@ -904,7 +919,10 @@ tests/test-make.sh                       # make/: check-parts, seal, finish and 
 tests/perturb-make.sh [NAME-FRAGMENT]
 ```
 
-They need bash, python3, flock and awk, and the suite's tripwire, named by `TRIPWIRE` (the folder whose `bin` holds it). `test-make.sh`
+They need bash, python3, flock and awk, and the suite's tripwire, named by `TRIPWIRE` (the folder whose `bin` holds it). They run as an account,
+not as root, and refuse root: their cases of files and folders a mode closes need an account
+the mode stops. `test-walk.sh` reads and counts only the transcripts it wrote, so a folder
+named for them may hold others. `test-make.sh`
 also needs `unshare --map-root-user --mount`, which takes no privilege where the kernel
 allows unprivileged user namespaces, as Fedora does, and fails a row where it cannot run.
 They touch no disk, no fstab and no mount of the machine they run on: the two tmpfs

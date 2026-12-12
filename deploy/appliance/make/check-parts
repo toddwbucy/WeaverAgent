@@ -196,8 +196,15 @@ no_rpm() {
 # unit_state UNIT: what systemctl reads of a unit's enablement under the root
 unit_state() { systemctl --root="$ROOTED" is-enabled -- "$1" 2>/dev/null | head -n 1; }
 # found DIR FIND-ARGS...: what find prints under DIR (under the root), each path shown as
-# the machine names it
-found() { local d=$1; shift; [ -e "$R$d" ] || return 0; find "$R$d" "$@" 2>/dev/null | sed "s|^$R||"; }
+# the machine names it. Where find could not read DIR whole, a line says so, so a scan that
+# did not finish reads as something found, never as nothing.
+found() {
+    local d=$1 out; shift
+    [ -e "$R$d" ] || return 0
+    if out=$(find "$R$d" "$@" 2>/dev/null); then [ -z "$out" ] || sed "s|^$R||" <<<"$out"
+    else [ -z "$out" ] || sed "s|^$R||" <<<"$out"; printf '%s, which find could not read whole\n' "$d"
+    fi
+}
 first_of() { head -n 1 <<<"$1"; }
 # The folders systemd reads a system unit's files and drop-ins from.
 UNIT_DIRS="/etc/systemd/system.control /run/systemd/system.control /run/systemd/transient /run/systemd/generator.early /etc/systemd/system /etc/systemd/system.attached /run/systemd/system /run/systemd/system.attached /run/systemd/generator /usr/local/lib/systemd/system /usr/lib/systemd/system /run/systemd/generator.late"
@@ -268,8 +275,16 @@ report A2 "the walk's programs, nvidia-smi left to part B"
 progs python3 systemd-detect-virt modinfo ldconfig findmnt
 report A3 "nvidia-smi left to part B"
 
-pc=$R/opt/weaver/deploy/program_check.py copy=$R/opt/weaver/deploy/deployed-copy.txt
-if [ ! -f "$pc" ] || [ ! -f "$copy" ]; then
+# A4 runs the kit's own program check, never code inside the root it reads: the copy in
+# program-check/ beside this script where a staged kit carries it (finish-copy's run
+# folder), else the checkout's deploy/program_check.py. The image's deployed copy and its
+# list are read as data.
+pcd=$HERE/program-check
+[ -f "$pcd/program_check.py" ] || pcd=$(dirname -- "$REPO")
+pc=$pcd/program_check.py copy=$R/opt/weaver/deploy/deployed-copy.txt
+if [ ! -f "$pc" ]; then
+    line A4 missing "the kit's program check, deploy/program_check.py, which runs beside make/"
+elif [ ! -f "$copy" ]; then
     line A4 missing "the stack's deploy copy, /opt/weaver/deploy, comes with part C"
 elif lacking python3 "the stack's program check"; then
     report A4

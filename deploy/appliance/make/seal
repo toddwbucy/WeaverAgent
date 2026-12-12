@@ -39,11 +39,19 @@ VERSION=$1 WA=$2 WW=$3
 [ "$(id -u)" = 0 ] || refuse "Seal runs only as root, since the MANIFEST reads every file." "Run it again as root."
 
 # ------------------------------------------------------------------ list 2
-parts=$(MAKE_ROOT="$R" bash "$HERE/check-parts" 2>&1)
+parts=$(MAKE_ROOT="$R" bash "$HERE/check-parts" 2>&1); rc=$?
 held=$(awk '$1 ~ /^2\.[0-9]+$/ && $2 != "ok" && $2 != "last" && $2 != "unread" { print }' <<<"$parts")
 unread=$(awk '$1 ~ /^2\.[0-9]+$/ && $2 == "unread" { print }' <<<"$parts")
 if [ -z "$(awk '$1 ~ /^2\.[0-9]+$/' <<<"$parts")" ]; then
     refuse "check-parts gave no line for list 2." "Run make/check-parts and read what it says."
+fi
+# A check-parts that ran to its end prints its count last and exits 0, 1 or 3, so one that
+# stopped part way has read list 2 in part at most, and refuses with the first line it said
+# that is not a part's.
+if { [ "$rc" != 0 ] && [ "$rc" != 1 ] && [ "$rc" != 3 ]; } \
+    || ! grep -qE '^[0-9]+ missing, [0-9]+ not run, [0-9]+ unread, [0-9]+ last\.$' <<<"$parts"; then
+    l=$(awk '!/^[A-Z0-9][A-Z0-9.]* +(ok|missing|not run|unread|last|waits)( |$)/ && !/^[0-9]+ missing, / && !/^Reading the machine under / && NF { sub(/^[ \t]+/, ""); print; exit }' <<<"$parts" | cut -c1-200)
+    refuse "check-parts did not run to its end: ${l:-it exited $rc and said nothing}" "Run make/check-parts and read what it says."
 fi
 if [ -n "$held" ]; then
     echo "Not sealed. These items of list 2 are not done:"
