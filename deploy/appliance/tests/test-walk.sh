@@ -2196,10 +2196,31 @@ rc=$(rc_of walk root ag17 agent-record-denied "An earlier run recorded laid and 
 want "W10: a recorded outcome the disk denies is not reported" agent-record-denied 0 "$rc" '^The agent first is set up\.$'
 [ "$(grep -c '^create-agent ' "$S/w/ag17/calls")" = 1 ] && report ag17 'r["outcome"] == "laid" and r["exit"] == 0 and r["lines"] == ["plan   the agent first", "Made first."]' \
     && ok "  and create-agent.sh runs once, and the report is of this run" || bad "W10: a recorded outcome the disk denies: $(cat "$S/w/ag17/web/reports" 2>&1)"
-# describe busy: waited on, as no Confirm is
+# describe's answers as WeaverWeb's act 2 gives them (the planning seat's note of
+# 2026-12-12): before Confirm, described with no laying (agent-wait, above); busy only while
+# another describe of the same setup is answered, so it is asked again; every other refusal,
+# silence among them, stops the walk.
 lay_world ag14; printf '%s\n' '4 {"event":"refused","reason":"busy"}' "$D_LAY" >"$S/w/ag14/web/describe"
-rc=$(rc_of walk root ag14 agent-busy "Weaver Web is busy at the first ask, and confirms at the second." < <(printf '\n'))
-want "W10: a busy answer is waited on" agent-busy 0 "$rc" '^Weaver Web could not answer yet \(busy\)\. ' '^The agent first is set up\.$'
+rc=$(rc_of walk root ag14 agent-busy "Weaver Web is answering another describe of this setup at the first ask, and confirms at the second." < <(printf '\n'))
+want "W10: a busy answer is waited on" agent-busy 0 "$rc" '^Weaver Web is answering another question about this setup\. Setup asks again every 15 seconds' '^The agent first is set up\.$'
+lay_world ag18; printf '%s\n' '4 {"event":"refused","reason":"silence"}' "$D_LAY" >"$S/w/ag18/web/describe"
+rc=$(rc_of walk root ag18 agent-silence "Weaver Web refuses the first ask with silence." </dev/null)
+want "W10: a silence answer stops the walk, naming it" agent-silence 1 "$rc" '^Weaver Web would not say how to set up the agent: it refused the question \(silence\)\.$'
+! grep -q '^create-agent ' "$S/w/ag18/calls" && [ "$(grep -c '^admin-con setup describe ' "$S/w/ag18/calls")" = 1 ] \
+    && ok "  and it asks once and runs no create-agent.sh" || bad "W10: a silence answer: $(grep -c 'setup describe' "$S/w/ag18/calls") asks"
+# After a refused laid report, describe still offers the laying, so a rerun once the cause is
+# corrected asks again and lays (after a laid one, agent-laid-again above asks nothing).
+lay_world ag19; mkdir -p "$S/w/ag19/root/etc/weaver/admin/first"
+rc=$(rc_of walk root ag19 agent-refused-first "An agent's root stands, so the laying is reported refused." </dev/null)
+want "W10: a laying reported refused ends the walk, saying setup asks again" agent-refused-first 1 "$rc" \
+    '^An agent already stands on this machine' '^The agent was not set up\.$' 'setup asks Weaver Web again\.$'
+rmdir "$S/w/ag19/root/etc/weaver/admin/first"
+rc=$(rc_of walk root ag19 agent-refused-again "The config root is gone, and Weaver Web still offers the laying." </dev/null)
+want "W10: after a refused report, a rerun asks again and lays the agent" agent-refused-again 0 "$rc" \
+    '^Weaver Web confirmed the agent.s setup\.$' '^The agent first is set up\.$'
+[ "$(grep -c '^admin-con setup describe ' "$S/w/ag19/calls")" = 2 ] && [ "$(grep -c '^create-agent ' "$S/w/ag19/calls")" = 1 ] \
+    && [ "$(grep -c '^admin-con setup report ' "$S/w/ag19/calls")" = 2 ] \
+    && ok "  and it asks twice, runs create-agent.sh once and reports twice" || bad "W10: after a refused report: $(grep -cE '^(admin-con setup|create-agent)' "$S/w/ag19/calls") calls"
 # under ask, the checks come before the agent's step, which may stop
 lay_world ag16; printf '%s\n' "$D_NONE" >"$S/w/ag16/web/describe"
 rc=$(rc_of walk ask ag16 agent-ask-checks-first "SECOND_RUN=ask, with no Confirm in Weaver Web, and input that ends." </dev/null)

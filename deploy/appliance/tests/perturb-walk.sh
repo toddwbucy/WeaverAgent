@@ -404,7 +404,15 @@ finish@@the clean pass runs from start to end"
  "an earlier run's recorded outcome is ignored@@$F@@    if [ \"\$(rec_get \"\$STATE/laying\" confirmed)\" = \"\$confirmed\" ] && [ -n \"\$outcome\" ] && [ -n \"\$CREATED\" ]; then@@    if false; then@@W10: a run that stopped after recording create-agent.sh's outcome reports that outcome"
  "create-agent.sh's exit is not recorded@@$F@@    rec_set \"\$STATE/laying\" exit \"\$CREATED\" ||@@    true ||@@W10: the laying's record"
  "another agent standing is not reported@@$F@@        make_report \"\$confirmed\" refused null null <<<\"\$STANDING\"@@        exit 1@@W10: the elsewhere report"
- "a busy answer stops the wait@@$F@@            busy | silence)@@            silence)@@W10: a busy answer is waited on"
+ "a busy answer stops the wait@@$F@@            busy)
+                [ \"\$said\" = busy ]@@            xbusy)
+                [ \"\$said\" = busy ]@@W10: a busy answer is waited on"
+ "a silence answer is waited on@@$F@@            busy)
+                [ \"\$said\" = busy ]@@            busy | silence)
+                [ \"\$said\" = busy ]@@W10: a silence answer stops the walk"
+ "a refused laying is never asked again@@$F@@        local ran; ran=\$(rec_get \"\$STATE/laying\" exit)
+        rm -f -- \"\$STATE/laying\"@@        local ran; ran=\$(rec_get \"\$STATE/laying\" exit)
+        :@@W10: after a refused report, a rerun asks again"
  "root's settings reach create-agent.sh@@$F@@env -u WEAVER_ADMIN_CONFIG -u WEAVER_STACK_RECORD \"\$ca\"@@\"\$ca\"@@W10: create-agent.sh's settings"
  "under ask, the agent's step comes before the checks@@$F@@    [ -z \"\$agent\" ] || { link_again \"\$agent\"; model_step; }@@    [ -z \"\$agent\" ] || { link_again \"\$agent\"; model_step; lay_agent \"\$agent\"; }@@W9: under ask, the network and the card are checked before the agent's step waits"
  "a recorded outcome is trusted over the disk@@$F@@    case \$outcome/\$stands in laid/yes | admitted/yes | refused/no) ;; *) outcome= ;; esac@@    :@@W10: a recorded outcome the disk denies"

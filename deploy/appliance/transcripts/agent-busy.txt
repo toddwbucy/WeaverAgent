@@ -1,5 +1,5 @@
 ## agent-busy
-## Weaver Web is busy at the first ask, and confirms at the second.
+## Weaver Web is answering another describe of this setup at the first ask, and confirms at the second.
 
 
 This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
@@ -16,7 +16,7 @@ If Weaver Web says the move failed or ended, press Confirm there again, and it r
 
 == The agent ==
 Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
-Weaver Web could not answer yet (busy). Setup asks again every 15 seconds, or at once when you press Enter.
+Weaver Web is answering another question about this setup. Setup asks again every 15 seconds, or at once when you press Enter.
 Weaver Web confirmed the agent's setup.
 The agent's folder goes on the state disk, at /mnt/weaver/state.
 The agent's home is not capped: the filesystem at /mnt/weaver/state is not ext4 with project quotas.

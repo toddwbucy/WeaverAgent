@@ -1779,12 +1779,13 @@ wait_laying() {
             said=unreachable ;;
         other) refuse "Weaver Web answered for another agent, not $agent." "Its answer is in /var/lib/weaver-setup/describe.log. Make this machine again from the appliance file, and pair it again." ;;
         refused)
-            # busy and silence pass, by their names: kept waiting on, until WeaverWeb's act 2
-            # says what describe answers before Confirm.
+            # WeaverWeb's act 2 answers describe before Confirm with described and no laying
+            # (none, above), and refuses busy only while another describe of the same setup is
+            # being answered, so busy alone is asked again. Every other refusal stops the walk.
             case ${LAYING[1]} in
-            busy | silence)
-                [ "$said" = "${LAYING[1]}" ] || say "Weaver Web could not answer yet (${LAYING[1]}). Setup asks again every $LAY_EVERY seconds, or at once when you press Enter."
-                said=${LAYING[1]} ;;
+            busy)
+                [ "$said" = busy ] || say "Weaver Web is answering another question about this setup. Setup asks again every $LAY_EVERY seconds, or at once when you press Enter."
+                said=busy ;;
             *) refuse "Weaver Web would not say how to set up the agent: it refused the question (${LAYING[1]})." "Its reason is in /var/lib/weaver-setup/describe.log. Type $START to try again." ;;
             esac ;;
         *) refuse "Setup cannot read what Weaver Web said about the agent." "Its reason is in /var/lib/weaver-setup/describe.log. Type $START to try again." ;;
