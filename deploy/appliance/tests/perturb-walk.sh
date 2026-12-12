@@ -393,7 +393,9 @@ PYEOF
     then echo "NOT RUN  $name"; fails=$((fails + 1)); rm -rf -- "$C"; continue; fi
     timeout 600 bash "$C/tests/test-walk.sh" >"$C.out" 2>&1; rc=$?
     out=$(<"$C.out")
-    if [ "$rc" != 0 ] && grep -F "FAIL" <<<"$out" | grep -qF -- "$want"; then
+    # The match reads all its input: a grep -q that stops early can end the first grep by
+    # SIGPIPE, which pipefail counts as no match.
+    if [ "$rc" != 0 ] && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
         echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
     else
         echo "MISSED   $name (exit $rc; its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))
