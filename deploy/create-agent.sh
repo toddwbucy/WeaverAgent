@@ -1406,6 +1406,11 @@ admitted_on_disk() {
     && [ -d "$AGENT_ROOT" ] && [ ! -L "$AGENT_ROOT" ]
 }
 laid() { STANDING+=("${1:-$LAYING}"); LAYING=''; }
+# **The schema is laid last** (below), so from the admission until that step
+# every stop leaves the agent with none, and says so: SCHEMA_PENDING is 1
+# from the admission where a schema is to be laid, and 0 once it is.
+SCHEMA_PENDING=0
+SCHEMA_RECOVERY=""
 standing_note() {
   local said how=''
   trap '' HUP INT TERM PIPE
@@ -1418,6 +1423,7 @@ standing_note() {
   if [ "$ADMITTED" -eq 1 ]; then
     printf 'STANDS MADE: %s was admitted at %s before this run stopped%s, and needs no take-down.\n' "$NAME" "$AGENT_ROOT" "$how" >&2
     [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
+    [ "$SCHEMA_PENDING" -eq 0 ] || printf 'NO SCHEMA: this run stopped before its last step laid %s, so every validate, load, restore and install-state refuses naming state-schema until it is laid with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4).\n' "$SCHEMA_FILE" >&2
     if service_step_applies; then
       printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl enable weaver-admin.socket weaver-admin.service, then systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' >&2
     fi
@@ -1754,6 +1760,12 @@ sudo -n -l -U "$ADMIN_USER" | sed -n '/may run the following/,$p' | sed 's/^/   
 say "admission"
 # **Moving the root into place is the admission**: before it every admin verb
 # answers no_such_agent for this name, and after it the agent is admitted.
+# From the admission on, a stop before the last step leaves no schema laid,
+# and its note and refusals say so (the exit trap reads it only once admitted).
+if [ "$NO_SCHEMA" -eq 0 ]; then
+  SCHEMA_PENDING=1
+  SCHEMA_RECOVERY=". No schema is laid yet, since the lay is this run's last step: then lay $SCHEMA_FILE with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4)"
+fi
 laying "the agent root $AGENT_ROOT, admitted from its stage"
 ADMITTING=1
 root mv -T -- "$STAGE" "$AGENT_ROOT"
@@ -1859,11 +1871,11 @@ elif service_step_applies; then
   if ! { root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
     && root systemctl start weaver-admin.socket weaver-admin.service; }; then
     trap - EXIT
-    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY"
+    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
   fi
   if ! admin_settled weaver-admin.socket weaver-admin.service; then
     trap - EXIT
-    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY"
+    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
   fi
   printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
 fi
@@ -1874,7 +1886,7 @@ fi
 if gate_path_step_applies; then
   if ! root systemctl enable --now "$GATE_PATH_UNIT"; then
     trap - EXIT
-    die "$NAME stands made, but systemctl refused to enable $GATE_PATH_UNIT. Read why with systemctl status $GATE_PATH_UNIT, then run as root systemctl enable --now $GATE_PATH_UNIT"
+    die "$NAME stands made, but systemctl refused to enable $GATE_PATH_UNIT. Read why with systemctl status $GATE_PATH_UNIT, then run as root systemctl enable --now $GATE_PATH_UNIT$SCHEMA_RECOVERY"
   fi
   printf '   enabled and started %s, which waits for %s\n' "$GATE_PATH_UNIT" "$GATE_CONFIG"
 elif [ -n "$GATE_CON_BINARY" ]; then
@@ -1887,8 +1899,9 @@ fi
 # refuse `digest` at admin. **It is the run's last step**, after the
 # connector's probe, the weaver-admin service and gate-con's path unit, so a
 # refused lay finds the agent whole and stops the run saying it stands made
-# with no schema, as the service's refusals do: nothing is skipped that the
-# operator would have to stand by hand. Under --no-schema nothing is laid and
+# with no schema, as the service's refusals do. A refusal of a step before it
+# stops the run before the lay, and says no schema is laid (SCHEMA_RECOVERY,
+# and the exit trap's NO SCHEMA line). Under --no-schema nothing is laid and
 # admin is not asked.
 if [ "$NO_SCHEMA" -eq 0 ]; then
   say "schema"
@@ -1911,6 +1924,7 @@ sys.exit(0 if d.get("kind") == "schema_laid" and d.get("sha256") == sys.argv[2] 
   ' "$SCHEMA_ANSWER" "$SCHEMA_SHA256" \
     || { trap - EXIT; die "$NAME is admitted and stands made, but lay-schema did not lay $SCHEMA_FILE: ${SCHEMA_ANSWER:-no answer}. Lay a schema with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4)"; }
   laid
+  SCHEMA_PENDING=0
   printf '   schema laid: %s, version %s, origin %s\n' "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN"
 fi
 printf '   no loop is installed: build the first one in Weaver Web, which lays it through the\n'

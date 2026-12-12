@@ -279,7 +279,17 @@ fn lay_file(
             return Err(refuse(format!("{SCHEMA_PARTIAL} is not renamed: {e}")));
         }
     }
-    nix::unistd::fsync(territory).map_err(|e| refuse(format!("the territory is not synced: {e}")))
+    Ok(())
+}
+
+/// **The territory synced after a rename**, its own step so the caller
+/// records what the rename put in place before a failed sync refuses: the
+/// file or the key stands once renamed, whether or not the sync answers.
+fn sync_territory(territory: BorrowedFd<'_>) -> Result<(), LifecycleRefusal> {
+    nix::unistd::fsync(territory).map_err(|e| {
+        diag!("weaver-admin: lay-schema: the territory is not synced: {e}");
+        LifecycleRefusal::BoundaryUnverified
+    })
 }
 
 /// **Step 6, the key written into the declaration, whole**: the temporary
@@ -328,7 +338,7 @@ fn write_key(
         let _ = remove_stale(territory, DECLARATION_PARTIAL);
         return Err(refuse(format!("{DECLARATION_PARTIAL} is not renamed: {e}")));
     }
-    nix::unistd::fsync(territory).map_err(|e| refuse(format!("the territory is not synced: {e}")))
+    Ok(())
 }
 
 /// **`lay-schema`**, per `weaver-admin-Spec` section 4 (the schema, laid),
@@ -411,10 +421,13 @@ pub(crate) fn lay(
         }
     };
     // Steps 5 and 6.
+    // Each rename is recorded before the territory's sync, so a sync that
+    // fails refuses with the line naming what stands.
     if writes == Writes::Both {
         lay_file(territory, config.file_owner(), &frame_read.bytes)?;
         *laid = found();
         record("file");
+        sync_territory(territory)?;
     }
     if writes != Writes::Neither {
         write_key(config, territory, &source, &frame)?;
@@ -423,6 +436,7 @@ pub(crate) fn lay(
         } else {
             "key"
         });
+        sync_territory(territory)?;
     }
     // Step 7: both judged again, by the inventory's own judge, the
     // declaration read again from the territory.

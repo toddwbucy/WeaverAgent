@@ -2562,22 +2562,37 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             # Perturbation: give the remedy whatever the base, and the
             # unserved agent is told to restart a service that is not its.
             self.assertNotIn("ADMITTED WITHOUT ITS LOOP", script)
-            for end, code, how, applies in (("exit 1\n", 1, "", True),
-                                            ("kill -TERM $$\nsleep 5\n", 128 + signal.SIGTERM, " on SIGTERM", True),
-                                            ("laying 'the folder /e'\nexit 1\n", 1, "", False),
-                                            ("exit 1\n", 1, "", False),
-                                            ("laying 'the folder /e'\nexit 1\n", 1, "", True)):
-                program = ("set -euo pipefail\nNAME=m1 STAGE=/x/.m1.partial AGENT_ROOT=/x/m1\n"
+            # **The schema is laid last** (#794's review): a stop after the
+            # admission and before the lay says no schema is laid and names
+            # the verb. Perturbation: drop the note's line, and the case fails.
+            no_schema = ("NO SCHEMA: this run stopped before its last step laid schema.toml, so every validate, "
+                         "load, restore and install-state refuses naming state-schema until it is laid with the "
+                         "lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4).")
+            for end, code, how, applies, pending in (("exit 1\n", 1, "", True, False),
+                                                     ("kill -TERM $$\nsleep 5\n", 128 + signal.SIGTERM, " on SIGTERM", True, False),
+                                                     ("laying 'the folder /e'\nexit 1\n", 1, "", False, False),
+                                                     ("exit 1\n", 1, "", False, False),
+                                                     ("laying 'the folder /e'\nexit 1\n", 1, "", True, False),
+                                                     ("exit 1\n", 1, "", True, True)):
+                program = ("set -euo pipefail\nNAME=m1 STAGE=/x/.m1.partial AGENT_ROOT=/x/m1 SCHEMA_FILE=schema.toml\n"
                            + f"service_step_applies() {{ {'true' if applies else 'false'}; }}\n" + note + traps
                            + 'STANDING+=("the folder /f" "the staged agent root $STAGE" "the sudo rule /r")\n'
-                           + rename + "LAYING=''\n" + end)
+                           + rename + "LAYING=''\n" + ("SCHEMA_PENDING=1\n" if pending else "") + end)
                 run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
                 self.assertEqual(run.returncode, code, run.stderr)
                 laying = end.split("'")[1] if "laying" in end else None
                 want = [made[0].format(how=how)]
                 if laying: want.append(f"MAY STAND: {laying}, which this run was laying when it stopped.")
+                if pending: want.append(no_schema)
                 if applies: want.append(made[1])
                 self.assertEqual(run.stderr.strip().splitlines(), want)
+            # The flag the line reads is raised before the admission where a
+            # schema is to be laid, and lowered only once the lay has laid it.
+            # Perturbations: never raise it, or lower it before the lay.
+            pend = script.index('if [ "$NO_SCHEMA" -eq 0 ]; then\n  SCHEMA_PENDING=1\n')
+            self.assertLess(pend, admit)
+            lowered = script.index("  laid\n  SCHEMA_PENDING=0\n")
+            self.assertGreater(lowered, script.index('  SCHEMA_ANSWER=$(python3 -I -c'), "lowered after admin answered laid")
             # **A signal pending across the admitting rename** (#667's second
             # review): bash runs the trap once the rename returns, before
             # ADMITTED=1, and the note reads the admission off the disk, the
@@ -3150,6 +3165,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("m1 stands made, but systemctl refused to enable weaver-web-gate-con@m1.path", result.stderr)
         self.assertNotIn("before creating it again", result.stderr)
+        # The lay is the run's last step, so the refusal says none is laid.
+        self.assertRegex(result.stderr, r"No schema is laid yet, since the lay is this run's last step: "
+                                        r"then lay \S+/schema-template-1\.toml with the lay-schema verb as root")
+        self.assertNotIn("== schema", result.stdout)
 
     def test_a_refused_service_step_names_the_gate_con_instance_in_its_recovery(self):
         # #705's review: a refusal of the weaver-admin service's step stops
@@ -6097,6 +6116,7 @@ esac
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f"REFUSED: m1 stands made, but {said}", result.stderr)
                 self.assertIn("journalctl -u weaver-admin.service", result.stderr)
+                self.assertIn("No schema is laid yet, since the lay is this run's last step", result.stderr)
                 if "RESTARTS_GROW" in env:
                     self.assertIn("FAILED: weaver-admin.service was restarted by systemd in the settle (restarts 0, then 1)",
                                   result.stderr)

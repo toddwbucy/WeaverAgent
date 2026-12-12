@@ -2062,7 +2062,10 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   names no schema, a lay that stopped between its two writes, it writes the key. Any
   other case refuses and writes nothing, since a changed schema is a new agent and no
   ask replaces a schema laid. **So the key and the laid bytes cannot disagree: admin
-  writes both, or refuses.**
+  writes both, or refuses.** One refusal follows a write: where the declaration is
+  edited while the lay holds its locks, after the file is laid and before the key is
+  written, the lay refuses `BoundaryUnverified`, the file laid and the declaration as
+  the edit left it, and **the same lay asked again completes it**, writing the key.
 - **The lay judges the file under the grammar and proves no named query**
   (`weaver-types-Spec` section 2.1). The root program links no engine, so a query is
   proved only by the state member at its open (`weaver-state-Spec` section 3). A laid
@@ -2088,7 +2091,8 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   naming `state-schema` where its binding stands no declared table, `SchemaRefused`
   naming `frame`, `digest` or `encoding` for the input, the member the schema grammar
   names for bytes it refuses, or `laid` where another schema is laid or named,
-  `BoundaryUnverified` where a laid file does not judge, `AgentRunning` or
+  `BoundaryUnverified` where a laid file does not judge or the declaration changed
+  under the lay (above, which the same lay asked again completes), `AgentRunning` or
   `InvocationInFlight`.
 
 **`install_state`**, then the bytes:
