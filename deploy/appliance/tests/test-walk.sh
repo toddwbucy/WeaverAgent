@@ -1535,6 +1535,7 @@ world w4p; rm -rf "$S/w/w4p/disks/sdb" "$S/w/w4p/disks/sdc"
 rc=$(rc_of walk root w4p no-disk "No disk besides the system's own: both uses in folders on it." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n\n'))
 want "W4: with no spare disk, both uses go in folders on the system's own disk" no-disk 1 "$rc" \
     '^This machine has no disk besides this system.s own, so both go in folders on it\.' \
+    '^The agent.s home is not capped there, and what state holds can fill this system.s own disk, which the machine runs from\.$' \
     '^The state folder /srv/weaver-state is mounted at /mnt/weaver/state\.$' '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
 [ "$(calls w4p mkfs)" = 0 ] && [ "$(calls w4p wipefs)" = 0 ] && fstab_of w4p | grep -qxF '/srv/weaver-state /mnt/weaver/state none bind,nofail 0 0' \
     && ok "  and nothing is erased, and both binds are in fstab" || bad "W4: no-disk's fstab: $(fstab_of w4p | tr '\n' '|')"
@@ -1578,6 +1579,30 @@ rm -f -- "$S/w/w4t/root/mnt/weaver/models"; mkdir -p "$S/w/w4t/root/mnt/weaver/m
 rc=$(rc_of walk root w4t moved-again "The walk again, with another mount at the models place." < <(printf %s "$NETY"$'\n'))
 want "W4: a place where the folder is not bound is not taken as set up" moved-again 1 "$rc" \
     '^Setup was started on this machine before\. It goes on where it stopped\.$' '^The models folder will be mounted at /mnt/weaver/models\.$'
+# the other use's folder typed as a place
+world w4v; rm -rf "$S/w/w4v/disks/sdb" "$S/w/w4v/disks/sdc"
+rc=$(rc_of walk root w4v other-folder-as-place "Both uses in folders on the system's disk, and the models folder typed as state's place." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n/srv/weaver-models\n\n\n'))
+want "W4: a place is never the other use's folder, nor inside it" other-folder-as-place 1 "$rc" \
+    '^That place cannot hold the folder: it is the models folder, or inside it\.' '^The state folder /srv/weaver-state is mounted at /mnt/weaver/state\.$'
+# a models folder recorded on a state disk that is no longer the state disk
+world w4w; u=$(cat "$S/w/w4w/disks/sdc/uuid"); mkdir -p "$S/w/w4w/root/var/lib/weaver-setup"
+printf 'name=sdc\nuuid=%s\nsize=%s\n' "$u" "$(cat "$S/w/w4w/disks/sdc/size")" >"$S/w/w4w/root/var/lib/weaver-setup/disk-state"
+printf 'shape=folder\non=state\nhost=0000ffff-0000-4000-8000-00000000dead\n' >"$S/w/w4w/root/var/lib/weaver-setup/disk-models"
+rc=$(rc_of walk root w4w folder-host-gone "The models' folder names a state disk that is no longer the state disk." < <(printf %s "$NETY"))
+want "W4: a folder on a disk that is no longer the state disk is chosen again" folder-host-gone 1 "$rc" \
+    '^The state disk was chosen before: sdc\.$' 'Which disk is the models disk'
+# the state disk, mounted at its place on a resumed walk, picked for the models
+world w4u; echo /mnt/weaver/state >"$S/w/w4u/disks/sdc/inuse"; u=$(cat "$S/w/w4u/disks/sdc/uuid"); mkdir -p "$S/w/w4u/root/var/lib/weaver-setup"
+printf 'name=sdc\nuuid=%s\nsize=%s\n' "$u" $((500 * GIB)) >"$S/w/w4u/root/var/lib/weaver-setup/disk-state"
+rc=$(rc_of walk root w4u state-disk-in-use "A resumed walk: the state disk mounted at its place, and picked for the models." < <(printf %s "$NETY"$'3\n'))
+want "W4: the state disk, mounted at its place, still takes the models in a folder" state-disk-in-use 1 "$rc" \
+    '^The models go in a folder on the state disk, \.weaver-models at its place\.'
+lacks "  and is not refused as in use" state-disk-in-use 'Part of that disk is'
+# a folder's path that is a link
+world w4x; rm -rf "$S/w/w4x/disks/sdc"; mkdir -p "$S/w/w4x/root/srv" "$S/w/w4x/elsewhere"; ln -s "$S/w/w4x/elsewhere" "$S/w/w4x/root/srv/weaver-models"
+rc=$(rc_of walk root w4x folder-is-link "The models folder's path stands as a link." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: a folder's path that is a link is refused" folder-is-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: it is a link, or an account.s\.$'
+[ "$(calls w4x 'mount --bind')" = 0 ] && ok "  and nothing is bound" || bad "W4: a link was bound"
 # the folder typed as its own place
 world w4s; rm -rf "$S/w/w4s/disks/sdc"
 rc=$(rc_of walk root w4s folder-as-place "The models in a folder on the system's disk, and the folder typed as their place." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n/srv/weaver-models\n\n'))

@@ -888,7 +888,13 @@ this_machine() {
 # disk_done ROLE: the record names a disk for ROLE and that disk is attached.
 disk_done() {
     local u
-    [ "$(rec_get "$STATE/disk-$1" shape)" = folder ] && return 0
+    if [ "$(rec_get "$STATE/disk-$1" shape)" = folder ]; then
+        # A folder on the state disk stands only while that disk is the state disk and attached.
+        [ "$(rec_get "$STATE/disk-$1" on)" = system ] && return 0
+        [ "$(rec_get "$STATE/disk-state" shape)" != folder ] && disk_done state \
+            && [ "$(rec_get "$STATE/disk-$1" host)" = "$(rec_get "$STATE/disk-state" uuid)" ]
+        return
+    fi
     u=$(rec_get "$STATE/disk-$1" uuid)
     [ -n "$u" ] && index_of_uuid "$u" >/dev/null
 }
@@ -969,7 +975,8 @@ put_folder() {
     if [ "$on" = system ]; then say "$(subject "$role" one) in a folder on this system's own disk, /srv/weaver-$role. That disk is never erased."
     else say "$(subject "$role" one) in a folder on the state disk, .weaver-$role at its place. The state disk is not erased."
     fi
-    if [ "$role" = state ]; then
+    if [ "$role" = state ] && [ "$on" = system ]; then
+        say "The agent's home is not capped there, and what state holds can fill this system's own disk, which the machine runs from."
         free=$(df -B1 --output=avail -- "$R/" 2>/dev/null | tail -n 1 | tr -d ' ')
         if [[ $free =~ ^[0-9]+$ ]] && [ "$free" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
             small_state "This system's own disk has" "$(gib "$free") free" || return 1
@@ -977,7 +984,9 @@ put_folder() {
     fi
     ask "Type folder to use it, or back to choose again:"
     [ "$REPLY" = folder ] || return 1
-    rec_put "$STATE/disk-$role" shape=folder "on=$on" || refuse "Setup cannot write its record." "Type $START to try again."
+    local host=()
+    [ "$on" = state ] && host=("host=$(rec_get "$STATE/disk-state" uuid)")
+    rec_put "$STATE/disk-$role" shape=folder "on=$on" "${host[@]}" || refuse "Setup cannot write its record." "Type $START to try again."
     say "$(subject "$role" one) in a folder."
 }
 # choose ROLE WORDS: one disk for a use, formatted or kept, or a folder on a disk this
@@ -995,11 +1004,12 @@ choose_disk() {
         if [ "${D_STATUS[$i]}" = system ]; then
             put_folder "$role" "$words" system && return 0; continue
         fi
-        if [ "${D_STATUS[$i]}" = inuse ]; then
-            again "Part of that disk is ${D_DETAIL[$i]}." "Choose another disk."; continue
-        fi
+        # The state disk before the in-use refusal: on a resumed walk it is mounted at its place.
         if [ -n "$other" ] && { [ "${D_UUID[$i]}" = "$other" ] || [ "${D_NAME[$i]}" = "$(rec_get "$STATE/disk-state" name)" ]; }; then
             put_folder "$role" "$words" state && return 0; continue
+        fi
+        if [ "${D_STATUS[$i]}" = inuse ]; then
+            again "Part of that disk is ${D_DETAIL[$i]}." "Choose another disk."; continue
         fi
         if [ "$role" = state ] && [ "${D_SIZE[$i]}" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
             blank; small_state "This disk holds" "$(gib "${D_SIZE[$i]}")" || continue
@@ -1160,7 +1170,8 @@ place_done() {
     disk_done "$role" && [ -n "$p" ] && fstab_has "$role" "$p" && mounted_here "$role" "$p"
 }
 place_disk() {
-    local role=$1 default=$2 u p why kind=disk f=
+    local role=$1 default=$2 u p why kind=disk f= other_role=models of
+    [ "$role" = models ] && other_role=state
     u=$(rec_get "$STATE/disk-$role" uuid)
     if [ "$(rec_get "$STATE/disk-$role" shape)" = folder ]; then kind=folder; f=$(folder_of "$role"); fi
     while :; do
@@ -1173,10 +1184,19 @@ place_disk() {
             case $p/ in "$f"/*) why="it is the $role folder, or inside it" ;; esac
             [ -n "$why" ] || case $f/ in "$p"/*) why="the $role folder is inside it" ;; esac
         fi
+        # nor the other use's folder on the system's own disk, nor inside it, nor holding it
+        if [ -z "$why" ] && [ "$(rec_get "$STATE/disk-$other_role" on)" = system ]; then
+            of=/srv/weaver-$other_role
+            case $p/ in "$of"/*) why="it is the $other_role folder, or inside it" ;; esac
+            [ -n "$why" ] || case $of/ in "$p"/*) why="the $other_role folder is inside it" ;; esac
+        fi
         [ -z "$why" ] && break
         again "That place cannot hold the $kind: $why." "Type another place, or press Enter for $default."
     done
     mkdir -p -- "$R$p" || refuse "Setup cannot make the place $p." "Type $START again, and choose another place."
+    if [ -n "$f" ] && { [ -L "$R$f" ] || { [ -e "$R$f" ] && [ "$(stat -c %u -- "$R$f" 2>/dev/null)" != 0 ]; }; }; then
+        refuse "Setup cannot use the folder $f: it is a link, or an account's." "Move it aside, then type $START again."
+    fi
     if [ -n "$f" ]; then
         # The folder is root's, 0755, made by the walk, so create-agent.sh finds no name in
         # its path that another account could make (its creatable_in).

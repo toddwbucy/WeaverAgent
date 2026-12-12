@@ -304,15 +304,20 @@ both go in folders.
 - **A spare disk** is erased and formatted, or kept, as before. A kept state disk must hold
   an agent's folder, so a foreign disk is never adopted unformatted.
 - **The system's own disk**, picked for either use, is never erased: the use goes in a
-  folder on it, `/srv/weaver-<use>`, at the person's `folder`.
+  folder on it, `/srv/weaver-<use>`, at the person's `folder`. For state the walk says
+  first that the home is not capped there, and that state can fill the disk the machine
+  runs from.
 - **The state disk, picked for the models**, holds them in a folder on it,
-  `.weaver-models` at its place. The leading dot keeps it out of every agent's name.
+  `.weaver-models` at its place. The leading dot keeps it out of every agent's name. The
+  record names that disk's UUID, so the folder is chosen again where that disk is no longer
+  the state disk.
 - **State under 10 GiB is a warning**, not a refusal: a disk's size, or the free space of
   the system's own disk for a folder on it. The person types `go on` or goes back.
 - **Each place is a mount whatever the shape**, so the survey and Weaver Web read it as
   before. A folder is bind-mounted at its place, from fstab as
   `<folder> <place> none bind,nofail 0 0` under its mark. systemd mounts a bind after the
-  mount that holds its source. A folder's place is never the folder or inside it.
+  mount that holds its source. A place is never either use's folder, inside one or holding
+  one, and a folder's path that is a link or an account's is refused.
 - **The home's cap** follows the filesystem under the state place (the agent's step): a
   folder on the system's own disk is not capped.
 

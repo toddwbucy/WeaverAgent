@@ -47,6 +47,7 @@ This machine has these disks:
 Which disk is the state disk? Type its number: 1
 
 State goes in a folder on this system's own disk, /srv/weaver-state. That disk is never erased.
+The agent's home is not capped there, and what state holds can fill this system's own disk, which the machine runs from.
 Type folder to use it, or back to choose again: folder
 State goes in a folder.
 

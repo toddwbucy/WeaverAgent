@@ -418,6 +418,11 @@ finish@@the clean pass runs from start to end"
  "a bind is not told from another mount@@$F@@            && [ \"\$(stat -L -c %d:%i -- \"\$R\$f\" 2>/dev/null)\" = \"\$(stat -L -c %d:%i -- \"\$R\$2\" 2>/dev/null)\" ]@@            && true@@W4: a place where the folder is not bound is not taken as set up"
  "the folder is not left open to read@@$F@@mkdir -p -- \"\$R\$f\" && chown root:root -- \"\$R\$f\" && chmod 0755 -- \"\$R\$f\"@@mkdir -p -- \"\$R\$f\" && chown root:root -- \"\$R\$f\" && chmod 0700 -- \"\$R\$f\"@@W4: the state folder's mode"
  "a folder's place may be the folder@@$F@@            case \$p/ in \"\$f\"/*) why=\"it is the \$role folder, or inside it\" ;; esac@@            :@@W4: a folder's place is never the folder"
+ "the other use's folder may be a place@@$F@@        if [ -z \"\$why\" ] && [ \"\$(rec_get \"\$STATE/disk-\$other_role\" on)\" = system ]; then@@        if false; then@@W4: a place is never the other use's folder"
+ "a folder's state disk is not checked@@$F@@            && [ \"\$(rec_get \"\$STATE/disk-\$1\" host)\" = \"\$(rec_get \"\$STATE/disk-state\" uuid)\" ]@@            && true@@W4: a folder on a disk that is no longer the state disk is chosen again"
+ "the state disk in use is refused for the models@@$F@@        # The state disk before the in-use refusal: on a resumed walk it is mounted at its place.@@        [ \"\${D_STATUS[\$i]}\" != inuse ] || { again \"Part of that disk is \${D_DETAIL[\$i]}.\" \"Choose another disk.\"; continue; }@@W4: the state disk, mounted at its place, still takes the models"
+ "state on the system disk is not said to fill it@@$F@@        say \"The agent's home is not capped there, and what state holds can fill this system's own disk, which the machine runs from.\"@@        :@@W4: with no spare disk, both uses go in folders"
+ "a folder's path that is a link is taken@@$F@@    if [ -n \"\$f\" ] && { [ -L \"\$R\$f\" ] ||@@    if false && { [ -L \"\$R\$f\" ] ||@@W4: a folder's path that is a link is refused"
 )
 fails=0 runs=0
 for spec in "${P[@]}"; do

@@ -84,8 +84,9 @@ arise.
 ## Records
 
 `disk-<use>` keeps `name`, `uuid` and `size` for a whole disk. For a folder it holds
-`shape=folder`, `on=system` or `on=<other use>`, and `folder=<path>`. A walk resumed after
-the disk step reads either.
+`shape=folder` and `on=system` or `on=state`, and on the state disk `host=` that disk's
+UUID. The folder's path follows from them. A folder on the state disk stands only while
+that disk is the state disk and attached. A walk resumed after the disk step reads either.
 
 ## What changes
 
