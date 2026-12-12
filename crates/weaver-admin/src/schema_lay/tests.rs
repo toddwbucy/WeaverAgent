@@ -80,10 +80,27 @@ impl Fixture {
         Result<LifecycleAnswer, LifecycleRefusal>,
         Option<SchemaLogged>,
     ) {
+        self.settle();
         let mut laid = None;
         let mut wrote = None;
         let answer = lay(&self.config, input, &mut laid, &mut wrote);
         (answer, wrote)
+    }
+
+    /// **The run lock settled before a lay**: another test's thread that
+    /// forks while a lay holds this fixture's run lock carries the lock's
+    /// open description into its child until that child execs, so a second
+    /// lay at once meets a holder no run is. Waits, at most 2 seconds, for
+    /// no description to hold it. A lock this fixture's test holds on
+    /// purpose stays held, and the lay then meets it.
+    fn settle(&self) {
+        let run_directory = self.config.run_directory();
+        for _ in 0..200 {
+            if !crate::start::run_lock_held(&run_directory).unwrap_or(true) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
     }
 
     fn lock_files(&self) -> Vec<String> {
