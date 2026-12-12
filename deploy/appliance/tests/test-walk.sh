@@ -1621,6 +1621,8 @@ rc=$(umask 0000; rc_of walk root w4o umask-open "Both uses in folders on the sys
 want "W4: under a permissive umask the walk still sets both folders up" umask-open 1 "$rc" '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
 m=$(stat -c %a "$S/w/w4o/root/srv" "$S/w/w4o/root/mnt" "$S/w/w4o/root/mnt/weaver" 2>&1 | tr '\n' ' ')
 [ "$m" = "755 755 755 " ] && ok "  and every part it made is 0755" || bad "W4: the parts the walk made under umask 0000: $m"
+m=$(stat -c %a "$S/w/w4o/root/var/lib/weaver-setup" "$S/w/w4o/root/var/lib/weaver-setup/disk-models" 2>&1 | tr '\n' ' ')
+[ "$m" = "755 644 " ] && ok "  and its record is open to no account's writing" || bad "W4: the walk's record under umask 0000: $m"
 chmod 0755 "$S/w/w4z/root/srv"
 # the folder typed as its own place
 world w4s; rm -rf "$S/w/w4s/disks/sdc"

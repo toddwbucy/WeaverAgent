@@ -65,6 +65,9 @@
 # WALK_ROOT is set by the tests alone, so every file the walk reads or writes sits
 # under a scratch folder. On a machine it is empty.
 set -uo pipefail
+# Nothing the walk makes is open to another account's writing, whatever umask it was
+# started under: group and other write are added to the mask, which only ever tightens it.
+umask "$(printf '%04o' $(( 8#$(umask) | 8#022 )))"
 
 HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
 R=${WALK_ROOT:-}

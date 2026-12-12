@@ -427,6 +427,7 @@ finish@@the clean pass runs from start to end"
  "a part open to every account is taken@@$F@@        if (( 8#\$m & 8#022 )); then echo@@        if false; then echo@@W4: a folder under a part any account may write in is refused"
  "a mode that cannot be read passes@@$F@@|| { echo \"the mode of \$part cannot be read\"; return; }@@|| m=0@@W4: a part whose mode cannot be read is refused"
  "a part is made under the umask@@$F@@mkdir -m 0755 -- \"\$R\$part\" || return 1@@mkdir -- \"\$R\$part\" || return 1@@W4: the parts the walk made under umask 0000"
+ "the caller's umask is kept@@$F@@umask \"\$(printf '%04o' \$(( 8#\$(umask) | 8#022 )))\"@@:@@W4: the walk's record under umask 0000"
 )
 fails=0 runs=0
 for spec in "${P[@]}"; do

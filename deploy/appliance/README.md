@@ -319,7 +319,8 @@ both go in folders.
   mount that holds its source. A place is never either use's folder, inside one or holding
   one. A place's path and a folder's are refused where any part is a link, an account's,
   or open to any account's writing, and each part the walk makes is root's, 0755, whatever
-  the umask.
+  the umask. The walk adds group and other write to its umask at its start, so its record
+  is open to no account's writing either.
 - **The home's cap** follows the filesystem under the state place (the agent's step): a
   folder on the system's own disk is not capped.
 
