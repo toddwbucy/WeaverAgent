@@ -776,7 +776,7 @@ territory and `weaver-<name>-admin` to read the declaration, the draft, the logs
 save points. They need a fresh login before they apply (`newgrp` selects one group in
 one shell). The gate's caller is the box's gate-con account alone, and the gate refuses
 every `system` line: on the operator's ruling of 2026-12-02 the prompt is entered by
-admin's `seed` verb with the agent unloaded, through admin-con or from a root shell
+admin's `install-state` verb (`seed` its alias) with the agent unloaded, through admin-con or from a root shell
 reading the draft `system-prompt.md` (`HowToDeployANewAgent.md` section 4).
 
 Every agent has a store (the operator's ruling of 2026-12-02): its system prompt is
@@ -784,7 +784,7 @@ state, and the store engine `none` is retired, refused at the parse. Karl, made 
 one by hand, is taken down and made again with `create-agent.sh`
 (`HowToDeployANewAgent.md` section 3). The determinism runs that compare against it
 move to an agent made with the default store, its prompt entered through admin's
-`seed`; their scripts change in their own act.
+`install-state`; their scripts change in their own act.
 
 Then, for each, once its first loop is installed (`HowToDeployANewAgent.md` section 4),
 since a new agent holds none:

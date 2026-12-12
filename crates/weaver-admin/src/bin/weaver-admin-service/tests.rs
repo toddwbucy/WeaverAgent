@@ -408,7 +408,7 @@ fn the_opening_refusals_carry_their_words() {
         ),
         (long, "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":8,"purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":9,"purpose":"control","agent":"a1"}}"#.into(),
             "version_unknown",
         ),
         (
@@ -429,7 +429,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5, 6, 7])
+                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8])
                 )
             }
             "purpose_unknown" => {
@@ -1434,7 +1434,7 @@ fn the_transcript_is_the_services_own() {
     for (case, line) in [
         (
             "opening refused: version",
-            r#"{"weaver_admin":{"version":8,"purpose":"control","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":9,"purpose":"control","agent":"a1"}}"#.to_string(),
         ),
         (
             "opening refused: purpose",
@@ -1690,6 +1690,70 @@ fn the_transcript_is_the_services_own() {
     r.answer("run ended at version 6", &mut u);
     r.ask("run ended at version 6", &mut u, RUN_ASK);
     r.answer("run ended at version 6", &mut u);
+    // Version 8's schema laid and Install state, after version 7's: the
+    // eighteen grants, a lay laid and a lay refused, an install, the
+    // prompt's ask on `install-state`, `seed_state` on its alias, and a
+    // `lay_schema` at version 7.
+    fx.put("granted", "seed\ncheck-model\nlay-schema\ninstall-state\n");
+    let mut v = fx.client();
+    r.ask("control at version 8", &mut v, &opening_v8("control"));
+    r.answer("control at version 8", &mut v);
+    r.ask("grants at version 8", &mut v, r#"{"grants":{}}"#);
+    r.answer("grants at version 8", &mut v);
+    for (case, script) in [
+        (
+            "schema laid",
+            format!("cat >/dev/null; printf '%s\\n' '{}'; exit 0", schema_laid_answer()),
+        ),
+        (
+            "schema refused: grammar",
+            r#"cat >/dev/null; printf '%s\n' '{"kind":"schema_refused","cause":{"grammar":{"field":"table.0.name"}}}'; exit 1"#
+                .to_string(),
+        ),
+    ] {
+        fx.put("run-lay-schema", &format!("{script}\n"));
+        r.ask(case, &mut v, &lay_schema_ask(SCHEMA));
+        let _ = v.stream.write_all(SCHEMA);
+        r.answer(case, &mut v);
+        r.answer(case, &mut v);
+    }
+    fx.put(
+        "run-install-state",
+        &format!(
+            "cat >/dev/null; printf '%s\\n' '{}'; exit 0\n",
+            state_seeded_answer()
+        ),
+    );
+    r.ask("state installed", &mut v, &install_state_ask(STATE));
+    let _ = v.stream.write_all(STATE);
+    r.answer("state installed", &mut v);
+    r.answer("state installed", &mut v);
+    fx.put(
+        "run-seed",
+        &format!(
+            "cat >/dev/null; printf '%s\\n' '{}'; exit 0\n",
+            state_seeded_answer()
+        ),
+    );
+    r.ask("seed state as the alias", &mut v, &seed_state_ask(STATE));
+    let _ = v.stream.write_all(STATE);
+    r.answer("seed state as the alias", &mut v);
+    r.answer("seed state as the alias", &mut v);
+    r.ask(
+        "length outside the six framed asks",
+        &mut v,
+        r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#,
+    );
+    r.answer("length outside the six framed asks", &mut v);
+    let mut w = fx.client();
+    r.ask("lay schema at version 7", &mut w, &opening_v7("control"));
+    r.answer("lay schema at version 7", &mut w);
+    r.ask(
+        "lay schema at version 7",
+        &mut w,
+        r#"{"lay_schema":{"principal":{"kind":"server"}}}"#,
+    );
+    r.answer("lay schema at version 7", &mut w);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
@@ -3035,6 +3099,48 @@ fn send_install_prompt(client: &mut Client, bytes: &[u8]) {
     client.stream.write_all(bytes).unwrap();
 }
 
+fn opening_v8(purpose: &str) -> String {
+    format!(r#"{{"weaver_admin":{{"version":8,"purpose":"{purpose}","agent":"a1"}}}}"#)
+}
+
+/// A schema file's bytes, template 1's first table (section 8.16).
+const SCHEMA: &[u8] = b"[[table]]\nname = \"entries\"\nkey = \"key\"\n\n[[table.column]]\nname = \"key\"\ntype = \"text\"\nrequired = true\n";
+
+/// The `lay_schema` ask for `bytes`, as the contract writes it.
+fn lay_schema_ask(bytes: &[u8]) -> String {
+    format!(
+        r#"{{"lay_schema":{{"length":{},"sha256":"{}","version":3,"origin":"sv-0123456789abcdef","principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#,
+        bytes.len(),
+        sha(bytes)
+    )
+}
+
+fn send_lay_schema(client: &mut Client, bytes: &[u8]) {
+    client
+        .stream
+        .write_all(format!("{}\n", lay_schema_ask(bytes)).as_bytes())
+        .unwrap();
+    client.stream.write_all(bytes).unwrap();
+}
+
+/// The root program's `SchemaLaid` for [`SCHEMA`], as section 8.16 writes it.
+fn schema_laid_answer() -> String {
+    format!(
+        r#"{{"kind":"schema_laid","sha256":"{}","bytes":{},"version":3,"origin":"sv-0123456789abcdef","again":false}}"#,
+        sha(SCHEMA),
+        SCHEMA.len()
+    )
+}
+
+/// The `install_state` ask for `bytes`, as the contract writes it.
+fn install_state_ask(bytes: &[u8]) -> String {
+    format!(
+        r#"{{"install_state":{{"length":{},"sha256":"{}","principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#,
+        bytes.len(),
+        sha(bytes)
+    )
+}
+
 fn opening_v7(purpose: &str) -> String {
     format!(r#"{{"weaver_admin":{{"version":7,"purpose":"{purpose}","agent":"a1"}}}}"#)
 }
@@ -3164,6 +3270,18 @@ fn elapsed_is_read_on_the_monotonic_clock() {
 }
 
 impl Fixture {
+    /// A control connection opened at version 8, its `open` read.
+    fn opened_v8(&self) -> Client {
+        let mut client = self.client();
+        client.send(&opening_v8("control"));
+        assert_eq!(
+            client.line(),
+            format!(r#"{{"open":{{"version":8,"instance":"{INSTANCE}"}}}}"#),
+            "a version 8 opening is answered open at version 8"
+        );
+        client
+    }
+
     /// A control connection opened at version 7, its `open` read.
     fn opened_v7(&self) -> Client {
         let mut client = self.client();
@@ -4130,4 +4248,276 @@ fn a_seed_state_hands_seed_the_state_forms_line() {
     want.extend_from_slice(STATE);
     assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
     assert_eq!(fx.argv(), vec![fx.read_line("seed"), fx.run_line("seed")]);
+}
+
+// ---------------------------------------------------------------------------
+// Version 8: the schema laid and Install state (section 8.16)
+
+/// **Version 8's grants name eighteen**: version 7's sixteen, then
+/// `lay-schema` and `install-state`, `seed` staying among the sixteen, each
+/// read on its own fixed line. Perturbation: leave the two out of the
+/// grants, and the list and the count are short.
+#[test]
+fn the_grants_of_version_8_name_the_two_lines_after_the_sixteen() {
+    let fx = fixture("grants-v8");
+    fx.put("granted", "show\nseed\nlay-schema\ninstall-state\n");
+    let mut c = fx.opened_v8();
+    c.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        c.line(),
+        r#"{"grants":{"verbs":["show","seed","lay-schema","install-state"]}}"#
+    );
+    let reads = fx.argv();
+    assert_eq!(reads.len(), 18, "version 8 reads eighteen grants");
+    assert_eq!(
+        reads[16..],
+        [fx.read_line("lay-schema"), fx.read_line("install-state")]
+    );
+    let mut c = fx.opened_v7();
+    c.send(r#"{"grants":{}}"#);
+    assert_eq!(c.line(), r#"{"grants":{"verbs":["show","seed"]}}"#);
+    assert_eq!(fx.argv().len(), 18 + 16, "version 7 still reads sixteen");
+}
+
+/// **`lay_schema` and `install_state` are version 8's alone**: below it
+/// each is `ask_unknown`, or `ask_malformed` naming a length, and closes.
+/// Perturbation: judge them at version 7, and a grant is read.
+#[test]
+fn the_schema_asks_are_version_8_s_alone() {
+    let fx = fixture("asks-v8");
+    fx.put("granted", "lay-schema\ninstall-state\n");
+    for ask in [
+        r#"{"lay_schema":{"principal":{"kind":"server"}}}"#,
+        r#"{"install_state":{"principal":{"kind":"server"}}}"#,
+    ] {
+        let mut c = fx.opened_v7();
+        c.send(ask);
+        assert_eq!(word(&c.value()), "ask_unknown", "{ask}");
+    }
+    let mut c = fx.opened_v7();
+    c.send(&lay_schema_ask(SCHEMA));
+    let refused = c.value();
+    assert_eq!(word(&refused), "ask_malformed");
+    assert_eq!(
+        refused["refused"]["detail"],
+        "an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone"
+    );
+    assert!(c.closed());
+    let mut c = fx.opened_v8();
+    c.send(r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#);
+    let refused = c.value();
+    assert_eq!(
+        refused["refused"]["detail"],
+        "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state or a lay_schema alone"
+    );
+    assert!(c.closed());
+    assert!(fx.argv().is_empty(), "nothing is read or run");
+}
+
+/// **A `lay_schema`'s frame is judged at its own bound with its two
+/// members**: a length out of 1 to 65536, a version out of 1 to 2^63 - 1 or
+/// missing, and an origin empty, past 255 bytes, holding a non-printable
+/// byte or missing are each `ask_malformed` and close. A frame of 65536
+/// bytes is taken, its grant read on `lay-schema`. Perturbation: judge it at
+/// `install_loop`'s bound, and the 65537 row reads a grant.
+#[test]
+fn a_lay_schemas_frame_is_judged_at_its_own_bound() {
+    let fx = fixture("schema-shape");
+    let good = sha(SCHEMA);
+    let ask = |length: &str, version: &str, origin: &str| {
+        format!(
+            r#"{{"lay_schema":{{"length":{length},"sha256":"{good}"{version}{origin},"principal":{{"kind":"server"}}}}}}"#
+        )
+    };
+    let long = format!(r#","origin":"{}""#, "o".repeat(256));
+    for (line, what) in [
+        (ask("0", r#","version":1"#, r#","origin":"o""#), "length 0"),
+        (
+            ask("65537", r#","version":1"#, r#","origin":"o""#),
+            "length 65537",
+        ),
+        (ask("1", r#","version":0"#, r#","origin":"o""#), "version 0"),
+        (
+            ask("1", r#","version":9223372036854775808"#, r#","origin":"o""#),
+            "version 2^63",
+        ),
+        (
+            ask("1", r#","version":"1""#, r#","origin":"o""#),
+            "version a string",
+        ),
+        (ask("1", "", r#","origin":"o""#), "no version"),
+        (
+            ask("1", r#","version":1"#, r#","origin":"""#),
+            "an empty origin",
+        ),
+        (ask("1", r#","version":1"#, &long), "an origin of 256"),
+        (ask("1", r#","version":1"#, r#","origin":"a\tb""#), "a tab"),
+        (ask("1", r#","version":1"#, ""), "no origin"),
+    ] {
+        let mut c = fx.opened_v8();
+        c.send(&line);
+        assert_eq!(word(&c.value()), "ask_malformed", "{what}");
+        assert!(c.closed(), "{what}");
+    }
+    assert!(fx.argv().is_empty());
+    let bytes = vec![b'#'; 65_536];
+    let mut c = fx.opened_v8();
+    send_lay_schema(&mut c, &bytes);
+    let refused = c.value();
+    assert_eq!(word(&refused), "not_granted");
+    assert_eq!(
+        refused["refused"]["detail"],
+        "the grant read of the root line lay-schema answers not granted"
+    );
+    assert_eq!(fx.argv(), vec![fx.read_line("lay-schema")]);
+}
+
+/// **A `lay_schema`'s bytes reach `lay-schema` under the schema's line**,
+/// section 8.16: the root program's standard input is exactly
+/// `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}`,
+/// a newline, the bytes untouched, then its end, the principal left out,
+/// and its `SchemaLaid` comes back as `ran`. Perturbation: drop the
+/// schema's members from the line, and the standard input differs.
+#[test]
+fn a_lay_schema_hands_lay_schema_the_schemas_line() {
+    let fx = fixture("lay-schema");
+    fx.put("granted", "lay-schema\n");
+    fx.put(
+        "run-lay-schema",
+        &format!(
+            "cat >\"$d/stdin\"\nprintf '%s\\n' '{}'\nexit 0\n",
+            schema_laid_answer()
+        ),
+    );
+    let mut c = fx.opened_v8();
+    send_lay_schema(&mut c, SCHEMA);
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "lay-schema");
+    assert_eq!(ran["ran"]["exit_code"], 0);
+    assert_eq!(ran["ran"]["answer"]["kind"], "schema_laid");
+    let mut want = format!(
+        "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"schema\",\"version\":3,\"origin\":\"sv-0123456789abcdef\"}}\n",
+        SCHEMA.len(),
+        sha(SCHEMA)
+    )
+    .into_bytes();
+    want.extend_from_slice(SCHEMA);
+    assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
+    assert_eq!(
+        fx.argv(),
+        vec![fx.read_line("lay-schema"), fx.run_line("lay-schema")]
+    );
+}
+
+/// **An origin holding `"` or `\\` reaches the root program as the service
+/// spells a JSON string**, one escape each, the one spelling the root
+/// program admits. Perturbation: write the origin unescaped, and the line
+/// does not parse.
+#[test]
+fn a_lay_schemas_origin_is_spelled_as_one_json_string() {
+    let fx = fixture("lay-schema-origin");
+    fx.put("granted", "lay-schema\n");
+    fx.put("run-lay-schema", "cat >\"$d/stdin\"\nexit 1\n");
+    let mut c = fx.opened_v8();
+    let origin = r#"a "q" \ b"#;
+    c.stream
+        .write_all(
+            format!(
+                "{}\n",
+                serde_json::json!({"lay_schema": {
+                    "length": SCHEMA.len(),
+                    "sha256": sha(SCHEMA),
+                    "version": 1,
+                    "origin": origin,
+                    "principal": {"kind": "server"},
+                }})
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+    c.stream.write_all(SCHEMA).unwrap();
+    assert!(c.value().get("started").is_some());
+    let _ = c.value();
+    let stdin = std::fs::read(fx.dir.join("stdin")).unwrap();
+    let line = &stdin[..stdin.iter().position(|b| *b == b'\n').unwrap()];
+    let parsed: Value = serde_json::from_slice(line).unwrap();
+    assert_eq!(parsed["origin"], origin);
+    assert!(
+        std::str::from_utf8(line)
+            .unwrap()
+            .ends_with(r#","origin":"a \"q\" \\ b"}"#)
+    );
+}
+
+/// **`install_state` is `seed_state` renamed, run on `install-state`**, and
+/// at version 8 `install_prompt` runs `install-state` too, while
+/// `seed_state` stays on its alias's `seed` line; at version 7
+/// `install_prompt` still runs `seed`. Perturbation: leave `install_prompt`
+/// on `seed` at version 8, and its run line differs.
+#[test]
+fn install_state_and_the_prompt_run_install_state_at_version_8() {
+    let fx = fixture("install-state");
+    fx.put("granted", "seed\ninstall-state\n");
+    fx.put(
+        "run-install-state",
+        &format!(
+            "cat >\"$d/stdin\"\nprintf '%s\\n' '{}'\nexit 0\n",
+            state_seeded_answer()
+        ),
+    );
+    fx.put(
+        "run-seed",
+        "cat >/dev/null\nprintf '%s\\n' '{\"kind\":\"prompt_refused\",\"cause\":\"frame\"}'\nexit 1\n",
+    );
+    let mut c = fx.opened_v8();
+    c.stream
+        .write_all(format!("{}\n", install_state_ask(STATE)).as_bytes())
+        .unwrap();
+    c.stream.write_all(STATE).unwrap();
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "install-state");
+    assert_eq!(ran["ran"]["answer"]["kind"], "state_seeded");
+    let mut want = format!(
+        "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"state\"}}\n",
+        STATE.len(),
+        sha(STATE)
+    )
+    .into_bytes();
+    want.extend_from_slice(STATE);
+    assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
+    let prompt = b"You are Ada.";
+    let prompt_ask = |bytes: &[u8]| {
+        format!(
+            r#"{{"install_prompt":{{"length":{},"sha256":"{}","principal":{{"kind":"server"}}}}}}"#,
+            bytes.len(),
+            sha(bytes)
+        )
+    };
+    for (version_8, line) in [(true, "install-state"), (false, "seed")] {
+        let mut c = if version_8 {
+            fx.opened_v8()
+        } else {
+            fx.opened_v7()
+        };
+        c.stream
+            .write_all(format!("{}\n", prompt_ask(prompt)).as_bytes())
+            .unwrap();
+        c.stream.write_all(prompt).unwrap();
+        assert!(c.value().get("started").is_some(), "{line}");
+        let ran = c.value();
+        assert_eq!(ran["ran"]["verb"], line, "install_prompt runs {line}");
+    }
+    let mut c = fx.opened_v8();
+    send_seed_state(&mut c, STATE);
+    assert!(c.value().get("started").is_some());
+    assert_eq!(
+        c.value()["ran"]["verb"],
+        "seed",
+        "seed_state keeps its alias"
+    );
+    let argv = fx.argv();
+    assert!(argv.contains(&fx.run_line("install-state")));
+    assert!(argv.contains(&fx.run_line("seed")));
 }

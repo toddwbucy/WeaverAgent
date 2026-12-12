@@ -39,9 +39,18 @@ pub enum Request {
     InstallLoop(AgentName),
     /// Read the agent's loop wire file back, taking no lock.
     ReadLoop(AgentName),
-    /// Enter the system prompt from the frame on standard input, under one
-    /// `Seeding` run, per `weaver-admin-Spec` section 4.
+    /// Enter the system prompt, or the prompt and the agent's named state,
+    /// from the frame on standard input, under one `Seeding` run, per
+    /// `weaver-admin-Spec` section 4: `seed` renamed on the operator's ruling
+    /// of 2026-12-11.
+    InstallState(AgentName),
+    /// `install-state`'s alias while the service speaks version 8: the same
+    /// verb on its own fixed line.
     Seed(AgentName),
+    /// Lay the agent's schema file from the frame on standard input and
+    /// write the declaration's `[state-schema]`, per `weaver-admin-Spec`
+    /// section 4, the schema, laid.
+    LaySchema(AgentName),
     /// Read back the prompt the next load seats, taking no lock, per
     /// `weaver-admin-Spec` section 4.
     ReadPrompt(AgentName),
@@ -76,7 +85,9 @@ impl Request {
             Request::ForceUnload(_) => "force-unload",
             Request::InstallLoop(_) => "install-loop",
             Request::ReadLoop(_) => "read-loop",
+            Request::InstallState(_) => "install-state",
             Request::Seed(_) => "seed",
+            Request::LaySchema(_) => "lay-schema",
             Request::ReadPrompt(_) => "read-prompt",
             Request::ListSavePoints(_) => "list-save-points",
             Request::GateKey(_) => "gate-request",
@@ -98,7 +109,9 @@ impl Request {
             | Request::Restore(agent)
             | Request::ForceUnload(agent)
             | Request::InstallLoop(agent)
+            | Request::InstallState(agent)
             | Request::Seed(agent)
+            | Request::LaySchema(agent)
             | Request::ReadLoop(agent)
             | Request::ReadPrompt(agent)
             | Request::ListSavePoints(agent)
@@ -164,7 +177,9 @@ where
         "force-unload" => Ok(Request::ForceUnload(named(rest)?)),
         "install-loop" => Ok(Request::InstallLoop(named(rest)?)),
         "read-loop" => Ok(Request::ReadLoop(named(rest)?)),
+        "install-state" => Ok(Request::InstallState(named(rest)?)),
         "seed" => Ok(Request::Seed(named(rest)?)),
+        "lay-schema" => Ok(Request::LaySchema(named(rest)?)),
         "read-prompt" => Ok(Request::ReadPrompt(named(rest)?)),
         "list-save-points" => Ok(Request::ListSavePoints(named(rest)?)),
         "gate-request" => Ok(Request::GateKey(named(rest)?)),

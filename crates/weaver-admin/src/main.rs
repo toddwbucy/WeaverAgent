@@ -55,6 +55,7 @@ mod restore_input;
 mod save_points;
 mod scope;
 // Dormant root lifecycle composition; selected only with the qualified worker.
+mod schema_lay;
 #[allow(dead_code)]
 mod serving_capture_window;
 #[allow(dead_code)]
@@ -486,6 +487,7 @@ fn dispatch_said(
             &Err(refusal.clone()),
             Final {
                 laid: None,
+                schema: None,
                 entries: None,
                 after: Vec::new(),
                 start,
@@ -495,6 +497,7 @@ fn dispatch_said(
         return Err(refusal);
     }
     let mut laid = None;
+    let mut schema_wrote = None;
     let mut entries_laid = None;
     let mut after = Vec::new();
     let (verb, outcome): (&'static str, Result<Said, LifecycleRefusal>) = match request {
@@ -502,9 +505,33 @@ fn dispatch_said(
             "install-loop",
             install_loop(config, &agent, input, &mut laid).map(Said::from),
         ),
+        surface::Request::InstallState(agent) => (
+            "install-state",
+            prompt_seed::seed(
+                config,
+                &agent,
+                prompt_seed::InstallWord::InstallState,
+                input,
+                &mut laid,
+                &mut entries_laid,
+            )
+            .map(Said::from),
+        ),
         surface::Request::Seed(agent) => (
             "seed",
-            prompt_seed::seed(config, &agent, input, &mut laid, &mut entries_laid).map(Said::from),
+            prompt_seed::seed(
+                config,
+                &agent,
+                prompt_seed::InstallWord::Seed,
+                input,
+                &mut laid,
+                &mut entries_laid,
+            )
+            .map(Said::from),
+        ),
+        surface::Request::LaySchema(_) => (
+            "lay-schema",
+            schema_lay::lay(config, input, &mut laid, &mut schema_wrote).map(Said::from),
         ),
         surface::Request::GateKey(_) => ("gate-request", gate_request(config).map(Said::from)),
         surface::Request::GateAdopt(_) => (
@@ -534,6 +561,7 @@ fn dispatch_said(
         &answered,
         Final {
             laid,
+            schema: schema_wrote,
             entries: entries_laid,
             after,
             start,
@@ -546,6 +574,7 @@ fn dispatch_said(
 /// What an act's final line carries beside its verb and outcome.
 struct Final<'a> {
     laid: Option<(String, u64)>,
+    schema: Option<log::SchemaLogged>,
     entries: Option<weaver_types::SeedEntries>,
     after: Vec<String>,
     start: &'a acts::ActStart,
@@ -605,6 +634,7 @@ fn record_final(
             Err(refusal) => surface::render_refusal(refusal),
         },
         act.laid,
+        act.schema,
         act.entries,
         act.after,
         Some(log::Timed {
@@ -649,7 +679,9 @@ fn dispatch_answer(
         surface::Request::PlanUpdate(agent) => ("plan-update", plan(config, &agent)),
         surface::Request::CheckModel(agent) => ("check-model", model_check::run(config, &agent)),
         surface::Request::InstallLoop(_)
+        | surface::Request::InstallState(_)
         | surface::Request::Seed(_)
+        | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
         | surface::Request::ReadPrompt(_)
@@ -1262,6 +1294,24 @@ fn read_declaration(config: &ServiceConfig) -> Result<String, LifecycleRefusal> 
     // The record's `declaration`, as the inventory read it (Spec section 8).
     acts::note_declaration(source.as_bytes());
     Ok(source)
+}
+
+/// **`agent.toml`'s bytes, opened and judged as [`read_declaration`] opens
+/// and judges it, noting nothing**: a read after the act's own, which must
+/// not stand as the declaration the act's record names (`lay-schema`'s
+/// reads at its steps 6 and 7, `weaver-admin-Spec` section 4).
+fn read_declaration_bytes(config: &ServiceConfig) -> Result<Vec<u8>, LifecycleRefusal> {
+    use std::io::Read;
+    let mut file = open_declaration(config.territory_fd()?, &config.territory, config.access_gid)?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(|_| {
+        diag!(
+            "weaver-admin: the territory's agent.toml does not read, in {}",
+            config.territory.display()
+        );
+        LifecycleRefusal::BoundaryUnverified
+    })?;
+    Ok(bytes)
 }
 
 /// Open `agent.toml` beneath the territory's descriptor and judge it, as
@@ -1881,7 +1931,7 @@ fn run_load(
     seeding: Option<&Seeding<'_>>,
     laid: &mut Option<(String, u64)>,
 ) -> Result<(), LifecycleRefusal> {
-    let verb = if seeding.is_some() { "seed" } else { "load" };
+    let verb = seeding.map_or("load", |seeding| seeding.word.spelled());
     let run_directory = config.run_directory();
     // **The marker is read before anything stands, and a marker that does
     // not read refuses the load** (the custody audit's G8): it is the reset
@@ -1918,7 +1968,7 @@ fn run_load(
     // the copy laid: a declaration saved larger since step 2 would carry the
     // enter past one envelope.
     if let Some(seeding) = seeding {
-        prompt_seed::judge_seeding(config, agent, &inventory, seeding.text)?;
+        prompt_seed::judge_seeding(config, agent, &inventory, seeding.text, seeding.word)?;
     }
     // **The publication opens the validate step, under the run lock**, per
     // Spec sections 3 and 6: what an unclean stop left in the room is
@@ -2242,6 +2292,8 @@ struct Seeding<'a> {
     frame: &'a loop_folder::Frame,
     text: &'a str,
     entries: Option<&'a prompt_seed::StateEntries>,
+    /// The line the install was asked by, which the records name.
+    word: prompt_seed::InstallWord,
 }
 
 /// **The enter crosses with its descriptors on one message** (Spec section
@@ -2288,7 +2340,7 @@ fn send_enter(
 /// written or sealed refuses as a descriptor the enter cannot carry.
 fn sealed_entries(canonical: &str) -> Result<std::os::fd::OwnedFd, LifecycleRefusal> {
     acts::sealed_memfd(c"weaver-seed-entries", canonical.as_bytes()).map_err(|why| {
-        diag!("weaver-admin: seed: the entries' memfd: {why}");
+        diag!("weaver-admin: the entries' memfd: {why}");
         LifecycleRefusal::DescriptorsUnusable
     })
 }
@@ -2302,9 +2354,10 @@ fn leave_letting_go(
     config: &ServiceConfig,
     standing: Standing,
     bounds: UnloadBounds,
+    word: prompt_seed::InstallWord,
 ) -> Result<Option<weaver_types::SavePointReport>, LifecycleRefusal> {
     drop(standing);
-    seed_leave_within(config, bounds)
+    seed_leave_within(config, bounds, word)
 }
 
 /// **`seed`'s leave**, per Spec section 4, step 6, and section 3.0's
@@ -2330,13 +2383,15 @@ fn leave_letting_go(
 fn seed_leave_within(
     config: &ServiceConfig,
     bounds: UnloadBounds,
+    word: prompt_seed::InstallWord,
 ) -> Result<Option<weaver_types::SavePointReport>, LifecycleRefusal> {
+    let verb = word.spelled();
     let run_directory = config.run_directory();
     match direct_leave_within(config, bounds.leave, LeaveDirected::Graceful) {
         Ok(left) => {
             let concluded = end_after_left(&run_directory, bounds)
                 .and_then(|()| open_run(config))
-                .and_then(|run| conclude_answered_as(config, "seed", run.as_deref(), &left));
+                .and_then(|run| conclude_answered_as(config, verb, run.as_deref(), &left));
             match concluded {
                 Ok(_) => Ok(left.save_point),
                 Err(refusal) => {
@@ -2347,8 +2402,8 @@ fn seed_leave_within(
                                 .map(|lines| lines.iter().any(|line| line.name == report.name))
                         });
                         let (said, logged) = seed_unconcluded(&report.name, published);
-                        diag!("weaver-admin: seed: {said}");
-                        record(config, "seed", &logged);
+                        diag!("weaver-admin: {verb}: {said}");
+                        record(config, verb, &logged);
                     }
                     Err(refusal)
                 }
@@ -2356,7 +2411,7 @@ fn seed_leave_within(
         }
         Err(LeaveFault::Refused(refusal)) if follows_the_unwind(&refusal) => {
             diag!(
-                "weaver-admin: seed: the Seeding run's leave was refused as it unwound ({}); nothing new is published",
+                "weaver-admin: {verb}: the Seeding run's leave was refused as it unwound ({}); nothing new is published",
                 surface::render_refusal(&refusal)
             );
             end_after_left(&run_directory, bounds)?;
@@ -2364,12 +2419,12 @@ fn seed_leave_within(
         }
         Err(LeaveFault::Refused(refusal)) => {
             diag!(
-                "weaver-admin: seed: the Seeding run's leave was refused ({}) and the run stands; unload or force-unload it",
+                "weaver-admin: {verb}: the Seeding run's leave was refused ({}) and the run stands; unload or force-unload it",
                 surface::render_refusal(&refusal)
             );
             record(
                 config,
-                "seed",
+                verb,
                 &format!(
                     "refused: the leave {}; the run stands",
                     surface::render_refusal(&refusal)
@@ -2380,11 +2435,11 @@ fn seed_leave_within(
         Err(LeaveFault::WrongPeer) => Err(LifecycleRefusal::BoundaryUnverified),
         Err(LeaveFault::Unanswered) => {
             diag!(
-                "weaver-admin: seed: the Seeding run's leave went unanswered; it is ended and nothing new is published"
+                "weaver-admin: {verb}: the Seeding run's leave went unanswered; it is ended and nothing new is published"
             );
             start::escalate_within(&run_directory, bounds.term, bounds.kill)?;
             let run = open_run(config)?;
-            end_agent_cgroup(config, "seed", agent_cgroup::Concluding::Recorded)?;
+            end_agent_cgroup(config, verb, agent_cgroup::Concluding::Recorded)?;
             write_by_rule(config, run.as_deref(), conclusion::MarkerWrite::Forced)?;
             Err(LifecycleRefusal::Unanswered)
         }
@@ -4502,6 +4557,7 @@ fn record_laid(
         verb,
         outcome,
         laid,
+        None,
         entries,
         after,
         None,
@@ -4523,6 +4579,7 @@ fn record_laid_into(
     verb: &'static str,
     outcome: &str,
     laid: Option<(String, u64)>,
+    schema: Option<log::SchemaLogged>,
     entries: Option<weaver_types::SeedEntries>,
     after: Vec<String>,
     timed: Option<log::Timed>,
@@ -4560,6 +4617,7 @@ fn record_laid_into(
         laid,
         entries,
         after: after.clone(),
+        schema,
         timed,
         queued,
     });

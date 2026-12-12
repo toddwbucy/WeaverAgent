@@ -83,11 +83,12 @@
 #
 # **The system prompt is state and not a field** (operator's ruling of
 # 2026-10-06): the declaration carries no identity, and the prompt enters
-# state through admin's `seed` verb alone, read on its standard input while
-# the agent is unloaded (the operator's ruling of 2026-12-02,
+# state through admin's `install-state` verb alone (`seed` its alias while
+# the service speaks version 8), read on its standard input while the agent
+# is unloaded (the operator's rulings of 2026-12-02 and 2026-12-11,
 # weaver-admin-Spec section 4); the gate refuses every `system` line. This
 # script writes the draft, `system-prompt.md` beside the declaration, which
-# the operator seeds from a root shell (deploy/HowToDeployANewAgent.md section
+# the operator installs from a root shell (deploy/HowToDeployANewAgent.md section
 # 4), and never opens the gate.
 #
 # **Two accounts and two groups beyond the agent's own**, per
@@ -130,9 +131,10 @@
 # observer role grants `show`, `read-loop`, `read-prompt` and
 # `list-save-points`, and the operator role adds `validate`, `load`,
 # `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
-# `gate-request`, `gate-adopt`, `seed` and `check-model`, the sixteen lines
-# `VERBS` below names (the operator contract sections 2, 8.11, 8.12 and
-# 8.13). The rule is checked with
+# `gate-request`, `gate-adopt`, `seed`, `check-model`, `lay-schema` and
+# `install-state`, the eighteen lines `VERBS` below names, `seed` staying as
+# `install-state`'s alias while the service speaks version 8 (the operator
+# contract sections 2, 8.11, 8.12, 8.13 and 8.16). The rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
@@ -329,7 +331,7 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state" ;;
   observer) VERBS="show read-loop read-prompt list-save-points" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac
@@ -851,7 +853,7 @@ tool-set = []
 binding-kind = "serving"$TURN_CONTEXT_LINE
 
 # **No identity here**, per weaver-types-Spec section 2 on the ruling of
-# 2026-10-06: the system prompt is state, entered through admin's seed verb
+# 2026-10-06: the system prompt is state, entered through admin's install-state verb
 # from the draft beside this file.
 [spu-instruction.decoder]
 residual-readout-election = false
@@ -889,7 +891,7 @@ engine = "$ENGINE"
 TOML
 }
 DECLARATION_TEXT=$(render_declaration)
-# **The draft's bytes are what `seed` enters**, so the file ends in
+# **The draft's bytes are what `install-state` enters**, so the file ends in
 # the newline an editor would write, and the text is the one this script wrote
 # into every declaration before 2026-10-06.
 PROMPT_TEXT='You are a careful assistant. Answer from what you know, say
@@ -1150,7 +1152,7 @@ plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION
 plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, turn-context $TURN_CONTEXT_SHOWN"
 plan "base            file-type $FILE_TYPE, ${#BASE_DIGESTS[@]} declared sha256; confirmed against the files by check-model as root"
 [ "$ADAPTER_GIVEN" -eq 0 ] || plan "adapter         $ADAPTER at scale $ADAPTER_SCALE, declared sha256 $ADAPTER_SHA256 over base blake3 $BASE_BLAKE3; checked by the SPU at admission"
-plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft, entered by admin's seed verb while the agent is unloaded (weaver-admin-Spec section 4)"
+plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft, entered by admin's install-state verb while the agent is unloaded (weaver-admin-Spec section 4)"
 plan "logs            $HOME_DIR/admin.log and worker.log, made by admin at the first verb"
 plan "sudo rule       $SUDO_RULE      $ADMIN_USER, $CONNECTOR_ROLE: $VERBS, !pam_session"
 plan "store engine    $ENGINE         which the deployed member must carry"
@@ -1824,7 +1826,7 @@ elif [ -n "$GATE_CON_BINARY" ]; then
 fi
 printf '   no loop is installed: build the first one in Weaver Web, which lays it through the\n'
 printf '   install-loop verb of %q for %s; a serving load refuses the agent until then,\n' "$ADMIN_BINARY" "$NAME"
-printf '   seed its prompt while it is unloaded, from the draft %s, with the seed verb of\n' "$PROMPT"
+printf '   install its prompt while it is unloaded, from the draft %s, with the install-state verb of\n' "$PROMPT"
 printf '   that binary as root, which needs no loop; the gate refuses every system line (deploy/HowToDeployANewAgent.md section 4),\n'
 printf '   then, once a loop is laid, validate it with the validate verb of that binary as root,\n'
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'

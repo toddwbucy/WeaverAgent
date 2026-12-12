@@ -29,7 +29,7 @@ pub const HANDED_ACTS_BYTES: u64 = HANDED_ACTS_MAX * (ADMIN_ACT_BOUND as u64 + 1
 /// **Admin's verbs**, as its command line names them (`weaver-admin-Spec`
 /// section 2). A record naming another verb is refused, so a record carries
 /// only an act admin can run.
-pub const ADMIN_VERBS: [&str; 17] = [
+pub const ADMIN_VERBS: [&str; 19] = [
     "load",
     "unload",
     "validate",
@@ -47,6 +47,8 @@ pub const ADMIN_VERBS: [&str; 17] = [
     "gate-adopt",
     "check-model",
     "plan-update",
+    "install-state",
+    "lay-schema",
 ];
 
 /// **The four reads**, which write no act record (`weaver-admin-Spec` section

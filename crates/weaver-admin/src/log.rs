@@ -46,6 +46,11 @@ pub struct Act {
     /// What failed after a commit and refused nothing, per Spec section 4:
     /// a `gate-adopt`'s unsynced folder, or its kept request left standing.
     pub after: Vec<String>,
+    /// For a `lay-schema`'s line once its frame is judged: the frame's
+    /// `version` and `origin` and which of the file and the key it wrote, per
+    /// Spec section 4, the schema, laid. The sha256 and the byte count are
+    /// `laid`'s.
+    pub schema: Option<SchemaLogged>,
     /// **For an act's final line, its time** (Spec section 8, the two
     /// clocks): its `act`, its start's wall reading and its duration, and the
     /// end's wall reading, which stands as the line's `wall_ms`. Absent on an
@@ -55,6 +60,16 @@ pub struct Act {
     /// (Spec section 8): `unqueued` or `unrestored` with the reasons. Absent
     /// where the record was queued and on a read's line, which queues none.
     pub queued: Option<crate::acts::Queuing>,
+}
+
+/// **What a `lay-schema`'s line names beside the sha256 and the byte count**
+/// (Spec section 4, the schema, laid, step 8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchemaLogged {
+    pub version: u64,
+    pub origin: String,
+    /// `file`, `key`, `both` or `neither`.
+    pub wrote: &'static str,
 }
 
 /// An act's final line's time (Spec section 8).
@@ -222,6 +237,16 @@ impl OperationsLog {
         }
         if !act.after.is_empty() {
             line.insert("after".into(), act.after.clone().into());
+        }
+        if let Some(schema) = &act.schema {
+            line.insert(
+                "schema".into(),
+                serde_json::json!({
+                    "version": schema.version,
+                    "origin": schema.origin,
+                    "wrote": schema.wrote,
+                }),
+            );
         }
         match &act.queued {
             None | Some(crate::acts::Queuing::Queued) => {}

@@ -4078,7 +4078,12 @@ fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
         });
         Some(held)
     });
-    let answered = leave_letting_go(&config, standing, TEST_UNLOAD_BOUNDS);
+    let answered = leave_letting_go(
+        &config,
+        standing,
+        TEST_UNLOAD_BOUNDS,
+        prompt_seed::InstallWord::Seed,
+    );
     let held = worker.join().unwrap();
     assert_eq!(
         held,
@@ -6794,6 +6799,7 @@ fn record_after(config: &ServiceConfig) -> String {
         "{\"ok\":true}",
         None,
         None,
+        None,
         AFTER.iter().map(|s| s.to_string()).collect(),
         None,
         None,
@@ -7096,7 +7102,13 @@ fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame
         .map(|entries| entries.count())
         .unwrap_or(0);
     assert_eq!(
-        prompt_seed::judge_seeding(&config, &agent, &seeding_over(&long, prompt), prompt),
+        prompt_seed::judge_seeding(
+            &config,
+            &agent,
+            &seeding_over(&long, prompt),
+            prompt,
+            prompt_seed::InstallWord::InstallState
+        ),
         Err(LifecycleRefusal::PromptRefused {
             cause: weaver_types::PromptInput::Frame
         })
@@ -7106,7 +7118,8 @@ fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame
             &config,
             &agent,
             &seeding_over("fixture-session", prompt),
-            prompt
+            prompt,
+            prompt_seed::InstallWord::Seed
         ),
         Ok(())
     );

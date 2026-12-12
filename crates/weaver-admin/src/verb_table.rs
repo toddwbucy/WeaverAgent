@@ -55,6 +55,12 @@ pub enum HolderVerb {
     /// `check-model`, which reads the declared base as root with the agent
     /// down (`weaver-admin-Spec` section 4, the model's check at pairing).
     CheckModel,
+    /// `install-state`, `seed` renamed, which stands one `Seeding` run; `seed`
+    /// above is its alias's word and the dormant driver's.
+    InstallState,
+    /// `lay-schema`, which lays the schema file and writes the declaration's
+    /// key under both locks (`weaver-admin-Spec` section 4, the schema, laid).
+    LaySchema,
 }
 
 impl HolderVerb {
@@ -76,6 +82,8 @@ impl HolderVerb {
             HolderVerb::BindState => "bind-state",
             HolderVerb::PlanUpdate => "plan-update",
             HolderVerb::CheckModel => "check-model",
+            HolderVerb::InstallState => "install-state",
+            HolderVerb::LaySchema => "lay-schema",
         }
     }
 
@@ -99,6 +107,8 @@ impl HolderVerb {
             "bind-state" => HolderVerb::BindState,
             "plan-update" => HolderVerb::PlanUpdate,
             "check-model" => HolderVerb::CheckModel,
+            "install-state" => HolderVerb::InstallState,
+            "lay-schema" => HolderVerb::LaySchema,
             _ => return None,
         };
         (verb.spelled() == spelled).then_some(verb)
@@ -234,7 +244,9 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::Seed
             | HolderVerb::BindState
             | HolderVerb::PlanUpdate
-            | HolderVerb::CheckModel,
+            | HolderVerb::CheckModel
+            | HolderVerb::InstallState
+            | HolderVerb::LaySchema,
         ) => AdminView::HeldByOther,
         Seen::RunLockFree => AdminView::Down,
         Seen::RunLockHeld(WorkerSeen::Idle | WorkerSeen::Active) => AdminView::Serving,
