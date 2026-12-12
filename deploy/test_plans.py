@@ -3173,8 +3173,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_a_refused_service_step_names_the_gate_con_instance_in_its_recovery(self):
         # #705's review: a refusal of the weaver-admin service's step stops
         # the run before the gate-con step, so where that step applies, the
-        # recovery each refusal prints ends by enabling the agent's `.path`
-        # unit; where the template does not stand it names none.
+        # recovery each refusal prints enables the agent's `.path` unit after
+        # the service, and then the schema's lay, the run's last step; where
+        # the template does not stand it names none.
         # Perturbation: drop the recovery's unit from either refusal, and its
         # case fails.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
@@ -3193,8 +3194,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     self.assertIn("REFUSED: m1 stands made, but", result.stderr)
                     refusal = next(line for line in result.stderr.splitlines() if "REFUSED:" in line)
+                    schema = refusal.index(". No schema is laid yet, since the lay is this run's last step")
                     if template:
-                        self.assertTrue(refusal.endswith(recovery), refusal)
+                        self.assertTrue(refusal[:schema].endswith(recovery), refusal)
                     else:
                         self.assertNotIn("weaver-web-gate-con", refusal)
 
