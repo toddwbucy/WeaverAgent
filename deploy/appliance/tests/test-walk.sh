@@ -2103,6 +2103,14 @@ want "W10: a run that stopped after recording create-agent.sh's outcome reports 
     '^The agent first stands, and create-agent\.sh stopped before its last steps\. '
 ! grep -q '^create-agent ' "$S/w/ag13/calls" && report ag13 'r["outcome"] == "admitted" and r["exit"] == 1 and r["lines"] == ["STANDS MADE: first was admitted before this run stopped, and needs no take-down."] and r["agent_directory"] == "/mnt/weaver/state"' \
     && ok "  and create-agent.sh is not run, and the report is admitted, exit 1, from the stream kept" || bad "W10: the rebuilt report: $(cat "$S/w/ag13/web/reports" 2>&1)"
+# the recorded outcome laid, and the config root gone since: the look judges, and lays it again
+lay_world ag17; echo /mnt/weaver/state >"$S/w/ag17/root/etc/weaver/stack/agent-directory"
+printf 'confirmed=dt-0123456789abcdef\nexit=0\noutcome=laid\n' >"$S/w/ag17/root$LAYV/laying"
+printf 'plan   the agent first\n' >"$S/w/ag17/root$LAYV/create-agent.out"; : >"$S/w/ag17/root$LAYV/create-agent.err"
+rc=$(rc_of walk root ag17 agent-record-denied "An earlier run recorded laid and stopped before its report, and the config root is gone since." </dev/null)
+want "W10: a recorded outcome the disk denies is not reported" agent-record-denied 0 "$rc" '^The agent first is set up\.$'
+[ "$(grep -c '^create-agent ' "$S/w/ag17/calls")" = 1 ] && report ag17 'r["outcome"] == "laid" and r["exit"] == 0 and r["lines"] == ["plan   the agent first", "Made first."]' \
+    && ok "  and create-agent.sh runs once, and the report is of this run" || bad "W10: a recorded outcome the disk denies: $(cat "$S/w/ag17/web/reports" 2>&1)"
 # describe busy: waited on, as no Confirm is
 lay_world ag14; printf '%s\n' '4 {"event":"refused","reason":"busy"}' "$D_LAY" >"$S/w/ag14/web/describe"
 rc=$(rc_of walk root ag14 agent-busy "Weaver Web is busy at the first ask, and confirms at the second." < <(printf '\n'))

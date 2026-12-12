@@ -1894,7 +1894,7 @@ finish_laying() {
 }
 # lay_agent AGENT: the step, from wherever an earlier run stopped
 lay_agent() {
-    local agent=$1 confirmed place models stream outcome args stood
+    local agent=$1 confirmed place models stream outcome args stood stands
     if [ -f "$STATE/laid" ]; then
         say "The agent $agent was set up on $(rec_get "$STATE/laid" since)."
         return 0
@@ -1920,8 +1920,12 @@ lay_agent() {
     say "Weaver Web confirmed the agent's setup."
     place=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
     # A run that stopped after create-agent.sh and before its report recorded the exit and
-    # the outcome: the report is made again from them and the streams that run kept.
+    # the outcome: the report is made again from them and the streams that run kept, where
+    # the disk still agrees (the config root standing for laid and admitted, absent for
+    # refused). Where it does not, the look below judges.
     outcome=$(rec_get "$STATE/laying" outcome); CREATED=$(rec_get "$STATE/laying" exit)
+    stands=no; [ ! -d "$R$ADMIN_BASE/$agent" ] || [ -L "$R$ADMIN_BASE/$agent" ] || stands=yes
+    case $outcome/$stands in laid/yes | admitted/yes | refused/no) ;; *) outcome= ;; esac
     if [ "$(rec_get "$STATE/laying" confirmed)" = "$confirmed" ] && [ -n "$outcome" ] && [ -n "$CREATED" ]; then
         if [ "$outcome" = laid ] || { [ "$outcome" = refused ] && [ "$CREATED" = 0 ]; }; then stream=$STATE/create-agent.out
         else stream=$STATE/create-agent.err

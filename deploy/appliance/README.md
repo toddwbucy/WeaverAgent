@@ -522,7 +522,8 @@ stage `pairing` alone, so the step waits on that act for a live run.
   `refused`, with no exit and the folder, and the walk says so, and says too where an
   earlier run stopped before its report. An earlier run that recorded `create-agent.sh`'s
   exit and outcome before it stopped is reported as that run found it, from the streams it
-  kept, and `create-agent.sh` is not run again.
+  kept, and `create-agent.sh` is not run again, where the disk still agrees: the config
+  root standing for `laid` and `admitted`, absent for `refused`.
 - **The report:** `admin-con setup report --stage laid`, as `weaver-admincon`, the report
   on standard input. `accepted` goes on. `refused`, `unknown` and `unreachable` stop the
   walk and keep the report, which the next run sends again, byte for byte, without

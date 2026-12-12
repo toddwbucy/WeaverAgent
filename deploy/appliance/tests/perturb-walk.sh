@@ -407,6 +407,7 @@ finish@@the clean pass runs from start to end"
  "a busy answer stops the wait@@$F@@            busy | silence)@@            silence)@@W10: a busy answer is waited on"
  "root's settings reach create-agent.sh@@$F@@env -u WEAVER_ADMIN_CONFIG -u WEAVER_STACK_RECORD \"\$ca\"@@\"\$ca\"@@W10: create-agent.sh's settings"
  "under ask, the agent's step comes before the checks@@$F@@    [ -z \"\$agent\" ] || { link_again \"\$agent\"; model_step; }@@    [ -z \"\$agent\" ] || { link_again \"\$agent\"; model_step; lay_agent \"\$agent\"; }@@W9: under ask, the network and the card are checked before the agent's step waits"
+ "a recorded outcome is trusted over the disk@@$F@@    case \$outcome/\$stands in laid/yes | admitted/yes | refused/no) ;; *) outcome= ;; esac@@    :@@W10: a recorded outcome the disk denies"
 )
 fails=0 runs=0
 for spec in "${P[@]}"; do
