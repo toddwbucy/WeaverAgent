@@ -3597,10 +3597,15 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # A root step whose command the root-mode preamble does not route
         # would run the real command in a root-mode test. Perturbation: add a
         # `root ln` to the script, and this names it.
+        # `root env NAME=value ... CMD` is read as `root CMD`: env runs outside
+        # root steps too (account-drop.sh's drops), so it is no routed step,
+        # and the command it runs is the step. Perturbation: put `ln` after
+        # the lay-schema step's env, and this names it.
         script = (self.repo / "deploy" / "create-agent.sh").read_text()
         used = set()
         for line in script.splitlines():
             if line.lstrip().startswith("#"): continue
+            line = re.sub(r"\broot env (?:[A-Z_]+=\S+ )+", "root ", line)
             used.update(m.group(1) for m in re.finditer(r"(?:^\s*|[|;&(!{]\s*|\$\(\s*|\b(?:then|do|else)\s+)root (?:-n )?([a-z][a-z-]*)", line))
         # The scan sees an indented step (`cp` in the copy loop) and one under
         # `if !` (`visudo`), or it is blind to them.
@@ -14132,7 +14137,7 @@ class ProgramCheckNamesTests(unittest.TestCase):
     # Every name not starting with an underscore that is not an imported module.
     PUBLIC = frozenset((
         "ANYWHERE", "ASSIGNMENT", "BIN_DIRS", "BOUND_BYTES", "BOUND_SECONDS", "BUILTINS", "BoundReached",
-        "CASE_ENDS", "CODE_VARIABLES", "Command", "DYNAMIC", "FENCED", "GUARDED", "HERE", "KEYWORDS",
+        "CASE_ENDS", "CODE_VARIABLES", "Command", "DATA_SUFFIXES", "DYNAMIC", "FENCED", "GUARDED", "HERE", "KEYWORDS",
         "LEAF_NAMES", "LEAVES", "MAX_APPENDS", "MAX_DEPTH", "NAME", "OPTIONS", "OWN_WRAPPERS", "POSITIONAL",
         "PYTHON_RUNS", "READING", "REDIRECT", "REMEDIES", "Reader", "Refused", "SIBLING_NAME", "Script", "Tok",
         "UNREAD_RUNNERS", "WRAPPERS", "Word", "beside", "bound", "bound_refusal", "check_python", "check_shell",
