@@ -4317,9 +4317,11 @@ fn the_schema_asks_are_version_8_s_alone() {
 /// **A `lay_schema`'s frame is judged at its own bound with its two
 /// members**: a length out of 1 to 65536, a version out of 1 to 2^63 - 1 or
 /// missing, and an origin empty, past 255 bytes, holding a non-printable
-/// byte or missing are each `ask_malformed` and close. A frame of 65536
-/// bytes is taken, its grant read on `lay-schema`. Perturbation: judge it at
-/// `install_loop`'s bound, and the 65537 row reads a grant.
+/// byte or missing are each `ask_malformed` naming its member and close. A
+/// frame of 65536 bytes is taken, its grant read on `lay-schema`.
+/// Perturbations: judge it at `install_loop`'s bound, or drop the origin's
+/// rule, and the row is admitted to wait for its bytes, refused late with
+/// another detail.
 #[test]
 fn a_lay_schemas_frame_is_judged_at_its_own_bound() {
     let fx = fixture("schema-shape");
@@ -4330,33 +4332,58 @@ fn a_lay_schemas_frame_is_judged_at_its_own_bound() {
         )
     };
     let long = format!(r#","origin":"{}""#, "o".repeat(256));
-    for (line, what) in [
-        (ask("0", r#","version":1"#, r#","origin":"o""#), "length 0"),
+    let length = "the frame's length is not an integer from 1 to 65536";
+    let version = "the frame's version is not an integer from 1 to 2^63 - 1";
+    let origin = "the frame's origin is not 1 to 255 printable ASCII bytes";
+    for (line, what, detail) in [
+        (
+            ask("0", r#","version":1"#, r#","origin":"o""#),
+            "length 0",
+            length,
+        ),
         (
             ask("65537", r#","version":1"#, r#","origin":"o""#),
             "length 65537",
+            length,
         ),
-        (ask("1", r#","version":0"#, r#","origin":"o""#), "version 0"),
+        (
+            ask("1", r#","version":0"#, r#","origin":"o""#),
+            "version 0",
+            version,
+        ),
         (
             ask("1", r#","version":9223372036854775808"#, r#","origin":"o""#),
             "version 2^63",
+            version,
         ),
         (
             ask("1", r#","version":"1""#, r#","origin":"o""#),
             "version a string",
+            version,
         ),
-        (ask("1", "", r#","origin":"o""#), "no version"),
+        (ask("1", "", r#","origin":"o""#), "no version", version),
         (
             ask("1", r#","version":1"#, r#","origin":"""#),
             "an empty origin",
+            origin,
         ),
-        (ask("1", r#","version":1"#, &long), "an origin of 256"),
-        (ask("1", r#","version":1"#, r#","origin":"a\tb""#), "a tab"),
-        (ask("1", r#","version":1"#, ""), "no origin"),
+        (
+            ask("1", r#","version":1"#, &long),
+            "an origin of 256",
+            origin,
+        ),
+        (
+            ask("1", r#","version":1"#, r#","origin":"a\tb""#),
+            "a tab",
+            origin,
+        ),
+        (ask("1", r#","version":1"#, ""), "no origin", origin),
     ] {
         let mut c = fx.opened_v8();
         c.send(&line);
-        assert_eq!(word(&c.value()), "ask_malformed", "{what}");
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{what}");
+        assert_eq!(refused["refused"]["detail"], detail, "{what}");
         assert!(c.closed(), "{what}");
     }
     assert!(fx.argv().is_empty());

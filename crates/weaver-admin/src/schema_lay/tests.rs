@@ -467,6 +467,54 @@ fn a_held_run_lock_refuses_agent_running() {
     assert_eq!(fx.read(SCHEMA_FILE), None);
 }
 
+/// **The ladder's whole Unloaded judgment is asked under the locks**,
+/// step 2, as `install-state` asks it: a cgroup record standing in the run
+/// directory that does not read refuses `BoundaryUnverified`, nothing
+/// written, though the run lock is free. Perturbation: drop
+/// `require_unloaded`, and the lay writes both.
+#[test]
+fn the_ladder_judges_the_agent_unloaded() {
+    let fx = Fixture::new("lay-ladder", DECLARATION_TEXT);
+    std::fs::create_dir_all(fx.config.run_directory()).unwrap();
+    std::fs::write(
+        fx.config.run_directory().join(crate::containment::RECORD),
+        b"not a record",
+    )
+    .unwrap();
+    assert_eq!(
+        fx.lay(&framed(TEMPLATE_1, 1, "sv-1")).0,
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(fx.read(SCHEMA_FILE), None);
+    assert_eq!(
+        fx.read("agent.toml").as_deref(),
+        Some(DECLARATION_TEXT.as_bytes())
+    );
+}
+
+/// **The file is laid by `RENAME_NOREPLACE`**, step 5: a `schema.toml` that
+/// appears at the name between step 4's read and the rename is never
+/// replaced, the lay refusing `laid` with its temporary removed.
+/// Perturbation: rename with no flag, and the standing bytes are replaced.
+#[test]
+fn a_file_appearing_at_the_name_is_never_replaced() {
+    let fx = Fixture::new("lay-noreplace", DECLARATION_TEXT);
+    fx.put(SCHEMA_FILE, b"# laid by another\n");
+    let territory = fx.config.territory_fd().unwrap();
+    assert_eq!(
+        lay_file(territory, fx.config.file_owner(), TEMPLATE_1),
+        Err(LifecycleRefusal::SchemaRefused {
+            cause: SchemaInput::Laid,
+            field: None,
+        })
+    );
+    assert_eq!(
+        fx.read(SCHEMA_FILE).as_deref(),
+        Some(&b"# laid by another\n"[..])
+    );
+    assert_eq!(fx.read(SCHEMA_PARTIAL), None);
+}
+
 /// **An edit of the declaration while the lay held its locks refuses
 /// `laid`**, step 6: the temporary is removed, nothing is renamed, and the
 /// edit stands. Perturbation: drop the second read's comparison, and the
