@@ -22,6 +22,13 @@ R=${R%/}
 ROOTED=${R:-/}
 
 refuse() { echo "Not finished. $1"; [ -z "${2:-}" ] || echo "$2"; exit 1; }
+# said OUT STATUS: the first line a program said, trimmed and at most 200 characters, or its
+# exit status where it said nothing
+said() {
+    local l
+    l=$(awk 'NF { sub(/^[ \t]+/, ""); print; exit }' <<<"$1" | cut -c1-200)
+    printf '%s' "${l:-it exited $2 and said nothing}"
+}
 [ "$#" = 0 ] || { echo "Use: finish, with no argument."; exit 2; }
 [ -z "$R" ] || [ -d "$R" ] || { echo "MAKE_ROOT names $R, which is not a folder."; exit 2; }
 [ "$(id -u)" = 0 ] || refuse "Finish runs only as root." "Run it again as root."
@@ -51,11 +58,73 @@ if [ "$rc" != 0 ]; then
     refuse "check-parts did not run to its end: ${l:-it exited $rc and said nothing}" "Run make/check-parts and read what it says."
 fi
 
+# The seal still holds: every file line of the MANIFEST checks under the root, and every
+# link names the target it names, so a file changed after seal is never powered off with.
+# The MANIFEST is seal's: sha256sum's lines, seal's links marker, then path TAB target.
+out=$(python3 -I - "$R/etc/weaver-appliance/MANIFEST" "$R" '# links: path TAB target, C-locale order' 2>&1 <<'PY'
+import hashlib, os, sys
+mf, root, mark = sys.argv[1:]
+def unescape(t, tab):
+    o, i = [], 0
+    while i < len(t):
+        c = t[i]
+        if c == "\\" and i + 1 < len(t):
+            n = t[i + 1]
+            o.append({"\\": "\\", "n": "\n", "t": "\t" if tab else "\\t"}.get(n, "\\" + n)); i += 2
+        else:
+            o.append(c); i += 1
+    return "".join(o)
+bad, links = [], False
+for line in open(mf, "rb").read().decode("utf-8", "surrogateescape").split("\n"):
+    if not line:
+        continue
+    if line == mark:
+        links = True
+        continue
+    if links:
+        p, _, t = line.partition("\t")
+        p, t = unescape(p, True), unescape(t, True)
+        try:
+            ok = os.readlink(root + p) == t
+        except OSError:
+            ok = False
+        if not ok:
+            bad.append("%s (its link changed)" % p)
+        continue
+    esc = line.startswith("\\")
+    h, p = (line[1:] if esc else line)[:64], (line[1:] if esc else line)[66:]
+    if esc:
+        p = unescape(p, False)
+    try:
+        d = hashlib.sha256()
+        with open(root + p, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                d.update(b)
+        ok = d.hexdigest() == h
+    except OSError:
+        bad.append("%s (it cannot be read)" % p)
+        continue
+    if not ok:
+        bad.append("%s (its contents changed)" % p)
+for b in bad[:10]:
+    print(b)
+sys.exit(1 if bad else 0)
+PY
+); rc=$?
+if [ "$rc" != 0 ]; then
+    echo "Not finished. The machine is not as its MANIFEST says:"
+    sed 's/^/  /' <<<"$out"
+    echo "Run make/seal again, then run finish again."
+    exit 1
+fi
+
 # 1. The random seed. systemd-random-seed saves a seed when it stops, so it is stopped
 #    first, and its seed removed after. A stopped unit is not stopped again at the
 #    power-off, so no seed is written then.
 echo "Stopping systemd-random-seed, then removing the random seed."
-systemctl stop systemd-random-seed.service
+# One that does not stop would save a seed at the power-off, after the reading below.
+out=$(systemctl stop systemd-random-seed.service 2>&1); rc=$?
+[ "$rc" = 0 ] || refuse "systemd-random-seed did not stop: $(said "$out" "$rc")" "Stop it with systemctl stop systemd-random-seed.service, then run finish again."
 rm -f -- "$R/var/lib/systemd/random-seed"
 
 # 2. The temporary files.
@@ -73,7 +142,11 @@ if ! out=$(auditctl --signal stop 2>&1); then
     l=$(awk 'NF { sub(/^[ \t]+/, ""); print; exit }' <<<"$out" | cut -c1-200)
     refuse "auditctl did not stop auditd: ${l:-it said nothing}" "Stop auditd with auditctl --signal stop, then run finish again."
 fi
-journalctl --rotate -q; journalctl --vacuum-time=1s -q; journalctl --relinquish-var
+journalctl --rotate -q; journalctl --vacuum-time=1s -q
+# A journald still writing to /var would lay its files again after they go, so they go only
+# once it has moved to /run.
+out=$(journalctl --relinquish-var 2>&1); rc=$?
+[ "$rc" = 0 ] || refuse "journalctl --relinquish-var did not move the journal to /run: $(said "$out" "$rc")" "Run journalctl --relinquish-var, then run finish again."
 find "$R/var/log/journal" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
 find "$R/var/log" -xdev -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -delete 2>/dev/null
 find "$R/var/log" -xdev -type f -exec truncate -s 0 -- {} + 2>/dev/null
@@ -81,11 +154,20 @@ rm -f -- "$R/var/log/wtmp"
 
 # What stands after the three, read before the power-off.
 stands=()
+# stands_in FOLDER WORDS FIND-ARGS...: the first path find names under FOLDER stands, WORDS
+# after it. A folder find could not read whole stands too, so a scan that did not finish is
+# never read as one that found nothing.
+stands_in() {
+    local d=$1 w=$2 out; shift 2
+    [ -e "$R$d" ] || return 0
+    if ! out=$(find "$R$d" "$@" 2>/dev/null); then stands+=("$d, which find could not read whole"); return 0; fi
+    out=$(sed -n 1p <<<"$out")
+    [ -z "$out" ] || stands+=("${out#"$R"}$w")
+}
 [ ! -e "$R/var/lib/systemd/random-seed" ] || stands+=("/var/lib/systemd/random-seed")
-k=$(find "$R/tmp" "$R/var/tmp" -mindepth 1 -maxdepth 1 2>/dev/null | head -n 1)
-[ -z "$k" ] || stands+=("${k#"$R"}")
-k=$(find "$R/var/log" -xdev -type f -size +0 2>/dev/null | head -n 1)
-[ -z "$k" ] || stands+=("${k#"$R"}, holding lines")
+stands_in /tmp "" -mindepth 1 -maxdepth 1
+stands_in /var/tmp "" -mindepth 1 -maxdepth 1
+stands_in /var/log ", holding lines" -xdev -type f -size +0
 [ ! -e "$R/var/log/wtmp" ] || stands+=("/var/log/wtmp")
 if [ "${#stands[@]}" -gt 0 ]; then
     echo "Not powered off. These still stand:"

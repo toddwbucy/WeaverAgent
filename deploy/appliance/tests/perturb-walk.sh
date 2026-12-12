@@ -428,6 +428,17 @@ finish@@the clean pass runs from start to end"
  "a mode that cannot be read passes@@$F@@|| { echo \"the mode of \$part cannot be read\"; return; }@@|| m=0@@W4: a part whose mode cannot be read is refused"
  "a part is made under the umask@@$F@@mkdir -m 0755 -- \"\$R\$part\" || return 1@@mkdir -- \"\$R\$part\" || return 1@@W4: the parts the walk made under umask 0000"
  "the caller's umask is kept@@$F@@umask \"\$(printf '%04o' \$(( 8#\$(umask) | 8#022 )))\"@@:@@W4: the walk's record under umask 0000"
+ "the last capability row is skipped@@$F@@while IFS= read -r line || [ -n \"\$line\" ]; do@@while IFS= read -r line; do@@W1: a malformed last line with no newline"
+ "a connection that does not come up is taken@@$F@@>/dev/null 2>>\"\$LOGS/network.log\" || return 2@@>/dev/null 2>>\"\$LOGS/network.log\"@@W2: a connection that does not come up"
+ "read-net reads UNKNOWN as up@@walk/read-net.py@@up = link.get(\"operstate\") == \"UP\"@@up = link.get(\"operstate\") in (\"UP\", \"UNKNOWN\")@@W2: an UNKNOWN card"
+ "the look replays the journal@@$F@@mount -o ro,norecovery --@@mount -o ro --@@W4: the look's mount"
+ "the disk number is read as octal@@$F@@n=\$((10#\$REPLY))@@n=\$((REPLY))@@W4: a number with a leading zero is read as decimal"
+ "the models disk is offered for the state@@$F@@    if [ \"\$role\" = state ] && [ \"\$(rec_get \"\$STATE/disk-models\" shape)\" != folder ]; then@@    if false; then@@W4: the models disk is refused as the state disk"
+ "the paired record is not checked@@$F@@\"since=\$(date -u +%Y-%m-%d)\" || rec_fail@@\"since=\$(date -u +%Y-%m-%d)\"@@W7: a record of the pairing that cannot be written"
+ "the stack folder is not normalized@@walk/read-lines.py@@base = os.path.normpath(folder)@@base = folder@@W3: a link to a file outside the stack's folder is refused where the record ends in a slash"
+ "an unknown member is a difference though the same@@walk/read-lines.py@@if any(old.get(k, gone) != new.get(k, gone) for k in (set(old) | set(new)) - known):@@if (set(old) | set(new)) - known:@@W9: a member no version knows, the same on both sides"
+ "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
+ "a stopped hand-over is chosen again@@$F@@    if { [ -n \"\$f\" ] || [ -n \"\$u\" ]; } && [ -n \"\$p\" ] && fstab_has \"\$role\" \"\$p\" && mounted_here \"\$role\" \"\$p\"; then@@    if false; then@@W5: the next run finishes the hand-over"
 )
 fails=0 runs=0
 for spec in "${P[@]}"; do
@@ -435,7 +446,11 @@ for spec in "${P[@]}"; do
     new=${rest%%@@*}; want=${rest#*@@}
     [ -z "$ONLY" ] || [ "$name" = "$ONLY" ] || continue
     runs=$((runs + 1))
-    C=$(mktemp -d "$ROOT/runs/perturb-XXXXXX")
+    # A row whose scratch folder cannot be made does not run, so nothing is copied or
+    # changed outside it.
+    if ! mkdir -p -- "$ROOT/runs" || ! C=$(mktemp -d "$ROOT/runs/perturb-XXXXXX") || [ -z "$C" ]; then
+        echo "NOT RUN  $name: its scratch folder could not be made"; fails=$((fails + 1)); continue
+    fi
     cp -rp "$ROOT"/{walk,tests} "$C/"
     if ! python3 -I - "$C/$rel" "$old" "$new" <<'PYEOF'
 import sys
@@ -450,7 +465,9 @@ PYEOF
     out=$(<"$C.out")
     # The match reads all its input: a grep -q that stops early can end the first grep by
     # SIGPIPE, which pipefail counts as no match.
-    if [ "$rc" != 0 ] && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
+    # Caught is the suite's own verdict: it ran to its summary and exited 1, so a run that
+    # timed out or stopped is not counted as caught.
+    if [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
         echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
     else
         echo "MISSED   $name (exit $rc; its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))

@@ -230,7 +230,7 @@ read_settings() {
 read_cards() {
     local line
     if [ -r "$CARDS_FILE" ]; then
-        while IFS= read -r line; do
+        while IFS= read -r line || [ -n "$line" ]; do
             line=${line%%#*}; line=${line//[[:space:]]/}
             [ -n "$line" ] || continue
             if ! [[ $line =~ ^[0-9]+\.[0-9]+$ ]]; then
@@ -427,14 +427,17 @@ check_files() {
 # ---------------------------------------------------------------- the record
 # rec_get FILE KEY: one value from a key=value file of the walk's record.
 rec_get() { [ -f "$1" ] && sed -n "s/^$2=//p" "$1" | head -n 1; }
-rec_put() { # rec_put FILE KEY=VALUE...: written whole, then renamed into place
+rec_put() { # rec_put FILE KEY=VALUE...: written whole, then renamed into place. The shell's
+    # own words for a write that fails stay off the console: the caller refuses in its own.
     local f=$1; shift
-    printf '%s\n' "$@" >"$f.new" && mv -f -- "$f.new" "$f"
+    { printf '%s\n' "$@" >"$f.new" && mv -f -- "$f.new" "$f"; } 2>/dev/null
 }
 rec_set() { # rec_set FILE KEY VALUE: KEY's line replaced, the others kept, renamed into place
     local f=$1 k=$2 v=$3
-    { [ ! -f "$f" ] || grep -v -- "^$k=" "$f"; printf '%s=%s\n' "$k" "$v"; } >"$f.new" && mv -f -- "$f.new" "$f"
+    { { [ ! -f "$f" ] || grep -v -- "^$k=" "$f"; printf '%s=%s\n' "$k" "$v"; } >"$f.new" && mv -f -- "$f.new" "$f"; } 2>/dev/null
 }
+# rec_fail: a record that could not be written stops the walk, so no step goes on from it
+rec_fail() { refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."; }
 
 # ---------------------------------------------------------------- the disks, as lsblk shows them
 # Fills the arrays D_NAME, D_PATH, D_SIZE, D_MODEL, D_SERIAL, D_FS, D_LABEL, D_UUID,
@@ -638,7 +641,9 @@ NET_LOOKS=5
 CONN_PREFIX=weaver-
 # write_card CARD dhcp|typed [ADDRESS GATEWAY SERVERS]: the card's connection, weaver-CARD,
 # written through NetworkManager in place of one setup wrote before, then brought up.
-# A failure of nmcli's goes to the log. 1 where NetworkManager did not take the setting.
+# A failure of nmcli's goes to the log. 1 where NetworkManager did not take the setting,
+# 2 where the connection did not come up, so an address another connection holds on the
+# card is never read as this one's.
 write_card() {
     local c=$1 how=$2 a=${3:-} gw=${4:-} dns=${5:-} name=$CONN_PREFIX$1 fam=4 other=6 names args
     names=$(nmcli -g NAME connection show 2>>"$LOGS/network.log") || return 1
@@ -655,8 +660,8 @@ write_card() {
         [ -z "$dns" ] || args+=("ipv$fam.dns" "${dns// /,}")
     fi
     nmcli connection add "${args[@]}" >/dev/null 2>>"$LOGS/network.log" || return 1
-    # Bringing the card up is bounded. Its failure is no address, which wait_address reads.
-    timeout $((NET_WAIT + 10)) nmcli --wait "$NET_WAIT" connection up -- "$name" >/dev/null 2>>"$LOGS/network.log"
+    # Bringing the card up is bounded. Its failure is no address.
+    timeout $((NET_WAIT + 10)) nmcli --wait "$NET_WAIT" connection up -- "$name" >/dev/null 2>>"$LOGS/network.log" || return 2
     return 0
 }
 # wait_address CARD dhcp|typed [ADDRESS]: the card holds the address typed, or for dhcp an
@@ -680,7 +685,7 @@ wait_address() {
 # assign_card CARD: the assignment loop. 0 once the card holds the address set here, 1
 # where the operator leaves the card unused.
 assign_card() {
-    local c=$1 how a gw dns
+    local c=$1 how a gw dns r
     while :; do
         ask "How does $c get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave $c as it is:"
         a= gw= dns=
@@ -723,12 +728,13 @@ assign_card() {
             esac
         done
         if [ "$REPLY" = no ]; then say "Nothing was written for $c."; continue; fi
-        if ! write_card "$c" "$how" "$a" "$gw" "$dns"; then
+        write_card "$c" "$how" "$a" "$gw" "$dns"; r=$?
+        if [ "$r" = 1 ]; then
             again "NetworkManager did not take the setting for $c." "Its reason is in /var/lib/weaver-setup/network.log. Choose again, or type unused."; continue
         fi
-        if wait_address "$c" "$how" "$a"; then
+        if [ "$r" = 0 ] && wait_address "$c" "$how" "$a"; then
             say "$c now holds $(card_addrs "$c")."
-            rec_set "$STATE/cards" "$c" "$how"
+            rec_set "$STATE/cards" "$c" "$how" || rec_fail
             return 0
         fi
         again "$c got no address within $NET_WAIT seconds." "Check its network in the hypervisor, then choose again, or type unused."
@@ -833,7 +839,7 @@ do_planes() {
         [ "$REPLY" = shared ] && { say "The two planes share one network, as you chose."; layout=shared; break; }
     done
     rec_put "$STATE/planes" "management=${A_ADDR[$m]}" "management_card=$P_MAN" "data=${A_ADDR[$d]}" "data_card=$P_DATA" "layout=$layout" \
-        || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
+        || rec_fail
 }
 # check_planes: before the survey, each plane's address still on its card and up
 check_planes() {
@@ -901,12 +907,19 @@ disk_done() {
     u=$(rec_get "$STATE/disk-$1" uuid)
     [ -n "$u" ] && index_of_uuid "$u" >/dev/null
 }
+# look_in I FOLDER: the disk mounted read-only at FOLDER, its journal not replayed, so a
+# look writes nothing to a disk the operator has not chosen. Only ext4 and XFS, the two a
+# disk is kept with, are looked into: 1 for any other.
+look_in() {
+    case ${D_FS[$1]} in ext4 | xfs) ;; *) return 1 ;; esac
+    mount -o ro,norecovery -- "${D_PATH[$1]}" "$2" 2>/dev/null
+}
 # agent_folders I: the name of each agent whose folder, <name>/weaver-<name>/, the disk's
 # filesystem holds, one a line, read through a read-only look. Nothing where it holds none.
 agent_folders() {
     local i=$1 look=$STATE/look d
     mkdir -p -- "$look"
-    mount -o ro -- "${D_PATH[$i]}" "$look" 2>/dev/null || return 1
+    look_in "$i" "$look" || return 1
     for d in "$look"/*/; do
         d=${d%/}
         if [ -d "$d/weaver-$(basename -- "$d")" ]; then printf '%s\n' "$(basename -- "$d")"; fi
@@ -944,7 +957,7 @@ warn_agents() {
 free_of() {
     local i=$1 look=$STATE/look out=
     mkdir -p -- "$look"
-    mount -o ro -- "${D_PATH[$i]}" "$look" 2>/dev/null || return 1
+    look_in "$i" "$look" || return 1
     out=$(df -B1 --output=avail -- "$look" 2>/dev/null | tail -n 1 | tr -d ' ')
     umount -- "$look" 2>/dev/null
     [[ $out =~ ^[0-9]+$ ]] && echo "$out"
@@ -995,15 +1008,23 @@ put_folder() {
 # choose ROLE WORDS: one disk for a use, formatted or kept, or a folder on a disk this
 # machine already uses, then recorded
 choose_disk() {
-    local role=$1 words=$2 i other=
+    local role=$1 words=$2 i n other= mine= mname=
     [ "$role" = models ] && [ "$(rec_get "$STATE/disk-state" shape)" != folder ] && other=$(rec_get "$STATE/disk-state" uuid)
+    # The models disk, where state is chosen after it (a walk run again): never the state
+    # disk. The state disk chosen for the models is a folder on it (put_folder, below).
+    if [ "$role" = state ] && [ "$(rec_get "$STATE/disk-models" shape)" != folder ]; then
+        mine=$(rec_get "$STATE/disk-models" uuid); mname=$(rec_get "$STATE/disk-models" name)
+    fi
     while :; do
         blank; show_disks
         ask "Which disk is the $words disk? Type its number:"
-        if ! [[ $REPLY =~ ^[0-9]+$ ]] || [ "$REPLY" -lt 1 ] || [ "$REPLY" -gt "${#D_NAME[@]}" ]; then
+        # Read as decimal, so 010 is ten and 08 is eight, as the range check reads them.
+        n=
+        [[ $REPLY =~ ^[0-9]{1,4}$ ]] && n=$((10#$REPLY))
+        if [ -z "$n" ] || [ "$n" -lt 1 ] || [ "$n" -gt "${#D_NAME[@]}" ]; then
             again "There is no disk with that number." "Type one of the numbers shown."; continue
         fi
-        i=$((REPLY - 1))
+        i=$((n - 1))
         if [ "${D_STATUS[$i]}" = system ]; then
             put_folder "$role" "$words" system && return 0; continue
         fi
@@ -1013,6 +1034,9 @@ choose_disk() {
         fi
         if [ "${D_STATUS[$i]}" = inuse ]; then
             again "Part of that disk is ${D_DETAIL[$i]}." "Choose another disk."; continue
+        fi
+        if [ -n "$mine" ] && { [ "${D_UUID[$i]}" = "$mine" ] || [ "${D_NAME[$i]}" = "$mname" ]; }; then
+            again "That disk is already the models disk." "Choose a different disk for the state."; continue
         fi
         if [ "$role" = state ] && [ "${D_SIZE[$i]}" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
             blank; small_state "This disk holds" "$(gib "${D_SIZE[$i]}")" || continue
@@ -1054,6 +1078,16 @@ lay_disk() {
     if [ "$REPLY" != "${D_NAME[$i]}" ] && [ "$REPLY" != "${D_PATH[$i]}" ]; then
         again "That is not this disk's name, so nothing was changed." "Choose the disk again."; return 1
     fi
+    # The disks are read again just before the erase. A name that now names another device,
+    # or a disk whose size, serial or contents changed, or that is now in use, is not erased.
+    local name=${D_NAME[$i]} path=${D_PATH[$i]} size=${D_SIZE[$i]} serial=${D_SERIAL[$i]} uuid=${D_UUID[$i]} fs=${D_FS[$i]} k j=
+    read_disks
+    for k in "${!D_NAME[@]}"; do [ "${D_NAME[$k]}" != "$name" ] || j=$k; done
+    if [ -z "$j" ] || [ "${D_PATH[$j]}" != "$path" ] || [ "${D_SIZE[$j]}" != "$size" ] || [ "${D_SERIAL[$j]}" != "$serial" ] \
+        || [ "${D_UUID[$j]}" != "$uuid" ] || [ "${D_FS[$j]}" != "$fs" ] || [ "${D_STATUS[$j]}" = system ] || [ "${D_STATUS[$j]}" = inuse ]; then
+        again "The disk $name is not as it was shown, so nothing was changed." "Choose the disk again."; return 1
+    fi
+    i=$j
     say "Formatting ${D_NAME[$i]} as the $words disk. This takes a moment."
     # The state disk carries project quotas, so create-agent.sh can cap the agent's home
     # on it (January's layout, the operator's picks of 2026-12-12). -O quota,project
@@ -1066,11 +1100,11 @@ lay_disk() {
     local u
     u=$(blkid -s UUID -o value -- "${D_PATH[$i]}" 2>/dev/null)
     [ -n "$u" ] || refuse "The disk ${D_NAME[$i]} was formatted but cannot be read back." "Check the disk in the hypervisor, then type $START again."
-    printf '%s=%s\n' "$u" "$role" >>"$STATE/formatted"
+    { printf '%s=%s\n' "$u" "$role" >>"$STATE/formatted"; } 2>/dev/null || rec_fail
     record_disk "$role" "$i" "$u"
     say "The $words disk is formatted."
 }
-record_disk() { rec_put "$STATE/disk-$1" "name=${D_NAME[$2]}" "uuid=$3" "size=${D_SIZE[$2]}"; read_disks; }
+record_disk() { rec_put "$STATE/disk-$1" "name=${D_NAME[$2]}" "uuid=$3" "size=${D_SIZE[$2]}" || rec_fail; read_disks; }
 do_disks() {
     heading "The disks"
     local spare=0 i
@@ -1196,47 +1230,55 @@ place_disk() {
     [ "$role" = models ] && other_role=state
     u=$(rec_get "$STATE/disk-$role" uuid)
     if [ "$(rec_get "$STATE/disk-$role" shape)" = folder ]; then kind=folder; f=$(folder_of "$role"); fi
-    while :; do
-        blank; say "The $role $kind will be mounted at $default."
-        ask "Press Enter to keep this place, or type another:"
-        p=${REPLY:-$default}
-        [ "$p" = / ] || p=${p%/}
-        why=$(place_problem "$role" "$p")
-        if [ -z "$why" ] && [ -n "$f" ]; then
-            case $p/ in "$f"/*) why="it is the $role folder, or inside it" ;; esac
-            [ -n "$why" ] || case $f/ in "$p"/*) why="the $role folder is inside it" ;; esac
-        fi
-        # nor the other use's folder on the system's own disk, nor inside it, nor holding it
-        if [ -z "$why" ] && [ "$(rec_get "$STATE/disk-$other_role" on)" = system ]; then
-            of=/srv/weaver-$other_role
-            case $p/ in "$of"/*) why="it is the $other_role folder, or inside it" ;; esac
-            [ -n "$why" ] || case $of/ in "$p"/*) why="the $other_role folder is inside it" ;; esac
-        fi
-        [ -z "$why" ] && break
-        again "That place cannot hold the $kind: $why." "Type another place, or press Enter for $default."
-    done
-    make_path "$p" || refuse "Setup cannot make the place $p." "Type $START again, and choose another place."
-    # Each part of the folder's path, the folder's own name last, is no link, no account's
-    # and open to no account's writing, so no account can put a link where root makes it.
-    if [ -n "$f" ]; then
-        why=$(path_problem "$f")
-        [ -z "$why" ] || refuse "Setup cannot use the folder $f: $why." "Make each part of $f root's alone, and no link, then type $START again."
-    fi
-    if [ -n "$f" ]; then
-        # The folder is root's, 0755, made by the walk, so create-agent.sh finds no name in
-        # its path that another account could make (its creatable_in).
-        make_path "$f" && chown root:root -- "$R$f" && chmod 0755 -- "$R$f" \
-            || refuse "Setup cannot make the folder $f." "Type $START to try again."
-    fi
-    fstab_set "$role" "$p" || refuse "Setup cannot write the list of disks to mount at boot." "Start the VM again. If this comes back, the appliance file is damaged."
-    if [ -n "$f" ]; then
-        mount --bind -- "$R$f" "$R$p" >/dev/null 2>&1 && mounted_here "$role" "$p" \
-            || refuse "The $role folder $f could not be mounted at $p." "Type $START to try again."
+    # A step that stopped after its mount, its hand-over or its record not done, is finished
+    # where it stopped: the disk or folder recorded for the role, mounted at the place its own
+    # line in fstab names. Any other mount is chosen again as before.
+    p=$(awk -v m="$(fstab_mark "$role")" 'f { print $2; exit } $0 == m { f = 1 }' "$FSTAB" 2>/dev/null)
+    if { [ -n "$f" ] || [ -n "$u" ]; } && [ -n "$p" ] && fstab_has "$role" "$p" && mounted_here "$role" "$p"; then
+        blank; say "The $role $kind is mounted at $p from before. Setup finishes its step there."
     else
-        local opts
-        opts=$(mount_options "$role" "$u"); opts=${opts#defaults,nofail}; opts=${opts#,}
-        mount ${opts:+-o "$opts"} -- "UUID=$u" "$R$p" >/dev/null 2>&1 && mounted_here "$role" "$p" \
-            || refuse "The $role disk could not be mounted at $p." "Check the disk in the hypervisor, then type $START again."
+        while :; do
+            blank; say "The $role $kind will be mounted at $default."
+            ask "Press Enter to keep this place, or type another:"
+            p=${REPLY:-$default}
+            [ "$p" = / ] || p=${p%/}
+            why=$(place_problem "$role" "$p")
+            if [ -z "$why" ] && [ -n "$f" ]; then
+                case $p/ in "$f"/*) why="it is the $role folder, or inside it" ;; esac
+                [ -n "$why" ] || case $f/ in "$p"/*) why="the $role folder is inside it" ;; esac
+            fi
+            # nor the other use's folder on the system's own disk, nor inside it, nor holding it
+            if [ -z "$why" ] && [ "$(rec_get "$STATE/disk-$other_role" on)" = system ]; then
+                of=/srv/weaver-$other_role
+                case $p/ in "$of"/*) why="it is the $other_role folder, or inside it" ;; esac
+                [ -n "$why" ] || case $of/ in "$p"/*) why="the $other_role folder is inside it" ;; esac
+            fi
+            [ -z "$why" ] && break
+            again "That place cannot hold the $kind: $why." "Type another place, or press Enter for $default."
+        done
+        make_path "$p" || refuse "Setup cannot make the place $p." "Type $START again, and choose another place."
+        # Each part of the folder's path, the folder's own name last, is no link, no account's
+        # and open to no account's writing, so no account can put a link where root makes it.
+        if [ -n "$f" ]; then
+            why=$(path_problem "$f")
+            [ -z "$why" ] || refuse "Setup cannot use the folder $f: $why." "Make each part of $f root's alone, and no link, then type $START again."
+        fi
+        if [ -n "$f" ]; then
+            # The folder is root's, 0755, made by the walk, so create-agent.sh finds no name in
+            # its path that another account could make (its creatable_in).
+            make_path "$f" && chown root:root -- "$R$f" && chmod 0755 -- "$R$f" \
+                || refuse "Setup cannot make the folder $f." "Type $START to try again."
+        fi
+        fstab_set "$role" "$p" || refuse "Setup cannot write the list of disks to mount at boot." "Start the VM again. If this comes back, the appliance file is damaged."
+        if [ -n "$f" ]; then
+            mount --bind -- "$R$f" "$R$p" >/dev/null 2>&1 && mounted_here "$role" "$p" \
+                || refuse "The $role folder $f could not be mounted at $p." "Type $START to try again."
+        else
+            local opts
+            opts=$(mount_options "$role" "$u"); opts=${opts#defaults,nofail}; opts=${opts#,}
+            mount ${opts:+-o "$opts"} -- "UUID=$u" "$R$p" >/dev/null 2>&1 && mounted_here "$role" "$p" \
+                || refuse "The $role disk could not be mounted at $p." "Check the disk in the hypervisor, then type $START again."
+        fi
     fi
     # The models disk is admin-con's account's, 0755, from its mount on: admin-con's service
     # writes the model onto it (the transfer at Weaver Web's Confirm, the operator's ruling of
@@ -1249,7 +1291,7 @@ place_disk() {
     local state models
     state=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
     if [ "$role" = state ]; then state=$p; else models=$p; fi
-    rec_put "$STATE/directories" "state=$state" "models=$models"
+    rec_put "$STATE/directories" "state=$state" "models=$models" || rec_fail
     if [ -n "$f" ]; then say "The $role folder $f is mounted at $p."
     else say "The $role disk is mounted at $p."
     fi
@@ -1561,7 +1603,7 @@ set_aside() {
     while [ -e "$EXCHANGE/answer.set-aside.$n" ]; do n=$((n + 1)); done
     mv -T -- "$EXCHANGE/answer" "$EXCHANGE/answer.set-aside.$n"
 }
-record_answer() { rec_put "$STATE/answered" "agent=$1" "agent_id=$2" "box=$3" "console=$CONSOLE"; }
+record_answer() { rec_put "$STATE/answered" "agent=$1" "agent_id=$2" "box=$3" "console=$CONSOLE" || rec_fail; }
 # new_code WHY: an expired or missed code. Enter calls again for a new code, stop stops.
 new_code() {
     blank; say "$1"
@@ -1796,7 +1838,7 @@ do_after_pairing() {
     admin_service
     start_link "$agent"
     say "The survey of this machine, ${SURVEY_FILE#"$R"}, reached Weaver Web with the pairing."
-    rec_put "$STATE/paired" "console=$(rec_get "$STATE/answered" console)" "agent=$agent" "since=$(date -u +%Y-%m-%d)"
+    rec_put "$STATE/paired" "console=$(rec_get "$STATE/answered" console)" "agent=$agent" "since=$(date -u +%Y-%m-%d)" || rec_fail
 }
 
 # ---------------------------------------------------------------- the model, at Confirm

@@ -611,10 +611,13 @@ def list_libraries(root, ldd, folder, programs, record_real, say):
             # versioned file beside it (measured on the build target, 2026-11-27).
             # It is followed to its file, and a link whose file is outside the folder
             # is refused, never taken where it lands.
-            inside = os.path.realpath(folder) + "/"
+            # The folder is normalized first, so a record spelled with a slash at its end
+            # names the same folder.
+            base = os.path.normpath(folder)
+            inside = os.path.realpath(base) + "/"
             kept = []
             for f in found:
-                if os.path.abspath(f).startswith(folder + "/") and not os.path.realpath(f).startswith(inside):
+                if os.path.abspath(f).startswith(base + "/") and not os.path.realpath(f).startswith(inside):
                     say("escapes", f[len(root):] if root and f.startswith(root + "/") else f)
                 else:
                     kept.append(f)
@@ -803,7 +806,9 @@ def report(path):
         keys = ("mounted",) if a.get("mounted") != b.get("mounted") else DRIVE_MEMBERS
         what += ["%s_drive.%s" % (role, k) for k in keys if a.get(k) != b.get(k)]
     known = set(MEMBERS) | {"format", "stage", "taken", "drives", "network"}
-    if (set(old) | set(new)) - known:
+    # A member no version here knows is named where it differs, or stands on one side alone.
+    gone = object()
+    if any(old.get(k, gone) != new.get(k, gone) for k in (set(old) | set(new)) - known):
         what.append("other")
     emit(*(["differs"] + what if what else ["same"]))
 
