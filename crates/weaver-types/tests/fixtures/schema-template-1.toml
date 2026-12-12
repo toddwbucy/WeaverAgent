@@ -1,0 +1,31 @@
+about = "Template 1: one entries table, a value under each key."
+
+[[table]]
+name = "entries"
+about = "One value under each key."
+key = "key"
+
+[[table.column]]
+name = "key"
+type = "text"
+required = true
+about = "The entry's name."
+
+[[table.column]]
+name = "value"
+type = "json"
+required = true
+about = "The entry's value, in its compact spelling."
+
+[election]
+all-kinds = true
+keys = [
+  { kind = "message.user", paths = ["content"] },
+  { kind = "message.assistant", paths = ["content"] },
+]
+
+[[query]]
+name = "entry"
+about = "The value under one key."
+sql = "SELECT value FROM entries WHERE key = :key"
+parameters = [{ name = "key", type = "text" }]

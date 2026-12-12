@@ -1201,3 +1201,88 @@ fn a_base_member_on_the_classify_binding_refuses() {
         );
     }
 }
+
+const SCHEMA_SHA: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+
+fn with_schema(table: &str) -> String {
+    format!("{}\n[state-schema]\n{table}", full_config())
+}
+
+/// **`[state-schema]` may be absent and parses whole where present**, per
+/// `weaver-types-Spec` section 2: a new agent's declaration names no schema
+/// until admin lays one. Its version runs to the largest integer TOML holds.
+#[test]
+fn a_state_schema_is_absent_or_whole() {
+    assert_eq!(parse(&full_config()).expect("parses").state_schema, None);
+    let source = with_schema(&format!(
+        "sha256 = \"{SCHEMA_SHA}\"\nversion = 9223372036854775807\norigin = \"sv-0123456789abcdef\"\n"
+    ));
+    let schema = parse(&source)
+        .expect("parses")
+        .state_schema
+        .expect("present");
+    assert_eq!(schema.sha256, SCHEMA_SHA);
+    assert_eq!(schema.version, i64::MAX as u64);
+    assert_eq!(schema.origin, "sv-0123456789abcdef");
+}
+
+/// **A diagnostic declaration carrying `[state-schema]` refuses `BadValue`
+/// naming it**: a diagnostic enter names no schema. The same table on a
+/// serving declaration parses. Perturbation: drop the kind's rule from
+/// `check_state_schema` and the diagnostic source parses.
+#[test]
+fn a_diagnostic_declaration_carrying_a_state_schema_refuses() {
+    let table = format!("sha256 = \"{SCHEMA_SHA}\"\nversion = 1\norigin = \"o\"\n");
+    parse(&with_schema(&table)).expect("a serving declaration takes it");
+    let source = format!("binding-kind = \"diagnostic\"\n{}", with_schema(&table));
+    let error = parse(&source).expect_err("refuses");
+    assert_eq!(error.kind, ConfigErrorKind::BadValue);
+    assert_eq!(error.field, Some(FieldName("state-schema".into())));
+}
+
+/// **Each member refuses by its own name**, `state-schema.<member>`, outside
+/// its rule, missing or unknown, so admin's `ConfigInvalid` names the member.
+/// Perturbation: drop `check_state_schema` from `parse` and the out-of-rule
+/// values parse, the deserializer refusing only the type mismatches and
+/// those naming no field.
+#[test]
+fn a_state_schema_member_refuses_by_its_name() {
+    let member = |sha: &str, version: &str, origin: &str| {
+        with_schema(&format!(
+            "sha256 = {sha}\nversion = {version}\norigin = {origin}\n"
+        ))
+    };
+    let sha = format!("\"{SCHEMA_SHA}\"");
+    let upper = format!("\"{}\"", SCHEMA_SHA.to_uppercase());
+    let short = format!("\"{}\"", &SCHEMA_SHA[1..]);
+    let long_origin = format!("\"{}\"", "o".repeat(256));
+    for (source, field) in [
+        (member(&upper, "1", "\"o\""), "state-schema.sha256"),
+        (member(&short, "1", "\"o\""), "state-schema.sha256"),
+        (member("1", "1", "\"o\""), "state-schema.sha256"),
+        (member(&sha, "0", "\"o\""), "state-schema.version"),
+        (member(&sha, "-1", "\"o\""), "state-schema.version"),
+        (member(&sha, "\"1\"", "\"o\""), "state-schema.version"),
+        (member(&sha, "1", "\"\""), "state-schema.origin"),
+        (member(&sha, "1", &long_origin), "state-schema.origin"),
+        (member(&sha, "1", "\"a\\tb\""), "state-schema.origin"),
+        (member(&sha, "1", "\"\u{e9}\""), "state-schema.origin"),
+    ] {
+        let error = parse(&source).expect_err("refuses");
+        assert_eq!(error.kind, ConfigErrorKind::BadValue, "{source}");
+        assert_eq!(error.field, Some(FieldName(field.into())), "{source}");
+    }
+    let error =
+        parse(&with_schema(&format!("sha256 = {sha}\nversion = 1\n"))).expect_err("refuses");
+    assert_eq!(error.kind, ConfigErrorKind::MissingField);
+    assert_eq!(error.field, Some(FieldName("state-schema.origin".into())));
+    let error = parse(&with_schema(&format!(
+        "sha256 = {sha}\nversion = 1\norigin = \"o\"\nname = \"x\"\n"
+    )))
+    .expect_err("refuses");
+    assert_eq!(error.kind, ConfigErrorKind::UnknownField);
+    assert_eq!(error.field, Some(FieldName("state-schema.name".into())));
+    let error = parse(&format!("state-schema = 1\n{}", full_config())).expect_err("refuses");
+    assert_eq!(error.kind, ConfigErrorKind::BadValue);
+    assert_eq!(error.field, Some(FieldName("state-schema".into())));
+}
