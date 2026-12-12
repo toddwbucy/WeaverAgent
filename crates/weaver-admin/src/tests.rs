@@ -1395,6 +1395,11 @@ fn the_models_root_is_the_roots_or_the_default() {
     let judge = |text: Option<&str>| crate::models_root(&Ok(text.map(String::from)), &[]);
     assert_eq!(judge(None), Ok(PathBuf::from("/mnt/weaver/models")));
     assert!(crate::models_root(&Err("models-root does not read".into()), &[]).is_err());
+    assert!(
+        judge(Some(""))
+            .unwrap_err()
+            .contains("models-root is empty")
+    );
     for bad in [
         "",
         "/srv/../models",

@@ -260,8 +260,8 @@ models_root_refusal() {
   [[ "$path" != / && "$path" != */ && "$path" != *//* && "$path" != */./* && "$path" != */../* && "$path" != */. && "$path" != */.. ]] \
     || { printf -- 'the models root %s is not spelled one way, or is / itself: no trailing /, and no empty, . or .. component' "$path"; return; }
   shift
+  # A tree of `/` holds nothing here: `//*` matches no path spelled one way.
   for tree in "${MODELS_ROOT_GUARDED[@]}" "$@"; do
-    [ "$tree" != / ] || continue
     if [[ "$path" == "$tree" || "$path" == "$tree"/* || "$tree" == "$path"/* ]]; then
       printf -- 'the models root %s is, lies inside or holds %s, which check-model would read as root' "$path" "$tree"
       return

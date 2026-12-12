@@ -8392,11 +8392,15 @@ esac
         self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
         self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
         self.assertFalse(self.run_prefix.exists())
-        result = self.install_carry(carried, sha, "--install", "--models-root", "/var/lib/weaver-agent")
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("is, lies inside or holds /var/lib/weaver-agent", result.stderr)
-        self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
-        self.assertFalse(self.run_prefix.exists())
+        for value, tree in (("/var/lib/weaver-agent", "/var/lib/weaver-agent"),
+                            (str(self.root / "run-admin" / "m"), str(self.root / "run-admin")),
+                            (str(self.root / "run-agents" / "m"), str(self.root / "run-agents"))):
+            with self.subTest(models_root=value):
+                result = self.install_carry(carried, sha, "--install", "--models-root", value)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"is, lies inside or holds {tree}", result.stderr)
+                self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+                self.assertFalse(self.run_prefix.exists())
         result = self.install_carry(carried, sha)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("no models-root written: no --models-root, so agents made now read beneath "
