@@ -2931,6 +2931,11 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         decoder = declaration["spu-instruction"]["decoder"]
         self.assertNotIn("identity", decoder)
         self.assertNotIn("identity-file", decoder)
+        # The election is the laid schema's `[election]`, and the
+        # declaration's `[state-election]` is retired (weaver-types-Spec
+        # section 2): the parse refuses it by name, so a made agent carries
+        # none. Perturbation: write the table again, and this fails.
+        self.assertNotIn("state-election", declaration)
         # The six sampling defaults the harness reads at every load
         # (weaver-harness-Spec section 6.1), the five at the constants of the
         # build before the carrier and the seed as it always was.
@@ -9826,8 +9831,36 @@ esac
                       "install-loop\n", result.stderr)
         self.assertIn("  existing     no loop laid, not verified: a serving load refuses it until its first loop "
                       "is installed\n", result.stdout)
-        self.assertIn("  no agent holds a loop (existing), so no load verified this install, as on a box with "
-                      "no agent\n", result.stdout)
+        self.assertIn("  no agent holds both a loop and a schema (existing), so no load verified this install, "
+                      "as on a box with no agent\n", result.stdout)
+        self.assertNotIn("could be verified", said)
+        self.assertNotIn("refuses and this script will not guess the fix", said)
+        verbs = self.admin_calls.read_text().split("\n")
+        self.assertIn("validate -", verbs)
+        self.assertFalse([v for v in verbs if v.startswith("load ")], verbs)
+
+    def test_an_update_over_an_agent_with_no_schema_names_it_and_loads_nothing(self):
+        """**An agent with no schema laid is reconciled and not loaded** (the
+        planning seat's ruling of 2026-12-12 on C1's point 1): its validate
+        answers config_invalid naming state-schema, which admin judges last,
+        after the loop, so the reconcile names it, on standard error as well,
+        never rolls it back, and the verify asks it no load. Where every
+        agent waits so, the install stands, saying so. Perturbations: drop
+        the reconcile's schema branch, and the run rolls back naming the
+        refusal; drop the verify's skip, and a load is asked; count only the
+        loopless in the exemption, and the run rolls back."""
+        self.window_admin(extra='if [ "$1" = validate ]; then echo "validate -" >> "$ADMIN_CALLS"; '
+                                "echo '{\"kind\":\"config_invalid\",\"field\":\"state-schema\"}'; exit 0; fi\n")
+        result = self.run_script("update-stack.sh", "--install")
+        said = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, said)
+        self.assertIn("  existing     no schema laid: every judgment before the schema's passed\n", result.stdout)
+        self.assertIn("existing holds no schema: a serving load refuses it until a schema is laid through "
+                      "lay-schema\n", result.stderr)
+        self.assertIn("  existing     no schema laid, not verified: a serving load refuses it until its schema "
+                      "is laid\n", result.stdout)
+        self.assertIn("  no agent holds both a loop and a schema (existing), so no load verified this install, "
+                      "as on a box with no agent\n", result.stdout)
         self.assertNotIn("could be verified", said)
         self.assertNotIn("refuses and this script will not guess the fix", said)
         verbs = self.admin_calls.read_text().split("\n")

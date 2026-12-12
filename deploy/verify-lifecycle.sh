@@ -11,7 +11,9 @@
 # 2026-12-08), so the first load of the agent step 1 makes refuses
 # `ConfigInvalid` naming `loop` (weaver-admin-Spec section 4) until the script
 # lays a loop of its own, which it does not yet do. Its turn checks also read
-# a loop that leads the first turn with a prompt of its own.
+# a loop that leads the first turn with a prompt of its own. create-agent.sh
+# lays template 1 as the agent's schema by default, so the schema's judgment,
+# the inventory's last, after the loop's, passes.
 #
 #   ./deploy/verify-lifecycle.sh --agent vtest1                          plan only
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --artifact <gguf> \

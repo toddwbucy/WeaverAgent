@@ -115,6 +115,100 @@ pub(crate) fn judge_seeding(
     Ok(())
 }
 
+/// **Each entry whose key names a table of the laid schema, judged as that
+/// table's rows** (Spec section 4, step 2), after the agent and the prompt's
+/// identity and before any lock, on the operator's ruling of 2026-12-11 that
+/// Install state sends each table as one entry. **The key alone decides**:
+/// an entry whose key names no table was judged by step 1 alone and lands as
+/// before. One out of its table's rules refuses `PromptRefused` naming
+/// `entries`, as step 1's entries refuse, saying why on standard error.
+pub(crate) fn judge_table_entries(
+    judged: &inventory::Inventory,
+    entries: Option<&StateEntries>,
+    word: InstallWord,
+) -> Result<(), LifecycleRefusal> {
+    let (Some(schema), Some(entries)) = (judged.schema.as_ref(), entries) else {
+        return Ok(());
+    };
+    for entry in &entries.entries {
+        let Some(table) = schema.table.iter().find(|table| table.name == entry.key) else {
+            continue;
+        };
+        if let Err(why) = table_rows(table, &entry.spelling) {
+            diag!(
+                "weaver-admin: {}: the entry {} is not the rows of the table it names: {why}",
+                word.spelled(),
+                weaver_types::write_grammar::quoted(&entry.key)
+            );
+            return Err(LifecycleRefusal::PromptRefused {
+                cause: PromptInput::Entries,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// **A declared table's rows** (Spec section 4, step 2): a JSON array of
+/// objects, one per row, an empty array the table with no row. Each object
+/// holds only the table's columns, each at most once (the write grammar
+/// refused a member named twice), with every `required` column, the key
+/// column among them by the schema grammar, present and not `null`; a value present is of its column's type,
+/// an `integer` within the engine's range, -2^63 to 2^63 - 1, a `boolean`
+/// `true` or `false`, a `text` a string and a `json` any value; a column not
+/// required may be absent or `null`; no two rows hold the same key value.
+pub(crate) fn table_rows(
+    table: &weaver_types::DeclaredTable,
+    spelling: &str,
+) -> Result<(), String> {
+    use weaver_types::ColumnType;
+    let value: serde_json::Value =
+        serde_json::from_str(spelling).map_err(|_| "it does not read as JSON".to_string())?;
+    let serde_json::Value::Array(rows) = value else {
+        return Err("it is not an array of rows".into());
+    };
+    let mut keys: Vec<&serde_json::Value> = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        let serde_json::Value::Object(row) = row else {
+            return Err(format!("row {index} is not an object"));
+        };
+        if let Some(name) = row
+            .keys()
+            .find(|name| !table.column.iter().any(|column| &column.name == *name))
+        {
+            return Err(format!("row {index} holds {name:?}, which is no column"));
+        }
+        for column in &table.column {
+            let held = row.get(&column.name).filter(|value| !value.is_null());
+            let Some(held) = held else {
+                // The grammar holds the key column required, so the key is
+                // judged here with every required column.
+                if column.required {
+                    return Err(format!("row {index} holds no value for {:?}", column.name));
+                }
+                continue;
+            };
+            let typed = match column.column_type {
+                ColumnType::Integer => held.as_i64().is_some(),
+                ColumnType::Boolean => held.is_boolean(),
+                ColumnType::Text => held.is_string(),
+                ColumnType::Json => true,
+            };
+            if !typed {
+                return Err(format!(
+                    "row {index}'s {:?} is not of its column's type",
+                    column.name
+                ));
+            }
+        }
+        let key = &row[&table.key];
+        if keys.contains(&key) {
+            return Err(format!("row {index} repeats a key value"));
+        }
+        keys.push(key);
+    }
+    Ok(())
+}
+
 /// **A state-form seed's entries, judged** (Spec section 4, step 1): the
 /// entries in write order, their canonical form, and the digest and count the
 /// enter names the memfd by.
@@ -260,6 +354,7 @@ pub(crate) fn seed(
     // the locks.
     let judged = crate::take_inventory_seeding(config, agent, Some((&text, named)))?;
     judge_seeding(config, agent, &judged, &text, word)?;
+    judge_table_entries(&judged, entries.as_ref(), word)?;
     // Step 3: the invocation lock; the run lock and the recovery are the
     // load's, taken inside the start step below, which lays the copy (step
     // 4) once the room is recovered.

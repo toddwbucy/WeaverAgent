@@ -1416,7 +1416,32 @@ fn judged_inventory(
         prompt_seed::seeding_inventory(&mut inventory, prompt, entries);
     }
     judge_loop(config, agent, &mut inventory)?;
+    judge_laid_schema(config, &mut inventory)?;
     Ok(inventory)
+}
+
+/// **The schema's judgment, the inventory's last** (Spec section 4, the
+/// inventory): under a serving or `Seeding` binding the declaration names a
+/// schema, `schema.toml` stands beneath the territory and judges, its
+/// sha256 is the declared one and the floor's grammar takes it, each
+/// failure but the file's own refusing `ConfigInvalid` naming
+/// `state-schema`. A diagnostic binding names none, opens nothing and
+/// keeps the default election. Nothing is cached between verbs.
+fn judge_laid_schema(
+    config: &ServiceConfig,
+    inventory: &mut inventory::Inventory,
+) -> Result<(), LifecycleRefusal> {
+    if matches!(inventory.binding, weaver_types::EnterBinding::Diagnostic) {
+        return Ok(());
+    }
+    let territory = config.territory_fd()?;
+    let (_, file) = schema_lay::judge_schema(
+        territory,
+        config.access_gid,
+        inventory.config.state_schema.as_ref(),
+    )?;
+    inventory.schema = Some(file);
+    Ok(())
 }
 
 /// **The loop admin finds standing, judged by `validate` and `load`**, per
@@ -2668,7 +2693,11 @@ fn restore(
         );
         return Err(LifecycleRefusal::AgentRunning);
     };
-    let _inventory = room_inventory(config, agent)?;
+    // The laid schema judged as the load's inventory judges it (Spec
+    // section 4, the inventory), so a serving agent with no schema laid
+    // refuses naming `state-schema` here as its load would.
+    let mut inventory = room_inventory(config, agent)?;
+    judge_laid_schema(config, &mut inventory)?;
     name_recovering(config, agent, &named, save_points::ROOT)
 }
 
@@ -2765,7 +2794,9 @@ fn enter_envelope(
                     instruction
                 }),
                 binding: inventory.binding.clone(),
-                state_election: inventory.config.state_election.clone().unwrap_or_default(),
+                // The laid schema's `[election]`, or the default (Spec
+                // section 4, the inventory).
+                state_election: inventory.election(),
                 state_store: inventory.config.state_store.clone().unwrap_or_default(),
                 declaration: inventory.declaration.clone(),
                 restore: inventory.lineage.clone(),

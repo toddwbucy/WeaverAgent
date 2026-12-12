@@ -169,7 +169,6 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
             path: config.territory.join("trace.jsonl"),
             create: true,
         },
-        state_election: None,
         state_schema: None,
         state_store: Some(payload.state_store.clone()),
         lifecycle: Some(weaver_types::Lifecycle {

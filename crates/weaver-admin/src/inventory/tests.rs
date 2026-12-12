@@ -632,6 +632,7 @@ fn the_store_election_is_judged_before_the_box() {
     let boundary = boundary(&home, 65533);
     let cases: [(&str, &str); 5] = [
         ("engine = \"none\"\n", "state-store.engine"),
+        // `none` refuses before a table the declaration no longer holds.
         (
             "engine = \"none\"\n\n[state-election]\nall-kinds = true\nkeys = []\n",
             "state-store.engine",

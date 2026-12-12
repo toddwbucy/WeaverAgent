@@ -105,15 +105,11 @@ impl Writer {
             binding_kind,
             gate_instruction,
             trace_sink,
-            state_election,
             state_schema,
             state_store,
             lifecycle,
             turn_context,
         } = value;
-        if state_election.is_some() {
-            return Err(RenderError::Unsupported("retired serving declaration"));
-        }
         // The foundation's serving path carries no declared schema: #775 leaves
         // the cutover unchanged, so its draft refuses `[state-schema]`.
         if state_schema.is_some() {

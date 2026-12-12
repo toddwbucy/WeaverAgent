@@ -340,8 +340,11 @@ through the access group. The fields are in
 shows an identity table, and `docs/crates/weaver-types/weaver-types-Spec.md` section 2
 is the authority. A required key absent, or any key misspelled, refuses the parse by
 name, and the optional keys (`tool-set`, `binding-kind`, `gate-instruction`,
-`state-election`, `state-store`, `lifecycle`, `turn-context`) carry the
-absence their Spec rules. `turn-context = "independent"` (#423), a top-level key that
+`state-schema`, `state-store`, `lifecycle`, `turn-context`) carry the
+absence their Spec rules. `state-schema` is admin's to write, by `lay-schema`
+alone (section 4), and the election the state member applies is the laid
+schema's `[election]`: a declaration carrying the retired `[state-election]`
+refuses naming it. `turn-context = "independent"` (#423), a top-level key that
 `--turn-context independent` writes, answers every turn from the seated prompt and that
 turn's request alone, the decode context returned to the prompt before each turn and the
 load event naming the election. Absent, it is `continuous`, the conversation
@@ -648,7 +651,16 @@ sudo cat -- "$T/state-draft.json" \
 It answers `{"kind":"state_seeded",...}`, naming the prompt as `prompt_seeded` does, the
 save point, and each entry's key with the sha256 and byte count of its value's compact
 spelling. An entry out of those rules refuses `prompt_refused` naming `entries`, before
-any lock. Admin-con reaches it through the service's version 8, `install_state`, or its
+any lock. **An entry whose key names a table of the laid schema carries that table's
+rows** (the operator's ruling of 2026-12-11): its value is an array of objects, one per
+row, `[]` the table with no row, each object holding only the table's columns, every
+required column and the key present and not `null`, each value of its column's type (an
+`integer` within -2^63 to 2^63 - 1, a `boolean`, a `text` string, a `json` any value),
+and no key value twice. Anything else under that key refuses `prompt_refused` naming
+`entries`, before any lock: under template 1 an entry keyed `entries` is that table's
+rows, not a value. An entry whose key names no table lands as before. `install-state`
+refuses `config_invalid` naming `state-schema` until the agent's schema is laid.
+Admin-con reaches it through the service's version 8, `install_state`, or its
 alias `seed_state`, which version 6 added (`weaver-admin-operator-contract` sections 8.14
 and 8.16).
 

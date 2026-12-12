@@ -927,13 +927,6 @@ kind = "file"
 path = "$HOME_DIR/trace.ndjson"
 create = true
 
-[state-election]
-all-kinds = true
-keys = [
-  { kind = "message.user", paths = ["content"] },
-  { kind = "message.assistant", paths = ["content"] },
-]
-
 # **The engine is a member of the binding**, per weaver-state-PRD section 4:
 # declared here, changing only across the load boundary, and named on the load
 # event like every fact that decides a record.

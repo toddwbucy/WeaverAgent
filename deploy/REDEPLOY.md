@@ -793,7 +793,14 @@ Every agent has a schema (the operator's word of 2026-12-12): once the root is a
 section 4). **An agent made before the schema holds none,
 and is taken down and made again under template 1** rather than laid by hand, so every
 agent's store is made under the same schema. A declared schema is never rolled back:
-`lay-schema` lays one once and refuses other bytes.
+`lay-schema` lays one once and refuses other bytes. Until its schema is laid, an agent's
+`validate`, `load`, `restore` and `install-state` refuse `config_invalid` naming
+`state-schema`, and `update-stack.sh` names it and asks it no load. **The election is
+the laid schema's `[election]`**, and the declaration's `[state-election]` is retired:
+an agent made before the schema carries the one `create-agent.sh` wrote, so its
+`validate` refuses `config_invalid` naming `state-election` at the parse, and
+`update-stack.sh` rolls back over it as over any refusal it does not name. Take such an
+agent down before the update, and make it again after.
 
 Then, for each, once its first loop is installed (`HowToDeployANewAgent.md` section 4),
 since a new agent holds none:

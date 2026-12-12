@@ -5135,6 +5135,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         member_account: member,
         shell: None,
         wires: None,
+        schema: None,
     };
     let mut service = unread_config();
     // The territory's access group as judged, which no longer rides the
@@ -6181,6 +6182,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema: None,
     };
     let mut diagnostic = inventory_with(weaver_types::EnterBinding::Diagnostic);
     assert_eq!(
@@ -6274,6 +6276,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema: None,
     };
     // The control: every ancestor closed, the folder holding no loop/.
     assert_eq!(
@@ -6365,6 +6368,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema: None,
     };
     let refused = LifecycleRefusal::ConfigInvalid {
         field: Some(weaver_types::FieldName("loop".into())),
@@ -6444,29 +6448,45 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         .ok()
         .flatten()
         .expect("this uid's group resolves");
-    let declaration = weaver_types::parse(concat!(
-        "session = \"s-1\"\n",
-        "tool-set = []\n",
-        "\n",
-        "[spu-instruction.decoder]\n",
-        "residual-readout-election = false\n",
-        "tunable-values = {}\n",
-        "\n",
-        "[spu-instruction.decoder.model-binding]\n",
-        "artifact = \"qwen3-4b-instruct\"\n",
-        "devices = [0]\n",
-        "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
-        "file-type = \"bf16\"\n",
-        "\n",
-        "[gate-instruction.access-rule]\n",
-        "allowed-uids = [0]\n",
-        "allowed-gids = []\n",
-        "denied-uids = [1701]\n",
-        "\n",
-        "[trace-sink]\n",
-        "kind = \"file\"\n",
-        "path = \"/nonexistent/territory/trace.ndjson\"\n",
-        "create = true\n",
+    // **The laid schema is the inventory's last judgment** (Spec section 4,
+    // the inventory): template 1 laid in the territory and declared, so the
+    // seed's inventory passes past it.
+    let template = include_bytes!("../../weaver-types/tests/fixtures/schema-template-1.toml");
+    let territory = scratch.0.join("territory");
+    std::fs::create_dir_all(&territory).unwrap();
+    std::fs::write(territory.join("schema.toml"), template).unwrap();
+    std::fs::set_permissions(
+        territory.join("schema.toml"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let declaration = weaver_types::parse(&format!(
+        "{}\n[state-schema]\nsha256 = \"{}\"\nversion = 1\norigin = \"sv-1\"\n",
+        concat!(
+            "session = \"s-1\"\n",
+            "tool-set = []\n",
+            "\n",
+            "[spu-instruction.decoder]\n",
+            "residual-readout-election = false\n",
+            "tunable-values = {}\n",
+            "\n",
+            "[spu-instruction.decoder.model-binding]\n",
+            "artifact = \"qwen3-4b-instruct\"\n",
+            "devices = [0]\n",
+            "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+            "file-type = \"bf16\"\n",
+            "\n",
+            "[gate-instruction.access-rule]\n",
+            "allowed-uids = [0]\n",
+            "allowed-gids = []\n",
+            "denied-uids = [1701]\n",
+            "\n",
+            "[trace-sink]\n",
+            "kind = \"file\"\n",
+            "path = \"/nonexistent/territory/trace.ndjson\"\n",
+            "create = true\n",
+        ),
+        loop_folder::hex_digest(template),
     ))
     .expect("the declaration parses");
     let gate_instruction = declaration
@@ -6475,6 +6495,8 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         .expect("a serving declaration");
     let mut config = unread_config();
     config.root = base.join("admin/alpha");
+    config.access_gid = group.gid.as_raw();
+    config.territory_fd = Some(save_points::open_directory(&territory).unwrap());
     let fresh = || inventory::Inventory {
         config: declaration.clone(),
         identity: group.name.clone(),
@@ -6490,6 +6512,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         },
         shell: None,
         wires: None,
+        schema: None,
     };
     let agent = AgentName("alpha".into());
     assert_eq!(
@@ -6498,6 +6521,18 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             field: Some(weaver_types::FieldName("loop".into())),
         }),
         "the load's inventory refuses naming loop"
+    );
+    // **The loop's judgment comes before the schema's**: an agent holding
+    // neither, as a new agent does, refuses naming `loop`, the answer
+    // create-agent.sh's closing probe owes.
+    let mut neither = fresh();
+    neither.config.state_schema = None;
+    assert_eq!(
+        judged_inventory(&config, &agent, neither, None).err(),
+        Some(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        }),
+        "no loop and no schema refuses naming loop"
     );
     let seeded = judged_inventory(&config, &agent, fresh(), Some(("You are Ada.", None)))
         .expect("seed's inventory passes with no loop laid");
@@ -6509,6 +6544,129 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         }
     );
     assert_eq!(seeded.wires, None);
+    let schema = seeded.schema.as_ref().expect("the laid schema is judged");
+    assert_eq!(schema.table[0].name, "entries");
+    assert_eq!(
+        Some(seeded.election()),
+        schema.election.clone(),
+        "the election is the laid schema's"
+    );
+}
+
+/// **The laid schema is judged under a serving or `Seeding` binding and
+/// never under a diagnostic one** (Spec section 4, the inventory): a
+/// diagnostic inventory opens nothing, even with no territory open, and
+/// resolves the default election; a serving or `Seeding` inventory whose
+/// declaration names no schema, or names one not laid, refuses
+/// `ConfigInvalid` naming `state-schema`; one laid and declared fills the
+/// inventory's schema, and the election is the file's `[election]`, or the
+/// default where the file has none. Perturbation: return early for every
+/// binding, and the refusals pass; judge a diagnostic binding, and it
+/// refuses `BoundaryUnverified` with no territory open.
+#[test]
+fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-schema-judged-{}", std::process::id())),
+    );
+    std::fs::create_dir_all(&scratch.0).unwrap();
+    let template = include_bytes!("../../weaver-types/tests/fixtures/schema-template-1.toml");
+    let declaration = |schema: &str| {
+        weaver_types::parse(&format!(
+            concat!(
+                "session = \"s-1\"\ntool-set = []\n\n",
+                "[spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {{}}\n\n",
+                "[spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n",
+                "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+                "file-type = \"bf16\"\n\n",
+                "[gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n\n",
+                "[trace-sink]\nkind = \"file\"\npath = \"/nonexistent/t.ndjson\"\ncreate = true\n{}",
+            ),
+            schema
+        ))
+        .expect("the declaration parses")
+    };
+    let key = |bytes: &[u8]| {
+        format!(
+            "\n[state-schema]\nsha256 = \"{}\"\nversion = 1\norigin = \"sv-1\"\n",
+            loop_folder::hex_digest(bytes)
+        )
+    };
+    let inventory_of = |config: weaver_types::AgentConfig, binding| inventory::Inventory {
+        config,
+        identity: "weaver-alpha".into(),
+        declaration: String::new(),
+        binding,
+        lineage: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
+        shell: None,
+        wires: None,
+        schema: None,
+    };
+    let serving = || weaver_types::EnterBinding::Serving {
+        gate_instruction: declaration("")
+            .gate_instruction
+            .expect("a serving declaration"),
+        shell: None,
+    };
+    let seeding = || weaver_types::EnterBinding::Seeding {
+        prompt: "You are Ada.".into(),
+        entries: None,
+    };
+    let state_schema = Some(LifecycleRefusal::ConfigInvalid {
+        field: Some(weaver_types::FieldName("state-schema".into())),
+    });
+
+    // A diagnostic binding opens nothing: no territory is open here.
+    let mut config = unread_config();
+    let mut diagnostic = inventory_of(declaration(""), weaver_types::EnterBinding::Diagnostic);
+    judge_laid_schema(&config, &mut diagnostic).expect("a diagnostic binding names no schema");
+    assert_eq!(diagnostic.schema, None);
+    assert_eq!(
+        diagnostic.election(),
+        weaver_types::StateElection::default()
+    );
+
+    config.access_gid = nix::unistd::getegid().as_raw();
+    config.territory_fd = Some(save_points::open_directory(&scratch.0).unwrap());
+    for binding in [serving(), seeding()] {
+        let mut unnamed = inventory_of(declaration(""), binding.clone());
+        assert_eq!(
+            judge_laid_schema(&config, &mut unnamed).err(),
+            state_schema,
+            "no schema named"
+        );
+        let mut unlaid = inventory_of(declaration(&key(template)), binding.clone());
+        assert_eq!(
+            judge_laid_schema(&config, &mut unlaid).err(),
+            state_schema,
+            "named and not laid"
+        );
+    }
+    let put = |bytes: &[u8]| {
+        std::fs::write(scratch.0.join("schema.toml"), bytes).unwrap();
+        std::fs::set_permissions(
+            scratch.0.join("schema.toml"),
+            std::fs::Permissions::from_mode(0o640),
+        )
+        .unwrap();
+    };
+    put(template);
+    for binding in [serving(), seeding()] {
+        let mut laid = inventory_of(declaration(&key(template)), binding);
+        judge_laid_schema(&config, &mut laid).expect("laid and declared");
+        let file = laid.schema.clone().expect("the schema is filled");
+        assert_eq!(file.table[0].name, "entries");
+        assert_eq!(Some(laid.election()), file.election, "the file's election");
+        assert_ne!(laid.election(), weaver_types::StateElection::default());
+    }
+    // A schema with no `[election]` resolves the default.
+    let bare = b"[[table]]\nname = \"notes\"\nkey = \"id\"\n\n[[table.column]]\nname = \"id\"\ntype = \"text\"\nrequired = true\n";
+    weaver_types::parse_schema(bare).expect("the bare schema parses");
+    put(bare);
+    let mut laid = inventory_of(declaration(&key(bare)), seeding());
+    judge_laid_schema(&config, &mut laid).expect("laid and declared");
+    assert_eq!(laid.election(), weaver_types::StateElection::default());
 }
 
 /// A scratch configuration whose agent's folder, `<base>/alpha`, sits beside
@@ -6978,6 +7136,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema: None,
     };
     prompt_seed::seeding_inventory(&mut inventory, prompt, None);
     inventory

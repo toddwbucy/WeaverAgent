@@ -1943,7 +1943,15 @@ say "reconcile declarations"
 # Step 9 names it and asks it no load, since a serving load refuses it. The
 # answer is the same for an agent never given a loop and one whose loop folder
 # was lost, so each is named on standard error as well.
+# **An agent with no schema laid is reconciled the same way** (the planning
+# seat's ruling of 2026-12-12 on C1's point 1): the schema's judgment is the
+# inventory's last, after the loop's, so an agent whose validate answers
+# `config_invalid` naming `state-schema` passed every other judgment, its loop
+# included. It is named and asked no load, and never rolled back: an agent
+# made before the declared schema is recreated under template 1
+# (REDEPLOY.md), and one made with --no-schema waits on lay-schema.
 NO_LOOP=""
+NO_SCHEMA=""
 for agent in $AGENTS; do
   decl=$(declaration_of "$agent") || exit 1
   if [ ! -f "$decl" ]; then
@@ -1959,6 +1967,12 @@ for agent in $AGENTS; do
     printf '  %-12s no loop laid: every judgment before the loop'"'"'s passed\n' "$agent"
     printf '%s holds no loop: a serving load refuses it until a loop is installed through install-loop\n' "$agent" >&2
     NO_LOOP="$NO_LOOP $agent"
+    continue
+  fi
+  if [ "$verdict" = '{"kind":"config_invalid","field":"state-schema"}' ]; then
+    printf '  %-12s no schema laid: every judgment before the schema'"'"'s passed\n' "$agent"
+    printf '%s holds no schema: a serving load refuses it until a schema is laid through lay-schema\n' "$agent" >&2
+    NO_SCHEMA="$NO_SCHEMA $agent"
     continue
   fi
   # Anything else admin refuses is the operator's to fix.
@@ -2017,6 +2031,11 @@ for AGENT in $AGENTS; do
   case " $NO_LOOP " in
     *" $AGENT "*)
       printf '  %-12s no loop laid, not verified: a serving load refuses it until its first loop is installed\n' "$AGENT"
+      continue ;;
+  esac
+  case " $NO_SCHEMA " in
+    *" $AGENT "*)
+      printf '  %-12s no schema laid, not verified: a serving load refuses it until its schema is laid\n' "$AGENT"
       continue ;;
   esac
   rc=0
@@ -2085,12 +2104,14 @@ done
 # **No agent is not a failed verify** (#39): with no root under the base there
 # is nothing to load, and the install stands on the test and the build alone.
 # Agents that stand and none of which verified still roll back.
-# **Where every agent holds no loop, no load can verify the install**, as on
-# a box with no agent (#39), and the install stands, saying so: a box made
-# fresh, its agents waiting on their first loop, takes an update. An agent
-# with no declaration still leaves the install unverified.
-if [ -n "$AGENTS" ] && [ "$VERIFIED" -eq 0 ] && [ "$(wc -w <<<"$NO_LOOP")" -eq "$(wc -w <<<"$AGENTS")" ]; then
-  printf '  no agent holds a loop (%s), so no load verified this install, as on a box with no agent\n' "${NO_LOOP# }"
+# **Where every agent holds no loop or no schema, no load can verify the
+# install**, as on a box with no agent (#39), and the install stands, saying
+# so: a box made fresh, its agents waiting on their first loop or their
+# schema, takes an update. An agent with no declaration still leaves the
+# install unverified.
+WAITING="${NO_LOOP}${NO_SCHEMA}"
+if [ -n "$AGENTS" ] && [ "$VERIFIED" -eq 0 ] && [ "$(wc -w <<<"$WAITING")" -eq "$(wc -w <<<"$AGENTS")" ]; then
+  printf '  no agent holds both a loop and a schema (%s), so no load verified this install, as on a box with no agent\n' "${WAITING# }"
 else
   [ -z "$AGENTS" ] || [ "$VERIFIED" -gt 0 ] || rollback "no agent root under $ADMIN_BASE could be verified"
 fi
