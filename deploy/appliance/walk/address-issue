@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # address-issue: the lines the console shows above its login prompt, kept current by
-# NetworkManager. the making's step 14 installs it as
+# NetworkManager. The making's step 14 installs it as
 # /etc/NetworkManager/dispatcher.d/50-weaver-address, root's, 0755. NetworkManager's
 # dispatcher runs it with the card's name and the action (NetworkManager-dispatcher(8)).
 # The unit weaver-address-issue.service runs it once at boot, with the action boot, before

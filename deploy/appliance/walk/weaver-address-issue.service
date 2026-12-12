@@ -1,6 +1,6 @@
 # The console's address lines at boot, written once before NetworkManager starts and before
 # the consoles' logins, so a machine that boots with no address shows how to set one.
-# NetworkManager's dispatcher keeps them current after. the making's step 14 installs this file
+# NetworkManager's dispatcher keeps them current after. The making's step 14 installs this file
 # as /etc/systemd/system/weaver-address-issue.service, root's, 0644, and enables it (I8).
 #
 # bash runs the script: SELinux refuses systemd (init_t) the execute of a file labelled as

@@ -552,12 +552,15 @@ done
 # on the config the walk lays for the agent, the instance unescaped (%I), so an agent's
 # name is the config's folder as given. The unit is WeaverWeb's render, laid byte for byte
 # (above), so it is read in the plain spelling alone: one assignment of each key, at a
-# line's start, the command with no prefix, and no line continued. A render spelled
-# otherwise is missing here, and nothing beside the file may change how systemd runs it.
+# line's start in a [Service] section, the command with no prefix, and no line continued.
+# A render spelled otherwise is missing here, and nothing beside the file may change how
+# systemd runs it.
 au=/etc/systemd/system/weaver-web-admin-con@.service
 if [ -f "$R$au" ] && [ ! -L "$R$au" ]; then
     unit_alone "$au" User Group ExecStart DynamicUser
-    one() { [ "$(grep -cE "^[[:space:]]*$1[[:space:]]*=" -- "$R$au")" = 1 ] && grep -qxE -- "$2" "$R$au"; }
+    # Its [Service] sections alone, where systemd reads these keys.
+    svc=$(awk '/^[[:space:]]*\[/ { s = ($0 ~ /^\[Service\][[:space:]]*$/); next } s' "$R$au")
+    one() { [ "$(grep -cE "^[[:space:]]*$1[[:space:]]*=" <<<"$svc")" = 1 ] && grep -qxE -- "$2" <<<"$svc"; }
     one User 'User=weaver-admincon' || M+=("admin-con's unit running it as weaver-admincon")
     one Group 'Group=weaver-admincon' || M+=("admin-con's unit running it in the group weaver-admincon")
     one ExecStart 'ExecStart=/[^ ]+ (.* )?--config /etc/weaver-web/connectors/%I/admin/admin-con\.toml( .*)?' \
