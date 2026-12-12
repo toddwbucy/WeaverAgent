@@ -1323,10 +1323,10 @@ refuses the load, per section 4.1, and the sizes are reported. **The layout of t
 is the operator's choice**, on the operator's word of 2026-12-12: a disk for each mount
 is the default, and a mount may instead be a bind mount of a folder on a disk the machine
 already uses, the machine's own included. A layout on the machine's own disk shares its
-room with the territory and the system, and the setup warns of it. Room for the model is
-the only hard floor, and it is judged where the model is chosen, not by this check. The
-check runs at every load and not once at enrollment, because a mount can go missing
-between two loads. What the console does with the report is WeaverWeb's.
+room with the territory and the system. Room for the model is the only hard floor, and it
+is judged where the model is chosen, not by this check. The check runs at every load and
+not once at enrollment, because a mount can go missing between two loads. What the
+console does with the report is WeaverWeb's.
 
 **The trace is not a disk matter of the agent's**, on the operator's ruling of
 2026-11-15. The agent hands its trace off. **The trace goes where it is declared**, on
