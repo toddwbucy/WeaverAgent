@@ -343,8 +343,9 @@ SQL (`weaver-types-Spec` section 2.1).
   halted, when the query asks nothing (above, and section 3.2). It is `{"refused": r}`
   where the member refused the ask, `r` one of `unknown-query` (no query of that name is
   laid), `parameters` (the parameters are not exactly the declared ones, or a value is
-  not of its declared type), `value-type` (a result value is a real number, a blob, or
-  text that is not valid UTF-8, none of which the write grammar carries), `interrupted`
+  not of its declared type), `value-type` (a result value is a real number, a blob,
+  text that is not valid UTF-8, or a `json` column's value that is not a written value
+  in its own compact spelling, none of which the write grammar carries), `interrupted`
   (the query ran past its time bound) and `bound` (the result's column names alone pass
   the answer's bound). Otherwise it is
   `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}`. `columns` are the

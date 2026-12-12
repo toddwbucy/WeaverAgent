@@ -44,7 +44,8 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
   - `{"refused": r}` where the member refused the ask, `r` one of `unknown-query` (no
     query of that name is laid), `parameters` (the parameters are not exactly the
     declared ones, or a value is not of its declared type), `value-type` (a result value
-    is a real number, a blob, or text that is not valid UTF-8, none of which the write
+    is a real number, a blob, text that is not valid UTF-8, or a `json` column's value
+    that is not a written value in its own compact spelling, none of which the write
     grammar carries), `interrupted` (the query ran past its time bound), and `bound`
     (the column names alone pass the answer's bound).
   - `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}` otherwise. `columns` are
@@ -78,9 +79,10 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
   the state seam's two seconds, to which a query adds at most 500 milliseconds and its
   rendering, nor one step that sorts or walks a JSON value past the bound. A late answer
   retires the seam, as any ask's does. The answer a given store gives may differ between
-  machines at the bound, and the record holds what was answered. - **The pass bound
-  counts a query's time**: from the ask's line sent to the member to the answer read, so
-  the queries of one pass share its 10 seconds. Every other `Ports` call's time stays
+  machines at the bound, and the record holds what was answered.
+- **The pass bound counts a query's time**: the relay times its `query` call from the
+  call to its return, whatever it returned, so the queries of one pass share its 10
+  seconds. Every other `Ports` call's time stays
   outside the pass bound.
 - **Row order** is the statement's. A query without `ORDER BY` answers in the engine's
   order, which may differ between engines or builds. The record holds the answer, so a

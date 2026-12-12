@@ -1050,6 +1050,10 @@ the `preload_door` suite beside the room's own unit tests.
   empty and `more` true. A query stepped to its end answers `more` false. The
   perturbations check the bound after a row is added rather than before, and the answer
   passes 65280 bytes, and answer `more` false at the stop.
+- A spliced value is judged in the spelling Install state stored, member order kept, per
+  section 4: a `json` column holding `{"b":1,"a":2}`, and one holding `{"z":{"b":[1],"a":
+  null}}`, each answer the stored text unchanged. The perturbation judges by parsing to a
+  map that sorts members and spelling it again, and both answers refuse `value-type`.
 - The fit is judged with `"more":false`, per section 4, at the exact boundary: a query
   whose rows bring the answer spelled with `false` to exactly 65280 bytes answers them
   all, `more` false, and one whose rows bring it to 65281 bytes answers all but the last
