@@ -84,7 +84,7 @@ P=(
  "an expired code offers no new one@@$F@@    ask \"Press Enter for a new code, or type stop:\"@@    refuse \"The code expired.\" \"Type weaver-setup.\"@@an expired code offers a new one"
  "a value outside its grammar reaches root@@walk/read-lines.py@@AGENT = re.compile(r\"[A-Za-z0-9_-]{1,255}\")@@AGENT = re.compile(r\".{1,255}\")@@an agent name outside its grammar never reaches root"
  "an unknown pairing is taken unconfirmed@@$F@@            if [ \"\$REPLY\" = yes ]; then@@            if true; then@@an unknown pairing the person does not confirm is paired again"
- "a config is copied, not renamed@@$F@@    mv -T --no-copy -- \"\$from\" \"\$to\"@@    cp -p -- \"\$from\" \"\$to\"@@the config moves by rename"
+ "a config is copied, not renamed@@$F@@chmod 0640 -- \"\$tmp\" && mv -T -- \"\$tmp\" \"\$to\"@@chmod 0640 -- \"\$tmp\" && cp -- \"\$tmp\" \"\$to\"@@W7: the config's laying"
  "the code is shown in one run@@$F@@    blank; say \"      \${code:0:5} \${code:5:5}\"@@    blank; say \"      \$code\"@@the clean pass runs from start to end"
  "a fingerprint row is printed twice@@$F@@for i in 0 16 32 48; do@@for i in 0 16 16 48; do@@the fingerprint is shown whole"
  "two fingerprint rows are swapped@@$F@@for i in 0 16 32 48; do@@for i in 16 0 32 48; do@@the fingerprint is shown whole"
