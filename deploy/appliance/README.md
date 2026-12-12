@@ -317,7 +317,8 @@ both go in folders.
   before. A folder is bind-mounted at its place, from fstab as
   `<folder> <place> none bind,nofail 0 0` under its mark. systemd mounts a bind after the
   mount that holds its source. A place is never either use's folder, inside one or holding
-  one, and a folder whose path holds a link or an account's folder is refused.
+  one, and a folder whose path holds a link, an account's folder or a folder any account
+  may write in is refused.
 - **The home's cap** follows the filesystem under the state place (the agent's step): a
   folder on the system's own disk is not capped.
 

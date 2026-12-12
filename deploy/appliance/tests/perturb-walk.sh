@@ -416,7 +416,7 @@ finish@@the clean pass runs from start to end"
  "the bind loses nofail@@$F@@none bind,nofail 0 0\"@@none bind 0 0\"@@W4: the folder's fstab line"
  "a folder is not bound@@$F@@        mount --bind -- \"\$R\$f\" \"\$R\$p\" >/dev/null 2>&1 && mounted_here@@        true && mounted_here@@W4: with one spare disk, one use goes in a folder"
  "a bind is not told from another mount@@$F@@            && [ \"\$(stat -L -c %d:%i -- \"\$R\$f\" 2>/dev/null)\" = \"\$(stat -L -c %d:%i -- \"\$R\$2\" 2>/dev/null)\" ]@@            && true@@W4: a place where the folder is not bound is not taken as set up"
- "the folder is not left open to read@@$F@@mkdir -p -- \"\$R\$f\" && chown root:root -- \"\$R\$f\" && chmod 0755 -- \"\$R\$f\"@@mkdir -p -- \"\$R\$f\" && chown root:root -- \"\$R\$f\" && chmod 0700 -- \"\$R\$f\"@@W4: the state folder's mode"
+ "the folder is not left open to read@@$F@@mkdir -p -- \"\$R\$f\" && [ ! -L \"\$R\$f\" ] && chown root:root -- \"\$R\$f\" && chmod 0755 -- \"\$R\$f\"@@mkdir -p -- \"\$R\$f\" && [ ! -L \"\$R\$f\" ] && chown root:root -- \"\$R\$f\" && chmod 0700 -- \"\$R\$f\"@@W4: the state folder's mode"
  "a folder's place may be the folder@@$F@@            case \$p/ in \"\$f\"/*) why=\"it is the \$role folder, or inside it\" ;; esac@@            :@@W4: a folder's place is never the folder"
  "the other use's folder may be a place@@$F@@        if [ -z \"\$why\" ] && [ \"\$(rec_get \"\$STATE/disk-\$other_role\" on)\" = system ]; then@@        if false; then@@W4: a place is never the other use's folder"
  "a folder's state disk is not checked@@$F@@            && [ \"\$(rec_get \"\$STATE/disk-\$1\" host)\" = \"\$(rec_get \"\$STATE/disk-state\" uuid)\" ]@@            && true@@W4: a folder on a disk that is no longer the state disk is chosen again"
@@ -424,6 +424,7 @@ finish@@the clean pass runs from start to end"
  "state on the system disk is not said to fill it@@$F@@        say \"The agent's home is not capped there, and what state holds can fill this system's own disk, which the machine runs from.\"@@        :@@W4: with no spare disk, both uses go in folders"
  "a folder's path that is a link is taken@@$F@@            if [ -L \"\$R\$part\" ] ||@@            if false ||@@W4: a folder's path that is a link is refused"
  "only the folder's own name is checked@@$F@@        done < <(tr '/' '\\n' <<<\"\${f#/}\")@@        done < <(tr '/' '_' <<<\"\${f#/}\")@@W4: a folder whose parent is a link is refused"
+ "a part open to every account is taken@@$F@@            if [ -e \"\$R\$part\" ] && [ -n \"\$(find \"\$R\$part\" -maxdepth 0 -perm /022 2>/dev/null)\" ]; then@@            if false; then@@W4: a folder under a part any account may write in is refused"
 )
 fails=0 runs=0
 for spec in "${P[@]}"; do

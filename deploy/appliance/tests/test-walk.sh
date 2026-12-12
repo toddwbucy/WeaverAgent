@@ -1607,6 +1607,11 @@ world w4y; rm -rf "$S/w/w4y/disks/sdc"; mkdir -p "$S/w/w4y/elsewhere"; rm -rf "$
 rc=$(rc_of walk root w4y folder-parent-link "The models folder's parent, /srv, stands as a link." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
 want "W4: a folder whose parent is a link is refused" folder-parent-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: /srv is a link, or an account.s\.$'
 [ ! -e "$S/w/w4y/elsewhere/weaver-models" ] && ok "  and nothing is made through the link" || bad "W4: a folder was made through a link"
+world w4z; rm -rf "$S/w/w4z/disks/sdc"; mkdir -p "$S/w/w4z/root/srv"; chmod 1777 "$S/w/w4z/root/srv"
+rc=$(rc_of walk root w4z folder-parent-open "The models folder's parent, /srv, is writable by every account." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: a folder under a part any account may write in is refused" folder-parent-open 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: accounts other than root can write in /srv\.$'
+[ ! -e "$S/w/w4z/root/srv/weaver-models" ] && ok "  and the folder is not made" || bad "W4: a folder was made under an open part"
+chmod 0755 "$S/w/w4z/root/srv"
 # the folder typed as its own place
 world w4s; rm -rf "$S/w/w4s/disks/sdc"
 rc=$(rc_of walk root w4s folder-as-place "The models in a folder on the system's disk, and the folder typed as their place." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n/srv/weaver-models\n\n'))

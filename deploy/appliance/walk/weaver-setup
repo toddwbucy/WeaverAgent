@@ -1194,7 +1194,8 @@ place_disk() {
         again "That place cannot hold the $kind: $why." "Type another place, or press Enter for $default."
     done
     mkdir -p -- "$R$p" || refuse "Setup cannot make the place $p." "Type $START again, and choose another place."
-    # Each part of the folder's path, the folder's own name last, is no link and no account's.
+    # Each part of the folder's path, the folder's own name last, is no link, no account's
+    # and open to no account's writing, so no account can put a link where root makes it.
     if [ -n "$f" ]; then
         local part= c
         while IFS= read -r c; do
@@ -1202,12 +1203,15 @@ place_disk() {
             if [ -L "$R$part" ] || { [ -e "$R$part" ] && [ "$(stat -c %u -- "$R$part" 2>/dev/null)" != 0 ]; }; then
                 refuse "Setup cannot use the folder $f: $part is a link, or an account's." "Move it aside, then type $START again."
             fi
+            if [ -e "$R$part" ] && [ -n "$(find "$R$part" -maxdepth 0 -perm /022 2>/dev/null)" ]; then
+                refuse "Setup cannot use the folder $f: accounts other than root can write in $part." "Make $part writable by root alone, then type $START again."
+            fi
         done < <(tr '/' '\n' <<<"${f#/}")
     fi
     if [ -n "$f" ]; then
         # The folder is root's, 0755, made by the walk, so create-agent.sh finds no name in
         # its path that another account could make (its creatable_in).
-        mkdir -p -- "$R$f" && chown root:root -- "$R$f" && chmod 0755 -- "$R$f" \
+        mkdir -p -- "$R$f" && [ ! -L "$R$f" ] && chown root:root -- "$R$f" && chmod 0755 -- "$R$f" \
             || refuse "Setup cannot make the folder $f." "Type $START to try again."
     fi
     fstab_set "$role" "$p" || refuse "Setup cannot write the list of disks to mount at boot." "Start the VM again. If this comes back, the appliance file is damaged."
