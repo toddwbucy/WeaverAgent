@@ -3295,6 +3295,26 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertLess(result.stdout.index("== admission"), result.stdout.index("== schema"))
                 self.assertLess(result.stdout.index("== schema"), result.stdout.index("== made"))
 
+    def test_create_agent_lays_no_schema_under_no_schema(self):
+        """**--no-schema lays none** (the planning seat's note of 2026-12-12,
+        on the one move): the plan says so, the agent is made, and admin's
+        `lay-schema` is never asked, so Weaver Web's staged schema is the one
+        laid later, through `lay_schema`. Perturbations: lay template 1 under
+        the option, or plan the template, and a case fails."""
+        plan = self.create("--no-schema")
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertIn("schema          none (--no-schema): lay one with lay-schema before a load or install-state\n",
+                      plan.stdout)
+        self.assertNotIn("schema-template-1.toml", plan.stdout)
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        result = self.create("--no-schema", "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.lay_schema_calls(), [])
+        self.assertNotIn("== schema", result.stdout)
+        self.assertNotIn("schema laid", result.stdout)
+        self.assertIn("== made", result.stdout)
+        self.assertTrue((self.config / "m1").is_dir())
+
     def test_create_agent_lays_the_schema_it_is_named(self):
         """**--schema, --schema-version and --schema-origin name the agent's
         schema together**, laid in place of template 1 with the version and
@@ -3344,6 +3364,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             (whole(path=self.root), "is not a regular file"),
             (whole(path=empty), "and a schema is 1 to 65536"),
             (whole(path=large), "and a schema is 1 to 65536"),
+            (("--no-schema", *whole()), "--no-schema is given once, and with none of"),
+            (("--no-schema", "--schema-origin", "o"), "--no-schema is given once, and with none of"),
+            (("--no-schema", "--no-schema"), "--no-schema is given once, and with none of"),
         ]
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         for args, said in rows:

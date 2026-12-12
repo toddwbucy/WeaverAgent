@@ -1892,7 +1892,11 @@ the version and the origin, and without them it lays `deploy/schema-template-1.t
 at version 1 with origin `weaveragent-template-1`. It runs `weaver-admin lay-schema
 <agent>` itself with that frame once the agent is admitted, so this crate stays the
 one writer of the file and the key, and a lay refused there leaves the agent made with
-no schema. Its standard input is the operator contract's frame, as
+no schema. **`--no-schema` lays none** (the planning seat's note of 2026-12-12): given
+alone, with none of the three, it makes the agent with no schema and asks admin
+nothing, for the move that puts an agent, its state and its loop on an appliance
+together, which lays the producer's staged schema through `lay_schema`, since a laid
+schema is never replaced. Its standard input is the operator contract's frame, as
 `install-loop`'s: one line of at most 4096 bytes with its newline, exactly
 `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}` and no
 other member, `N` an integer from 1 to 65536, `<hex>` 64 lowercase hex characters, `V`

@@ -677,8 +677,10 @@ Admin-con reaches it through the service's version 8, `lay_schema`
 1, `deploy/schema-template-1.toml` at version 1 with origin `weaveragent-template-1`,
 unless `--schema <file> --schema-version <n> --schema-origin <string>` named another.
 Its plan line `schema` names the file, its sha256, the version and the origin, and its
-run step `schema` says what was laid. The line above is for an agent whose lay was
-refused at creation, or one made before the schema.
+run step `schema` says what was laid. `--no-schema`, alone, lays none, for an agent
+whose schema Weaver Web lays through `lay_schema`. The line above is for an agent made
+with `--no-schema`, one whose lay was refused at creation, or one made before the
+schema.
 
 Admin-con reaches the same line through the service's version 4
 (`weaver-admin-operator-contract` section 8.12): `install_prompt` runs `seed`, and from
