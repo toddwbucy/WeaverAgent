@@ -1893,7 +1893,10 @@ at version 1 with origin `weaveragent-template-1`. It runs `weaver-admin lay-sch
 <agent>` itself with that frame as its last step, after the connector's probe, the
 weaver-admin service and gate-con's path unit, so this crate stays the one writer of the
 file and the key, and a lay refused there leaves the agent whole with no schema, the run
-saying it stands made. **`--no-schema` lays none** (the planning seat's note of 2026-12-12): given
+saying it stands made. A lay answered `InvocationInFlight`, another verb holding the agent
+once the service stands, is asked again at most 3 times, 2 seconds apart, and then
+refuses naming the verb in flight (the planning seat's note of 2026-12-12). A lay
+answered `SchemaLaid` with the frame's digest is laid, `again` true included. **`--no-schema` lays none** (the planning seat's note of 2026-12-12): given
 alone, with none of the three, it makes the agent with no schema and asks admin
 nothing, for the move that puts an agent, its state and its loop on an appliance
 together, which lays the producer's staged schema through `lay_schema`, since a laid

@@ -55,7 +55,9 @@ ROOT_STEPS = ("useradd", "groupadd", "usermod", "install", "chown", "chgrp", "ch
 # `lay-schema` the same way (the declared schema's C1b): `schema_laid` naming
 # the frame's sha256, bytes, version and origin where the header matches the
 # bytes, each call recorded in lay-schema.ndjson, and LAY_SCHEMA_ANSWER
-# replaces the line. Every other verb answers nothing and exits 0.
+# replaces the line. LAY_SCHEMA_BUSY=N answers its first N lays as admin does
+# beside another verb, `{"kind":"invocation_in_flight"}`. Every other verb
+# answers nothing and exits 0.
 ADMIN_STAND_IN = r'''#!/usr/bin/env python3
 import hashlib, json, os, pathlib, sys
 if sys.argv[1:2] == ['install-loop']:
@@ -73,11 +75,15 @@ if sys.argv[1:2] == ['install-loop']:
 elif sys.argv[1:2] == ['lay-schema']:
     head, _, body = sys.stdin.buffer.read().partition(b'\n')
     frame = json.loads(head)
-    with open(pathlib.Path(sys.argv[0]).resolve().parents[2] / 'lay-schema.ndjson', 'a') as record:
+    calls = pathlib.Path(sys.argv[0]).resolve().parents[2] / 'lay-schema.ndjson'
+    before = len(calls.read_text().splitlines()) if calls.exists() else 0
+    with open(calls, 'a') as record:
         record.write(json.dumps({'args': sys.argv[1:], 'base': os.environ.get('WEAVER_ADMIN_CONFIG'),
                                  'frame': frame, 'sha256': hashlib.sha256(body).hexdigest(),
                                  'bytes': len(body)}) + '\n')
-    if os.environ.get('LAY_SCHEMA_ANSWER'):
+    if before < int(os.environ.get('LAY_SCHEMA_BUSY', '0')):
+        print(json.dumps({'kind': 'invocation_in_flight'}))
+    elif os.environ.get('LAY_SCHEMA_ANSWER'):
         print(os.environ['LAY_SCHEMA_ANSWER'])
     elif frame.get('length') == len(body) and frame.get('sha256') == hashlib.sha256(body).hexdigest():
         print(json.dumps({'kind': 'schema_laid', 'sha256': frame['sha256'], 'bytes': len(body),
@@ -1806,7 +1812,7 @@ class PlanTests(unittest.TestCase):
         for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "TRACE_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "RELAY_GROUPS", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
-                     "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER",
+                     "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
                      "KEEP_CGROUP", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
                      "LDD_MISSING", "CUDA_LIB_DIR", "DECOY_ENGINE", "LDD_ELSEWHERE", "LDD_STATIC",
                      "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE",
@@ -3417,7 +3423,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         and `made` follows the refusal or never comes; leave the exit trap
         armed, and the take-down note prints."""
         self.env.update(ALLOW_APPLY_CHECKS="1",
-                        LAY_SCHEMA_ANSWER='{"kind":"refused","reason":"schema_refused","cause":"grammar"}')
+                        LAY_SCHEMA_ANSWER='{"kind":"schema_refused","cause":"grammar"}')
         result = self.create("--apply")
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn("m1 is admitted and stands made, but lay-schema did not lay", result.stderr)
@@ -3428,6 +3434,48 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertLess(result.stdout.index("== made"), result.stdout.index("== schema"),
                         "every made step stands before the lay")
         self.assertNotIn("STANDS MADE", result.stderr, "the exit trap's take-down note")
+
+    def test_a_lay_beside_another_verb_is_asked_again(self):
+        """**Another admin verb in flight is waited out** (the planning seat's
+        note of 2026-12-12): the weaver-admin service stands before the lay,
+        so a Weaver Web verb may hold the agent's invocation lock. The lay is
+        asked again at most 3 times, 2 seconds apart, and laid once admin
+        lays it. Held through every ask, the run refuses naming the verb in
+        flight, with the agent made and no take-down note. A lay answered
+        laid again with the frame's sha256 is laid. Perturbations: ask once,
+        and the busy case refuses; ask without bound, and the held case
+        never refuses."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        record = self.root / "lay-schema.ndjson"
+        with self.subTest(case="busy twice"):
+            self.env["LAY_SCHEMA_BUSY"] = "2"
+            result = self.create("--apply")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(record.read_text().splitlines()), 3)
+            self.assertIn("schema laid:", result.stdout)
+        with self.subTest(case="held through every ask"):
+            record.unlink()
+            self.reset_made()
+            self.env["LAY_SCHEMA_BUSY"] = "99"
+            result = self.create("--apply")
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(len(record.read_text().splitlines()), 4, "one ask and 3 more")
+            self.assertIn("m1 is admitted and stands made, but another weaver-admin verb held it "
+                          "(invocation_in_flight) through 4 lay-schema asks 2 seconds apart", result.stderr)
+            self.assertIn("== made", result.stdout)
+            self.assertNotIn("STANDS MADE", result.stderr)
+        self.env.pop("LAY_SCHEMA_BUSY")
+        with self.subTest(case="laid again"):
+            record.unlink()
+            self.reset_made()
+            body = (self.repo / "deploy" / "schema-template-1.toml").read_bytes()
+            self.env["LAY_SCHEMA_ANSWER"] = json.dumps({
+                "kind": "schema_laid", "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body),
+                "version": 1, "origin": "weaveragent-template-1", "again": True})
+            result = self.create("--apply")
+            self.env.pop("LAY_SCHEMA_ANSWER")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(record.read_text().splitlines()), 1)
 
     def test_no_deploy_script_lays_a_loop(self):
         """**No deploy script lays a loop** (the operator's ruling of

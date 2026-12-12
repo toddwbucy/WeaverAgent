@@ -1899,14 +1899,36 @@ fi
 if [ "$NO_SCHEMA" -eq 0 ]; then
   say "schema"
   laying "the schema laid through lay-schema"
-  SCHEMA_ANSWER=$(python3 -I -c '
+  # **Another admin verb in flight is waited out** (the planning seat's note of
+  # 2026-12-12): the weaver-admin service stands before the lay, so a Weaver Web
+  # verb may hold the agent's invocation lock when it lands. The lay is asked
+  # again at most 3 times, 2 seconds apart, then refuses naming the verb in
+  # flight. A lay that answers laid with the frame's sha256, again included,
+  # is laid.
+  SCHEMA_TRIES=0
+  while :; do
+    SCHEMA_TRIES=$((SCHEMA_TRIES + 1))
+    SCHEMA_ANSWER=$(python3 -I -c '
 import json, sys
 body = open(sys.argv[1], "rb").read()
 head = {"length": int(sys.argv[2]), "sha256": sys.argv[3], "form": "schema",
         "version": int(sys.argv[4]), "origin": sys.argv[5]}
 sys.stdout.buffer.write((json.dumps(head, separators=(",", ":")) + "\n").encode() + body)
-  ' "$SCHEMA_FILE" "$SCHEMA_BYTES" "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN" \
-    | root env WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" lay-schema "$NAME" 2>&1 | tail -n 1) || true
+    ' "$SCHEMA_FILE" "$SCHEMA_BYTES" "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN" \
+      | root env WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" lay-schema "$NAME" 2>&1 | tail -n 1) || true
+    SCHEMA_KIND=$(python3 -I -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    d = None
+print(d.get("kind", "") if isinstance(d, dict) else "")
+    ' "$SCHEMA_ANSWER")
+    [ "$SCHEMA_KIND" = invocation_in_flight ] && [ "$SCHEMA_TRIES" -le 3 ] || break
+    sleep 2
+  done
+  [ "$SCHEMA_KIND" != invocation_in_flight ] \
+    || { trap - EXIT; die "$NAME is admitted and stands made, but another weaver-admin verb held it (invocation_in_flight) through $SCHEMA_TRIES lay-schema asks 2 seconds apart, so $SCHEMA_FILE is not laid. Lay it with the lay-schema verb as root once that verb has answered (deploy/HowToDeployANewAgent.md section 4)"; }
   python3 -I -c '
 import json, sys
 try:
