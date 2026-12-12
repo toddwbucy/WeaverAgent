@@ -1040,7 +1040,7 @@ carries the three under the same rules (`weaver-admin-operator-contract` section
 and admin writes them as the frame names them. A key outside the three refuses
 `UnknownField` naming `state-schema.<key>`, a missing member refuses `MissingField`
 naming `state-schema.<member>`, and a value outside its rule refuses `BadValue` naming
-the member. A serving declaration may carry the table or not, and a diagnostic one
+`state-schema.<member>` as well. A serving declaration may carry the table or not, and a diagnostic one
 carrying it refuses (section 2). This crate holds no digest (section 1), so whether the
 laid bytes match `sha256` is admin's judgment, made at the lay and at every serving and
 `Seeding` inventory (`weaver-admin-Spec` section 4), and the `load` event names the
@@ -2149,12 +2149,14 @@ renamed).
   which the declaration's `[state-schema]` now names beside the `sha256` (section 2.1),
   and `again`, true where the file and the table both stood already with these values
   and nothing was written.
-- **`SchemaRefused`** refuses `lay-schema`, nothing written. `cause` names which part
-  failed:
+- **`SchemaRefused`** refuses `lay-schema`, nothing written. Its line is flat: `cause`
+  is a unit name, and `field` is a sibling member present only beside `grammar`, as in
+  `{"kind":"schema_refused","cause":"grammar","field":"table.0.name"}`. `cause` names
+  which part failed:
   - `frame`, `digest` and `encoding`: the input, as `LoopRefused` names them, before any
     lock, `frame` also naming a `version` or an `origin` outside section 2.1's rules.
-  - `grammar`: bytes the floor's schema grammar refuses (section 2.1), carrying the
-    member the parse names, absent where it names none.
+  - `grammar`: bytes the floor's schema grammar refuses (section 2.1), `field` naming
+    the member the parse names, absent where it names none.
   - `laid`: a schema already laid or already named, the file or the declaration's
     `[state-schema]` holding other values than the frame's, both left as they stood,
     since a changed schema is a new agent and no verb replaces a laid schema.
@@ -2229,7 +2231,7 @@ pub enum LifecycleRefusal {
     RestoreUnnamed,
     ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
     ModelUnread { path: String, reason: String },
-    SchemaRefused { cause: SchemaInput },
+    SchemaRefused { cause: SchemaInput, field: Option<FieldName> },
 }
 
 pub enum ModelCheck {
@@ -2255,7 +2257,7 @@ pub enum SchemaInput {
     Frame,
     Digest,
     Encoding,
-    Grammar { field: Option<FieldName> },
+    Grammar,
     Laid,
 }
 
@@ -3578,7 +3580,7 @@ table, and bytes that are not UTF-8. In the declaration, `[state-election]` refu
 `UnknownField` naming it, a serving declaration without `[state-schema]` parses to no
 schema and a diagnostic one carrying it refuses `BadValue`, and a digest of 63
 characters, one in upper case, a `version` of zero, an empty `origin`, one of 256 bytes
-and one carrying a control byte each refuse naming the member. Watched to fail when each
+and one carrying a control byte each refuse naming `state-schema.<member>`. Watched to fail when each
 check is removed from the parse.
 
 **Enforced by a perturbation-verified test at the parse.** Section 2's rule
