@@ -1177,9 +1177,11 @@ queries a file. `sql` is one `SELECT` statement, which the member proves below, 
 1 to 8192 bytes, carrying no control character but tab, line feed and carriage return.
 `parameters` lists the named parameters the statement takes, each a `name` under the
 identifier rule and a `type`, `text`, `integer` or `boolean`, and the statement
-references each as `:name`. Absent, `parameters` is the empty list, a query that takes
-none. The loop names a declared query and never supplies SQL. The loop's `query` ask
-runs one and states what it answers (`weaver-harness-loop-contract` section 2.2, row 10).
+references each as `:name` and holds no other parameter: an anonymous `?`, a numbered
+`?N`, an `@name` or a `$name` fails the member's proof below. Absent, `parameters` is
+the empty list, a query that takes none. The loop names a declared query and never
+supplies SQL. The loop's `query` ask runs one and states what it answers
+(`weaver-harness-loop-contract` section 2.2, row 10).
 
 **Every `about` is ignored by the agent and kept by the file** (Weaver Web's fourth
 ask). The file's top-level `about` and each table's, column's and query's are optional
@@ -1198,8 +1200,9 @@ authorizer that allows only the `SQLITE_SELECT`, `SQLITE_FUNCTION` and
 the eponymous `json_each` and `json_tree`, never of the store's own tables or the
 engine's,
 the engine reports it writes nothing and is no `EXPLAIN`, and the parameters it names
-are exactly the declared ones. So a recursive common table expression, for which the
-engine raises `SQLITE_RECURSIVE`, proves, the table-valued functions `json_each` and
+are exactly the declared ones, each spelled `:name`. So a recursive common table
+expression, for which the engine raises `SQLITE_RECURSIVE`, proves, the table-valued
+functions `json_each` and
 `json_tree` are admitted as an `SQLITE_READ` of a table of that name, and a scalar
 function such as `json_extract` as `SQLITE_FUNCTION`. Every other read is denied,
 SQLite's `pragma_*` eponymous virtual tables among them (`pragma_table_info`,

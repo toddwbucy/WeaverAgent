@@ -2494,9 +2494,14 @@ answering the member's answer, the columns, the rows and `more`, or its refusal,
 nothing where the leg is down, the answer malformed, or the bound expired, the same
 dead-peer conversion the shape port performs, which the loop receives as `null`. An
 answer outside the member's two forms, its value's spelling past `QUERY_ANSWER_BOUND`,
-61440 bytes, among them, is malformed. **Once the tee is lost it asks nothing and
+65280 bytes, among them, is malformed. **Once the tee is lost it asks nothing and
 answers nothing**, as the read port does and for the same reason: the leg shares the
-socket where part of the losing feed may stand. **The relay judges the shape alone**:
+socket where part of the losing feed may stand. **A halted pass calls it not at all**:
+the relay answers the loop `null` and authors the `loop.ask` with it, as it answers a
+halted `flush` (the loop contract's section 3.2), so a stop or a forced unload waits on
+no query. **The port's time counts toward the pass's bound**, from the ask's line sent
+to the answer read, the one `Ports` call whose time does (the loop contract's section
+5). **The relay judges the shape alone**:
 `name` a string of 1 to 64 bytes, and `params` an object whose members are strings,
 integers from -2^63 to 2^63 - 1 or booleans, its spelling at most `QUERY_PARAMS_BOUND`,
 4096 bytes, by the loop contract's section 2.2, a shape outside it being a break of its
@@ -2610,6 +2615,10 @@ whatever the loop ends it with; a reply naming no generation of the pass is a br
 refusal closes stopped by the loop and leaves the relay idle. Watched to fail when the
 bracket opens after the `pass` frame, when a halted decode generates, when a reply
 reaches the dialer before the close, and when an ask goes unrecorded.
+The query's, in the same file: a halted pass's `query` reaches no seat call and records
+`null`, and a pass whose query seat holds each answer 4 seconds breaks at its next read
+after the third query. Watched to fail when a halted query reaches the seat, and when
+the query's time is left out of the pass's bound, the pass then standing.
 The ports above are the loop's whole reach into the store and the classifier, so state
 management composes against the same granted surface as every loop and mints nothing.
 **Its opinions are settings in the declaration's `[state-management]` table**, each with

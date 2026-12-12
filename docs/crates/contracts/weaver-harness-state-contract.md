@@ -492,13 +492,14 @@ declared tables whole and not the declared session's: it reaches across sessions
 definition, as the clause on sessions above admits, and reads no event row, since the
 proof admits no read of the store's own tables. It holds no write. It answers against
 the holdings the stream carried before it, like `shape`, parks never, and is awaited
-inside the harness's two seconds, the member's time bound of one second interrupting a
-query that would run on (`weaver-state-Spec` section 4). A missed answer is the dead
-peer of section 5, which the harness converts into an absence, and so is an answer
-outside the two forms. Its answer frame is bounded by `QUERY_ANSWER_BOUND`: the value's
-spelling, its column names included, is at most 61440 bytes, so the frame is at most
-61,462 octets with its newline (`weaver-harness-loop-contract` section 2.2), far inside
-the mebibyte of section 3.
+inside the harness's two seconds, the member's time bound of 500 milliseconds from its
+read of the ask's frame interrupting a query that would run on (`weaver-state-Spec`
+section 4, and `weaver-harness-loop-contract` section 2.2 for what that bound does not
+cover). A missed answer is the dead peer of section 5, which the harness converts into
+an absence, and so is an answer outside the two forms. Its answer frame is bounded by
+`QUERY_ANSWER_BOUND`: the value's spelling, its column names included, is at most 65280
+bytes, so the frame is at most 65,302 octets with its newline
+(`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of section 3.
 
 A further ask name, or a further message such as `acknowledge`, is a change under
 section 7 and does not exist until it merges there.

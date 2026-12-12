@@ -339,35 +339,66 @@ SQL (`weaver-types-Spec` section 2.1).
   schema, so whether the name is declared and the parameters are the declared ones is
   the member's to judge, and the member answers a refusal.
 - **The value returned** is `null` where the member did not answer: its leg down, its
-  answer malformed or late, as a read answers `null`, or the tee lost, when the query
-  asks nothing, as a read asks nothing (above). It is `{"refused": r}` where the member
-  refused the ask, `r` one of `unknown-query` (no query of that name is laid),
-  `parameters` (the parameters are not exactly the declared ones, or a value is not of
-  its declared type), `value-type` (a result value is a real number, a blob, or text that
-  is not valid UTF-8, none of which the write grammar carries), `interrupted` (the query
-  ran past its time bound) and `bound` (the result's column names alone pass the answer's
-  bound). Otherwise it is `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}`.
-  `columns` are the statement's result column names, in order, and a name may repeat.
-  Each row holds one value per column, `null`, an integer or a string, as the engine
-  holds it: a `boolean` column's value is the integer 0 or 1, and a `json` column's value
-  is the string of its compact spelling, which the loop parses. `more` is `true` where
-  the member stopped before a row that would take the answer past its bound.
-- **The bound** is `QUERY_ANSWER_BOUND`, 61440 bytes of the value's spelling, the
-  spelling of a written value above, equal to `STATE_WRITE_VALUE_BOUND` by choice, so the
-  return crosses as one message and every line on the answer's path is the read's (the
-  table below). The column names count inside it: where the value with `columns` and no
-  row, `{"columns": [...], "rows": [], "more": false}` spelled compactly, would pass the
-  bound, the member answers `{"refused": "bound"}`. Otherwise the member adds rows while
-  the value stays inside the bound and stops at the first row that would pass it,
-  answering `more` `true`. At least zero rows are returned: a first row past the bound
-  answers `rows` empty and `more` `true`. An answer outside these forms, its spelling
-  past the bound among them, is malformed, and the loop receives `null`.
-- **The time bound** is `QUERY_TIME_BOUND`, one second (`weaver-state-Spec` section 4):
-  the member's progress handler, called every 1000 virtual-machine steps, interrupts the
-  statement once one second has passed since the ask's first step, and the member answers
-  `interrupted`. A step is not a time, and the state seam's answer bound is two seconds,
-  so the query keeps half of it and a recursive query that does not end never holds the
-  member. A late answer still retires the seam for the load
+  answer malformed or late, as a read answers `null`, or the tee lost or the pass
+  halted, when the query asks nothing (above, and section 3.2). It is `{"refused": r}`
+  where the member refused the ask, `r` one of `unknown-query` (no query of that name is
+  laid), `parameters` (the parameters are not exactly the declared ones, or a value is
+  not of its declared type), `value-type` (a result value is a real number, a blob, or
+  text that is not valid UTF-8, none of which the write grammar carries), `interrupted`
+  (the query ran past its time bound) and `bound` (the result's column names alone pass
+  the answer's bound). Otherwise it is
+  `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}`. `columns` are the
+  statement's result column names, in order, and a name may repeat. Each row holds one
+  value per column, as the engine holds it: `null`, an integer, the value of a `json`
+  column, or a string. A `boolean` column's value is the integer 0 or 1. A result column
+  that is a declared table's `json` column read as it is carries that column's value
+  spliced raw, its stored compact spelling, so the loop reads the value itself. Every
+  other text is a string, an expression over a `json` column among them. The member
+  finds which result columns are a `json` column's once, when it proves the query at
+  open (`weaver-state-Spec` section 3). The engine names the origin of a compound
+  `SELECT`'s column by its leftmost arm, so the member splices a marked column's value
+  only where it is valid JSON (`json_valid`), and a value that is not refuses the
+  answer `value-type`: a marked column never makes a malformed answer. `more` is `true` where the member stopped before
+  a row that would take the answer past its bound.
+- **The bound** is `QUERY_ANSWER_BOUND`, 65280 bytes of the value's spelling, the
+  spelling of a written value above. 65280 bytes is 63.75 KiB, chosen so that the
+  return, 81 bytes beside the value, crosses as one message (the table below), and so
+  that every row Install state can land fits inside one answer (below). The column names
+  count inside it: where the value with `columns` and no row,
+  `{"columns": [...], "rows": [], "more": false}` spelled compactly, would pass the
+  bound, the member answers `{"refused": "bound"}`. Otherwise the member adds a row only
+  where the value spelled with `"more": false` stays inside the bound, so a statement
+  that ends there answers `more` `false` inside the bound. It stops at the first row
+  that would pass it and answers `more` `true`, a spelling one byte shorter. At least
+  zero rows are returned: a first row past the bound answers `rows` empty and `more`
+  `true`. An answer outside these forms, its spelling past the bound among them, is
+  malformed, and the loop receives `null`.
+- **Every row Install state can land fits inside one answer.** An Install state entry
+  holding a table's rows is at most 61,440 bytes of spelling (`weaver-admin-Spec`
+  section 4), and a query whose result columns are that table's own columns, each once
+  under its own name, answers any one of its rows in at most 2,235 bytes more than the
+  entry. A column the row holds costs the answer what it costs the entry: its quoted
+  name and a comma in `columns` and its value and a comma in the row, against its quoted
+  name, a colon, its value and a comma in the entry. A `boolean` value is one byte in
+  the answer against four or five in the entry, and a `json` value is its compact
+  spelling in both. The answer's frame, `{"columns":[`, `],"rows":[[` and
+  `]],"more":false}`, is 38 bytes against the entry's 4, `[{` and `}]`. A column the row
+  leaves absent costs the answer at most 71 bytes, a 63-character name quoted with its
+  comma and `null` with its comma. So the worst is a lone row holding its key alone in a
+  table of 32 columns: 61,440 + 34 + 31 x 71 = 63,675 bytes, 1,605 inside the bound. A
+  table's rows together may still pass it, and `more` answers that.
+- **The time bound** is `QUERY_TIME_BOUND`, 500 milliseconds (`weaver-state-Spec`
+  section 4), counted from the moment the member reads the ask's frame, the statement's
+  preparation included. The member's progress handler, called every 1000 virtual-machine
+  steps, interrupts the statement once the bound has passed, and the member answers
+  `interrupted`, so a recursive query that does not end never holds the member. **The
+  bound does not cover three things.** The member lands the distillates standing ahead
+  of the ask before it reads the ask's frame, the exposure every small ask has, a
+  `read`'s included, under the state seam's answer bound of two seconds
+  (`weaver-harness-state-contract` section 2), and a query adds at most its
+  500 milliseconds and its answer's rendering to that. The handler runs between steps,
+  so one step that sorts or walks a JSON value can run past the bound by that step. And
+  a late answer retires the seam for the load, as any ask's does
   (`weaver-harness-state-contract` section 5). So the answer a given store gives may
   differ between machines at the bound, and the record holds what was answered.
 - **Row order** is the statement's. A query without `ORDER BY` answers in the engine's
@@ -396,8 +427,8 @@ whole. A distillate past the buffer would lose the tee on a healthy member, and 
 later distillate and the run's save point with it. The worst inputs, encoded: a value of
 exactly 61,440 bytes of spelling, and a key of 255 `U+0001` characters, whose spelling
 is 1,532 bytes, every integer at 2^64 - 1 and the envelope's identifiers empty. A
-query's answer splices no written value but is held to the same number, and its worst
-inputs are a value of exactly 61,440 bytes of spelling under a declared name of 63
+query's answer is held to its own bound, `QUERY_ANSWER_BOUND` (section 2.2), and its
+worst inputs are a value of exactly 65,280 bytes of spelling under a declared name of 63
 characters, a name of 64 `U+0001` characters where the shape alone is judged, and a
 `params` of exactly 4,096 bytes of spelling.
 
@@ -412,9 +443,9 @@ characters, a name of 64 `U+0001` characters where the shape alone is judged, an
 | the `read` return on this seam | one message, 64 KiB, section 2.4 | 61,544 bytes | it needs no series |
 | the `query` ask on this seam | one message, 64 KiB, section 2.4 | 4,583 bytes, the name at 64 `U+0001` characters | it needs no series |
 | the `query` ask on the state seam | the member's inbound frame, 8 MiB (`weaver-state-Spec` section 4) | 4,516 bytes with its newline, the name at 64 `U+0001` characters, and 4,195 under a declared name | the ask carries the loop's name and `params` with 67 bytes less than the loop's ask |
-| the state member's answer to a `query` | 1 MiB, the state seam's answer line | 61,462 bytes with its newline | the answer carries no envelope, so the line is the value and 22 bytes. A refusal is at most 49 bytes |
-| the query's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 65,684 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 982,892 bytes, and the line stays well under the tee socket's default buffer where an election carries its paths |
-| the `query` return on this seam | one message, 64 KiB, section 2.4 | 61,521 bytes | it needs no series |
+| the state member's answer to a `query` | 1 MiB, the state seam's answer line | 65,302 bytes with its newline | the answer carries no envelope, so the line is the value and 22 bytes. A refusal is at most 49 bytes |
+| the query's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 69,524 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 979,052 bytes, and the line stays well under the tee socket's default buffer where an election carries its paths |
+| the `query` return on this seam | one message, 64 KiB, section 2.4 | 65,361 bytes | it needs no series, 175 bytes inside the message |
 
 The bound is a fixed number and not the buffer read at run time: a box whose default is
 smaller loses the tee by the rule that already stands for any distillate.
@@ -523,9 +554,11 @@ names both.
 | `Unannounced` | any other frame, end of file, a failed read, or no frame within the bound | loop | none | the making fails, naming the reason |
 | `Idle` | the harness calls the entry, and a look at the socket without waiting finds nothing | harness | `Open(N+1, 0, 0)` | opens the turn, sends `pass` |
 | `Idle` | the harness calls the entry, and the look finds a frame or end of file | loop | `Broken` | opens no turn, answers `Err(ChannelLost)` |
-| `Open` or `Halted` | an `ask` of rows 1 to 3, 5, 6, 8, 9 or 10 for pass N, a tag unused in it, `a` < 64 | loop | the same state, `a+1` | calls the row's `Ports` method, authors `loop.ask`, sends `return` |
+| `Open` or `Halted` | an `ask` of rows 1 to 3, 5, 6, 8 or 9 for pass N, a tag unused in it, `a` < 64 | loop | the same state, `a+1` | calls the row's `Ports` method, authors `loop.ask`, sends `return` |
 | `Open(N, a, d)` | an `ask` of row 4 (`flush`), as above | loop | `Open(N, a+1, d)` | calls `flush(keep)`, authors `loop.ask`, sends `return` |
 | `Halted(N, a, d, r)` | an `ask` of row 4, as above | loop | `Halted(N, a+1, d, r)` | asks the seat nothing, authors `loop.ask` with `null`, sends `return` `null` |
+| `Open(N, a, d)` | an `ask` of row 10 (`query`), as above | loop | `Open(N, a+1, d)` | calls `query(name, params)`, its time counted toward the pass's bound (section 5), authors `loop.ask`, sends `return` |
+| `Halted(N, a, d, r)` | an `ask` of row 10, as above | loop | `Halted(N, a+1, d, r)` | asks the member nothing, authors `loop.ask` with `null`, sends `return` `null` |
 | `Open(N, a, d)` | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
 | `Open(N, a, d)` | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
 | `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
@@ -562,11 +595,13 @@ generation so far**, the generation that asked the call, with `cut` `"unload"` i
 answer and in its `loop.ask`: a call out waits on outside input, so the leave
 interrupts it and runs no further round, and the loop decides what the pass does next.
 
-**A halted pass still writes, reads and queries.** A `write` reaches the record and the
-tee, and a `read` and a `query` the state member, and none reaches the SPU, so a pass the
-directive or an unload halted answers them as an open pass does, and a loop that was
-stopped may record why. Where the pass halted `"lost"` on a latched record,
-the write's `state.write` cannot be authored, and the pass breaks by the row above.
+**A halted pass still writes and reads, and answers a query `null`.** A `write` reaches
+the record and the tee, and a `read` the state member, and neither reaches the SPU, so a
+pass the directive or an unload halted answers them as an open pass does, and a loop
+that was stopped may record why. A `query` asks the member nothing and returns `null`,
+as a halted `flush` asks the seat nothing (the table above), so a stop or a forced
+unload waits on no query. Where the pass halted `"lost"` on a latched record, the
+write's `state.write` cannot be authored, and the pass breaks by the row above.
 
 ### 3.3 Invariants
 
@@ -641,10 +676,13 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 
 **A pass gives the loop 10 seconds of its own time.** The relay's waits on the socket in
 one pass, reads and sends together, the slices of a series included, are summed, and the
-pass breaks when the sum passes 10 seconds. The harness's time inside a `Ports` call,
-a decode's generations and tool rounds among them, is not the loop's and is not counted,
-and neither is a query's run in the state member, which the state seam's answer bound
-and the member's time bound hold (section 2.2).
+pass breaks when the sum passes 10 seconds. The harness's time inside a `Ports` call, a
+decode's generations and tool rounds among them, is not the loop's and is not counted,
+except a query's: its time from the ask's line sent to the state member to the answer
+read is added to the sum once the answer is read, so the queries of one pass share its
+10 seconds, and a pass whose queries took the sum past them breaks at its next read or
+send, as a slow loop does. The member's time bound holds each query far inside them
+(section 2.2).
 A loop that stops reading in the middle of a segmented `return`, or a slice that never
 comes, meets the bound like silence does.
 
@@ -755,7 +793,7 @@ request held an identifier step 3 renamed** had a different input in each arm, s
 model read the identifier as it stood: where it differs, the test fails as unmeasured,
 naming the event, and reports neither.
 
-**Two timing paths are outside the comparison, read by three marks.**
+**Two timing paths are outside the comparison, read by four marks.**
 
 - The `RecorderCommitPressure` fault reads the recorder's queue depth at the turn's end,
   which depends on the writer's timing. The script keeps each session short of the
@@ -766,12 +804,14 @@ naming the event, and reports neither.
 - The state seam's answer bound of 2 seconds (`state.rs`:27). A late `recall`, `shape`,
   `read` or `query` answers `null` and changes the delta or the pass. A query that meets
   its time bound in one arm and not the other answers `interrupted` in one arm alone
-  (section 2.2), so the script keeps its queries well inside that bound.
+  (section 2.2), so the script keeps its queries well inside that bound, and a query
+  answered `interrupted` in either arm is the fourth mark of an unclean arm.
 
-Every arm must hold none of the three: no pressure fault, no queue peak at its mark in the
-worker's log, and no answer the state seam timed out. A timed-out answer retires the state
-seam, and the unload records the member as `unconfirmed`. An arm that holds one is run
-again, at most three times, and then the test fails.
+Every arm must hold none of the four: no pressure fault, no queue peak at its mark in
+the worker's log, no answer the state seam timed out, and no query answered
+`interrupted`. A timed-out answer retires the state seam, and the unload records the
+member as `unconfirmed`. An arm that holds one is run again, at most three times, and
+then the test fails.
 
 A difference outside the three steps and the digest rule is a failure of the test,
 never a field to add after the fact. Adding a step or a field is a change of this contract.
@@ -1099,13 +1139,16 @@ Version 4 lands with these, in the same act:
 
 - `weaver-harness-state-contract` sections 2 and 3: the `query` ask, its answer forms,
   its bound and its reach over the declared tables.
-- `weaver-harness-Spec` section 6: the query port and the relay's judgment of its shape.
-- `weaver-state-PRD` section 4 and `weaver-state-Spec` sections 4 and 5: the member's
-  answer, `QUERY_ANSWER_BOUND`, `QUERY_TIME_BOUND` and their instruments.
+- `weaver-harness-Spec` section 6: the query port, the relay's judgment of its shape,
+  its `null` in a halted pass and its time in the pass's bound.
+- `weaver-state-PRD` section 4 and `weaver-state-Spec` sections 3, 4 and 5: the
+  proof's parameter spelling and `json` origins, the member's answer,
+  `QUERY_ANSWER_BOUND`, `QUERY_TIME_BOUND` and their instruments.
 - `weaver-trace-Spec` sections 3 and 10: the query's `loop.ask` and its instrument.
 - `weaver-types-Spec` section 2.1, `weaver-admin-Spec` section 4 and
   `weaver-admin-operator-contract` section 8.16: the ask that runs a named query, cited
-  where each said it was a later act's.
+  where each said it was a later act's, and in the first, a parameter spelled `:name`
+  alone.
 - In its code act, C3, after this one: the runner's, the board's and the relay's
   version constants, `QUERY_PARAMS_BOUND` at the relay and the board, the frame fixture,
   the board's `query`, the relay's row, the port and the member's ask.

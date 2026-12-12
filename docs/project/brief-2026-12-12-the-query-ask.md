@@ -38,7 +38,9 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
   - `Ports` gains `query(name, params)`.
 - **The value returned** is one of:
   - `null` where the member did not answer, as `read` answers `null`: its leg down, its
-    answer malformed or late, or the tee lost (the shared socket, as for `read`).
+    answer malformed or late, or the tee lost (the shared socket, as for `read`). A
+    halted pass answers a query `null` and asks the member nothing, as a halted `flush`
+    asks the seat nothing, so a stop or a forced unload waits on no query.
   - `{"refused": r}` where the member refused the ask, `r` one of `unknown-query` (no
     query of that name is laid), `parameters` (the parameters are not exactly the
     declared ones, or a value is not of its declared type), `value-type` (a result value
@@ -47,24 +49,39 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
     (the column names alone pass the answer's bound).
   - `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}` otherwise. `columns` are
     the statement's result column names, in order. Each row holds one value per column:
-    `null`, an integer, or a string, as the engine holds it, a `boolean` column's value
-    the integer 0 or 1, and a `json` column's value the string of its spelling, which
-    the loop parses. `more` is `true` where the member stopped before a row that would
-    take the answer past its bound.
-- **The bound**: `QUERY_ANSWER_BOUND`, the answer's spelling at most 61440 bytes, equal
-  to the state write's value bound by choice, so the return crosses as one message, the
-  member's answer and the `loop.ask` line stay far inside their 1 MiB, and the bounds
-  table of section 2.2 gains the query's rows. The column names count inside it: where
-  `columns` alone, with the answer's frame, would pass it, the member refuses `bound`.
-  Otherwise the member adds rows while the answer stays inside the bound and stops at
-  the first row that would pass it, answering `more` true. At least zero rows are
-  returned: a first row past the bound answers `rows` empty and `more` true.
-- **The time bound**: `QUERY_TIME_BOUND`, one second. The member's progress handler,
-  called every 1000 virtual-machine steps, interrupts the statement once one second has
-  passed since the ask's first step, and the member answers `interrupted`. A step is not
-  a time, and the state seam's answer bound is two seconds, so the query keeps half of
-  it. A late answer still retires the seam. The answer a given store gives may differ
-  between machines at the bound, and the record holds what was answered.
+    `null`, an integer, a `json` column's value, or a string, as the engine holds it. A
+    `boolean` column's value is the integer 0 or 1. A declared table's `json` column
+    read as it is answers its value spliced raw, the member finding those columns once
+    at the proof by each result column's origin, each spliced value judged by
+    `json_valid` since a compound `SELECT` names its leftmost arm's origin (a value that
+    fails refuses `value-type`), and every other text, an expression over a `json`
+    column among them, answers a string. `more` is `true` where the member
+    stopped before a row that would take the answer past its bound.
+- **The bound**: `QUERY_ANSWER_BOUND`, the answer's spelling at most 65280 bytes,
+  63.75 KiB. The return is the value and 81 bytes, 65,361 at the bound, so it crosses as
+  one message of 64 KiB, the member's answer and the `loop.ask` line stay far inside
+  their 1 MiB, and the bounds table of section 2.2 gains the query's rows. Every row
+  Install state can land fits inside one answer: the worst, a lone row holding its key
+  alone in a table of 32 columns from an entry of 61,440 bytes, answers in at most
+  63,675 bytes (the loop contract's section 2.2 works it). The column names count inside
+  it: where `columns` alone, with the answer's frame, would pass it, the member refuses
+  `bound`. Otherwise the member adds a row only where the answer spelled with
+  `"more":false` stays inside the bound, so a statement that ends there answers `false`
+  inside it, and stops at the first row that would pass it, answering `more` true. At
+  least zero rows are returned: a first row past the bound answers `rows` empty and
+  `more` true.
+- **The time bound**: `QUERY_TIME_BOUND`, 500 milliseconds, counted from the moment the
+  member reads the ask's frame, the statement's preparation included. The member's
+  progress handler, called every 1000 virtual-machine steps, interrupts the statement
+  once the bound has passed, and the member answers `interrupted`. It does not cover the
+  distillates the member lands ahead of the ask, the exposure every small ask has under
+  the state seam's two seconds, to which a query adds at most 500 milliseconds and its
+  rendering, nor one step that sorts or walks a JSON value past the bound. A late answer
+  retires the seam, as any ask's does. The answer a given store gives may differ between
+  machines at the bound, and the record holds what was answered. - **The pass bound
+  counts a query's time**: from the ask's line sent to the member to the answer read, so
+  the queries of one pass share its 10 seconds. Every other `Ports` call's time stays
+  outside the pass bound.
 - **Row order** is the statement's. A query without `ORDER BY` answers in the engine's
   order, which may differ between engines or builds. The record holds the answer, so a
   replay reads it and runs nothing. Writing `ORDER BY` is the schema author's.
@@ -77,17 +94,25 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
   query authors no other event.
 - **The member** (`weaver-state-Spec` sections 4 and 5) answers from the statement it
   proved at open, prepared from the same text on the live connection under the same
-  authorizer, binds the parameters by name, and holds no write. The state Spec's
-  protocol bounds name `QUERY_ANSWER_BOUND` and `QUERY_TIME_BOUND`, five in all. The
-  instruments name each refusal, the bound and the time bound, each with its
-  perturbation.
+  authorizer, binds the parameters by name, and holds no write. The proof refuses a
+  parameter not spelled `:name`, read by `sqlite3_bind_parameter_name` with its prefix:
+  an anonymous `?`, a numbered `?N`, an `@name` or a `$name`, so no parameter is left
+  unbound to read as a null. It finds each result column's origin by
+  `sqlite3_column_table_name` and `sqlite3_column_origin_name`, which need the engine
+  built with column metadata, a requirement of C2. The state Spec's protocol bounds name
+  `QUERY_ANSWER_BOUND` and `QUERY_TIME_BOUND`, five in all. The instruments name each
+  refusal, the bound and its exact boundary, the raw `json` splice, the time bound and
+  the parameter spelling, each with its perturbation.
 - **Identity** (loop contract section 6): a late `read` or `query` is a timing path
-  named beside `recall` and `shape`.
+  named beside `recall` and `shape`, and a query answered `interrupted` in either arm is
+  a fourth mark of an unclean arm, run again like the other three.
+- **Version 4.** The relay's `hello` names `weaver-loop/4`, the loop library (the board,
+  `loop-runner/weaver_board.py`, and its fixture) speaks it, and a `weaver-loop/3` hello
 - **Version 4.** The relay's `hello` names `weaver-loop/4`, the loop library (the board,
   `loop-runner/weaver_board.py`, and its fixture) speaks it, and a `weaver-loop/3` hello
   is refused as any other version is. Version 3's asks keep their meaning: `query` is
   row 10, `end` and the frame `refuse` become rows 11 and 12, and section 3.2's state
-  table admits row 10 where it admits rows 8 and 9.
+  table gives row 10 a row of its own in `Open` and one in `Halted`, as row 4 has.
 
 ## What it does not change
 
@@ -102,13 +127,15 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
 
 1. Rows as arrays beside one `columns` list, not one object per row: shorter, and a
    column name can repeat in a `SELECT`.
-2. A `json` column answers its spelling as a string, not spliced, so the member judges
-   nothing about it and the loop parses it.
+2. A declared table's `json` column answers its value spliced raw, so the loop reads the
+   value itself, not a string to parse again. The member finds those columns once at the
+   proof, by each result column's origin, and every other text answers a string.
 3. A real or blob result refuses the answer (`value-type`) rather than spelling a double,
    since no frame of this seam carries one.
-4. The answer bound is 61440 bytes, not 1 MiB, and `params` is bounded at 4096 bytes,
-   so neither the query ask nor its answer needs a segment series and every bound on
-   the path is the read's.
+4. The answer bound is 65280 bytes, not 1 MiB, and `params` is bounded at 4096 bytes, so
+   neither the query ask nor its return needs a segment series. 65280 bytes, 63.75 KiB,
+   leaves the return, 81 bytes more, 175 bytes inside one message of 64 KiB, and holds
+   the worst row Install state can land, 63,675 bytes, with 1,605 to spare.
 5. An unknown name and a parameter mismatch answer a refusal to the loop, not a break,
    since the relay cannot judge them, and a loop can be written against more than one
    template.
@@ -116,7 +143,10 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
    is never judged. A `boolean` parameter binds as 1 or 0, and an `integer` one takes a
    written value's integer form. The harness takes an answer outside the two forms, its
    spelling past the bound among them, as malformed, and the loop receives `null`.
-7. The bound on the query's run is a time, one second, and not a count of steps.
+7. The bound on the query's run is a time, 500 milliseconds from the member's read of
+   the ask's frame, and not a count of steps.
+8. A halted pass answers a query `null` without asking the member, and a query's time in
+   the member counts toward the pass's 10 seconds.
 
 ## Plan
 

@@ -1338,11 +1338,12 @@ counts it (`weaver-harness-loop-contract` section 2.2).
 answers the query from the record and runs nothing (`weaver-harness-loop-contract`
 version 4, section 2.2). `arguments` are `name` and `params` as the relay parsed them,
 and the value is the one the loop received: `null`, the member's refusal, or the
-columns, the rows and `more`. The answer's spelling is at most `QUERY_ANSWER_BOUND`,
-61440 bytes, and the spelling of `params` at most `QUERY_PARAMS_BOUND`, 4096 bytes, so
-the payload is at most 65,684 bytes and the value stays whole: the line bound is checked
-as for every `loop.ask`, and the loop contract's table states the room it leaves the
-envelope. A query authors no other event, and its `loop.ask` carries no `written`.
+columns, the rows and `more`, a halted pass's query recording `null`. The answer's
+spelling is at most `QUERY_ANSWER_BOUND`, 65280 bytes, and the spelling of `params` at
+most `QUERY_PARAMS_BOUND`, 4096 bytes, so the payload is at most 69,524 bytes and the
+value stays whole: the line bound is checked as for every `loop.ask`, and the loop
+contract's table states the room it leaves the envelope. A query authors no other event,
+and its `loop.ask` carries no `written`.
 
 **`admin.act` records one act admin ran on the agent, the twenty-ninth kind**, on the
 operator's word of 2026-12-11 that every admin act on an agent writes a timed record to
