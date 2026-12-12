@@ -93,8 +93,19 @@ EOF
 cat >"$B/mount" <<'EOF'
 #!/bin/bash
 echo "mount $*" >>"$WALK_WORLD/calls"
-args=(); ro=0 opts=; while [ $# -gt 0 ]; do case $1 in -o) [ "$2" = ro ] && ro=1; opts=$2; shift ;; --) ;; *) args+=("$1") ;; esac; shift; done
+args=(); ro=0 opts= bind=0; while [ $# -gt 0 ]; do case $1 in -o) [ "$2" = ro ] && ro=1; opts=$2; shift ;; --bind) bind=1 ;; --) ;; *) args+=("$1") ;; esac; shift; done
 src=${args[0]} dir=${args[1]}
+# --bind SRC DIR: DIR becomes a link to SRC, so the two read as one file, and the mount is
+# recorded with the system disk's filesystem, or the disk's whose place holds SRC
+if [ "$bind" = 1 ]; then
+    [ -e "$WALK_WORLD/mount-fails" ] && exit 32
+    [ -d "$src" ] || exit 32
+    on=$(awk -F'\t' -v t="$src" 'index(t "/", $1 "/") == 1 && length($1) >= b { b = length($1); l = $2 "\t" $3 "\t" $4 } END { print l }' "$WALK_WORLD/mounts" 2>/dev/null)
+    [ -n "$on" ] || on=$'system\tbtrfs\trw,relatime'
+    rmdir -- "$dir" && ln -s -- "$src" "$dir" || exit 32
+    printf '%s\t%s,bind\n' "$dir" "$on" >>"$WALK_WORLD/mounts"
+    exit 0
+fi
 if [ "$ro" = 1 ]; then
     d=$WALK_WORLD/disks/$(basename -- "$src"); mkdir -p "$d/content"; rmdir -- "$dir" && ln -s "$d/content" "$dir"; exit
 fi
@@ -494,7 +505,10 @@ STATEOF
 cat >"$B/df" <<'DFEOF'
 #!/bin/bash
 # stand-in df -B1 --output=avail DIR: the free bytes the world names for the disk seen there
-d=$(realpath -- "${@: -1}"); d=${d%/content}; [ -f "$d/size" ] || exit 1
+# A place on no disk of the world's is on the system's own disk, whose free bytes the world's
+# system-avail names, 100 GiB where it names none.
+d=$(realpath -- "${@: -1}"); d=${d%/content}
+if [ ! -f "$d/size" ]; then echo "     Avail"; cat "$WALK_WORLD/system-avail" 2>/dev/null || echo 107374182400; exit 0; fi
 echo "     Avail"; cat "$d/avail" 2>/dev/null || cat "$d/size"
 DFEOF
 cat >"$B/id" <<'EOF'
@@ -1054,7 +1068,7 @@ want "the clean pass runs from start to end" clean-pass 0 "$rc" \
     '^Weaver Web reaches this machine at 192\.0\.2\.10, on enp1s0\.$' '^The agent reaches the world outside at 198\.51\.100\.10, on enp2s0\.$' \
     '^The two planes are on separate cards and networks, as recommended\.$' 'Card: NVIDIA RTX A6000' 'The state disk is formatted' \
     'holds ext4, label old' 'Type erase to erase it' 'The models disk is formatted' \
-    'The state disk is mounted at /mnt/weaver/state' 'The models disk is mounted at /mnt/weaver/models. It holds 500 GiB' \
+    'The state disk is mounted at /mnt/weaver/state' 'The models are mounted at /mnt/weaver/models. Their disk holds 500 GiB' \
     'with 10 GB to spare' '^Setup calls Weaver Web at weaver-web\.example, port 7443, from 192\.0\.2\.10\.$' \
     '^In Weaver Web, open the page "New agent"\.$' \
     '^Compare the pane "Weaver Web.s fingerprint" with this, four rows of four groups, and tick its box:$' \
@@ -1499,13 +1513,39 @@ rc=$(rc_of walk root w3e refused-card-kind "A card of a generation the engine is
 want "W3: a card the engine is not built for is refused, by its name" refused-card-kind 1 "$rc" 'cannot use the card Tesla T4' '8.6, 8.9, 12.0, 12.1'
 
 # ---------------------------------------------------------------- W4: the disks
+# fstab_of WORLD: the world's fstab
+fstab_of() { cat "$S/w/$1/root/etc/fstab" 2>/dev/null; }
 world w4a; rm -rf "$S/w/w4a/disks/sdc"
-rc=$(rc_of walk root w4a refused-one-disk "Only one disk besides the system's own." < <(printf %s "$NETY"))
-want "W4: fewer than two spare disks is refused" refused-one-disk 1 "$rc" 'needs two more disks'
+rc=$(rc_of walk root w4a one-disk "Only one disk besides the system's own: state on it, the models in a folder on the system's disk." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: with one spare disk, one use goes in a folder, which is bind-mounted at its place" one-disk 1 "$rc" \
+    '^This machine has one disk besides this system.s own, so one of the two goes in a folder\.' \
+    '^The models go in a folder on this system.s own disk, /srv/weaver-models\. That disk is never erased\.$' \
+    '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+fstab_of w4a | grep -qxF '/srv/weaver-models /mnt/weaver/models none bind,nofail 0 0' && fstab_of w4a | grep -qxF '# weaver-setup: the models folder' \
+    && [ "$(stat -c %a "$S/w/w4a/root/srv/weaver-models")" = 755 ] \
+    && ok "  and fstab binds the folder with bind,nofail under its mark, and the folder is made 0755" || bad "W4: the folder's fstab line: $(fstab_of w4a | tr '\n' '|')"
+[ "$(calls w4a mkfs.ext4)" = 1 ] && ok "  and only the state disk is formatted" || bad "the folder's disk was formatted"
 world w4b
-rc=$(rc_of walk root w4b refused-system-disk "The person picks the system's own disk." < <(printf %s "$NETY"$'1\n'))
-want "W4: the root disk is refused" refused-system-disk 1 "$rc" '^That disk holds this system\.$'
-[ "$(calls w4b mkfs)" = 0 ] && [ "$(calls w4b wipefs)" = 0 ] && ok "  and nothing is erased" || bad "the root disk was touched"
+rc=$(rc_of walk root w4b system-disk-back "The person picks the system's own disk for state, then goes back." < <(printf %s "$NETY"$'1\nback\n'))
+want "W4: the system's own disk is offered as a folder, never erased" system-disk-back 1 "$rc" \
+    '^State goes in a folder on this system.s own disk, /srv/weaver-state\. That disk is never erased\.$' '^Type folder to use it, or back to choose again:'
+[ "$(calls w4b mkfs)" = 0 ] && [ "$(calls w4b wipefs)" = 0 ] && [ ! -e "$S/w/w4b/root/var/lib/weaver-setup/disk-state" ] \
+    && ok "  and nothing is erased or recorded" || bad "the root disk was touched, or the folder recorded on back"
+world w4p; rm -rf "$S/w/w4p/disks/sdb" "$S/w/w4p/disks/sdc"
+rc=$(rc_of walk root w4p no-disk "No disk besides the system's own: both uses in folders on it." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n\n'))
+want "W4: with no spare disk, both uses go in folders on the system's own disk" no-disk 1 "$rc" \
+    '^This machine has no disk besides this system.s own, so both go in folders on it\.' \
+    '^The state folder /srv/weaver-state is mounted at /mnt/weaver/state\.$' '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+[ "$(calls w4p mkfs)" = 0 ] && [ "$(calls w4p wipefs)" = 0 ] && fstab_of w4p | grep -qxF '/srv/weaver-state /mnt/weaver/state none bind,nofail 0 0' \
+    && ok "  and nothing is erased, and both binds are in fstab" || bad "W4: no-disk's fstab: $(fstab_of w4p | tr '\n' '|')"
+[ "$(stat -c %a "$S/w/w4p/root/srv/weaver-state")" = 755 ] && ok "  and the state folder is 0755, as the models step leaves it alone" || bad "W4: the state folder's mode: $(stat -c %a "$S/w/w4p/root/srv/weaver-state")"
+rc=$(rc_of walk root w4p no-disk-again "The walk again, after both folders are mounted: the cards confirmed again." < <(printf %s "$NETY"))
+want "W4: a walk resumed after the folders finds them set up" no-disk-again 1 "$rc" '^The disks were set up before\. State is at /mnt/weaver/state, the models at /mnt/weaver/models\.$'
+[ "$(calls w4p 'mount --bind')" = 2 ] && ok "  and binds nothing again" || bad "W4: the folders were bound again: $(calls w4p 'mount --bind')"
+world w4q; rm -rf "$S/w/w4q/disks/sdb" "$S/w/w4q/disks/sdc"; echo $((5 * GIB)) >"$S/w/w4q/system-avail"
+rc=$(rc_of walk root w4q state-folder-small "State in a folder on a system disk with 5 GiB free: warned, and passed." < <(printf %s "$NETY"$'1\ngo on\nfolder\n'))
+want "W4: state in a folder under 10 GiB free is a warning the person may pass" state-folder-small 1 "$rc" \
+    '^This system.s own disk has 5\.0 GiB free, under the 10 GiB setup suggests for state\.$' '^State goes in a folder\.$'
 world w4c; disk w4c sdd 300 drive-scsi3 inuse=/data
 rc=$(rc_of walk root w4c refused-in-use "The person picks a disk with a mounted partition." < <(printf %s "$NETY"$'4\n'))
 want "W4: a disk with a mounted partition is refused" refused-in-use 1 "$rc" 'Part of that disk is in use, mounted at /data'
@@ -1517,12 +1557,35 @@ world w4n; disk w4n sdd 300 drive-scsi3 nested=/srv/data
 rc=$(rc_of walk root w4n refused-in-use-nested "The person picks a disk whose volume, inside a group inside a partition, is mounted." < <(printf %s "$NETY"$'4\n'))
 want "W4: a disk mounted two levels down is in use" refused-in-use-nested 1 "$rc" '^Part of that disk is in use, mounted at /srv/data\.$'
 world w4d
-rc=$(rc_of walk root w4d refused-same-disk "The person picks the state disk again for the models." < <(printf %s "$NETY"$'2\nsdb\n2\n'))
-want "W4: one disk for both uses is refused" refused-same-disk 1 "$rc" '^That disk is already the state disk\.$'
-[ "$(calls w4d mkfs.ext4)" = 1 ] && ok "  and it is not formatted twice" || bad "one disk formatted for both"
+rc=$(rc_of walk root w4d same-disk "The person picks the state disk again for the models: a folder on it." < <(printf %s "$NETY"$'2\nsdb\n2\nfolder\n\n\n'))
+want "W4: the state disk picked for the models holds them in a folder on it" same-disk 1 "$rc" \
+    '^The models go in a folder on the state disk, \.weaver-models at its place\. The state disk is not erased\.$' \
+    '^The models folder /mnt/weaver/state/\.weaver-models is mounted at /mnt/weaver/models\.$'
+[ "$(calls w4d mkfs.ext4)" = 1 ] && fstab_of w4d | grep -qxF '/mnt/weaver/state/.weaver-models /mnt/weaver/models none bind,nofail 0 0' \
+    && ok "  and it is not formatted twice, and fstab binds the folder" || bad "W4: same-disk: $(fstab_of w4d | tr '\n' '|')"
+n1=$(fstab_of w4d | grep -n '^UUID=.* /mnt/weaver/state ' | cut -d: -f1); n2=$(fstab_of w4d | grep -n ' /mnt/weaver/models none bind' | cut -d: -f1)
+[ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the state disk's line comes first" || bad "W4: the order in fstab: $n1 $n2"
 world w4e; disk w4e sdb 8 drive-scsi1
-rc=$(rc_of walk root w4e refused-state-small "The person picks an 8 GiB disk for state." < <(printf %s "$NETY"$'2\n'))
-want "W4: a state disk below 10 GiB is refused" refused-state-small 1 "$rc" 'at least 10 GiB. This one holds 8.0 GiB'
+rc=$(rc_of walk root w4e state-small "The person picks an 8 GiB disk for state, is warned, and goes back." < <(printf %s "$NETY"$'2\nback\n'))
+want "W4: a state disk below 10 GiB is a warning, and back chooses again" state-small 1 "$rc" \
+    '^This disk holds 8\.0 GiB, under the 10 GiB setup suggests for state\.$' '^Type go on to use it, or back to choose again:'
+[ "$(calls w4e mkfs)" = 0 ] && ok "  and nothing is formatted" || bad "a small disk was formatted on back"
+[ "$(grep -o 'Which disk is the state disk' "$T/state-small.txt" | wc -l)" = 2 ] && ok "  and back shows the disks again" || bad "W4: back after the warning does not choose again"
+# the folder's place, mounted with something else: not taken for the folder bound there
+world w4t; rm -rf "$S/w/w4t/disks/sdb" "$S/w/w4t/disks/sdc"
+rc=$(rc_of walk root w4t moved-first "Both uses in folders, then the models place's bind is lost and another mount stands there." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n\n'))
+rm -f -- "$S/w/w4t/root/mnt/weaver/models"; mkdir -p "$S/w/w4t/root/mnt/weaver/models"
+rc=$(rc_of walk root w4t moved-again "The walk again, with another mount at the models place." < <(printf %s "$NETY"$'\n'))
+want "W4: a place where the folder is not bound is not taken as set up" moved-again 1 "$rc" \
+    '^Setup was started on this machine before\. It goes on where it stopped\.$' '^The models folder will be mounted at /mnt/weaver/models\.$'
+# the folder typed as its own place
+world w4s; rm -rf "$S/w/w4s/disks/sdc"
+rc=$(rc_of walk root w4s folder-as-place "The models in a folder on the system's disk, and the folder typed as their place." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n/srv/weaver-models\n\n'))
+want "W4: a folder's place is never the folder, nor inside it" folder-as-place 1 "$rc" \
+    '^That place cannot hold the folder: it is the models folder, or inside it\.' '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+world w4r; disk w4r sdb 8 drive-scsi1
+rc=$(rc_of walk root w4r state-small-passed "The person picks an 8 GiB disk for state, and goes on." < <(printf %s "$NETY"$'2\ngo on\nsdb\n'))
+want "W4: a state disk below 10 GiB is used when the person goes on" state-small-passed 1 "$rc" '^The state disk is formatted\.$'
 world w4f
 rc=$(rc_of walk root w4f refused-wrong-name "The person types another name where the disk's name is asked." < <(printf %s "$NETY"$'3\nerase\nsdb\n'))
 want "W4: erasing needs the typed name" refused-wrong-name 1 "$rc" "^That is not this disk's name, so nothing was changed\.$"

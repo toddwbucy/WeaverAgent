@@ -293,6 +293,29 @@ The planes are recorded in `planes`. They reach the survey at W6 as its `--manag
 `--data` and `--planes`, each address with its prefix length. The second run shows the
 addresses as before, and reads each recorded address on its card again (W9).
 
+## W4 and W5: the disks and their places
+
+State and the models each go on a disk of their own, or in a folder on a disk the machine
+already uses (the operator's word of 2026-12-12: the layout is the operator's choice, and
+room for the model the only hard floor). Setup's default is a disk for each, and the walk
+says so where two disks besides the system's own stand. Where fewer stand, it says one or
+both go in folders.
+
+- **A spare disk** is erased and formatted, or kept, as before. A kept state disk must hold
+  an agent's folder, so a foreign disk is never adopted unformatted.
+- **The system's own disk**, picked for either use, is never erased: the use goes in a
+  folder on it, `/srv/weaver-<use>`, at the person's `folder`.
+- **The state disk, picked for the models**, holds them in a folder on it,
+  `.weaver-models` at its place. The leading dot keeps it out of every agent's name.
+- **State under 10 GiB is a warning**, not a refusal: a disk's size, or the free space of
+  the system's own disk for a folder on it. The person types `go on` or goes back.
+- **Each place is a mount whatever the shape**, so the survey and Weaver Web read it as
+  before. A folder is bind-mounted at its place, from fstab as
+  `<folder> <place> none bind,nofail 0 0` under its mark. systemd mounts a bind after the
+  mount that holds its source. A folder's place is never the folder or inside it.
+- **The home's cap** follows the filesystem under the state place (the agent's step): a
+  folder on the system's own disk is not capped.
+
 ## `weaver-setup --check`: the readings alone
 
 For a read of the build target before each copy is made, where setup itself
@@ -581,9 +604,10 @@ a log in the walk's record, so the screen shows setup's own sentences.
 ## What the walk keeps
 
 The walk keeps its own record in `/var/lib/weaver-setup/`:
-- `disk-state` and `disk-models`: each disk's name, UUID and size.
+- `disk-state` and `disk-models`: each disk's name, UUID and size, or, for a use in a
+  folder, `shape=folder` and `on=system` or `on=state`.
 - `formatted`: each UUID this walk formatted.
-- `directories`: each disk's place.
+- `directories`: each use's place.
 - `planes`: `management=` and `data=`, each an address with its prefix,
   `management_card=` and `data_card=`, the card that holds each, and `layout=separate` or
   `shared`.
@@ -604,17 +628,21 @@ The walk keeps its own record in `/var/lib/weaver-setup/`:
   call saw it.
 
 A rerun verifies each result before it trusts it: the recorded disk must be attached, and
-its fstab line present and mounted. It goes on at the first result that is absent.
+its fstab line present and mounted, or for a folder, its bind line present and the place
+and the folder one file. It goes on at the first result that is absent.
 
 **What the walk changes on a machine:**
-- the two chosen disks, erased and formatted as ext4 (labels `weaver-state` and
-  `weaver-models`) only after their names are typed. Before the name is asked, a disk
+- each use's chosen disk, erased and formatted as ext4 (labels `weaver-state` and
+  `weaver-models`) only after its name is typed. The system's own disk is never erased. Before the name is asked, a disk
   whose filesystem holds an agent's folder is named by whose, with the words that erasing
   removes what that agent keeps. A disk holding partitions is not looked into;
 - one NetworkManager connection, `weaver-<card>`, for each card the operator asked it to
   set, an older one of that name deleted first (W2);
 - two lines per disk in `/etc/fstab`, by UUID with `nofail`, the state disk's with
-  `prjquota` where this walk formatted it with project quotas;
+  `prjquota` where this walk formatted it with project quotas, and two per folder,
+  `# weaver-setup: the <use> folder` and `<folder> <place> none bind,nofail 0 0`;
+- for a use in a folder, the folder, root's, 0755: `/srv/weaver-<use>` on the system's own
+  disk, or `<the state disk's place>/.weaver-models` on the state disk;
 - the two places, made and mounted, the models disk's handed to `weaver-admincon`, 0755,
   right after its mount, so admin-con's service can write the model there. The state
   disk's stays root's;

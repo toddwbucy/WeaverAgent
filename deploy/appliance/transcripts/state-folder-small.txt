@@ -1,5 +1,5 @@
-## refused-state-small
-## The person picks an 8 GiB disk for state.
+## state-folder-small
+## State in a folder on a system disk with 5 GiB free: warned, and passed.
 
 
 Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
@@ -13,8 +13,6 @@ This machine's network cards:
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
-  2  sdb       8.0 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
-  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
 
 Card: NVIDIA RTX A6000
 The driver is loaded and answers.
@@ -39,22 +37,24 @@ The agent reaches the world outside at 198.51.100.10, on enp2s0.
 The two planes are on separate cards and networks, as recommended.
 
 == The disks ==
-Setup needs two disks besides this system's own.
-The state disk holds what the agent keeps. It must hold at least 10 GiB.
-The models disk holds the model, with 10 GB to spare.
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+This machine has no disk besides this system's own, so both go in folders on it. To give each a disk, attach two in the hypervisor first.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
-  2  sdb       8.0 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
-  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
-Which disk is the state disk? Type its number: 2
-The state disk must hold at least 10 GiB. This one holds 8.0 GiB.
-Choose a larger disk, or add one in the hypervisor.
+Which disk is the state disk? Type its number: 1
+
+State goes in a folder on this system's own disk, /srv/weaver-state. That disk is never erased.
+This system's own disk has 5.0 GiB free, under the 10 GiB setup suggests for state.
+The save points, the state room, the trace, the logs and the agent's home all go there, so it may fill.
+Type go on to use it, or back to choose again: go on
+Type folder to use it, or back to choose again: folder
+State goes in a folder.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
-  2  sdb       8.0 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
-  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
-Which disk is the state disk? Type its number: 
+Which disk is the models disk? Type its number: 
 Setup stopped without an answer.
 Type weaver-setup to go on from here.

@@ -65,9 +65,10 @@ The agent reaches the world outside at 198.51.100.10, on enp2s0.
 The two planes are on separate cards and networks, as recommended.
 
 == The disks ==
-Setup needs two disks besides this system's own.
-The state disk holds what the agent keeps. It must hold at least 10 GiB.
-The models disk holds the model, with 10 GB to spare.
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+Setup's default is a disk for each, and this machine has the disks for it.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)

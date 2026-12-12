@@ -46,9 +46,10 @@ The agent reaches the world outside at 198.51.100.10, on enp2s0.
 The two planes are on separate cards and networks, as recommended.
 
 == The disks ==
-Setup needs two disks besides this system's own.
-The state disk holds what the agent keeps. It must hold at least 10 GiB.
-The models disk holds the model, with 10 GB to spare.
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+Setup's default is a disk for each, and this machine has the disks for it.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
@@ -76,7 +77,7 @@ Formatting sdc as the models disk. This takes a moment.
 The models disk is formatted.
 
 == Where the disks are mounted ==
-Each disk is mounted at its own place, and again at every start of the machine.
+Each disk or folder is mounted at its own place, and again at every start of the machine.
 
 The state disk will be mounted at /mnt/weaver/state.
 Press Enter to keep this place, or type another: 
@@ -87,8 +88,8 @@ Press Enter to keep this place, or type another:
 The models disk is mounted at /mnt/weaver/models.
 
 == The disks are ready ==
-The state disk is mounted at /mnt/weaver/state.
-The models disk is mounted at /mnt/weaver/models. It holds 500 GiB.
+State is mounted at /mnt/weaver/state.
+The models are mounted at /mnt/weaver/models. Their disk holds 500 GiB.
 It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model.
 
 == The survey ==

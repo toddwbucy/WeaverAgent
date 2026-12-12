@@ -44,7 +44,8 @@
 # or the command used wrongly.
 #
 # The walk's own record is under /var/lib/weaver-setup:
-#   disk-state, disk-models   the disk chosen for each use, and its UUID
+#   disk-state, disk-models   the disk chosen for each use, and its UUID, or for a use in
+#                             a folder, shape=folder and on=system or on=state
 #   directories               where each disk is mounted
 #   cards                     each card whose address the walk set, and how (dhcp, typed)
 #   planes                    the management plane's and the data plane's addresses,
@@ -887,6 +888,7 @@ this_machine() {
 # disk_done ROLE: the record names a disk for ROLE and that disk is attached.
 disk_done() {
     local u
+    [ "$(rec_get "$STATE/disk-$1" shape)" = folder ] && return 0
     u=$(rec_get "$STATE/disk-$1" uuid)
     [ -n "$u" ] && index_of_uuid "$u" >/dev/null
 }
@@ -938,10 +940,51 @@ free_of() {
     umount -- "$look" 2>/dev/null
     [[ $out =~ ^[0-9]+$ ]] && echo "$out"
 }
-# choose ROLE WORDS: one disk for a use, formatted or kept, then recorded
+# folder_of ROLE: the folder a use in a folder is bind-mounted from: /srv/weaver-ROLE on
+# the system's own disk, <the state disk's place>/.weaver-ROLE on the state disk. The dot
+# keeps it out of every agent's name, which holds only letters, digits, - and _.
+folder_of() {
+    case $(rec_get "$STATE/disk-$1" on) in
+    system) echo "/srv/weaver-$1" ;;
+    state) echo "$(rec_get "$STATE/directories" state)/.weaver-$1" ;;
+    *) return 1 ;;
+    esac
+}
+# subject ROLE: the use, as a sentence's subject
+subject() { if [ "$1" = state ] && [ "$2" = one ]; then echo "State goes"; elif [ "$1" = state ]; then echo "State"; elif [ "$2" = one ]; then echo "The models go"; else echo "The models"; fi; }
+# small_state WHAT SIZE: the state use under its suggested floor, said, and the person's
+# word to go on (0) or to choose again (1). The floor is a warning, not a refusal (the
+# operator's word of 2026-12-12 01:58 UTC: room for the model is the only hard floor).
+small_state() {
+    say "$1 $2, under the $STATE_MIN_GIB GiB setup suggests for state."
+    say "The save points, the state room, the trace, the logs and the agent's home all go there, so it may fill."
+    ask "Type go on to use it, or back to choose again:"
+    [ "$REPLY" = "go on" ]
+}
+# put_folder ROLE WORDS ON: a use in a folder on the system's own disk (ON system) or on
+# the state disk (ON state), never erased, said and confirmed, then recorded. 1 = choose again.
+put_folder() {
+    local role=$1 on=$3 free
+    blank
+    if [ "$on" = system ]; then say "$(subject "$role" one) in a folder on this system's own disk, /srv/weaver-$role. That disk is never erased."
+    else say "$(subject "$role" one) in a folder on the state disk, .weaver-$role at its place. The state disk is not erased."
+    fi
+    if [ "$role" = state ]; then
+        free=$(df -B1 --output=avail -- "$R/" 2>/dev/null | tail -n 1 | tr -d ' ')
+        if [[ $free =~ ^[0-9]+$ ]] && [ "$free" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
+            small_state "This system's own disk has" "$(gib "$free") free" || return 1
+        fi
+    fi
+    ask "Type folder to use it, or back to choose again:"
+    [ "$REPLY" = folder ] || return 1
+    rec_put "$STATE/disk-$role" shape=folder "on=$on" || refuse "Setup cannot write its record." "Type $START to try again."
+    say "$(subject "$role" one) in a folder."
+}
+# choose ROLE WORDS: one disk for a use, formatted or kept, or a folder on a disk this
+# machine already uses, then recorded
 choose_disk() {
     local role=$1 words=$2 i other=
-    [ "$role" = models ] && other=$(rec_get "$STATE/disk-state" uuid)
+    [ "$role" = models ] && [ "$(rec_get "$STATE/disk-state" shape)" != folder ] && other=$(rec_get "$STATE/disk-state" uuid)
     while :; do
         blank; show_disks
         ask "Which disk is the $words disk? Type its number:"
@@ -950,16 +993,16 @@ choose_disk() {
         fi
         i=$((REPLY - 1))
         if [ "${D_STATUS[$i]}" = system ]; then
-            again "That disk holds this system." "Choose another disk."; continue
+            put_folder "$role" "$words" system && return 0; continue
         fi
         if [ "${D_STATUS[$i]}" = inuse ]; then
             again "Part of that disk is ${D_DETAIL[$i]}." "Choose another disk."; continue
         fi
         if [ -n "$other" ] && { [ "${D_UUID[$i]}" = "$other" ] || [ "${D_NAME[$i]}" = "$(rec_get "$STATE/disk-state" name)" ]; }; then
-            again "That disk is already the state disk." "Choose a different disk for the models."; continue
+            put_folder "$role" "$words" state && return 0; continue
         fi
         if [ "$role" = state ] && [ "${D_SIZE[$i]}" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
-            again "The state disk must hold at least $STATE_MIN_GIB GiB. This one holds $(gib "${D_SIZE[$i]}")." "Choose a larger disk, or add one in the hypervisor."; continue
+            blank; small_state "This disk holds" "$(gib "${D_SIZE[$i]}")" || continue
         fi
         lay_disk "$role" "$words" "$i" && return 0
     done
@@ -1019,17 +1062,24 @@ do_disks() {
     heading "The disks"
     local spare=0 i
     for i in "${!D_STATUS[@]}"; do [ "${D_STATUS[$i]}" = system ] || spare=$((spare + 1)); done
-    if [ "$spare" -lt 2 ]; then
-        refuse "This machine needs two more disks: one for state and one for the models." "Attach them in the hypervisor, then type $START again."
-    fi
-    say "Setup needs two disks besides this system's own."
-    say "The state disk holds what the agent keeps. It must hold at least $STATE_MIN_GIB GiB."
-    say "The models disk holds the model, with 10 GB to spare."
-    if disk_done state; then say "The state disk was chosen before: $(rec_get "$STATE/disk-state" name)."
-    else choose_disk state state
-    fi
-    if disk_done models; then say "The models disk was chosen before: $(rec_get "$STATE/disk-models" name)."
-    else choose_disk models models
+    say "State and the models each go on a disk of their own, or in a folder on a disk this machine already uses."
+    say "State holds what the agent keeps. Setup suggests at least $STATE_MIN_GIB GiB for it."
+    say "The models hold the model, with 10 GB to spare."
+    case $spare in
+    0) say "This machine has no disk besides this system's own, so both go in folders on it. To give each a disk, attach two in the hypervisor first." ;;
+    1) say "This machine has one disk besides this system's own, so one of the two goes in a folder. To give each a disk, attach another in the hypervisor first." ;;
+    *) say "Setup's default is a disk for each, and this machine has the disks for it." ;;
+    esac
+    chosen_before state
+    chosen_before models
+}
+# chosen_before ROLE: the use's choice said where a record holds it, or asked for
+chosen_before() {
+    local role=$1
+    if ! disk_done "$role"; then choose_disk "$role" "$role"
+    elif [ "$(rec_get "$STATE/disk-$role" shape)" = folder ]; then
+        say "$(subject "$role" one) in a folder on $([ "$(rec_get "$STATE/disk-$role" on)" = system ] && echo "this system's own disk" || echo "the state disk"), as chosen before."
+    else say "The $role disk was chosen before: $(rec_get "$STATE/disk-$role" name)."
     fi
 }
 
@@ -1074,40 +1124,75 @@ mount_options() {
     else echo defaults,nofail
     fi
 }
-# fstab_set ROLE UUID PLACE: the role's two lines replaced, the file renamed into place
+# fstab_line ROLE PLACE: the role's mount line, by its disk's UUID, or a bind from its folder
+fstab_line() {
+    local u
+    if [ "$(rec_get "$STATE/disk-$1" shape)" = folder ]; then echo "$(folder_of "$1") $2 none bind,nofail 0 0"
+    else u=$(rec_get "$STATE/disk-$1" uuid); echo "UUID=$u $2 auto $(mount_options "$1" "$u") 0 2"
+    fi
+}
+# fstab_mark ROLE: the comment line above the role's mount line
+fstab_mark() { echo "# weaver-setup: the $1 $([ "$(rec_get "$STATE/disk-$1" shape)" = folder ] && echo folder || echo disk)"; }
+# fstab_set ROLE PLACE: the role's two lines replaced, either shape's, the file renamed into place
 fstab_set() {
-    local role=$1 u=$2 p=$3 tmp
+    local role=$1 p=$2 tmp
     mkdir -p -- "$(dirname -- "$FSTAB")"; touch -- "$FSTAB"
     tmp=$FSTAB.weaver-setup
-    awk -v m="# weaver-setup: the $role disk" 'skip { skip = 0; next } $0 == m { skip = 1; next } { print }' "$FSTAB" >"$tmp" \
-        && printf '# weaver-setup: the %s disk\nUUID=%s %s auto %s 0 2\n' "$role" "$u" "$p" "$(mount_options "$role" "$u")" >>"$tmp" \
+    awk -v m="# weaver-setup: the $role disk" -v f="# weaver-setup: the $role folder" 'skip { skip = 0; next } $0 == m || $0 == f { skip = 1; next } { print }' "$FSTAB" >"$tmp" \
+        && printf '%s\n%s\n' "$(fstab_mark "$role")" "$(fstab_line "$role" "$p")" >>"$tmp" \
         && chmod --reference="$FSTAB" -- "$tmp" && mv -f -- "$tmp" "$FSTAB"
 }
-fstab_has() { grep -qxF "UUID=$2 $3 auto $(mount_options "$1" "$2") 0 2" "$FSTAB" 2>/dev/null && grep -qxF "# weaver-setup: the $1 disk" "$FSTAB"; }
-mounted_here() { [ "$(findmnt -rn -o UUID -M "$R$2" 2>/dev/null)" = "$1" ]; }
+fstab_has() { grep -qxF -- "$(fstab_line "$1" "$2")" "$FSTAB" 2>/dev/null && grep -qxF -- "$(fstab_mark "$1")" "$FSTAB"; }
+# mounted_here ROLE PLACE: the role's disk mounted at PLACE, or its folder bound there, told
+# by the place and the folder being one file
+mounted_here() {
+    local f
+    if [ "$(rec_get "$STATE/disk-$1" shape)" = folder ]; then
+        f=$(folder_of "$1") || return 1
+        findmnt -rn -M "$R$2" >/dev/null 2>&1 && [ -d "$R$f" ] \
+            && [ "$(stat -L -c %d:%i -- "$R$f" 2>/dev/null)" = "$(stat -L -c %d:%i -- "$R$2" 2>/dev/null)" ]
+    else [ "$(findmnt -rn -o UUID -M "$R$2" 2>/dev/null)" = "$(rec_get "$STATE/disk-$1" uuid)" ]
+    fi
+}
 place_done() {
-    local role=$1 u p
-    u=$(rec_get "$STATE/disk-$role" uuid); p=$(rec_get "$STATE/directories" "$role")
-    [ -n "$u" ] && [ -n "$p" ] && fstab_has "$role" "$u" "$p" && mounted_here "$u" "$p"
+    local role=$1 p
+    p=$(rec_get "$STATE/directories" "$role")
+    disk_done "$role" && [ -n "$p" ] && fstab_has "$role" "$p" && mounted_here "$role" "$p"
 }
 place_disk() {
-    local role=$1 default=$2 u p why
+    local role=$1 default=$2 u p why kind=disk f=
     u=$(rec_get "$STATE/disk-$role" uuid)
+    if [ "$(rec_get "$STATE/disk-$role" shape)" = folder ]; then kind=folder; f=$(folder_of "$role"); fi
     while :; do
-        blank; say "The $role disk will be mounted at $default."
+        blank; say "The $role $kind will be mounted at $default."
         ask "Press Enter to keep this place, or type another:"
         p=${REPLY:-$default}
         [ "$p" = / ] || p=${p%/}
         why=$(place_problem "$role" "$p")
+        if [ -z "$why" ] && [ -n "$f" ]; then
+            case $p/ in "$f"/*) why="it is the $role folder, or inside it" ;; esac
+            [ -n "$why" ] || case $f/ in "$p"/*) why="the $role folder is inside it" ;; esac
+        fi
         [ -z "$why" ] && break
-        again "That place cannot hold the disk: $why." "Type another place, or press Enter for $default."
+        again "That place cannot hold the $kind: $why." "Type another place, or press Enter for $default."
     done
     mkdir -p -- "$R$p" || refuse "Setup cannot make the place $p." "Type $START again, and choose another place."
-    fstab_set "$role" "$u" "$p" || refuse "Setup cannot write the list of disks to mount at boot." "Start the VM again. If this comes back, the appliance file is damaged."
-    local opts
-    opts=$(mount_options "$role" "$u"); opts=${opts#defaults,nofail}; opts=${opts#,}
-    mount ${opts:+-o "$opts"} -- "UUID=$u" "$R$p" >/dev/null 2>&1 && mounted_here "$u" "$p" \
-        || refuse "The $role disk could not be mounted at $p." "Check the disk in the hypervisor, then type $START again."
+    if [ -n "$f" ]; then
+        # The folder is root's, 0755, made by the walk, so create-agent.sh finds no name in
+        # its path that another account could make (its creatable_in).
+        mkdir -p -- "$R$f" && chown root:root -- "$R$f" && chmod 0755 -- "$R$f" \
+            || refuse "Setup cannot make the folder $f." "Type $START to try again."
+    fi
+    fstab_set "$role" "$p" || refuse "Setup cannot write the list of disks to mount at boot." "Start the VM again. If this comes back, the appliance file is damaged."
+    if [ -n "$f" ]; then
+        mount --bind -- "$R$f" "$R$p" >/dev/null 2>&1 && mounted_here "$role" "$p" \
+            || refuse "The $role folder $f could not be mounted at $p." "Type $START to try again."
+    else
+        local opts
+        opts=$(mount_options "$role" "$u"); opts=${opts#defaults,nofail}; opts=${opts#,}
+        mount ${opts:+-o "$opts"} -- "UUID=$u" "$R$p" >/dev/null 2>&1 && mounted_here "$role" "$p" \
+            || refuse "The $role disk could not be mounted at $p." "Check the disk in the hypervisor, then type $START again."
+    fi
     # The models disk is admin-con's account's, 0755, from its mount on: admin-con's service
     # writes the model onto it (the transfer at Weaver Web's Confirm, the operator's ruling of
     # 2026-11-29), and every account, the agent's among them, reads it. Its unit runs as
@@ -1120,15 +1205,17 @@ place_disk() {
     state=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
     if [ "$role" = state ]; then state=$p; else models=$p; fi
     rec_put "$STATE/directories" "state=$state" "models=$models"
-    say "The $role disk is mounted at $p."
+    if [ -n "$f" ]; then say "The $role folder $f is mounted at $p."
+    else say "The $role disk is mounted at $p."
+    fi
 }
 do_places() {
     heading "Where the disks are mounted"
-    say "Each disk is mounted at its own place, and again at every start of the machine."
-    if place_done state; then say "The state disk is mounted at $(rec_get "$STATE/directories" state), as set before."
+    say "Each disk or folder is mounted at its own place, and again at every start of the machine."
+    if place_done state; then say "State is mounted at $(rec_get "$STATE/directories" state), as set before."
     else place_disk state "$DEFAULT_STATE_DIR"
     fi
-    if place_done models; then say "The models disk is mounted at $(rec_get "$STATE/directories" models), as set before."
+    if place_done models; then say "The models are mounted at $(rec_get "$STATE/directories" models), as set before."
     else place_disk models "$DEFAULT_MODELS_DIR"
     fi
 }
@@ -2191,7 +2278,7 @@ DISKS_DONE=
 if [ -f "$STATE/disk-state" ] || [ -f "$STATE/directories" ]; then
     if place_done state && place_done models; then
         DISKS_DONE=1
-        blank; say "The disks were set up before. The state disk is at $(rec_get "$STATE/directories" state), the models disk at $(rec_get "$STATE/directories" models)."
+        blank; say "The disks were set up before. State is at $(rec_get "$STATE/directories" state), the models at $(rec_get "$STATE/directories" models)."
     else
         say "Setup was started on this machine before. It goes on where it stopped."
     fi
@@ -2201,9 +2288,11 @@ if [ -z "$DISKS_DONE" ]; then
     do_places
     heading "The disks are ready"
     read_disks
-    mi=$(index_of_uuid "$(rec_get "$STATE/disk-models" uuid)")
-    say "The state disk is mounted at $(rec_get "$STATE/directories" state)."
-    say "The models disk is mounted at $(rec_get "$STATE/directories" models). It holds $(gib "${D_SIZE[$mi]}")."
+    say "State is mounted at $(rec_get "$STATE/directories" state)."
+    if mi=$(index_of_uuid "$(rec_get "$STATE/disk-models" uuid)"); then
+        say "The models are mounted at $(rec_get "$STATE/directories" models). Their disk holds $(gib "${D_SIZE[$mi]}")."
+    else say "The models are mounted at $(rec_get "$STATE/directories" models), from the folder $(folder_of models)."
+    fi
     say "It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model."
 fi
 check_planes
