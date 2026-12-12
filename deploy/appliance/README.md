@@ -576,9 +576,14 @@ renders in `WEAVER_WEB_UNITS` for `check-parts`, `finish` and `finish-copy`. Wit
 I6 reads missing and names the setting. sudo's `env_reset` drops it, so pass it on the
 command line: `sudo WEAVER_WEB_UNITS=<folder> make/finish-copy plan ...`, and the same
 for `finish` and `check-parts`. `finish-copy` names it to the unit that reads the parts
-and carries the folder into the job's run folder. I6 also reads, in the laid admin-con
-unit whatever the render, what the walk rests on: admin-con runs as `weaver-admincon`, in
-its group, on the config at `/etc/weaver-web/connectors/%I/admin/admin-con.toml`.
+and carries the folder into the job's run folder. I6 also reads in the laid admin-con unit
+what the walk rests on: admin-con runs as `weaver-admincon`, in its group, on the config
+at `/etc/weaver-web/connectors/%I/admin/admin-con.toml`, the instance unescaped. It reads
+the plain spelling alone (one assignment of each key, the command with no prefix, no line
+continued), and refuses anything beside the unit that would change how systemd runs it:
+another file of its name or an instance's, a drop-in folder that applies to it, and a
+folder of every service's drop-ins anywhere but the distribution's `/usr/lib`, whose
+drop-ins may assign none of the keys it reads.
 
 **`make/check-parts`** prints one line for each part of the appliance's list of parts,
 A1 to I10, and for each item of list 2, 2.1 to 2.23:

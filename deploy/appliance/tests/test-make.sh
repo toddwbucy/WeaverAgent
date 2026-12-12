@@ -860,32 +860,30 @@ mutate I6 "no folder of WeaverWeb's rendered units named is missing" 'touch no-w
 mutate I6 "admin-con's unit running it as another account is missing" 'sed -i "s/^User=weaver-admincon$/User=root/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it as weaver-admincon"
 mutate I6 "admin-con's unit running it in another group is missing" 'sed -i "s/^Group=weaver-admincon$/Group=weaver-pair/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it in the group weaver-admincon"
 mutate I6 "admin-con's unit reading the escaped instance's config is missing" 'sed -i "s|connectors/%I/admin|connectors/%i/admin|" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con\\.toml"
-mutate I6 "a later assignment running admin-con as another account is missing" 'printf "User=root\n" >>"root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it as weaver-admincon"
-mutate I6 "a drop-in running admin-con as another account is missing" 'mkdir -p "root/etc/systemd/system/weaver-web-admin-con@.service.d" && printf "[Service]\nUser=root\n" >"root/etc/systemd/system/weaver-web-admin-con@.service.d/50-x.conf"' "admin-con's unit running it as weaver-admincon"
-mutate I6 "a drop-in resetting admin-con's command is missing" 'mkdir -p "root/usr/lib/systemd/system/weaver-web-.service.d" && printf "[Service]\nExecStart=\nExecStart=/bin/true\n" >"root/usr/lib/systemd/system/weaver-web-.service.d/50-x.conf"' "admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con\\.toml"
-mutate I6 "a drop-in of admin-con's unit hidden by a same name in service.d is missing" 'mkdir -p "root/etc/systemd/system/service.d" "root/etc/systemd/system/weaver-web-admin-con@.service.d" && printf "[Service]\nUser=weaver-admincon\n" >"root/etc/systemd/system/service.d/50-x.conf" && printf "[Service]\nUser=root\n" >"root/etc/systemd/system/weaver-web-admin-con@.service.d/50-x.conf"' "admin-con's unit running it as weaver-admincon"
-mutate I6 "a drop-in masked by a link to /dev/null is missing" 'mkdir -p "root/etc/systemd/system/weaver-web-admin-con@.service.d" "root/etc/systemd/system/weaver-web-.service.d" "root/usr/lib/systemd/system/weaver-web-.service.d" && printf "[Service]\nUser=root\n" >"root/etc/systemd/system/weaver-web-admin-con@.service.d/20-a.conf" && printf "[Service]\nUser=weaver-admincon\n" >"root/usr/lib/systemd/system/weaver-web-.service.d/50-b.conf" && ln -s /dev/null "root/etc/systemd/system/weaver-web-.service.d/50-b.conf"' "admin-con's unit running it as weaver-admincon"
-mutate I6 "an assignment after a comment ending in a backslash is missing" 'mkdir -p "root/etc/systemd/system/weaver-web-admin-con@.service.d" && printf "[Service]\n# for now \\\\\nUser=root\n" >"root/etc/systemd/system/weaver-web-admin-con@.service.d/50-x.conf"' "admin-con's unit running it as weaver-admincon"
-mutate I6 "a drop-in in system.control is missing" 'mkdir -p "root/etc/systemd/system.control/weaver-web-admin-con@.service.d" && printf "[Service]\nGroup=root\n" >"root/etc/systemd/system.control/weaver-web-admin-con@.service.d/50-x.conf"' "admin-con's unit running it in the group weaver-admincon"
-mutate I6 "a drop-in that is a link is missing" 'mkdir -p "root/etc/systemd/system/weaver-web-admin-con@.service.d" && ln -s /etc/hostname "root/etc/systemd/system/weaver-web-admin-con@.service.d/50-x.conf"' "no link among the drop-ins of weaver-web-admin-con@\.service"
-mutate I6 "a drop-in folder for an instance of admin-con is missing" 'mkdir -p "root/etc/systemd/system/weaver-web-admin-con@alpha.service.d"' "no drop-in folder for an instance of admin-con's unit"
-# A render systemd reads as admin-con's, spelled otherwise: an earlier assignment, blanks
-# around the equals sign, a continued command line, and drop-ins that apply in the order
-# of their names, a name in /etc hiding the same name in /usr/lib.
-complete mrg; w=$S/w/mrg; au=root/etc/systemd/system/weaver-web-admin-con@.service
-( cd "$w" && mkdir web-units && cp -p -- "$WEB_UNITS"/* web-units/ \
-    && printf '[Service]\nUser=nobody\nUser = weaver-admincon \nGroup=weaver-admincon\nExecStart=/opt/weaver-web/bin/admin-con \\\n    --config /etc/weaver-web/connectors/%%I/admin/admin-con.toml\n' >web-units/weaver-web-admin-con@.service \
-    && cp -p -- web-units/weaver-web-admin-con@.service "$au" \
-    && mkdir -p "$au.d" root/usr/lib/systemd/system/weaver-web-.service.d root/usr/lib/systemd/system/weaver-web-admin-con@.service.d \
-    && printf '[Service]\nUser=root\n' >"$au.d/20-a.conf" \
-    && printf '[Service]\nUser=weaver-admincon\n' >root/usr/lib/systemd/system/weaver-web-.service.d/50-b.conf \
-    && printf '[Service]\nGroup=root\n' >root/usr/lib/systemd/system/weaver-web-admin-con@.service.d/60-c.conf \
-    && printf '[Service]\nGroup=weaver-admincon\n' >"$au.d/60-c.conf" )
-rc=$(run_cp mrg mrg root)
-if [ "$rc" = 0 ] && [ "$(grep -E '^I6 ' "$S/out/mrg.txt")" = "$(grep -E '^I6 ' "$S/out/complete-root.txt")" ]; then
-    ok "check-parts I6: admin-con's unit read as systemd merges it, spelled otherwise, is ok"
+U6=root/etc/systemd/system/weaver-web-admin-con@.service
+mutate I6 "a later assignment running admin-con as another account is missing" 'printf "User=root\n" >>"$U6"' "admin-con's unit running it as weaver-admincon"
+mutate I6 "an assignment spelled with blanks is missing" 'sed -i "s/^User=weaver-admincon$/User = weaver-admincon/" "$U6"' "admin-con's unit running it as weaver-admincon"
+mutate I6 "a command with a prefix is missing" 'sed -i "s|^ExecStart=/|ExecStart=+/|" "$U6"' "admin-con's unit reading the config at"
+mutate I6 "a continued line is missing" 'printf "Environment=A=b \\\\\nUser=root\n" >>"$U6"' "admin-con's unit with no line continued"
+mutate I6 "DynamicUser is missing" 'printf "DynamicUser=yes\n" >>"$U6"' "admin-con's unit with no DynamicUser"
+mutate I6 "a drop-in folder of admin-con's unit is missing" 'mkdir -p "$U6.d"' "not /etc/systemd/system/weaver-web-admin-con@\.service\.d"
+mutate I6 "a drop-in folder of a dash prefix is missing" 'mkdir -p root/usr/lib/systemd/system/weaver-web-.service.d' "not /usr/lib/systemd/system/weaver-web-\.service\.d"
+mutate I6 "a folder of every service's drop-ins outside /usr/lib is missing" 'mkdir -p root/etc/systemd/system/service.d' "not /etc/systemd/system/service\.d"
+mutate I6 "admin-con's unit in system.control is missing" 'mkdir -p root/etc/systemd/system.control && cp -p "$U6" root/etc/systemd/system.control/' "not /etc/systemd/system\.control/weaver-web-admin-con@\.service"
+mutate I6 "a file of an instance of admin-con is missing" 'cp -p "$U6" root/usr/lib/systemd/system/weaver-web-admin-con@alpha.service' "not /usr/lib/systemd/system/weaver-web-admin-con@alpha\.service"
+mutate I6 "a drop-in folder for an instance of admin-con is missing" 'mkdir -p root/etc/systemd/system/weaver-web-admin-con@alpha.service.d' "not /etc/systemd/system/weaver-web-admin-con@alpha\.service\.d"
+mutate I6 "the distribution's drop-in assigning User is missing" 'mkdir -p root/usr/lib/systemd/system/service.d && printf "[Service]\nUser=root\n" >root/usr/lib/systemd/system/service.d/50-x.conf' "/usr/lib/systemd/system/service\.d/50-x\.conf assigning no User"
+mutate I6 "the distribution's drop-in that is not a plain file is missing" 'mkdir -p root/usr/lib/systemd/system/service.d && ln -s /dev/null root/usr/lib/systemd/system/service.d/50-x.conf' "/usr/lib/systemd/system/service\.d/50-x\.conf as a plain file"
+# The distribution's drop-ins for every service, in /usr/lib, assigning none of the keys
+# I6 reads, leave admin-con's unit as it is.
+complete vsd
+( cd "$S/w/vsd" && mkdir -p root/usr/lib/systemd/system/service.d \
+    && printf '[Service]\nTimeoutStopFailureMode=abort\n' >root/usr/lib/systemd/system/service.d/10-timeout-abort.conf )
+rc=$(run_cp vsd vsd root)
+if [ "$rc" = 0 ] && [ "$(grep -E '^I6 ' "$S/out/vsd.txt")" = "$(grep -E '^I6 ' "$S/out/complete-root.txt")" ]; then
+    ok "check-parts I6: the distribution's drop-ins assigning no key it reads are ok"
 else
-    bad "check-parts I6: admin-con's unit read as systemd merges it: exit $rc"; grep -E '^I6 ' "$S/out/mrg.txt" | sed 's/^/      | /'
+    bad "check-parts I6: the distribution's drop-ins assigning no key it reads: exit $rc"; grep -E '^I6 ' "$S/out/vsd.txt" | sed 's/^/      | /'
 fi
 mutate I6 "no unit for admin-con is missing" 'rm "root/etc/systemd/system/weaver-web-admin-con@.service"' 'the file /etc/systemd/system/weaver-web-admin-con@\.service'
 mutate I6 "a unit for admin-con that differs from this one is missing" 'echo "# changed" >>"root/etc/systemd/system/weaver-web-admin-con@.service"' "the same as WeaverWeb's render of weaver-web-admin-con@\\.service"
