@@ -74,7 +74,7 @@ P=(
                 detail = \"in use as swap\"
 @@@@a disk with active swap is in use, and said to be so"
  "a mount two levels down is missed@@walk/read-disks.py@@        out.extend(mounts(child))@@        out.extend(m for m in (child.get(\"mountpoints\") or []) if m)@@a disk mounted two levels down is in use"
- "root reads what the console sent@@$F@@checked() { as nobody /usr/bin/python3 -I@@checked() { /usr/bin/python3 -I@@what the console sent is read as nobody"
+ "root reads what the console sent@@$F@@checked() { as_fed nobody /usr/bin/python3 -I@@checked() { /usr/bin/python3 -I@@what the console sent is read as nobody"
  "the configs move before paired@@$F@@        pair_once
         set -- \$OUTCOME@@        mkdir -p -- \"\$CONNECTORS/\$BOX\"; move_config admin-con admin \"\$BOX\"
         pair_once
@@ -222,7 +222,7 @@ P=(
 }@@    :
 }@@W2: two cards on two networks, each confirmed: the planes on separate cards and networks"
  "an address not confirmed is kept@@$F@@            no) assign_card \"\$c\" || return 0; break ;;@@            no) break ;;@@W2: an address not confirmed goes through the loop"
- "unused at the confirmation gives a plane@@$F@@            unused) say \"\$c is left unused. Setup gives it no plane and changes nothing on it.\"; return ;;@@            unused) say \"\$c is left unused. Setup gives it no plane and changes nothing on it.\"; break ;;@@W2: a card left unused says so, and a card past both planes is left as it is"
+ "unused at the confirmation gives a plane@@$F@@            unused) left_unused \"\$c\"; return ;;@@            unused) left_unused \"\$c\"; break ;;@@W2: a card left unused says so, and a card past both planes is left as it is"
  "a word at the confirmation is taken for yes@@$F@@            *) again \"That is not yes, no or unused.\" \"Type yes, no or unused.\" ;;@@            *) break ;;@@W2: a word at the confirmation other than yes, no or unused is asked again"
  "a card with no address is given none@@$F@@        say \"\$c has no address.\"
         assign_card \"\$c\" || return 0@@        say \"\$c has no address.\"
@@ -233,7 +233,7 @@ P=(
  "a card past both planes is asked about@@$F@@    if [ -n \"\$P_MAN\" ] && [ -n \"\$P_DATA\" ]; then say \"Both planes have their card@@    if false; then say \"Both planes have their card@@W2: a card left unused says so, and a card past both planes is left as it is"
  "dhcp is not offered@@$F@@        dhcp) how=dhcp ;;
 @@@@W2: a card given an address by DHCP holds the network's address"
- "unused at the loop is not offered@@$F@@        unused) say \"\$c is left unused. Setup gives it no plane and changes nothing on it.\"; return 1 ;;
+ "unused at the loop is not offered@@$F@@        unused) left_unused \"\$c\"; return 1 ;;
 @@@@W2: unused at the loop leaves a card with no address as it is"
  "an address of any kind is taken@@$F@@if bad or not host: sys.exit(1)@@if False: sys.exit(1)@@W2: each wrong answer of the step is said and asked again"
  "an address with no prefix is taken@@$F@@if \"/\" not in v: sys.exit(1)@@if False: sys.exit(1)@@W2: each wrong answer of the step is said and asked again"
@@ -259,7 +259,7 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
  "a card that got no address is taken@@$F@@        if [ \"\$r\" = 0 ] && wait_address \"\$c\" \"\$how\" \"\$a\"; then@@        if [ \"\$r\" = 0 ] && { wait_address \"\$c\" \"\$how\" \"\$a\" || true; }; then@@W2: a connection up with no address is waited for, then said"
  "the wait looks once@@$F@@NET_LOOKS=5@@NET_LOOKS=1@@the wait for an address"
  "the connection is not brought up@@$F@@    timeout \$((NET_WAIT + 10)) nmcli --wait \"\$NET_WAIT\" connection up -- \"\$name\" >/dev/null 2>>\"\$LOGS/network.log\"@@    :@@W2: two cards with no address, each typed: written, shown, and given a plane"
- "an older connection of the name is kept@@$F@@    if grep -qxF -- \"\$name\" <<<\"\$names\"; then@@    if false; then@@the first attempt's connection"
+ "an older connection of the name is kept@@$F@@    if grep -qxF -- \"\$name\" <<<\"\$names\" && ! nmcli connection delete@@    if false && ! nmcli connection delete@@the first attempt's connection"
  "DHCP leaves IPv6 to NetworkManager@@$F@@        args+=(ipv4.method auto ipv6.method disabled)@@        args+=(ipv4.method auto)@@the DHCP connection"
  "the gateway is not written@@$F@@        [ -z \"\$gw\" ] || args+=(\"ipv\$fam.gateway\" \"\$gw\")@@        :@@the typed connections"
  "the name servers are not written@@$F@@        [ -z \"\$dns\" ] || args+=(\"ipv\$fam.dns\" \"\${dns// /,}\")@@        :@@the typed connections"
@@ -374,7 +374,7 @@ finish@@the model step's place"
  "a config with a models_dir of its own is laid@@$F@@(key|local_address|admin_socket|models_dir)@@(key|local_address|admin_socket)@@W7: a config adopt wrote with a models_dir of its own is not laid"
  "a config is laid with no models place on record@@$F@@[[ \$models =~ ^/[A-Za-z0-9._/-]+\$ ]] || refuse@@[[ \$models =~ ^/[A-Za-z0-9._/-]+\$ ]] || :@@W7: a config is not laid with no models disk's place on record"
  "the last capability row is skipped@@$F@@while IFS= read -r line || [ -n \"\$line\" ]; do@@while IFS= read -r line; do@@W1: a malformed last line with no newline"
- "a connection that does not come up is taken@@$F@@>/dev/null 2>>\"\$LOGS/network.log\" || return 2@@>/dev/null 2>>\"\$LOGS/network.log\"@@W2: a connection that does not come up"
+ "a connection that does not come up is taken@@$F@@connection up -- \"\$name\" >/dev/null 2>>\"\$LOGS/network.log\" || return 2@@connection up -- \"\$name\" >/dev/null 2>>\"\$LOGS/network.log\"@@W2: a connection that does not come up"
  "read-net reads UNKNOWN as up@@walk/read-net.py@@up = link.get(\"operstate\") == \"UP\"@@up = link.get(\"operstate\") in (\"UP\", \"UNKNOWN\")@@W2: an UNKNOWN card"
  "the look replays the journal@@$F@@mount -o ro,norecovery --@@mount -o ro --@@W4: the look's mount"
  "the disk number is read as octal@@$F@@n=\$((10#\$REPLY))@@n=\$((REPLY))@@W4: a number with a leading zero is read as decimal"
@@ -386,6 +386,16 @@ finish@@the model step's place"
  "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
  "a disk whose partitions changed is erased@@$F@@ || [ \"\${D_DETAIL[\$j]}\" != \"\$detail\" ]@@@@W4: a disk whose partitions changed since it was shown is not erased"
  "a stopped hand-over is chosen again@@$F@@    if [ -n \"\$u\" ] && [ -n \"\$p\" ] && fstab_has \"\$role\" \"\$u\" \"\$p\" && mounted_here \"\$u\" \"\$p\"; then@@    if false; then@@W5: the next run finishes the hand-over"
+ "the exchange's config is read through a link@@$F@@    f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK@@    f = os.open(name, os.O_RDONLY | os.O_NONBLOCK@@W7: a config in the exchange that is a link is not laid"
+ "a second name of a file elsewhere is read@@$F@@if s.st_nlink != 1:@@if False:@@W7: a config in the exchange that is a hardlink is not laid"
+ "a FIFO in the exchange is read@@$F@@if not stat.S_ISREG(s.st_mode):@@if False:@@W7: a config in the exchange that is a fifo is not laid"
+ "a disk whose UUID another shares is kept@@$F@@            if [ -n \"\$twin\" ]; then@@            if false; then@@W4: a kept disk whose UUID another disk shares is refused, naming both"
+ "the earlier connection goes before the new one is added@@$F@@    nmcli connection add \"\${args[@]}\" >/dev/null 2>>\"\$LOGS/network.log\" || return 1@@    nmcli connection delete -- \"\$name\" >/dev/null 2>/dev/null; nmcli connection add \"\${args[@]}\" >/dev/null 2>>\"\$LOGS/network.log\" || return 1@@a refused setting took the earlier connection away"
+ "unused says nothing changed after a write@@$F@@    *\" \$1 \"*) say@@    *\" never \"*) say@@and unused says the card keeps the connection written for it"
+ "stop at the disk question is not read@@$F@@        if [ \"\$REPLY\" = stop ]; then@@        if false; then@@W4: stop at the disk question ends the walk where no disk fits"
+ "a command without privilege reads the console@@$F@@as() { as_fed \"\$@\" </dev/null; }@@as() { as_fed \"\$@\"; }@@W7: a command without privilege kept the terminal or read it"
+ "a command without privilege shares root's session@@$F@@    setsid --wait setpriv --reuid=@@    setpriv --reuid=@@W7: a command without privilege kept the terminal or read it"
+ "the transcripts' comparison reads every pair as the same@@tests/test-walk.sh@@same_transcripts() { diff -r -- \"\$1\" \"\$2\" >\"\$3\" 2>&1; }@@same_transcripts() { : >\"\$3\"; }@@the transcripts' comparison reads a changed transcript as the same"
  "the anchor check refuses no row@@tests/perturb-walk.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-walk.sh: a row standing twice"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file

@@ -182,8 +182,8 @@ main=@@check-parts I9: no LLMNR drop-in"
  "fc takes a group of the starting account's name@@$FC_@@        if awk -F: -v n=\"\$STARTING\" '\$1 == n { f = 1 } END { exit !f }' \"\$R/etc/group\" 2>/dev/null; then@@        if false; then@@finish-copy: a group named for the starting account"
  "fc takes a home of the starting account's name@@$FC_@@        if [ -e \"\$R/home/\$STARTING\" ] || [ -L \"\$R/home/\$STARTING\" ]; then@@        if false; then@@finish-copy: a home named for the starting account"
  "fc's parts hold no H3@@$FC_@@COPY_PARTS=\"F3 H1 H3 @@COPY_PARTS=\"F3 H1 @@finish-copy plan: H3: exit"
- "fc's parts hold no 2.22@@$FC_@@2.19 2.20 2.21 2.22 2.23\"@@2.19 2.20 2.21 2.23\"@@finish-copy plan: on a copy"
- "the cut's parts hold no 2.22@@$FC_@@2.8 2.20 2.21 2.22 2.23\"@@2.8 2.20 2.21 2.23\"@@finish-copy job: a whole copy"
+ "fc's parts hold no 2.22@@$FC_@@2.19 2.20 2.21 2.22 2.23 2.24\"@@2.19 2.20 2.21 2.23 2.24\"@@finish-copy plan: on a copy"
+ "the cut's parts hold no 2.22@@$FC_@@2.8 2.20 2.21 2.22 2.23 2.24\"@@2.8 2.20 2.21 2.23 2.24\"@@finish-copy job: a whole copy"
  "fc job reads no parts before the cut@@$FC_@@parts_read \"\$CUT_PARTS\"
 @@@@finish-copy job: reading refusing took the way in"
  "fc job marks the cut before userdel@@$FC_@@its sudo rule.\"
@@ -216,8 +216,8 @@ out=\$(userdel \"\$ACCOUNT\" 2>&1); ust=\$?@@finish-copy job: userdel refusing t
 @@find \"\$R/etc/NetworkManager/system-connections\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
 parts_read \"\$CUT_PARTS\"
 @@finish-copy job: reading refusing took the way in"
- "the cut's parts hold no 2.21@@$FC_@@2.8 2.20 2.21 2.22 2.23\"@@2.8 2.20 2.22 2.23\"@@finish-copy job: a whole copy"
- "the cut's parts hold no 2.6@@$FC_@@2.5 2.6 2.8 2.20 2.21 2.22 2.23\"@@2.5 2.8 2.20 2.21 2.22 2.23\"@@finish-copy job: a whole copy"
+ "the cut's parts hold no 2.21@@$FC_@@2.8 2.20 2.21 2.22 2.23 2.24\"@@2.8 2.20 2.22 2.23 2.24\"@@finish-copy job: a whole copy"
+ "the cut's parts hold no 2.6@@$FC_@@2.5 2.6 2.8 2.20 2.21 2.22 2.23 2.24\"@@2.5 2.8 2.20 2.21 2.22 2.23 2.24\"@@finish-copy job: a whole copy"
  "fc job's refusal does not name the connection files@@$FC_@@, the host keys and the connection files stand as they stood.@@ and the host keys stand as they stood.@@finish-copy job: session refusing took the way in"
  "fc job bounds no wait@@$FC_@@out=\$(timeout --kill-after=10 \"\$BOUND\" \"\$@\" 2>&1); rc=\$?@@out=\$(\"\$@\" 2>&1); rc=\$?@@finish-copy job: the order of its calls"
  "fc job reads a timeout as a failure@@$FC_@@[ \"\$rc\" != 124 ] && [ \"\$rc\" != 137 ] || refuse \"\$* did not end@@true || refuse \"\$* did not end@@finish-copy job: dnf-hang refusing refuses before the cut"
@@ -394,6 +394,9 @@ if@@finish-copy job: nm-stop failing refuses"
  "A4 runs the image's program check@@$C_@@[ -f \"\$pcd/program_check.py\" ] || pcd=\$(dirname -- \"\$REPO\")@@pcd=\$R/opt/weaver/deploy@@check-parts A4: the image's program check ran"
  "finish takes a file changed after the seal@@$F_@@ok = d.hexdigest() == h@@ok = True@@finish: a file changed after the seal"
  "finish reads \\r as a backslash and r@@$F_@@, \"r\": \"\\\\r\" if tab else \"\\r\"}@@}@@finish: a carriage return in a name"
+ "2.24 reads nothing in root's SSH folder@@$C_@@        k=\$(found /root/.ssh -mindepth 1 -maxdepth 1)@@        k=@@check-parts 2.24: a key in root's SSH folder is missing"
+ "2.24 takes root's SSH folder as a link@@$C_@@    if [ -L \"\$R/root/.ssh\" ]; then M+=@@    if false; then M+=@@check-parts 2.24: root's SSH folder as a link is missing"
+ "the cut leaves root's SSH folder@@$FC_@@rm -rf -- \"\$R/root/.ssh\"@@:@@finish-copy job: a whole copy"
  "the anchor check refuses no row@@tests/perturb-make.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-make.sh: a row standing twice"
 )
 # One row for each report line: what the part's check found, and what it could not read,
@@ -402,7 +405,7 @@ while IFS= read -r -d '' row; do P+=("$row"); done < <(python3 -I - "$ROOT/$C_" 
 import re, sys
 path, rel = sys.argv[1:]
 text = open(path).read()
-groups = {"I5": "I5 2.15", "2.15": "I5 2.15", "H3": "H3 2.4"}
+groups = {"I5": "I5 2.15", "2.15": "I5 2.15", "H3": "H3 2.4 2.24"}
 for line in text.split("\n"):
     m = re.match(r"^(\s*)report (\S+)(.*)$", line)
     if not m or text.count(line + "\n") != 1:

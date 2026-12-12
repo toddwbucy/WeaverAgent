@@ -13,7 +13,12 @@
 # tripwire stands behind both.
 #
 # TRANSCRIPTS, where given, receives the walk's whole console text: clean-pass.txt and
-# one file per refusal or stop.
+# one file per refusal or stop. Where none is given, the run writes them in its scratch
+# folder and compares them with deploy/appliance/transcripts by diff -r, and any
+# difference fails: a sentence the walk prints that changed fails the suite until its
+# transcripts are written again, by a run given a folder, and copied in. A copy of the
+# tests with no transcripts folder beside them, as the perturbation drivers make,
+# compares nothing.
 set -uo pipefail
 ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
 TRIP=${TRIPWIRE:?set TRIPWIRE to the folder whose bin holds the tripwire}
@@ -21,7 +26,7 @@ TRIP=${TRIPWIRE:?set TRIPWIRE to the folder whose bin holds the tripwire}
 # Its cases of files nobody can read need an account that cannot read them, so not root.
 [ "$(id -u)" != 0 ] || { echo "test-walk.sh runs as an account, not as root: its unreadable-file cases need an account that mode 000 stops." >&2; exit 2; }
 mkdir -p "$ROOT/runs" && S=$(mktemp -d "$ROOT/runs/test-walk-XXXXXX") && [ -n "$S" ] || { echo "no scratch folder under $ROOT/runs" >&2; exit 2; }
-T=${1:-$S/transcripts}; mkdir -p "$T"
+T=${1:-$S/transcripts}; mkdir -p "$T"; T_GIVEN=${1:+1}
 # The scans at the end read this run's transcripts alone, those written after this mark, so
 # a file left in a folder the caller names is neither read nor counted.
 touch "$S/started"
@@ -228,7 +233,8 @@ cat >"$B/nmcli" <<'NMEOF'
 # stand-in nmcli: the world's connections, one JSON file a connection in its folder nm,
 # each holding the settings `connection add` was given. It answers `-g NAME connection
 # show`, `connection delete -- NAME`, `connection add type ethernet con-name NAME ifname
-# CARD SETTING VALUE...` and `[--wait N] connection up -- NAME`. Bringing a connection up
+# CARD SETTING VALUE...`, `connection modify -- NAME connection.id NEW` and `[--wait N]
+# connection up -- NAME`. Bringing a connection up
 # gives its card the address it names, or for ipv4.method auto the lease the world's dhcp
 # file names for the card (CARD ADDRESS/PREFIX), and sets the default route to a gateway it
 # names. A card that is down, or a lease the world does not hold, fails as NetworkManager's
@@ -261,6 +267,12 @@ if a[:2] == ["connection", "add"]:
     kv = a[2:]
     d = dict(zip(kv[::2], kv[1::2]))
     json.dump(d, open(os.path.join(nm, d["con-name"]), "w")); sys.exit(0)
+if a[:2] == ["connection", "modify"] and a[2:3] == ["--"] and a[4:5] == ["connection.id"]:
+    p, q = os.path.join(nm, a[3]), os.path.join(nm, a[5])
+    if not os.path.exists(p):
+        print("Error: unknown connection '%s'." % a[3], file=sys.stderr); sys.exit(10)
+    d = json.load(open(p)); d["con-name"] = a[5]
+    json.dump(d, open(q, "w")); os.remove(p); sys.exit(0)
 if a[:2] == ["connection", "up"]:
     if os.path.exists(os.path.join(w, "nm-up-silent")):
         sys.exit(0)
@@ -578,6 +590,11 @@ cat >"$B/setpriv" <<'SETEOF'
 # reset-path names, where it has one, as the real one gives the account's own PATH.
 acct= reset=; while [ $# -gt 0 ]; do case $1 in --reuid=*) acct=${1#--reuid=} ;; --reset-env) reset=1 ;; --) shift; break ;; esac; shift; done
 echo "as $acct: $(basename -- "$1") ${*:2}" >>"$WALK_WORLD/calls"
+# What the command reads, and whether it leads a session of its own, one line a call in
+# the world's as-io: ACCOUNT PROGRAM STDIN LEADER, STDIN /dev/null, pipe, file or tty.
+fd0=$(readlink /proc/$$/fd/0); [ -t 0 ] && fd0=tty; case $fd0 in pipe:*) fd0=pipe ;; /dev/null | tty) ;; *) fd0=file ;; esac
+sid=$(awk '{ print $6 }' /proc/$$/stat); [ "$sid" = $$ ] && lead=leader || lead=no-session
+echo "$acct $(basename -- "$1") $fd0 $lead" >>"$WALK_WORLD/as-io"
 [ -z "$reset" ] || [ ! -f "$WALK_WORLD/reset-path" ] || PATH=$(cat "$WALK_WORLD/reset-path")
 WALK_AS=$acct exec "$@"
 SETEOF
@@ -637,7 +654,8 @@ cat >"$S/connector" <<'CONEOF'
 # 46cfbd5ed4b2802c579a5500a2a2b209e05fae1d. Every line is cited where it is printed.
 # The walk asks no setup command (the model moves at Weaver Web's Confirm, the
 # ruling of 2026-12-01), so this stand-in has none. The world chooses the outcome:
-# web/pair-outcomes (one per dial), web/agent, web/adopt-refuses and web/request-bad.
+# web/pair-outcomes (one per dial), web/agent, web/adopt-refuses, web/adopt-writes and
+# web/request-bad.
 import json, os, sys
 w = os.environ["WALK_WORLD"]
 web = os.path.join(w, "web")
@@ -775,9 +793,21 @@ if cmd == "adopt":
     if world("adopt-refuses"):
         line("refused", reason="key_mismatch"); sys.exit(4)
     a = json.load(open(answer))
-    open(out, "w").write('server = "%s"\nserver_name = "weaver-web.example"\nagent = "%s"\nagent_id = "%s"\nplane = "admin"\n'
-                         'server_certificate = "stand-in"\ncertificate = "stand-in"\nkey_file = "%s"\n'
-                         % (a["server"], a["agent"], a["agent_id"], key) + world("adopt-extra", ""))
+    # The world's adopt-writes, link, hardlink or fifo, makes the config's name in the
+    # exchange a link to a whole config elsewhere, a second name of one, or a FIFO, as a
+    # process of weaver-pair's could make it between adopt and root's read.
+    how = world("adopt-writes", "").strip()
+    real = os.path.join(w, "elsewhere.toml") if how in ("link", "hardlink") else out
+    if how == "fifo":
+        os.mkfifo(out)
+    else:
+        open(real, "w").write('server = "%s"\nserver_name = "weaver-web.example"\nagent = "%s"\nagent_id = "%s"\nplane = "admin"\n'
+                              'server_certificate = "stand-in"\ncertificate = "stand-in"\nkey_file = "%s"\n'
+                              % (a["server"], a["agent"], a["agent_id"], key) + world("adopt-extra", ""))
+    if how == "link":
+        os.symlink(real, out)
+    elif how == "hardlink":
+        os.link(real, out)
     line("adopted", agent=a["agent"], agent_id=a["agent_id"], plane=plane); sys.exit(0)
 
 ended("usage", 2, "no such command")
@@ -1258,8 +1288,8 @@ want "W2: two cards with no address, each typed: written, shown, and given a pla
     '^enp1s0 now holds 192\.0\.2\.10/24\.$' '^  no gateway$' '^  no name server$' '^enp2s0 now holds 198\.51\.100\.10/24\.$' \
     '^The management plane is on enp1s0, so enp2s0 serves the data plane\.$' \
     '^The two planes are on separate cards and networks, as recommended\.$' '== The disks =='
-grep -qx "$ADD weaver-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv6.method disabled ipv4.gateway 192.0.2.1 ipv4.dns 192.0.2.53,192.0.2.54" "$S/w/nt/calls" \
-    && grep -qx "$ADD weaver-enp2s0 ifname enp2s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 198.51.100.10/24 ipv6.method disabled" "$S/w/nt/calls" \
+grep -qx "$ADD setup-new-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv6.method disabled ipv4.gateway 192.0.2.1 ipv4.dns 192.0.2.53,192.0.2.54" "$S/w/nt/calls" \
+    && grep -qx "$ADD setup-new-enp2s0 ifname enp2s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 198.51.100.10/24 ipv6.method disabled" "$S/w/nt/calls" \
     && grep -qx 'nmcli --wait 30 connection up -- weaver-enp1s0' "$S/w/nt/calls" && grep -qx 'nmcli --wait 30 connection up -- weaver-enp2s0' "$S/w/nt/calls" \
     && ok "  and each card's connection is written through NetworkManager as typed, then brought up" || { bad "the typed connections: $(grep '^nmcli' "$S/w/nt/calls" | tr '\n' '|')"; }
 [ "$(cards nt)" = "enp1s0=typed enp2s0=typed " ] && [ "$(planes nt)" = "management=192.0.2.10/24 management_card=enp1s0 data=198.51.100.10/24 data_card=enp2s0 layout=separate " ] \
@@ -1279,7 +1309,7 @@ rc=$(rc_of walk root nh net-dhcp-and-typed "Two cards with no address: the first
 want "W2: a card given an address by DHCP holds the network's address" net-dhcp-and-typed 1 "$rc" \
     '^  an address from the network.s own address server \(DHCP\)$' '^enp1s0 now holds 192\.0\.2\.50/24\.$' \
     '^Weaver Web reaches this machine at 192\.0\.2\.50, on enp1s0\.$' '== The disks =='
-grep -qx "$ADD weaver-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method auto ipv6.method disabled" "$S/w/nh/calls" \
+grep -qx "$ADD setup-new-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method auto ipv6.method disabled" "$S/w/nh/calls" \
     && [ "$(cards nh)" = "enp1s0=dhcp enp2s0=typed " ] && ok "  and its connection takes its address from the network, recorded as dhcp" || bad "the DHCP connection: $(cards nh)"
 # Two cards with addresses: the first confirmed, the second not
 world ncn
@@ -1288,7 +1318,7 @@ rc=$(rc_of walk root ncn net-confirmed-and-not "Two cards with addresses: the fi
 want "W2: an address not confirmed goes through the loop" net-confirmed-and-not 1 "$rc" \
     '^Is this address correct for enp2s0\? Type yes, no to give enp2s0 another, or unused to leave it serving neither plane: no$' \
     '^enp2s0 now holds 198\.51\.100\.20/24\.$' '^The agent reaches the world outside at 198\.51\.100\.20, on enp2s0\.$'
-! grep -q 'weaver-enp1s0' "$S/w/ncn/calls" && grep -q "^$ADD weaver-enp2s0 " "$S/w/ncn/calls" && [ "$(cards ncn)" = "enp2s0=typed " ] \
+! grep -q 'weaver-enp1s0' "$S/w/ncn/calls" && grep -q "^$ADD setup-new-enp2s0 " "$S/w/ncn/calls" && [ "$(cards ncn)" = "enp2s0=typed " ] \
     && ok "  and the card confirmed is not changed" || bad "a confirmed card was changed: $(grep '^nmcli' "$S/w/ncn/calls" | tr '\n' '|')"
 # One card, both planes on purpose
 world nsh; net nsh "$C1" 'addr 192.0.2.10/24'
@@ -1323,9 +1353,10 @@ world nnb; net nnb "$C1"; : >"$S/w/nnb/route"; touch "$S/w/nnb/nm-up-silent"
 rc=$(rc_of walk root nnb net-no-address-waited "One card: DHCP comes up with no address within the wait, then the card is left unused." < <(printf %s $'dhcp\nyes\nunused\n'))
 want "W2: a connection up with no address is waited for, then said" net-no-address-waited 1 "$rc" '^enp1s0 got no address within 30 seconds\.$'
 [ "$(grep -c '^sleep 1$' "$S/w/nnb/calls")" = 4 ] && ok "  and the wait is bounded: five looks, a second apart" || bad "the wait for an address: $(grep -c '^sleep' "$S/w/nnb/calls") sleeps"
-d=$(grep -nx 'nmcli connection delete -- weaver-enp1s0' "$S/w/nna/calls" | cut -d: -f1); a2=$(grep -n "^$ADD weaver-enp1s0 " "$S/w/nna/calls" | sed -n 2p | cut -d: -f1)
-[ -n "$d" ] && [ -n "$a2" ] && [ "$d" -lt "$a2" ] && [ "$(ls "$S/w/nna/nm" | tr '\n' ' ')" = "weaver-enp1s0 weaver-enp2s0 " ] \
-    && ok "  and the first attempt's connection is deleted before the second is written" || bad "the first attempt's connection: $(grep '^nmcli connection delete' "$S/w/nna/calls")"
+d=$(grep -nx 'nmcli connection delete -- weaver-enp1s0' "$S/w/nna/calls" | cut -d: -f1); a2=$(grep -n "^$ADD setup-new-enp1s0 " "$S/w/nna/calls" | sed -n 2p | cut -d: -f1)
+m=$(grep -nx 'nmcli connection modify -- setup-new-enp1s0 connection.id weaver-enp1s0' "$S/w/nna/calls" | sed -n 2p | cut -d: -f1)
+[ -n "$d" ] && [ -n "$a2" ] && [ -n "$m" ] && [ "$a2" -lt "$d" ] && [ "$d" -lt "$m" ] && [ "$(ls "$S/w/nna/nm" | tr '\n' ' ')" = "weaver-enp1s0 weaver-enp2s0 " ] \
+    && ok "  and the first attempt's connection is deleted only once the second is written, which then takes its name" || bad "the first attempt's connection: $(grep -E '^nmcli connection (delete|modify)' "$S/w/nna/calls" | tr '\n' '|')"
 # Questions answered wrong, each asked again
 world nq; net nq "$C1" "$C2"; : >"$S/w/nq/route"
 rc=$(rc_of walk root nq net-words-refused "Each answer of the loop given wrong first: an address without its prefix, a network's own address, a link-local address, a gateway off the network, a name server of the other kind, Enter at write, a plane not named." \
@@ -1337,7 +1368,7 @@ want "W2: each wrong answer of the step is said and asked again" net-words-refus
     '^Those are not one to three name servers of the address.s kind: 2001:db8::53\.$' \
     '^Enter alone answers nothing here, so nothing is written yet\.$' '^That is not yes or no\.$' \
     '^Nothing was written for enp1s0\.$' '^That is not management, data or both\.$' '== The disks =='
-[ "$(grep -c "^$ADD weaver-enp1s0 " "$S/w/nq/calls")" = 1 ] && ok "  and nothing is written until write is typed" || bad "a connection written before write"
+[ "$(grep -c "^$ADD setup-new-enp1s0 " "$S/w/nq/calls")" = 1 ] && ok "  and nothing is written until write is typed" || bad "a connection written before write"
 # Enter at the write question, twice, as at the console on 2026-11-28: neither a yes nor
 # a no. The question is asked again, the loop is not, and yes then writes.
 world nen; net nen "$C1" "$C2"; : >"$S/w/nen/route"
@@ -1347,9 +1378,9 @@ want "W2: Enter at the write question answers nothing, and the question is asked
     '^Write this for enp1s0\? Type yes to write it, or no to choose again: $' '^enp1s0 now holds 192\.0\.2\.10/24\.$' '== The disks =='
 [ "$(grep -c '^Enter alone answers nothing here, so nothing is written yet\.$' "$T/net-enter-at-write.txt")" = 2 ] \
     && [ "$(grep -c '^How does enp1s0 get its address' "$T/net-enter-at-write.txt")" = 1 ] \
-    && ! grep -q '^Nothing was written for enp1s0' "$T/net-enter-at-write.txt" && [ "$(grep -c "^$ADD weaver-enp1s0 " "$S/w/nen/calls")" = 1 ] \
+    && ! grep -q '^Nothing was written for enp1s0' "$T/net-enter-at-write.txt" && [ "$(grep -c "^$ADD setup-new-enp1s0 " "$S/w/nen/calls")" = 1 ] \
     && ok "  and Enter is taken for neither a yes nor a no: each Enter says so, the loop is not asked again, and yes writes once" \
-    || bad "W2: Enter at the write question: $(grep -c '^Enter alone' "$T/net-enter-at-write.txt") said, $(grep -c '^How does enp1s0' "$T/net-enter-at-write.txt") loops, $(grep -c "^$ADD weaver-enp1s0 " "$S/w/nen/calls") written"
+    || bad "W2: Enter at the write question: $(grep -c '^Enter alone' "$T/net-enter-at-write.txt") said, $(grep -c '^How does enp1s0' "$T/net-enter-at-write.txt") loops, $(grep -c "^$ADD setup-new-enp1s0 " "$S/w/nen/calls") written"
 # A stray character around an answer, as a paste or a stray key leaves it, is taken off:
 # the answer is what the person meant (point 1 of the walk at the console, 2026-11-28).
 # Each answer is shown in the transcript as typed, a tab as ^I and a carriage return as ^M.
@@ -1362,13 +1393,13 @@ want "W2: answers with a stray space, tab or carriage return around them are tak
     '^Write this for enp1s0\? Type yes to write it, or no to choose again: yes\^M$' '^How does enp2s0 get its address\? .*: 198\.51\.100\.10/24\^M$' \
     '^enp1s0 now holds 192\.0\.2\.10/24\.$' '^enp2s0 now holds 198\.51\.100\.10/24\.$' '== The disks =='
 lacks "  and none of them is refused" net-stray-taken '^That (is|are) not|^Those are not|^That answer holds'
-grep -q "^$ADD weaver-enp1s0 .* ipv4.addresses 192.0.2.10/24 " "$S/w/nst/calls" \
+grep -q "^$ADD setup-new-enp1s0 .* ipv4.addresses 192.0.2.10/24 " "$S/w/nst/calls" \
     && ok "W2: an address with a space after it is taken as the address" || bad "W2: an address with a space after it is taken as the address"
-grep -q "^$ADD weaver-enp1s0 .* ipv4.gateway 192.0.2.1 " "$S/w/nst/calls" \
+grep -q "^$ADD setup-new-enp1s0 .* ipv4.gateway 192.0.2.1 " "$S/w/nst/calls" \
     && ok "W2: a gateway with a space before it is taken as the gateway" || bad "W2: a gateway with a space before it is taken as the gateway"
-grep -q "^$ADD weaver-enp1s0 .* ipv4.dns 192.0.2.53,192.0.2.54$" "$S/w/nst/calls" \
+grep -q "^$ADD setup-new-enp1s0 .* ipv4.dns 192.0.2.53,192.0.2.54$" "$S/w/nst/calls" \
     && ok "W2: name servers with a tab before and after are taken as the name servers" || bad "W2: name servers with a tab before and after are taken as the name servers"
-grep -q "^$ADD weaver-enp2s0 .* ipv4.addresses 198.51.100.10/24 " "$S/w/nst/calls" \
+grep -q "^$ADD setup-new-enp2s0 .* ipv4.addresses 198.51.100.10/24 " "$S/w/nst/calls" \
     && ok "W2: an address with a carriage return after it is taken as the address" || bad "W2: an address with a carriage return after it is taken as the address"
 # Any other character outside printable ASCII is named, and the question asked again. It
 # never reaches the console: an arrow key's escape printed back moves the cursor up.
@@ -1380,7 +1411,7 @@ want "W2: an answer holding another character outside printable ASCII is named a
     '^That answer holds an escape \(ESC\), as an arrow key types\.$' \
     '^That answer holds a character that is not plain ASCII, such as one a paste brings\.$' '^That answer holds a tab\.$' \
     '^Type it again\. Backspace corrects a mistake here, and the arrow keys do not\.$' '^enp1s0 now holds 192\.0\.2\.10/24\.$' '== The disks =='
-[ "$(grep -c '^How does enp1s0 get its address' "$T/net-stray-named.txt")" = 4 ] && [ "$(grep -c "^$ADD weaver-enp1s0 " "$S/w/nsn/calls")" = 1 ] \
+[ "$(grep -c '^How does enp1s0 get its address' "$T/net-stray-named.txt")" = 4 ] && [ "$(grep -c "^$ADD setup-new-enp1s0 " "$S/w/nsn/calls")" = 1 ] \
     && ! LC_ALL=C grep -q $'\e' "$T/net-stray-named.txt" \
     && ok "  and the escape never reaches the console, and only the address alone is written" || bad "W2: an answer holding an escape: printed or written"
 world nqc
@@ -1415,7 +1446,7 @@ want "W2: two cards on one network go on only on the word, and the shared networ
 world nmf; net nmf "$C1"; : >"$S/w/nmf/route"; touch "$S/w/nmf/nm-add-fails"
 rc=$(rc_of walk root nmf refused-nm-refuses "One card with no address: NetworkManager refuses the setting, then the card is left unused." < <(printf %s $'dhcp\nyes\nunused\n'))
 want "W2: a setting NetworkManager refuses is said, and the loop offered again" refused-nm-refuses 1 "$rc" \
-    '^NetworkManager did not take the setting for enp1s0\.$' '^Its reason is in /var/lib/weaver-setup/network\.log\. Choose again, or type unused\.$' \
+    '^NetworkManager did not take the setting for enp1s0, so its connections stand as they were\.$' '^Its reason is in /var/lib/weaver-setup/network\.log\. Choose again, or type unused\.$' \
     '^No card serves the management plane, so Weaver Web cannot reach this machine\.$'
 grep -q 'the stand-in refuses' "$S/w/nmf/root/var/lib/weaver-setup/network.log" && ok "  and NetworkManager's words are in the log" || bad "NetworkManager's refusal not logged"
 # A connection that does not come up, on a card that still holds an address from before:
@@ -1427,12 +1458,26 @@ want "W2: a connection that does not come up is said, though the card holds an a
     '^enp1s0 got no address within 30 seconds\.$' '^No card serves the management plane, so Weaver Web cannot reach this machine\.$'
 lacks "  and the address from before is not taken as the new connection's" net-up-fails '^enp1s0 now holds'
 [ -z "$(cards nuf)" ] && ok "  and no card is recorded" || bad "a connection that did not come up was recorded: $(cards nuf)"
+want "  and unused says the card keeps the connection written for it" net-up-fails 1 "$rc" \
+    '^enp1s0 is left unused\. Setup gives it no plane\. It keeps the connection setup wrote for it, weaver-enp1s0\.$'
+lacks "  and does not say nothing changed on it" net-up-fails 'changes nothing on it'
+# A setting NetworkManager refuses on a card whose earlier connection holds its address:
+# the new one is added first, so the refusal takes nothing away, and unused is true.
+world nkp; net nkp "$C1" 'addr 192.0.2.77/24 dynamic'; touch "$S/w/nkp/nm-add-fails"; mkdir -p "$S/w/nkp/nm"
+printf '{"con-name": "weaver-enp1s0", "ifname": "enp1s0", "ipv4.method": "auto"}' >"$S/w/nkp/nm/weaver-enp1s0"
+rc=$(rc_of walk root nkp net-refused-keeps "One card with the address its earlier connection holds: the new setting is refused, then the card is left unused." \
+    < <(printf %s $'no\ndhcp\nyes\nunused\n'))
+want "W2: a setting refused on a card with a connection leaves that connection standing" net-refused-keeps 1 "$rc" \
+    '^NetworkManager did not take the setting for enp1s0, so its connections stand as they were\.$' \
+    '^enp1s0 is left unused\. Setup gives it no plane and changes nothing on it\.$'
+[ "$(ls "$S/w/nkp/nm" | tr '\n' ' ')" = "weaver-enp1s0 " ] && grep -q '"ipv4.method": "auto"' "$S/w/nkp/nm/weaver-enp1s0" \
+    && ok "  and the earlier connection stands as it was" || bad "a refused setting took the earlier connection away: $(ls "$S/w/nkp/nm" | tr '\n' ' ')"
 # A typed IPv6 address
 world n6; net n6 "$C1"; : >"$S/w/n6/route"
 rc=$(rc_of walk root n6 net-typed-ipv6 "One card given an IPv6 address typed, with a link-local gateway and a name server, then both planes." \
     < <(printf %s $'2001:db8::10/64\nfe80::1\n2001:db8::53\nyes\nboth\nshared\n'))
 want "W2: a typed IPv6 address is written with its gateway and name server" net-typed-ipv6 1 "$rc" '^enp1s0 now holds 2001:db8::10/64\.$' '== The disks =='
-grep -qx "$ADD weaver-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv6.method manual ipv6.addresses 2001:db8::10/64 ipv4.method disabled ipv6.gateway fe80::1 ipv6.dns 2001:db8::53" "$S/w/n6/calls" \
+grep -qx "$ADD setup-new-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv6.method manual ipv6.addresses 2001:db8::10/64 ipv4.method disabled ipv6.gateway fe80::1 ipv6.dns 2001:db8::53" "$S/w/n6/calls" \
     && ok "  and its connection is IPv6 alone" || bad "the IPv6 connection: $(grep "^$ADD" "$S/w/n6/calls")"
 # No card at all
 world nn0; : >"$S/w/nn0/net"; : >"$S/w/nn0/route"
@@ -1513,6 +1558,13 @@ world w4o; echo $((320 * GIB)) >"$S/w/w4o/disks/sdc/avail"
 rc=$(rc_of walk root w4o kept-models-disk "The person keeps a filled ext4 disk as the models disk; its free space is shown." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n\n\n'))
 want "W4: a kept models disk shows its free space beside its size" kept-models-disk 1 "$rc" "Type its address on the management network" 'The models disk is kept as it is' '^It holds 500 GiB, with 320 GiB free\.$'
 [ "$(calls w4o mkfs.ext4)" = 1 ] && [ ! -L "$S/w/w4o/root/var/lib/weaver-setup/look" ] && ok "  and it is not formatted, and its look is unmounted" || bad "the kept models disk was formatted or left mounted"
+# A kept disk is mounted by its filesystem's UUID, so one whose UUID another disk shares,
+# a copy of it attached beside it, is not kept.
+world w4v; disk w4v sdd 500 drive-scsi3 fstype=ext4 label=old uuid=2222cccc-0000-4000-8000-000000000002
+rc=$(rc_of walk root w4v refused-keep-twin "The person keeps a disk whose filesystem's UUID a copy of it beside it shares." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n'))
+want "W4: a kept disk whose UUID another disk shares is refused, naming both" refused-keep-twin 1 "$rc" \
+    '^The disks sdc and sdd hold filesystems with the same UUID, so setup cannot tell them apart\.$' '^Detach one of them in the hypervisor, or erase sdc\.$'
+[ ! -e "$S/w/w4v/root/var/lib/weaver-setup/disk-models" ] && ok "  and no models disk is recorded" || bad "a disk with a twin was recorded"
 world w4i; disk w4i sdc 500 drive-scsi2 fstype=vfat label=STICK uuid=AAAA-BBBB
 rc=$(rc_of walk root w4i refused-keep-vfat "The person keeps a disk holding vfat." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n'))
 want "W4: a kept disk must hold ext4 or XFS" refused-keep-vfat 1 "$rc" 'Only a disk that holds ext4 or XFS can be kept'
@@ -1563,7 +1615,15 @@ want "W4: a number with a leading zero is read as decimal" chosen-decimal 1 "$rc
 world w4s; mkdir -p "$S/w/w4s/root/var/lib/weaver-setup"
 printf 'name=sdc\nuuid=2222cccc-0000-4000-8000-000000000002\nsize=%s\n' $((500 * GIB)) >"$S/w/w4s/root/var/lib/weaver-setup/disk-models"
 rc=$(rc_of walk root w4s refused-models-disk-for-state "The models disk was chosen before; the person picks it for the state." < <(printf %s "$NETY"$'3\n'))
-want "W4: the models disk is refused as the state disk" refused-models-disk-for-state 1 "$rc" '^That disk is already the models disk\.$' '^Choose a different disk for the state\.$'
+want "W4: the models disk is refused as the state disk" refused-models-disk-for-state 1 "$rc" '^That disk is already the models disk\.$' '^Choose a different disk for the state, or type stop\.$'
+# A machine where no disk is left that fits: the state disk taken, the other disk in use.
+# Each refusal offers stop, and stop ends the walk with how to go on.
+world w4w; disk w4w sdc 500 drive-scsi2 inuse=/data
+rc=$(rc_of walk root w4w stopped-no-disk-fits "The state disk is chosen; the only other disk is in use, so the person types stop." < <(printf %s "$NETY"$'2\nsdb\n3\nstop\n'))
+want "W4: stop at the disk question ends the walk where no disk fits" stopped-no-disk-fits 1 "$rc" \
+    '^Part of that disk is in use, mounted at /data\.$' '^Choose another disk, or type stop\.$' '^Setup stopped at the models disk\.$' \
+    '^Attach a disk that fits in the hypervisor, then type weaver-setup to go on from here\.$'
+lacks "  and stop is not read as no answer" stopped-no-disk-fits 'stopped without an answer'
 
 # ---------------------------------------------------------------- W5: the places
 lay=$NETY$'2\nsdb\n3\nerase\nsdc\n'
@@ -1649,6 +1709,13 @@ grep -q '^admin-con pair as=weaver-pair ' "$C/calls" \
 n_pair=$(grep -c '^as nobody: python3 -I .*/read-lines.py pair$' "$C/calls"); n_adopt=$(grep -c '^as nobody: python3 -I .*/read-lines.py adopt ' "$C/calls")
 # One pair line is read at the start, by the start check, before any disk is touched.
 [ "$n_pair $n_adopt" = "2 1" ] && ok "W7: what the console sent is read as nobody, never as root" || bad "W7: what the console sent is read as nobody (pair $n_pair, adopt $n_adopt)"
+# No process without privilege holds the terminal root types at: each leads a session of
+# its own, the survey and the connectors read /dev/null, and read-lines.py reads what it
+# is handed, never a terminal.
+io=$(awk '$4 != "leader" || $3 == "tty" || ($2 != "python3" && $3 != "/dev/null")' "$C/as-io")
+[ -s "$C/as-io" ] && [ -z "$io" ] && grep -q '^weaver-pair admin-con /dev/null leader$' "$C/as-io" && grep -q '^nobody python3 pipe leader$' "$C/as-io" \
+    && ok "W7: every command run without privilege leads a session of its own, and reads no terminal" \
+    || { bad "W7: a command without privilege kept the terminal or read it:"; sed 's/^/      | /' <<<"${io:-$(head -n 3 "$C/as-io" 2>&1)}"; }
 SF=$C/root/etc/weaver/survey.json
 [ "$(grep -c '^as nobody: weaver-survey ' "$C/calls")" = 1 ] \
     && grep -qx 'as nobody: weaver-survey --stage pairing --state-at /mnt/weaver/state --models-at /mnt/weaver/models --management 192.0.2.10/24 --data 198.51.100.10/24 --planes separate' "$C/calls" \
@@ -1943,6 +2010,17 @@ world cf2; printf 'models_dir = "/elsewhere"\n' >"$S/w/cf2/web/adopt-extra"
 rc=$(rc_of walk root cf2 refused-config-models-dir "adopt's config names a models place of its own." < <(printf %s "$DISKS$PAIR"))
 want "W7: a config adopt wrote with a models_dir of its own is not laid" refused-config-models-dir 1 "$rc" "^The config adopt wrote for admin-con is not one setup lays\.$"
 [ ! -e "$S/w/cf2/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] && ok "  and no config is laid" || bad "a config with its own models_dir was laid"
+# Root reads the exchange's config by one open that follows no link, and only a regular
+# file with one name: a link, a second name of a file elsewhere, or a FIFO is not laid.
+for how in link hardlink fifo; do
+    world "cx$how"; echo "$how" >"$S/w/cx$how/web/adopt-writes"
+    rc=$(rc_of walk root "cx$how" "refused-config-$how" "adopt's config in the exchange is a $how." < <(printf %s "$DISKS$PAIR"))
+    want "W7: a config in the exchange that is a $how is not laid" "refused-config-$how" 1 "$rc" \
+        "^The config for admin-con in the exchange is not a file adopt wrote, so setup does not use it\.$"
+    [ ! -e "$S/w/cx$how/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] \
+        && [ -z "$(find "$S/w/cx$how/root/etc/weaver-web/connectors/first/admin" -name '.admin-con.toml.*')" ] \
+        && ok "  and no config is laid, and root's own copy is removed" || bad "a config in the exchange that is a $how was laid, or root's copy left"
+done
 # ---------------------------------------------------------------- the model, at Confirm
 # The model moves at Weaver Web's Confirm, over the live link (the ruling of
 # 2026-12-01). The walk neither stops the link nor asks admin-con anything for it: it says
@@ -2462,5 +2540,21 @@ else bad "perturb-walk.sh: a row standing twice: exit $rc"; sed 's/^/      | /' 
 leaks=$(grep -lE ": line [0-9]+: " "${TX[@]}"; grep -lF -- "$S" "${TX[@]}")
 [ -z "$leaks" ] && ok "no transcript holds a shell error line or the run's own folder" \
     || { bad "transcripts hold a shell error line or the run's folder:"; sort -u <<<"$leaks" | sed 's/^/      | /'; }
+# ---------------------------------------------------------------- the transcripts as committed
+# same_transcripts A B OUT: 0 where folders A and B hold the same files with the same text.
+same_transcripts() { diff -r -- "$1" "$2" >"$3" 2>&1; }
+# The comparison's own check, in every run: two folders of this run's transcripts, one
+# with a line added to one file, differ, and the same folder twice does not.
+mkdir -p "$S/tx-one" && cp -- "${TX[@]:0:3}" "$S/tx-one/" && cp -r -- "$S/tx-one" "$S/tx-two" \
+    && f=$(ls "$S/tx-two" | head -n 1) && echo "one line more" >>"$S/tx-two/$f"
+if ! same_transcripts "$S/tx-two" "$S/tx-one" "$S/tx-two.diff" && grep -q '^< one line more$' "$S/tx-two.diff" \
+    && same_transcripts "$S/tx-one" "$S/tx-one" "$S/tx-one.diff"; then
+    ok "the transcripts' comparison fails on a transcript one line longer, and passes the same folder"
+else bad "the transcripts' comparison reads a changed transcript as the same"; fi
+if [ -z "$T_GIVEN" ] && [ -d "$ROOT/transcripts" ]; then
+    if same_transcripts "$T" "$ROOT/transcripts" "$S/tx.diff"; then
+        ok "this run's transcripts are the committed ones, deploy/appliance/transcripts, file for file"
+    else bad "this run's transcripts differ from deploy/appliance/transcripts:"; head -n 20 "$S/tx.diff" | sed 's/^/      | /'; fi
+fi
 echo "== $N checks, $FAILS wrong; transcripts: ${#TX[@]} files"
 [ "$FAILS" = 0 ]

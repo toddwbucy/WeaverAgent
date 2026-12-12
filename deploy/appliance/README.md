@@ -20,7 +20,7 @@ agent's loop comes after and is not here.
 | `walk/read-net.py` | `ip -j addr show` and `ip -j route show default` read into one line per card, per address and for the default. Two more modes read `getent ahostsv4` and `ahostsv6` and `ip -j route get` for the check before the pairing's call |
 | `walk/read-lines.py` | What a box command printed, read as `nobody` into checked values, so root parses nothing the network sent. Each grammar cites WeaverWeb's file and line. Two more modes check the files setup calls against the MANIFEST (W3) and compare the survey file with a new report (W9). Any error it meets is `fault`, with one line naming it in the step's log, never a traceback on the console. NaN, Infinity and -Infinity are refused as no JSON numbers. |
 | `walk/settings` | The two settings not yet ruled, both empty, so the walk refuses to start as shipped |
-| `tests/test-walk.sh` | Every step and refusal against stand-ins, behind the tripwire. It writes the transcripts. |
+| `tests/test-walk.sh` | Every step and refusal against stand-ins, behind the tripwire. It writes the transcripts, and compares them with `transcripts/`. |
 | `tests/perturb-walk.sh` | Each property removed in a scratch copy must make its test fail |
 | `transcripts/` | The walk's whole console text from one test run: `clean-pass.txt`, and one file per refusal or stop |
 | `make/check-parts` | Reads a machine being made against the appliance's list of parts, one line a part, and changes nothing. The connectors' three units are WeaverWeb's, rendered from its templates at the connectors' commit, and this folder carries no copy: I6 compares the laid units with the folder `WEAVER_WEB_UNITS` names |
@@ -238,12 +238,15 @@ walk says so once.
   alone answers nothing here, so nothing is written yet." On yes it writes the connection, brings it up, waits for the address, and shows
   what the card holds: "enp1s0 now holds 192.0.2.10/24." A card that got no address says
   "enp1s0 got no address within 30 seconds." and offers the loop again, as does a setting
-  NetworkManager refuses ("NetworkManager did not take the setting for enp1s0.", its
-  reason in `network.log`).
+  NetworkManager refuses ("NetworkManager did not take the setting for enp1s0, so its
+  connections stand as they were.", its reason in `network.log`). After either, `unused`
+  says the card keeps the connection setup wrote for it, where it wrote one.
 - **What is written:** one NetworkManager connection per card the walk sets, named
   `weaver-<card>`, of type ethernet, bound to the card by name, with
-  `connection.autoconnect yes` and `connection.autoconnect-priority 100`. An older
-  connection of that name is deleted first. Other connections on the card are left, and
+  `connection.autoconnect yes` and `connection.autoconnect-priority 100`. It is added as
+  `setup-new-<card>` first, and only then is an older connection of that name deleted and
+  the new one renamed to it, so a setting NetworkManager refuses takes nothing away. Other
+  connections on the card are left, and
   the priority makes this one win. DHCP is `ipv4.method auto` with `ipv6.method disabled`.
   A typed address sets its own family `manual` with the address, the gateway and the name
   servers given, and the other family `disabled`. It is brought up with
@@ -397,7 +400,10 @@ operator's step 4, and the first page's own order.
   - the key moved there by rename, as `admin/admin-con.key`;
   - `admin-con adopt --request --answer --key-file --out`, as `weaver-pair`, which writes
     the config into the exchange and never opens the key;
-  - the walk, as root, refuses a config that carries the key inline, or already names
+  - the walk, as root, reads the config by one open that follows no link, into a file of
+    its own, and only a regular file with one name, of the exchange's owner, at most 64
+    KiB, so a link or a second name weaver-pair makes there is not read. On that copy it
+    refuses a config that carries the key inline, or already names
     `local_address`, `admin_socket` or `models_dir`, or names a key file other than the
     one laid. It appends `local_address = "<management address>"`, so the resident link
     leaves by the management plane too, `admin_socket = "/run/weaver-admin.sock"`, and
@@ -501,7 +507,8 @@ Confirm afterwards hashes what the pull laid before it shows progress.
 ## Who runs what
 
 Root runs the walk, and admin-con's request, which Weaver Web's `main` runs as root. Every other command runs under its own account through `setpriv`
-(no privilege kept, environment cleared):
+(no privilege kept, environment cleared), in a session of its own through `setsid`, reading
+`/dev/null`, or for `read-lines.py` the lines it is handed, never the terminal:
 
 | Command | Account |
 |---|---|
@@ -543,9 +550,14 @@ its fstab line present and mounted. It goes on at the first result that is absen
 - the two chosen disks, erased and formatted as ext4 (labels `weaver-state` and
   `weaver-models`) only after their names are typed. Before the name is asked, a disk
   whose filesystem holds an agent's folder is named by whose, with the words that erasing
-  removes what that agent keeps. A disk holding partitions is not looked into;
+  removes what that agent keeps. A disk holding partitions is not looked into. The disks
+  are read again just before the erase, and a disk whose name, size, serial, filesystem,
+  partitions or use is not as shown is not erased. A disk whose filesystem's UUID another
+  attached disk shares is not kept, and both are named. Each refusal of a disk offers
+  `stop`, which ends the walk where no disk fits;
 - one NetworkManager connection, `weaver-<card>`, for each card the operator asked it to
-  set, an older one of that name deleted first (W2);
+  set, added as `setup-new-<card>` and then given the name, an older one of that name
+  deleted only once the new one is added (W2);
 - two lines per disk in `/etc/fstab`, by UUID with `nofail`;
 - the two places, made and mounted, the models disk's handed to `weaver-admincon`, 0755,
   right after its mount, so admin-con's service can write the model there. The state
@@ -591,7 +603,7 @@ folder of every service's drop-ins anywhere but the distribution's `/usr/lib`, w
 drop-ins may assign none of the keys it reads.
 
 **`make/check-parts`** prints one line for each part of the appliance's list of parts,
-A1 to I10, and for each item of list 2, 2.1 to 2.23. A4 runs the kit's own program check,
+A1 to I11, and for each item of list 2, 2.1 to 2.24. A4 runs the kit's own program check,
 `deploy/program_check.py` of this checkout (or the copy `finish-copy` stages beside it in
 its run folder), never the copy inside the root it reads, whose deployed files it reads as
 data:
@@ -753,7 +765,7 @@ copy" gives the procedure.
   262 on 2026-11-27).
 - **`plan` refuses where a part is missing that the job does not do**, naming each, and
   changes nothing. The job's parts are F3, H1, H3, 2.1 to 2.6, 2.8, 2.12, 2.14 and 2.17
-  to 2.23. A copy on which some of them already stand passes.
+  to 2.24. A copy on which some of them already stand passes.
 - **Every refusal for a program that failed names it** with the first line the program
   said, or its exit status where it said nothing: `useradd`, `chpasswd`, `chage`,
   `usermod`, `userdel`, `dnf`, each `systemctl stop`, `systemd-run`, the reading and
@@ -772,7 +784,7 @@ copy" gives the procedure.
   every timer stopped. It reads `check-parts` again and refuses where a part is missing
   that neither the cut nor `seal` does. Then the cut: `userdel` first, without `-r`, then
   the home and the mail spool, the account files' backups and the job's record, the sudo
-  rules, step 2's files, every authorized key, the host keys, the machine identity,
+  rules, step 2's files, every authorized key, root's SSH folder (2.24), the host keys, the machine identity,
   NetworkManager's and chrony's state, and the timers' stamps. Then SSH off:
   `sshd.service` and `sshd.socket`, each disabled where it is enabled (2.23). `dnf clean
   all`, each `systemctl stop` and each disable run under `timeout 120`, killed 10 seconds
@@ -843,15 +855,21 @@ them):
 
 ```bash
 tests/test-walk.sh [TRANSCRIPT-FOLDER]   # 0 when every check passes
-tests/perturb-walk.sh [NAME-FRAGMENT]    # 0 when every perturbation is caught
+tests/perturb-walk.sh [NAME]             # 0 when every perturbation is caught
 tests/test-make.sh                       # make/: check-parts, seal, finish and finish-copy
-tests/perturb-make.sh [NAME-FRAGMENT]
+tests/perturb-make.sh [NAME]
 ```
 
 They need bash, python3, flock and awk, and the suite's tripwire, named by `TRIPWIRE` (the folder whose `bin` holds it). They run as an account,
 not as root, and refuse root: their cases of files and folders a mode closes need an account
 the mode stops. `test-walk.sh` reads and counts only the transcripts it wrote, so a folder
-named for them may hold others. `test-make.sh`
+named for them may hold others. Given no folder, it writes them in its scratch folder and
+compares them with `transcripts/` by `diff -r`, and any difference fails: a changed
+sentence fails the suite until its transcripts are written again, by a run given a
+folder, and copied into `transcripts/`. A perturbation driver's NAME is a row's exact
+name, and runs that row alone. Before any row runs, each driver refuses every row whose
+text to change does not stand exactly once in the file it perturbs, naming the row and
+the count, and runs none. `PERTURB_ANCHORS_ONLY=1` runs that check alone. `test-make.sh`
 also needs `unshare --map-root-user --mount`, which takes no privilege where the kernel
 allows unprivileged user namespaces, as Fedora does, and fails a row where it cannot run.
 They touch no disk, no fstab and no mount of the machine they run on: the two tmpfs

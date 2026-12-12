@@ -102,7 +102,7 @@ PAGE_AGENT="The agent's Pair page"
 # are left to W3, which has its own sentences for them: without nvidia-smi the driver does
 # not answer, and mokutil only chooses between two sentences for a driver that is not
 # loaded. realpath and dirname find the walk's own folder, before any check can run.
-PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 rm sed setpriv sleep stat systemctl systemd-escape tail timeout touch tr tty umount wc wipefs"
+PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 rm sed setpriv setsid sleep stat systemctl systemd-escape tail timeout touch tr tty umount wc wipefs"
 # admin-con's unit, laid when the appliance is made (the appliance's part I6), and how long
 # the walk waits, in seconds, for Weaver Web to admit the link it starts. admin-con dials
 # at once and again after about 1, 2, 4 and 8 seconds (WeaverWeb src/link/client.rs,
@@ -627,17 +627,21 @@ NET_WAIT=30
 NET_LOOKS=5
 CONN_PREFIX=weaver-
 # write_card CARD dhcp|typed [ADDRESS GATEWAY SERVERS]: the card's connection, weaver-CARD,
-# written through NetworkManager in place of one setup wrote before, then brought up.
-# A failure of nmcli's goes to the log. 1 where NetworkManager did not take the setting,
-# 2 where the connection did not come up, so an address another connection holds on the
-# card is never read as this one's.
+# written through NetworkManager in place of one setup wrote before, then brought up. The
+# new one is added as setup-new-CARD first, so a setting NetworkManager refuses takes
+# nothing away: only then is the earlier one deleted and the new one given its name. A
+# failure of nmcli's goes to the log. 1 where NetworkManager did not take the setting and
+# the card's connections stand as they were, 2 where the setting was written and did not
+# come up, so an address another connection holds on the card is never read as this one's.
+# WROTE names each card whose connections the walk changed, for the word unused.
+WROTE=
 write_card() {
-    local c=$1 how=$2 a=${3:-} gw=${4:-} dns=${5:-} name=$CONN_PREFIX$1 fam=4 other=6 names args
+    local c=$1 how=$2 a=${3:-} gw=${4:-} dns=${5:-} name=$CONN_PREFIX$1 new=setup-new-$1 fam=4 other=6 names args
     names=$(nmcli -g NAME connection show 2>>"$LOGS/network.log") || return 1
-    if grep -qxF -- "$name" <<<"$names"; then
-        nmcli connection delete -- "$name" >/dev/null 2>>"$LOGS/network.log" || return 1
+    if grep -qxF -- "$new" <<<"$names"; then
+        nmcli connection delete -- "$new" >/dev/null 2>>"$LOGS/network.log" || return 1
     fi
-    args=(type ethernet con-name "$name" ifname "$c" connection.autoconnect yes connection.autoconnect-priority 100)
+    args=(type ethernet con-name "$new" ifname "$c" connection.autoconnect yes connection.autoconnect-priority 100)
     if [ "$how" = dhcp ]; then
         args+=(ipv4.method auto ipv6.method disabled)
     else
@@ -647,9 +651,23 @@ write_card() {
         [ -z "$dns" ] || args+=("ipv$fam.dns" "${dns// /,}")
     fi
     nmcli connection add "${args[@]}" >/dev/null 2>>"$LOGS/network.log" || return 1
+    if grep -qxF -- "$name" <<<"$names" && ! nmcli connection delete -- "$name" >/dev/null 2>>"$LOGS/network.log"; then
+        nmcli connection delete -- "$new" >/dev/null 2>>"$LOGS/network.log"
+        return 1
+    fi
+    WROTE="$WROTE $c "
+    nmcli connection modify -- "$new" connection.id "$name" >/dev/null 2>>"$LOGS/network.log" || return 2
     # Bringing the card up is bounded. Its failure is no address.
     timeout $((NET_WAIT + 10)) nmcli --wait "$NET_WAIT" connection up -- "$name" >/dev/null 2>>"$LOGS/network.log" || return 2
     return 0
+}
+# left_unused CARD: the word unused, said as it stands: a card whose connections this walk
+# changed keeps the one it wrote, and setup does not take it away.
+left_unused() {
+    case $WROTE in
+    *" $1 "*) say "$1 is left unused. Setup gives it no plane. It keeps the connection setup wrote for it, $CONN_PREFIX$1." ;;
+    *) say "$1 is left unused. Setup gives it no plane and changes nothing on it." ;;
+    esac
 }
 # wait_address CARD dhcp|typed [ADDRESS]: the card holds the address typed, or for dhcp an
 # IPv4 address, and is up, within NET_LOOKS looks a second apart. read_net is left read.
@@ -677,7 +695,7 @@ assign_card() {
         ask "How does $c get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave $c as it is:"
         a= gw= dns=
         case $REPLY in
-        unused) say "$c is left unused. Setup gives it no plane and changes nothing on it."; return 1 ;;
+        unused) left_unused "$c"; return 1 ;;
         dhcp) how=dhcp ;;
         *)
             if ! a=$(typed_ok "$REPLY"); then
@@ -717,7 +735,7 @@ assign_card() {
         if [ "$REPLY" = no ]; then say "Nothing was written for $c."; continue; fi
         write_card "$c" "$how" "$a" "$gw" "$dns"; r=$?
         if [ "$r" = 1 ]; then
-            again "NetworkManager did not take the setting for $c." "Its reason is in /var/lib/weaver-setup/network.log. Choose again, or type unused."; continue
+            again "NetworkManager did not take the setting for $c, so its connections stand as they were." "Its reason is in /var/lib/weaver-setup/network.log. Choose again, or type unused."; continue
         fi
         if [ "$r" = 0 ] && wait_address "$c" "$how" "$a"; then
             say "$c now holds $(card_addrs "$c")."
@@ -775,7 +793,7 @@ net_card() {
             case $REPLY in
             yes) break ;;
             no) assign_card "$c" || return 0; break ;;
-            unused) say "$c is left unused. Setup gives it no plane and changes nothing on it."; return ;;
+            unused) left_unused "$c"; return ;;
             *) again "That is not yes, no or unused." "Type yes, no or unused." ;;
             esac
         done
@@ -950,6 +968,10 @@ choose_disk() {
     while :; do
         blank; show_disks
         ask "Which disk is the $words disk? Type its number:"
+        # Each refusal below offers stop, so a machine where no disk fits has a way out.
+        if [ "$REPLY" = stop ]; then
+            blank; say "Setup stopped at the $words disk."; say "Attach a disk that fits in the hypervisor, then type $START to go on from here."; exit 1
+        fi
         # Read as decimal, so 010 is ten and 08 is eight, as the range check reads them.
         n=
         [[ $REPLY =~ ^[0-9]{1,4}$ ]] && n=$((10#$REPLY))
@@ -958,16 +980,16 @@ choose_disk() {
         fi
         i=$((n - 1))
         if [ "${D_STATUS[$i]}" = system ]; then
-            again "That disk holds this system." "Choose another disk."; continue
+            again "That disk holds this system." "Choose another disk, or type stop."; continue
         fi
         if [ "${D_STATUS[$i]}" = inuse ]; then
-            again "Part of that disk is ${D_DETAIL[$i]}." "Choose another disk."; continue
+            again "Part of that disk is ${D_DETAIL[$i]}." "Choose another disk, or type stop."; continue
         fi
         if [ -n "$other" ] && { [ "${D_UUID[$i]}" = "$other" ] || [ "${D_NAME[$i]}" = "$oname" ]; }; then
-            again "That disk is already the $orole disk." "Choose a different disk for the $role."; continue
+            again "That disk is already the $orole disk." "Choose a different disk for the $role, or type stop."; continue
         fi
         if [ "$role" = state ] && [ "${D_SIZE[$i]}" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
-            again "The state disk must hold at least $STATE_MIN_GIB GiB. This one holds $(gib "${D_SIZE[$i]}")." "Choose a larger disk, or add one in the hypervisor."; continue
+            again "The state disk must hold at least $STATE_MIN_GIB GiB. This one holds $(gib "${D_SIZE[$i]}")." "Choose a larger disk, or type stop and add one in the hypervisor."; continue
         fi
         lay_disk "$role" "$words" "$i" && return 0
     done
@@ -983,6 +1005,13 @@ lay_disk() {
         erase) ;;
         keep)
             case ${D_FS[$i]} in ext4 | xfs) ;; *) again "Only a disk that holds ext4 or XFS can be kept." "Erase it, or choose another disk."; return 1 ;; esac
+            # The disk is recorded and mounted by its filesystem's UUID, so a copy of it that
+            # stands beside it could be mounted in its place.
+            local k twin=
+            for k in "${!D_UUID[@]}"; do [ "$k" = "$i" ] || [ "${D_UUID[$k]}" != "${D_UUID[$i]}" ] || twin=${D_NAME[$k]}; done
+            if [ -n "$twin" ]; then
+                again "The disks ${D_NAME[$i]} and $twin hold filesystems with the same UUID, so setup cannot tell them apart." "Detach one of them in the hypervisor, or erase ${D_NAME[$i]}."; return 1
+            fi
             if [ "$role" = state ] && [ -z "$formatted_here" ] && ! has_agent_folder "$i"; then
                 again "This disk holds no agent's folder, so it cannot be kept as the state disk." "Erase it, or choose another disk."; return 1
             fi
@@ -1225,11 +1254,20 @@ agent_programs() {
         case $k in *-binary) [ -x "$R$v" ] || return 1 ;; esac
     done
 }
-# as ACCOUNT COMMAND...: a command run under ACCOUNT, with no privilege kept
-as() { local a=$1; shift; setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@"; }
+# as ACCOUNT COMMAND...: a command run under ACCOUNT, with no privilege kept, reading
+# nothing. as_fed ACCOUNT COMMAND... < INPUT: the same, reading INPUT, which is never a
+# terminal: where standard input is one, the command reads nothing. Each runs in a session
+# of its own, so no process without privilege holds the terminal root types at, nor reads
+# what is typed there or pushes keys into it.
+as() { as_fed "$@" </dev/null; }
+as_fed() {
+    local a=$1; shift
+    if [ -t 0 ]; then as_fed "$a" "$@" </dev/null; return; fi
+    setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@"
+}
 # checked MODE [ARG] < LINES: what a box command printed, read by an account without
 # privilege into checked values (read-lines.py). Root reads only its output.
-checked() { as nobody /usr/bin/python3 -I "$HERE/read-lines.py" "$@"; }
+checked() { as_fed nobody /usr/bin/python3 -I "$HERE/read-lines.py" "$@"; }
 # run_checked LOG MODE [ARG] -- COMMAND...: COMMAND's lines and its exit status, handed
 # to checked. Its reasons go to LOG, so the console shows setup's own sentences.
 run_checked() {
@@ -1556,22 +1594,65 @@ adopt_one() {
 # 3dbd79e4 every member the walk writes is admin-con's own (admin_con.rs:339-354), and
 # setup pull reads the file as a LinkConfig, which reads past them (client.rs:466-492).
 lay_config() {
-    local con=$1 plane=$2 agent=$3 from to tmp m models
+    local con=$1 plane=$2 agent=$3 from to tmp m models rc=0
     from=$EXCHANGE/$con.toml to=$CONNECTORS/$agent/$plane/$con.toml
     [ -e "$to" ] && return 0
-    { [ -f "$from" ] && [ ! -L "$from" ]; } || refuse "The config for $con was not written." "Its reason is in /var/lib/weaver-setup/adopt.log. Type $START to try again."
-    if ! grep -qxF "key_file = \"${CONNECTORS#"$R"}/$agent/$plane/$con.key\"" -- "$from" \
-        || grep -qE '^[[:space:]]*(key|local_address|admin_socket|models_dir)[[:space:]]*=' -- "$from"; then
-        refuse "The config adopt wrote for $con is not one setup lays." "Make this machine again from the appliance file, and pair it again."
-    fi
     m=$(bare "$(rec_get "$STATE/planes" management)")
     models=$(rec_get "$STATE/directories" models)
     [[ $models =~ ^/[A-Za-z0-9._/-]+$ ]] || refuse "Setup has no models disk's place on record for the config of $con." "Type $START to try again."
     tmp=$(mktemp "$CONNECTORS/$agent/$plane/.$con.toml.XXXXXX") || refuse "Setup cannot write the config for $con." "Type $START to try again."
-    { cat -- "$from" && printf 'local_address = "%s"\nadmin_socket = "%s"\nmodels_dir = "%s"\n' "$m" "$ADMIN_SOCKET" "$models"; } >"$tmp" \
+    # Root reads the exchange's file once, into its own file, and every check reads that.
+    from_exchange "$con.toml" >"$tmp" 2>>"$LOGS/adopt.log" || rc=$?
+    case $rc in
+    0) ;;
+    3) rm -f -- "$tmp"; refuse "The config for $con was not written." "Its reason is in /var/lib/weaver-setup/adopt.log. Type $START to try again." ;;
+    *) rm -f -- "$tmp"; refuse "The config for $con in the exchange is not a file adopt wrote, so setup does not use it." "Make this machine again from the appliance file, and pair it again." ;;
+    esac
+    if ! grep -qxF "key_file = \"${CONNECTORS#"$R"}/$agent/$plane/$con.key\"" -- "$tmp" \
+        || grep -qE '^[[:space:]]*(key|local_address|admin_socket|models_dir)[[:space:]]*=' -- "$tmp"; then
+        rm -f -- "$tmp"; refuse "The config adopt wrote for $con is not one setup lays." "Make this machine again from the appliance file, and pair it again."
+    fi
+    { printf 'local_address = "%s"\nadmin_socket = "%s"\nmodels_dir = "%s"\n' "$m" "$ADMIN_SOCKET" "$models" >>"$tmp"; } 2>/dev/null \
         && chown root:weaver-admincon -- "$tmp" && chmod 0640 -- "$tmp" && mv -T -- "$tmp" "$to" \
         || { rm -f -- "$tmp"; refuse "Setup cannot write the config for $con." "Type $START to try again."; }
     rm -f -- "$from"
+}
+# from_exchange NAME: the exchange's file NAME on standard output, read by one open that
+# follows no link, in the exchange opened the same way. The exchange is weaver-pair's, so
+# a process of weaver-pair's can rename or link there at any time: the file is read only
+# where that open is a regular file with one name, owned by the exchange's owner, and at
+# most 64 KiB. 3 where it does not stand, 2 where it is not such a file.
+from_exchange() {
+    python3 -I -c '
+import os, stat, sys
+name = sys.argv[2]
+def no(why):
+    print("%s: %s" % (name, why), file=sys.stderr)
+    sys.exit(2)
+try:
+    d = os.open(sys.argv[1], os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, dir_fd=d)
+except FileNotFoundError:
+    sys.exit(3)
+except OSError as e:
+    no(e.strerror)
+s, x = os.fstat(f), os.fstat(d)
+if not stat.S_ISREG(s.st_mode):
+    no("not a regular file")
+if s.st_nlink != 1:
+    no("%d names" % s.st_nlink)
+if s.st_uid != x.st_uid:
+    no("owned by %d, not by the exchange owner %d" % (s.st_uid, x.st_uid))
+b = b""
+while len(b) <= 65536:
+    c = os.read(f, 65537 - len(b))
+    if not c:
+        break
+    b += c
+if len(b) > 65536:
+    no("more than 64 KiB")
+sys.stdout.buffer.write(b)
+' "$EXCHANGE" "$1"
 }
 # admin_service: the weaver-admin service's two units enabled where they are not, and
 # started where they are not running. One that runs is left as it is. admin-con asks it,

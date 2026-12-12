@@ -20,7 +20,8 @@ stands, where review reaches it.
   appliance.
 - `tests/`: `test-walk.sh`, `perturb-walk.sh`, `test-make.sh`, `perturb-make.sh` and the
   survey fixture.
-- `transcripts/`: what `test-walk.sh` prints for each case, which a run diffs against.
+- `transcripts/`: what `test-walk.sh` prints for each case. A run given no folder compares
+  its own with them by `diff -r`, and any difference fails it.
 - `README.md`.
 
 A subfolder of `deploy/` keeps the walk out of `deploy/test_plans.py`'s sweeps of
@@ -51,7 +52,7 @@ walk's own four suites judge it.
 
 The four suites run at the walk's last commit and again from `deploy/appliance/`. Every
 count matches, except the deltas item 2 names, and `test-walk.sh`'s transcripts are
-identical.
+identical, by the suite's own comparison.
 
 ## Not in this act
 

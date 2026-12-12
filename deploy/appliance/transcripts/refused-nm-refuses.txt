@@ -32,7 +32,7 @@ How does enp1s0 get its address? Type dhcp to take one from the network, an addr
 Setup writes this for enp1s0, through NetworkManager:
   an address from the network's own address server (DHCP)
 Write this for enp1s0? Type yes to write it, or no to choose again: yes
-NetworkManager did not take the setting for enp1s0.
+NetworkManager did not take the setting for enp1s0, so its connections stand as they were.
 Its reason is in /var/lib/weaver-setup/network.log. Choose again, or type unused.
 How does enp1s0 get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave enp1s0 as it is: unused
 enp1s0 is left unused. Setup gives it no plane and changes nothing on it.

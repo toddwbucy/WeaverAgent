@@ -61,7 +61,7 @@ This machine has these disks:
   3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
 Which disk is the models disk? Type its number: 2
 That disk is already the state disk.
-Choose a different disk for the models.
+Choose a different disk for the models, or type stop.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)

@@ -51,7 +51,7 @@ This machine has these disks:
   4  sdd       300 GiB QEMU HARDDISK, serial drive-scsi3  (in use as swap)
 Which disk is the state disk? Type its number: 4
 Part of that disk is in use as swap.
-Choose another disk.
+Choose another disk, or type stop.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)

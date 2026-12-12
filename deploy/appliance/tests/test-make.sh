@@ -611,9 +611,9 @@ listing() {
 }
 
 # ---------------------------------------------------------------- check-parts
-ALL_IDS="A1 A2 A3 A4 A5 A6 A7 A8 B C1 C2 C3 C4 D1 D2 D3 D4 D5 E F1 F2 F3 F4 G1 G2 G3 G4 H1 H2 H3 H4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I11 2.1 2.2 2.3 2.4 2.5 2.6 2.7 2.8 2.9 2.10 2.11 2.12 2.13 2.14 2.15 2.16 2.17 2.18 2.19 2.20 2.21 2.22 2.23 "
+ALL_IDS="A1 A2 A3 A4 A5 A6 A7 A8 B C1 C2 C3 C4 D1 D2 D3 D4 D5 E F1 F2 F3 F4 G1 G2 G3 G4 H1 H2 H3 H4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I11 2.1 2.2 2.3 2.4 2.5 2.6 2.7 2.8 2.9 2.10 2.11 2.12 2.13 2.14 2.15 2.16 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 "
 WAITS="B C2 C3 D4 I2 I3"
-ROOT_ONLY="H1 H2 H3 2.4 2.5 2.8 2.9 2.12 2.13 2.14 2.16 2.17 2.18 2.20 2.21"
+ROOT_ONLY="H1 H2 H3 2.4 2.5 2.8 2.9 2.12 2.13 2.14 2.16 2.17 2.18 2.20 2.21 2.24"
 
 complete user
 listing "$S/w/user/root" >"$S/before-user"
@@ -868,7 +868,7 @@ rc=$(run_cp nmo nm-order root)
     || { bad "check-parts I10: NetworkManager's order"; grep -E '^I10 ' "$S/out/nm-order.txt" | sed 's/^/      | /'; }
 mutate 2.23 "sshd.service enabled in the appliance is missing" 'sed -i "s/^sshd.service disabled/sshd.service enabled/" units' 'sshd.service off, not enabled'
 mutate 2.23 "sshd.socket enabled in the appliance is missing" 'sed -i "s/^sshd.socket disabled/sshd.socket enabled/" units' 'sshd.socket off, not enabled'
-mutate "H3 2.4" "root's authorized_keys in the appliance is missing" 'mkdir -p root/root/.ssh && touch root/root/.ssh/authorized_keys' '/root/.ssh/authorized_keys still stands'
+mutate "H3 2.4 2.24" "root's authorized_keys in the appliance is missing" 'mkdir -p root/root/.ssh && touch root/root/.ssh/authorized_keys' '/root/.ssh/authorized_keys still stands'
 mutate I1 "NetworkManager not enabled is missing" 'sed -i "s/^NetworkManager.service enabled/NetworkManager.service disabled/" units' 'NetworkManager.service, enabled'
 mutate I4 "no crash-dump drop-in is missing" 'rm root/etc/systemd/coredump.conf.d/50-weaver-appliance.conf' "coredump's Storage=none"
 mutate "I5 2.15" "another hostname is missing" 'echo fedora >root/etc/hostname' 'the hostname weaver-appliance, not fedora'
@@ -970,6 +970,9 @@ mutate 2.8 "NetworkManager's state is missing" 'touch root/var/lib/NetworkManage
 mutate 2.9 "a connector's key is missing" 'touch root/etc/weaver-web/pairing/gate/key' 'connector files, /etc/weaver-web/pairing/gate/key'
 mutate 2.10 "the walk's record is missing" 'mkdir -p root/var/lib/weaver-setup' '/var/lib/weaver-setup still stands'
 mutate 2.11 "what the install left half done is missing" 'mkdir root/opt/weaver/.carry-1234' 'what the install left half done, /opt/weaver/.carry-1234'
+mutate 2.24 "a key in root's SSH folder is missing" 'mkdir -p root/root/.ssh && echo key >root/root/.ssh/id_ed25519' 'nothing in /root/.ssh, but /root/.ssh/id_ed25519 stands'
+mutate 2.24 "root's known_hosts is missing" 'mkdir -p root/root/.ssh && echo host >root/root/.ssh/known_hosts' 'nothing in /root/.ssh, but /root/.ssh/known_hosts stands'
+mutate 2.24 "root's SSH folder as a link is missing" 'mkdir -p root/srv/keys && ln -s ../srv/keys root/root/.ssh' 'nothing in /root/.ssh, but it is a link'
 mutate 2.12 "a shell history is missing" 'touch root/root/.bash_history' 'shell histories, /root/.bash_history'
 mutate 2.13 "a log with lines is missing" 'echo line >root/var/log/lastlog' 'empty logs, but /var/log/lastlog holds lines'
 mutate 2.13 "wtmp standing, even empty, is missing" 'touch root/var/log/wtmp' '/var/log/wtmp still stands'
@@ -1278,6 +1281,8 @@ copy() {
     # a key outside the preparing account's home, which userdel does not take: H3 reads
     # root's authorized_keys alone, and 2.4 every authorized_keys* file
     mkdir -p "$r/root/.ssh"; echo key >"$r/root/.ssh/authorized_keys2"
+    # a key made on the build target, and the hosts it reached (2.24)
+    echo private >"$r/root/.ssh/id_ed25519"; echo "build.example ssh-ed25519 AAAA" >"$r/root/.ssh/known_hosts"
     : >"$r/dev/ttyS0"
     echo "2 5" >"$w/sessions"; echo 1 >"$w/procs"; touch "$w/nm-active" "$w/chronyd-active" "$w/timers-armed"
 }
@@ -1300,7 +1305,7 @@ rc=$(cd "$S" && env -i HOME="$S" LANG=C.UTF-8 PATH="$P_ROOT" MAKE_ROOT="$S/w/fr/
     && ! grep -q '^systemd-run ' "$S/w/fr/calls" \
     && ok "finish-copy: a units folder not named from / is refused, exit 2, before anything runs" \
     || { bad "finish-copy: a relative units folder: exit $rc"; sed 's/^/      | /' "$S/out/fc-relative.txt"; }
-COPY_MISSING="F3 H1 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.12 2.14 2.17 2.18 2.19 2.20 2.21 2.22 2.23"
+COPY_MISSING="F3 H1 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.12 2.14 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24"
 
 copy c1; listing "$S/w/c1/root" >"$S/c1-before"
 rc=$(run_fc c1 fc-plan root plan "${FC_ARGS[@]}")

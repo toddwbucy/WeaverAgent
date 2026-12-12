@@ -855,6 +855,18 @@ if ! lacking systemctl "sshd.service and sshd.socket, off"; then
 fi
 report 2.23
 
+# 2.24: root's SSH folder holds nothing, or is absent: no key made on the build target to
+# reach other machines, and no known_hosts naming the machines it reached. 2.4 and H3 read
+# authorized keys alone.
+if ! rootonly 2.24 "/root is root's to read."; then
+    if [ -L "$R/root/.ssh" ]; then M+=("nothing in /root/.ssh, but it is a link")
+    else
+        k=$(found /root/.ssh -mindepth 1 -maxdepth 1)
+        [ -z "$k" ] || M+=("nothing in /root/.ssh, but $(first_of "$k") stands")
+    fi
+    report 2.24
+fi
+
 echo "$COUNT_MISSING missing, $COUNT_NOTRUN not run, $COUNT_UNREAD unread, $COUNT_LAST last."
 [ "$COUNT_MISSING" = 0 ] || exit 1
 [ "$COUNT_UNREAD" = 0 ] || exit 3
