@@ -18,7 +18,7 @@ P=(
  "mokutil is not a part@@$C_@@    progs \$walk_progs mokutil realpath dirname@@    progs \$walk_progs realpath dirname@@mokutil, which the walk leaves to W3"
  "the version's grammar is not read@@$C_@@ || ! grep -qE '^appliance\\.version = [0-9]+\\.[0-9]+\$' -- \"\$st\"; then@@; then@@check-parts F3: a stamp whose version"
  "an account at uid 0 passes@@$C_@@    if ! { [ \"\$uid\" -gt 0 ] && [ \"\$uid\" -lt \"\$min\" ]; }; then@@    if ! { [ \"\$uid\" -lt \"\$min\" ]; }; then@@check-parts D2: the pair account with uid 0"
- "an account at UID_MIN passes@@$C_@@    if ! { [ \"\$uid\" -gt 0 ] && [ \"\$uid\" -lt \"\$min\" ]; }; then@@    if ! { [ \"\$uid\" -gt 0 ]; }; then@@check-parts D2: the pair account at UID_MIN"
+ "an account at UID_MIN passes@@$C_@@    if ! { [ \"\$uid\" -gt 0 ] && [ \"\$uid\" -lt \"\$min\" ]; }; then@@    if ! { [ \"\$uid\" -gt 0 ]; }; then@@check-parts D2 D5: the pair account at UID_MIN"
  "an account with a login shell passes@@$C_@@    [ \"\${shell##*/}\" = nologin ] || M+=@@    true || M+=@@check-parts D1: a connector account with a login shell"
  "an account in another group passes@@$C_@@    [ -z \"\$(gr_member_of \"\$a\")\" ] || M+=@@    true || M+=@@check-parts D1: a connector account in another group"
  "an account whose group has a member passes@@$C_@@    if [ \"\$g\" != \"\$a\" ] || [ -n \"\$(gr_by_gid \"\$gid\" 4)\" ]; then@@    if [ \"\$g\" != \"\$a\" ]; then@@check-parts D1: a connector account whose group has a member"
@@ -234,12 +234,12 @@ parts_read \"\$CUT_PARTS\"
  "A5 reads the packages with no rpm@@$C_@@no_rpm \"the packages sudo and coreutils\" || @@@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
  "2.6 reads cloud-init with no rpm@@$C_@@no_rpm \"the package cloud-init\" || @@@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
  "2.7 reads a guest agent with no rpm@@$C_@@if ! no_rpm \"a guest agent's package\"; then@@if true; then@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
- "2.23 reads sshd's units with no systemctl@@$C_@@if ! lacking systemctl \"sshd.service and sshd.socket, off\"; then@@if true; then@@check-parts I1 I7 I8 2.23: with no systemctl"
- "I1 reads NetworkManager with no systemctl@@$C_@@lacking systemctl \"NetworkManager.service, enabled\" || @@@@check-parts I1 I7 I8 2.23: with no systemctl"
+ "2.23 reads sshd's units with no systemctl@@$C_@@if ! lacking systemctl \"sshd.service and sshd.socket, off\"; then@@if true; then@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
+ "I1 reads NetworkManager with no systemctl@@$C_@@lacking systemctl \"NetworkManager.service, enabled\" || @@@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
  "I7 reads the masks with no systemctl@@$C_@@lacking systemctl \"every unit masked\" ||
-@@@@check-parts I1 I7 I8 2.23: with no systemctl"
- "I8 reads its unit with no systemctl@@$C_@@if ! lacking systemctl \"weaver-address-issue.service, enabled\"; then@@if true; then@@check-parts I1 I7 I8 2.23: with no systemctl"
- "F4 reads its unit with no systemctl@@$C_@@    lacking systemctl \"the unit \$u, enabled\" || [@@    [@@check-parts F4 I1 I7 I8 2.23: with no systemctl"
+@@@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
+ "I8 reads its unit with no systemctl@@$C_@@if ! lacking systemctl \"weaver-address-issue.service, enabled\"; then@@if true; then@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
+ "F4 reads its unit with no systemctl@@$C_@@    lacking systemctl \"the unit \$u, enabled\" || [@@    [@@check-parts F4 I1 I7 I8 I11 2.23: with no systemctl"
  "I4 reads coredump with no systemd-analyze@@$C_@@if ! lacking systemd-analyze \"coredump's settings\"; then@@if true; then@@check-parts I4: with no systemd-analyze"
  "H2 runs with no sshd@@$C_@@    if lacking sshd \"sshd's settings\" || lacking@@    if lacking@@check-parts H2: with no sshd"
  "H2 runs with no ssh-keygen@@$C_@@ || lacking ssh-keygen \"sshd's settings, read with a throwaway key\"; then@@; then@@check-parts H2: with no ssh-keygen"
@@ -419,7 +419,9 @@ PYEOF
     then echo "NOT RUN  $name"; fails=$((fails + 1)); rm -rf -- "$C"; continue; fi
     timeout 900 bash "$C/tests/test-make.sh" >"$C.out" 2>&1; rc=$?
     out=$(<"$C.out")
-    if [ "$rc" != 0 ] && grep -F "FAIL" <<<"$out" | grep -qF -- "$want"; then
+    # The match reads all its input: a grep -q that stops early can end the first grep by
+    # SIGPIPE, which pipefail counts as no match.
+    if [ "$rc" != 0 ] && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
         echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
     else
         echo "MISSED   $name (exit $rc, its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))
