@@ -1,6 +1,6 @@
 # weaver-admin - Spec: the VM environment
 
-**Status:** DRAFT. Not merged. It authorizes no code until the operator merges it.
+**Status:** MERGED. In `main` and the source of truth.
 **Date filed:** 2026-11-15
 **Document ID:** `weaver-admin-Spec-vm-environment`
 **Parent:** `weaver-admin-PRD`
@@ -48,18 +48,31 @@ the appliance walk and Weaver Web name it. It is the default of the agent's
 4.1 places it, and `validate` runs it with the rest of the inventory, per the charter's
 section 4.3. It reads the declaration's election of state from step 2.
 
-**What refuses**, on the operator's ruling of 2026-11-15:
+**What refuses**, on the operator's rulings of 2026-11-15 and 2026-12-12:
 
 | Mount | Required | Refuses the load where |
 |---|---|---|
-| `/mnt/weaver/models` | always | the mount point is not a separate filesystem |
-| `/mnt/weaver/state` | where the declaration elects state | the declaration elects state and the mount point is not a separate filesystem |
+| `/mnt/weaver/models` | always | nothing is mounted at the mount point |
+| `/mnt/weaver/state` | where the declaration elects state | the declaration elects state and nothing is mounted at the mount point |
 
 An agent whose declaration elects no state runs on the model mount alone, and its load
-does not judge the state mount. The check judges the filesystem and not what lies on it,
-and it mounts and repairs nothing. The sizes of the required mounts are reported.
+does not judge the state mount. **A bind mount of a folder is a mount**, on the
+operator's word of 2026-12-12: the operator chooses the layout, a disk for each mount or
+folders on a disk the machine already uses, and the check asks only that something is
+mounted at each required point. What it catches is a disk mounted straight at the point
+that did not come up, such as one missing at boot under `nofail`, which leaves the point
+a plain folder. It judges the mount and not what lies on it, and it mounts and repairs
+nothing. The sizes of the required mounts are reported.
 
-How admin knows it runs on an appliance, how it represents a separate filesystem, the
+**A layout on a disk the machine already uses shares that disk's room.** On the machine's
+own disk, what state and the model hold shares room with the territory and the system,
+and can fill it. The choice stays the operator's. **A model read under the model mount
+lies on the one filesystem mounted there**, with no mount beneath it, since the model
+check opens every part of the artifact with `RESOLVE_NO_XDEV`, per `weaver-admin-Spec`
+section 4, step 2. A bind mount of a folder meets that, and a recursive bind of a tree
+holding another mount does not.
+
+How admin knows it runs on an appliance, how it tells a mount from a plain folder, the
 refusal's case and what it names, and the form of the report with the surface it crosses
 are cells of section 9. The judgment of a size is the console's, per the charter's
 section 7.5. How the state mount meets the agent's territory is a later item, per the
@@ -190,11 +203,20 @@ later item, per the charter's section 7.5.
 
 - **How admin knows it runs on an appliance.** Settled by the act that adds the check,
   per `weaver-admin-PRD` section 11.
-- **How admin represents a separate filesystem, the refusal's case and what it names.**
-  Settled by the act that adds the check.
+- **How admin tells a mount from a plain folder, the refusal's case and what it names.**
+  Settled by the act that adds the check. A bind mount of a folder on the parent's own
+  filesystem has the parent's device, so the test does not compare devices. It asks of
+  the point itself whether it is a mount's root (`statx` with `STATX_ATTR_MOUNT_ROOT`),
+  which sees a bind mount, and which a table entry hidden by a later mount above the
+  point cannot fool. The table lists an automount as `autofs` whether or not its disk is
+  there, and a bind whose source sits on a disk that did not come up binds whatever
+  stands at the source's path, so the act says how it reads each. Whether a mount that
+  keeps nothing across a restart, such as tmpfs, counts as a data mount is that act's
+  question for the operator.
 - **The form of the storage report, and the surface it crosses to the console.** Settled
   by the act that adds the check, with the edit to `weaver-admin-operator-contract` that
-  `weaver-admin-PRD` section 11 owes.
+  `weaver-admin-PRD` section 11 owes. Two mounts on one filesystem share its room, so the
+  report names the filesystem each stands on and does not count one room twice.
 - **The table's name, the shape of its rules, how a declaration names a port, the
   table's place in the load and the unload, what the rollback does with a table that a
   refused load opened, and the run card's record of the open ports.** Settled by the
