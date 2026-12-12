@@ -163,7 +163,7 @@ main=@@check-parts I9: no LLMNR drop-in"
  "fc job keeps the keys@@$FC_@@find \"\$R\$d\" -xdev -name 'authorized_keys*' -exec rm -f -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
  "fc job reads no key under /var@@$FC_@@KEY_ROOTS=\"/ /root /home /var\"@@KEY_ROOTS=\"/ /root /home\"@@finish-copy job: keys under /home and /var on their own filesystems"
  "fc job reads no key under /home@@$FC_@@KEY_ROOTS=\"/ /root /home /var\"@@KEY_ROOTS=\"/ /root /var\"@@finish-copy job: keys under /home and /var on their own filesystems"
- "2.4 reads / alone@@$C_@@for d in / /root /home /var; do found@@for d in / /root; do found@@check-parts 2.4: keys under /home and /var on their own filesystems"
+ "2.4 reads / alone@@$C_@@for d in / /root /home /var; do found@@for d in / /root; do found@@check-parts 2.4: a key under /home on its own filesystem"
  "fc job keeps the histories@@$FC_@@find \"\$R\$d\" \\( -name '.*history' -o -name .lesshst -o -name .viminfo \\) -prune -exec rm -rf -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
  "fc job keeps the histories under /home@@$FC_@@for d in /root /home; do@@for d in /root; do@@finish-copy job: a whole copy"
  "fc job empties no package cache@@$FC_@@bounded dnf clean all || refuse@@true || refuse@@finish-copy job: a whole copy"
@@ -380,6 +380,17 @@ if@@finish-copy job: nm-stop failing refuses"
             a=@@check-parts I11: active on the running machine"
  "I11 reads no unit's state@@$C_@@        [ \"\$s\" = enabled ] || M+=(\"\$u enabled, not \${s:-unread}\")@@        :@@check-parts I11: the service's socket not enabled is missing"
  "I6 reads no instance@@$C_@@    [ -z \"\$i\" ] || M+=(\"no instance of admin-con's unit enabled before the walk, not \$i\")@@    :@@check-parts I6: an instance of admin-con enabled before the walk is missing"
+ "2.4 reads no key under /var@@$C_@@for d in / /root /home /var; do found@@for d in / /root /home; do found@@check-parts 2.4: a key under /var on its own filesystem"
+ "2.4 reads no key under /home@@$C_@@for d in / /root /home /var; do found@@for d in / /root /var; do found@@check-parts 2.4: a key under /home on its own filesystem"
+ "found reads a scan that did not finish as empty@@$C_@@printf '%s, which find could not read whole\\n' \"\$d\"@@:@@check-parts 2.4: a scan that did not finish"
+ "seal takes a check-parts that stopped@@$S_@@    refuse \"check-parts did not run to its end@@    : \"check-parts did not run to its end@@seal: a check-parts that stopped"
+ "finish removes the seed with its service running@@$F_@@[ \"\$rc\" = 0 ] || refuse \"systemd-random-seed@@[ \"\$rc\" = 0 ] || : \"systemd-random-seed@@finish: a random seed service that does not stop"
+ "finish removes the journal with journald on /var@@$F_@@[ \"\$rc\" = 0 ] || refuse \"journalctl --relinquish-var@@[ \"\$rc\" = 0 ] || : \"journalctl --relinquish-var@@finish: a journal that does not move to /run"
+ "finish reads a log scan that did not finish as empty@@$F_@@then stands+=(\"\$d, which find could not read whole\"); return 0; fi@@then return 0; fi@@finish: a log folder find cannot read whole"
+ "fc job waits on a program that ignores TERM@@$FC_@@[ \"\$rc\" != 124 ] && [ \"\$rc\" != 137 ] || refuse@@[ \"\$rc\" != 124 ] || refuse@@dnf-killed"
+ "fc takes a relative units folder@@$FC_@@case \${WEAVER_WEB_UNITS:-/} in /*) ;;@@case \${WEAVER_WEB_UNITS:-/} in *) ;;@@finish-copy: a relative units folder"
+ "A4 runs the image's program check@@$C_@@[ -f \"\$pcd/program_check.py\" ] || pcd=\$(dirname -- \"\$REPO\")@@pcd=\$R/opt/weaver/deploy@@check-parts A4: the image's program check ran"
+ "finish takes a file changed after the seal@@$F_@@ok = d.hexdigest() == h@@ok = True@@finish: a file changed after the seal"
 )
 # One row for each report line: what the part's check found, and what it could not read,
 # is dropped before it is told.
@@ -404,7 +415,11 @@ for spec in "${P[@]}"; do
     new=${rest%%@@*}; want=${rest#*@@}
     [ -z "$ONLY" ] || [ "$name" = "$ONLY" ] || continue
     runs=$((runs + 1))
-    C=$(mktemp -d "$ROOT/runs/perturb-make-XXXXXX")
+    # A row whose scratch folder cannot be made does not run, so nothing is copied or
+    # changed outside it.
+    if ! mkdir -p -- "$ROOT/runs" || ! C=$(mktemp -d "$ROOT/runs/perturb-make-XXXXXX") || [ -z "$C" ]; then
+        echo "NOT RUN  $name: its scratch folder could not be made"; fails=$((fails + 1)); continue
+    fi
     cp -rp "$ROOT"/{walk,tests,make} "$C/"
     if ! python3 -I - "$C/$rel" "$old" "$new" <<'PYEOF'
 import sys
@@ -419,7 +434,9 @@ PYEOF
     out=$(<"$C.out")
     # The match reads all its input: a grep -q that stops early can end the first grep by
     # SIGPIPE, which pipefail counts as no match.
-    if [ "$rc" != 0 ] && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
+    # Caught is the suite's own verdict: it ran to its summary and exited 1, so a run that
+    # timed out or stopped is not counted as caught.
+    if [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
         echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
     else
         echo "MISSED   $name (exit $rc, its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))

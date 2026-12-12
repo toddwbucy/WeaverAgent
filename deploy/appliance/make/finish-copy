@@ -44,6 +44,10 @@ set -uo pipefail
 export LC_ALL=C
 HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
 REPO=$(dirname -- "$HERE")
+# The kit's program check, which check-parts runs for A4: in program-check/ beside this
+# script in a staged kit, else the checkout's deploy/. The job's kit carries it.
+PC_DIR=$HERE/program-check
+[ -f "$PC_DIR/program_check.py" ] || PC_DIR=$(dirname -- "$REPO")
 R=${MAKE_ROOT:-}
 R=${R%/}
 ROOTED=${R:-/}
@@ -109,11 +113,12 @@ said() {
     printf '%s' "${l:-it exited $2 and said nothing}"
 }
 # bounded COMMAND...: COMMAND under timeout, its output in out. One that runs past BOUND
-# seconds refuses with its own words. Answers COMMAND's status otherwise.
+# seconds refuses with its own words, and one that does not end at the TERM is killed 10
+# seconds after (137). Answers COMMAND's status otherwise.
 bounded() {
     local rc
-    out=$(timeout "$BOUND" "$@" 2>&1); rc=$?
-    [ "$rc" != 124 ] || refuse "$* did not end within $BOUND seconds${out:+, and said: $(said "$out" "$rc")}."
+    out=$(timeout --kill-after=10 "$BOUND" "$@" 2>&1); rc=$?
+    [ "$rc" != 124 ] && [ "$rc" != 137 ] || refuse "$* did not end within $BOUND seconds${out:+, and said: $(said "$out" "$rc")}."
     return "$rc"
 }
 # unmake_starting WHY REMEDY: a starting account this run made and could not finish is
@@ -136,6 +141,8 @@ case $VERB in plan | start | job) ;; *) usage ;; esac
 [[ $WA =~ ^[0-9a-f]{40}$ ]] || { echo "The WeaverAgent commit must be 40 lowercase hex digits, not $WA."; usage; }
 [[ $WW =~ ^[0-9a-f]{40}$ ]] || { echo "The WeaverWeb commit must be 40 lowercase hex digits, not $WW."; usage; }
 [ -z "$R" ] || [ -d "$R" ] || { echo "MAKE_ROOT names $R, which is not a folder."; exit 2; }
+# The unit that reads the parts starts in /, so the folder is named from / or not at all.
+case ${WEAVER_WEB_UNITS:-/} in /*) ;; *) echo "WEAVER_WEB_UNITS names $WEAVER_WEB_UNITS, which does not start at /. Name the folder by its whole path."; exit 2 ;; esac
 [ "$(id -u)" = 0 ] || refuse "finish-copy runs only as root." "Run it again with sudo."
 [ "$(stat -c %d:%i -- "$ROOTED" 2>/dev/null)" = "$(stat -c %d:%i -- / 2>/dev/null)" ] \
     || refuse "finish-copy acts on the running copy, and MAKE_ROOT names another root." "Run it on the copy, with MAKE_ROOT empty."
@@ -237,6 +244,7 @@ start)
     rm -rf -- "$R$RUN_DIR" 2>/dev/null
     out=$({ mkdir -p -- "$R${RUN_DIR%/*}" && mkdir -m 0700 -- "$R$RUN_DIR" && mkdir -- "$R$RUN_DIR/make" "$R$RUN_DIR/walk" \
         && cp -p -- "$HERE/check-parts" "$HERE/seal" "$HERE/finish" "$HERE/finish-copy" "$R$RUN_DIR/make/" \
+        && mkdir -- "$R$RUN_DIR/make/program-check" && cp -p -- "$PC_DIR"/program_check*.py "$R$RUN_DIR/make/program-check/" \
         && cp -p -- "$REPO"/walk/* "$R$RUN_DIR/walk/" \
         && { [ -z "${WEAVER_WEB_UNITS:-}" ] || { mkdir -- "$R$RUN_DIR/units" && cp -p -- "${WEAVER_WEB_UNITS%/}"/* "$R$RUN_DIR/units/"; }; }; } 2>&1) \
         || refuse "The kit could not be copied into $RUN_DIR: $(said "$out" "$?")" "Check that $RUN_DIR can be written, then run start again."

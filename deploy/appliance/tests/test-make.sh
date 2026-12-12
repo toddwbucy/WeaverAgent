@@ -13,11 +13,27 @@ set -uo pipefail
 ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
 TRIP=${TRIPWIRE:?set TRIPWIRE to the folder whose bin holds the tripwire}
 [ -x "$TRIP/bin/sudo" ] || { echo "no tripwire at $TRIP/bin" >&2; exit 2; }
+# Its cases of folders an account cannot write need an account that mode stops, so not root.
+[ "$(id -u)" != 0 ] || { echo "test-make.sh runs as an account, not as root: its unwritable-folder cases need an account that a folder's mode stops." >&2; exit 2; }
 MAKE=${MAKE_DIR:-$ROOT/make}
-mkdir -p "$ROOT/runs"
-S=$(mktemp -d "$ROOT/runs/test-make-XXXXXX")
+mkdir -p "$ROOT/runs" && S=$(mktemp -d "$ROOT/runs/test-make-XXXXXX") && [ -n "$S" ] || { echo "no scratch folder under $ROOT/runs" >&2; exit 2; }
 cleanup() { [ "${KEEP:-0}" = 1 ] || { chmod -R u+rwX -- "$S" 2>/dev/null; rm -rf -- "$S"; }; }
 trap cleanup EXIT
+# The scripts run from a staged kit, as finish-copy's run folder holds them: make/'s files,
+# and in program-check/ a stand-in of the kit's program check, which A4 runs. It logs each
+# run, and fails with words of its own where the world's program-check-fails stands. The
+# image's own copy, laid in each root, marks the world where it is ever run.
+# The walk sits beside it, as in the run folder, since check-parts reads the walk's files.
+K=$S/kit/make; mkdir -p "$K/program-check"; cp -p -- "$MAKE"/* "$K/"; cp -rp -- "$(dirname -- "$MAKE")/walk" "$S/kit/walk"; MAKE=$K
+cat >"$K/program-check/program_check.py" <<'PY'
+import os, sys
+w = os.environ.get("MAKE_WORLD", "/nonexistent")
+with open(os.path.join(w, "calls"), "a") as f:
+    f.write("kit program check\n")
+if os.path.exists(os.path.join(w, "program-check-fails")):
+    print("decommission.sh:1160: pacman is not on this machine")
+    sys.exit(1)
+PY
 # Stand-ins for the connectors' three units as WeaverWeb renders them. They are WeaverWeb's
 # files, and check-parts compares the laid units with the folder WEAVER_WEB_UNITS names.
 WEB_UNITS=$S/web-units
@@ -86,7 +102,8 @@ cat >"$B/systemctl" <<'EOF'
 #!/bin/bash
 # stand-in systemctl. --root=R is-enabled -- UNIT: the world's unit states, else not-found.
 # --root=R disable -- UNIT: the world's unit reads disabled after.
-# stop systemd-random-seed.service: it saves a seed as it stops, as the real one does.
+# stop systemd-random-seed.service: it saves a seed as it stops, as the real one does. The
+# world's seed-stop-fails makes it fail, in the stand-in's words, and it saves nothing then.
 # stop NetworkManager.service and stop chronyd.service: where the world says each runs, it
 # writes its state as it stops, as the real ones do. is-active: the world's chronyd.
 # stop '*.timer': every timer stops, so none writes its stamp at the power-off.
@@ -109,6 +126,7 @@ case " $* " in
     u=${@: -1}; sed -i "s/^$u .*/$u disabled/" "$MAKE_WORLD/units"
     echo "Removed '/etc/systemd/system/multi-user.target.wants/$u'." >&2 ;;
 " stop systemd-random-seed.service ")
+    [ ! -e "$MAKE_WORLD/seed-stop-fails" ] || { echo "Job for systemd-random-seed.service canceled." >&2; exit 1; }
     mkdir -p "$R/var/lib/systemd"; echo seed >"$R/var/lib/systemd/random-seed"; touch "$MAKE_WORLD/seed-stopped" ;;
 " stop NetworkManager.service ")
     [ ! -e "$MAKE_WORLD/nm-stop-fails" ] || { echo "Job for NetworkManager.service canceled." >&2; exit 1; }
@@ -140,15 +158,21 @@ cat >"$B/journalctl" <<'EOF'
 #!/bin/bash
 # stand-in journalctl: --rotate starts a new journal file, which holds lines, and
 # --relinquish-var moves journald to /run. Where the world's timers are armed, a timer fires
-# as finish rotates, after the cut took the stamps, and writes its stamp.
+# as finish rotates, after the cut took the stamps, and writes its stamp. The world's
+# relinquish-fails makes --relinquish-var fail, in the stand-in's words. Its log-held makes
+# --rotate lay a folder under /var/log that the tests' account cannot read, after
+# check-parts has read the machine.
 echo "journalctl $*" >>"$MAKE_WORLD/calls"
 R=${MAKE_ROOT%/}
 case " $* " in
 *" --rotate "*)
+    [ ! -e "$MAKE_WORLD/log-held" ] || { mkdir -p "$R/var/log/held"; chmod 000 "$R/var/log/held"; }
     [ ! -e "$MAKE_WORLD/timers-armed" ] || { mkdir -p "$R/var/lib/systemd/timers"; : >"$R/var/lib/systemd/timers/stamp-logrotate.timer"; }
     [ -e "$MAKE_WORLD/journal-relinquished" ] || { mkdir -p "$R/var/log/journal/m"; echo records >"$R/var/log/journal/m/system.journal"; } ;;
 *" --vacuum-time="*) ;;
-*" --relinquish-var "*) touch "$MAKE_WORLD/journal-relinquished" ;;
+*" --relinquish-var "*)
+    [ ! -e "$MAKE_WORLD/relinquish-fails" ] || { echo "Failed to relinquish /var: Connection timed out" >&2; exit 1; }
+    touch "$MAKE_WORLD/journal-relinquished" ;;
 *) exit 97 ;;
 esac
 EOF
@@ -343,11 +367,15 @@ exit 1
 EOF
 cat >"$B/timeout" <<'EOF'
 #!/bin/bash
-# stand-in timeout SECONDS COMMAND...: runs COMMAND, or answers 124 at once, as a command
-# that ran past SECONDS, where a line of the world file hangs names COMMAND whole
+# stand-in timeout [--kill-after=N] SECONDS COMMAND...: runs COMMAND, or answers 124 at
+# once, as a command that ran past SECONDS, where a line of the world file hangs names
+# COMMAND whole, and 137, as one killed N seconds after it did not end at the TERM, where a
+# line of the world file killed names it
 echo "timeout $*" >>"$MAKE_WORLD/calls"
+k=0; case $1 in --kill-after=*) k=1; shift ;; esac
 shift
 grep -qxF -- "$*" "$MAKE_WORLD/hangs" 2>/dev/null && exit 124
+[ "$k" = 1 ] && grep -qxF -- "$*" "$MAKE_WORLD/killed" 2>/dev/null && exit 137
 exec "$@"
 EOF
 cat >"$B/dnf" <<'EOF'
@@ -446,10 +474,8 @@ complete() {
     echo "sh ls" >"$r/opt/weaver/bin/busybox.applets"
     printf 'carry = 0000000000000000000000000000000000000000000000000000000000000000\n' >"$r/etc/weaver/stack/install-tuple"
     cat >"$r/opt/weaver/deploy/program_check.py" <<'PY'
-import os, sys
-if os.path.exists(os.path.join(os.environ.get("MAKE_WORLD", "/nonexistent"), "program-check-fails")):
-    print("decommission.sh:1160: pacman is not on this machine")
-    sys.exit(1)
+import os
+open(os.path.join(os.environ.get("MAKE_WORLD", "/nonexistent"), "image-check-ran"), "w").close()
 PY
     echo "deploy/decommission.sh" >"$r/opt/weaver/deploy/deployed-copy.txt"
     # part D
@@ -576,6 +602,8 @@ running() {
 }
 ids() { awk '$1 ~ /^([A-I][0-9]*|2\.[0-9]+)$/ { print $1 }' "$S/out/$1.txt" | tr '\n' ' '; }
 status_of() { awk -v i="$2" '$1 "" == i "" { print $2 }' "$S/out/$1.txt"; }
+# all_status CASE WANT ITEM...: every ITEM reads WANT in CASE's output; 1 at the first that does not
+all_status() { local c=$1 w=$2 i; shift 2; for i in "$@"; do [ "$(status_of "$c" "$i")" = "$w" ] || return 1; done; }
 # listing ROOT: every path's type, mode, owner, size, link target and content digest
 listing() {
     ( cd -- "$1" && find . -printf '%p %y %m %U %s %l\n' | LC_ALL=C sort
@@ -616,6 +644,9 @@ done
 [ "$rc" = 0 ] && [ -z "$bad_lines" ] && ok "check-parts, as root: a complete root says ok on every line but the operator's" \
     || bad "check-parts, as root: exit $rc, lines off:$bad_lines"; [ -z "$bad_lines" ] || sed 's/^/      | /' "$S/out/complete-root.txt"
 listing "$S/w/base/root" >"$S/after-root"
+# A4 runs the kit's program check, never the copy inside the root it reads.
+grep -qx 'kit program check' "$S/w/base/calls" && [ ! -e "$S/w/base/image-check-ran" ] && [ "$(status_of complete-root A4)" = ok ] \
+    && ok "check-parts A4: the kit's program check runs, never the image's own copy" || bad "check-parts A4: the image's program check ran, or the kit's did not"
 cmp -s "$S/before-root" "$S/after-root" && [ -z "$(ls -A "$S/w/base/run")" ] \
     && ok "check-parts, as root: the root's files and digests are the same after the run, and sshd's throwaway key is gone" \
     || bad "check-parts, as root: the root changed, or the throwaway key stayed"
@@ -996,6 +1027,13 @@ mkdir -p "$S/kit-nolist"; cp "$MAKE/seal" "$S/kit-nolist/"; printf '#!/bin/bash\
 complete s3
 rc=$(SEAL_KIT=$S/kit-nolist run_seal s3 seal-nolist root "$V" "$WA" "$WW")
 [ "$rc" = 1 ] && grep -q 'check-parts gave no line for list 2' "$S/out/seal-nolist.txt" && ok "seal: a check-parts that gives no line for list 2 refuses" || bad "seal: no list 2 lines: exit $rc"
+mkdir -p "$S/kit-stopped"; cp "$MAKE/seal" "$S/kit-stopped/"
+printf '#!/bin/bash\necho "2.1   ok"\necho "check-parts: line 9: stat: command not found"\nexit 2\n' >"$S/kit-stopped/check-parts"
+complete s3b; listing "$S/w/s3b/root" >"$S/s3b-before"
+rc=$(SEAL_KIT=$S/kit-stopped run_seal s3b seal-stopped root "$V" "$WA" "$WW")
+listing "$S/w/s3b/root" >"$S/s3b-after"
+[ "$rc" = 1 ] && grep -q '^Not sealed\. check-parts did not run to its end: check-parts: line 9: stat: command not found$' "$S/out/seal-stopped.txt" && cmp -s "$S/s3b-before" "$S/s3b-after" \
+    && ok "seal: a check-parts that stops after one line of list 2 refuses, with what it said, and writes nothing" || { bad "seal: a check-parts that stopped: exit $rc"; sed 's/^/      | /' "$S/out/seal-stopped.txt"; }
 
 complete s4; chmod 0000 "$S/w/s4/root/opt/weaver/bin/worker"
 rc=$(run_seal s4 seal-digest root "$V" "$WA" "$WW")
@@ -1072,7 +1110,7 @@ rc=$(run_seal s7 seal-newversion root 6.1 "$WA" "$WW")
 running f0
 rc=$(run_cp f0 last-user)
 rc2=$(run_cp f0 last-root root)
-[ "$rc" = 0 ] && [ "$rc2" = 0 ] && for i in 2.2 2.13 2.16; do [ "$(status_of last-user "$i")" = last ] && [ "$(status_of last-root "$i")" = last ] || false; done \
+[ "$rc" = 0 ] && [ "$rc2" = 0 ] && all_status last-user last 2.2 2.13 2.16 && all_status last-root last 2.2 2.13 2.16 \
     && grep -q '^2\.2   last     make/finish does this at the power-off$' "$S/out/last-root.txt" \
     && ok "check-parts, on the running machine: 2.2's random seed, 2.13 and 2.16 read last, root or not, and nothing is missing" \
     || { bad "check-parts last: exits $rc and $rc2"; grep -E '^(2\.2|2\.13|2\.16) ' "$S/out/last-root.txt" | sed 's/^/      | /'; }
@@ -1099,7 +1137,7 @@ rc=$(run_cp i11-shape i11-shape root)
     || { bad "check-parts I11: another set's text"; grep -E '^I11 ' "$S/out/i11-shape.txt" | sed 's/^/      | /'; }
 rm -f "$S/w/f0/running"
 rc=$(run_cp f0 last-other root)
-[ "$rc" = 1 ] && for i in 2.2 2.13 2.16; do [ "$(status_of last-other "$i")" = missing ] || false; done \
+[ "$rc" = 1 ] && all_status last-other missing 2.2 2.13 2.16 \
     && ok "check-parts, under another root: the same three are checked, and read missing" || bad "check-parts last under another root: exit $rc"
 running f1; touch "$S/w/f1/root/var/lib/systemd/credential.secret"
 rc=$(run_cp f1 last-credential root)
@@ -1124,7 +1162,7 @@ else bad "finish: something in the MANIFEST's scope changed"; fi
     && ok "finish: the journal's files and the rotated logs are removed, the other logs emptied and kept" || bad "finish: the journal or a rotated log stands"
 rm -f "$S/w/f2/running"
 rc=$(run_cp f2 after-finish root)
-[ "$rc" = 0 ] && for i in 2.2 2.13 2.16; do [ "$(status_of after-finish "$i")" = ok ] || false; done \
+[ "$rc" = 0 ] && all_status after-finish ok 2.2 2.13 2.16 \
     && ok "finish: after the power-off, check-parts under the root reads ok on 2.2, 2.13 and 2.16" \
     || { bad "finish: after the power-off: exit $rc"; grep -E '^(2\.2|2\.13|2\.16) ' "$S/out/after-finish.txt" | sed 's/^/      | /'; }
 
@@ -1155,6 +1193,20 @@ rc=$(FINISH_KIT=$S/kit-nocheck run_finish f7 finish-nocheck root)
 running fa; sh_seal fa; touch "$S/w/fa/auditctl-fails"
 finish_refuses fa finish-audit root 1 '^Not finished\. auditctl did not stop auditd: Error sending stop signal to auditd: Permission denied$' "an auditd that does not stop refuses, with auditctl's words"
 grep -q '^journalctl ' "$S/w/fa/calls" && bad "  finish: the journal was touched after auditd did not stop" || ok "  before any log is emptied"
+running fm; echo "a file of the scope" >"$S/w/fm/root/etc/weaver-note"; sh_seal fm; echo "# changed after the seal" >>"$S/w/fm/root/etc/weaver-note"
+finish_refuses fm finish-manifest root 1 '^  /etc/weaver-note \(its contents changed\)$' "a file changed after the seal refuses, naming it, before anything changes"
+grep -q '^Not finished\. The machine is not as its MANIFEST says:$' "$S/out/finish-manifest.txt" && ! grep -q 'systemd-random-seed' "$S/w/fm/calls" \
+    && [ -e "$S/w/fm/root/var/lib/systemd/random-seed" ] && ok "  and the seed, the logs and the services are left as they stand" || bad "  finish: something changed after the MANIFEST did not hold"
+running fs; sh_seal fs; touch "$S/w/fs/seed-stop-fails"
+finish_refuses fs finish-seed root 1 '^Not finished\. systemd-random-seed did not stop: Job for systemd-random-seed\.service canceled\.$' "a random seed service that does not stop refuses, with systemctl's words"
+grep -q '^auditctl ' "$S/w/fs/calls" && bad "  finish: auditd was stopped after the seed's service did not stop" || ok "  before auditd is stopped or any log is emptied"
+running fj; sh_seal fj; touch "$S/w/fj/relinquish-fails"
+finish_refuses fj finish-relinquish root 1 '^Not finished\. journalctl --relinquish-var did not move the journal to /run: Failed to relinquish /var: Connection timed out$' \
+    "a journal that does not move to /run refuses, with journalctl's words"
+[ -s "$S/w/fj/root/var/log/journal/m/system.journal" ] && ok "  and the journal's files are not removed" || bad "  finish: the journal's files were removed though journald did not move"
+running fl; sh_seal fl; touch "$S/w/fl/log-held"
+finish_refuses fl finish-unscanned root 1 '^  /var/log, which find could not read whole$' "a log folder find cannot read whole stands, never read as empty"
+chmod 0755 "$S/w/fl/root/var/log/held"
 running f8; sh_seal f8; chmod 0555 "$S/w/f8/root/var/tmp/systemd-private-x"
 finish_refuses f8 finish-stands root 1 '^Not powered off\. These still stand:$' "a removal that did not take leaves the machine on, naming what stands"
 chmod 0755 "$S/w/f8/root/var/tmp/systemd-private-x"
@@ -1228,6 +1280,15 @@ run_fc() {
     echo $?
 }
 FC_ARGS=(maker "$V" "$WA" "$WW")
+# A units folder not named from / is refused before any step: the unit that reads the parts
+# starts in /, where the name would read another folder.
+copy fr
+rc=$(cd "$S" && env -i HOME="$S" LANG=C.UTF-8 PATH="$P_ROOT" MAKE_ROOT="$S/w/fr/root" MAKE_WORLD="$S/w/fr" MAKE_SCRATCH="$S/w/fr/run" \
+    WEAVER_WEB_UNITS=web-units bash "$MAKE/finish-copy" plan "${FC_ARGS[@]}" >"$S/out/fc-relative.txt" 2>&1; echo $?)
+[ "$rc" = 2 ] && grep -qx 'WEAVER_WEB_UNITS names web-units, which does not start at /\. Name the folder by its whole path\.' "$S/out/fc-relative.txt" \
+    && ! grep -q '^systemd-run ' "$S/w/fr/calls" \
+    && ok "finish-copy: a units folder not named from / is refused, exit 2, before anything runs" \
+    || { bad "finish-copy: a relative units folder: exit $rc"; sed 's/^/      | /' "$S/out/fc-relative.txt"; }
 COPY_MISSING="F3 H1 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.12 2.14 2.17 2.18 2.19 2.20 2.21 2.22 2.23"
 
 copy c1; listing "$S/w/c1/root" >"$S/c1-before"
@@ -1370,19 +1431,19 @@ u=$(at '^userdel maker$'); n=$(at '^systemctl stop NetworkManager.service$')
 [ -n "$t" ] && [ -n "$a" ] && [ -n "$d" ] && [ -n "$m" ] && [ -n "$u" ] && [ -n "$n" ] \
     && [ "$t" -lt "$a" ] && [ "$a" -lt "$d" ] && [ "$d" -lt "$m" ] && [ "$m" -lt "$u" ] && [ "$u" -lt "$n" ] \
     && [ "$(grep -c '^loginctl show-user maker --property=Sessions --value$' "$S/w/j1/calls")" = 6 ] \
-    && [ "$(grep -c '^timeout 120 ' "$S/w/j1/calls")" -ge 3 ] && ! grep -q '^userdel -r maker$' "$S/w/j1/calls" \
-    && [ -z "$(awk '/^(dnf clean all|systemctl stop (\*\.timer|NetworkManager\.service|chronyd\.service))$/ && prev != "timeout 120 " $0 { print } { prev = $0 }' "$S/w/j1/calls")" ] \
+    && [ "$(grep -c '^timeout --kill-after=10 120 ' "$S/w/j1/calls")" -ge 3 ] && ! grep -q '^userdel -r maker$' "$S/w/j1/calls" \
+    && [ -z "$(awk '/^(dnf clean all|systemctl stop (\*\.timer|NetworkManager\.service|chronyd\.service))$/ && prev != "timeout --kill-after=10 120 " $0 { print } { prev = $0 }' "$S/w/j1/calls")" ] \
     && ok "  in order: both sessions waited out, maker's manager ended, step 18, the caches, every timer stopped, then the cut: userdel without -r, then NetworkManager stopped, each wait bounded at 120 seconds" \
     || { bad "finish-copy job: the order of its calls"; grep -E '^(loginctl|useradd|dnf|systemctl stop|userdel)' "$S/w/j1/calls" | sed 's/^/      | /'; }
 grep -q '^Before the cut: ' "$S/out/fc-job.txt" && grep -q '^The cut: ' "$S/out/fc-job.txt" \
     && [ "$(grep -n '^Before the cut, every part stands but the cut' "$S/out/fc-job.txt" | cut -d: -f1)" -lt "$(grep -n '^The cut: ' "$S/out/fc-job.txt" | cut -d: -f1)" ] \
     && ok "  it says where the cut is, after its second reading of check-parts" || bad "finish-copy job: the cut's lines, or the reading before it"
 di=$(grep -nxF -- "systemctl --root=$r disable -- sshd.service" "$S/w/j1/calls" | head -n 1 | cut -d: -f1)
-[ -n "$di" ] && [ -n "$u" ] && [ "$di" -gt "$u" ] && [ "$(sed -n "$((di - 1))p" "$S/w/j1/calls")" = "timeout 120 systemctl --root=$r disable -- sshd.service" ] \
+[ -n "$di" ] && [ -n "$u" ] && [ "$di" -gt "$u" ] && [ "$(sed -n "$((di - 1))p" "$S/w/j1/calls")" = "timeout --kill-after=10 120 systemctl --root=$r disable -- sshd.service" ] \
     && grep -qx 'sshd.service disabled' "$S/w/j1/units" && ! grep -qF -- 'disable -- sshd.socket' "$S/w/j1/calls" \
     && grep -q '^SSH off: sshd.service and sshd.socket are disabled' "$S/out/fc-job.txt" \
     && ok "  SSH is turned off after the cut, bounded, and a unit already off is left alone" \
-    || { bad "finish-copy job: SSH off after the cut"; grep -E '^(userdel|systemctl --root|timeout 120 systemctl --root)' "$S/w/j1/calls" | sed 's/^/      | /'; }
+    || { bad "finish-copy job: SSH off after the cut"; grep -E '^(userdel|systemctl --root|timeout --kill-after=10 120 systemctl --root)' "$S/w/j1/calls" | sed 's/^/      | /'; }
 [ -f "$r/etc/NetworkManager/conf.d/50-weaver-appliance.conf" ] && [ -f "$r/etc/systemd/system-preset/10-weaver-appliance.preset" ] \
     && ok "  NetworkManager's drop-in and the appliance's preset stand after the cut" || bad "finish-copy job: the cut took NetworkManager's drop-in or the preset"
 [ -f "$r/etc/machine-id" ] && [ ! -L "$r/etc/machine-id" ] && [ ! -s "$r/etc/machine-id" ] && [ "$(/usr/bin/stat -c %a -- "$r/etc/machine-id")" = 444 ] \
@@ -1458,6 +1519,7 @@ chage|touch chage-fails|rm chage-fails|^Not finished\. chage did not expire weav
 usermod|touch usermod-fails|rm usermod-fails|^Not finished\. usermod did not lock root's password: usermod: cannot lock
 dnf|touch dnf-fails|rm dnf-fails|^Not finished\. dnf did not empty the package caches: Failed to clean cache
 dnf-hang|echo "dnf clean all" >hangs|rm hangs|^Not finished\. dnf clean all did not end within 120 seconds\.$
+dnf-killed|echo "dnf clean all" >killed|rm killed|^Not finished\. dnf clean all did not end within 120 seconds\.$
 hosts-read|chmod 0000 root/etc/hosts|chmod 0644 root/etc/hosts|^Not finished\. /etc/hosts could not be read: cat: .*/etc/hosts: Permission denied$
 hosts|chmod 0444 root/etc/hosts|chmod 0644 root/etc/hosts|^Not finished\. /etc/hosts could not be written: .+$
 timers|touch timers-stop-fails|rm timers-stop-fails|^Not finished\. The timers did not stop, so one could write its stamp again after the cut: Failed to stop logrotate\.timer: Transaction is destructive\.$
@@ -1517,13 +1579,13 @@ for f in nm-stop chronyd-stop nm-hang; do
         && ok "  after the cut, and says the way in is gone" || bad "finish-copy job: $f's refusal does not say the cut is made"
 done
 # A stand-in kit sits in $S, so its walk/ is $S/walk, a copy of this repository's.
-mkdir -p "$S/kit-fc-seal" "$S/walk"; cp "$MAKE"/{check-parts,finish,finish-copy} "$S/kit-fc-seal/"; cp -p "$ROOT"/walk/* "$S/walk/"
+mkdir -p "$S/kit-fc-seal" "$S/walk"; cp "$MAKE"/{check-parts,finish,finish-copy} "$S/kit-fc-seal/"; cp -rp "$MAKE/program-check" "$S/kit-fc-seal/"; cp -p "$ROOT"/walk/* "$S/walk/"
 printf '#!/bin/bash\necho "Not sealed. A stand-in seal."\nexit 1\n' >"$S/kit-fc-seal/seal"
 copy j5
 rc=$(FC_KIT=$S/kit-fc-seal run_fc j5 fc-job-seal root job "${FC_ARGS[@]}")
 [ "$rc" = 1 ] && grep -q '^Not sealed\. A stand-in seal\.$' "$S/out/fc-job-seal.txt" && grep -q '^Not finished\. seal did not seal this copy\.$' "$S/out/fc-job-seal.txt" \
     && ! grep -q '^systemctl poweroff$' "$S/w/j5/calls" && ok "finish-copy job: seal refusing refuses, with seal's words, and nothing powers off" || { bad "finish-copy job: seal refusing: exit $rc"; sed 's/^/      | /' "$S/out/fc-job-seal.txt"; }
-mkdir -p "$S/kit-fc-finish"; cp "$MAKE"/{check-parts,seal,finish-copy} "$S/kit-fc-finish/"
+mkdir -p "$S/kit-fc-finish"; cp "$MAKE"/{check-parts,seal,finish-copy} "$S/kit-fc-finish/"; cp -rp "$MAKE/program-check" "$S/kit-fc-finish/"
 printf '#!/bin/bash\necho "Not powered off. A stand-in finish."\nexit 1\n' >"$S/kit-fc-finish/finish"
 copy j6
 rc=$(FC_KIT=$S/kit-fc-finish run_fc j6 fc-job-finish root job "${FC_ARGS[@]}")
@@ -1571,12 +1633,15 @@ ns_run() { # ns_run WORLD CASE PROGRAM ARGS...: as run_fc, as root, inside ns-mo
     echo $?
 }
 if unshare --map-root-user --mount true 2>/dev/null; then
-    complete m1
-    mkdir -p "$S/w/m1/root/var/lib/stray/.ssh" "$S/w/m1/root/home/stray/.ssh"
-    echo key >"$S/w/m1/root/var/lib/stray/.ssh/authorized_keys"; echo key >"$S/w/m1/root/home/stray/.ssh/authorized_keys2"
-    rc=$(ns_run m1 ns-parts check-parts)
-    [ "$rc" = 1 ] && [ "$(status_of ns-parts 2.4)" = missing ] && ok "check-parts 2.4: a key under /home or /var, each its own filesystem, is missing" \
-        || { bad "check-parts 2.4: keys under /home and /var on their own filesystems: exit $rc"; grep -E '^2\.4 ' "$S/out/ns-parts.txt" | sed 's/^/      | /'; }
+    # One key a case, on one filesystem, and the line names it, so each scan is read alone.
+    for fs in var home; do
+        complete "m1$fs"; k=/$fs/stray/.ssh/authorized_keys; [ "$fs" = var ] && k=/var/lib/stray/.ssh/authorized_keys
+        mkdir -p "$S/w/m1$fs/root${k%/*}"; echo key >"$S/w/m1$fs/root$k"
+        rc=$(ns_run "m1$fs" "ns-parts-$fs" check-parts)
+        [ "$rc" = 1 ] && [ "$(status_of "ns-parts-$fs" 2.4)" = missing ] && grep -qF "every authorized key, $k among them" "$S/out/ns-parts-$fs.txt" \
+            && ok "check-parts 2.4: a key under /$fs alone, its own filesystem, is missing, by its path" \
+            || { bad "check-parts 2.4: a key under /$fs on its own filesystem: exit $rc"; grep -E '^2\.4 ' "$S/out/ns-parts-$fs.txt" | sed 's/^/      | /'; }
+    done
     copy m2
     mkdir -p "$S/w/m2/root/var/lib/stray/.ssh" "$S/w/m2/root/home/stray/.ssh"
     echo key >"$S/w/m2/root/var/lib/stray/.ssh/authorized_keys"; echo key >"$S/w/m2/root/home/stray/.ssh/authorized_keys2"
@@ -1586,6 +1651,14 @@ if unshare --map-root-user --mount true 2>/dev/null; then
 else
     bad "unshare --map-root-user --mount does not run here, so the rows of keys on their own filesystems cannot run"
 fi
+
+# A folder find cannot read whole makes 2.4 missing, never ok: the scan did not finish.
+complete m3; mkdir -p "$S/w/m3/root/home/held"; chmod 000 "$S/w/m3/root/home/held"
+rc=$(run_cp m3 parts-unscanned root)
+chmod 0755 "$S/w/m3/root/home/held"
+[ "$rc" = 1 ] && grep -qE '^2\.4 +missing +every authorized key, .*which find could not read whole among them$' "$S/out/parts-unscanned.txt" \
+    && ok "check-parts 2.4: a folder find cannot read whole is missing, never read as no key" \
+    || { bad "check-parts 2.4: a scan that did not finish: exit $rc"; grep -E '^2\.4 ' "$S/out/parts-unscanned.txt" | sed 's/^/      | /'; }
 
 # ---------------------------------------------------------------- the guard and the tripwire
 if [ -s "$S/guard.log" ]; then bad "a call reached the guard: $(head -n 3 "$S/guard.log" | tr '\n' ' ')"; else ok "no call slipped past a stand-in"; fi

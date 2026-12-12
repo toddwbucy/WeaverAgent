@@ -91,7 +91,8 @@ def main():
             fail("a card's name is outside its grammar")
         hw = link.get("address")
         hw = hw.lower() if isinstance(hw, str) and HW.match(hw.lower()) else "-"
-        up = link.get("operstate") in ("UP", "UNKNOWN")
+        # Up is the survey's up and the console's, UP alone (weaver-survey, address-issue).
+        up = link.get("operstate") == "UP"
         out.append("card\t%s\t%s\t%s" % (name, hw, "up" if up else "down"))
         for a in link.get("addr_info") or []:
             if not isinstance(a, dict) or a.get("scope") != "global" or any(a.get(k) for k in SKIP):
