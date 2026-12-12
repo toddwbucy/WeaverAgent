@@ -139,6 +139,7 @@ fn named(bytes: &[u8], version: u64, origin: &str) -> StateSchema {
 fn refused_laid() -> Result<LifecycleAnswer, LifecycleRefusal> {
     Err(LifecycleRefusal::SchemaRefused {
         cause: SchemaInput::Laid,
+        field: None,
     })
 }
 
@@ -164,7 +165,7 @@ fn the_input_is_judged_before_any_lock() {
         let (answer, wrote) = fx.lay(&input);
         assert_eq!(
             answer,
-            Err(LifecycleRefusal::SchemaRefused { cause }),
+            Err(LifecycleRefusal::SchemaRefused { cause, field: None }),
             "{what}"
         );
         assert_eq!(wrote, None, "{what}: nothing logged as written");
@@ -440,9 +441,8 @@ fn the_declaration_and_the_bytes_are_judged() {
     assert_eq!(
         fx.lay(&framed(ungrammatical, 1, "sv-1")).0,
         Err(LifecycleRefusal::SchemaRefused {
-            cause: SchemaInput::Grammar {
-                field: Some(FieldName("table.0.name".into()))
-            }
+            cause: SchemaInput::Grammar,
+            field: Some(FieldName("table.0.name".into())),
         })
     );
     assert_eq!(fx.read(SCHEMA_FILE), None);
@@ -485,7 +485,8 @@ fn an_edit_under_the_locks_is_never_lost() {
             &named(TEMPLATE_1, 1, "sv-1")
         ),
         Err(LifecycleRefusal::SchemaRefused {
-            cause: SchemaInput::Laid
+            cause: SchemaInput::Laid,
+            field: None,
         })
     );
     assert_eq!(fx.read("agent.toml").as_deref(), Some(edited.as_bytes()));

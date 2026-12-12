@@ -175,6 +175,7 @@ fn writes(
         (Some(_), Some(named)) if same_bytes && named == frame => Ok(Writes::Neither),
         _ => Err(LifecycleRefusal::SchemaRefused {
             cause: SchemaInput::Laid,
+            field: None,
         }),
     }
 }
@@ -266,6 +267,7 @@ fn lay_file(
                 diag!("weaver-admin: lay-schema: a {SCHEMA_FILE} appeared under the locks");
                 return Err(LifecycleRefusal::SchemaRefused {
                     cause: SchemaInput::Laid,
+                    field: None,
                 });
             }
             return Err(refuse(format!("{SCHEMA_PARTIAL} is not renamed: {e}")));
@@ -316,6 +318,7 @@ fn write_key(
         );
         return Err(LifecycleRefusal::SchemaRefused {
             cause: SchemaInput::Laid,
+            field: None,
         });
     }
     if let Err(e) = nix::fcntl::renameat(territory, DECLARATION_PARTIAL, territory, DECLARATION) {
@@ -338,6 +341,7 @@ pub(crate) fn lay(
     let (frame_read, (version, origin)) =
         loop_folder::read_schema_frame(input).map_err(|cause| LifecycleRefusal::SchemaRefused {
             cause: schema_input(cause),
+            field: None,
         })?;
     let bytes = frame_read.bytes.len() as u64;
     let frame = StateSchema {
@@ -375,7 +379,8 @@ pub(crate) fn lay(
     if let Err(error) = weaver_types::parse_schema(&frame_read.bytes) {
         diag!("weaver-admin: lay-schema: the schema grammar refuses the bytes: {error:?}");
         return Err(LifecycleRefusal::SchemaRefused {
-            cause: SchemaInput::Grammar { field: error.field },
+            cause: SchemaInput::Grammar,
+            field: error.field,
         });
     }
     // Step 4: what stands decides what is written.

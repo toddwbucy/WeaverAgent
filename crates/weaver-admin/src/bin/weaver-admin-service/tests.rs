@@ -1707,7 +1707,7 @@ fn the_transcript_is_the_services_own() {
         ),
         (
             "schema refused: grammar",
-            r#"cat >/dev/null; printf '%s\n' '{"kind":"schema_refused","cause":{"grammar":{"field":"table.0.name"}}}'; exit 1"#
+            r#"cat >/dev/null; printf '%s\n' '{"kind":"schema_refused","cause":"grammar","field":"table.0.name"}'; exit 1"#
                 .to_string(),
         ),
     ] {
