@@ -407,10 +407,11 @@ finish@@the model step's place"
  "an earlier connection a stopped walk left aside is deleted@@$F@@        else nm modify id \"\$old\" connection.id \"\$name\" || return 1@@        else nm delete id \"\$old\" || return 1@@the connection left aside"
  "a command without privilege holds the walk's lock@@$F@@-- \"\$@\" <&0 9>&- &@@-- \"\$@\" <&0 &@@W7: commands without privilege hold the walk's lock"
  "the walk's end leaves the sessions it started@@$F@@walk_end() { end_children; restore_kernel; }@@walk_end() { restore_kernel; }@@W7: the call waiting for the code outlived the walk"
- "a session is not recorded@@$F@@    [ -z \"\$CHILDREN\" ] || : >\"\$CHILDREN/\$p\"@@    :@@W7: the call waiting for the code outlived the walk"
+ "a session is not recorded@@$F@@    [ -z \"\$CHILDREN\" ] || started \"\$p\" >\"\$CHILDREN/\$p\"@@    :@@W7: the call waiting for the code outlived the walk"
  "a twin below a disk is not seen@@walk/read-disks.py@@    everything = list(every(data.get(\"blockdevices\") or []))@@    everything = [d for d in data.get(\"blockdevices\") or [] if d.get(\"type\") == \"disk\"]@@W4: a kept disk whose UUID a partition elsewhere shares is refused"
  "a refusal of a number offers no stop@@$F@@\"Type one of the numbers shown, or type stop.\"@@\"Type one of the numbers shown.\"@@W4: refused-bad-number does not offer stop"
  "a refusal of a typed name offers no stop@@$F@@\"Choose the disk again, or type stop.\"@@\"Choose the disk again.\"@@W4: refused-wrong-name does not offer stop"
+ "a session a killed walk left is not ended@@$F@@            kill -KILL -- \"-\$p\" 2>/dev/null && printf@@            false && printf@@the walk typed again left the call an earlier walk left"
  "a config past 64 KiB is read@@$F@@if len(b) > 65536:@@if False:@@W7: a config in the exchange past 64 KiB is not laid"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file

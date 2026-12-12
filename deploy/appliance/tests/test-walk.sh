@@ -1914,6 +1914,23 @@ else bad "W7: the call waiting for the code outlived the walk (${pp:-no pid})"; 
 rc=$(rc_of walk root pi pair-interrupted-again "The walk typed again after Ctrl-C at the pairing code; stopped at its first question." </dev/null)
 lacks "  and the walk typed again is not held out" pair-interrupted-again 'already running'
 [ -z "$pp" ] || kill "$pp" 2>/dev/null
+# A walk killed outright at the code runs no EXIT trap, so the call outlives it. The walk
+# typed again ends that call, since its walk is gone, before it goes on.
+world pk; echo hang >"$S/w/pk/web/pair-outcomes"
+( set -m
+  walk root pk pair-killed "The walk is killed outright at the pairing code, while the call waits for it to be entered." < <(printf %s "$DISKS$PAIR") &
+  j=$!
+  for i in $(seq 100); do grep -q '^This screen goes on by itself once the pairing is finalized\.$' "$T/pair-killed.txt" 2>/dev/null && [ -s "$S/w/pk/pair-pid" ] && break; sleep 0.1; done
+  kill -KILL -- "-$j"; wait "$j" )
+pp=$(cat "$S/w/pk/pair-pid" 2>/dev/null)
+if [ -n "$pp" ] && kill -0 "$pp" 2>/dev/null; then ok "W7: a walk killed outright leaves the call waiting for the code"
+else bad "W7: the call did not outlive a walk killed outright (${pp:-no pid}), so the next check proves nothing"; fi
+rc=$(rc_of walk root pk pair-killed-again "The walk typed again after it was killed outright at the pairing code; stopped at its first question." </dev/null)
+for i in $(seq 30); do [ -n "$pp" ] && kill -0 "$pp" 2>/dev/null || break; sleep 0.1; done
+if [ -n "$pp" ] && ! kill -0 "$pp" 2>/dev/null && grep -q "^A command an earlier walk left running, pid $pp, was ended\.$" "$S/w/pk/root/var/lib/weaver-setup/start.log"; then
+    ok "  and the walk typed again ends it, and logs so"
+else bad "  the walk typed again left the call an earlier walk left (${pp:-no pid})"; fi
+[ -z "$pp" ] || kill "$pp" 2>/dev/null
 world p2; printf 'expired\n' >"$S/w/p2/web/pair-outcomes"
 rc=$(rc_of walk root p2 pair-expired-stop "The code expires, and the person stops." < <(printf %s "$DISKS$PAIR"$'stop\n'))
 want "W7: after an expired code the person may stop" pair-expired-stop 1 "$rc" 'Setup stopped before pairing' 'Type weaver-setup to pair later'

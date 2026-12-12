@@ -296,8 +296,18 @@ take_lock() {
     mkdir -p -- "$STATE" || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
     exec 9>>"$STATE/lock"
     flock -n 9 || refuse "Setup is already running on this machine." "Finish it or close it in the other session first."
-    # A walk killed outright leaves its names here: they are cleared, never signalled, since
-    # a pid that ended may name another process now.
+    # A walk killed outright runs no EXIT trap, and leaves its names here. A session one
+    # names still runs where its pid's start time is the one recorded, and its walk is
+    # gone, since this walk holds the lock: it is ended, as that walk's end would have ended
+    # it. A pid whose start time differs names another process now, and is not signalled.
+    local f p t
+    for f in "$STATE/children"/*; do
+        [ -f "$f" ] || continue
+        p=${f##*/}; t=$(head -n 1 -- "$f" 2>/dev/null)
+        if [[ $p =~ ^[0-9]+$ ]] && [ -n "$t" ] && [ "$(started "$p")" = "$t" ]; then
+            kill -KILL -- "-$p" 2>/dev/null && printf 'A command an earlier walk left running, pid %s, was ended.\n' "$p" >>"$LOGS/start.log"
+        fi
+    done
     rm -rf -- "$STATE/children" && mkdir -m 0700 -- "$STATE/children" \
         || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
     CHILDREN=$STATE/children
@@ -1300,10 +1310,18 @@ as_fed() {
     if [ -t 0 ]; then as_fed "$a" "$@" </dev/null; return; fi
     setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@" <&0 9>&- &
     p=$!
-    [ -z "$CHILDREN" ] || : >"$CHILDREN/$p"
+    [ -z "$CHILDREN" ] || started "$p" >"$CHILDREN/$p"
     wait "$p"; rc=$?
     [ -z "$CHILDREN" ] || rm -f -- "$CHILDREN/$p"
     return "$rc"
+}
+# started PID: the process's start time, field 22 of /proc/PID/stat, read past its name,
+# which may hold spaces: with the pid it names one process, never a later one given the pid
+started() {
+    local st f
+    st=$(cat -- "/proc/$1/stat" 2>/dev/null) || return 0
+    read -ra f <<<"${st##*) }"
+    printf '%s\n' "${f[19]:-}"
 }
 # end_children: each session as_fed left running ended, a termination first, then a kill
 # for any still standing a second later. The walk's EXIT trap.

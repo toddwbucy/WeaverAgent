@@ -227,9 +227,13 @@ parts_read() {
     else say "Before the cut, every part stands but the cut's own and seal's: ${inside:-none is missing}."; fi
 }
 
-# ssh_homes: /root and each home /etc/passwd names, once each, with no trailing /, as
-# check-parts's 2.24 reads them
-ssh_homes() { { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null; } | sed 's|/*$||' | LC_ALL=C sort -u; }
+# ssh_homes: /root, each home /etc/passwd names, and each folder in /home, once each,
+# with no trailing /, as check-parts's 2.24 reads them
+ssh_homes() {
+    local d
+    { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null
+      for d in "$R"/home/*/; do [ -d "$d" ] && printf '%s\n' "${d#"$R"}"; done; } | sed 's|/*$||' | LC_ALL=C sort -u
+}
 # ssh_links: an account's SSH folder that is a link refuses, naming where it leads. The cut
 # removes a link at its name alone, so what it leads to would be sealed into the image,
 # and 2.24 would then read the folder as absent. The person takes it out by hand.
@@ -399,9 +403,9 @@ done
 # Every account's SSH folder goes whole: a key made on the build target and the
 # known_hosts it wrote go with it. plan and start refused one that is a link.
 while IFS= read -r h; do rm -rf -- "$R$h/.ssh"; done < <(ssh_homes)
-# Root's home keeps no dot-entry but the skeleton's five, each a regular file (2.25, which
-# names them): a credential root kept goes with the rest.
-for f in "$R"/root/.[!.]* "$R"/root/..?*; do
+# Root's home keeps nothing but the skeleton's five, each a regular file (2.25, which names
+# them): a credential root kept, or the installer's kickstart, goes with the rest.
+for f in "$R"/root/* "$R"/root/.[!.]* "$R"/root/..?*; do
     [ -e "$f" ] || [ -L "$f" ] || continue
     case ${f##*/} in .bash_logout | .bash_profile | .bashrc | .cshrc | .tcshrc) [ -f "$f" ] && [ ! -L "$f" ] && continue ;; esac
     rm -rf -- "$f"

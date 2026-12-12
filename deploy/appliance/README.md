@@ -772,6 +772,9 @@ copy" gives the procedure.
   to 2.25. A copy on which some of them already stand passes. **`plan`, `start` and the
   job refuse where an account's SSH folder is a link**, naming where it leads: the cut
   removes a link at its name alone, so what it leads to would be sealed into the image.
+  **Other homes are read for their SSH folder alone**: the preparing account's home goes
+  whole, the starting account's is made new by the job, and no system account's home is
+  read beyond its SSH folder.
 - **Every refusal for a program that failed names it** with the first line the program
   said, or its exit status where it said nothing: `useradd`, `chpasswd`, `chage`,
   `usermod`, `userdel`, `dnf`, each `systemctl stop`, `systemd-run`, the reading and
@@ -790,7 +793,9 @@ copy" gives the procedure.
   every timer stopped. It reads `check-parts` again and refuses where a part is missing
   that neither the cut nor `seal` does. Then the cut: `userdel` first, without `-r`, then
   the home and the mail spool, the account files' backups and the job's record, the sudo
-  rules, step 2's files, every authorized key, every account's SSH folder (2.24), root's dot-entries but its skeleton (2.25), the host keys, the machine identity,
+  rules, step 2's files, every authorized key, every account's SSH folder and every one
+  in a folder of `/home` (2.24), everything in root's home but its skeleton (2.25), the
+  host keys, the machine identity,
   NetworkManager's and chrony's state, and the timers' stamps. Then SSH off:
   `sshd.service` and `sshd.socket`, each disabled where it is enabled (2.23). `dnf clean
   all`, each `systemctl stop` and each disable run under `timeout 120`, killed 10 seconds

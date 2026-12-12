@@ -951,7 +951,7 @@ mutate 2.1 "a machine identity of mode 0644 is missing" 'chmod 0644 root/etc/mac
 mutate 2.1 "a machine identity not root's is missing" 'echo "$r/etc/machine-id 1000" >>owners' 'the file /etc/machine-id, owned by root, mode 0444'
 mutate 2.2 "a random seed is missing" 'touch root/var/lib/systemd/random-seed' '/var/lib/systemd/random-seed still stands'
 mutate 2.3 "an SSH host key is missing" 'touch root/etc/ssh/ssh_host_ed25519_key' 'the SSH host keys, /etc/ssh/ssh_host_ed25519_key'
-mutate 2.4 "an authorized key in a home is missing" 'mkdir -p root/home/x/.ssh && touch root/home/x/.ssh/authorized_keys' 'every authorized key, /home/x/.ssh/authorized_keys'
+mutate "2.4 2.24" "an authorized key in a home is missing" 'mkdir -p root/home/x/.ssh && touch root/home/x/.ssh/authorized_keys' 'every authorized key, /home/x/.ssh/authorized_keys'
 mutate 2.5 "the preparing account is missing, even not as root" 'echo "maker:x:1000:1000::/home/maker:/bin/bash" >>root/etc/passwd' 'the preparing account maker' user
 mutate 2.5 "a sudo rule is missing" 'echo "maker ALL=(ALL) ALL" >root/etc/sudoers.d/maker' 'the sudo rule /etc/sudoers.d/maker'
 
@@ -977,9 +977,11 @@ mutate 2.24 "root's known_hosts is missing" 'mkdir -p root/root/.ssh && echo hos
 mutate 2.24 "root's SSH folder as a link is missing" 'mkdir -p root/srv/keys && ln -s ../srv/keys root/root/.ssh' 'nothing in /root/.ssh, but it is a link'
 mutate 2.24 "a known_hosts in another account's SSH folder is missing" 'mkdir -p root/home/weaver/.ssh && echo host >root/home/weaver/.ssh/known_hosts' 'nothing in /home/weaver/.ssh, but /home/weaver/.ssh/known_hosts stands'
 mutate 2.24 "a key in the SSH folder of the accounts whose home is / is missing" 'mkdir -p root/.ssh && echo key >root/.ssh/id_ed25519' 'nothing in /.ssh, but /.ssh/id_ed25519 stands'
-mutate 2.25 "gh's token in root's home is missing" 'mkdir -p root/root/.config/gh && echo token >root/root/.config/gh/hosts.yml' "no dot-entry in /root but the skeleton's, but /root/.config stands"
-mutate 2.25 "root's .netrc is missing" 'echo "machine example login x" >root/root/.netrc' "no dot-entry in /root but the skeleton's, but /root/.netrc stands"
-mutate 2.25 "a skeleton name in root's home that is a link is missing" 'rm -f root/root/.bashrc && ln -s ../srv/rc root/root/.bashrc' "no dot-entry in /root but the skeleton's, but /root/.bashrc stands"
+mutate 2.25 "gh's token in root's home is missing" 'mkdir -p root/root/.config/gh && echo token >root/root/.config/gh/hosts.yml' "nothing in /root but the skeleton, but /root/.config stands"
+mutate 2.25 "root's .netrc is missing" 'echo "machine example login x" >root/root/.netrc' "nothing in /root but the skeleton, but /root/.netrc stands"
+mutate 2.25 "a skeleton name in root's home that is a link is missing" 'rm -f root/root/.bashrc && ln -s ../srv/rc root/root/.bashrc' "nothing in /root but the skeleton, but /root/.bashrc stands"
+mutate 2.25 "the installer's kickstart in root's home is missing" 'echo "rootpw --iscrypted x" >root/root/anaconda-ks.cfg' "nothing in /root but the skeleton, but /root/anaconda-ks.cfg stands"
+mutate 2.24 "a key in a home no account names is missing" 'mkdir -p root/home/olduser/.ssh && echo key >root/home/olduser/.ssh/id_ed25519' 'nothing in /home/olduser/.ssh, but /home/olduser/.ssh/id_ed25519 stands'
 mutate 2.12 "a shell history is missing" 'touch root/root/.bash_history' 'shell histories, /root/.bash_history'
 mutate 2.13 "a log with lines is missing" 'echo line >root/var/log/lastlog' 'empty logs, but /var/log/lastlog holds lines'
 mutate 2.13 "wtmp standing, even empty, is missing" 'touch root/var/log/wtmp' '/var/log/wtmp still stands'
@@ -1294,6 +1296,9 @@ copy() {
     # the accounts whose home is / (2.24 and 2.25)
     mkdir -p "$r/root/.config/gh" "$r/.ssh"; echo token >"$r/root/.config/gh/hosts.yml"; echo "machine example" >"$r/root/.netrc"
     echo "build.example ssh-ed25519 AAAA" >"$r/.ssh/known_hosts"
+    # the installer's kickstart, and a key in a home an account taken out without -r left
+    echo "rootpw --iscrypted x" >"$r/root/anaconda-ks.cfg"
+    mkdir -p "$r/home/olduser/.ssh"; echo private >"$r/home/olduser/.ssh/id_ed25519"
     : >"$r/dev/ttyS0"
     echo "2 5" >"$w/sessions"; echo 1 >"$w/procs"; touch "$w/nm-active" "$w/chronyd-active" "$w/timers-armed"
 }
@@ -1494,7 +1499,7 @@ off=$(awk '$2 != "ok" && $2 != "waits" { print $1 "=" $2 }' "$S/out/fc-after.txt
     && [ -z "$(ls -A "$r/etc/sudoers.d")" ] && [ ! -e "$r/home/maker" ] && [ -d "$r/home/weaver" ] \
     && [ ! -e "$r/root/.ssh/authorized_keys2" ] && [ ! -e "$r/var/spool/mail/maker" ] && ! grep -qE '(:|,)maker(,|$)' "$r/etc/group" \
     && ok "  every connection file, cloud-init's drop-in, the sudo rule, maker's home, mail spool and groups, and root's other key file are gone, and weaver's home stands" || bad "finish-copy job: a file the job takes out stands"
-[ ! -e "$r/root/.ssh" ] && [ ! -e "$r/.ssh" ] && [ ! -e "$r/root/.config" ] && [ ! -e "$r/root/.netrc" ] \
+[ ! -e "$r/root/.ssh" ] && [ ! -e "$r/.ssh" ] && [ ! -e "$r/home/olduser/.ssh" ] && [ ! -e "$r/root/.config" ] && [ ! -e "$r/root/.netrc" ] \
     && [ "$(ls -A "$r/root" | LC_ALL=C sort | tr '\n' ' ')" = ".bash_logout .bash_profile .bashrc .cshrc .tcshrc " ] \
     && ok "  every account's SSH folder and root's credentials are gone, and root's home keeps its skeleton alone" || bad "finish-copy job: root's home holds: $(ls -A "$r/root" | tr '\n' ' '), / holds .ssh: $([ -e "$r/.ssh" ] && echo yes || echo no)"
 gone=1; for f in passwd shadow group gshadow subuid subgid; do [ ! -e "$r/etc/$f-" ] || gone=0; done
