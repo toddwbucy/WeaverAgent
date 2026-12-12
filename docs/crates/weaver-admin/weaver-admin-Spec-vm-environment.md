@@ -1,6 +1,6 @@
 # weaver-admin - Spec: the VM environment
 
-**Status:** DRAFT. Not merged. It authorizes no code until the operator merges it.
+**Status:** MERGED. In `main` and the source of truth.
 **Date filed:** 2026-11-15
 **Document ID:** `weaver-admin-Spec-vm-environment`
 **Parent:** `weaver-admin-PRD`
@@ -46,18 +46,21 @@ operator's ruling of 2026-11-14.
 4.1 places it, and `validate` runs it with the rest of the inventory, per the charter's
 section 4.3. It reads the declaration's election of state from step 2.
 
-**What refuses**, on the operator's ruling of 2026-11-15:
+**What refuses**, on the operator's rulings of 2026-11-15 and 2026-12-12:
 
 | Mount | Required | Refuses the load where |
 |---|---|---|
-| `/mnt/weaver/model` | always | the mount point is not a separate filesystem |
-| `/mnt/weaver/state` | where the declaration elects state | the declaration elects state and the mount point is not a separate filesystem |
+| `/mnt/weaver/model` | always | nothing is mounted at the mount point |
+| `/mnt/weaver/state` | where the declaration elects state | the declaration elects state and nothing is mounted at the mount point |
 
 An agent whose declaration elects no state runs on the model mount alone, and its load
-does not judge the state mount. The check judges the filesystem and not what lies on it,
-and it mounts and repairs nothing. The sizes of the required mounts are reported.
+does not judge the state mount. **A bind mount of a folder is a mount**, on the
+operator's word of 2026-12-12: the operator chooses the layout, a disk for each mount or
+folders on a disk the machine already uses, and the check asks only that something is
+mounted at each required point. It judges the mount and not what lies on it, and it
+mounts and repairs nothing. The sizes of the required mounts are reported.
 
-How admin knows it runs on an appliance, how it represents a separate filesystem, the
+How admin knows it runs on an appliance, how it tells a mount from a plain folder, the
 refusal's case and what it names, and the form of the report with the surface it crosses
 are cells of section 9. The judgment of a size is the console's, per the charter's
 section 7.5. How the state mount meets the agent's territory is a later item, per the
@@ -188,7 +191,7 @@ later item, per the charter's section 7.5.
 
 - **How admin knows it runs on an appliance.** Settled by the act that adds the check,
   per `weaver-admin-PRD` section 11.
-- **How admin represents a separate filesystem, the refusal's case and what it names.**
+- **How admin tells a mount from a plain folder, the refusal's case and what it names.**
   Settled by the act that adds the check.
 - **The form of the storage report, and the surface it crosses to the console.** Settled
   by the act that adds the check, with the edit to `weaver-admin-operator-contract` that

@@ -525,18 +525,19 @@ the aggregate, and admin holds no earlier check to catch it, per ruling C.
 
 **On an appliance the load checks its data mounts between steps 3 and 4, and the check
 takes no step number of its own.** That place is this charter's. **The model mount is
-required, and a model mount point that is not a separate filesystem refuses the load.
-The state mount is required only where the declaration elects state, and then it refuses
-on the same test**, on the operator's rulings of 2026-11-14 and 2026-11-15 (section
-7.5). An agent whose declaration elects no state runs on the model mount alone. The
-sizes are reported. The check stands before step 4, so a refusal comes before the load
-opens or starts anything, and it reads the declaration's election of state from step 2.
-It takes no number because it starts nothing and opens nothing, so section 5's rollback
-has nothing to discriminate by it. It judges the filesystem and not what lies on it,
-whether the model resolves staying the SPU's to answer at admission, per section 4.3,
-and nothing here mounts or repairs, the mounts being the operator's act. Where the
-territory stands against the state mount is a later item, per section 7.5, and the
-check's place may move with it, since step 2 reads the declaration from the territory.
+required, and a model mount point at which nothing is mounted refuses the load. The state
+mount is required only where the declaration elects state, and then it refuses on the
+same test**, on the operator's rulings of 2026-11-14 and 2026-11-15 (section 7.5). A
+bind mount of a folder is a mount, on the operator's word of 2026-12-12. An agent whose
+declaration elects no state runs on the model mount alone. The sizes are reported. The
+check stands before step 4, so a refusal comes before the load opens or starts anything,
+and it reads the declaration's election of state from step 2. It takes no number because
+it starts nothing and opens nothing, so section 5's rollback has nothing to discriminate
+by it. It judges the mount and not what lies on it, whether the model resolves
+staying the SPU's to answer at admission, per section 4.3, and nothing here mounts or
+repairs, the mounts being the operator's act. Where the territory stands against the
+state mount is a later item, per section 7.5, and the check's place may move with it,
+since step 2 reads the declaration from the territory.
 
 **A load refuses state this version cannot read, and the refusal says why**, on the
 operator's rulings of 2026-11-14. A load never starts fresh silently. State an earlier
@@ -1317,10 +1318,14 @@ member's room stands when the trace's sink stands outside the territory, since
 `weaver-admin-Spec` section 9 derives the room from the sink's directory.
 
 **The operator attaches the disks in the hypervisor and mounts them, and the WeaverAgent
-system checks, refuses and reports.** A required mount point that is not a separate
-filesystem refuses the load, per section 4.1, and the sizes are reported. The check runs
-at every load and not once at enrollment, because a mount can go missing between two
-loads. What the console does with the report is WeaverWeb's.
+system checks, refuses and reports.** A required mount point at which nothing is mounted
+refuses the load, per section 4.1, and the sizes are reported. **The layout of the disks
+is the operator's choice**, on the operator's word of 2026-12-12: a disk for each mount is
+the default, and a mount may instead be a bind mount of a folder on a disk the machine
+already uses, the machine's own included. Room for the model is the only hard floor, and
+it is judged where the model is chosen, not by this check. The check runs at every load
+and not once at enrollment, because a mount can go missing between two loads. What the
+console does with the report is WeaverWeb's.
 
 **The trace is not a disk matter of the agent's**, on the operator's ruling of
 2026-11-15. The agent hands its trace off. **The trace goes where it is declared**, on
