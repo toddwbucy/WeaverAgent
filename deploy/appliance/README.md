@@ -458,7 +458,8 @@ walk's model step says, and asks nothing:
     If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
 
 A second run, and a walk resumed after the pairing, say the same after the link. The
-agent's step follows.
+agent's step follows, after the checks of the network and the card where `SECOND_RUN` is
+`ask`, since the step may wait for Confirm or stop.
 
 **What Weaver Web does at Confirm** (WeaverWeb main `3dbd79e4`, as Weaver Web read it on
 2026-12-01; `src/link/admin_con.rs` about :1603-1661): Confirm alone starts
@@ -490,15 +491,16 @@ stage `pairing` alone, so the step waits on that act for a live run.
 
 - **The wait:** `admin-con setup describe`, as `weaver-admincon`, every 15 seconds or at
   once at Enter, until it answers with the confirmed choices. It says once that Weaver Web
-  has no Confirm yet, or did not answer. An answer for another agent, a refused ask or an
-  answer it cannot read stops the walk. Input that ends stops it, to wait again.
+  has no Confirm yet, did not answer, or answered `busy` or `silence`. An answer for another
+  agent, any other refusal or an answer it cannot read stops the walk. Input that ends stops it, to wait again.
 - **Choices `create-agent.sh` cannot take** (no file type, a model path outside the
   snapshot grammar, a value out of its range) are reported `refused`, with no exit and no
   folder, and the walk says to make a new setup in Weaver Web. `create-agent.sh` is not run.
 - **Where the agent goes:** the stack's `agent-directory` is written as the state disk's
   place, root's, 0644, renamed into place (January's layout, the operator's picks of
   2026-12-12). It is never moved while an agent's config root stands under
-  `/etc/weaver/admin/`.
+  `/etc/weaver/admin/`: that is reported `refused`, with no exit and no folder, and the walk
+  says to take that agent down first.
 - **The home's cap:** `--home-quota 2G` where the state disk's filesystem is ext4 mounted
   `prjquota` and `chattr`, `setquota` and `repquota` stand. The walk formats the state
   disk with `-O quota,project` and mounts it `prjquota`. Elsewhere the home is not capped,
@@ -506,7 +508,8 @@ stage `pairing` alone, so the step waits on that act for a live run.
 - **The run:** from root's own login, `create-agent.sh <agent> ... --apply --root-operator`
   as root. Through `sudo`, as the person who ran it (`SUDO_USER`), with their groups and
   environment and without `--root-operator`, which `create-agent.sh` refuses under sudo
-  from another account. It asks sudo for each root step itself. Its standard input is
+  from another account. Root's run clears `WEAVER_ADMIN_CONFIG` and `WEAVER_STACK_RECORD`,
+  so the agent is set up where the walk looks. It asks sudo for each root step itself. Its standard input is
   `/dev/null`. Its two streams are kept apart, and both go whole into `create-agent.log`,
   with the shell's own notice of a death by a signal.
 - **The outcome is judged by the look, not the status:** the config root
@@ -517,7 +520,9 @@ stage `pairing` alone, so the step waits on that act for a live run.
   last 31 with a count first where more stand. `read-lines.py` makes it as `nobody`.
 - **A config root that stood before this run** is never run over. It is reported
   `refused`, with no exit and the folder, and the walk says so, and says too where an
-  earlier run stopped before its report.
+  earlier run stopped before its report. An earlier run that recorded `create-agent.sh`'s
+  exit and outcome before it stopped is reported as that run found it, from the streams it
+  kept, and `create-agent.sh` is not run again.
 - **The report:** `admin-con setup report --stage laid`, as `weaver-admincon`, the report
   on standard input. `accepted` goes on. `refused`, `unknown` and `unreachable` stop the
   walk and keep the report, which the next run sends again, byte for byte, without

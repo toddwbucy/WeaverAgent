@@ -10,7 +10,6 @@ The management link's service, weaver-web-admin-con@first.service, is running.
 In Weaver Web, pick the agent's model and press Confirm.
 The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
 If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
-The agent first was set up on 2026-12-12.
 Setup checks the network and the card again, and compares this machine with its survey file. It leaves the disks as they are.
 
 == The network ==
@@ -28,4 +27,5 @@ This machine differs from its survey file, /etc/weaver/survey.json, in these: th
 Weaver Web holds the survey sent at the pairing. This version of setup neither writes the file again nor sends it.
 
 The network and the card are as setup needs them.
+The agent first was set up on 2027-01-05.
 Nothing else changes on a paired machine in this version of setup.

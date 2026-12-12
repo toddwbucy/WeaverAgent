@@ -19,4 +19,8 @@ Once you press Confirm in Weaver Web, setup sets up the agent from what you conf
 Weaver Web confirmed the agent's setup.
 
 An agent already stands on this machine, under /var/lib/weaver-agent, so setup does not move where agents go.
-Take that agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7, then type weaver-setup again.
+To set up this agent here, take that agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7.
+Weaver Web took setup's report on the agent.
+
+The agent was not set up.
+What stopped it is above. Correct it, then type weaver-setup, and setup asks Weaver Web again.

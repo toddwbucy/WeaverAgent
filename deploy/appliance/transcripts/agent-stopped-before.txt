@@ -24,4 +24,4 @@ An earlier run of setup stopped while it set up the agent, before it made its re
 Weaver Web took setup's report on the agent.
 
 The agent was not set up.
-What stopped it is above, and all of it is in /var/lib/weaver-setup/create-agent.log. Correct it, then type weaver-setup, and setup asks Weaver Web again.
+What stopped it is above. Correct it, then type weaver-setup, and setup asks Weaver Web again.

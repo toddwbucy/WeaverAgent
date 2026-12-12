@@ -96,7 +96,9 @@ How it runs depends on the walk's runner, which is set when the appliance is mad
   `--root-operator` under sudo from another account (its lines 403-404). That refusal
   keeps the root's `operator` key naming the person who runs the agent, not root. So the
   walk runs `create-agent.sh` as `SUDO_USER`, without the flag, and `create-agent.sh`
-  asks for sudo itself, as it does for any operator. The walk clears no variable.
+  asks for sudo itself, as it does for any operator. Its environment is the person's,
+  reset by `setpriv`. Root's run clears `WEAVER_ADMIN_CONFIG` and `WEAVER_STACK_RECORD`, so
+  `create-agent.sh` sets up the agent where the walk looks.
 
 **It tells admission on disk** (`weaver-laid/1` section 1). Under the walk's own lock:
 - it looks for `<WEAVER_ADMIN_CONFIG or /etc/weaver/admin>/<name>` before the run
@@ -134,7 +136,12 @@ The walk's records live under `/var/lib/weaver-setup/`.
 - No laying runs without the walk's lock.
 - `laid` is written only after the report is accepted and the link is admitted.
 - A rerun finding `laying` without `laid` reports what it finds on disk, and never runs
-  `create-agent.sh` over a root that stands. The format's two-reports rule then holds.
+  `create-agent.sh` over a root that stands. Where that run recorded `create-agent.sh`'s
+  exit and outcome, its report is made from them and the streams it kept. Where it
+  stopped before recording them, the root that stands is reported `refused` with no exit,
+  since the format's `admitted` needs one. The format's two-reports rule then holds.
+- A laying refused before `create-agent.sh` runs, another agent standing included, is
+  reported `refused`, with no exit.
 
 ## What changes
 

@@ -1743,7 +1743,15 @@ wait_laying() {
             [ "$said" = unreachable ] || say "Weaver Web did not answer. Setup asks again every $LAY_EVERY seconds, or at once when you press Enter."
             said=unreachable ;;
         other) refuse "Weaver Web answered for another agent, not $agent." "Its answer is in /var/lib/weaver-setup/describe.log. Make this machine again from the appliance file, and pair it again." ;;
-        refused) refuse "Weaver Web would not say how to set up the agent: it refused the question (${LAYING[1]})." "Its reason is in /var/lib/weaver-setup/describe.log. Type $START to try again." ;;
+        refused)
+            # busy and silence pass, by their names: kept waiting on, until WeaverWeb's act 2
+            # says what describe answers before Confirm.
+            case ${LAYING[1]} in
+            busy | silence)
+                [ "$said" = "${LAYING[1]}" ] || say "Weaver Web could not answer yet (${LAYING[1]}). Setup asks again every $LAY_EVERY seconds, or at once when you press Enter."
+                said=${LAYING[1]} ;;
+            *) refuse "Weaver Web would not say how to set up the agent: it refused the question (${LAYING[1]})." "Its reason is in /var/lib/weaver-setup/describe.log. Type $START to try again." ;;
+            esac ;;
         *) refuse "Setup cannot read what Weaver Web said about the agent." "Its reason is in /var/lib/weaver-setup/describe.log. Type $START to try again." ;;
         esac
         IFS= read -r -t "$LAY_EVERY" key; rc=$?
@@ -1766,12 +1774,15 @@ unlaid_words() {
 # written beside its name, root's, 0644, as the install writes it, then renamed over it.
 # It is never moved while an agent's config root stands, since that agent lies under the
 # place it names now.
+# Where another agent stands, STANDING holds why and 1 is returned, for the report.
+STANDING=
 point_agents() {
     local place=$1 now tmp
     now=$(head -n 1 -- "$STACK_DIR/agent-directory" 2>/dev/null)
     [ "$now" = "$place" ] && return 0
     if [ -n "$(ls -A -- "$R$ADMIN_BASE" 2>/dev/null)" ]; then
-        refuse "An agent already stands on this machine, under ${now:-another folder}, so setup does not move where agents go." "Take that agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7, then type $START again."
+        STANDING="An agent already stands on this machine, under ${now:-another folder}, so setup does not move where agents go."
+        return 1
     fi
     tmp=$(mktemp -- "$STACK_DIR/.agent-directory.XXXXXX") \
         && printf '%s\n' "$place" >"$tmp" && chown root:root -- "$tmp" && chmod 0644 -- "$tmp" \
@@ -1806,7 +1817,9 @@ as_person() {
     setpriv --reuid="$a" --regid="$g" --init-groups --reset-env -- "$@"
 }
 # create_agent ARGS...: create-agent.sh run as the walk's runner runs it. Root's own login
-# passes --root-operator. Through sudo it runs as SUDO_USER without the flag, which
+# passes --root-operator, with WEAVER_ADMIN_CONFIG and WEAVER_STACK_RECORD cleared, so it
+# sets up the agent where the walk looks (as_person resets the whole environment). Through
+# sudo it runs as SUDO_USER without the flag, which
 # create-agent.sh refuses under sudo from another account so that the root's operator key
 # names the person who runs the agent, and it asks sudo itself (create-agent.sh, its
 # callers). Its two streams are kept apart for the report, and both whole in create-agent.log.
@@ -1818,7 +1831,7 @@ create_agent() {
     ca=$R$prefix/deploy/create-agent.sh
     : >"$out"; : >"$err"
     if [ "$WALK_RUNNER" = root ]; then
-        { "$ca" "$@" --root-operator >"$out" 2>"$err" </dev/null; } 2>>"$LOGS/create-agent.log"
+        { env -u WEAVER_ADMIN_CONFIG -u WEAVER_STACK_RECORD "$ca" "$@" --root-operator >"$out" 2>"$err" </dev/null; } 2>>"$LOGS/create-agent.log"
     else
         say "create-agent.sh runs as $SUDO_USER, and asks for that account's password through sudo where sudo needs it."
         { as_person "$SUDO_USER" "$ca" "$@" >"$out" 2>"$err" </dev/null; } 2>>"$LOGS/create-agent.log"
@@ -1873,8 +1886,10 @@ finish_laying() {
         else say "The agent $agent stands, and create-agent.sh stopped before its last steps. What it said is above, and all of it is in /var/lib/weaver-setup/create-agent.log."
         fi ;;
     *)
+        # create-agent.log is named only where create-agent.sh ran, which recorded its exit
+        local ran; ran=$(rec_get "$STATE/laying" exit)
         rm -f -- "$STATE/laying"
-        refuse "The agent was not set up." "What stopped it is above, and all of it is in /var/lib/weaver-setup/create-agent.log. Correct it, then type $START, and setup asks Weaver Web again." ;;
+        refuse "The agent was not set up." "What stopped it is above${ran:+, and all of it is in /var/lib/weaver-setup/create-agent.log}. Correct it, then type $START, and setup asks Weaver Web again." ;;
     esac
 }
 # lay_agent AGENT: the step, from wherever an earlier run stopped
@@ -1904,7 +1919,27 @@ lay_agent() {
     fi
     say "Weaver Web confirmed the agent's setup."
     place=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
-    point_agents "$place"
+    # A run that stopped after create-agent.sh and before its report recorded the exit and
+    # the outcome: the report is made again from them and the streams that run kept.
+    outcome=$(rec_get "$STATE/laying" outcome); CREATED=$(rec_get "$STATE/laying" exit)
+    if [ "$(rec_get "$STATE/laying" confirmed)" = "$confirmed" ] && [ -n "$outcome" ] && [ -n "$CREATED" ]; then
+        if [ "$outcome" = laid ] || { [ "$outcome" = refused ] && [ "$CREATED" = 0 ]; }; then stream=$STATE/create-agent.out
+        else stream=$STATE/create-agent.err
+        fi
+        if [ -f "$stream" ]; then
+            blank; say "An earlier run of setup ran create-agent.sh and stopped before its report. Setup reports what that run found: create-agent.sh ended with $CREATED. Its last words:"
+            shown "$stream"
+            make_report "$confirmed" "$outcome" "$CREATED" "$place" <"$stream"
+            send_laid "$agent"; return 0
+        fi
+    fi
+    if ! point_agents "$place"; then
+        rec_put "$STATE/laying" "confirmed=$confirmed" "outcome=refused" || refuse "Setup cannot write its record." "Type $START to try again."
+        blank; say "$STANDING"
+        say "To set up this agent here, take that agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7."
+        make_report "$confirmed" refused null null <<<"$STANDING"
+        send_laid "$agent"; return 0
+    fi
     home_quota "$place"
     # A laying that stopped with no report leaves its record here. Its root, if it stands,
     # was laid by that run, which this run cannot judge.
@@ -1925,6 +1960,7 @@ $stood}"
     args+=(--connector-role operator "${QUOTA[@]}" --apply)
     say "Setup runs create-agent.sh, which makes the agent's two accounts and its folder. This takes a minute."
     create_agent "${args[@]}"
+    rec_set "$STATE/laying" exit "$CREATED" || refuse "Setup cannot write its record." "Type $START to try again."
     if [ -d "$R$ADMIN_BASE/$agent" ] && [ ! -L "$R$ADMIN_BASE/$agent" ]; then
         if [ "$CREATED" = 0 ]; then outcome=laid stream=$STATE/create-agent.out
         else outcome=admitted stream=$STATE/create-agent.err
@@ -1944,15 +1980,18 @@ second_run() {
     local console agent since
     console=$(rec_get "$STATE/paired" console); agent=$(rec_get "$STATE/paired" agent); since=$(rec_get "$STATE/paired" since)
     blank; say "This machine is paired with Weaver Web at ${console:-an unknown address}, as the agent ${agent:-unnamed}, since ${since:-an unknown date}."
-    [ -z "$agent" ] || { link_again "$agent"; model_step; lay_agent "$agent"; }
+    [ -z "$agent" ] || { link_again "$agent"; model_step; }
     case $SECOND_RUN in
-    stop) say "Setup runs once on a paired machine, so it stops here."; exit 0 ;;
+    stop) [ -z "$agent" ] || lay_agent "$agent"
+        say "Setup runs once on a paired machine, so it stops here."; exit 0 ;;
     ask)
+        # The checks come before the agent's step, which may wait for Confirm or stop.
         say "Setup checks the network and the card again, and compares this machine with its survey file. It leaves the disks as they are."
         do_network; do_card; compare_survey
         if [ -n "$PLANES_DIFFER" ]; then blank; say "The card is as setup needs it. The network is not as it was at the pairing, as said above."
         else blank; say "The network and the card are as setup needs them."
         fi
+        [ -z "$agent" ] || lay_agent "$agent"
         say "Nothing else changes on a paired machine in this version of setup."; exit 0 ;;
     esac
 }

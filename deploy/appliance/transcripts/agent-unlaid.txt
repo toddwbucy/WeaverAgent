@@ -21,4 +21,4 @@ The confirmed choices name no file type, so the agent cannot be set up from them
 Weaver Web took setup's report on the agent.
 
 The agent was not set up.
-What stopped it is above, and all of it is in /var/lib/weaver-setup/create-agent.log. Correct it, then type weaver-setup, and setup asks Weaver Web again.
+What stopped it is above. Correct it, then type weaver-setup, and setup asks Weaver Web again.

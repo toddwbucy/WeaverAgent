@@ -23,4 +23,4 @@ The agent's config root, /etc/weaver/admin/first, stood before this run, so setu
 Weaver Web took setup's report on the agent.
 
 The agent was not set up.
-What stopped it is above, and all of it is in /var/lib/weaver-setup/create-agent.log. Correct it, then type weaver-setup, and setup asks Weaver Web again.
+What stopped it is above. Correct it, then type weaver-setup, and setup asks Weaver Web again.
