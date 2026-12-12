@@ -153,7 +153,7 @@ P=(
  "the second run writes the survey file again@@$F@@        do_network; do_card; compare_survey@@        do_network; do_card; do_survey; compare_survey@@the second run wrote the survey file again"
  "the second run finds every machine the same@@walk/read-lines.py@@    emit(*([\"differs\"] + what if what else [\"same\"]))@@    emit(\"same\")@@where the machine differs from its survey file"
  "the second run does not compare@@$F@@        do_network; do_card; compare_survey@@        do_network; do_card@@the second run compares the machine with its survey file"
- "a drive not mounted names every member@@walk/read-lines.py@@        keys = (\"mounted\",) if a.get(\"mounted\") != b.get(\"mounted\") else DRIVE_MEMBERS@@        keys = DRIVE_MEMBERS@@a drive not mounted now is named as such"
+ "a drive not mounted names every member@@walk/read-lines.py@@        keys = (\"mounted\",) if differ(a.get(\"mounted\"), b.get(\"mounted\")) else DRIVE_MEMBERS@@        keys = DRIVE_MEMBERS@@a drive not mounted now is named as such"
  "a paired machine with no survey file is given one@@$F@@    if [ \"\$out\" = nofile ]; then
         say@@    if [ \"\$out\" = nofile ]; then
         do_survey; say@@the second run wrote a survey file, or did not survey"
@@ -255,8 +255,8 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
  "a prefix at Weaver Web's address is not named@@$F@@        if [[ \$e == */* ]]; then@@        if false; then@@W7: Weaver Web's address with a prefix is refused by name"
  "the question does not say no prefix@@$F@@        say \"Type its address on the management network, with no prefix such as /24,\"@@        say \"Type its address on the management network,\"@@W7: the question for Weaver Web's address says that no prefix is wanted"
  "the question's prompt is the long line@@$F@@        ask \"Weaver Web's address:\"@@        ask \"Type its address on the management network, or its address and port as Weaver Web shows them:\"@@W7: lines of the question past 80 columns"
- "a setting NetworkManager refuses is taken@@$F@@        if ! write_card \"\$c\" \"\$how\" \"\$a\" \"\$gw\" \"\$dns\"; then@@        if ! write_card \"\$c\" \"\$how\" \"\$a\" \"\$gw\" \"\$dns\" && false; then@@W2: a setting NetworkManager refuses is said, and the loop offered again"
- "a card that got no address is taken@@$F@@        if wait_address \"\$c\" \"\$how\" \"\$a\"; then@@        if wait_address \"\$c\" \"\$how\" \"\$a\" || true; then@@W2: a card that gets no address says so and offers the loop again"
+ "a setting NetworkManager refuses is taken@@$F@@        if [ \"\$r\" = 1 ]; then@@        if false; then@@W2: a setting NetworkManager refuses is said, and the loop offered again"
+ "a card that got no address is taken@@$F@@        if [ \"\$r\" = 0 ] && wait_address \"\$c\" \"\$how\" \"\$a\"; then@@        if [ \"\$r\" = 0 ] && { wait_address \"\$c\" \"\$how\" \"\$a\" || true; }; then@@W2: a connection up with no address is waited for, then said"
  "the wait looks once@@$F@@NET_LOOKS=5@@NET_LOOKS=1@@the wait for an address"
  "the connection is not brought up@@$F@@    timeout \$((NET_WAIT + 10)) nmcli --wait \"\$NET_WAIT\" connection up -- \"\$name\" >/dev/null 2>>\"\$LOGS/network.log\"@@    :@@W2: two cards with no address, each typed: written, shown, and given a plane"
  "an older connection of the name is kept@@$F@@    if grep -qxF -- \"\$name\" <<<\"\$names\"; then@@    if false; then@@the first attempt's connection"
@@ -294,7 +294,7 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
  "a word setup does not know runs setup@@$F@@*) say \"Use: weaver-setup, or weaver-setup --check to read this machine as setup does and change nothing.\"; exit 2 ;;@@*) ;;@@--check: a word setup does not know is refused with its use, exit 2"
  "the check reads no files@@$F@@    check_files
     blank; read_net; show_net@@    blank; read_net; show_net@@--check: a refusal is printed as setup prints it, with its exit status, and the readings' logs shown"
- "a library link that leaves the folder is compared where it lands@@walk/read-lines.py@@                if os.path.abspath(f).startswith(folder + \"/\") and not os.path.realpath(f).startswith(inside):@@                if os.path.abspath(f).startswith(folder + \"/\") and False:@@W3: a link in the stack's folder to a file outside it is refused, by its name"
+ "a library link that leaves the folder is compared where it lands@@walk/read-lines.py@@                if os.path.abspath(f).startswith(base + \"/\") and not os.path.realpath(f).startswith(inside):@@                if os.path.abspath(f).startswith(base + \"/\") and False:@@W3: a link in the stack's folder to a file outside it is refused, by its name"
  "the seal is judged by the stamp alone@@$F@@    if [ ! -e \"\$STAMP\" ] && [ ! -L \"\$STAMP\" ] && [ ! -e \"\$MANIFEST\" ] && [ ! -L \"\$MANIFEST\" ]; then@@    if [ ! -e \"\$STAMP\" ] && [ ! -L \"\$STAMP\" ]; then@@--check: a MANIFEST with no stamp is a damaged seal, refused as setup refuses it"
  "the seal is judged by the MANIFEST alone@@$F@@    if [ ! -e \"\$STAMP\" ] && [ ! -L \"\$STAMP\" ] && [ ! -e \"\$MANIFEST\" ] && [ ! -L \"\$MANIFEST\" ]; then@@    if [ ! -e \"\$MANIFEST\" ] && [ ! -L \"\$MANIFEST\" ]; then@@--check: a stamp with no MANIFEST is a damaged seal, refused as setup refuses it"
  "setup itself reads a build target@@$F@@    if [ -n \"\$UNSEALED\" ]; then
@@ -381,10 +381,45 @@ finish@@the model step's place"
  "the models disk is offered for the state@@$F@@[ \"\$role\" = models ] && orole=state@@[ \"\$role\" = state ] && orole=state@@W4: the models disk is refused as the state disk"
  "the paired record is not checked@@$F@@\"since=\$(date -u +%Y-%m-%d)\" || rec_fail@@\"since=\$(date -u +%Y-%m-%d)\"@@W7: a record of the pairing that cannot be written"
  "the stack folder is not normalized@@walk/read-lines.py@@base = os.path.normpath(folder)@@base = folder@@W3: a link to a file outside the stack's folder is refused where the record ends in a slash"
- "an unknown member is a difference though the same@@walk/read-lines.py@@if any(old.get(k, gone) != new.get(k, gone) for k in (set(old) | set(new)) - known):@@if (set(old) | set(new)) - known:@@W9: a member no version knows, the same on both sides"
+ "an unknown member is a difference though the same@@walk/read-lines.py@@if any((k in old) != (k in new) or differ(old.get(k), new.get(k)) for k in (set(old) | set(new)) - known):@@if (set(old) | set(new)) - known:@@W9: a member no version knows, the same on both sides"
+ "the values are compared by Python's ==@@walk/read-lines.py@@        return json.dumps(a, sort_keys=True) != json.dumps(b, sort_keys=True)@@        return a != b@@W9: a member no version knows, 1 in the file and true now"
  "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
+ "a disk whose partitions changed is erased@@$F@@ || [ \"\${D_DETAIL[\$j]}\" != \"\$detail\" ]@@@@W4: a disk whose partitions changed since it was shown is not erased"
  "a stopped hand-over is chosen again@@$F@@    if [ -n \"\$u\" ] && [ -n \"\$p\" ] && fstab_has \"\$role\" \"\$u\" \"\$p\" && mounted_here \"\$u\" \"\$p\"; then@@    if false; then@@W5: the next run finishes the hand-over"
+ "the anchor check refuses no row@@tests/perturb-walk.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-walk.sh: a row standing twice"
 )
+# **Every row's text to change stands once**, read as the run below reads it, in the file
+# it perturbs, before any row runs: a row that matches nothing, or two places or more, is
+# refused by name with its count, and no row runs. NAME checks that row alone.
+# PERTURB_ANCHORS_ONLY=1 makes the check the whole run: 0 where every row stands once.
+anchors() {
+    local spec name rest rel old
+    for spec in "${P[@]}"; do
+        name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}
+        [ -z "$ONLY" ] || [ "$name" = "$ONLY" ] || continue
+        printf '%s\0%s\0%s\0' "$name" "$rel" "$old"
+    done | python3 -I -c '
+import sys
+f = sys.stdin.buffer.read().decode("utf-8", "surrogateescape").split("\0")[:-1]
+root, bad, n = sys.argv[1], 0, 0
+for name, rel, old in zip(f[0::3], f[1::3], f[2::3]):
+    n += 1
+    try:
+        c = open(root + "/" + rel, encoding="utf-8", errors="surrogateescape").read().count(old)
+    except OSError:
+        c = "no file"
+    if c != 1:
+        bad += 1
+        print("STALE    %s: its text to change stands %s times in %s" % (name, c, rel))
+print("== %d rows checked, %d refused" % (n, bad))
+sys.exit(1 if bad else 0)
+' "$ROOT"
+}
+anchors_said=$(anchors); anchors_rc=$?
+if [ "$anchors_rc" != 0 ] || [ -n "${PERTURB_ANCHORS_ONLY:-}" ]; then
+    printf '%s\n' "$anchors_said"
+    exit "$anchors_rc"
+fi
 fails=0 runs=0
 for spec in "${P[@]}"; do
     name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}

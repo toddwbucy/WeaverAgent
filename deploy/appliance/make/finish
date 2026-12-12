@@ -61,6 +61,8 @@ fi
 # The seal still holds: every file line of the MANIFEST checks under the root, and every
 # link names the target it names, so a file changed after seal is never powered off with.
 # The MANIFEST is seal's: sha256sum's lines, seal's links marker, then path TAB target.
+# sha256sum escapes a name's backslash, newline and carriage return (\\, \n, \r, GNU
+# coreutils 9), and seal's links its backslash, tab and newline (\\, \t, \n).
 out=$(python3 -I - "$R/etc/weaver-appliance/MANIFEST" "$R" '# links: path TAB target, C-locale order' 2>&1 <<'PY'
 import hashlib, os, sys
 mf, root, mark = sys.argv[1:]
@@ -70,7 +72,7 @@ def unescape(t, tab):
         c = t[i]
         if c == "\\" and i + 1 < len(t):
             n = t[i + 1]
-            o.append({"\\": "\\", "n": "\n", "t": "\t" if tab else "\\t"}.get(n, "\\" + n)); i += 2
+            o.append({"\\": "\\", "n": "\n", "t": "\t" if tab else "\\t", "r": "\\r" if tab else "\r"}.get(n, "\\" + n)); i += 2
         else:
             o.append(c); i += 1
     return "".join(o)

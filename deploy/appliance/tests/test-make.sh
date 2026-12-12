@@ -1197,6 +1197,17 @@ running fm; echo "a file of the scope" >"$S/w/fm/root/etc/weaver-note"; sh_seal 
 finish_refuses fm finish-manifest root 1 '^  /etc/weaver-note \(its contents changed\)$' "a file changed after the seal refuses, naming it, before anything changes"
 grep -q '^Not finished\. The machine is not as its MANIFEST says:$' "$S/out/finish-manifest.txt" && ! grep -q 'systemd-random-seed' "$S/w/fm/calls" \
     && [ -e "$S/w/fm/root/var/lib/systemd/random-seed" ] && ok "  and the seed, the logs and the services are left as they stand" || bad "  finish: something changed after the MANIFEST did not hold"
+# A name sha256sum escapes: a carriage return reads as \r, a backslash then r as \\r, and
+# finish decodes each to its own file.
+running fc; printf 'carried\n' >"$S/w/fc/root/etc/weaver-cr$(printf '\r')x"; sh_seal fc
+rc=$(run_finish fc finish-cr root)
+[ "$rc" = 0 ] && ! grep -q 'not as its MANIFEST says' "$S/out/finish-cr.txt" \
+    && ok "finish: a file whose name holds a carriage return still checks against the MANIFEST" \
+    || { bad "finish: a carriage return in a name: exit $rc"; sed 's/^/      | /' "$S/out/finish-cr.txt" | cat -v; }
+running fb; printf 'one\n' >"$S/w/fb/root/etc/weaver-cr$(printf '\r')x"; printf 'two\n' >"$S/w/fb/root/etc/weaver-cr\\rx"; sh_seal fb
+echo "# changed after the seal" >>"$S/w/fb/root/etc/weaver-cr\\rx"
+finish_refuses fb finish-backslash-r root 1 '^  /etc/weaver-cr\\rx \(its contents changed\)$' "a backslash then r in a name is that name, not a carriage return"
+[ "$(grep -c 'its contents changed' "$S/out/finish-backslash-r.txt")" = 1 ] && ok "  and the file with the carriage return still checks" || bad "  finish: the carriage return's file was read as changed"
 running fs; sh_seal fs; touch "$S/w/fs/seed-stop-fails"
 finish_refuses fs finish-seed root 1 '^Not finished\. systemd-random-seed did not stop: Job for systemd-random-seed\.service canceled\.$' "a random seed service that does not stop refuses, with systemctl's words"
 grep -q '^auditctl ' "$S/w/fs/calls" && bad "  finish: auditd was stopped after the seed's service did not stop" || ok "  before auditd is stopped or any log is emptied"
@@ -1659,6 +1670,18 @@ chmod 0755 "$S/w/m3/root/home/held"
 [ "$rc" = 1 ] && grep -qE '^2\.4 +missing +every authorized key, .*which find could not read whole among them$' "$S/out/parts-unscanned.txt" \
     && ok "check-parts 2.4: a folder find cannot read whole is missing, never read as no key" \
     || { bad "check-parts 2.4: a scan that did not finish: exit $rc"; grep -E '^2\.4 ' "$S/out/parts-unscanned.txt" | sed 's/^/      | /'; }
+
+# ---------------------------------------------------------------- the driver's anchor check
+# perturb-make.sh refuses a row whose text to change does not stand exactly once, by name,
+# before any row runs: in a copy where one row's text stands twice, its check names that
+# row and the count, and no row is run.
+mkdir -p "$S/anchors" && cp -rp "$ROOT"/{walk,tests,make} "$S/anchors/"
+printf '# %s\n' 'case ${WEAVER_WEB_UNITS:-/} in /*) ;;' >>"$S/anchors/make/finish-copy"
+said=$(PERTURB_ANCHORS_ONLY=1 bash "$S/anchors/tests/perturb-make.sh" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qxF 'STALE    fc takes a relative units folder: its text to change stands 2 times in make/finish-copy' <<<"$said" \
+    && ! grep -qE '^(CAUGHT|MISSED|NOT RUN) ' <<<"$said"; then
+    ok "perturb-make.sh: a row whose text to change stands twice is refused by name, and no row runs"
+else bad "perturb-make.sh: a row standing twice: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
 
 # ---------------------------------------------------------------- the guard and the tripwire
 if [ -s "$S/guard.log" ]; then bad "a call reached the guard: $(head -n 3 "$S/guard.log" | tr '\n' ' ')"; else ok "no call slipped past a stand-in"; fi

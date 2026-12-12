@@ -1007,12 +1007,15 @@ lay_disk() {
         again "That is not this disk's name, so nothing was changed." "Choose the disk again."; return 1
     fi
     # The disks are read again just before the erase. A name that now names another device,
-    # or a disk whose size, serial or contents changed, or that is now in use, is not erased.
+    # or a disk whose size, serial, filesystem, partitions or use changed since it was shown,
+    # or that is now in use, is not erased.
     local name=${D_NAME[$i]} path=${D_PATH[$i]} size=${D_SIZE[$i]} serial=${D_SERIAL[$i]} uuid=${D_UUID[$i]} fs=${D_FS[$i]} k j=
+    local detail=${D_DETAIL[$i]} status=${D_STATUS[$i]}
     read_disks
     for k in "${!D_NAME[@]}"; do [ "${D_NAME[$k]}" != "$name" ] || j=$k; done
     if [ -z "$j" ] || [ "${D_PATH[$j]}" != "$path" ] || [ "${D_SIZE[$j]}" != "$size" ] || [ "${D_SERIAL[$j]}" != "$serial" ] \
-        || [ "${D_UUID[$j]}" != "$uuid" ] || [ "${D_FS[$j]}" != "$fs" ] || [ "${D_STATUS[$j]}" = system ] || [ "${D_STATUS[$j]}" = inuse ]; then
+        || [ "${D_UUID[$j]}" != "$uuid" ] || [ "${D_FS[$j]}" != "$fs" ] || [ "${D_DETAIL[$j]}" != "$detail" ] \
+        || [ "${D_STATUS[$j]}" != "$status" ] || [ "${D_STATUS[$j]}" = system ] || [ "${D_STATUS[$j]}" = inuse ]; then
         again "The disk $name is not as it was shown, so nothing was changed." "Choose the disk again."; return 1
     fi
     i=$j

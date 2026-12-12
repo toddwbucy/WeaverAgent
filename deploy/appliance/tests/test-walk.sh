@@ -46,7 +46,8 @@ cat >"$B/lsblk" <<'EOF'
 #!/usr/bin/python3 -I
 # stand-in lsblk: the world's disks as lsblk -J prints them. The world's file serial-at,
 # "N DISK SERIAL", gives DISK the serial SERIAL from the Nth call on, as a disk swapped
-# under the same name between two readings.
+# under the same name between two readings. Its file parts-at, "N DISK FSTYPES", gives
+# DISK those partitions from the Nth call on, as one made between two readings.
 import json, os, sys
 w = os.environ["WALK_WORLD"]
 cp = os.path.join(w, "lsblk-count")
@@ -57,6 +58,11 @@ if os.path.exists(sa):
     at, disk, serial = open(sa).read().split()
     if n >= int(at):
         open(os.path.join(w, "disks", disk, "serial"), "w").write(serial + "\n")
+pa = os.path.join(w, "parts-at")
+if os.path.exists(pa):
+    at, disk, parts = open(pa).read().split()
+    if n >= int(at):
+        open(os.path.join(w, "disks", disk, "parts"), "w").write(parts + "\n")
 def rd(d, f):
     p = os.path.join(d, f)
     return open(p).read().strip() if os.path.exists(p) else None
@@ -1160,10 +1166,18 @@ rc=$(rc_of walk sudo w1 sudo-at-console "WALK_RUNNER=sudo through sudo's own ter
 want "W1: through sudo, the console is the terminal sudo names" sudo-at-console 1 "$rc" '== The network ==' 'stopped without an answer' 'Type sudo weaver-setup to go on'
 rm -f "$S/w/w1/tty"
 mkdir -p "$S/w/w1/root/var/lib/weaver-setup"
-( exec 9>>"$S/w/w1/root/var/lib/weaver-setup/lock"; flock 9; exec sleep 30 ) & HOLDER=$!; sleep 0.3
-rc=$(rc_of walk root w1 refused-lock-held "A second walk while another holds the lock." </dev/null)
-kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null
-want "W1: the lock holds a second walk out" refused-lock-held 1 "$rc" '^Setup is already running on this machine\.$'
+# The holder says it holds the lock only once flock has taken it, and the second walk
+# starts only once that word has come, within 10 seconds: elapsed time is no evidence.
+rm -f -- "$S/lock-held"; mkfifo "$S/lock-held"
+( exec 9>>"$S/w/w1/root/var/lib/weaver-setup/lock"; flock 9 && echo held >"$S/lock-held"; exec sleep 30 ) & HOLDER=$!
+# Opened for reading and writing, so the open never waits for the holder and the read's
+# own bound holds.
+exec 8<>"$S/lock-held"; held=; read -r -t 10 -u 8 held || true; exec 8<&-
+if [ "$held" = held ]; then
+    rc=$(rc_of walk root w1 refused-lock-held "A second walk while another holds the lock." </dev/null)
+    want "W1: the lock holds a second walk out" refused-lock-held 1 "$rc" '^Setup is already running on this machine\.$'
+else bad "W1: the lock's holder did not say it held the lock within 10 seconds"; fi
+kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null; rm -f -- "$S/lock-held"
 rc=$(rc_of walk root w1 stopped-no-answer "The person gives no answer at the first question." </dev/null)
 want "W1: no answer stops the walk, and says how to go on" stopped-no-answer 1 "$rc" 'Setup stopped without an answer' 'Type weaver-setup to go on from here'
 
@@ -1531,6 +1545,13 @@ rc=$(rc_of walk root w4t refused-disk-swapped "The disk chosen is swapped for an
 want "W4: a disk not as it was shown is not erased, and is chosen again" refused-disk-swapped 1 "$rc" \
     '^The disk sdb is not as it was shown, so nothing was changed\.$' '^Choose the disk again\.$' 'serial drive-scsi9'
 [ "$(calls w4t mkfs)" = 0 ] && [ "$(calls w4t wipefs)" = 0 ] && ok "  and nothing is erased" || bad "a swapped disk was erased"
+# A partition made on the chosen disk between the choice and the erase: its name, size,
+# serial and filesystem are as shown, its contents are not, so it is not erased.
+world w4u; echo "2 sdb ext4" >"$S/w/w4u/parts-at"
+rc=$(rc_of walk root w4u refused-disk-parted "A partition is made on the disk chosen before its name is typed." < <(printf %s "$NETY"$'2\nsdb\n'))
+want "W4: a disk whose partitions changed since it was shown is not erased" refused-disk-parted 1 "$rc" \
+    '^The disk sdb is not as it was shown, so nothing was changed\.$' '^Choose the disk again\.$' 'holds partitions: ext4'
+[ "$(calls w4u mkfs)" = 0 ] && [ "$(calls w4u wipefs)" = 0 ] && ok "  and nothing is erased" || bad "a disk whose partitions changed was erased"
 # The look into a disk replays no journal: ext4 and XFS are mounted read-only with norecovery.
 grep -q '^mount -o ro,norecovery -- ' "$S/w/w4p/calls" && ! grep -q '^mount -o ro -- ' "$S/w/w4p/calls" \
     && ok "W4: a disk is looked into read-only, with no journal replayed" || bad "W4: the look's mount: $(grep '^mount -o' "$S/w/w4p/calls")"
@@ -2309,6 +2330,10 @@ want "W9: a member no version knows, the same on both sides, is no difference" s
 sed -i 's/"later": 1/"later": 2/' "$S/w/sr/survey-print"
 rc=$(rc_of walk ask sr second-run-unknown-differs "The member this setup does not know has another value now." < <(printf '\n'))
 want "W9: a member no version knows, with another value now, is a difference" second-run-unknown-differs 0 "$rc" '^This machine differs from its survey file, /etc/weaver/survey\.json, in '
+# true where the file has 1: JSON's two kinds, which Python's == reads as equal.
+sed -i 's/"later": 2/"later": true/' "$S/w/sr/survey-print"
+rc=$(rc_of walk ask sr second-run-unknown-kind "The member this setup does not know is 1 in the file and true now." < <(printf '\n'))
+want "W9: a member no version knows, 1 in the file and true now, is a difference" second-run-unknown-kind 0 "$rc" '^This machine differs from its survey file, /etc/weaver/survey\.json, in '
 rm -f "$S/w/sr/survey-print"; mv -f "$S/w/sr/survey.aside" "$S/w/sr/root/etc/weaver/survey.json"
 cp -p "$S/w/sr/net" "$S/w/sr/net.aside"
 sed -i 's#^addr 192\.0\.2\.10/24 dynamic$#addr 192.0.2.11/24 dynamic#' "$S/w/sr/net"
@@ -2416,6 +2441,18 @@ nonascii=$(LC_ALL=C grep -rnP '[^\x00-\x7f]' "${TX[@]}" "$ROOT/walk" | head)
 [ -z "$nonascii" ] && ok "every transcript and file of the walk is ASCII" || { bad "non-ASCII:"; sed 's/^/      | /' <<<"$nonascii"; }
 long=$(grep -hvE '^##|^ {2}[0-9]|^ {2}(lo|enp)' "${TX[@]}" | grep -E '^[A-Z]' | awk '{ n = split($0, a, /[.?:] /); for (i = 1; i <= n; i++) if (split(a[i], w, " ") > 24) { print; break } }' | sort -u | head)
 [ -z "$long" ] && ok "no printed sentence runs past 24 words" || { bad "long sentences:"; sed 's/^/      | /' <<<"$long"; }
+
+# ---------------------------------------------------------------- the driver's anchor check
+# perturb-walk.sh refuses a row whose text to change does not stand exactly once, by name,
+# before any row runs: in a copy where one row's text stands twice, its check names that
+# row and the count, and no row is run.
+mkdir -p "$S/anchors" && cp -rp "$ROOT"/{walk,tests} "$S/anchors/"
+printf '# %s\n' 'NET_LOOKS=5' >>"$S/anchors/walk/weaver-setup"
+said=$(PERTURB_ANCHORS_ONLY=1 bash "$S/anchors/tests/perturb-walk.sh" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qxF 'STALE    the wait looks once: its text to change stands 2 times in walk/weaver-setup' <<<"$said" \
+    && ! grep -qE '^(CAUGHT|MISSED|NOT RUN) ' <<<"$said"; then
+    ok "perturb-walk.sh: a row whose text to change stands twice is refused by name, and no row runs"
+else bad "perturb-walk.sh: a row standing twice: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
 
 # ---------------------------------------------------------------- no wire tripped
 [ -s "$S/guard.log" ] && { bad "a call slipped past the stand-ins:"; sed 's/^/      | /' "$S/guard.log"; } || ok "no call slipped past the stand-ins"

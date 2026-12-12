@@ -484,13 +484,15 @@ The walk never calls it. Three rules hold:
 
 As root, for the agent `<agent>`, whose unit's instance `<instance>` is the name as
 `systemd-escape -- <agent>` prints it: the two differ where the name holds a `-`, and the
-config's folder takes the name as it is. This exact form has not been run:
+config's folder takes the name as it is. The unit's name is quoted whole, so the shell
+passes an escaped instance's backslashes to systemctl as they are. This exact form has
+not been run:
 
-    systemctl stop weaver-web-admin-con@<instance>.service
+    systemctl stop 'weaver-web-admin-con@<instance>.service'
     setpriv --reuid=weaver-admincon --regid=weaver-admincon --init-groups -- \
         sh -c 'umask 022; exec /opt/weaver-web/bin/admin-con setup pull \
             --config /etc/weaver-web/connectors/<agent>/admin/admin-con.toml --into <models_dir>'
-    systemctl start weaver-web-admin-con@<instance>.service
+    systemctl start 'weaver-web-admin-con@<instance>.service'
 
 It writes one JSON line per file, then one for the whole: `pulled` 0, `fault` 1, `usage`
 2, `unreachable` 3, `refused` 4. A run again skips what is right and resumes a cut file.

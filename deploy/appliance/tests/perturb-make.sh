@@ -64,15 +64,17 @@ if [ \"\$RUNNING\" = 1 ]; then@@if [ \"\$RUNNING\" = 1 ]; then@@check-parts last
     l=\$(awk@@finish: check-parts did not finish"
  "finish powers off with something standing@@$F_@@if [ \"\${#stands[@]}\" -gt 0 ]; then@@if false; then@@finish: a removal that did not take"
  "the random seed is not removed@@$F_@@rm -f -- \"\$R/var/lib/systemd/random-seed\"@@:@@finish: a sealed running machine"
- "the random seed's service is not stopped@@$F_@@systemctl stop systemd-random-seed.service@@:@@finish: after the power-off"
- "the random seed is removed before its service stops@@$F_@@systemctl stop systemd-random-seed.service
+ "the random seed's service is not stopped@@$F_@@out=\$(systemctl stop systemd-random-seed.service 2>&1); rc=\$?@@out=; rc=0@@finish: after the power-off"
+ "the random seed is removed before its service stops@@$F_@@out=\$(systemctl stop systemd-random-seed.service 2>&1); rc=\$?
+[ \"\$rc\" = 0 ] || refuse \"systemd-random-seed did not stop: \$(said \"\$out\" \"\$rc\")\" \"Stop it with systemctl stop systemd-random-seed.service, then run finish again.\"
 rm -f -- \"\$R/var/lib/systemd/random-seed\"@@rm -f -- \"\$R/var/lib/systemd/random-seed\"
-systemctl stop systemd-random-seed.service@@finish: a sealed running machine"
+out=\$(systemctl stop systemd-random-seed.service 2>&1); rc=\$?
+[ \"\$rc\" = 0 ] || refuse \"systemd-random-seed did not stop: \$(said \"\$out\" \"\$rc\")\" \"Stop it with systemctl stop systemd-random-seed.service, then run finish again.\"@@finish: a sealed running machine"
  "the temporary files are not removed@@$F_@@find \"\$R/tmp\" \"\$R/var/tmp\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null@@:@@finish: a sealed running machine"
  "the logs are not emptied@@$F_@@find \"\$R/var/log\" -xdev -type f -exec truncate -s 0 -- {} + 2>/dev/null@@:@@finish: a sealed running machine"
  "the journal's files stay@@$F_@@find \"\$R/var/log/journal\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null@@:@@finish: the journal or a rotated log stands"
  "the rotated logs stay@@$F_@@ \\( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \\) -delete 2>/dev/null@@ -name nothing -delete 2>/dev/null@@finish: the journal or a rotated log stands"
- "journald keeps writing to /var@@$F_@@; journalctl --relinquish-var@@@@finish: after the power-off"
+ "journald keeps writing to /var@@$F_@@out=\$(journalctl --relinquish-var 2>&1); rc=\$?@@out=; rc=0@@finish: after the power-off"
  "auditd is not stopped@@$F_@@if ! out=\$(auditctl --signal stop 2>&1); then@@if ! out=\$(true); then@@finish: after the power-off"
  "finish goes on when auditd does not stop@@$F_@@    refuse \"auditctl did not stop auditd: \${l:-it said nothing}\"@@    true \"auditctl did not stop auditd: \${l:-it said nothing}\"@@finish: an auditd that does not stop refuses"
  "finish's audit refusal says no words@@$F_@@auditctl did not stop auditd: \${l:-it said nothing}@@auditctl did not stop auditd@@finish: an auditd that does not stop refuses"
@@ -217,8 +219,8 @@ parts_read \"\$CUT_PARTS\"
  "the cut's parts hold no 2.21@@$FC_@@2.8 2.20 2.21 2.22 2.23\"@@2.8 2.20 2.22 2.23\"@@finish-copy job: a whole copy"
  "the cut's parts hold no 2.6@@$FC_@@2.5 2.6 2.8 2.20 2.21 2.22 2.23\"@@2.5 2.8 2.20 2.21 2.22 2.23\"@@finish-copy job: a whole copy"
  "fc job's refusal does not name the connection files@@$FC_@@, the host keys and the connection files stand as they stood.@@ and the host keys stand as they stood.@@finish-copy job: session refusing took the way in"
- "fc job bounds no wait@@$FC_@@out=\$(timeout \"\$BOUND\" \"\$@\" 2>&1); rc=\$?@@out=\$(\"\$@\" 2>&1); rc=\$?@@finish-copy job: the order of its calls"
- "fc job reads a timeout as a failure@@$FC_@@[ \"\$rc\" != 124 ] || refuse \"\$* did not end@@true || refuse \"\$* did not end@@finish-copy job: dnf-hang refusing refuses before the cut"
+ "fc job bounds no wait@@$FC_@@out=\$(timeout --kill-after=10 \"\$BOUND\" \"\$@\" 2>&1); rc=\$?@@out=\$(\"\$@\" 2>&1); rc=\$?@@finish-copy job: the order of its calls"
+ "fc job reads a timeout as a failure@@$FC_@@[ \"\$rc\" != 124 ] && [ \"\$rc\" != 137 ] || refuse \"\$* did not end@@true || refuse \"\$* did not end@@finish-copy job: dnf-hang refusing refuses before the cut"
  "fc job stops the timers unbounded@@$FC_@@bounded systemctl stop '*.timer'@@systemctl stop '*.timer'@@finish-copy job: timers-hang refusing refuses before the cut"
  "fc job stops NetworkManager unbounded@@$FC_@@bounded systemctl stop NetworkManager.service@@systemctl stop NetworkManager.service@@finish-copy job: nm-hang failing refuses"
  "I8 reads no tmpfiles line@@$C_@@owned \"\$t\" root 644 file@@:@@check-parts I8: no tmpfiles line for the address lines' folder"
@@ -391,6 +393,8 @@ if@@finish-copy job: nm-stop failing refuses"
  "fc takes a relative units folder@@$FC_@@case \${WEAVER_WEB_UNITS:-/} in /*) ;;@@case \${WEAVER_WEB_UNITS:-/} in *) ;;@@finish-copy: a relative units folder"
  "A4 runs the image's program check@@$C_@@[ -f \"\$pcd/program_check.py\" ] || pcd=\$(dirname -- \"\$REPO\")@@pcd=\$R/opt/weaver/deploy@@check-parts A4: the image's program check ran"
  "finish takes a file changed after the seal@@$F_@@ok = d.hexdigest() == h@@ok = True@@finish: a file changed after the seal"
+ "finish reads \\r as a backslash and r@@$F_@@, \"r\": \"\\\\r\" if tab else \"\\r\"}@@}@@finish: a carriage return in a name"
+ "the anchor check refuses no row@@tests/perturb-make.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-make.sh: a row standing twice"
 )
 # One row for each report line: what the part's check found, and what it could not read,
 # is dropped before it is told.
@@ -409,6 +413,38 @@ for line in text.split("\n"):
     sys.stdout.write("what %s finds is dropped@@%s@@%s\n@@%s\n@@%s\0" % (ident, rel, line, new, want))
 PYEOF
 )
+# **Every row's text to change stands once**, read as the run below reads it, in the file
+# it perturbs, before any row runs: a row that matches nothing, or two places or more, is
+# refused by name with its count, and no row runs. NAME checks that row alone.
+# PERTURB_ANCHORS_ONLY=1 makes the check the whole run: 0 where every row stands once.
+anchors() {
+    local spec name rest rel old
+    for spec in "${P[@]}"; do
+        name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}
+        [ -z "$ONLY" ] || [ "$name" = "$ONLY" ] || continue
+        printf '%s\0%s\0%s\0' "$name" "$rel" "$old"
+    done | python3 -I -c '
+import sys
+f = sys.stdin.buffer.read().decode("utf-8", "surrogateescape").split("\0")[:-1]
+root, bad, n = sys.argv[1], 0, 0
+for name, rel, old in zip(f[0::3], f[1::3], f[2::3]):
+    n += 1
+    try:
+        c = open(root + "/" + rel, encoding="utf-8", errors="surrogateescape").read().count(old)
+    except OSError:
+        c = "no file"
+    if c != 1:
+        bad += 1
+        print("STALE    %s: its text to change stands %s times in %s" % (name, c, rel))
+print("== %d rows checked, %d refused" % (n, bad))
+sys.exit(1 if bad else 0)
+' "$ROOT"
+}
+anchors_said=$(anchors); anchors_rc=$?
+if [ "$anchors_rc" != 0 ] || [ -n "${PERTURB_ANCHORS_ONLY:-}" ]; then
+    printf '%s\n' "$anchors_said"
+    exit "$anchors_rc"
+fi
 fails=0 runs=0
 for spec in "${P[@]}"; do
     name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}

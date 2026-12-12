@@ -566,21 +566,24 @@ def report(path):
             raise Bad()
         old = report_of(f.read(REPORT_MOST + 1))
     new = report_of(sys.stdin.buffer.read(REPORT_MOST + 1))
+    # Values are compared as JSON writes them, so true and 1, or 1 and 1.0, differ.
+    def differ(a, b):
+        return json.dumps(a, sort_keys=True) != json.dumps(b, sort_keys=True)
+
     what = []
-    if old.get("format") != new.get("format") or old.get("stage") != new.get("stage"):
+    if differ(old.get("format"), new.get("format")) or differ(old.get("stage"), new.get("stage")):
         what.append("format")
-    what += [k for k in MEMBERS if old.get(k) != new.get(k)]
+    what += [k for k in MEMBERS if differ(old.get(k), new.get(k))]
     od, nd = drives_by_role(old), drives_by_role(new)
     for role in ("state", "models"):
         a, b = od.get(role) or {}, nd.get(role) or {}
         # A drive mounted on one side alone lacks its other members there, so its mount
         # alone is named.
-        keys = ("mounted",) if a.get("mounted") != b.get("mounted") else DRIVE_MEMBERS
-        what += ["%s_drive.%s" % (role, k) for k in keys if a.get(k) != b.get(k)]
+        keys = ("mounted",) if differ(a.get("mounted"), b.get("mounted")) else DRIVE_MEMBERS
+        what += ["%s_drive.%s" % (role, k) for k in keys if differ(a.get(k), b.get(k))]
     known = set(MEMBERS) | {"format", "stage", "taken", "drives", "network"}
     # A member no version here knows is named where it differs, or stands on one side alone.
-    gone = object()
-    if any(old.get(k, gone) != new.get(k, gone) for k in (set(old) | set(new)) - known):
+    if any((k in old) != (k in new) or differ(old.get(k), new.get(k)) for k in (set(old) | set(new)) - known):
         what.append("other")
     emit(*(["differs"] + what if what else ["same"]))
 
