@@ -29,4 +29,5 @@ Its reason is in /var/lib/weaver-setup/survey.log.
 Weaver Web holds the survey sent at the pairing. This version of setup neither writes the file again nor sends it.
 
 The card is as setup needs it. The network is not as it was at the pairing, as said above.
+The agent first was set up on 2027-01-05.
 Nothing else changes on a paired machine in this version of setup.

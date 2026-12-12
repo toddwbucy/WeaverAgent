@@ -35,6 +35,22 @@ Modes, and what each prints:
   report FILE     on standard input: a report the survey wrote now. FILE is the survey
                   file written at the first run
                     same | differs WHAT... | nofile | fault
+  describe AGENT  on standard input: admin-con setup describe's lines, then "exit N"
+                    none | laying ID ARTIFACT SHA256S FILE_TYPE DEVICES CONTEXT TURN
+                    ADAPTER ADAPTER_SHA256 BASE_BLAKE3 SCALE | unlaid ID WHAT
+                    | other | refused REASON | unreachable | fault
+                  none: Confirm does not stand. SHA256S and DEVICES are comma-separated,
+                  as create-agent.sh takes them, and the adapter's four are "-" where the
+                  choices hold none. ID is the confirmed choices' identity, dt- and
+                  sixteen hex digits. unlaid: the laying holds a value create-agent.sh
+                  cannot be given, WHAT naming it. other: the answer names another agent
+  sent            on standard input: admin-con setup report's lines, then "exit N"
+                    accepted | refused REASON | unreachable | unknown | fault
+  laid ID OUTCOME EXIT FOLDER
+                  on standard input: the output the report's lines are taken from. EXIT
+                  and FOLDER are "null" where there is none. Prints the report, format
+                  weaver-laid/1 (WeaverTools docs/profiles/weaver-laid-format.md), on
+                  one line, or fault
 
 CODE is ten characters, FINGERPRINT sixty-four hex digits, both without their spaces.
 REASON is one of the reasons WeaverWeb names for that command, else "other".
@@ -77,6 +93,12 @@ LIFE_SECS = 600
 # 4c76a06690fea62ee56dfb58f713efc6e678bcd4, the head of WeaverWeb's survey reader, in its
 # main by 3dbd79e4. adopt: src/link/key_config.rs:280-283. Any other reads as other.
 REASONS = {
+    # setup describe and setup report: src/link/frames.rs:938-954 at
+    # a90b3854f7cf444df26093a9a3c5cc246f879d35, WeaverWeb's main of 2026-12-12.
+    "setup": {"not_live", "roster_mismatch", "already_connected", "silence", "wrong_plane",
+              "malformed", "store_unavailable", "admission_incomplete", "no_setup",
+              "setup_closed", "too_large", "not_verified", "not_picked", "busy", "cache_fault",
+              "wrong_door", "no_ticket"},
     "pair": {"busy", "box_and_name_live", "setup_closed", "request_refused", "frame_refused",
              "no_report", "code_missed", "report_refused", "format_refused"},
     "adopt": {"key_mismatch", "not_signed"},
@@ -117,6 +139,28 @@ MEMBERS = ("image", "kernel", "machine", "cpu", "memory", "driver", "cuda_runtim
 # a drive's free_bytes, which changes on any machine in use (the word of
 # 2026-11-26).
 DRIVE_MEMBERS = ("mounted", "label", "filesystem", "bytes", "project_quota")
+# The laying, as setup describe answers it once Confirm stands: src/link/frames.rs:673-700
+# at a90b3854. The confirmed choices' identity: src/store/identity.rs:137-140.
+CONFIRMED = re.compile(r"dt-[0-9a-f]{16}")
+# The member that carries it, in describe's laying and in the laid report alike: a name on
+# the wire, which nothing the walk prints shows (the walk's words, rule 2). This one line
+# is the words check's one exemption (tests/test-walk.sh, the words).
+ID_MEMBER = "tuple"  # the wire's member name
+SHA256 = re.compile(r"[0-9a-f]{64}")
+# An artifact is a file's place in its snapshot under the models disk,
+# models--OWNER--NAME/snapshots/COMMIT/PATH (src/hugging_face/cache.rs:56-67). WeaverWeb
+# admits a PATH of any byte but a control byte or a backslash (src/hugging_face/mod.rs:219);
+# the walk passes a narrower spelling, its own bound, so the path reaches create-agent.sh as
+# one word with no character a shell or TOML would read.
+ARTIFACT = re.compile(r"models--[A-Za-z0-9._-]{1,96}--[A-Za-z0-9._-]{1,96}/snapshots/[0-9a-f]{40}"
+                      r"/[A-Za-z0-9._+@-]{1,255}(/[A-Za-z0-9._+@-]{1,255}){0,15}")
+FILE_TYPES = ("bf16", "f16", "q8_0")
+TURN_CONTEXTS = ("continuous", "independent")
+# The laid report's bounds: the format's section 1.
+LAID_LINES = 32
+LAID_LINE_BYTES = 512
+LAID_FOLDER_BYTES = 1024
+LAID_OUTCOMES = ("laid", "admitted", "refused")
 # A frame is one line within 4 MiB (weaver-web-Spec section 8.2, LINE_BOUND), so no
 # command's output runs past 8 MiB: this walk's own bound.
 INPUT_MOST = 8 * 1024 * 1024
@@ -276,6 +320,190 @@ def answer(path):
         raise Bad()
     emit("answer", whole(AGENT, obj.get("agent")), whole(AGENT_ID, obj.get("agent_id")),
          box(obj.get("box")))
+
+
+class Unlaid(Exception):
+    """A laying value create-agent.sh cannot be given, by the word naming it."""
+
+
+def artifact(value):
+    if not isinstance(value, str) or not ARTIFACT.fullmatch(value):
+        raise Unlaid()
+    if any(c in (".", "..") for c in value.split("/")):
+        raise Unlaid()
+    return value
+
+
+def scale(value):
+    """A JSON number as a plain decimal with a point, as create-agent.sh's --adapter-scale
+    takes it: no exponent, no sign but a minus."""
+    import decimal
+    import math
+    if type(value) is bool or not isinstance(value, (int, float)):
+        raise Unlaid()
+    if isinstance(value, float) and not math.isfinite(value):
+        raise Unlaid()
+    text = format(decimal.Decimal(repr(value)), "f")
+    return text if "." in text else text + ".0"
+
+
+def laying_words(lay):
+    confirmed = whole(CONFIRMED, lay.get(ID_MEMBER))
+    what = None
+    try:
+        what = "artifact"
+        art = artifact(lay.get("artifact"))
+        what = "sha256"
+        digests = lay.get("sha256")
+        if isinstance(digests, str):
+            digests = [digests]
+        if not isinstance(digests, list) or not digests or len(digests) > 64:
+            raise Unlaid()
+        for d in digests:
+            if not isinstance(d, str) or not SHA256.fullmatch(d):
+                raise Unlaid()
+        what = "file_type"
+        if lay.get("file_type") not in FILE_TYPES:
+            raise Unlaid()
+        what = "devices"
+        devices = lay.get("devices")
+        if not isinstance(devices, list) or not devices or len(devices) > 64:
+            raise Unlaid()
+        for d in devices:
+            if type(d) is not int or not 0 <= d <= 2 ** 31 - 1:
+                raise Unlaid()
+        what = "context_capacity"
+        ctx = lay.get("context_capacity")
+        if type(ctx) is not int or not 1 <= ctx <= 2 ** 32 - 1:
+            raise Unlaid()
+        what = "turn_context"
+        if lay.get("turn_context") not in TURN_CONTEXTS:
+            raise Unlaid()
+        what = "adapter"
+        ad = lay.get("adapter")
+        if ad is None:
+            adapter = ["-", "-", "-", "-"]
+        elif isinstance(ad, dict):
+            adapter = [artifact(ad.get("artifact"))]
+            for k in ("sha256", "base_blake3"):
+                if not isinstance(ad.get(k), str) or not SHA256.fullmatch(ad[k]):
+                    raise Unlaid()
+                adapter.append(ad[k])
+            adapter.append(scale(ad.get("scale")))
+        else:
+            raise Unlaid()
+    except Unlaid:
+        return ["unlaid", confirmed, what]
+    return (["laying", confirmed, art, ",".join(digests), lay["file_type"],
+             ",".join(str(d) for d in devices), str(ctx), lay["turn_context"]] + adapter)
+
+
+def describe(agent):
+    whole(AGENT, agent)
+    lines, status = read_lines()
+    if len(lines) != 1:
+        raise Bad()
+    obj = outcome(lines, status)
+    # src/link/box_commands.rs:534-595 at a90b3854.
+    if obj["event"] == "described" and status == STATUS["done"]:
+        if obj.get("agent") != agent:
+            emit("other")
+            return
+        lay = obj.get("laying")
+        if lay is None:
+            emit("none")
+        elif isinstance(lay, dict):
+            emit(*laying_words(lay))
+        else:
+            raise Bad()
+    elif obj["event"] == "refused" and status == STATUS["refused"]:
+        emit("refused", reason_word("setup", obj.get("reason")))
+    elif obj["event"] == "unreachable" and status == STATUS["unreachable"]:
+        emit("unreachable")
+    else:
+        raise Bad()
+
+
+def sent():
+    lines, status = read_lines()
+    if len(lines) != 1:
+        raise Bad()
+    obj = outcome(lines, status)
+    # src/link/box_commands.rs:534-571 and :600-650 at a90b3854: unknown where the
+    # connection ended after the report was sent, so the console may have kept it.
+    if obj["event"] == "accepted" and status == STATUS["done"]:
+        emit("accepted")
+    elif obj["event"] == "refused" and status == STATUS["refused"]:
+        emit("refused", reason_word("setup", obj.get("reason")))
+    elif obj["event"] == "unreachable" and status == STATUS["unreachable"]:
+        emit("unreachable")
+    elif obj["event"] == "unknown" and status == STATUS["unknown"]:
+        emit("unknown")
+    else:
+        raise Bad()
+
+
+# Each byte outside printable ASCII becomes "?" (the format, section 1).
+PRINTABLE = bytes(c if 0x20 <= c <= 0x7E else 0x3F for c in range(256))
+
+
+def laid_lines(stream):
+    """The format's lines: the input split at each line feed, empty lines dropped, each
+    byte outside printable ASCII made "?", each line cut to its first 512 bytes, and the
+    last 32 kept, the last 31 with a count first where more qualify. Read in pieces, so
+    no output is too long to read."""
+    kept, count, cur, size = [], 0, bytearray(), 0
+
+    def end():
+        nonlocal count, cur, size
+        if size:
+            count += 1
+            kept.append(bytes(cur).translate(PRINTABLE).decode("ascii"))
+            del kept[:-LAID_LINES]
+        cur, size = bytearray(), 0
+
+    while True:
+        piece = stream.read(65536)
+        if not piece:
+            break
+        parts = piece.split(b"\n")
+        for i, part in enumerate(parts):
+            if len(cur) < LAID_LINE_BYTES:
+                cur += part[:LAID_LINE_BYTES - len(cur)]
+            size += len(part)
+            if i < len(parts) - 1:
+                end()
+    end()
+    if count > LAID_LINES:
+        return ["(%d earlier lines in the setup script's log)" % (count - (LAID_LINES - 1))] + kept[-(LAID_LINES - 1):]
+    return kept
+
+
+def laid(confirmed, outcome_word, exit_word, folder):
+    whole(CONFIRMED, confirmed)
+    if outcome_word not in LAID_OUTCOMES:
+        raise Bad()
+    if exit_word == "null":
+        code = None
+    elif re.fullmatch(r"0|[1-9][0-9]{0,2}", exit_word) and int(exit_word) <= 255:
+        code = int(exit_word)
+    else:
+        raise Bad()
+    if folder == "null":
+        folder = None
+    elif not (folder.startswith("/") and len(folder) <= LAID_FOLDER_BYTES
+              and all(0x20 <= ord(c) <= 0x7E for c in folder)):
+        raise Bad()
+    # The format's section 3, items 7 and 9: the pairs a reader refuses.
+    if outcome_word == "laid" and code != 0:
+        raise Bad()
+    if outcome_word == "admitted" and code in (None, 0):
+        raise Bad()
+    if folder is None and code is not None:
+        raise Bad()
+    report = {"format": "weaver-laid/1", ID_MEMBER: confirmed, "outcome": outcome_word,
+              "exit": code, "lines": laid_lines(sys.stdin.buffer), "agent_directory": folder}
+    emit(json.dumps(report, separators=(",", ":")))
 
 
 class Damaged(Exception):
@@ -595,6 +823,12 @@ def main():
             unsealed(*sys.argv[2:5])
         elif mode == "report" and len(sys.argv) == 3:
             report(sys.argv[2])
+        elif mode == "describe" and len(sys.argv) == 3:
+            describe(sys.argv[2])
+        elif mode == "sent" and len(sys.argv) == 2:
+            sent()
+        elif mode == "laid" and len(sys.argv) == 6:
+            laid(*sys.argv[2:6])
         else:
             raise Bad()
     except Exception as e:  # any error is a fault, never a traceback on the console

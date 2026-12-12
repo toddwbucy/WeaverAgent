@@ -1,0 +1,14 @@
+## agent-laid-again
+## The walk again, once the agent is set up.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+The agent first was set up on 2027-01-05.
+Setup runs once on a paired machine, so it stops here.

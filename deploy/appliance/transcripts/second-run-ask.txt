@@ -26,4 +26,5 @@ The driver is loaded and answers.
 This machine has no survey file, /etc/weaver/survey.json. Setup does not write it on a paired machine.
 
 The network and the card are as setup needs them.
+The agent first was set up on 2027-01-05.
 Nothing else changes on a paired machine in this version of setup.

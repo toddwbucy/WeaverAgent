@@ -1,0 +1,7 @@
+## refused-create-agent-missing
+## The stack's prefix holds no create-agent.sh.
+
+
+This setup is not complete. It lacks:
+  the agent's programs and create-agent.sh, with their list in /etc/weaver/stack
+Use an appliance file whose setup is complete.

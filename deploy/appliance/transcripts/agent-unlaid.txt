@@ -1,0 +1,24 @@
+## agent-unlaid
+## The confirmed choices name no file type.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, was not enabled. Setup enabled it, so it starts at every boot.
+The management link's service, weaver-web-admin-con@first.service, was not running. Setup starts it.
+Setup waits up to 30 seconds for Weaver Web to admit the management link.
+The management link to Weaver Web is up: Weaver Web admitted it.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+
+The confirmed choices name no file type, so the agent cannot be set up from them. Make a new setup in Weaver Web.
+Weaver Web took setup's report on the agent.
+
+The agent was not set up.
+What stopped it is above. Correct it, then type weaver-setup, and setup asks Weaver Web again.

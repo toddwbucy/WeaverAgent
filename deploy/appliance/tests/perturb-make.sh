@@ -345,7 +345,7 @@ if@@finish-copy job: nm-stop failing refuses"
     :@@check-parts I6: no unit for admin-con is missing"
  "I6 reads no account in admin-con's unit@@$C_@@    one User 'User=weaver-admincon' ||@@    true ||@@check-parts I6: admin-con's unit running it as another account is missing"
  "I6 reads no group in admin-con's unit@@$C_@@    one Group 'Group=weaver-admincon' ||@@    true ||@@check-parts I6: admin-con's unit running it in another group is missing"
- "I6 reads no config path in admin-con's unit@@$C_@@    one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@    true || one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@check-parts I6: admin-con's unit reading the escaped instance's config is missing"
+ "I6 reads no config path in admin-con's unit@@$C_@@    one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@    true || one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@check-parts I6: admin-con's unit reading the unescaped instance's config is missing"
  "I6 reads every section@@$C_@@    svc=\$(awk '/^[[:space:]]*\\[/ { s = (\$0 ~ /^\\[Service\\][[:space:]]*\$/); next } s' \"\$R\$au\")@@    svc=\$(cat -- \"\$R\$au\")@@check-parts I6: the account and group outside [Service] are missing"
  "I6 counts no assignment@@$C_@@[ \"\$(grep -cE \"^[[:space:]]*\$1[[:space:]]*=\" <<<\"\$svc\")\" = 1 ] && @@@@check-parts I6: a later assignment running admin-con as another account is missing"
  "I6 reads a prefixed command@@$C_@@'ExecStart=/[^ ]+ (.* )?--config@@'ExecStart=[^ ]+ (.* )?--config@@check-parts I6: a command with a prefix is missing"
@@ -380,6 +380,8 @@ if@@finish-copy job: nm-stop failing refuses"
             a=@@check-parts I11: active on the running machine"
  "I11 reads no unit's state@@$C_@@        [ \"\$s\" = enabled ] || M+=(\"\$u enabled, not \${s:-unread}\")@@        :@@check-parts I11: the service's socket not enabled is missing"
  "I6 reads no instance@@$C_@@    [ -z \"\$i\" ] || M+=(\"no instance of admin-con's unit enabled before the walk, not \$i\")@@    :@@check-parts I6: an instance of admin-con enabled before the walk is missing"
+ "A7 asks for no tool create-agent.sh calls@@$C_@@progs setquota quotaon repquota chattr@@progs setquota quotaon@@check-parts A7: repquota, which create-agent.sh calls, is missing"
+ "I6 reads the unescaped instance@@$C_@@--config /etc/weaver-web/connectors/%i/admin/admin-con\\.toml( .*)?' \\@@--config /etc/weaver-web/connectors/%I/admin/admin-con\\.toml( .*)?' \\@@check-parts, as root: exit 1, lines off: I6=missing"
 )
 # One row for each report line: what the part's check found, and what it could not read,
 # is dropped before it is told.

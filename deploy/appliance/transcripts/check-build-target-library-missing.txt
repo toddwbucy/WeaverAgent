@@ -17,6 +17,6 @@ Make this machine again from the appliance file.
 
 What setup's readings wrote to files.log, which setup keeps in /var/lib/weaver-setup:
   unfound libllama.so.0
-  checked 60
+  checked 63
 
 The check's scratch folder, /tmp/weaver-setup-check.XXXXXX, is removed.
