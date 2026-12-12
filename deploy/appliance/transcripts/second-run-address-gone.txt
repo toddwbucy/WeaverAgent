@@ -1,0 +1,33 @@
+## second-run-address-gone
+## The management plane's address is gone from its card.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+Setup checks the network and the card again, and compares this machine with its survey file. It leaves the disks as they are.
+
+== The network ==
+This machine's addresses:
+  enp1s0  192.0.2.11/24 2001:db8::10/64
+  enp2s0  198.51.100.10/24
+It reaches other networks through 198.51.100.1.
+
+== The card ==
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The survey ==
+The management plane's address, 192.0.2.10/24, is no longer on its card, enp1s0.
+This machine differs from its survey file, /etc/weaver/survey.json, in one thing: the management plane's address.
+The survey does not finish with the recorded addresses, so the rest of this machine was not compared.
+Its reason is in /var/lib/weaver-setup/survey.log.
+Weaver Web holds the survey sent at the pairing. This version of setup neither writes the file again nor sends it.
+
+The card is as setup needs it. The network is not as it was at the pairing, as said above.
+Nothing else changes on a paired machine in this version of setup.

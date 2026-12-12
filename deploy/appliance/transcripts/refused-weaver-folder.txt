@@ -1,0 +1,7 @@
+## refused-weaver-folder
+## /etc/weaver, which holds the survey file, is open to its group.
+
+
+This setup is not complete. It lacks:
+  the folder /etc/weaver, owned by root, mode 0755
+Use an appliance file whose setup is complete.

@@ -1,0 +1,2325 @@
+#!/usr/bin/env bash
+# test-walk.sh [TRANSCRIPTS]: the walk's first half against stand-ins, behind the tripwire.
+#
+# No test touches a real disk. Each case has a world folder: a scratch root the walk
+# reads and writes under (WALK_ROOT), and the stand-in machine's disks, cards, network,
+# terminal and uid. Stand-ins answer for lsblk, wipefs, mkfs.ext4, blkid, mount,
+# umount, findmnt, nvidia-smi, mokutil, ip, tty, id, stat (a path's owner), df, getent, setpriv,
+# chown, ldd, nmcli, sleep, systemctl and journalctl. Each world's MANIFEST is written before each walk, as the seal writes it,
+# over the files the walk checks (seal, below), unless the case keeps its own.
+# The box commands (gate-con, admin-con) and the survey stand in the scratch root, where the walk
+# looks for them. A second guard folder stands
+# behind them, so a call that slips past a stand-in fails and is logged. The suite's
+# tripwire stands behind both.
+#
+# TRANSCRIPTS, where given, receives the walk's whole console text: clean-pass.txt and
+# one file per refusal or stop.
+set -uo pipefail
+ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
+TRIP=${TRIPWIRE:?set TRIPWIRE to the folder whose bin holds the tripwire}
+[ -x "$TRIP/bin/sudo" ] || { echo "no tripwire at $TRIP/bin" >&2; exit 2; }
+mkdir -p "$ROOT/runs"
+S=$(mktemp -d "$ROOT/runs/test-walk-XXXXXX")
+T=${1:-$S/transcripts}; mkdir -p "$T"
+cleanup() { pkill -f "$S/" 2>/dev/null; [ "${KEEP:-0}" = 1 ] || rm -rf -- "$S"; }
+trap cleanup EXIT
+trap 'exit 143' TERM; trap 'exit 130' INT
+trips() { local n; n=$(grep -c TRIP "$TRIP/calls.log" 2>/dev/null); printf '%s' "${n:-0}"; }
+TRIPS_BEFORE=$(trips)
+FAILS=0 N=0
+ok() { N=$((N + 1)); printf 'ok    %s\n' "$*"; }
+bad() { N=$((N + 1)); FAILS=$((FAILS + 1)); printf 'FAIL  %s\n' "$*"; }
+
+# ---------------------------------------------------------------- stand-ins
+B=$S/bin G=$S/guard; mkdir -p "$B" "$G"
+for n in lsblk wipefs mkfs.ext4 blkid mount umount findmnt nvidia-smi mokutil ip tty id stat df getent setpriv runuser su lspci parted sgdisk fdisk mkfs mkfs.xfs nmcli nmtui sleep; do
+    cat >"$G/$n" <<EOF
+#!/bin/bash
+echo "GUARD \$(basename "\$0") \$*" >>"$S/guard.log"; echo "guard: \$(basename "\$0") has no stand-in" >&2; exit 97
+EOF
+done
+cat >"$B/lsblk" <<'EOF'
+#!/usr/bin/python3 -I
+# stand-in lsblk: the world's disks as lsblk -J prints them
+import json, os, sys
+w = os.environ["WALK_WORLD"]
+def rd(d, f):
+    p = os.path.join(d, f)
+    return open(p).read().strip() if os.path.exists(p) else None
+out = []
+for name in sorted(os.listdir(os.path.join(w, "disks"))):
+    d = os.path.join(w, "disks", name)
+    dev = {"name": name, "path": "/dev/" + name, "type": "disk", "size": int(rd(d, "size")),
+           "model": rd(d, "model"), "serial": rd(d, "serial"), "fstype": rd(d, "fstype"),
+           "label": rd(d, "label"), "uuid": rd(d, "uuid"), "mountpoints": [None]}
+    kids = []
+    if rd(d, "system"):
+        kids.append({"name": name + "2", "type": "part", "fstype": "xfs", "mountpoints": ["/"]})
+    if rd(d, "inuse"):
+        kids.append({"name": name + "1", "type": "part", "fstype": "ext4", "mountpoints": [rd(d, "inuse")]})
+    if rd(d, "swap"):
+        kids.append({"name": name + "3", "type": "part", "fstype": "swap", "mountpoints": ["[SWAP]"]})
+    if rd(d, "nested"):
+        lv = {"name": "vg0-data", "type": "lvm", "fstype": "ext4", "mountpoints": [rd(d, "nested")]}
+        kids.append({"name": name + "4", "type": "part", "fstype": "LVM2_member", "mountpoints": [None], "children": [lv]})
+    for i, fs in enumerate((rd(d, "parts") or "").split(",")):
+        if fs:
+            kids.append({"name": "%s%d" % (name, i + 5), "type": "part", "fstype": fs, "mountpoints": [None]})
+    if kids:
+        dev["children"] = kids
+    out.append(dev)
+out.append({"name": "sr0", "path": "/dev/sr0", "type": "rom", "size": 1, "mountpoints": [None]})
+print(json.dumps({"blockdevices": out}, indent=3))
+EOF
+cat >"$B/wipefs" <<'EOF'
+#!/bin/bash
+echo "wipefs $*" >>"$WALK_WORLD/calls"
+d=$WALK_WORLD/disks/$(basename -- "${@: -1}"); [ -d "$d" ] || exit 1
+rm -f "$d/fstype" "$d/label" "$d/uuid" "$d/parts"
+EOF
+cat >"$B/mkfs.ext4" <<'EOF'
+#!/bin/bash
+echo "mkfs.ext4 $*" >>"$WALK_WORLD/calls"
+[ -e "$WALK_WORLD/mkfs-fails" ] && exit 1
+label=; while [ $# -gt 1 ]; do [ "$1" = -L ] && { label=$2; shift; }; shift; done
+d=$WALK_WORLD/disks/$(basename -- "$1"); [ -d "$d" ] || exit 1
+echo ext4 >"$d/fstype"; echo "$label" >"$d/label"
+h=$(printf '%s' "$(basename -- "$1")" | sha256sum | cut -c1-12); echo "0000aaaa-0000-4000-8000-$h" >"$d/uuid"
+EOF
+cat >"$B/blkid" <<'EOF'
+#!/bin/bash
+cat "$WALK_WORLD/disks/$(basename -- "${@: -1}")/uuid" 2>/dev/null
+EOF
+cat >"$B/mount" <<'EOF'
+#!/bin/bash
+echo "mount $*" >>"$WALK_WORLD/calls"
+args=(); ro=0; while [ $# -gt 0 ]; do case $1 in -o) [ "$2" = ro ] && ro=1; shift ;; --) ;; *) args+=("$1") ;; esac; shift; done
+src=${args[0]} dir=${args[1]}
+if [ "$ro" = 1 ]; then
+    d=$WALK_WORLD/disks/$(basename -- "$src"); mkdir -p "$d/content"; rmdir -- "$dir" && ln -s "$d/content" "$dir"; exit
+fi
+# A world with a console log level records the level each mount meets.
+p=$WALK_WORLD/root/proc/sys/kernel/printk
+[ ! -f "$p" ] || echo "console-level-at-mount $(cut -f1 "$p")" >>"$WALK_WORLD/calls"
+[ -e "$WALK_WORLD/mount-fails" ] && exit 32
+u=${src#UUID=}; grep -lqx "$u" "$WALK_WORLD"/disks/*/uuid 2>/dev/null || exit 32
+printf '%s\t%s\n' "$dir" "$u" >>"$WALK_WORLD/mounts"
+# A world's net-after-mount stands for a card whose address changes while the disks are set up.
+[ ! -f "$WALK_WORLD/net-after-mount" ] || mv -f "$WALK_WORLD/net-after-mount" "$WALK_WORLD/net"
+EOF
+cat >"$B/umount" <<'EOF'
+#!/bin/bash
+echo "umount $*" >>"$WALK_WORLD/calls"
+dir=${@: -1}
+if [ -L "$dir" ]; then rm -- "$dir" && mkdir -- "$dir"; exit; fi
+grep -v "^$dir	" "$WALK_WORLD/mounts" >"$WALK_WORLD/mounts.new" 2>/dev/null; mv "$WALK_WORLD/mounts.new" "$WALK_WORLD/mounts"
+EOF
+cat >"$B/findmnt" <<'EOF'
+#!/bin/bash
+dir= col=TARGET; while [ $# -gt 0 ]; do case $1 in -M) dir=$2; shift ;; -o) col=$2; shift ;; esac; shift; done
+line=$(awk -F'\t' -v d="$dir" '$1 == d' "$WALK_WORLD/mounts" 2>/dev/null | tail -n 1)
+[ -n "$line" ] || exit 1
+if [ "$col" = UUID ]; then cut -f2 <<<"$line"; else cut -f1 <<<"$line"; fi
+EOF
+cat >"$B/nvidia-smi" <<'EOF'
+#!/bin/bash
+[ -f "$WALK_WORLD/gpus" ] || exit 9
+cat "$WALK_WORLD/gpus"
+EOF
+cat >"$B/mokutil" <<'EOF'
+#!/bin/bash
+cat "$WALK_WORLD/sb" 2>/dev/null || echo "SecureBoot disabled"
+EOF
+cat >"$B/ip" <<'EOF'
+#!/usr/bin/python3 -I
+# stand-in ip: the world's cards (its file net) and default route (its file route), as
+# `ip -br addr show scope global`, `ip route show default`, `ip -j addr show` and
+# `ip -j route show default` print them. net holds a line `card NAME HW up|down`, then a
+# line `addr ADDRESS/PREFIX [FLAG...]` for each of its addresses, where a flag is
+# temporary, deprecated, tentative, dadfailed, dynamic or scope=link. It also answers
+# `ip -j route get ADDRESS from SOURCE` as the real one did on the build machine
+# (2026-11-25): the card whose network holds the address, else the default route's, else
+# "Network is unreachable" (2); this machine's own address is local, on lo.
+import ipaddress, json, os, sys
+w = os.environ["WALK_WORLD"]
+def rd(f):
+    p = os.path.join(w, f)
+    return open(p).read() if os.path.exists(p) else ""
+cards = [{"ifindex": 1, "ifname": "lo", "operstate": "UNKNOWN", "link_type": "loopback", "address": "00:00:00:00:00:00",
+          "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host", "label": "lo"}]}]
+for ln in rd("net").splitlines():
+    f = ln.split()
+    if not f:
+        continue
+    if f[0] == "card":
+        cards.append({"ifindex": len(cards) + 1, "ifname": f[1], "operstate": "UP" if f[3] == "up" else "DOWN",
+                      "link_type": "ether", "address": f[2], "addr_info": []})
+    elif f[0] == "addr":
+        a, p = f[1].split("/")
+        info = {"family": "inet6" if ":" in a else "inet", "local": a, "prefixlen": int(p), "scope": "global"}
+        for flag in f[2:]:
+            if flag.startswith("scope="):
+                info["scope"] = flag[6:]
+            else:
+                info[flag] = True
+        cards[-1]["addr_info"].append(info)
+route = rd("route").split()
+argv = sys.argv[1:]
+if argv[:3] == ["-j", "route", "get"]:
+    dst, src = argv[3], (argv[argv.index("from") + 1] if "from" in argv else None)
+    try:
+        d = ipaddress.ip_address(dst)
+    except ValueError:
+        print('Error: any valid prefix is expected rather than "%s".' % dst, file=sys.stderr); sys.exit(1)
+    if src and ipaddress.ip_address(src).version != d.version:
+        print('Error: inet%s prefix is expected rather than "%s".' % ("6" if d.version == 6 else "", src), file=sys.stderr); sys.exit(1)
+    head = {"dst": dst}
+    if src:
+        head["from"] = src
+    own = [(c, ipaddress.ip_interface("%s/%d" % (i["local"], i["prefixlen"]))) for c in cards[1:] for i in c["addr_info"] if i["scope"] == "global"]
+    if any(n.ip == d for c, n in own):
+        print(json.dumps([dict(type="local", **head, dev="lo", flags=[], uid=0, cache=["local"])])); sys.exit(0)
+    hit = [c for c, n in own if c["operstate"] == "UP" and n.version == d.version and d in n.network]
+    if hit:
+        print(json.dumps([dict(**head, dev=hit[0]["ifname"], flags=[], uid=0, cache=[])])); sys.exit(0)
+    if route and d.version == 4:
+        print(json.dumps([dict(**head, gateway=route[route.index("via") + 1], dev=route[route.index("dev") + 1], flags=[], uid=0, cache=[])])); sys.exit(0)
+    print("RTNETLINK answers: Network is unreachable", file=sys.stderr); sys.exit(2)
+if argv[:1] == ["-j"]:
+    if argv[1:2] == ["addr"]:
+        print(json.dumps(cards))
+    else:
+        r = []
+        if route:
+            d = {"dst": "default", "gateway": route[route.index("via") + 1], "dev": route[route.index("dev") + 1], "flags": []}
+            if "src" in route:
+                d["prefsrc"] = route[route.index("src") + 1]
+            r.append(d)
+        print(json.dumps(r))
+elif argv[:1] == ["-br"]:
+    for c in cards:
+        a = [i["local"] + "/" + str(i["prefixlen"]) for i in c["addr_info"] if i["scope"] == "global"]
+        print("%-16s %-14s %s " % (c["ifname"], c["operstate"], " ".join(a)))
+elif argv[:1] == ["route"]:
+    sys.stdout.write(rd("route"))
+EOF
+cat >"$B/nmcli" <<'NMEOF'
+#!/usr/bin/python3 -I
+# stand-in nmcli: the world's connections, one JSON file a connection in its folder nm,
+# each holding the settings `connection add` was given. It answers `-g NAME connection
+# show`, `connection delete -- NAME`, `connection add type ethernet con-name NAME ifname
+# CARD SETTING VALUE...` and `[--wait N] connection up -- NAME`. Bringing a connection up
+# gives its card the address it names, or for ipv4.method auto the lease the world's dhcp
+# file names for the card (CARD ADDRESS/PREFIX), and sets the default route to a gateway it
+# names. A card that is down, or a lease the world does not hold, fails as NetworkManager's
+# does (4), and the card then holds no address. The world's nm-add-fails refuses every add.
+# Each call is logged.
+import json, os, sys
+w = os.environ["WALK_WORLD"]; nm = os.path.join(w, "nm")
+os.makedirs(nm, exist_ok=True)
+a = sys.argv[1:]
+with open(os.path.join(w, "calls"), "a") as f:
+    f.write("nmcli %s\n" % " ".join(a))
+if a[:1] == ["--wait"]:
+    a = a[2:]
+def rd(name):
+    p = os.path.join(w, name)
+    return open(p).read() if os.path.exists(p) else ""
+if a == ["-g", "NAME", "connection", "show"]:
+    sys.stdout.write("".join(n + "\n" for n in sorted(os.listdir(nm)))); sys.exit(0)
+if a[:2] == ["connection", "delete"]:
+    p = os.path.join(nm, a[-1])
+    if not os.path.exists(p):
+        print("Error: unknown connection '%s'." % a[-1], file=sys.stderr); sys.exit(10)
+    os.remove(p); sys.exit(0)
+if a[:2] == ["connection", "add"]:
+    if os.path.exists(os.path.join(w, "nm-add-fails")):
+        print("Error: Failed to add 'stand-in' connection: the stand-in refuses", file=sys.stderr); sys.exit(2)
+    kv = a[2:]
+    d = dict(zip(kv[::2], kv[1::2]))
+    json.dump(d, open(os.path.join(nm, d["con-name"]), "w")); sys.exit(0)
+if a[:2] == ["connection", "up"]:
+    d = json.load(open(os.path.join(nm, a[-1])))
+    card = d["ifname"]
+    blocks = []
+    for l in rd("net").splitlines():
+        f = l.split()
+        if f and f[0] == "card":
+            blocks.append([l, []])
+        elif f and blocks:
+            blocks[-1][1].append(l)
+    got = None
+    for b in blocks:
+        f = b[0].split()
+        if f[1] != card:
+            continue
+        if f[3] == "up":
+            if d.get("ipv4.method") == "auto":
+                got = next((l.split()[1] for l in rd("dhcp").splitlines() if l.split()[:1] == [card]), None)
+            else:
+                got = d.get("ipv4.addresses") or d.get("ipv6.addresses")
+        b[1] = ["addr " + got] if got else []
+    open(os.path.join(w, "net"), "w").write("".join(b[0] + "\n" + "".join(x + "\n" for x in b[1]) for b in blocks))
+    if not got:
+        print("Error: Connection activation failed: IP configuration could not be reserved (no available address, timeout, etc.).", file=sys.stderr)
+        sys.exit(4)
+    gw = d.get("ipv4.gateway") or d.get("ipv6.gateway")
+    if gw:
+        open(os.path.join(w, "route"), "w").write("default via %s dev %s proto static\n" % (gw, card))
+    sys.exit(0)
+print("Error: the stand-in nmcli does not know this call", file=sys.stderr); sys.exit(2)
+NMEOF
+cat >"$B/sleep" <<'SLEEPEOF'
+#!/bin/bash
+# stand-in sleep: logged, and over at once
+echo "sleep $*" >>"$WALK_WORLD/calls"
+SLEEPEOF
+cat >"$B/systemctl" <<'SCEOF'
+#!/usr/bin/python3 -I
+# stand-in systemctl: the calls the walk makes for admin-con's instances, each logged,
+# over the world's folder units: UNIT.enabled, UNIT.active, and UNIT.runs, the unit's
+# invocations one a line, the last the run standing. A run's lines go to the world's
+# folder journal, a file an invocation, each line headed as admin-con's log format heads
+# it, with colour escapes (tracing-subscriber 0.3.23). The world chooses, in its folder
+# link: outcome (admitted, the default; silent; late N, the admission written at the Nth
+# read of the run's lines), enable-refuses and start-refuses. A start reads what the unit
+# would: the template laid, and admin-con's config at the path %I names.
+import hashlib, os, sys
+w = os.environ["WALK_WORLD"]; r = os.environ.get("WALK_ROOT", "")
+args = sys.argv[1:]
+with open(os.path.join(w, "calls"), "a") as f:
+    f.write("systemctl %s\n" % " ".join(args))
+units = os.path.join(w, "units"); journal = os.path.join(w, "journal"); link = os.path.join(w, "link")
+os.makedirs(units, exist_ok=True); os.makedirs(journal, exist_ok=True)
+def world(n, d=None):
+    p = os.path.join(link, n)
+    return open(p).read().strip() if os.path.exists(p) else d
+TEMPLATE = "weaver-web-admin-con@.service"
+verb = next((a for a in args if not a.startswith("-")), "")
+unit = args[-1]
+# The weaver-admin service's two units, laid when the appliance is made: enabled and
+# active as files, as admin-con's instances are. The world's folder service chooses
+# enable-refuses and start-refuses.
+# The walk's read of both units at once: each one's state a line, in order, 3 where any
+# is not active. A unit whose start the world's service/exits-at-start let answer 0
+# reads failed.
+if verb == "is-active" and "--quiet" not in args and args[-2:] == ["weaver-admin.socket", "weaver-admin.service"]:
+    def state(u):
+        if os.path.exists(os.path.join(units, u + ".active")):
+            return "active"
+        return "failed" if os.path.exists(os.path.join(units, u + ".failed")) else "inactive"
+    st = [state(u) for u in args[-2:]]
+    print("\n".join(st)); sys.exit(0 if st == ["active", "active"] else 3)
+if unit in ("weaver-admin.socket", "weaver-admin.service"):
+    sv = os.path.join(w, "service")
+    def g(n):
+        return os.path.join(units, unit + "." + n)
+    if not os.path.isfile(r + "/etc/systemd/system/" + unit):
+        print("Failed to %s unit: Unit %s does not exist" % (verb, unit), file=sys.stderr); sys.exit(1 if verb == "enable" else 5)
+    if verb == "is-enabled":
+        e = os.path.exists(g("enabled")); print("enabled" if e else "disabled"); sys.exit(0 if e else 1)
+    if verb == "is-active":
+        sys.exit(0 if os.path.exists(g("active")) else 3)
+    if verb == "enable":
+        if os.path.exists(os.path.join(sv, "enable-refuses")):
+            print("Failed to enable unit: Access denied", file=sys.stderr); sys.exit(1)
+        open(g("enabled"), "w").close(); sys.exit(0)
+    if verb == "start":
+        if os.path.exists(os.path.join(sv, "start-refuses")):
+            print("Job for %s failed because the control process exited with error code." % unit, file=sys.stderr); sys.exit(1)
+        if os.path.exists(os.path.join(sv, "exits-at-start")) and unit == "weaver-admin.service":
+            open(g("failed"), "w").close(); sys.exit(0)
+        open(g("active"), "w").close(); sys.exit(0)
+    print("the stand-in systemctl does not know this call for %s" % unit, file=sys.stderr); sys.exit(2)
+if not (unit.startswith("weaver-web-admin-con@") and unit.endswith(".service")) or unit == TEMPLATE:
+    print("the stand-in systemctl knows only admin-con's instances, not %s" % unit, file=sys.stderr); sys.exit(2)
+inst = unit[len("weaver-web-admin-con@"):-len(".service")]
+def unescape(s):
+    # systemd's unescaping, as %I gives it: \xNN is that byte, and a - is a /
+    out, i = "", 0
+    while i < len(s):
+        if s.startswith("\\x", i):
+            out += chr(int(s[i + 2:i + 4], 16)); i += 4
+        else:
+            out += "/" if s[i] == "-" else s[i]; i += 1
+    return out
+def f(n):
+    return os.path.join(units, unit + "." + n)
+def runs():
+    return open(f("runs")).read().split() if os.path.exists(f("runs")) else []
+laid = os.path.isfile(r + "/etc/systemd/system/" + TEMPLATE)
+HEAD = "\x1b[2m2027-01-05T09:00:01.000000Z\x1b[0m \x1b[%sm%5s\x1b[0m \x1b[2m%s\x1b[0m\x1b[2m:\x1b[0m "
+if verb == "enable":
+    if not laid:
+        print("Failed to enable unit: Unit %s does not exist" % TEMPLATE, file=sys.stderr); sys.exit(1)
+    if world("enable-refuses"):
+        print("Failed to enable unit: Access denied", file=sys.stderr); sys.exit(1)
+    open(f("enabled"), "w").close(); sys.exit(0)
+if verb == "is-enabled":
+    e = os.path.exists(f("enabled")); print("enabled" if e else "disabled"); sys.exit(0 if e else 1)
+if verb == "is-active":
+    a = os.path.exists(f("active"))
+    if "--quiet" not in args:
+        print("active" if a else "inactive")
+    sys.exit(0 if a else 3)
+if verb == "show" and args[:4] == ["show", "-p", "InvocationID", "--value"]:
+    print(runs()[-1] if runs() and os.path.exists(f("active")) else ""); sys.exit(0)
+if verb == "stop":
+    if os.path.exists(os.path.join(link, "stop-refuses")):
+        print("Failed to stop %s: Access denied" % unit, file=sys.stderr); sys.exit(1)
+    if os.path.exists(f("active")):
+        os.remove(f("active"))
+    open(f("stopped"), "w").close()
+    sys.exit(0)
+if verb in ("start", "restart"):
+    if not laid:
+        print("Failed to %s %s: Unit %s not found." % (verb, unit, unit), file=sys.stderr); sys.exit(5)
+    if world("start-refuses") or (os.path.exists(os.path.join(link, "again-refuses")) and os.path.exists(f("stopped"))):
+        print("Job for %s failed because the control process exited with error code." % unit, file=sys.stderr); sys.exit(1)
+    if verb == "start" and os.path.exists(f("active")):
+        sys.exit(0)
+    inv = hashlib.sha256(("%s %d" % (unit, len(runs()) + 1)).encode()).hexdigest()[:32]
+    open(f("runs"), "a").write(inv + "\n"); open(f("active"), "w").close()
+    cfg = "/etc/weaver-web/connectors/%s/admin/admin-con.toml" % unescape(inst)
+    lines = []
+    # The config read as admin-con's AdminConConfig::load_unkeyed reads it (WeaverWeb
+    # src/link/admin_con.rs and client.rs at e63ef31c): TOML that does not parse, a retired
+    # member, a key inline, or a local_address that is not an IP literal is refused, and a
+    # member it does not know is read past (no deny_unknown_fields). Each member read past
+    # is noted in the world's link folder as read-past.
+    why = None
+    if os.path.isfile(r + cfg):
+        import tomllib, ipaddress
+        try:
+            table = tomllib.loads(open(r + cfg).read())
+        except tomllib.TOMLDecodeError:
+            why = "%s: the config does not parse" % cfg; table = {}
+        known = {"server", "server_name", "agent", "agent_id", "plane", "server_certificate", "certificate",
+                 "key_file", "local_address", "admin_socket", "backfill_bytes", "verb_bound_secs", "stop_grace_secs"}
+        for m in ("weaver_admin", "trace_socket", "admin_log"):
+            if why is None and m in table:
+                why = "%s: %s is retired; admin-con asks the service at admin_socket" % (cfg, m)
+        if why is None and "key" in table:
+            why = "%s: the config carries its key inline (key)" % cfg
+        if why is None and "local_address" in table:
+            try:
+                ipaddress.ip_address(str(table["local_address"]))
+            except ValueError:
+                why = "%s: the config does not parse: the member local_address is not an IP literal" % cfg
+        if why is None:
+            os.makedirs(link, exist_ok=True)
+            with open(os.path.join(link, "read-past"), "a") as rp:
+                for m in sorted(set(table) - known):
+                    rp.write("%s %s\n" % (inst, m))
+    if not os.path.isfile(r + cfg):
+        lines.append(HEAD % ("31", "ERROR", "admin_con") + "Error: %s: No such file or directory (os error 2)" % cfg)
+    elif why is not None:
+        lines.append(HEAD % ("31", "ERROR", "admin_con") + "Error: " + why)
+    else:
+        agent = str(table.get("agent", unescape(inst)))
+        sock = [str(table["admin_socket"])] if "admin_socket" in table else []
+        if sock:
+            lines.append(HEAD % ("32", "INFO", "admin_con") + "admin-con for %s, server weaver-web.example:7443: asking the service at %s" % (agent, sock[0]))
+        else:
+            lines.append(HEAD % ("32", "INFO", "admin_con") + "admin-con for %s, server weaver-web.example:7443: no agent is laid: the config names no admin_socket" % agent)
+        admit = HEAD % ("32", "INFO", "weaver_web::link::client") + "%s (admin): admitted by weaver-web.example:7443, cadence 15s" % agent
+        outcome = world("outcome", "admitted")
+        if outcome == "admitted":
+            lines.append(admit)
+        elif outcome.startswith("late "):
+            open(os.path.join(journal, inv + ".late"), "w").write(outcome.split()[1] + "\n" + admit + "\n")
+        else:
+            lines.append(HEAD % ("33", "WARN", "weaver_web::link::client") + "%s (admin): Connection refused (os error 111); reconnecting in 1.4s" % agent)
+    open(os.path.join(journal, inv), "w").write("".join(l + "\n" for l in lines))
+    sys.exit(0)
+print("the stand-in systemctl does not know this call", file=sys.stderr); sys.exit(2)
+SCEOF
+cat >"$B/journalctl" <<'JCEOF'
+#!/usr/bin/python3 -I
+# stand-in journalctl -a -o cat --no-pager [-n N] _SYSTEMD_INVOCATION_ID=ID | -u UNIT: the
+# lines of one invocation, or of every run of the unit, from the world's folder journal.
+# A line holding an escape is printed as blob data unless -a is given, as journalctl does.
+# A run whose admission comes late (the stand-in systemctl's outcome late N) is given it
+# at the Nth read of its lines.
+import os, sys
+w = os.environ["WALK_WORLD"]
+args = sys.argv[1:]
+with open(os.path.join(w, "calls"), "a") as f:
+    f.write("journalctl %s\n" % " ".join(args))
+journal = os.path.join(w, "journal"); units = os.path.join(w, "units")
+ids = [a.split("=", 1)[1] for a in args if a.startswith("_SYSTEMD_INVOCATION_ID=")]
+if "-u" in args:
+    p = os.path.join(units, args[args.index("-u") + 1] + ".runs")
+    ids = open(p).read().split() if os.path.exists(p) else []
+lines = []
+for i in ids:
+    p = os.path.join(journal, i)
+    if os.path.exists(p + ".late"):
+        n = int(open(p + ".reads").read()) + 1 if os.path.exists(p + ".reads") else 1
+        open(p + ".reads", "w").write("%d\n" % n)
+        due, admit = open(p + ".late").read().split("\n")[:2]
+        if n >= int(due):
+            open(p, "a").write(admit + "\n"); os.remove(p + ".late")
+    if os.path.exists(p):
+        lines += open(p).read().splitlines()
+if "-n" in args:
+    lines = lines[-int(args[args.index("-n") + 1]):]
+for l in lines:
+    print(l if "\x1b" not in l or "-a" in args else "[%dB blob data]" % len(l.encode()))
+JCEOF
+cat >"$B/agetty" <<'EOF'
+#!/bin/bash
+# stand-in agetty: --reload alone, logged
+echo "agetty $*" >>"$WALK_WORLD/calls"
+EOF
+cat >"$B/tty" <<'EOF'
+#!/bin/bash
+t=$(cat "$WALK_WORLD/tty" 2>/dev/null || echo /dev/tty1)
+[ "$t" = none ] && { echo "not a tty"; exit 1; }
+echo "$t"
+EOF
+cat >"$B/stat" <<'STATEOF'
+#!/bin/bash
+# stand-in stat: the owner the world names for a path, else root's, and the filesystem
+# the world names for it, else one for every path. Any other format is the real stat's.
+case "$1 $2" in
+"-c %u") f=owners d=0 ;;
+"-c %d") f=devices d=2049 ;;
+*) exec /usr/bin/stat "$@" ;;
+esac
+p=${@: -1}; u=$(awk -v p="$p" '$1 == p { print $2 }' "$WALK_WORLD/$f" 2>/dev/null)
+[ -e "$p" ] || exit 1
+echo "${u:-$d}"
+STATEOF
+cat >"$B/df" <<'DFEOF'
+#!/bin/bash
+# stand-in df -B1 --output=avail DIR: the free bytes the world names for the disk seen there
+d=$(realpath -- "${@: -1}"); d=${d%/content}; [ -f "$d/size" ] || exit 1
+echo "     Avail"; cat "$d/avail" 2>/dev/null || cat "$d/size"
+DFEOF
+cat >"$B/id" <<'EOF'
+#!/bin/bash
+[ "$1" = -u ] && { cat "$WALK_WORLD/uid" 2>/dev/null || echo 0; exit; }
+exec /usr/bin/id "$@"
+EOF
+cat >"$B/getent" <<'GETEOF'
+#!/usr/bin/python3 -I
+# stand-in getent passwd|group [KEY]: the accounts the world holds, one a line as
+# NAME [UID GID SHELL], each with a primary group of its own, unless the world's groups
+# file names the groups (NAME:x:GID:MEMBERS). ahostsv4|ahostsv6 NAME: the world's hosts
+# file (NAME ADDRESS...), printed in the shape the real one printed on the build machine
+# (2026-11-25), 2 for a name it does not hold. Any other database is the real getent's.
+import ipaddress, os, sys
+w = os.environ["WALK_WORLD"]
+db, key = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else None)
+if db in ("ahostsv4", "ahostsv6"):
+    fam = 4 if db == "ahostsv4" else 6
+    p = os.path.join(w, "hosts")
+    for l in (open(p).read().split("\n") if os.path.exists(p) else []):
+        f = l.split()
+        if f and f[0] == key:
+            got = [a for a in f[1:] if ipaddress.ip_address(a).version == fam]
+            if not got:
+                sys.exit(2)
+            for n, a in enumerate(got):
+                print("%-15s STREAM %s\n%-15s DGRAM  \n%-15s RAW    " % (a, key if n == 0 else "", a, a))
+            sys.exit(0)
+    sys.exit(2)
+if db not in ("passwd", "group"):
+    os.execv("/usr/bin/getent", ["getent"] + sys.argv[1:])
+UIDS = {"weaver-gatecon": 981, "weaver-admincon": 982, "weaver-pair": 983, "weaver-admin": 984, "nobody": 65534}
+accounts = []
+p = os.path.join(w, "accounts")
+for l in (open(p).read().split("\n") if os.path.exists(p) else []):
+    f = l.split()
+    if f:
+        uid = int(f[1]) if len(f) > 1 else UIDS.get(f[0], 990)
+        accounts.append((f[0], uid, int(f[2]) if len(f) > 2 else uid, f[3] if len(f) > 3 else "/usr/sbin/nologin"))
+if db == "passwd":
+    rows = ["%s:x:%d:%d::/:%s" % a for a in accounts]
+else:
+    g = os.path.join(w, "groups")
+    rows = [l for l in open(g).read().split("\n") if l] if os.path.exists(g) else ["%s:x:%d:" % (a[0], a[2]) for a in accounts]
+hit = [r for r in rows if key is None or r.split(":")[0] == key or r.split(":")[2] == key]
+print("\n".join(hit)) if hit else sys.exit(2)
+GETEOF
+cat >"$B/setpriv" <<'SETEOF'
+#!/bin/bash
+# stand-in setpriv: logs the account a command would run under, then runs it as the
+# tests' own user, marked with that account. --reset-env gives the PATH the world's file
+# reset-path names, where it has one, as the real one gives the account's own PATH.
+acct= reset=; while [ $# -gt 0 ]; do case $1 in --reuid=*) acct=${1#--reuid=} ;; --reset-env) reset=1 ;; --) shift; break ;; esac; shift; done
+echo "as $acct: $(basename -- "$1") ${*:2}" >>"$WALK_WORLD/calls"
+[ -z "$reset" ] || [ ! -f "$WALK_WORLD/reset-path" ] || PATH=$(cat "$WALK_WORLD/reset-path")
+WALK_AS=$acct exec "$@"
+SETEOF
+cat >"$B/chown" <<'CHOWNEOF'
+#!/bin/bash
+# stand-in chown OWNER -- PATH: logged, and the owner kept in the world's owners file, which
+# the stand-in stat reads. The tests do not run as root.
+echo "chown $*" >>"$WALK_WORLD/calls"
+printf '%s %s\n' "${@: -1}" "${1%%:*}" >>"$WALK_WORLD/owners"
+CHOWNEOF
+cat >"$B/ldd" <<'LDDEOF'
+#!/bin/bash
+# stand-in ldd FILE: the libraries the world's libs file names for FILE, one line
+# "PROGRAM LIBRARY" or "PROGRAM not-found NAME", each path as the machine names it, printed
+# as glibc's ldd prints them (2026-11-26). A file it names nothing for is not dynamic (1).
+# "PROGRAM broken LIBRARY" is a library the loader refuses: the line glibc 2.44's ldd
+# printed on the build machine for a library of 200 bytes that are no ELF file, on
+# standard output, and exit 1. "PROGRAM via LIBRARY" is a library in a folder no loader
+# entry names: found only where LD_LIBRARY_PATH names its folder, under the world's root,
+# and printed "NAME => not found" otherwise, as the loader prints it.
+# The walk's reader gives ldd no environment of its own (read-lines.py, libraries), so the
+# world is found from FILE's path, $S/w/WORLD/root/..., and each call is logged there. A
+# file outside every world is no program of the world's.
+f=$1
+case $f in */w/*/root/*) W=${f%%/root/*} ;; *) echo "	not a dynamic executable" >&2; exit 1 ;; esac
+R=$W/root m=${f#"$R"} n=0
+# The tests' setpriv keeps WALK_WORLD, so an ldd given the caller's environment shows it.
+echo "ldd $m${LD_LIBRARY_PATH:+ with ${LD_LIBRARY_PATH#"$R"}}${WALK_WORLD:+ given WALK_WORLD}" >>"$W/calls"
+while read -r prog lib name; do
+    [ "$prog" = "$m" ] || continue
+    n=$((n + 1))
+    if [ "$lib" = broken ]; then
+        printf '%s: error while loading shared libraries: %s: invalid ELF header\n' "$f" "$R$name"; exit 1
+    elif [ "$lib" = not-found ]; then printf '\t%s => not found\n' "$name"
+    elif [ "$lib" = via ]; then
+        case ":${LD_LIBRARY_PATH:-}:" in
+        *":$R${name%/*}:"*)
+            if [ -e "$R$name" ]; then printf '\t%s => %s (0x00007f0000001000)\n' "${name##*/}" "$R$name"
+            else printf '\t%s => not found\n' "${name##*/}"
+            fi ;;
+        *) printf '\t%s => not found\n' "${name##*/}" ;;
+        esac
+    else printf '\t%s => %s (0x00007f0000001000)\n' "${lib##*/}" "$R$lib"
+    fi
+done < <(cat "$W/libs" 2>/dev/null)
+[ "$n" -gt 0 ] || { echo "	not a dynamic executable" >&2; exit 1; }
+LDDEOF
+cat >"$S/connector" <<'CONEOF'
+#!/usr/bin/python3 -I
+# stand-in gate-con and admin-con: request, pair, adopt and setup, each printing the
+# lines and taking the exit status WeaverWeb's own command does at
+# 4263a2dbd0f0c6e5cf81f029c1cb0d984fb375be, and request and adopt as its main has them at
+# 46cfbd5ed4b2802c579a5500a2a2b209e05fae1d. Every line is cited where it is printed.
+# The walk asks no setup command (the model moves at Weaver Web's Confirm, the
+# ruling of 2026-12-01), so this stand-in has none. The world chooses the outcome:
+# web/pair-outcomes (one per dial), web/agent, web/adopt-refuses and web/request-bad.
+import json, os, sys
+w = os.environ["WALK_WORLD"]
+web = os.path.join(w, "web")
+me = os.path.basename(sys.argv[0])
+plane = "gate" if me == "gate-con" else "admin"
+args = sys.argv[1:]
+cmd = args[0] if args else ""
+if cmd == "setup" and len(args) > 1:
+    cmd = "setup " + args[1]
+with open(os.path.join(w, "calls"), "a") as f:
+    f.write("%s %s as=%s %s\n" % (me, cmd, os.environ.get("WALK_AS") or "root", " ".join(args[1:])))
+def opt(name):
+    return args[args.index(name) + 1] if name in args else None
+def world(name, default=None):
+    p = os.path.join(web, name)
+    return open(p).read().strip() if os.path.exists(p) else default
+def line(event, **members):
+    # src/link/box_line.rs:69-75 and :126-131: the event first, one object per line
+    print(json.dumps(dict(event=event, **members), separators=(",", ":")), flush=True)
+def ended(status, code, why):
+    # src/link/box_line.rs:160-165: the reason on standard error, a line named by the status
+    print("%s %s: %s" % (me, cmd, why), file=sys.stderr)
+    line(status); sys.exit(code)
+AGENT = world("agent", "first")
+AGENT_ID = "ag-0123456789abcdef"
+# Sixteen different groups each, so a row printed twice or out of its place shows.
+FP_AUTH = "8f3a5c01e722b4d906a1c3d5f7e9b2c41d3f5b7a9c0e2f46a8b6c4d2e0f1937b"
+FP_GATE = "11a222b333c444d555e666f777088819992aaa3bbb4ccc5ddd6eee7fff800091"
+FP_ADMIN = "a001b102c203d304e405f506060717082809390a4a0b5b0c6c0d7e0e8f0f9010"
+def grouped(fp):
+    # src/link/pair_code.rs:122-129
+    return " ".join(fp[i:i + 4] for i in range(0, 64, 4))
+def adopted_config(path):
+    # src/link/box_commands.rs:454-462: setup_link reads the config's members, so a
+    # config that holds only its key is usage (2)
+    return os.path.exists(path) and "certificate" in open(path).read()
+
+if cmd == "request":
+    # main's src/link/box_commands.rs:220-244, src/link/key_config.rs:190-240: run as root,
+    # the key file made new, root's, of the named group, 0640 by descriptor
+    key, group = opt("--key-file"), opt("--group")
+    if not key or not group:
+        ended("usage", 2, "the following required arguments were not provided: --key-file --group")
+    if os.path.lexists(key):
+        ended("usage", 2, "%s exists: request makes a new key into a new file" % key)
+    fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    os.fchmod(fd, 0o640)
+    os.write(fd, b"-----BEGIN PRIVATE KEY-----\nstand-in\n-----END PRIVATE KEY-----\n"); os.close(fd)
+    with open(os.path.join(w, "calls"), "a") as f:
+        f.write("key %s group %s\n" % (key, group))
+    if world("request-bad"):
+        line("request", request="not a request"); sys.exit(0)
+    line("request", request="-----BEGIN CERTIFICATE REQUEST-----\nMIIBstandin%s\n-----END CERTIFICATE REQUEST-----\n" % plane)
+    sys.exit(0)
+
+if cmd == "pair":
+    # src/link/box_commands.rs:61-85, :251-282 and :345-452 at
+    # 4c76a06690fea62ee56dfb58f713efc6e678bcd4, the head of WeaverWeb's survey reader:
+    # --console, --admin-request, --report, --local-address, --answer and --box, and the
+    # report read before any dial, never through a link, one JSON object within 64 KiB
+    for bad in ("--gate-request", "--drives-report"):
+        if bad in args:
+            ended("usage", 2, "unexpected argument '%s'" % bad)
+    rp = opt("--report")
+    try:
+        fd = os.open(rp or "", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        st = os.fstat(fd); body = os.read(fd, 65537); os.close(fd)
+        import stat as st_mod
+        if not st_mod.S_ISREG(st.st_mode) or len(body) > 65536 or not isinstance(json.loads(body.decode("utf-8")), dict):
+            raise ValueError()
+    except (OSError, ValueError):
+        ended("usage", 2, "%s is not one JSON object within 65536 bytes" % rp)
+    r = opt("--admin-request")
+    if not (r and os.path.isfile(r) and open(r).read().startswith('{"event":"request"')):
+        ended("usage", 2, "%s is not the request line a connector's request printed" % r)  # :278-281
+    answer = opt("--answer")
+    if os.path.lexists(answer):
+        ended("usage", 2, "%s exists: the answer is written to a new file" % answer)  # :357-365
+    outcomes = (world("pair-outcomes", "") or "paired").split("\n")
+    first, rest = outcomes[0], outcomes[1:]
+    if rest:
+        open(os.path.join(web, "pair-outcomes"), "w").write("\n".join(rest) + "\n")
+    else:
+        open(os.path.join(web, "pair-outcomes"), "w").write("paired\n")
+    console, box, local = opt("--console"), opt("--box"), opt("--local-address")
+    with open(os.path.join(w, "calls"), "a") as f:
+        f.write("dialed %s box %s from %s outcome %s\n" % (console, box, local, first))
+    if first == "unreachable":
+        # :308-317: a reason on standard error, then the address dialed (3)
+        print("%s %s: %s: Connection refused (os error 111)" % (me, cmd, console), file=sys.stderr)  # measured
+        line("unreachable", address=console); sys.exit(3)
+    if first == "refused:busy":
+        line("refused", reason="busy"); sys.exit(4)  # :319, refused at the dial
+    # Refused at the first frame, before the waiting line (src/link/frames.rs:686-712)
+    for r in ("frame_refused", "no_report", "report_refused", "format_refused"):
+        if first == "refused:" + r:
+            line("refused", reason=r); sys.exit(4)
+    open(os.path.join(w, "report-pairing"), "wb").write(body)
+    def write_answer(agent):
+        # src/link/key_config.rs:168-210: JSON, mode 0644
+        fd = os.open(answer, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        os.write(fd, (json.dumps({"server": console, "server_name": "weaver-web.example",
+                                  "agent": agent, "agent_id": AGENT_ID, "box": box,
+                                  "authority": "-----BEGIN CERTIFICATE-----", "gate": "g",
+                                  "admin": "a"}, indent=2) + "\n").encode()); os.close(fd)
+    # :390-406: one waiting line with the code, the authority's fingerprint and the life left
+    line("waiting", code="HWX5R 0F74A", fingerprint=grouped(FP_AUTH), expires_in_secs=600)
+    if first == "expired":
+        line("expired"); sys.exit(5)  # :330
+    if first.startswith("refused:"):
+        line("refused", reason=first.split(":", 1)[1]); sys.exit(4)  # :331
+    if first == "fault":
+        ended("fault", 1, "the console closed the connection with no word")  # :332-335
+    if first == "unknown":
+        # :425-433: the answer written, then no word: unknown with both fingerprints (6)
+        write_answer(AGENT)
+        print("%s %s: the box's word may not have reached the console: compare the two fingerprints with the pairing page's" % (me, cmd), file=sys.stderr)
+        line("unknown", admin=grouped(FP_ADMIN)); sys.exit(6)
+    agent = "../escape" if first == "evil" else AGENT
+    write_answer(agent)
+    line("paired", agent=agent, agent_id=AGENT_ID, box=box); sys.exit(0)  # :434-443
+
+if cmd == "adopt":
+    # main's src/link/box_commands.rs:278-300, src/link/key_config.rs:450-530: the request
+    # line, the answer, the key file named and never opened, and a config written new
+    req, answer, key, out = opt("--request"), opt("--answer"), opt("--key-file"), opt("--out")
+    if not key or not key.startswith("/"):
+        ended("usage", 2, "%s: key_file is not an absolute path" % key)
+    if not (req and os.path.isfile(req) and open(req).read().startswith('{"event":"request"')):
+        ended("usage", 2, "%s is not the request line a connector's request printed" % req)
+    if not os.path.isfile(answer):
+        ended("usage", 2, "opening %s: No such file or directory (os error 2)" % answer)  # measured
+    if os.path.lexists(out):
+        ended("usage", 2, "%s exists: adopt writes a new config" % out)
+    if world("adopt-refuses"):
+        line("refused", reason="key_mismatch"); sys.exit(4)
+    a = json.load(open(answer))
+    open(out, "w").write('server = "%s"\nserver_name = "weaver-web.example"\nagent = "%s"\nagent_id = "%s"\nplane = "admin"\n'
+                         'server_certificate = "stand-in"\ncertificate = "stand-in"\nkey_file = "%s"\n'
+                         % (a["server"], a["agent"], a["agent_id"], key) + world("adopt-extra", ""))
+    line("adopted", agent=a["agent"], agent_id=a["agent_id"], plane=plane); sys.exit(0)
+
+ended("usage", 2, "no such command")
+CONEOF
+cat >"$S/survey" <<'SURVEOF'
+#!/usr/bin/python3 -I
+# stand-in weaver-survey: weaver-survey/2 as WeaverTools' draft pull request 57 has it
+# (1415dea092d53f5bee2cb85bbd704fbb63e4f057, guest/ready/weaver-survey:31-36 and :393-425):
+# the six options in any order, each once, a usage error exits 2 with nothing on standard
+# output, and a value or a source it cannot read exits 1 with nothing on standard output.
+# Its members are cut to those the walk compares, each read from the world.
+import hashlib, json, os, sys
+R, w = os.environ.get("WALK_ROOT", ""), os.environ["WALK_WORLD"]
+OPTIONS = ("--stage", "--state-at", "--models-at", "--management", "--data", "--planes")
+USAGE = ("usage: weaver-survey --stage pairing --state-at <place> --models-at <place> "
+         "--management <address>/<prefix length> --data <address>/<prefix length> --planes separate|shared")
+def fail(why):
+    sys.stderr.write("weaver-survey: no report: %s\n" % why); sys.exit(1)
+def rd(f, default=""):
+    p = os.path.join(w, f)
+    return open(p).read().strip() if os.path.exists(p) else default
+a, given = sys.argv[1:], {}
+if len(a) != 12 or any(n not in OPTIONS or n in given or given.setdefault(n, v) is None for n, v in zip(a[::2], a[1::2])) \
+        or given["--stage"] != "pairing" or given["--planes"] not in ("separate", "shared"):
+    sys.stderr.write(USAGE + "\n"); sys.exit(2)
+# The real survey reads the stamp and the MANIFEST first (guest/ready/weaver-survey:83-92).
+try:
+    stamp = open(R + "/etc/weaver-appliance/stamp").read()
+except OSError:
+    fail("the stamp (/etc/weaver-appliance/stamp) could not be read: No such file or directory")  # measured
+version = [l.split(" = ")[1] for l in stamp.splitlines() if l.startswith("appliance.version = ")]
+if len(version) != 1:
+    fail("the stamp holds %d appliance.version lines, not one" % len(version))
+try:
+    mf = hashlib.sha256(open(R + "/etc/weaver-appliance/MANIFEST", "rb").read()).hexdigest()
+except OSError:
+    fail("the MANIFEST could not be read: No such file or directory")
+# The world's survey-fails stands for a source it cannot read, such as a drive's findmnt.
+# Its survey-print stands for a report the reader must refuse, printed as it stands.
+if os.path.exists(os.path.join(w, "survey-print")):
+    sys.stdout.write(rd("survey-print") + "\n"); sys.exit(0)
+if os.path.exists(os.path.join(w, "survey-fails")):
+    fail("findmnt at %s exited 2" % given["--models-at"])
+mounts = dict(l.split("\t") for l in rd("mounts").splitlines() if l)
+drives = []
+for role, place in (("state", given["--state-at"]), ("models", given["--models-at"])):
+    u = mounts.get(R + place)
+    disk = [d for d in sorted(os.listdir(os.path.join(w, "disks"))) if rd("disks/%s/uuid" % d) == u] if u else []
+    if not disk:
+        drives.append({"role": role, "mount_point": place, "mounted": False}); continue
+    size = int(rd("disks/%s/size" % disk[0]))
+    drives.append({"role": role, "mount_point": place, "mounted": True, "label": rd("disks/%s/label" % disk[0]),
+                   "filesystem": "ext4", "bytes": size, "free_bytes": int(rd("disks/%s/avail" % disk[0], str(size))),
+                   "project_quota": False})
+# Each address must be listed with global scope and its prefix length on a card that is up.
+cards, card, net = {}, None, {}
+for l in rd("net").splitlines():
+    f = l.split()
+    if f and f[0] == "card":
+        card = (f[1], f[3])
+    elif f and f[0] == "addr" and card and card[1] == "up" and not any(x.startswith("scope=") for x in f[2:]):
+        cards[f[1]] = card[0]
+for plane in ("management", "data"):
+    v = given["--" + plane]
+    if v not in cards:
+        fail("network.%s.address %s is not listed with global scope and the prefix length %s on a card that is up"
+             % (plane, v.rsplit("/", 1)[0], v.rsplit("/", 1)[-1]))
+    net[plane] = {"address": v.rsplit("/", 1)[0], "prefix_length": int(v.rsplit("/", 1)[1])}
+if given["--planes"] == "separate" and cards[given["--management"]] == cards[given["--data"]]:
+    fail("the planes are separate, but both addresses are on the card %s" % cards[given["--data"]])
+net["planes"] = given["--planes"]
+report = {"format": "weaver-survey/2", "stage": "pairing", "taken": rd("taken", "2027-01-05T09:00:00Z"),
+          "image": {"version": version[0], "manifest_sha256": mf},
+          "memory": {"bytes": int(rd("memory", "68719476736"))},
+          "cards": [{"name": l.rsplit(",", 1)[0].strip()} for l in rd("gpus").splitlines()],
+          "drives": drives, "network": net}
+sys.stdout.write(json.dumps(report, ensure_ascii=True, indent=1) + "\n")
+SURVEOF
+chmod +x "$S/connector" "$S/survey"
+chmod +x "$B"/* "$G"/*
+
+P=$B:$G:$TRIP/bin:/usr/bin:/bin
+
+# ---------------------------------------------------------------- walks and worlds
+# kit NAME RUNNER SECOND: a copy of the walk with its settings filled (empty: as shipped)
+kit() {
+    local k=$S/kit-$1; mkdir -p "$k"; cp -p "$ROOT"/walk/* "$k/"
+    [ -z "$2" ] || sed -i "s/^WALK_RUNNER=.*/WALK_RUNNER=$2/; s/^SECOND_RUN=.*/SECOND_RUN=$3/" "$k/settings"
+}
+kit shipped "" ""; kit root root stop; kit ask root ask; kit sudo sudo stop
+GIB=1073741824
+# The network step's answers on the default world: both cards' addresses confirmed and the
+# first card the management plane. The second card is given the data plane, the one left.
+# They come before the disks.
+NETY=$'yes\nmanagement\nyes\n'
+# disk WORLD NAME GIB SERIAL [KEY=VALUE...]
+disk() {
+    local d=$S/w/$1/disks/$2; mkdir -p "$d"; echo $(($3 * GIB)) >"$d/size"; echo "QEMU HARDDISK" >"$d/model"; echo "$4" >"$d/serial"
+    shift 4; local kv; for kv in "$@"; do printf '%s\n' "${kv#*=}" >"$d/${kv%%=*}"; done
+}
+# world NAME: a machine as setup meets it, with a system disk, two spare disks, an NVIDIA
+# card, and the default path of the network: two cards on two networks, each with an
+# address, and the default route on the second
+world() {
+    local w=$S/w/$1; rm -rf "$w"; mkdir -p "$w/root/etc" "$w/root/sys/module/nvidia" "$w/root/sys/bus/pci/devices/0000:01:00.0"
+    echo 0x10de >"$w/root/sys/bus/pci/devices/0000:01:00.0/vendor"; echo 0x030000 >"$w/root/sys/bus/pci/devices/0000:01:00.0/class"
+    printf '# the system\nUUID=1111 / xfs defaults 0 0\n' >"$w/root/etc/fstab"
+    mkdir -p "$w/root/etc/weaver-setup"; printf '8.6\n8.9\n12.0\n12.1\n' >"$w/root/etc/weaver-setup/card-capabilities"
+    echo "NVIDIA RTX A6000, 8.6" >"$w/gpus"
+    mkdir -p "$w/root/etc/weaver-web/pairing/gate" "$w/root/etc/weaver-web/pairing/admin" "$w/root/etc/weaver-web/pairing/exchange" \
+        "$w/root/etc/weaver-web/connectors" "$w/root/opt/weaver-web/bin" "$w/root/opt/weaver-appliance/bin" "$w/web"
+    cp "$S/connector" "$w/root/opt/weaver-web/bin/gate-con"; cp "$S/connector" "$w/root/opt/weaver-web/bin/admin-con"
+    cp "$S/survey" "$w/root/opt/weaver-appliance/bin/weaver-survey"
+    mkdir -p "$w/root/etc/systemd/system"; printf '[Service]\nUser=weaver-admincon\n' >"$w/root/etc/systemd/system/weaver-web-admin-con@.service"
+    # The weaver-admin service's units, laid, enabled and started when the appliance is made.
+    for u in weaver-admin.socket weaver-admin.service; do
+        printf '[Unit]\nDescription=%s\n' "$u" >"$w/root/etc/systemd/system/$u"
+        mkdir -p "$w/units"; : >"$w/units/$u.enabled"; : >"$w/units/$u.active"
+    done
+    mkdir -p "$w/root/etc/weaver/stack" "$w/root/opt/weaver/bin"
+    for b in worker weaver-spu weaver-gate weaver-admin weaver-state weaver-trace-relay; do printf '#!/bin/sh\nexit 0\n' >"$w/root/opt/weaver/bin/$b"; chmod 0755 "$w/root/opt/weaver/bin/$b"; done
+    echo /opt/weaver/bin/worker >"$w/root/etc/weaver/stack/worker-binary"; echo /opt/weaver/bin/weaver-spu >"$w/root/etc/weaver/stack/spu-binary"
+    echo /opt/weaver/bin/weaver-gate >"$w/root/etc/weaver/stack/gate-binary"; echo /run >"$w/root/etc/weaver/stack/coordination-root"
+    mkdir -p "$w/root/etc/weaver-appliance"; echo "appliance.version = 1.0" >"$w/root/etc/weaver-appliance/stamp"
+    mkdir -p "$w/root/usr/lib64"; echo "a library" >"$w/root/usr/lib64/libweaver-model.so.1"
+    echo "/opt/weaver/bin/weaver-spu /usr/lib64/libweaver-model.so.1" >"$w/libs"
+    # The stack's own folder, which no loader entry names, and its record: the six libraries
+    # the first real run found missing on 2026-11-27, found only through the record's folder.
+    echo /opt/weaver/lib >"$w/root/etc/weaver/stack/library-path"; mkdir -p "$w/root/opt/weaver/lib"
+    # Each is a link to a versioned file beside it, as on the build target (2026-11-27).
+    for l in libcudart.so.13 libcublas.so.13 libcurand.so.10 libggml-base.so.0 libggml.so.0 libllama.so.0; do
+        echo "the library $l" >"$w/root/opt/weaver/lib/$l.0.1"; ln -s "$l.0.1" "$w/root/opt/weaver/lib/$l"
+        echo "/opt/weaver/bin/weaver-spu via /opt/weaver/lib/$l" >>"$w/libs"
+    done
+    printf 'weaver-gatecon\nweaver-admincon\nweaver-admin\nweaver-pair\nnobody\n' >"$w/accounts"
+    chmod 0755 "$w/root/etc/weaver-web" "$w/root/etc/weaver-web/pairing" "$w/root/etc/weaver-web/connectors" "$w/root/etc/weaver-web/pairing/exchange"
+    chmod 0700 "$w/root/etc/weaver-web/pairing/gate" "$w/root/etc/weaver-web/pairing/admin"
+    printf '%s 981\n%s 983\n' "$w/root/etc/weaver-web/pairing/gate" "$w/root/etc/weaver-web/pairing/exchange" >"$w/owners"
+    printf 'card enp1s0 52:54:00:aa:01:01 up\naddr 192.0.2.10/24 dynamic\naddr 2001:db8::10/64\naddr fe80::10/64 scope=link\n' >"$w/net"
+    printf 'card enp2s0 52:54:00:aa:02:02 up\naddr 198.51.100.10/24\n' >>"$w/net"
+    echo "default via 198.51.100.1 dev enp2s0 proto dhcp" >"$w/route"
+    echo "weaver-web.example 192.0.2.5" >"$w/hosts"
+    : >"$w/mounts"; : >"$w/calls"
+    disk "$1" sda 40 drive-scsi0 system=1
+    disk "$1" sdb 120 drive-scsi1
+    disk "$1" sdc 500 drive-scsi2 fstype=ext4 label=old uuid=2222cccc-0000-4000-8000-000000000002
+}
+# seal WORLD: the world's MANIFEST, in the seal's form (make/seal): every regular file
+# under its root, less the MANIFEST, then the files outside it that the walk calls there
+# (the kits, the stand-ins and the system's programs, by the PATH the walk runs with),
+# each by the path it is read at, then the links' marker. A case that keeps its own
+# MANIFEST leaves a file keep-manifest in its world.
+PROGRAMS=$(sed -n 's/^PROGRAMS="\(.*\)"$/\1/p' "$ROOT/walk/weaver-setup")
+OUTSIDE=$S/manifest-outside
+for n in $PROGRAMS bash nvidia-smi mokutil; do
+    f=$(PATH=$P command -v "$n") && [[ $f == /* ]] && sha256sum -- "$(realpath -- "$f")"
+done | LC_ALL=C sort -u -k2 >"$OUTSIDE"
+seal() {
+    local w=$S/w/$1
+    [ -e "$w/keep-manifest" ] && return 0
+    [ -d "$w/root/etc/weaver-appliance" ] || return 0
+    { ( cd "$w/root" && find . -type f -not -path ./etc/weaver-appliance/MANIFEST -not -path './proc/*' -print0 \
+          | LC_ALL=C sort -z | xargs -0 -r sha256sum | sed 's|  \./|  /|' )
+      sha256sum -- "$S"/kit-*/weaver-setup "$S"/kit-*/read-*.py 2>/dev/null
+      cat "$OUTSIDE"
+      echo '# links: path TAB target, C-locale order'
+    } >"$w/manifest.new" && mv -f -- "$w/manifest.new" "$w/root/etc/weaver-appliance/MANIFEST"
+}
+# walk KIT WORLD CASE-FILE DESC [VAR=VALUE...]: runs the walk; answers on standard input
+walk() {
+    local k=$S/kit-$1 w=$S/w/$2 c=$3 f=$T/$3.txt d=$4
+    seal "$2"; shift 4
+    { printf '## %s\n## %s\n\n' "$c" "$d"; } >"$f"
+    env -i HOME="$S" LANG=C.UTF-8 PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" "$@" \
+        bash "$k/weaver-setup" >>"$f" 2>&1
+}
+# prompt WORLD: W0, the login snippet, sourced by an interactive shell
+prompt() {
+    local w=$S/w/$1
+    env -i HOME="$S" PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" bash --norc --noprofile -i -c ". '$ROOT/walk/setup-prompt.sh'" 2>/dev/null
+}
+# want DESC CASE RC REGEX...: the case's exit status, and each regex in its transcript
+want() {
+    local d=$1 c=$2 rc=$3 got=$4 miss=; shift 4
+    local rx; for rx in "$@"; do grep -qE -- "$rx" "$T/$c.txt" || miss="$miss /$rx/"; done
+    if [ "$got" = "$rc" ] && [ -z "$miss" ]; then ok "$d"
+    else bad "$d: exit $got (wanted $rc)${miss:+, NOT found:$miss}"; tail -n 20 "$T/$c.txt" | sed 's/^/      | /'; fi
+}
+lacks() { # lacks DESC CASE REGEX: the transcript does not hold REGEX
+    if grep -qE -- "$3" "$T/$2.txt"; then bad "$1: /$3/ found"; else ok "$1"; fi
+}
+calls() { grep -c "^$2" "$S/w/$1/calls" 2>/dev/null || true; }
+rc_of() { "$@"; echo $?; }
+# block DESC CASE AFTER LINE...: the lines that follow the line matching AFTER, past one
+# blank line, are exactly LINE..., in order
+block() {
+    local d=$1 c=$2 after=$3 got want; shift 3
+    want=$(printf '%s\n' "$@")
+    got=$(awk -v rx="$after" -v n="$#" 'f && NF == 0 && !k { next } f && k < n { print; k++ } $0 ~ rx { f = 1 }' "$T/$c.txt")
+    if [ "$got" = "$want" ]; then ok "$d"; else bad "$d"; printf '%s\n' "$got" | sed 's/^/      | /'; fi
+}
+FP_ADMIN_ROWS=('      a001 b102 c203 d304' '      e405 f506 0607 1708' '      2809 390a 4a0b 5b0c' '      6c0d 7e0e 8f0f 9010')
+
+# printk WORLD: the world's console log levels, as /proc/sys/kernel/printk holds them on
+# a Fedora appliance whose kernel line has no quiet (7 at the console, 2026-11-28)
+printk() { mkdir -p "$S/w/$1/root/proc/sys/kernel"; printf '7\t4\t1\t7\n' >"$S/w/$1/root/proc/sys/kernel/printk"; }
+# ---------------------------------------------------------------- the clean pass, W0 to W5
+world clean; echo /dev/tty1 >"$S/w/clean/tty"; echo 1000 >"$S/w/clean/uid"; printk clean
+{ printf '## clean-pass\n## A new machine: the prompt at login, then the walk from start to end.\n\n'
+  printf '## (W0: the login at the console, as the account the machine came with)\n'; prompt clean; printf '## (the person types sudo weaver-setup)\n'; } >"$T/clean-pass.w0"
+rm -f "$S/w/clean/uid"
+rc=$(rc_of walk sudo clean clean-pass "" SUDO_USER=weaver SUDO_TTY=/dev/tty1 \
+    < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n\nweaver-web.example:7443\nappliance-one\n\n'))
+{ cat "$T/clean-pass.w0"; sed '1,3d' "$T/clean-pass.txt"; } >"$T/clean-pass.new" && mv "$T/clean-pass.new" "$T/clean-pass.txt"; rm -f "$T/clean-pass.w0"
+want "the clean pass runs from start to end" clean-pass 0 "$rc" \
+    'This machine is not set up yet' 'Type sudo weaver-setup to finish' 'This machine.s network cards:$' \
+    '^  enp1s0  52:54:00:aa:01:01  link up  holds 192\.0\.2\.10/24 and 2001:db8::10/64$' '^  enp2s0  52:54:00:aa:02:02  link up  holds 198\.51\.100\.10/24$' \
+    '^Is this address correct for enp1s0\? Type yes, no to give enp1s0 another, or unused to leave it serving neither plane: yes$' \
+    '^Which plane does enp1s0 serve\? Type management, data or both: management$' \
+    '^The management plane is on enp1s0, so enp2s0 serves the data plane\.$' \
+    '^Weaver Web reaches this machine at 192\.0\.2\.10, on enp1s0\.$' '^The agent reaches the world outside at 198\.51\.100\.10, on enp2s0\.$' \
+    '^The two planes are on separate cards and networks, as recommended\.$' 'Card: NVIDIA RTX A6000' 'The state disk is formatted' \
+    'holds ext4, label old' 'Type erase to erase it' 'The models disk is formatted' \
+    'The state disk is mounted at /mnt/weaver/state' 'The models disk is mounted at /mnt/weaver/models. It holds 500 GiB' \
+    'with 10 GB to spare' '^Setup calls Weaver Web at weaver-web\.example, port 7443, from 192\.0\.2\.10\.$' \
+    '^In Weaver Web, open the page "New agent"\.$' \
+    '^Compare the pane "Weaver Web.s fingerprint" with this, four rows of four groups, and tick its box:$' \
+    '^Then, under "Appliances awaiting final initialization", pick this machine, appliance-one\.$' \
+    '^Type the agent.s name in "Name the agent", and this code in "Code from the SSH session":$' \
+    '^      HWX5R 0F74A$' '^Then press "Finalize the pairing"\.$' 'The code is good for 10 more minutes' \
+    '^This screen goes on by itself once the pairing is finalized\.$' \
+    'Weaver Web paired this machine, appliance-one, as the agent first' \
+    '^Setup waits up to 30 seconds for Weaver Web to admit the management link\.$' '^The management link to Weaver Web is up: Weaver Web admitted it\.$' \
+    '^The survey of this machine, /etc/weaver/survey\.json, reached Weaver Web with the pairing\.$' \
+    '^Setup.s files and the programs it calls are as this appliance was made\.$' \
+    '^Weaver Web lists this machine under "Appliances awaiting final initialization" by the name typed here\.' \
+    '^Its survey is in /etc/weaver/survey\.json\.$' \
+    'paired with Weaver Web at weaver-web.example:7443, as the agent first' \
+    '^The weaver-admin service is running\. The management link asks it on /run/weaver-admin\.sock\.$' \
+    '^In Weaver Web, pick the agent.s model and press Confirm\.$' \
+    '^The model then moves onto the models disk at /mnt/weaver/models over the management link\. Weaver Web shows its progress, and says when it is done\.$' \
+    '^If Weaver Web says the move failed or ended, press Confirm there again, and it resumes\.$' \
+    '^The weaver-admin service is running, and the management link is up through it, so the model moves at Confirm in Weaver Web\.$' \
+    '^Setting up the agent.s loop is not part of this version of setup\.$'
+lacks "Done: the walk says nothing of SSH's passwords or keys, since the appliance ships with SSH off" clean-pass 'ssh-copy-id|Password login|sshd'
+lacks "  and no longer says the link only holds its certificate" clean-pass 'holds its certificate'
+! grep -q 'sshd' "$S/w/clean/calls" && [ -z "$(grep '^systemctl ' "$S/w/clean/calls" | grep -vE -- ' -- (weaver-web-admin-con@first\.service|weaver-admin\.socket|weaver-admin\.service|weaver-admin\.socket weaver-admin\.service)$')" ] \
+    && ok "  and calls systemctl for admin-con's instance and the weaver-admin service's units alone, and never touches sshd" || bad "the walk touched SSH, or another unit"
+FP_AUTH_ROWS=('      8f3a 5c01 e722 b4d9' '      06a1 c3d5 f7e9 b2c4' '      1d3f 5b7a 9c0e 2f46' '      a8b6 c4d2 e0f1 937b')
+block "W7: the code screen shows Weaver Web's fingerprint whole, four rows of four groups in their order, before the code" clean-pass \
+    'with this, four rows of four groups, and tick its box:$' "${FP_AUTH_ROWS[@]}" '' 'Then, under "Appliances awaiting final initialization", pick this machine, appliance-one.'
+# The code's screen in the page's order, top to bottom: open the page, compare the
+# fingerprint and tick its box, pick the appliance, name, code, button. Each line is
+# found on its own, so the list is in the page's order, not the file's.
+cs=""
+for pat in '^In Weaver Web, open the page' '^Compare the pane' '^      8f3a' '^Then, under "Appliances' '^Type the agent' '^      HWX5R' '^Then press "Finalize'; do
+    n=$(grep -nE -m1 -- "$pat" "$T/clean-pass.txt" | cut -d: -f1); cs+="${n:-0} "
+done
+[[ " $cs" != *" 0 "* ]] && [ "$cs" = "$(tr ' ' '\n' <<<"$cs" | grep . | sort -n | tr '\n' ' ')" ] \
+    && ok "W7: the code screen follows the page: compare the fingerprint and tick its box, pick the appliance, name the agent, enter the code, press the button" \
+    || bad "W7: the code screen's order: lines $cs"
+lacks "  and nothing is clicked beside the appliance" clean-pass 'Click|beside it'
+grep -q "^Weaver Web's fingerprint, as the call saw it: 8f3a5c01e722b4d9" "$S/w/clean/root/var/lib/weaver-setup/pair.log" \
+    && ok "W7: Weaver Web's fingerprint goes to the log too" || bad "W7: Weaver Web's fingerprint goes to the log"
+lacks "W7: an address and port pasted in one piece asks no port" clean-pass 'Type the port'
+# The question for Weaver Web's address says no prefix is wanted, and each of its lines,
+# the prompt with it, stays within 80 columns (points 3 and 5 of the walk at the console).
+block "W7: the question for Weaver Web's address says that no prefix is wanted" clean-pass '^Where is Weaver Web.$' \
+    'Type its address on the management network, with no prefix such as /24,' \
+    'or its address and port as Weaver Web shows them, such as 192.0.2.5:7443.' \
+    "Weaver Web's address: weaver-web.example:7443"
+wide=$(awk '/^Where is Weaver Web\?$/ { f = 1 } f { sub(/^Weaver Web.s address: .*/, "Weaver Web'"'"'s address: "); if (length($0) > 80) print } /^Weaver Web.s address: / { f = 0 }' "$T/clean-pass.txt")
+[ -z "$wide" ] && ok "W7: each line of the question for Weaver Web's address is within 80 columns" || { bad "W7: lines of the question past 80 columns:"; sed 's/^/      | /' <<<"$wide"; }
+# The console's kernel messages, quieted at the console for the walk's run (point 4): the
+# clean pass runs at /dev/tty1, where the mount stand-in reads the level the walk set.
+lv=$(sed -n 's/^console-level-at-mount //p' "$S/w/clean/calls" | sort -u | tr '\n' ' ')
+[ "$lv" = "1 " ] && ok "the console's kernel messages are quieted at the console while the walk runs: the level is 1 at every mount" \
+    || bad "the console's kernel messages are quieted at the console while the walk runs: levels at mount '$lv'"
+[ "$(cut -f1 "$S/w/clean/root/proc/sys/kernel/printk")" = 7 ] \
+    && grep -qx 'The console log level was 7, set to 1 for the walk.' "$S/w/clean/root/var/lib/weaver-setup/start.log" \
+    && grep -qx 'The console log level is 7 again.' "$S/w/clean/root/var/lib/weaver-setup/start.log" \
+    && ok "  and the level read before is set back when the walk ends, and the log says both" \
+    || bad "the console's level after the walk: $(tr '\t' ' ' <"$S/w/clean/root/proc/sys/kernel/printk") | $(tr '\n' '|' <"$S/w/clean/root/var/lib/weaver-setup/start.log")"
+a=$(grep -n "^Type its address on the management network" "$T/clean-pass.txt" | head -n 1 | cut -d: -f1); b=$(grep -n "Type this machine's name" "$T/clean-pass.txt" | head -n 1 | cut -d: -f1)
+c=$(grep -n '^Setup calls Weaver Web at ' "$T/clean-pass.txt" | head -n 1 | cut -d: -f1)
+[ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] \
+    && ok "W7: Weaver Web's address is asked first, then the name, then the call" || bad "W7: Weaver Web's address is asked first, then the name, then the call ($a $b $c)"
+order=$(grep -nE '^== .* ==$' "$T/clean-pass.txt" | cut -d: -f2- | tr '\n' '|')
+[ "$order" = "== This machine ==|== The network ==|== The disks ==|== Where the disks are mounted ==|== The disks are ready ==|== The survey ==|== This machine's key ==|== Pairing with Weaver Web ==|== After pairing ==|== The model ==|== Done ==|" ] \
+    && ok "the steps come in the order the person meets them" || bad "the steps' order: $order"
+F=$S/w/clean/root/etc/fstab
+grep -qx 'UUID=0000aaaa-0000-4000-8000-[0-9a-f]* /mnt/weaver/state auto defaults,nofail 0 2' "$F" \
+    && grep -qx 'UUID=0000aaaa-0000-4000-8000-[0-9a-f]* /mnt/weaver/models auto defaults,nofail 0 2' "$F" \
+    && grep -qx 'UUID=1111 / xfs defaults 0 0' "$F" \
+    && ok "fstab: both disks by UUID with nofail, and the system's own line kept" || { bad "fstab lines (nofail)"; sed 's/^/      | /' "$F"; }
+[ "$(calls clean mkfs.ext4)" = 2 ] && grep -q 'mkfs.ext4 -q -F -L weaver-state -- /dev/sdb' "$S/w/clean/calls" \
+    && grep -q 'mkfs.ext4 -q -F -L weaver-models -- /dev/sdc' "$S/w/clean/calls" \
+    && ok "two disks formatted, each with its label" || bad "the formatting calls"
+[ -d "$S/w/clean/root/mnt/weaver/state" ] && [ -d "$S/w/clean/root/mnt/weaver/models" ] && [ "$(wc -l <"$S/w/clean/mounts")" = 2 ] \
+    && ok "both places made under the scratch root and mounted" || bad "the places or mounts"
+grep -qx 'state=/mnt/weaver/state' "$S/w/clean/root/var/lib/weaver-setup/directories" && grep -qx 'models=/mnt/weaver/models' "$S/w/clean/root/var/lib/weaver-setup/directories" \
+    && ok "the walk's record names both places" || bad "the record of the places"
+[ "$(tr '\n' ' ' <"$S/w/clean/root/var/lib/weaver-setup/planes")" = "management=192.0.2.10/24 management_card=enp1s0 data=198.51.100.10/24 data_card=enp2s0 layout=separate " ] \
+    && ok "W2: two cards on two networks, each confirmed: the planes on separate cards and networks" || bad "W2: two cards on two networks, each confirmed: the planes on separate cards and networks: $(tr '\n' ' ' <"$S/w/clean/root/var/lib/weaver-setup/planes")"
+[ ! -e "$S/w/clean/root/var/lib/weaver-setup/cards" ] && ! grep -q '^nmcli ' "$S/w/clean/calls" \
+    && ok "W2: addresses confirmed are written nowhere: no connection, and no card in the record" || bad "W2: a confirmed address was written"
+# the same machine again: the result stands, so nothing is asked and nothing changes
+world clean2
+rc=$(rc_of walk root clean2 rerun-first "A first run whose answers end at the pairing." < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n\n'))
+rc=$(rc_of walk root clean2 rerun-done "The walk run again on a machine whose disks are set up, not yet paired: the cards confirmed again." < <(printf %s "$NETY"))
+want "a run on a machine whose disks are set up says so and goes on to the pairing" rerun-done 1 "$rc" 'The disks were set up before' \
+    '^Which plane does enp1s0 serve\? Type management, data or both, or press Enter for management, as set before: management$' \
+    '^The two planes are on separate cards and networks, as recommended\.$' "Type its address on the management network"
+lacks "  and asks for no disk" rerun-done 'Which disk is'
+[ "$(calls clean2 mkfs.ext4)" = 2 ] && ok "  and formats nothing more" || bad "a set-up machine was formatted again"
+# The console's level at an SSH login, after a walk that stops, and after a termination.
+# An SSH login's terminal receives no kernel message, so its walk leaves the level alone.
+world kq1; echo /dev/pts/0 >"$S/w/kq1/tty"; printk kq1
+rc=$(rc_of walk root kq1 console-level-ssh "Over SSH: the walk runs to the pairing's first question, then stops without an answer." < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n\n'))
+lv=$(sed -n 's/^console-level-at-mount //p' "$S/w/kq1/calls" | sort -u | tr '\n' ' ')
+[ "$rc" = 1 ] && [ "$lv" = "7 " ] && [ "$(cat "$S/w/kq1/root/proc/sys/kernel/printk")" = $'7\t4\t1\t7' ] \
+    && ! grep -q 'console log level' "$S/w/kq1/root/var/lib/weaver-setup/start.log" 2>/dev/null \
+    && ok "the console's level is not touched by a walk over SSH" || bad "the console's level over SSH: exit $rc, levels at mount '$lv'"
+# A walk at the console that stops without an answer sets the level back on its way out.
+world kq2; echo /dev/tty1 >"$S/w/kq2/tty"; printk kq2
+rc=$(rc_of walk root kq2 console-level-stopped "At the console: the walk runs to the pairing's first question, then stops without an answer." < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n\n'))
+lv=$(sed -n 's/^console-level-at-mount //p' "$S/w/kq2/calls" | sort -u | tr '\n' ' ')
+[ "$rc" = 1 ] && [ "$lv" = "1 " ] && [ "$(cut -f1 "$S/w/kq2/root/proc/sys/kernel/printk")" = 7 ] \
+    && ok "the console's level is set back when a walk at the console stops" || bad "the console's level after a stop: exit $rc, levels at mount '$lv', now $(tr '\t' ' ' <"$S/w/kq2/root/proc/sys/kernel/printk")"
+# A walk at the console terminated while it waits at a question sets the level back too.
+world kq3; echo /dev/tty1 >"$S/w/kq3/tty"; printk kq3; seal kq3; mkfifo "$S/kq3.fifo"
+printf '## console-level-terminated\n## At the console: the walk is terminated while it waits at its first question.\n\n' >"$T/console-level-terminated.txt"
+( env -i HOME="$S" LANG=C.UTF-8 PATH="$P" WALK_ROOT="$S/w/kq3/root" WALK_WORLD="$S/w/kq3" bash "$S/kit-root/weaver-setup" \
+    <"$S/kq3.fifo" >>"$T/console-level-terminated.txt" 2>&1; echo $? >"$S/kq3.rc" ) &
+kq3=$!; exec 7>"$S/kq3.fifo"
+for i in $(seq 100); do grep -q '^Is this address correct for enp1s0' "$T/console-level-terminated.txt" && break; sleep 0.1; done
+lv=$(cut -f1 "$S/w/kq3/root/proc/sys/kernel/printk")
+kill -TERM "$(pgrep -P "$kq3")" 2>/dev/null; exec 7>&-; wait "$kq3"
+[ "$lv" = 1 ] && [ "$(cat "$S/kq3.rc")" = 143 ] && [ "$(cut -f1 "$S/w/kq3/root/proc/sys/kernel/printk")" = 7 ] \
+    && ok "the console's level is set back when a walk at the console is terminated at a question" \
+    || bad "the console's level after a termination: level while waiting $lv, exit $(cat "$S/kq3.rc"), now $(tr '\t' ' ' <"$S/w/kq3/root/proc/sys/kernel/printk")"
+
+# ---------------------------------------------------------------- W0: the prompt
+world w0
+out=$(prompt w0); grep -q 'This machine is not set up yet' <<<"$out" && grep -q 'Type weaver-setup' <<<"$out" && ok "W0: the prompt shows at the console while not paired" || bad "W0: no prompt"
+echo 1000 >"$S/w/w0/uid"; out=$(prompt w0); grep -q 'Type sudo weaver-setup' <<<"$out" && ok "W0: an account's login is told to type sudo weaver-setup" || bad "W0: the account's prompt"
+echo /dev/pts/0 >"$S/w/w0/tty"; out=$(prompt w0); grep -q 'Type sudo weaver-setup' <<<"$out" && ok "W0: the prompt shows over SSH" || bad "W0: the prompt shows over SSH"
+rm -f "$S/w/w0/uid"; echo none >"$S/w/w0/tty"; out=$(prompt w0); [ -z "$out" ] && ok "W0: no prompt without a terminal" || bad "W0: a prompt without a terminal"
+rm -f "$S/w/w0/tty"; mkdir -p "$S/w/w0/root/var/lib/weaver-setup"; echo console=x >"$S/w/w0/root/var/lib/weaver-setup/paired"
+out=$(prompt w0); [ -z "$out" ] && ok "W0: no prompt once paired" || bad "W0: a prompt on a paired machine"
+
+# ---------------------------------------------------------------- W1: the start
+world w1
+rc=$(rc_of walk shipped w1 refused-settings-empty "The walk as shipped, with its two unruled settings empty." </dev/null)
+want "W1: an empty setting stops the start" refused-settings-empty 2 "$rc" 'These settings are empty: WALK_RUNNER SECOND_RUN'
+lacks "  and nothing runs" refused-settings-empty '== The network =='
+mv "$S/w/w1/root/etc/weaver-setup/card-capabilities" "$S/w/w1/cards.aside"
+rc=$(rc_of walk root w1 refused-cards-missing "The file listing the cards the appliance can use is missing." </dev/null)
+want "W1: without the list of cards the walk does not start" refused-cards-missing 2 "$rc" 'It has no list of the cards it can use'
+lacks "  and nothing runs" refused-cards-missing '== The network =='
+printf '8.6\nsm_89\n' >"$S/w/w1/root/etc/weaver-setup/card-capabilities"
+rc=$(rc_of walk root w1 refused-cards-malformed "The list of cards holds a line that is not a compute capability." </dev/null)
+want "W1: a list of cards with a malformed line does not start" refused-cards-malformed 2 "$rc" 'not a compute capability: sm_89'
+mv "$S/w/w1/cards.aside" "$S/w/w1/root/etc/weaver-setup/card-capabilities"
+echo 1000 >"$S/w/w1/uid"
+rc=$(rc_of walk root w1 refused-not-root "WALK_RUNNER=root; an account, not root, types weaver-setup." </dev/null)
+want "W1: root's walk refuses an account" refused-not-root 1 "$rc" '^Setup runs as root\.$' 'Log in as root'
+rm -f "$S/w/w1/uid"
+rc=$(rc_of walk root w1 refused-root-through-sudo "WALK_RUNNER=root; an account types sudo weaver-setup." SUDO_USER=someone </dev/null)
+want "W1: root's walk refuses sudo from an account" refused-root-through-sudo 1 "$rc" '^Setup runs as root\.$'
+rc=$(rc_of walk sudo w1 refused-sudo-not-through-sudo "WALK_RUNNER=sudo; root types weaver-setup with no sudo." </dev/null)
+want "W1: the sudo walk refuses root's own login" refused-sudo-not-through-sudo 1 "$rc" 'through sudo' 'type sudo weaver-setup'
+echo /dev/pts/3 >"$S/w/w1/tty"
+rc=$(rc_of walk root w1 ssh-root "Root logs in over SSH and types weaver-setup; stopped at the first question." </dev/null)
+want "W1: the walk runs over SSH" ssh-root 1 "$rc" '== The network ==' 'stopped without an answer' 'Type weaver-setup to go on'
+rc=$(rc_of walk sudo w1 sudo-over-ssh "WALK_RUNNER=sudo over SSH: sudo names the login's pseudo-terminal (SUDO_TTY); stopped at the first question." SUDO_USER=weaver SUDO_TTY=/dev/pts/0 </dev/null)
+want "W1: the walk runs over SSH through sudo" sudo-over-ssh 1 "$rc" '== The network ==' 'Type sudo weaver-setup to go on'
+echo none >"$S/w/w1/tty"
+rc=$(rc_of walk root w1 refused-no-terminal "No terminal at all: typed through ssh without -t, or from a script." </dev/null)
+want "W1: the walk refuses without a terminal" refused-no-terminal 1 "$rc" '^Setup asks questions, so it needs a terminal\.$' '^Log in at the VM.s console or over SSH, then type weaver-setup\.$'
+lacks "  and nothing runs" refused-no-terminal '== The disks =='
+rc=$(rc_of walk sudo w1 sudo-at-console "WALK_RUNNER=sudo through sudo's own terminal, typed at the console (SUDO_TTY); stopped at the first question." SUDO_USER=someone SUDO_TTY=/dev/tty1 </dev/null)
+want "W1: through sudo, the console is the terminal sudo names" sudo-at-console 1 "$rc" '== The network ==' 'stopped without an answer' 'Type sudo weaver-setup to go on'
+rm -f "$S/w/w1/tty"
+mkdir -p "$S/w/w1/root/var/lib/weaver-setup"
+( exec 9>>"$S/w/w1/root/var/lib/weaver-setup/lock"; flock 9; exec sleep 30 ) & HOLDER=$!; sleep 0.3
+rc=$(rc_of walk root w1 refused-lock-held "A second walk while another holds the lock." </dev/null)
+kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null
+want "W1: the lock holds a second walk out" refused-lock-held 1 "$rc" '^Setup is already running on this machine\.$'
+rc=$(rc_of walk root w1 stopped-no-answer "The person gives no answer at the first question." </dev/null)
+want "W1: no answer stops the walk, and says how to go on" stopped-no-answer 1 "$rc" 'Setup stopped without an answer' 'Type weaver-setup to go on from here'
+
+# ---------------------------------------------------------------- W1: a half-done machine resumes
+world half
+rc=$(rc_of walk root half half-done-first "Cut short: the state disk is laid, then no answer for the models disk." < <(printf %s "$NETY"$'2\nsdb\n'))
+want "half-done: the first run lays the state disk, then stops" half-done-first 1 "$rc" 'The state disk is formatted' 'stopped without an answer'
+rc=$(rc_of walk root half resumed-at-models "The walk again: it goes on at the models disk." < <(printf %s "$NETY"$'3\nerase\nsdc\n\n\n'))
+want "half-done: the walk resumes at the first step whose result is absent" resumed-at-models 1 "$rc" "Type its address on the management network" \
+    'started on this machine before' 'The state disk was chosen before: sdb' 'Which disk is the models disk' 'The models disk is mounted'
+lacks "  and does not ask for the state disk again" resumed-at-models 'Which disk is the state disk'
+[ "$(calls half mkfs.ext4)" = 2 ] && ok "  and each disk was formatted once" || bad "half-done: the formatting count is $(calls half mkfs.ext4)"
+world half2
+rc=$(rc_of walk root half2 half-done-places "Cut short after both disks: no answer for the state disk's place." < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n'))
+rc=$(rc_of walk root half2 resumed-at-places "The walk again: it goes on at the places." < <(printf %s "$NETY"$'\n\n'))
+want "half-done: with both disks laid, the walk resumes at the places" resumed-at-places 1 "$rc" "Type its address on the management network" 'The models disk was chosen before: sdc' 'The state disk is mounted at /mnt/weaver/state'
+lacks "  and asks for no disk" resumed-at-places 'Which disk is'
+
+# ---------------------------------------------------------------- W9: the second run
+world paired; mkdir -p "$S/w/paired/root/var/lib/weaver-setup"
+printf 'console=weaver-web.example:7443\nagent=first\nsince=2027-01-05\n' >"$S/w/paired/root/var/lib/weaver-setup/paired"
+# the records the survey needs, so it would write a file here if the walk let it
+printf 'state=/mnt/weaver/state\nmodels=/mnt/weaver/models\n' >"$S/w/paired/root/var/lib/weaver-setup/directories"
+printf '%s\n' management=192.0.2.10/24 management_card=enp1s0 data=198.51.100.10/24 data_card=enp2s0 layout=separate separable=yes \
+    >"$S/w/paired/root/var/lib/weaver-setup/planes"
+mkdir -p "$S/w/paired/root/etc/weaver-web/connectors/first/admin" "$S/w/paired/root/mnt/weaver/models"
+printf 'certificate = "c"\nkey_file = "/etc/weaver-web/connectors/first/admin/admin-con.key"\nadmin_socket = "/run/weaver-admin.sock"\n' \
+    >"$S/w/paired/root/etc/weaver-web/connectors/first/admin/admin-con.toml"
+rc=$(rc_of walk root paired second-run-stop "SECOND_RUN=stop on a paired machine whose link's service was never enabled." < <(printf '\n'))
+want "W9: under stop, the second run says so and stops" second-run-stop 0 "$rc" 'This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first' 'stops here'
+want "W9: a paired machine's second run enables and starts the link's service where it is not running, and says so" second-run-stop 0 "$rc" \
+    "^The management link's service, weaver-web-admin-con@first\\.service, was not enabled\\. Setup enabled it, so it starts at every boot\\.$" \
+    "^The management link's service, weaver-web-admin-con@first\\.service, was not running\\. Setup starts it\\.$" \
+    '^The management link to Weaver Web is up: Weaver Web admitted it\.$'
+grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@first.service' "$S/w/paired/calls" && grep -qx 'systemctl start -- weaver-web-admin-con@first.service' "$S/w/paired/calls" \
+    && ! grep -q '^systemctl restart' "$S/w/paired/calls" && ok "  and starts it, not restarts it" || bad "the second run's link calls: $(grep '^systemctl' "$S/w/paired/calls" | tr '\n' '|')"
+lacks "  and checks nothing more" second-run-stop '== The network =='
+n_start=$(grep -c '^systemctl \(start\|restart\|enable\) ' "$S/w/paired/calls"); n_stop=$(grep -c '^systemctl stop ' "$S/w/paired/calls")
+rc=$(rc_of walk ask paired second-run-ask "SECOND_RUN=ask on a paired machine." < <(printf '\n'))
+want "W9: a link's service that runs is left as it is" second-run-ask 0 "$rc" "^The management link's service, weaver-web-admin-con@first\\.service, is running\\.$"
+[ "$(grep -c '^systemctl \(start\|restart\|enable\) ' "$S/w/paired/calls")" = "$n_start" ] && [ "$(grep -c '^systemctl stop ' "$S/w/paired/calls")" = "$n_stop" ] \
+    && ok "  and it is neither enabled again, started nor stopped" || bad "a running link's service was started again, or stopped"
+want "W9: under ask, the network and the card are checked again" second-run-ask 0 "$rc" 'checks the network and the card again' '== The card ==' 'Nothing else changes' \
+    '^This machine has no survey file, /etc/weaver/survey\.json\. Setup does not write it on a paired machine\.$'
+[ ! -e "$S/w/paired/root/etc/weaver/survey.json" ] && [ "$(grep -c '^as nobody: weaver-survey ' "$S/w/paired/calls")" = 1 ] \
+    && ok "  and a paired machine with no survey file is surveyed, and not given one" || bad "the second run wrote a survey file, or did not survey"
+lacks "  and no SSH key is brought" second-run-ask 'SSH key'
+lacks "  and the disks are left alone" second-run-ask '== The disks =='
+rm -f "$S/w/paired/units/weaver-web-admin-con@first.service.active"
+rc=$(rc_of walk root paired second-run-link-stopped "SECOND_RUN=stop on a paired machine whose link's service is enabled and stopped." < <(printf '\n'))
+want "W9: an enabled link's service that is not running is started" second-run-link-stopped 0 "$rc" \
+    "^The management link's service, weaver-web-admin-con@first\\.service, was not running\\. Setup starts it\\.$" '^The management link to Weaver Web is up: Weaver Web admitted it\.$' 'stops here'
+lacks "  and is not said to be enabled again" second-run-link-stopped 'was not enabled'
+rm -f "$S/w/paired/units/weaver-web-admin-con@first.service.active"; mkdir -p "$S/w/paired/link"; echo silent >"$S/w/paired/link/outcome"
+rc=$(rc_of walk root paired second-run-link-silent "SECOND_RUN=stop on a paired machine whose link Weaver Web does not admit." < <(printf '\n'))
+want "W9: a link started on a second run and not admitted is a refusal" second-run-link-silent 1 "$rc" '^Weaver Web did not admit the management link within 30 seconds\.$' 'link\.log'
+lacks "  and the run does not reach its stop" second-run-link-silent 'stops here'
+rm -rf "$S/w/paired/link"
+
+# ---------------------------------------------------------------- W2: the network
+# The step comes before the disks, so each case stops at the first disk question unless
+# it is refused first.
+net() { local w=$1; shift; printf '%s\n' "$@" >"$S/w/$w/net"; }  # net WORLD LINE...: the world's cards
+planes() { tr '\n' ' ' <"$S/w/$1/root/var/lib/weaver-setup/planes" 2>/dev/null; }
+cards() { tr '\n' ' ' <"$S/w/$1/root/var/lib/weaver-setup/cards" 2>/dev/null; }
+C1='card enp1s0 52:54:00:aa:01:01 up' C2='card enp2s0 52:54:00:aa:02:02 up' C3='card enp3s0 52:54:00:aa:03:03 up'
+L1='^On one network, the agent.s traffic and Weaver Web.s management of this machine travel together\.$'
+ADD='nmcli connection add type ethernet con-name'
+# Two cards with no address, both typed: one with a gateway and two name servers, one with neither.
+world nt; net nt "$C1" "$C2"; : >"$S/w/nt/route"
+rc=$(rc_of walk root nt net-both-typed "Two cards with no address, at the console: each given an address typed, the first with a gateway and name servers." \
+    < <(printf %s $'192.0.2.10/24\n192.0.2.1\n192.0.2.53 192.0.2.54\nyes\nmanagement\n198.51.100.10/24\n\n\nyes\n'))
+want "W2: two cards with no address, each typed: written, shown, and given a plane" net-both-typed 1 "$rc" \
+    '^  enp1s0  52:54:00:aa:01:01  link up  holds no address$' '^enp1s0 has no address\.$' \
+    '^How does enp1s0 get its address\? Type dhcp to take one from the network, an address with its prefix such as 192\.0\.2\.10/24, or unused to leave enp1s0 as it is: 192\.0\.2\.10/24$' \
+    '^Setup writes this for enp1s0, through NetworkManager:$' '^  the address 192\.0\.2\.10/24$' '^  the gateway 192\.0\.2\.1$' \
+    '^  the name servers 192\.0\.2\.53, 192\.0\.2\.54$' '^Write this for enp1s0\? Type yes to write it, or no to choose again: yes$' \
+    '^enp1s0 now holds 192\.0\.2\.10/24\.$' '^  no gateway$' '^  no name server$' '^enp2s0 now holds 198\.51\.100\.10/24\.$' \
+    '^The management plane is on enp1s0, so enp2s0 serves the data plane\.$' \
+    '^The two planes are on separate cards and networks, as recommended\.$' '== The disks =='
+grep -qx "$ADD weaver-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv6.method disabled ipv4.gateway 192.0.2.1 ipv4.dns 192.0.2.53,192.0.2.54" "$S/w/nt/calls" \
+    && grep -qx "$ADD weaver-enp2s0 ifname enp2s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 198.51.100.10/24 ipv6.method disabled" "$S/w/nt/calls" \
+    && grep -qx 'nmcli --wait 30 connection up -- weaver-enp1s0' "$S/w/nt/calls" && grep -qx 'nmcli --wait 30 connection up -- weaver-enp2s0' "$S/w/nt/calls" \
+    && ok "  and each card's connection is written through NetworkManager as typed, then brought up" || { bad "the typed connections: $(grep '^nmcli' "$S/w/nt/calls" | tr '\n' '|')"; }
+[ "$(cards nt)" = "enp1s0=typed enp2s0=typed " ] && [ "$(planes nt)" = "management=192.0.2.10/24 management_card=enp1s0 data=198.51.100.10/24 data_card=enp2s0 layout=separate " ] \
+    && ok "  and the record names each card set and each plane" || bad "the record after two typed cards: $(cards nt)| $(planes nt)"
+# The same machine again: what the first run wrote is shown and confirmed, and the plane's Enter is the plane before.
+rc=$(rc_of walk root nt net-second-run "The same machine again: each card's address confirmed, the first card's plane by Enter." < <(printf %s $'yes\n\nyes\n'))
+want "W2: a second run shows what the first run wrote and asks to confirm it" net-second-run 1 "$rc" \
+    '^Setup gave enp1s0 its address before, as typed then\.$' '^Setup gave enp2s0 its address before, as typed then\.$' \
+    '^Is this address correct for enp1s0\? Type yes, no to give enp1s0 another, or unused to leave it serving neither plane: yes$' \
+    '^Which plane does enp1s0 serve\? Type management, data or both, or press Enter for management, as set before: $' \
+    '^The two planes are on separate cards and networks, as recommended\.$' '== The disks =='
+[ "$(grep -c "^$ADD " "$S/w/nt/calls")" = 2 ] && ok "  and writes nothing again" || bad "a second run wrote a connection again"
+# One card by DHCP, one typed
+world nh; net nh "$C1" "$C2"; : >"$S/w/nh/route"; echo "enp1s0 192.0.2.50/24" >"$S/w/nh/dhcp"
+rc=$(rc_of walk root nh net-dhcp-and-typed "Two cards with no address: the first takes one from the network (DHCP), the second is typed." \
+    < <(printf %s $'dhcp\nyes\nmanagement\n198.51.100.10/24\n\n\nyes\n'))
+want "W2: a card given an address by DHCP holds the network's address" net-dhcp-and-typed 1 "$rc" \
+    '^  an address from the network.s own address server \(DHCP\)$' '^enp1s0 now holds 192\.0\.2\.50/24\.$' \
+    '^Weaver Web reaches this machine at 192\.0\.2\.50, on enp1s0\.$' '== The disks =='
+grep -qx "$ADD weaver-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method auto ipv6.method disabled" "$S/w/nh/calls" \
+    && [ "$(cards nh)" = "enp1s0=dhcp enp2s0=typed " ] && ok "  and its connection takes its address from the network, recorded as dhcp" || bad "the DHCP connection: $(cards nh)"
+# Two cards with addresses: the first confirmed, the second not
+world ncn
+rc=$(rc_of walk root ncn net-confirmed-and-not "Two cards with addresses: the first confirmed, the second not, and given another typed." \
+    < <(printf %s $'yes\nmanagement\nno\n198.51.100.20/24\n\n\nyes\n'))
+want "W2: an address not confirmed goes through the loop" net-confirmed-and-not 1 "$rc" \
+    '^Is this address correct for enp2s0\? Type yes, no to give enp2s0 another, or unused to leave it serving neither plane: no$' \
+    '^enp2s0 now holds 198\.51\.100\.20/24\.$' '^The agent reaches the world outside at 198\.51\.100\.20, on enp2s0\.$'
+! grep -q 'weaver-enp1s0' "$S/w/ncn/calls" && grep -q "^$ADD weaver-enp2s0 " "$S/w/ncn/calls" && [ "$(cards ncn)" = "enp2s0=typed " ] \
+    && ok "  and the card confirmed is not changed" || bad "a confirmed card was changed: $(grep '^nmcli' "$S/w/ncn/calls" | tr '\n' '|')"
+# One card, both planes on purpose
+world nsh; net nsh "$C1" 'addr 192.0.2.10/24'
+rc=$(rc_of walk root nsh net-shared-on-purpose "One card with an address: confirmed, both planes, then the word." < <(printf %s $'yes\nboth\nshared\n'))
+want "W2: both planes on one card go on only on the word, and are shown" net-shared-on-purpose 1 "$rc" \
+    '^Both planes would share enp1s0\.$' "$L1" '^A second card on a second network keeps them apart\. That is the setup we recommend\.$' \
+    '^Type shared to put both planes on enp1s0, or press Enter to choose its plane again: shared$' '^Both planes share enp1s0, as you chose\.$' \
+    '^The agent reaches the world outside at the same address\.$' '^The two planes share one card, as you chose\.$' '== The disks =='
+[ "$(planes nsh)" = "management=192.0.2.10/24 management_card=enp1s0 data=192.0.2.10/24 data_card=enp1s0 layout=shared " ] \
+    && ok "  and the record says shared on one card" || bad "the record of one card shared: $(planes nsh)"
+world nsb; net nsb "$C1" 'addr 192.0.2.10/24'
+rc=$(rc_of walk root nsb refused-no-data-plane "One card: both, then Enter at the word, then management alone." < <(printf %s $'yes\nboth\n\nmanagement\n'))
+want "W2: Enter at the word asks the plane again, and no card for the data plane is refused" refused-no-data-plane 1 "$rc" \
+    '^Which plane does enp1s0 serve\? Type management, data or both: management$' \
+    '^No card serves the data plane, so the agent cannot reach the world outside\.$' \
+    '^Type weaver-setup to go through the cards again\. To put both planes on one card, type both at its plane\.$'
+[ ! -e "$S/w/nsb/root/var/lib/weaver-setup/planes" ] && [ "$(calls nsb mkfs.ext4)" = 0 ] && ok "  and no plane is recorded, and no disk is touched" || bad "no data plane: a plane recorded or a disk touched"
+world nsm; net nsm "$C1" 'addr 192.0.2.10/24'
+rc=$(rc_of walk root nsm refused-no-management-plane "One card: data alone." < <(printf %s $'yes\ndata\n'))
+want "W2: no card for the management plane is refused" refused-no-management-plane 1 "$rc" '^No card serves the management plane, so Weaver Web cannot reach this machine\.$'
+# A card that gets no address, then the loop again
+world nna; net nna "$C1" "$C2"; : >"$S/w/nna/route"
+rc=$(rc_of walk root nna net-no-address-got "Two cards: the first by DHCP gets no address, then is typed; the second typed." \
+    < <(printf %s $'dhcp\nyes\n192.0.2.10/24\n\n\nyes\nmanagement\n198.51.100.10/24\n\n\nyes\n'))
+want "W2: a card that gets no address says so and offers the loop again" net-no-address-got 1 "$rc" \
+    '^enp1s0 got no address within 30 seconds\.$' '^Check its network in the hypervisor, then choose again, or type unused\.$' \
+    '^enp1s0 now holds 192\.0\.2\.10/24\.$' '== The disks =='
+[ "$(grep -c '^How does enp1s0 get its address' "$T/net-no-address-got.txt")" = 2 ] && [ "$(grep -c '^sleep 1$' "$S/w/nna/calls")" = 4 ] \
+    && ok "  and the wait is bounded: five looks, a second apart" || bad "the wait for an address: $(grep -c '^sleep' "$S/w/nna/calls") sleeps"
+d=$(grep -nx 'nmcli connection delete -- weaver-enp1s0' "$S/w/nna/calls" | cut -d: -f1); a2=$(grep -n "^$ADD weaver-enp1s0 " "$S/w/nna/calls" | sed -n 2p | cut -d: -f1)
+[ -n "$d" ] && [ -n "$a2" ] && [ "$d" -lt "$a2" ] && [ "$(ls "$S/w/nna/nm" | tr '\n' ' ')" = "weaver-enp1s0 weaver-enp2s0 " ] \
+    && ok "  and the first attempt's connection is deleted before the second is written" || bad "the first attempt's connection: $(grep '^nmcli connection delete' "$S/w/nna/calls")"
+# Questions answered wrong, each asked again
+world nq; net nq "$C1" "$C2"; : >"$S/w/nq/route"
+rc=$(rc_of walk root nq net-words-refused "Each answer of the loop given wrong first: an address without its prefix, a network's own address, a link-local address, a gateway off the network, a name server of the other kind, Enter at write, a plane not named." \
+    < <(printf %s $'192.0.2.10\n192.0.2.0/24\nfe80::1/64\n192.0.2.10/24\n198.51.100.1\n\n2001:db8::53\n\n\nwrite\nno\n192.0.2.10/24\n\n\nyes\nmgmt\nmanagement\n198.51.100.10/24\n\n\nyes\n'))
+want "W2: each wrong answer of the step is said and asked again" net-words-refused 1 "$rc" \
+    '^That is not an address with its prefix: 192\.0\.2\.10\.$' '^That is not an address with its prefix: 192\.0\.2\.0/24\.$' \
+    '^That is not an address with its prefix: fe80::1/64\.$' \
+    '^That is not a gateway on the network of 192\.0\.2\.10/24: 198\.51\.100\.1\.$' \
+    '^Those are not one to three name servers of the address.s kind: 2001:db8::53\.$' \
+    '^Enter alone answers nothing here, so nothing is written yet\.$' '^That is not yes or no\.$' \
+    '^Nothing was written for enp1s0\.$' '^That is not management, data or both\.$' '== The disks =='
+[ "$(grep -c "^$ADD weaver-enp1s0 " "$S/w/nq/calls")" = 1 ] && ok "  and nothing is written until write is typed" || bad "a connection written before write"
+# Enter at the write question, twice, as at the console on 2026-11-28: neither a yes nor
+# a no. The question is asked again, the loop is not, and yes then writes.
+world nen; net nen "$C1" "$C2"; : >"$S/w/nen/route"
+rc=$(rc_of walk root nen net-enter-at-write "Two cards with no address: Enter pressed twice at the write question, then yes." \
+    < <(printf %s $'192.0.2.10/24\n\n\n\n\nyes\nmanagement\n198.51.100.10/24\n\n\nyes\n'))
+want "W2: Enter at the write question answers nothing, and the question is asked again" net-enter-at-write 1 "$rc" \
+    '^Write this for enp1s0\? Type yes to write it, or no to choose again: $' '^enp1s0 now holds 192\.0\.2\.10/24\.$' '== The disks =='
+[ "$(grep -c '^Enter alone answers nothing here, so nothing is written yet\.$' "$T/net-enter-at-write.txt")" = 2 ] \
+    && [ "$(grep -c '^How does enp1s0 get its address' "$T/net-enter-at-write.txt")" = 1 ] \
+    && ! grep -q '^Nothing was written for enp1s0' "$T/net-enter-at-write.txt" && [ "$(grep -c "^$ADD weaver-enp1s0 " "$S/w/nen/calls")" = 1 ] \
+    && ok "  and Enter is taken for neither a yes nor a no: each Enter says so, the loop is not asked again, and yes writes once" \
+    || bad "W2: Enter at the write question: $(grep -c '^Enter alone' "$T/net-enter-at-write.txt") said, $(grep -c '^How does enp1s0' "$T/net-enter-at-write.txt") loops, $(grep -c "^$ADD weaver-enp1s0 " "$S/w/nen/calls") written"
+# A stray character around an answer, as a paste or a stray key leaves it, is taken off:
+# the answer is what the person meant (point 1 of the walk at the console, 2026-11-28).
+# Each answer is shown in the transcript as typed, a tab as ^I and a carriage return as ^M.
+world nst; net nst "$C1" "$C2"; : >"$S/w/nst/route"
+rc=$(rc_of walk root nst net-stray-taken "Two cards with no address, each answer with a stray space, tab or carriage return around it." \
+    < <(printf %s $'192.0.2.10/24 \n 192.0.2.1\n\t192.0.2.53 192.0.2.54\t\nyes\r\nmanagement\n198.51.100.10/24\r\n\n\nyes\n'))
+want "W2: answers with a stray space, tab or carriage return around them are taken" net-stray-taken 1 "$rc" \
+    '^How does enp1s0 get its address\? .*: 192\.0\.2\.10/24 $' '^Type the gateway.s address, or press Enter for none:  192\.0\.2\.1$' \
+    '^Type the name servers. addresses, separated by spaces, or press Enter for none: \^I192\.0\.2\.53 192\.0\.2\.54\^I$' \
+    '^Write this for enp1s0\? Type yes to write it, or no to choose again: yes\^M$' '^How does enp2s0 get its address\? .*: 198\.51\.100\.10/24\^M$' \
+    '^enp1s0 now holds 192\.0\.2\.10/24\.$' '^enp2s0 now holds 198\.51\.100\.10/24\.$' '== The disks =='
+lacks "  and none of them is refused" net-stray-taken '^That (is|are) not|^Those are not|^That answer holds'
+grep -q "^$ADD weaver-enp1s0 .* ipv4.addresses 192.0.2.10/24 " "$S/w/nst/calls" \
+    && ok "W2: an address with a space after it is taken as the address" || bad "W2: an address with a space after it is taken as the address"
+grep -q "^$ADD weaver-enp1s0 .* ipv4.gateway 192.0.2.1 " "$S/w/nst/calls" \
+    && ok "W2: a gateway with a space before it is taken as the gateway" || bad "W2: a gateway with a space before it is taken as the gateway"
+grep -q "^$ADD weaver-enp1s0 .* ipv4.dns 192.0.2.53,192.0.2.54$" "$S/w/nst/calls" \
+    && ok "W2: name servers with a tab before and after are taken as the name servers" || bad "W2: name servers with a tab before and after are taken as the name servers"
+grep -q "^$ADD weaver-enp2s0 .* ipv4.addresses 198.51.100.10/24 " "$S/w/nst/calls" \
+    && ok "W2: an address with a carriage return after it is taken as the address" || bad "W2: an address with a carriage return after it is taken as the address"
+# Any other character outside printable ASCII is named, and the question asked again. It
+# never reaches the console: an arrow key's escape printed back moves the cursor up.
+world nsn; net nsn "$C1" "$C2"; : >"$S/w/nsn/route"
+rc=$(rc_of walk root nsn net-stray-named "Two cards with no address: the first answer begins with an arrow key's escape, the second ends in a non-breaking space a paste carried, the third holds a tab inside it, then the address alone." \
+    < <(printf %s $'\e[A192.0.2.10/24\n192.0.2.10/24\xc2\xa0\n192.0.2.10\t/24\n192.0.2.10/24\n\n\nyes\nmanagement\n198.51.100.10/24\n\n\nyes\n'))
+want "W2: an answer holding another character outside printable ASCII is named and asked again" net-stray-named 1 "$rc" \
+    '^How does enp1s0 get its address\? .*: \^\[\[A192\.0\.2\.10/24$' \
+    '^That answer holds an escape \(ESC\), as an arrow key types\.$' \
+    '^That answer holds a character that is not plain ASCII, such as one a paste brings\.$' '^That answer holds a tab\.$' \
+    '^Type it again\. Backspace corrects a mistake here, and the arrow keys do not\.$' '^enp1s0 now holds 192\.0\.2\.10/24\.$' '== The disks =='
+[ "$(grep -c '^How does enp1s0 get its address' "$T/net-stray-named.txt")" = 4 ] && [ "$(grep -c "^$ADD weaver-enp1s0 " "$S/w/nsn/calls")" = 1 ] \
+    && ! LC_ALL=C grep -q $'\e' "$T/net-stray-named.txt" \
+    && ok "  and the escape never reaches the console, and only the address alone is written" || bad "W2: an answer holding an escape: printed or written"
+world nqc
+rc=$(rc_of walk root nqc net-confirm-word "A word that is not yes, no or unused at the confirmation, then yes." < <(printf %s $'maybe\nyes\nmanagement\nyes\n'))
+want "W2: a word at the confirmation other than yes, no or unused is asked again" net-confirm-word 1 "$rc" '^That is not yes, no or unused\.$' '== The disks =='
+# Three cards: one left unused, a card left once both planes have theirs, a card that is down
+world n3; net n3 "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 192.0.2.99/24' "$C3" 'addr 198.51.100.10/24' 'card enp4s0 52:54:00:aa:04:04 up'
+rc=$(rc_of walk root n3 net-three-cards "Four cards: the second left unused, the third confirmed for the data plane, the fourth left as it is." < <(printf %s $'yes\nmanagement\nunused\nyes\n'))
+want "W2: a card left unused says so, and a card past both planes is left as it is" net-three-cards 1 "$rc" \
+    '^enp2s0 is left unused\. Setup gives it no plane and changes nothing on it\.$' \
+    '^The management plane is on enp1s0, so enp3s0 serves the data plane\.$' \
+    '^Both planes have their card, so setup leaves enp4s0 as it is\.$' '== The disks =='
+lacks "  and the card past both planes is not asked about" net-three-cards 'How does enp4s0'
+world nlu; net nlu "$C1" "$C2" 'addr 198.51.100.10/24'
+rc=$(rc_of walk root nlu net-loop-unused "Two cards: the first, with no address, left unused, then the second takes both planes." < <(printf %s $'unused\nyes\nboth\nshared\n'))
+want "W2: unused at the loop leaves a card with no address as it is" net-loop-unused 1 "$rc" '^enp1s0 is left unused\. Setup gives it no plane and changes nothing on it\.$' '== The disks =='
+! grep -q '^nmcli' "$S/w/nlu/calls" && ok "  and nothing is written" || bad "a card left unused was written"
+world ndn; net ndn 'card enp1s0 52:54:00:aa:01:01 down' 'addr 192.0.2.10/24' "$C2" 'addr 198.51.100.10/24'
+rc=$(rc_of walk root ndn net-card-down "The first card is down with an address; the second takes both planes." < <(printf %s $'yes\nboth\nshared\n'))
+want "W2: a card that is down serves neither plane, and is left as it is" net-card-down 1 "$rc" \
+    '^  enp1s0  52:54:00:aa:01:01  link down  holds 192\.0\.2\.10/24$' '^enp1s0 is down, so it can serve neither plane\. Setup leaves it as it is\.$' \
+    '^To use it, connect it in the hypervisor, then type weaver-setup again\.$' '^Both planes share enp2s0, as you chose\.$'
+# Two cards on one network: Enter goes through the cards again, then the word
+world n2s; net n2s "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 192.0.2.20/24'
+rc=$(rc_of walk root n2s net-same-network "Two cards on one network: Enter goes through the cards again, then the word." < <(printf %s $'yes\nmanagement\nyes\n\nyes\nmanagement\nyes\nshared\n'))
+want "W2: two cards on one network go on only on the word, and the shared network is said" net-same-network 1 "$rc" \
+    '^Both addresses are on the network 192\.0\.2\.0/24\.$' "$L1" '^A second network keeps them apart\. That is the setup we recommend\.$' \
+    '^Type shared to keep both planes on one network, or press Enter to go through the cards again: shared$' '^The two planes share one network, as you chose\.$'
+[ "$(grep -c '^Is this address correct for enp1s0' "$T/net-same-network.txt")" = 2 ] && [ "$(planes n2s)" = "management=192.0.2.10/24 management_card=enp1s0 data=192.0.2.20/24 data_card=enp2s0 layout=shared " ] \
+    && ok "  and Enter went through the cards again" || bad "two cards on one network: $(planes n2s)"
+# NetworkManager refuses the setting
+world nmf; net nmf "$C1"; : >"$S/w/nmf/route"; touch "$S/w/nmf/nm-add-fails"
+rc=$(rc_of walk root nmf refused-nm-refuses "One card with no address: NetworkManager refuses the setting, then the card is left unused." < <(printf %s $'dhcp\nyes\nunused\n'))
+want "W2: a setting NetworkManager refuses is said, and the loop offered again" refused-nm-refuses 1 "$rc" \
+    '^NetworkManager did not take the setting for enp1s0\.$' '^Its reason is in /var/lib/weaver-setup/network\.log\. Choose again, or type unused\.$' \
+    '^No card serves the management plane, so Weaver Web cannot reach this machine\.$'
+grep -q 'the stand-in refuses' "$S/w/nmf/root/var/lib/weaver-setup/network.log" && ok "  and NetworkManager's words are in the log" || bad "NetworkManager's refusal not logged"
+# A typed IPv6 address
+world n6; net n6 "$C1"; : >"$S/w/n6/route"
+rc=$(rc_of walk root n6 net-typed-ipv6 "One card given an IPv6 address typed, with a link-local gateway and a name server, then both planes." \
+    < <(printf %s $'2001:db8::10/64\nfe80::1\n2001:db8::53\nyes\nboth\nshared\n'))
+want "W2: a typed IPv6 address is written with its gateway and name server" net-typed-ipv6 1 "$rc" '^enp1s0 now holds 2001:db8::10/64\.$' '== The disks =='
+grep -qx "$ADD weaver-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv6.method manual ipv6.addresses 2001:db8::10/64 ipv4.method disabled ipv6.gateway fe80::1 ipv6.dns 2001:db8::53" "$S/w/n6/calls" \
+    && ok "  and its connection is IPv6 alone" || bad "the IPv6 connection: $(grep "^$ADD" "$S/w/n6/calls")"
+# No card at all
+world nn0; : >"$S/w/nn0/net"; : >"$S/w/nn0/route"
+rc=$(rc_of walk root nn0 refused-no-card "No network card on the machine." </dev/null)
+want "W2: a machine with no network card is refused" refused-no-card 1 "$rc" '^  none$' '^This machine has no network card\.$' \
+    '^Give this VM a network card in the hypervisor, then type weaver-setup again\.$'
+# Before the survey, each plane's address is read again on its card
+world nam; printf '%s\n' "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 198.51.100.77/24' >"$S/w/nam/net-after-mount"
+rc=$(rc_of walk root nam refused-plane-moved "The data plane's address changes while the disks are set up." < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n\n'))
+want "W6: a plane's address gone from its card before the survey is refused" refused-plane-moved 1 "$rc" \
+    '^An address chosen for a plane is no longer on its card, or the card is down\.$' '^Type weaver-setup to go through the network again\. The disks stay as they are\.$'
+lacks "  and the survey does not run" refused-plane-moved '== The survey =='
+
+# ---------------------------------------------------------------- W3: the card and the driver
+world w3f; echo "NVIDIA RTX A6000, 8.6" >"$S/w/w3f/gpus"; printf '8.9\n12.0\n' >"$S/w/w3f/root/etc/weaver-setup/card-capabilities"
+rc=$(rc_of walk root w3f refused-card-not-listed "A card the list does not name: the walk reads the list, not a list of its own." </dev/null)
+want "W3: the card is judged by the list the file holds" refused-card-not-listed 1 "$rc" 'cannot use the card NVIDIA RTX A6000' 'compute capability 8.9, 12.0\.'
+world w3a; rm -rf "$S/w/w3a/root/sys/bus/pci/devices/"*
+rc=$(rc_of walk root w3a refused-no-card "No NVIDIA card passed through." </dev/null)
+want "W3: no card is refused" refused-no-card 1 "$rc" '^This machine has no NVIDIA card\.$' 'Pass the card through'
+world w3b; rmdir "$S/w/w3b/root/sys/module/nvidia"; echo "SecureBoot enabled" >"$S/w/w3b/sb"
+rc=$(rc_of walk root w3b refused-secure-boot "The driver not loaded, with Secure Boot on." </dev/null)
+want "W3: the driver not loaded under Secure Boot is refused, naming it" refused-secure-boot 1 "$rc" 'not loaded, because Secure Boot is on' 'Turn Secure Boot off'
+world w3c; rmdir "$S/w/w3c/root/sys/module/nvidia"
+rc=$(rc_of walk root w3c refused-driver-not-loaded "The driver not loaded, Secure Boot off." </dev/null)
+want "W3: the driver not loaded is refused" refused-driver-not-loaded 1 "$rc" '^The NVIDIA driver is not loaded\.$'
+world w3d; rm -f "$S/w/w3d/gpus"
+rc=$(rc_of walk root w3d refused-driver-silent "The driver loaded, but nvidia-smi does not answer." </dev/null)
+want "W3: a driver that does not answer is refused" refused-driver-silent 1 "$rc" '^The NVIDIA driver does not answer\.$'
+world w3e; echo "Tesla T4, 7.5" >"$S/w/w3e/gpus"; printf '# the engine is built for these\n8.6\n8.9\n12.0\n12.1\n' >"$S/w/w3e/root/etc/weaver-setup/card-capabilities"
+rc=$(rc_of walk root w3e refused-card-kind "A card of a generation the engine is not built for." </dev/null)
+want "W3: a card the engine is not built for is refused, by its name" refused-card-kind 1 "$rc" 'cannot use the card Tesla T4' '8.6, 8.9, 12.0, 12.1'
+
+# ---------------------------------------------------------------- W4: the disks
+world w4a; rm -rf "$S/w/w4a/disks/sdc"
+rc=$(rc_of walk root w4a refused-one-disk "Only one disk besides the system's own." < <(printf %s "$NETY"))
+want "W4: fewer than two spare disks is refused" refused-one-disk 1 "$rc" 'needs two more disks'
+world w4b
+rc=$(rc_of walk root w4b refused-system-disk "The person picks the system's own disk." < <(printf %s "$NETY"$'1\n'))
+want "W4: the root disk is refused" refused-system-disk 1 "$rc" '^That disk holds this system\.$'
+[ "$(calls w4b mkfs)" = 0 ] && [ "$(calls w4b wipefs)" = 0 ] && ok "  and nothing is erased" || bad "the root disk was touched"
+world w4c; disk w4c sdd 300 drive-scsi3 inuse=/data
+rc=$(rc_of walk root w4c refused-in-use "The person picks a disk with a mounted partition." < <(printf %s "$NETY"$'4\n'))
+want "W4: a disk with a mounted partition is refused" refused-in-use 1 "$rc" 'Part of that disk is in use, mounted at /data'
+world w4m; disk w4m sdd 300 drive-scsi3 swap=1
+rc=$(rc_of walk root w4m refused-in-use-swap "The person picks a disk holding active swap." < <(printf %s "$NETY"$'4\n'))
+want "W4: a disk with active swap is in use, and said to be so" refused-in-use-swap 1 "$rc" '\(in use as swap\)' '^Part of that disk is in use as swap\.$'
+lacks "  and no mount at [SWAP] is printed" refused-in-use-swap 'SWAP'
+world w4n; disk w4n sdd 300 drive-scsi3 nested=/srv/data
+rc=$(rc_of walk root w4n refused-in-use-nested "The person picks a disk whose volume, inside a group inside a partition, is mounted." < <(printf %s "$NETY"$'4\n'))
+want "W4: a disk mounted two levels down is in use" refused-in-use-nested 1 "$rc" '^Part of that disk is in use, mounted at /srv/data\.$'
+world w4d
+rc=$(rc_of walk root w4d refused-same-disk "The person picks the state disk again for the models." < <(printf %s "$NETY"$'2\nsdb\n2\n'))
+want "W4: one disk for both uses is refused" refused-same-disk 1 "$rc" '^That disk is already the state disk\.$'
+[ "$(calls w4d mkfs.ext4)" = 1 ] && ok "  and it is not formatted twice" || bad "one disk formatted for both"
+world w4e; disk w4e sdb 8 drive-scsi1
+rc=$(rc_of walk root w4e refused-state-small "The person picks an 8 GiB disk for state." < <(printf %s "$NETY"$'2\n'))
+want "W4: a state disk below 10 GiB is refused" refused-state-small 1 "$rc" 'at least 10 GiB. This one holds 8.0 GiB'
+world w4f
+rc=$(rc_of walk root w4f refused-wrong-name "The person types another name where the disk's name is asked." < <(printf %s "$NETY"$'3\nerase\nsdb\n'))
+want "W4: erasing needs the typed name" refused-wrong-name 1 "$rc" "^That is not this disk's name, so nothing was changed\.$"
+[ "$(calls w4f mkfs)" = 0 ] && [ "$(calls w4f wipefs)" = 0 ] && ok "  and nothing is erased" || bad "a disk was erased without its name"
+world w4g
+rc=$(rc_of walk root w4g refused-keep-no-folder "The person keeps a filled disk as the state disk; it holds no agent's folder." < <(printf %s "$NETY"$'3\nkeep\n'))
+want "W4: a kept state disk without an agent's folder is refused" refused-keep-no-folder 1 "$rc" 'holds no agent.s folder, so it cannot be kept'
+[ ! -L "$S/w/w4g/root/var/lib/weaver-setup/look" ] && ok "  and its look is unmounted" || bad "the look was left mounted"
+world w4h; mkdir -p "$S/w/w4h/disks/sdc/content/first/weaver-first"
+rc=$(rc_of walk root w4h kept-state-disk "The person keeps a state disk that holds an agent's folder; then no answer." < <(printf %s "$NETY"$'3\nkeep\n'))
+want "W4: a kept state disk with an agent's folder is kept, not formatted" kept-state-disk 1 "$rc" 'The state disk is kept as it is'
+[ "$(calls w4h mkfs)" = 0 ] && ok "  and not formatted" || bad "a kept disk was formatted"
+world w4o; echo $((320 * GIB)) >"$S/w/w4o/disks/sdc/avail"
+rc=$(rc_of walk root w4o kept-models-disk "The person keeps a filled ext4 disk as the models disk; its free space is shown." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n\n\n'))
+want "W4: a kept models disk shows its free space beside its size" kept-models-disk 1 "$rc" "Type its address on the management network" 'The models disk is kept as it is' '^It holds 500 GiB, with 320 GiB free\.$'
+[ "$(calls w4o mkfs.ext4)" = 1 ] && [ ! -L "$S/w/w4o/root/var/lib/weaver-setup/look" ] && ok "  and it is not formatted, and its look is unmounted" || bad "the kept models disk was formatted or left mounted"
+world w4i; disk w4i sdc 500 drive-scsi2 fstype=vfat label=STICK uuid=AAAA-BBBB
+rc=$(rc_of walk root w4i refused-keep-vfat "The person keeps a disk holding vfat." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n'))
+want "W4: a kept disk must hold ext4 or XFS" refused-keep-vfat 1 "$rc" 'Only a disk that holds ext4 or XFS can be kept'
+world w4j; touch "$S/w/w4j/mkfs-fails"
+rc=$(rc_of walk root w4j refused-format-fails "Formatting fails." < <(printf %s "$NETY"$'2\nsdb\n'))
+want "W4: a format that fails is refused" refused-format-fails 1 "$rc" 'could not be formatted'
+world w4k; disk w4k sdd 300 drive-scsi3 parts=ntfs,ntfs
+rc=$(rc_of walk root w4k shown-partitions "A disk with partitions is shown with them before any erase; then no answer." < <(printf %s "$NETY"$'4\n'))
+want "W4: a disk holding partitions is shown first, and erasing is asked" shown-partitions 1 "$rc" 'holds partitions: ntfs, ntfs' 'Type erase to erase it'
+world w4l
+rc=$(rc_of walk root w4l refused-bad-number "The person types a number no disk has." < <(printf %s "$NETY"$'9\n'))
+want "W4: a number no disk has is refused" refused-bad-number 1 "$rc" '^There is no disk with that number\.$'
+world w4p; mkdir -p "$S/w/w4p/disks/sdc/content/first/weaver-first"
+rc=$(rc_of walk root w4p erase-agent-state "The person erases, as the state disk, a disk that holds an agent's folder, then types another name." < <(printf %s "$NETY"$'3\nerase\nsdb\n'))
+want "W4: erasing a disk that holds an agent's folder says whose, for the state disk" erase-agent-state 1 "$rc" \
+    '^This disk holds the folder of the agent first\.$' '^Erasing removes everything that agent keeps on it\.$' "^That is not this disk's name, so nothing was changed\.$"
+w=$(grep -n '^This disk holds the folder of the agent first' "$T/erase-agent-state.txt" | cut -d: -f1); a=$(grep -n "type the disk's name, sdc:" "$T/erase-agent-state.txt" | cut -d: -f1)
+[ -n "$w" ] && [ -n "$a" ] && [ "$w" -lt "$a" ] && ok "  and the typed name is still asked, after it" || bad "the warning does not come before the typed name"
+[ "$(calls w4p mkfs)" = 0 ] && [ "$(calls w4p wipefs)" = 0 ] && [ ! -L "$S/w/w4p/root/var/lib/weaver-setup/look" ] && ok "  and nothing is erased, and its look is unmounted" || bad "the disk was erased, or its look left mounted"
+world w4q; for a in alpha beta gamma delta 'bad name;x'; do mkdir -p "$S/w/w4q/disks/sdc/content/$a/weaver-$a"; done
+mkdir -p "$S/w/w4q/disks/sdc/content/lone"
+rc=$(rc_of walk root w4q erase-agents-models "The person erases, as the models disk, a disk with five agents' folders, one name outside the grammar; then no answer." < <(printf %s "$NETY"$'2\nsdb\n3\nerase\n'))
+want "W4: erasing a disk with several agents' folders names three and counts the rest, for the models disk" erase-agents-models 1 "$rc" \
+    '^This disk holds the folders of these agents: alpha, beta, delta, and 2 more\.$' '^Erasing removes everything those agents keep on it\.$' "type the disk's name, sdc:"
+lacks "  and a name outside the grammar is not shown" erase-agents-models 'bad name'
+
+# ---------------------------------------------------------------- W5: the places
+lay=$NETY$'2\nsdb\n3\nerase\nsdc\n'
+world w5a
+rc=$(rc_of walk root w5a refused-place-relative "The person types a place that does not start with /." < <(printf %s "${lay}weaver/state"$'\n'))
+want "W5: a place not starting with / is refused" refused-place-relative 1 "$rc" 'cannot hold the disk: it does not start with /'
+world w5b; mkdir -p "$S/w/w5b/root/srv/real"; ln -s real "$S/w/w5b/root/srv/models"
+rc=$(rc_of walk root w5b refused-place-link "The person types a place through a link, then takes the default." < <(printf %s "${lay}"$'\n/srv/models\n\n'))
+want "W5: a place through a link is refused, and the place is asked again" refused-place-link 1 "$rc" "Type its address on the management network" 'cannot hold the disk: /srv/models is a link'
+world w5c; mkdir -p "$S/w/w5c/root/mnt/weaver/state"; touch "$S/w/w5c/root/mnt/weaver/state/x"
+rc=$(rc_of walk root w5c refused-place-not-empty "The default place already holds a file." < <(printf %s "${lay}"$'\n'))
+want "W5: a place that is not empty is refused" refused-place-not-empty 1 "$rc" 'cannot hold the disk: it is not empty'
+world w5d
+rc=$(rc_of walk root w5d refused-place-nested "The models place typed inside the state disk's place, then the default taken." < <(printf %s "${lay}"$'\n/mnt/weaver/state/models\n\n'))
+want "W5: the models place inside the state place is refused, and asked again" refused-place-nested 1 "$rc" "Type its address on the management network" "it is the state disk's place, or inside it"
+world w5e
+rc=$(rc_of walk root w5e refused-place-system "The person types a place inside the system's own." < <(printf %s "${lay}/etc/weaver"$'\n'))
+want "W5: a place inside the system's own is refused" refused-place-system 1 "$rc" "inside one of this system's own places"
+world w5f; touch "$S/w/w5f/mount-fails"
+rc=$(rc_of walk root w5f refused-mount-fails "The disk does not mount." < <(printf %s "${lay}"$'\n'))
+want "W5: a disk that does not mount is refused" refused-mount-fails 1 "$rc" 'could not be mounted at /mnt/weaver/state'
+world w5g
+rc=$(rc_of walk root w5g other-places "The person chooses other places for both disks." < <(printf %s "${lay}/srv/weaver-state"$'\n/srv/weaver-models\n'))
+want "W5: places other than the defaults are taken" other-places 1 "$rc" "Type its address on the management network" 'mounted at /srv/weaver-state' 'mounted at /srv/weaver-models'
+grep -q ' /srv/weaver-models auto defaults,nofail 0 2' "$S/w/w5g/root/etc/fstab" && ok "  and fstab names them" || bad "fstab: other places"
+# The walk stops at the pairing here, so the place step's hand-over is read alone.
+grep -qx "$S/w/w5g/root/srv/weaver-models weaver-admincon" "$S/w/w5g/owners" && [ "$(stat -L -c %a "$S/w/w5g/root/srv/weaver-models")" = 755 ] \
+    && ! grep -q "^$S/w/w5g/root/srv/weaver-state " "$S/w/w5g/owners" \
+    && ok "  and the models place is weaver-admincon's, 0755, from the place step, and the state place is not handed over" \
+    || bad "the place step's hand-over: $(grep srv "$S/w/w5g/owners" | tr '\n' '|') mode $(stat -L -c %a "$S/w/w5g/root/srv/weaver-models")"
+
+world w5h; mkdir -p "$S/w/w5h/root/srv/shared"; printf '%s 1000\n' "$S/w/w5h/root/srv/shared" >>"$S/w/w5h/owners"
+rc=$(rc_of walk root w5h refused-place-not-roots "The person types a place inside a folder an account owns." < <(printf %s "${lay}"$'\n/srv/shared/models\n'))
+want "W5: a place an account owns is refused" refused-place-not-roots 1 "$rc" 'cannot hold the disk: /srv/shared belongs to an account, not to root'
+
+
+# ---------------------------------------------------------------- W6 and W7: the survey and the pairing
+# Each case runs the first part with the same answers, then answers the pairing.
+DISKS=$NETY$'2\nsdb\n3\nerase\nsdc\n\n\n'
+# PAIR answers the pairing's two questions. The model step asks nothing.
+PAIR=$'weaver-web.example:7443\nappliance-one\n'
+world w5t
+rc=$(rc_of walk root w5t other-models-place "The person types another place for the models disk, and the walk goes to its end." < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n/srv/weaver-models\n'"$PAIR"))
+want "W5: a models disk at a typed place is handed to weaver-admincon there" other-models-place 0 "$rc" 'mounted at /srv/weaver-models' '== Done =='
+grep -qx "chown weaver-admincon:weaver-admincon -- $S/w/w5t/root/srv/weaver-models" "$S/w/w5t/calls" \
+    && [ "$(grep -c '^models_dir = "/srv/weaver-models"$' "$S/w/w5t/root/etc/weaver-web/connectors/first/admin/admin-con.toml")" = 1 ] \
+    && ok "  and admin-con's config names that place as models_dir" || bad "the typed place: $(grep models_dir "$S/w/w5t/root/etc/weaver-web/connectors/first/admin/admin-con.toml" 2>&1)"
+EX=root/etc/weaver-web/pairing
+# untouched WORLD: after a pairing that did not finish, admin-con's key stands where
+# request made it, and nothing is in the agent's folder
+untouched() {
+    [ -f "$S/w/$1/$EX/admin/admin-con.key" ] && [ -z "$(ls -A "$S/w/$1/root/etc/weaver-web/connectors")" ]
+}
+
+# The clean pass's pairing part, read from its world
+C=$S/w/clean
+! grep -q '^as [a-z-]*: admin-con request' "$C/calls" && grep -qx "admin-con request as=root --key-file $C/$EX/admin/admin-con.key --group weaver-admincon" "$C/calls" \
+    && ok "W7: admin-con's request runs as root, the key in pairing/admin, of admin-con's group (WeaverWeb main)" || bad "W7: the key's account: $(grep 'admin-con request' "$C/calls")"
+! grep -q '^gate-con ' "$C/calls" && [ ! -e "$C/$EX/gate/gate-con.toml" ] && [ ! -e "$C/$EX/exchange/gate.req" ] \
+    && ok "W7: gate-con makes no key, sends no request and adopts nothing in the walk" || bad "W7: gate-con was called in the walk"
+grep -q '^admin-con pair as=weaver-pair ' "$C/calls" \
+    && grep -qx "admin-con adopt as=weaver-pair --request $C/$EX/exchange/admin.req --answer $C/$EX/exchange/answer --key-file /etc/weaver-web/connectors/first/admin/admin-con.key --out $C/$EX/exchange/admin-con.toml" "$C/calls" \
+    && ok "W7: pair runs as weaver-pair, and the adopt too, which reads no key file, naming the key at its place" || bad "W7: the commands' accounts: $(grep 'admin-con adopt' "$C/calls")"
+[ "$(grep -c 'as=root' "$C/calls")" = 1 ] && ok "  and no box command but request runs as root" || bad "a box command ran as root"
+! grep -q 'setup report' "$C/calls" && ok "W7: no report is sent after the pairing" || bad "W7: a report sent after the pairing"
+n_pair=$(grep -c '^as nobody: python3 -I .*/read-lines.py pair$' "$C/calls"); n_adopt=$(grep -c '^as nobody: python3 -I .*/read-lines.py adopt ' "$C/calls")
+# One pair line is read at the start, by the start check, before any disk is touched.
+[ "$n_pair $n_adopt" = "2 1" ] && ok "W7: what the console sent is read as nobody, never as root" || bad "W7: what the console sent is read as nobody (pair $n_pair, adopt $n_adopt)"
+SF=$C/root/etc/weaver/survey.json
+[ "$(grep -c '^as nobody: weaver-survey ' "$C/calls")" = 1 ] \
+    && grep -qx 'as nobody: weaver-survey --stage pairing --state-at /mnt/weaver/state --models-at /mnt/weaver/models --management 192.0.2.10/24 --data 198.51.100.10/24 --planes separate' "$C/calls" \
+    && ok "W6: the survey runs once, as nobody, with the two places and the two planes chosen" || bad "W6: the survey's run: $(grep '^as nobody: weaver-survey' "$C/calls")"
+[ -f "$SF" ] && [ ! -L "$SF" ] && [ "$(stat -c %a "$SF")" = 644 ] && grep -q '"format": "weaver-survey/2"' "$SF" \
+    && grep -q '"mount_point": "/mnt/weaver/models"' "$SF" && grep -q '"planes": "separate"' "$SF" \
+    && grep -qE "^chown 0:0 -- $C/root/etc/weaver/\.survey\.json\.[A-Za-z0-9]{6}$" "$C/calls" \
+    && [ -z "$(find "$C/root/etc/weaver" -maxdepth 1 -name '.survey.json.*')" ] \
+    && ok "W6: /etc/weaver/survey.json holds the report, root's by chown, 0644, renamed into place with no file of its own left" || bad "W6: the survey file, its owner or its mode"
+cmp -s "$C/report-pairing" "$SF" && [ "$(sha256sum <"$C/report-pairing")" = "$(sha256sum <"$SF")" ] \
+    && grep -qE "^admin-con pair as=weaver-pair .* --report $C/root/etc/weaver/survey\.json$" "$C/calls" \
+    && ok "W7: the call carries the survey file itself, so one digest names the file and what Weaver Web holds" || bad "W7: the report the call carried"
+! grep -qE -- '--drives-report|survey-pairing|survey-drives' "$C/calls" && [ ! -e "$C/root/var/lib/weaver-setup/survey-pairing.json" ] \
+    && [ -z "$(ls "$C/$EX/exchange" | grep survey)" ] \
+    && ok "W7: the call carries no drives report, and no copy of a report is kept or handed over" || bad "W7: a drives report or a copy of a report"
+grep -qE '^as nobody: python3 -I .*/read-lines.py manifest ' "$C/calls" && grep -qx 'checked [0-9]*' "$C/root/var/lib/weaver-setup/files.log" \
+    && ok "W3: the files are checked against the MANIFEST as nobody" || bad "W3: the check of the files as nobody"
+grep -qx 'dialed weaver-web.example:7443 box appliance-one from 192.0.2.10 outcome paired' "$C/calls" \
+    && ok "W7: pair calls the address and port pasted, from the management plane's address, with the box's name typed" || bad "W7: the call's address, source or box"
+order=$(grep -nE '^admin-con (pair|adopt|setup) ' "$C/calls" | cut -d' ' -f1-3 | cut -d: -f2 | tr '\n' '|')
+[ "$order" = "admin-con pair as=weaver-pair|admin-con adopt as=weaver-pair|" ] \
+    && ok "W7: the adopt runs only after paired, and no setup ask follows" || bad "W7: the calls after paired: $order"
+AF=$C/root/etc/weaver-web/connectors/first/admin
+[ ! -e "$C/$EX/admin/admin-con.key" ] && [ -f "$AF/admin-con.key" ] && [ "$(stat -c %a "$AF/admin-con.key")" = 640 ] \
+    && ok "W7: admin-con's key moves by rename into its folder in the agent's, and keeps its mode, 0640" || bad "W7: the key's move"
+grep -qx "chown root:weaver-admincon -- $AF" "$C/calls" && [ "$(stat -c %a "$AF")" = 750 ] && [ "$(stat -c %a "$C/root/etc/weaver-web/connectors/first")" = 755 ] \
+    && ok "W7: admin-con's folder is root's, of its group, 0750, in the agent's folder, 0755" || bad "W7: admin-con's folder: $(stat -c %a "$AF")"
+grep -qE "^chown root:weaver-admincon -- $AF/\.admin-con\.toml\.[A-Za-z0-9]{6}$" "$C/calls" && [ "$(stat -c %a "$AF/admin-con.toml")" = 640 ] \
+    && [ -z "$(find "$AF" -name '.admin-con.toml.*')" ] && [ ! -e "$C/$EX/exchange/admin-con.toml" ] \
+    && grep -qx 'key_file = "/etc/weaver-web/connectors/first/admin/admin-con.key"' "$AF/admin-con.toml" \
+    && ok "W7: root lays adopt's config root's, of admin-con's group, 0640, renamed into place, and the exchange's copy goes" || bad "W7: the config's laying"
+[ "$(grep -c '^local_address = "192.0.2.10"$' "$AF/admin-con.toml")" = 1 ] && [ "$(grep -c '^admin_socket = "/run/weaver-admin.sock"$' "$AF/admin-con.toml")" = 1 ] \
+    && ok "W7: admin-con's config names the management address and the service's socket once each" || bad "W7: local_address and admin_socket in admin-con's config"
+# a1, for the transfer at Confirm (the operator's ruling of 2026-11-29): the models disk is
+# admin-con's account's from its mount, and the config names its place as models_dir.
+[ "$(grep -c '^models_dir = "/mnt/weaver/models"$' "$AF/admin-con.toml")" = 1 ] \
+    && python3 -I -c 'import sys, tomllib; t = tomllib.load(open(sys.argv[1], "rb")); sys.exit(t.get("models_dir") != "/mnt/weaver/models")' "$AF/admin-con.toml" \
+    && ok "W7: admin-con's config names the models disk's place as recorded, models_dir, once, and parses as TOML" || bad "W7: models_dir in admin-con's config: $(grep models_dir "$AF/admin-con.toml")"
+grep -qx 'first models_dir' "$C/link/read-past" 2>/dev/null && grep -q '(admin): admitted by ' "$C/journal/$(sed -n 1p "$C/units/weaver-web-admin-con@first.service.runs")" \
+    && ok "  and today's admin-con, reading its config as the real one does, reads models_dir past and starts, admitted" || bad "today's admin-con on models_dir: $(cat "$C/link/read-past" 2>&1)"
+n1=$(grep -n "^chown weaver-admincon:weaver-admincon -- $C/root/mnt/weaver/models\$" "$C/calls" | head -n 1 | cut -d: -f1)
+n0=$(grep -n "^mount -- UUID=.* $C/root/mnt/weaver/models\$" "$C/calls" | head -n 1 | cut -d: -f1)
+n2=$(grep -n '^admin-con ' "$C/calls" | head -n 1 | cut -d: -f1)
+[ -n "$n0" ] && [ -n "$n1" ] && [ -n "$n2" ] && [ "$n0" -lt "$n1" ] && [ "$n1" -lt "$n2" ] && [ "$(stat -L -c %a "$C/root/mnt/weaver/models")" = 755 ] \
+    && ! grep -q "^chown [^ ]* -- $C/root/mnt/weaver/state\$" "$C/calls" \
+    && ok "W5: the models disk is handed to weaver-admincon, 0755, right after its mount, before any admin-con call, and the state disk is not" \
+    || bad "W5: the models disk's hand-over: mount $n0, chown $n1, admin-con $n2, mode $(stat -L -c %a "$C/root/mnt/weaver/models")"
+[ ! -e "$C/root/root/.ssh" ] && ! grep -q 'setup describe' "$C/calls" \
+    && ok "W7: root's SSH keys are not written, and Weaver Web's keys are not asked for (72 x)" || bad "W7: root's SSH keys were written or asked for"
+grep -qx 'agent=first' "$C/root/var/lib/weaver-setup/paired" && grep -qx 'console=weaver-web.example:7443' "$C/root/var/lib/weaver-setup/paired" \
+    && ok "W7: the paired record is written last, naming the console and the agent" || bad "W7: the paired record"
+out=$(prompt clean); [ -z "$out" ] && ok "W0: after the clean pass the login shows no prompt" || bad "W0: a prompt after the clean pass"
+
+world p1; printf 'expired\npaired\n' >"$S/w/p1/web/pair-outcomes"
+rc=$(rc_of walk root p1 pair-expired "The code expires before anyone enters it; the person asks for a new one." < <(printf %s "$DISKS$PAIR"$'\n\n'))
+want "W7: an expired code offers a new one" pair-expired 0 "$rc" 'The code expired before it was entered' 'Press Enter for a new code' 'Weaver Web paired this machine, appliance-one, as the agent first'
+[ "$(grep -c '^dialed ' "$S/w/p1/calls")" = 2 ] && ok "  and the new code is a new call" || bad "an expired code: the calls"
+world p2; printf 'expired\n' >"$S/w/p2/web/pair-outcomes"
+rc=$(rc_of walk root p2 pair-expired-stop "The code expires, and the person stops." < <(printf %s "$DISKS$PAIR"$'stop\n'))
+want "W7: after an expired code the person may stop" pair-expired-stop 1 "$rc" 'Setup stopped before pairing' 'Type weaver-setup to pair later'
+untouched p2 && ok "  and nothing moves" || bad "an expired pairing moved something"
+world pm; printf 'refused:code_missed\npaired\n' >"$S/w/pm/web/pair-outcomes"
+rc=$(rc_of walk root pm pair-code-missed "The code is entered wrong three times on New agent (code_missed); the person asks for a new one." < <(printf %s "$DISKS$PAIR"$'\n\n'))
+want "W7: a code entered wrong three times offers a new one, as after expired" pair-code-missed 0 "$rc" \
+    '^The code was entered wrong three times, so it no longer works\.$' 'Press Enter for a new code' 'Weaver Web paired this machine'
+[ "$(grep -c '^dialed ' "$S/w/pm/calls")" = 2 ] && ok "  and the new code is a new call" || bad "code_missed: the calls"
+for r in busy box_and_name_live setup_closed request_refused frame_refused no_report report_refused format_refused code_misses something_new; do
+    world "pr-$r"; printf 'refused:%s\n' "$r" >"$S/w/pr-$r/web/pair-outcomes"
+    rc=$(rc_of walk root "pr-$r" "pair-refused-$r" "Weaver Web refuses the pairing: $r." < <(printf %s "$DISKS$PAIR"))
+    want "W7: a pairing refused ($r) says what is wrong and what to do" "pair-refused-$r" 1 "$rc" '^(Weaver Web|The setup)' 'weaver-setup|appliance file'
+    untouched "pr-$r" && ok "  on a refused pairing the key stays where it was made" \
+        || bad "on a refused pairing the key stays where it was made ($r)"
+done
+grep -q 'Retire that agent' "$T/pair-refused-box_and_name_live.txt" && ok "  box_and_name_live names the register's retire" || bad "box_and_name_live's next step"
+grep -q "^Weaver Web did not receive this machine's survey\.$" "$T/pair-refused-no_report.txt" && grep -q "^Weaver Web refused this machine's survey\.$" "$T/pair-refused-report_refused.txt" \
+    && ok "  no_report and report_refused each name the survey" || bad "no_report or report_refused"
+block "  frame_refused says Weaver Web did not take the call as a pairing, and what to check" pair-refused-frame_refused '^Setup calls Weaver Web at ' \
+    "Weaver Web did not take this machine's call as a pairing." 'Check that this Weaver Web pairs appliances of this version, then type weaver-setup.'
+block "  format_refused says no survey version it reads was found, which holds for every cause, and what to check" pair-refused-format_refused '^Setup calls Weaver Web at ' \
+    "Weaver Web found no survey version it reads in this machine's survey." \
+    'Check which survey version this Weaver Web reads. The survey is in /etc/weaver/survey.json. Then type weaver-setup.'
+block "  a word the walk does not know, code_misses among them, takes the last branch" pair-refused-code_misses 'The code is good for' \
+    'This screen goes on by itself once the pairing is finalized.' '' 'Weaver Web refused the pairing.' 'The page "New agent" in Weaver Web says why. Then type weaver-setup.'
+block "  setup_closed sends the operator to the page New agent, which says why" pair-refused-setup_closed 'The code is good for' \
+    'This screen goes on by itself once the pairing is finalized.' '' 'Weaver Web did not take this pairing.' 'The page "New agent" in Weaver Web says why. Then type weaver-setup.'
+! grep -qE 'pairing page|past its pairing step' "$T"/pair-refused-*.txt && ok "  and no refusal sends the operator to a setup's pairing page" \
+    || bad "a refusal sends the operator to a setup's pairing page"
+world p3; printf 'unreachable\npaired\n' >"$S/w/p3/web/pair-outcomes"
+rc=$(rc_of walk root p3 pair-unreachable "Weaver Web does not answer at the address pasted; the person types another, with no port." < <(printf %s "$DISKS$PAIR"$'192.0.2.7\n7443\n\n'))
+want "W7: an unreachable console is said so, the address is asked again, and a port is asked where none was typed" pair-unreachable 0 "$rc" \
+    'Weaver Web did not answer at weaver-web.example, port 7443' '^Type the port Weaver Web listens on for machines: 7443$' 'Weaver Web paired this machine'
+grep -qx 'dialed 192.0.2.7:7443 box appliance-one from 192.0.2.10 outcome paired' "$S/w/p3/calls" && ok "  and the second call goes to the new address" || bad "unreachable: the second address"
+world p4; printf 'unknown\n' >"$S/w/p4/web/pair-outcomes"
+rc=$(rc_of walk root p4 pair-unknown-yes "The connection ends before Weaver Web's last word; the page shows the same fingerprint." < <(printf %s "$DISKS$PAIR"$'yes\n\n'))
+want "W7: an unknown pairing shows admin-con's fingerprint and goes on when the person confirms it" pair-unknown-yes 0 "$rc" \
+    'The pairing may not have finished' 'Does the page show this same fingerprint' 'as the agent first'
+block "  and the fingerprint is shown whole, in its order" pair-unknown-yes 'It must be this:$' "${FP_ADMIN_ROWS[@]}"
+lacks "Done: nothing is said of SSH's passwords" pair-unknown-yes 'still takes a password'
+world p5; printf 'unknown\npaired\n' >"$S/w/p5/web/pair-outcomes"
+rc=$(rc_of walk root p5 pair-unknown-no "The connection ends before Weaver Web's last word; the page shows another fingerprint." < <(printf %s "$DISKS$PAIR"$'no\n\n'))
+want "W7: an unknown pairing the person does not confirm is paired again" pair-unknown-no 0 "$rc" 'This machine pairs again' 'Weaver Web paired this machine'
+[ -f "$S/w/p5/$EX/exchange/answer.set-aside.1" ] && [ "$(grep -c '^dialed ' "$S/w/p5/calls")" = 2 ] \
+    && ok "  and the unconfirmed answer is set aside, never removed" || bad "unknown, not confirmed: the answer set aside"
+world p6; printf 'evil\n' >"$S/w/p6/web/pair-outcomes"
+rc=$(rc_of walk root p6 pair-answer-unreadable "Weaver Web's answer names an agent outside the register's grammar." < <(printf %s "$DISKS$PAIR"))
+want "W7: an agent name outside its grammar never reaches root" pair-answer-unreadable 1 "$rc" "Weaver Web's answer could not be read"
+[ ! -e "$S/w/p6/root/etc/weaver-web/escape" ] && [ ! -e "$S/w/p6/root/var/lib/weaver-setup/answered" ] && untouched p6 \
+    && ok "  and nothing is made from it" || bad "an agent name outside its grammar reached root"
+world p7; printf 'fault\n' >"$S/w/p7/web/pair-outcomes"
+rc=$(rc_of walk root p7 pair-fault "The pairing ends on a fault of this machine's own." < <(printf %s "$DISKS$PAIR"))
+want "W7: a fault says where its reason is" pair-fault 1 "$rc" 'Its reason is in /var/lib/weaver-setup/pair.log'
+grep -q 'closed the connection' "$S/w/p7/root/var/lib/weaver-setup/pair.log" && ok "  and the reason is there, not on the screen" || bad "the fault's reason"
+lacks "  and pair's own words stay off the screen" pair-fault 'closed the connection'
+world p8
+rc=$(rc_of walk root p8 pair-input-refused "The person mistypes the name, the address and the port before typing them right, and gives the address with a prefix first." \
+    < <(printf %s "$DISKS"$'192.0.2.5/24\nweaver web\nweaver-web.example:70000\nweaver-web.example:7443\nappliance one\nappliance-one\n\n'))
+want "W7: a name, an address or a port that cannot be used is asked again" pair-input-refused 0 "$rc" \
+    'That name cannot be used: appliance one' 'That is not an address: weaver web' 'That is not a port: 70000' 'Weaver Web paired this machine'
+want "W7: Weaver Web's address with a prefix is refused by name, and asked again" pair-input-refused 0 "$rc" \
+    "^Weaver Web's address: 192\.0\.2\.5/24$" "^Weaver Web's address takes no prefix: 192\.0\.2\.5/24\.$" \
+    '^Type it without the prefix, such as 192\.0\.2\.5 or 192\.0\.2\.5:7443\.$'
+
+# The check before the call: the way to Weaver Web leaves by the management plane's card.
+world rt1; echo "weaver-web.example 203.0.113.5" >"$S/w/rt1/hosts"
+rc=$(rc_of walk root rt1 route-other-card "Weaver Web's name gives an address reached only by the default route, on the data plane's card; then its management address." \
+    < <(printf %s "$DISKS"$'weaver-web.example:7443\n192.0.2.5:7443\nappliance-one\n\n'))
+want "W7: an address reached through another card than the management plane's is refused before any call" route-other-card 0 "$rc" \
+    "^Weaver Web at 203\.0\.113\.5 is reached through enp2s0, not the management plane.s card, enp1s0\.$" \
+    '^Give enp1s0 a route to it with nmtui, or type Weaver Web.s address on the management network\.$' 'Weaver Web paired this machine'
+[ "$(grep -c '^dialed ' "$S/w/rt1/calls")" = 1 ] && grep -qx 'dialed 192.0.2.5:7443 box appliance-one from 192.0.2.10 outcome paired' "$S/w/rt1/calls" \
+    && ok "  and only the address that passes is called" || bad "route check: the calls"
+world rt2; echo "weaver-web.example 192.0.2.5 203.0.113.5" >"$S/w/rt2/hosts"
+rc=$(rc_of walk root rt2 route-name-two-addresses "Weaver Web's name gives two addresses, one of them off the management network; then its address." \
+    < <(printf %s "$DISKS"$'weaver-web.example:7443\n192.0.2.5:7443\nappliance-one\n\n'))
+want "W7: every address a name gives is checked" route-name-two-addresses 0 "$rc" "^Weaver Web at 203\.0\.113\.5 is reached through enp2s0"
+world rt3
+rc=$(rc_of walk root rt3 route-refusals "An unknown name, an IPv6 address from an IPv4 plane, this machine's own address, then the right one." \
+    < <(printf %s "$DISKS"$'nowhere.example:7443\n[2001:db8::5]:7443\n192.0.2.10:7443\n198.51.100.10\n192.0.2.5:7443\nappliance-one\n\n'))
+want "W7: a name not found, the other family and this machine's own address are each refused" route-refusals 0 "$rc" \
+    '^This machine cannot find the address of nowhere\.example\.$' \
+    '^Setup calls from 192\.0\.2\.10, so Weaver Web.s address must be an IPv4 address too\.$' \
+    '^192\.0\.2\.10 is this machine.s own address\.$' '^198\.51\.100\.10 is this machine.s own address\.$' 'Weaver Web paired this machine'
+lacks "  and no port is asked before the address passes" route-refusals 'Type the port'
+world rt4; : >"$S/w/rt4/route"
+rc=$(rc_of walk root rt4 route-none "No default route: an address on no network of this machine, then the management one." \
+    < <(printf %s "$DISKS"$'203.0.113.5:7443\n192.0.2.5:7443\nappliance-one\n\n'))
+want "W7: an address with no way to it is refused" route-none 0 "$rc" '^This machine has no way to reach 203\.0\.113\.5\.$' 'Weaver Web paired this machine'
+world rt6; sed -i '/^addr 192\.0\.2\.10\/24/d' "$S/w/rt6/net"
+rc=$(rc_of walk root rt6 route-ipv6 "The management card holds an IPv6 address alone: Weaver Web at an IPv6 address in brackets." \
+    < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n\n[2001:db8::5]:7443\nappliance-one\n\n'))
+want "W2 and W7: a card with an IPv6 address alone gives the IPv6 plane, and a bracketed IPv6 entry is called from it" route-ipv6 0 "$rc" \
+    '^Weaver Web reaches this machine at 2001:db8::10, on enp1s0\.$' \
+    '^Setup calls Weaver Web at 2001:db8::5, port 7443, from 2001:db8::10\.$'
+grep -qx 'dialed \[2001:db8::5\]:7443 box appliance-one from 2001:db8::10 outcome paired' "$S/w/rt6/calls" \
+    && ok "  and the call names the address in brackets with its port" || bad "an IPv6 call: $(grep '^dialed' "$S/w/rt6/calls")"
+
+world p12; echo key_mismatch >"$S/w/p12/web/adopt-refuses"
+rc=$(rc_of walk root p12 adopt-refused "admin-con's adopt refuses the certificate." < <(printf %s "$DISKS$PAIR"))
+want "W7: a refused adopt says so" adopt-refused 1 "$rc" 'does not fit this machine.s key \(key_mismatch\)'
+rm -f "$S/w/p12/web/adopt-refuses"
+rc=$(rc_of walk root p12 resumed-after-pairing "The walk again, once the refusal is cleared: it goes on after the pairing." </dev/null)
+want "W7: a machine paired before goes on after the pairing, asking nothing" resumed-after-pairing 0 "$rc" 'Weaver Web paired this machine before, as the agent first' \
+    '^The survey of this machine, /etc/weaver/survey\.json, reached Weaver Web with the pairing\.$' \
+    '^In Weaver Web, pick the agent.s model and press Confirm\.$' '== Done =='
+[ "$(grep -c '^dialed ' "$S/w/p12/calls")" = 1 ] && ok "  and it does not pair again" || bad "a paired-before machine paired again"
+[ "$(grep -c '^models_dir = "/mnt/weaver/models"$' "$S/w/p12/root/etc/weaver-web/connectors/first/admin/admin-con.toml")" = 1 ] \
+    && ok "  and the config laid on the walk again names models_dir from the record" || bad "models_dir on a resumed walk"
+world p13; echo key_mismatch >"$S/w/p13/web/adopt-refuses"
+rc=$(rc_of walk root p13 adopt-refused-again "admin-con's adopt refuses the certificate." < <(printf %s "$DISKS$PAIR"))
+rm -f "$S/w/p13/web/adopt-refuses"; sed -i 's/^models=.*/models=/' "$S/w/p13/root/var/lib/weaver-setup/directories"
+rc=$(rc_of walk root p13 config-no-models-place "The walk again, with no models disk's place on record." < <(printf '\n'))
+want "W7: a config is not laid with no models disk's place on record" config-no-models-place 1 "$rc" \
+    "^Setup has no models disk.s place on record for the config of admin-con\.$"
+[ ! -e "$S/w/p13/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] && ok "  and no config is laid" || bad "a config laid with no models place"
+
+# ---------------------------------------------------------------- W7: the management link
+# admin-con's unit (the appliance's part I6) is WeaverWeb's, rendered from its template and
+# tested there. The walk's side: the config it lays where the unit's %I reads it.
+grep -qxF 'CONNECTORS=$WEB/connectors' "$ROOT/walk/weaver-setup" && grep -qxF 'WEB=$R/etc/weaver-web' "$ROOT/walk/weaver-setup" \
+    && ok "I6: the walk lays admin-con's config under /etc/weaver-web/connectors, where the unit reads it" \
+    || bad "I6: the walk's config place for admin-con's unit"
+# After the adopt and the management address, admin-con's instance is enabled and started,
+# and the walk waits a bounded time for Weaver Web's admission, read from admin-con's own
+# line in the journal, for the run standing alone.
+U1='weaver-web-admin-con@first.service'
+# after WORLD PATTERN: the world's calls after the last one matching PATTERN
+after() { awk -v rx="$2" '{ l[NR] = $0 } $0 ~ rx { k = NR } END { for (i = k + 1; i <= NR; i++) print l[i] }' "$S/w/$1/calls"; }
+lc=$(grep -nE "^admin-con adopt |^systemctl |^journalctl " "$C/calls" | cut -d' ' -f1-2 | cut -d: -f2 | uniq | tr '\n' '|')
+[ "$lc" = "admin-con adopt|systemctl is-enabled|systemctl is-active|systemctl is-enabled|systemctl is-active|systemctl enable|systemctl restart|systemctl show|journalctl -a|" ] \
+    && grep -qx "systemctl enable --quiet -- $U1" "$C/calls" && grep -qx "systemctl restart -- $U1" "$C/calls" \
+    && grep -qx "systemctl is-active --quiet -- weaver-admin.service" "$C/calls" \
+    && ok "W7: after the adopt, the weaver-admin service's units are read, then admin-con's instance for the agent is enabled, started again, and its admission read" || bad "W7: the link's calls: $lc"
+inv=$(sed -n 1p "$C/units/$U1.runs")
+grep -qx "journalctl -a -o cat --no-pager -n 200 _SYSTEMD_INVOCATION_ID=$inv" "$C/calls" \
+    && ok "  and the admission is read with -a among the lines of the run standing, by its invocation" || bad "the journal read: $(grep '^journalctl' "$C/calls")"
+[ -z "$(after clean "^systemctl restart -- $U1\$" | grep '^sleep')" ] && ok "  and an admission at the first look waits no more" || bad "an admission at the first look waited"
+n1=$(grep -n "^The management link to Weaver Web is up" "$T/clean-pass.txt" | head -n 1 | cut -d: -f1); n2=$(grep -n '^The survey of this machine, /etc/weaver/survey.json, reached' "$T/clean-pass.txt" | cut -d: -f1)
+[ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the link is said up before the survey's line and the end" || bad "the order of the link's line"
+world lk1; echo my-agent >"$S/w/lk1/web/agent"
+rc=$(rc_of walk root lk1 link-escaped "The agent's name holds a -: its instance is named by systemd-escape." < <(printf %s "$DISKS$PAIR"))
+want "W7: an agent name with a - names its instance escaped, and the unit reads the config at the agent's folder" link-escaped 0 "$rc" \
+    '^The management link to Weaver Web is up: Weaver Web admitted it\.$' 'as the agent my-agent'
+grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" \
+    && grep -qx 'systemctl restart -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" && [ -f "$S/w/lk1/root/etc/weaver-web/connectors/my-agent/admin/admin-con.toml" ] \
+    && ok "  and the instance is weaver-web-admin-con@my\\x2dagent.service" || bad "the escaped instance: $(grep '^systemctl' "$S/w/lk1/calls")"
+world lk2; mkdir -p "$S/w/lk2/link"; echo "late 3" >"$S/w/lk2/link/outcome"
+rc=$(rc_of walk root lk2 link-late "Weaver Web admits the link at the third look." < <(printf %s "$DISKS$PAIR"))
+want "W7: an admission that comes later in the bound is waited for" link-late 0 "$rc" '^The management link to Weaver Web is up: Weaver Web admitted it\.$' '== Done =='
+[ "$(after lk2 "^systemctl restart -- $U1\$" | grep -c '^sleep 1$')" = 2 ] && [ "$(after lk2 "^systemctl restart -- $U1\$" | grep -c '^systemctl show -p InvocationID --value')" = 3 ] \
+    && ok "  and it looks once a second, reading the run standing at each look" || bad "the waits: $(after lk2 "^systemctl restart" | tr '\n' '|')"
+world lk3; mkdir -p "$S/w/lk3/link"; echo silent >"$S/w/lk3/link/outcome"
+rc=$(rc_of walk root lk3 link-silent "Weaver Web never admits the link." < <(printf %s "$DISKS$PAIR"))
+want "W7: no admission within the bound is a refusal that says where its reason is" link-silent 1 "$rc" \
+    '^Weaver Web did not admit the management link within 30 seconds\.$' \
+    "^Its reason is in /var/lib/weaver-setup/link\\.log, and in the journal: journalctl -u '$U1'\\. Type weaver-setup to try again\\.$"
+lacks "  and does not say the link is up" link-silent 'is up'
+[ "$(after lk3 "^systemctl restart -- $U1\$" | grep -c '^sleep 1$')" = 30 ] && ok "  and the bound is 30 looks a second apart" || bad "the bound: $(after lk3 "^systemctl restart" | grep -c '^sleep')"
+L3=$S/w/lk3/root/var/lib/weaver-setup/link.log
+grep -q "no admission within 30 seconds. The last lines of $U1:" "$L3" && grep -q 'first (admin): Connection refused (os error 111)' "$L3" \
+    && ok "  and link.log keeps the service's own last lines" || bad "link.log: $(cat "$L3" 2>/dev/null)"
+[ ! -e "$S/w/lk3/root/var/lib/weaver-setup/paired" ] && [ -e "$S/w/lk3/root/var/lib/weaver-setup/answered" ] \
+    && ok "  and the machine is not recorded as paired" || bad "a link never admitted was recorded as paired"
+rm -f "$S/w/lk3/link/outcome"
+rc=$(rc_of walk root lk3 link-resumed "The walk again, once Weaver Web admits the link: it does the link's step again." < <(printf '\n'))
+want "W7: a walk started again after no admission does the step again" link-resumed 0 "$rc" 'Weaver Web paired this machine before, as the agent first' \
+    '^The management link to Weaver Web is up: Weaver Web admitted it\.$' '== Done =='
+[ "$(grep -c "^systemctl restart -- $U1\$" "$S/w/lk3/calls")" = 2 ] && grep -qx 'agent=first' "$S/w/lk3/root/var/lib/weaver-setup/paired" \
+    && ok "  and starts the instance anew, then records the machine as paired" || bad "the resumed link step"
+world lk4; mkdir -p "$S/w/lk4/link" "$S/w/lk4/units" "$S/w/lk4/journal"; echo silent >"$S/w/lk4/link/outcome"
+echo 0123456789abcdef0123456789abcdef >"$S/w/lk4/units/$U1.runs"
+printf '\033[2m2027-01-05T08:00:00.000000Z\033[0m \033[32m INFO\033[0m first (admin): admitted by weaver-web.example:7443, cadence 15s\n' >"$S/w/lk4/journal/0123456789abcdef0123456789abcdef"
+rc=$(rc_of walk root lk4 link-earlier-run "An earlier run of the service was admitted, and the one started now is not." < <(printf %s "$DISKS$PAIR"))
+want "W7: an admission in an earlier run of the service is not read as this one's" link-earlier-run 1 "$rc" '^Weaver Web did not admit the management link within 30 seconds\.$'
+world lk5; mkdir -p "$S/w/lk5/link"; echo yes >"$S/w/lk5/link/enable-refuses"
+rc=$(rc_of walk root lk5 link-enable-refused "systemd refuses to enable admin-con's instance." < <(printf %s "$DISKS$PAIR"))
+want "W7: an instance that cannot be enabled is refused, saying where its reason is" link-enable-refused 1 "$rc" \
+    "^Setup cannot enable the management link's service, $U1\\.$" '^Its reason is in /var/lib/weaver-setup/link\.log\. Type weaver-setup to try again\.$'
+grep -q 'Access denied' "$S/w/lk5/root/var/lib/weaver-setup/link.log" && ! grep -q '^systemctl restart' "$S/w/lk5/calls" \
+    && ok "  and systemd's reason is in link.log, and nothing is started" || bad "a refused enable"
+world lk6; mkdir -p "$S/w/lk6/link"; echo yes >"$S/w/lk6/link/start-refuses"
+rc=$(rc_of walk root lk6 link-start-refused "systemd cannot start admin-con's instance." < <(printf %s "$DISKS$PAIR"))
+want "W7: an instance that does not start is refused, saying where its reason is" link-start-refused 1 "$rc" \
+    "^The management link's service, $U1, did not start\\.$" '^Its reason is in /var/lib/weaver-setup/link\.log\. Type weaver-setup to try again\.$'
+grep -q 'control process exited with error code' "$S/w/lk6/root/var/lib/weaver-setup/link.log" && ok "  and systemd's reason is in link.log" || bad "a refused start's reason"
+world lk7; rm -f "$S/w/lk7/root/etc/systemd/system/weaver-web-admin-con@.service"
+rc=$(rc_of walk root lk7 refused-link-unit-missing "The appliance file lacks admin-con's unit." </dev/null)
+want "W1: an appliance file without admin-con's unit does not start" refused-link-unit-missing 2 "$rc" 'It lacks:' "admin-con's unit, /etc/systemd/system/weaver-web-admin-con@\.service"
+# ---------------------------------------------------------------- the weaver-admin service
+# Laid, enabled and started when the appliance is made. The walk enables a unit that is
+# not enabled, starts one that is not running, says each, and leaves one that runs.
+world sv1; rm -f "$S/w/sv1/units/weaver-admin.socket.enabled" "$S/w/sv1/units/weaver-admin.service.active"
+rc=$(rc_of walk root sv1 service-started "The weaver-admin service's socket is not enabled and the service is not running." < <(printf %s "$DISKS$PAIR"))
+want "W7: a unit of the weaver-admin service not enabled is enabled, one not running is started, and each is said" service-started 0 "$rc" \
+    "^The weaver-admin service's unit, weaver-admin\.socket, was not enabled\. Setup enabled it, so it starts at every boot\.$" \
+    "^The weaver-admin service's unit, weaver-admin\.service, was not running\. Setup started it\.$" \
+    '^The weaver-admin service is running\. The management link asks it on /run/weaver-admin\.sock\.$' '== Done =='
+lacks "  and a unit that runs is left as it is" service-started "weaver-admin\.socket, was not running"
+n1=$(grep -n '^systemctl start -- weaver-admin.service$' "$S/w/sv1/calls" | cut -d: -f1); n2=$(grep -n "^systemctl restart -- $U1\$" "$S/w/sv1/calls" | cut -d: -f1)
+[ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the service starts before admin-con's instance" || bad "the service's start and the link's: $n1 $n2"
+world sv2; rm -f "$S/w/sv2/units/weaver-admin.service.active"; mkdir -p "$S/w/sv2/service"; : >"$S/w/sv2/service/start-refuses"
+rc=$(rc_of walk root sv2 service-start-refused "systemd cannot start the weaver-admin service." < <(printf %s "$DISKS$PAIR"))
+want "W7: a weaver-admin service that does not start is refused, saying where its reason is" service-start-refused 1 "$rc" \
+    "^The weaver-admin service's unit, weaver-admin\.service, did not start\.$" \
+    "^Its reason is in /var/lib/weaver-setup/service\.log, and in the journal: journalctl -u 'weaver-admin\.service'\. Type weaver-setup to try again\.$"
+grep -q 'control process exited with error code' "$S/w/sv2/root/var/lib/weaver-setup/service.log" && ! grep -q "^systemctl restart -- $U1" "$S/w/sv2/calls" \
+    && [ ! -e "$S/w/sv2/root/var/lib/weaver-setup/paired" ] \
+    && ok "  and systemd's reason is in service.log, the link is not started, and the machine is not recorded as paired" || bad "a refused service start"
+world sv5; rm -f "$S/w/sv5/units/weaver-admin.service.active"; mkdir -p "$S/w/sv5/service"; : >"$S/w/sv5/service/exits-at-start"
+rc=$(rc_of walk root sv5 service-exits-at-start "The weaver-admin service starts and exits at once: its start answers 0." < <(printf %s "$DISKS$PAIR"))
+want "W7: a weaver-admin service that starts and does not stay running is refused, naming the journal" service-exits-at-start 1 "$rc" \
+    "^The weaver-admin service's unit, weaver-admin\.service, was not running\. Setup started it\.$" \
+    "^The weaver-admin service is not running: weaver-admin\.socket is active, weaver-admin\.service is failed\.$" \
+    "^Its reason is in the journal: journalctl -u weaver-admin\.service\. Type weaver-setup to try again\.$"
+lacks "  and does not say it runs" service-exits-at-start 'The weaver-admin service is running\.'
+grep -qx 'systemctl is-active -- weaver-admin.socket weaver-admin.service' "$S/w/sv5/calls" && ! grep -q "^systemctl restart -- $U1" "$S/w/sv5/calls" \
+    && [ ! -e "$S/w/sv5/root/var/lib/weaver-setup/paired" ] \
+    && ok "  and both units are read at once, the link is not started, and the machine is not recorded as paired" || bad "a service that exits at start"
+
+world sv3; rm -f "$S/w/sv3/root/etc/systemd/system/weaver-admin.socket"
+rc=$(rc_of walk root sv3 refused-service-unit-missing "The appliance file lacks the weaver-admin service's socket unit." </dev/null)
+want "W1: an appliance file without the weaver-admin service's unit does not start" refused-service-unit-missing 2 "$rc" 'It lacks:' \
+    "the weaver-admin service's unit, /etc/systemd/system/weaver-admin\.socket"
+world sv4; sed -i '/^weaver-admin$/d' "$S/w/sv4/accounts"
+rc=$(rc_of walk root sv4 refused-service-account-missing "The appliance file lacks the weaver-admin account." </dev/null)
+want "W1: an appliance file without the weaver-admin account does not start" refused-service-account-missing 2 "$rc" 'It lacks:' '^  the account weaver-admin$'
+# ---------------------------------------------------------------- W7: the config root lays
+world cf1; printf 'key = "inline"\n' >"$S/w/cf1/web/adopt-extra"
+rc=$(rc_of walk root cf1 refused-config-key-inline "adopt's config carries a key of its own." < <(printf %s "$DISKS$PAIR"))
+want "W7: a config adopt wrote with a key of its own is not laid" refused-config-key-inline 1 "$rc" "^The config adopt wrote for admin-con is not one setup lays\.$"
+[ ! -e "$S/w/cf1/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] && ok "  and no config is laid" || bad "a config with a key inline was laid"
+world cf2; printf 'models_dir = "/elsewhere"\n' >"$S/w/cf2/web/adopt-extra"
+rc=$(rc_of walk root cf2 refused-config-models-dir "adopt's config names a models place of its own." < <(printf %s "$DISKS$PAIR"))
+want "W7: a config adopt wrote with a models_dir of its own is not laid" refused-config-models-dir 1 "$rc" "^The config adopt wrote for admin-con is not one setup lays\.$"
+[ ! -e "$S/w/cf2/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] && ok "  and no config is laid" || bad "a config with its own models_dir was laid"
+# ---------------------------------------------------------------- the model, at Confirm
+# The model moves at Weaver Web's Confirm, over the live link (the ruling of
+# 2026-12-01). The walk neither stops the link nor asks admin-con anything for it: it says
+# so, after the link is admitted, and the link stands at its end.
+! grep -q '^admin-con setup ' "$C/calls" && ! grep -q "^systemctl stop -- $U1\$" "$C/calls" && [ -f "$C/units/$U1.active" ] \
+    && [ "$(grep -c "^systemctl \(start\|restart\) -- $U1\$" "$C/calls")" = 1 ] \
+    && ok "The model: the walk asks admin-con for no pull, never stops the link, starts it once, and the link stands at the end" \
+    || bad "the model step's calls: $(grep -E "^(admin-con setup|systemctl (stop|start|restart) -- $U1)" "$C/calls" | tr '\n' '|')"
+n1=$(grep -n '^The management link to Weaver Web is up' "$T/clean-pass.txt" | tail -n 1 | cut -d: -f1)
+n2=$(grep -n '^== The model ==$' "$T/clean-pass.txt" | cut -d: -f1)
+n3=$(grep -n '^If Weaver Web says the move failed or ended, press Confirm there again, and it resumes\.$' "$T/clean-pass.txt" | cut -d: -f1)
+n4=$(grep -n '^== Done ==$' "$T/clean-pass.txt" | cut -d: -f1)
+[ -n "$n1" ] && [ -n "$n2" ] && [ -n "$n3" ] && [ -n "$n4" ] && [ "$n1" -lt "$n2" ] && [ "$n2" -lt "$n3" ] && [ "$n3" -lt "$n4" ] \
+    && ok "  and the model step comes after the link is admitted, and ends on Confirm again before Done" || bad "the model step's place: $n1 $n2 $n3 $n4"
+lacks "  and asks for no Enter" clean-pass 'press Enter here'
+lacks "  and says no pull and no pause of the link" clean-pass 'pauses while the model|Each file.s line|SHA-256 checked'
+[ "$(stat -L -c %a "$C/root/mnt/weaver/models")" = 755 ] && grep -qx "$C/root/mnt/weaver/models weaver-admincon" "$C/owners" \
+    && ok "  and the models disk stands admin-con's account's, 0755, for the transfer" || bad "the models disk at the end: $(grep models "$C/owners") $(stat -L -c %a "$C/root/mnt/weaver/models")"
+want "W9: a paired machine's second run says the model moves at Confirm, after the link" second-run-stop 0 0 \
+    '^In Weaver Web, pick the agent.s model and press Confirm\.$' '^If Weaver Web says the move failed or ended, press Confirm there again, and it resumes\.$'
+lacks "  and asks for no Enter" second-run-stop 'press Enter here'
+world p13; touch "$S/w/p13/survey-fails"
+rc=$(rc_of walk root p13 refused-survey "The survey cannot read the machine." < <(printf %s "$DISKS"))
+want "W6: a survey that does not finish is refused" refused-survey 1 "$rc" 'The survey of this machine did not finish' 'survey.log'
+world p14; echo '# made before' >"$S/w/p14/$EX/admin/admin-con.key"
+rc=$(rc_of walk root p14 refused-key-half-made "admin-con's key stands without its request." < <(printf %s "$DISKS"))
+want "W7: a key left half made is refused, and says what clears it" refused-key-half-made 1 "$rc" 'The key for admin-con was left half made' 'Remove /etc/weaver-web/pairing/admin/admin-con.key as root'
+[ "$(cat "$S/w/p14/$EX/admin/admin-con.key")" = '# made before' ] && ok "  and nothing is removed" || bad "a half-made key was changed"
+world p15; sed -i '/weaver-pair/d' "$S/w/p15/accounts"; rm -f "$S/w/p15/root/opt/weaver-web/bin/gate-con"
+rc=$(rc_of walk root p15 refused-parts-missing "The appliance file lacks an account and a command the pairing and the loop's install need." </dev/null)
+want "W1: an appliance file without the pairing's parts does not start" refused-parts-missing 2 "$rc" 'It lacks:' 'the account weaver-pair' '/opt/weaver-web/bin/gate-con'
+lacks "  and nothing runs" refused-parts-missing '== The network =='
+
+# ---------------------------------------------------------------- the start check: the readers
+world p16; rm -f "$S/w/p16/root/etc/weaver-appliance/stamp"
+rc=$(rc_of walk root p16 refused-no-stamp "The appliance file lacks its stamp, which the survey reads at the end." </dev/null)
+want "Before W4: without the appliance's stamp the walk does not start, and names it" refused-no-stamp 2 "$rc" \
+    '^These files are not as this appliance was made:$' '^  /etc/weaver-appliance/stamp  \(missing, or not readable\)$' '^Make this machine again from the appliance file\.$'
+lacks "  and no disk is touched" refused-no-stamp '== The disks =='
+world p17; rm -f "$S/w/p17/root/etc/weaver-appliance/MANIFEST"; touch "$S/w/p17/keep-manifest"
+rc=$(rc_of walk root p17 refused-no-manifest "The appliance file lacks its MANIFEST, which records it as made." </dev/null)
+want "Before W4: without the appliance's MANIFEST the walk does not start" refused-no-manifest 2 "$rc" 'It lacks:' \
+    '^  /etc/weaver-appliance/MANIFEST, which records the appliance as it was made$'
+lacks "  and no disk is touched" refused-no-manifest '== The disks =='
+
+# ---------------------------------------------------------------- W3: present and as expected
+# mf WORLD: the world sealed now, kept as it stands for the walk that follows
+mf() { seal "$1"; touch "$S/w/$1/keep-manifest"; }
+world d1; mf d1; echo "changed" >>"$S/w/d1/root/opt/weaver/bin/weaver-spu"
+rc=$(rc_of walk root d1 refused-file-differs "The model's program differs from the appliance's record." </dev/null)
+want "W3: a program that differs from the MANIFEST is refused, by its name" refused-file-differs 2 "$rc" \
+    '^These files are not as this appliance was made:$' '^  /opt/weaver/bin/weaver-spu  \(its contents changed\)$' '^Make this machine again from the appliance file\.$'
+lacks "  and no disk is touched" refused-file-differs '== The disks =='
+lacks "  and only that file is named" refused-file-differs 'libweaver-model|gate-con|weaver-survey'
+! grep -q '^ldd /opt/weaver/bin/weaver-spu' "$S/w/d1/calls" && grep -q '^ldd /opt/weaver/bin/worker with /opt/weaver/lib$' "$S/w/d1/calls" \
+    && ok "  and the program that differs is never run, though the others are listed" || bad "ldd ran on a program that differs, or on none"
+world d2; mf d2; echo "changed" >>"$S/w/d2/root/usr/lib64/libweaver-model.so.1"
+rc=$(rc_of walk root d2 refused-library-differs "A library the model's program needs differs from the appliance's record." </dev/null)
+want "W3: a library that differs is refused, by its name" refused-library-differs 2 "$rc" '^  /usr/lib64/libweaver-model\.so\.1  \(its contents changed\)$'
+world d3; printf '%s not-found libcuda.so.1\n' /opt/weaver/bin/worker /opt/weaver/bin/weaver-spu >>"$S/w/d3/libs"
+rc=$(rc_of walk root d3 refused-library-unfound "A library the worker needs is not found." </dev/null)
+want "W3: a library a program needs and lacks is refused, by its name" refused-library-unfound 2 "$rc" '^  libcuda\.so\.1  \(a library a program needs, not found\)$'
+[ "$(grep -c 'libcuda' "$T/refused-library-unfound.txt")" = 1 ] && ok "  and a library two programs lack is named once" || bad "a library two programs lack, named more than once"
+world d4; mf d4; sed -i '\#/opt/weaver-web/bin/gate-con$#d' "$S/w/d4/root/etc/weaver-appliance/MANIFEST"
+rc=$(rc_of walk root d4 refused-file-unlisted "gate-con is not in the appliance's record." </dev/null)
+want "W3: a file the MANIFEST does not list is refused, by its name" refused-file-unlisted 2 "$rc" '^  /opt/weaver-web/bin/gate-con  \(not in the appliance.s record\)$'
+world d5; mf d5; for f in /opt/weaver/bin/weaver-gate /opt/weaver-web/bin/gate-con /opt/weaver-web/bin/admin-con \
+    /opt/weaver-appliance/bin/weaver-survey /etc/weaver-appliance/stamp /usr/lib64/libweaver-model.so.1; do echo x >>"$S/w/d5/root$f"; done
+for n in 1 2 3 4 5 6; do echo "/opt/weaver/bin/worker not-found libgone$n.so.1" >>"$S/w/d5/libs"; done
+rc=$(rc_of walk root d5 refused-files-many "Six files differ and six libraries are not found." </dev/null)
+want "W3: many files not as made: ten named, the rest counted, all in the log" refused-files-many 2 "$rc" '^  and 2 more, listed in /var/lib/weaver-setup/files\.log$'
+[ "$(grep -cE '^  /|^  libgone' "$T/refused-files-many.txt")" = 10 ] && [ "$(grep -cE '^(differs|unfound) ' "$S/w/d5/root/var/lib/weaver-setup/files.log")" = 12 ] \
+    && ok "  and the log holds all twelve" || bad "many files not as made: the count shown or logged"
+world d6; mf d6; sed -i 's#^[0-9a-f]\{64\}  /usr/bin/sed$#0000000000000000000000000000000000000000000000000000000000000000  /usr/bin/sed#' "$S/w/d6/root/etc/weaver-appliance/MANIFEST"
+rc=$(rc_of walk root d6 refused-program-differs "A program the walk calls, sed, differs from the appliance's record." </dev/null)
+want "W3: a program the walk calls that differs is refused, by its name" refused-program-differs 2 "$rc" '^  /usr/bin/sed  \(its contents changed\)$'
+
+# ldd and bash are compared before anything named runs, and nothing runs where either differs
+zero=0000000000000000000000000000000000000000000000000000000000000000
+world d7; mf d7; L=$(realpath -- "$B/ldd"); sed -i "s#^[0-9a-f]\{64\}  $L\$#$zero  $L#" "$S/w/d7/root/etc/weaver-appliance/MANIFEST"
+rc=$(rc_of walk root d7 refused-ldd-differs "ldd, which lists each program's libraries, differs from the appliance's record." </dev/null)
+sed -i "s#$S/#SCRATCH/#g" "$T/refused-ldd-differs.txt"
+want "W3: where ldd differs, it is named" refused-ldd-differs 2 "$rc" '^  SCRATCH/bin/ldd  \(its contents changed\)$'
+! grep -q '^ldd ' "$S/w/d7/calls" && ok "  and ldd runs on nothing" || bad "ldd ran though ldd differs"
+world d8; mf d8; L=$(realpath -- "$(PATH=$P command -v bash)"); sed -i "s#^[0-9a-f]\{64\}  $L\$#$zero  $L#" "$S/w/d8/root/etc/weaver-appliance/MANIFEST"
+rc=$(rc_of walk root d8 refused-bash-differs "bash, which ldd's script runs under, differs from the appliance's record." </dev/null)
+want "W3: where bash differs, it is named" refused-bash-differs 2 "$rc" "^  ${L//./\\.}  \\(its contents changed\\)\$"
+! grep -q '^ldd ' "$S/w/d8/calls" && ok "  and ldd runs on nothing though bash differs" || bad "ldd ran though bash differs"
+# the ldd that runs is the one the walk checked, never one on nobody's PATH
+world d9; mkdir -p "$S/w/d9/decoy"; printf '#!/bin/bash\necho "decoy ldd $*" >>"$WALK_WORLD/calls"\necho "	not a dynamic executable" >&2\nexit 1\n' >"$S/w/d9/decoy/ldd"
+chmod +x "$S/w/d9/decoy/ldd"; printf '%s' "$S/w/d9/decoy:/usr/bin:/bin" >"$S/w/d9/reset-path"
+rc=$(rc_of walk root d9 files-checked-ldd "nobody's PATH holds another ldd first." </dev/null)
+want "W3: the ldd that runs is the one the walk checked" files-checked-ldd 1 "$rc" '^Setup.s files and the programs it calls are as this appliance was made\.$'
+! grep -q '^decoy ldd' "$S/w/d9/calls" && grep -q '^ldd /opt/weaver/bin/weaver-spu with /opt/weaver/lib$' "$S/w/d9/calls" \
+    && ok "  and the other ldd on nobody's PATH never runs" || bad "the ldd on nobody's PATH ran, not the one checked"
+# a dynamic program whose libraries the loader refuses is named, never taken for a script
+world d10; printf 'no ELF\n' >"$S/w/d10/root/usr/lib64/libweaver-model.so.1"
+echo "/opt/weaver/bin/weaver-spu broken /usr/lib64/libweaver-model.so.1" >"$S/w/d10/libs"
+rc=$(rc_of walk root d10 refused-library-unloadable "A library the model's program needs is no ELF file, so the loader refuses it." </dev/null)
+want "W3: a program whose libraries do not load is refused, by its name" refused-library-unloadable 2 "$rc" \
+    '^  /opt/weaver/bin/weaver-spu  \(a program whose libraries do not load\)$' '^Make this machine again from the appliance file\.$'
+lacks "  and no disk is touched" refused-library-unloadable '== The disks =='
+grep -q 'read-lines: ldd exited 1 on .*weaver-spu: .*invalid ELF header' "$S/w/d10/root/var/lib/weaver-setup/files.log" \
+    && ok "  and what ldd printed is in the log" || bad "an unloadable program: ldd's words not in the log"
+# the list of cards, and the three programs beside the worker
+world d11; mf d11; echo 8.6 >"$S/w/d11/root/etc/weaver-setup/card-capabilities"
+rc=$(rc_of walk root d11 refused-cards-differ "The list of cards differs from the appliance's record." </dev/null)
+want "W3: a list of cards that differs is refused, by its name" refused-cards-differ 2 "$rc" '^  /etc/weaver-setup/card-capabilities  \(its contents changed\)$'
+world d12; mf d12; echo changed >>"$S/w/d12/root/opt/weaver/bin/weaver-state"
+rc=$(rc_of walk root d12 refused-member-differs "The state member's program, beside the worker, differs." </dev/null)
+want "W3: a program beside the worker that differs is refused, by its name" refused-member-differs 2 "$rc" '^  /opt/weaver/bin/weaver-state  \(its contents changed\)$'
+# The stack's own folder, which no loader entry names (the first real run, 2026-11-27):
+# ldd finds the agent's libraries only through the folder the stack's record names.
+C=$S/w/clean
+grep -qx 'ldd /opt/weaver/bin/weaver-spu with /opt/weaver/lib' "$C/calls" && grep -qx 'ldd /opt/weaver/bin/weaver-admin with /opt/weaver/lib' "$C/calls" \
+    && grep -qx 'ldd /opt/weaver-web/bin/gate-con' "$C/calls" && ! grep -qE 'lib(cudart|cublas|curand|ggml|llama)' "$T/clean-pass.txt" \
+    && grep -qx 'checked [0-9]*' "$C/root/var/lib/weaver-setup/files.log" && ! grep -q '^ldd .* given ' "$C/calls" \
+    && ok "W3: the agent's programs find their libraries through the folder the stack's record names, only they are given it, and ldd gets no environment of the caller's" \
+    || bad "W3: the agent's programs find their libraries through the folder the stack's record names: $(grep '^ldd ' "$C/calls" | tr '\n' '|')"
+world lp1; echo /opt/weaver/other >"$S/w/lp1/root/etc/weaver/stack/library-path"; mkdir -p "$S/w/lp1/root/opt/weaver/other"
+rc=$(rc_of walk root lp1 refused-library-path-elsewhere "The stack's record, as made, names a folder that does not hold the agent's libraries." </dev/null)
+want "W3: a library in neither the record's folder nor the loader's places is refused, by its name" refused-library-path-elsewhere 2 "$rc" \
+    '^These files are not as this appliance was made:$' '^  libcudart\.so\.13  \(a library a program needs, not found\)$' '^  libllama\.so\.0  \(a library a program needs, not found\)$'
+[ "$(grep -c '(a library a program needs, not found)' "$T/refused-library-path-elsewhere.txt")" = 6 ] && ok "  and all six are named" || bad "the record's folder elsewhere: the six not named"
+for c in "lp2 missing is-missing" "lp3 empty is-empty" "lp4 relative does-not-name-one-folder-by-its-full-path" "lp5 two does-not-name-one-folder-by-its-full-path"; do
+    set -- $c; w=$1 kind=$2 words=${3//-/ }
+    world "$w"; f=$S/w/$w/root/etc/weaver/stack/library-path
+    case $kind in missing) rm -f "$f" ;; empty) : >"$f" ;; relative) echo opt/weaver/lib >"$f" ;; two) printf '/opt/weaver/lib\n/usr/lib64\n' >"$f" ;; esac
+    rc=$(rc_of walk root "$w" "refused-library-path-$kind" "The stack's record of the agent's libraries' folder: $kind." </dev/null)
+    want "W3: a record of the libraries' folder that is $kind is refused, and never read as no folder" "refused-library-path-$kind" 2 "$rc" \
+        "^This appliance.s record of where the agent.s libraries are, /etc/weaver/stack/library-path, $words\.\$" '^Make this machine again from the appliance file\.$'
+    ! grep -q '^ldd ' "$S/w/$w/calls" && ! grep -q 'read-lines.py manifest' "$S/w/$w/calls" && ok "  and nothing is run or compared" || bad "a $kind record: ldd ran, or the files were compared"
+done
+world lp6; mf lp6; echo /usr/lib64 >"$S/w/lp6/root/etc/weaver/stack/library-path"
+rc=$(rc_of walk root lp6 refused-library-path-differs "The stack's record of the libraries' folder differs from the appliance's record." </dev/null)
+want "W3: a record of the libraries' folder that differs is refused, by its name" refused-library-path-differs 2 "$rc" '^  /etc/weaver/stack/library-path  \(its contents changed\)$'
+! grep -q '^ldd ' "$S/w/lp6/calls" && ok "  and ldd runs on nothing" || bad "ldd ran though the record of the libraries' folder differs"
+# a link in the folder is followed to its file: a versioned file that changed is named
+world lk1; mf lk1; echo changed >>"$S/w/lk1/root/opt/weaver/lib/libllama.so.0.0.1"
+rc=$(rc_of walk root lk1 refused-library-link-target-differs "A library in the stack's folder, reached through its link, differs from the appliance's record." </dev/null)
+want "W3: a library reached through a link in the stack's folder is compared as the file it names" refused-library-link-target-differs 2 "$rc" \
+    '^  /opt/weaver/lib/libllama\.so\.0\.0\.1  \(its contents changed\)$'
+# a link in the folder to a file outside it is refused, though that file is as made
+world lk2; mf lk2
+ln -sfn "$S/w/lk2/root/usr/lib64/libweaver-model.so.1" "$S/w/lk2/root/opt/weaver/lib/libllama.so.0"
+rc=$(rc_of walk root lk2 refused-library-link-leaves "A link in the stack's folder names a file outside it." </dev/null)
+want "W3: a link in the stack's folder to a file outside it is refused, by its name" refused-library-link-leaves 2 "$rc" \
+    '^  /opt/weaver/lib/libllama\.so\.0  \(a link in the agent.s libraries. folder to a file outside it\)$' '^Make this machine again from the appliance file\.$'
+# a MANIFEST that stands and cannot be read whole is damaged, not lacking
+world d13; mf d13; sed -i '/^# links:/d' "$S/w/d13/root/etc/weaver-appliance/MANIFEST"
+truncate -s -1 "$S/w/d13/root/etc/weaver-appliance/MANIFEST"  # cut short after a whole row, so no empty line follows
+world d14; mf d14; sed -i '1i not a row' "$S/w/d14/root/etc/weaver-appliance/MANIFEST"
+world d15; mf d15; sed -i '1p' "$S/w/d15/root/etc/weaver-appliance/MANIFEST"
+for c in "d13 manifest-no-marker no links' marker" "d14 manifest-bad-row a row outside its form" "d15 manifest-twice a path named in two rows"; do
+    set -- $c; w=$1 cf=$2; shift 2
+    rc=$(rc_of walk root "$w" "refused-$cf" "The MANIFEST holds $*." </dev/null)
+    want "W3: a MANIFEST with $* is damaged" "refused-$cf" 2 "$rc" \
+        '^This appliance.s record of its files, /etc/weaver-appliance/MANIFEST, is damaged, so setup cannot check them\.$' '^Make this machine again from the appliance file\.$'
+    lacks "  and is not said as lacking" "refused-$cf" 'It lacks'
+done
+# a count from the reader reaches arithmetic only as digits
+kit hid root stop
+python3 -I - "$S/kit-hid/read-lines.py" <<'HIDEOF'
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = '    if hidden:\n        emit("hidden", str(hidden))\n'
+assert s.count(old) == 1
+open(p, "w").write(s.replace(old, '    emit("hidden", "a[$(touch " + os.environ["WALK_WORLD"] + "/pwned)]")\n'))
+HIDEOF
+world d16
+rc=$(rc_of walk hid d16 refused-hidden-not-digits "The reader's count of hidden lines is not digits." </dev/null)
+want "W3: a count that is not digits is refused before arithmetic" refused-hidden-not-digits 1 "$rc" '^Setup cannot check its files against the appliance.s record\.$'
+[ ! -e "$S/w/d16/pwned" ] && ok "  and nothing in it runs" || bad "a count from the reader ran a command"
+
+kit noread root stop; chmod 000 "$S/kit-noread/read-lines.py"
+world p18
+rc=$(rc_of walk noread p18 refused-reader-unreadable "The walk's reader of what the console sends cannot be read by nobody." </dev/null)
+want "W1: a reader nobody cannot read stops the start" refused-reader-unreadable 2 "$rc" 'The account nobody cannot read setup.s own files'
+lacks "  and nothing runs" refused-reader-unreadable '== The network =='
+
+# ---------------------------------------------------------------- the start check: accounts and folders
+WW=etc/weaver-web
+world p19; sed -i 's#^weaver-pair$#weaver-pair 983 983 /bin/bash#' "$S/w/p19/accounts"
+rc=$(rc_of walk root p19 refused-account-shape "The account weaver-pair takes a login shell." </dev/null)
+want "W1: an account with a login shell stops the start" refused-account-shape 2 "$rc" 'It lacks:' 'the account weaver-pair, as a system account with no login and a group of its own'
+lacks "  and nothing runs" refused-account-shape '== The network =='
+world p19b; printf 'weaver-gatecon:x:981:\nweaver-admincon:x:982:weaver-gatecon\nweaver-pair:x:983:\nnobody:x:65534:\n' >"$S/w/p19b/groups"
+rc=$(rc_of walk root p19b refused-account-group "The admin connector's own group has a member." </dev/null)
+want "W1: an account whose group has a member stops the start" refused-account-group 2 "$rc" 'the account weaver-admincon, as a system account'
+world p19c; sed -i 's#^weaver-gatecon$#weaver-gatecon 1001 1001#' "$S/w/p19c/accounts"
+rc=$(rc_of walk root p19c refused-account-uid "The gate connector's account is a person's, above the system range." </dev/null)
+want "W1: an account above the system range stops the start" refused-account-uid 2 "$rc" 'the account weaver-gatecon, as a system account'
+world p20; chmod 0755 "$S/w/p20/root/$WW/pairing/gate"
+rc=$(rc_of walk root p20 refused-folder-mode "The gate connector's folder is open to others." </dev/null)
+want "W1: a pairing folder with the wrong mode stops the start" refused-folder-mode 2 "$rc" 'the folder /etc/weaver-web/pairing/gate, owned by weaver-gatecon, mode 0700'
+lacks "  and nothing runs" refused-folder-mode '== The network =='
+world p21; sed -i '/exchange/d' "$S/w/p21/owners"
+rc=$(rc_of walk root p21 refused-folder-owner "The exchange folder is root's, not weaver-pair's." </dev/null)
+want "W1: a pairing folder with the wrong owner stops the start" refused-folder-owner 2 "$rc" 'the folder /etc/weaver-web/pairing/exchange, owned by weaver-pair, mode 0755'
+world p22; printf '%s 2050\n' "$S/w/p22/root/$WW/connectors" >"$S/w/p22/devices"
+rc=$(rc_of walk root p22 refused-folder-disk "The connectors' folder is on a disk of its own." </dev/null)
+want "W1: a pairing folder on another disk stops the start" refused-folder-disk 2 "$rc" 'the folder /etc/weaver-web/connectors, on the same disk as /etc/weaver-web'
+lacks "  and nothing runs" refused-folder-disk '== The network =='
+
+world p27; chmod 0775 "$S/w/p27/root/etc/weaver"
+rc=$(rc_of walk root p27 refused-weaver-folder "/etc/weaver, which holds the survey file, is open to its group." </dev/null)
+want "W1: /etc/weaver with the wrong mode stops the start" refused-weaver-folder 2 "$rc" 'the folder /etc/weaver, owned by root, mode 0755'
+lacks "  and nothing runs" refused-weaver-folder '== The network =='
+
+# ---------------------------------------------------------------- the start check: the programs
+# nopath NAME: a PATH with NAME nowhere on it, the stand-ins and the system's programs less NAME
+nopath() {
+    local d=$S/without-$1 f; mkdir -p "$d/b" "$d/g" "$d/sys"
+    cp -p "$B"/* "$d/b/"; cp -p "$G"/* "$d/g/"; rm -f "$d/b/$1" "$d/g/$1"
+    for f in /usr/bin/*; do [ "${f##*/}" = "$1" ] || ln -s "$f" "$d/sys/${f##*/}"; done
+    printf '%s' "$d/b:$d/g:$TRIP/bin:$d/sys"
+}
+world p23
+rc=$(rc_of walk root p23 refused-program-missing "The appliance file lacks mkfs.ext4, which formats the disks." PATH="$(nopath mkfs.ext4)" </dev/null)
+want "W1: a missing program stops the start" refused-program-missing 2 "$rc" 'It lacks:' 'the program mkfs.ext4'
+lacks "  and nothing runs" refused-program-missing '== The network =='
+
+# ---------------------------------------------------------------- the start check: the agent's programs
+world p24; rm -r -- "$S/w/p24/root/etc/weaver/stack"
+rc=$(rc_of walk root p24 refused-no-agent-programs "The appliance file holds no installed agent." </dev/null)
+want "W1: without the agent's programs the walk does not start" refused-no-agent-programs 2 "$rc" 'It lacks:' "the agent's programs, with their list in /etc/weaver/stack"
+lacks "  and nothing runs" refused-no-agent-programs '== The network =='
+world p25; rm -f -- "$S/w/p25/root/opt/weaver/bin/weaver-spu"
+rc=$(rc_of walk root p25 refused-agent-program-missing "The list names the model's program, and it is not there." </dev/null)
+want "W1: a program the list names but lacks stops the start" refused-agent-program-missing 2 "$rc" "the agent's programs, with their list in /etc/weaver/stack"
+lacks "  and nothing runs" refused-agent-program-missing '== The network =='
+
+# ---------------------------------------------------------------- a walk resumed after the address
+# The power goes after the management address is appended and before paired is written:
+# the paired record is removed after a whole pass, and the walk is run again.
+world p26
+rc=$(rc_of walk root p26 pairs-before-a-stop "A whole pass, before the paired record is taken away." < <(printf %s "$DISKS$PAIR"))
+want "W7: the pass before the stop pairs" pairs-before-a-stop 0 "$rc" '== Done =='
+rm -f "$S/w/p26/root/var/lib/weaver-setup/paired"
+rc=$(rc_of walk root p26 resumed-before-paired "The walk again: admin-con's config already names the management address, and paired is not written." < <(printf '\n'))
+want "W7: a walk resumed after the address was appended goes on to the end" resumed-before-paired 0 "$rc" '== Done =='
+[ "$(grep -c '^local_address = ' "$S/w/p26/root/etc/weaver-web/connectors/first/admin/admin-con.toml")" = 1 ] \
+    && ok "W7: a resumed walk names the management address once in admin-con's config" || bad "W7: a resumed walk names the management address once: $(grep -c '^local_address = ' "$S/w/p26/root/etc/weaver-web/connectors/first/admin/admin-con.toml")"
+
+# ---------------------------------------------------------------- --check: the readings alone
+# check KIT WORLD CASE DESC [VAR=VALUE...]: weaver-setup --check, with TMPDIR in the world's
+# own tmp, so the scratch folder can be looked for after. Its name, which mktemp chooses,
+# is written in the transcript as XXXXXX, so the transcripts are the same on every run.
+check() {
+    local k=$S/kit-$1 w=$S/w/$2 c=$3 f=$T/$3.txt d=$4 rc
+    seal "$2"; shift 4; mkdir -p "$w/tmp"
+    { printf '## %s\n## %s\n\n' "$c" "$d"; } >"$f"
+    env -i HOME="$S" LANG=C.UTF-8 PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" TMPDIR="$w/tmp" "$@" \
+        bash "$k/weaver-setup" --check >>"$f" 2>&1 </dev/null; rc=$?
+    sed -i "s#$w/tmp/weaver-setup-check\.[A-Za-z0-9]\{6\}#/tmp/weaver-setup-check.XXXXXX#g" "$f"
+    return "$rc"
+}
+# snap WORLD: every path under the world's root with its kind, mode, size, time and link,
+# and every file's digest
+snap() {
+    ( cd "$S/w/$1/root" && find . -printf '%p %y %m %s %T@ %l\n' | LC_ALL=C sort && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum )
+}
+world ck; echo none >"$S/w/ck/tty"; mf ck; snap ck >"$S/w/ck/snap.before"
+rc=$(rc_of check sudo ck check-clean "weaver-setup --check as root, with no terminal, under WALK_RUNNER=sudo, on a new machine.")
+snap ck >"$S/w/ck/snap.after"
+want "--check: every reading before the first change is made and printed, and it ends where setup would go on" check-clean 0 "$rc" \
+    '^This check reads this machine as setup does before its first change, and changes nothing\.$' \
+    '^Setup.s logs go to /tmp/weaver-setup-check\.XXXXXX for the check, which removes it at its end\.$' \
+    '^== This machine ==$' '^Setup.s files and the programs it calls are as this appliance was made\.$' \
+    '^  enp1s0  52:54:00:aa:01:01  link up  holds 192\.0\.2\.10/24 and 2001:db8::10/64$' '^Card: NVIDIA RTX A6000$' '^== The network ==$' \
+    '^The check stops here, before setup.s first question\. Nothing was changed\.$' \
+    '^The check.s scratch folder, /tmp/weaver-setup-check\.XXXXXX, is removed\.$'
+cmp -s "$S/w/ck/snap.before" "$S/w/ck/snap.after" && [ ! -e "$S/w/ck/root/var/lib/weaver-setup" ] \
+    && ok "--check: the root is the same before and after, and setup's record is not made" || { bad "--check changed the root"; diff "$S/w/ck/snap.before" "$S/w/ck/snap.after" | head -n 8 | sed 's/^/      | /'; }
+[ -z "$(ls -A "$S/w/ck/tmp")" ] && ok "  and its scratch folder is removed" || bad "--check left its scratch folder: $(ls -A "$S/w/ck/tmp")"
+! grep -qE '^(wipefs|mkfs|mount|umount|nmcli|chown|admin-con|gate-con|dialed|as nobody: weaver-survey|as weaver)' "$S/w/ck/calls" \
+    && ok "  and it formats, mounts, writes no connection, makes no key, surveys and dials nothing" || bad "--check called: $(grep -E '^(wipefs|mkfs|mount|umount|nmcli|chown|admin-con|gate-con|dialed|as )' "$S/w/ck/calls" | head -n 3 | tr '\n' '|')"
+lacks "  and asks nothing" check-clean 'Is this address correct|Which disk|Type '
+world ckd; mf ckd; echo changed >>"$S/w/ckd/root/opt/weaver/bin/weaver-spu"; snap ckd >"$S/w/ckd/snap.before"
+rc=$(rc_of check root ckd check-refused "weaver-setup --check where the model's program differs from the appliance's record.")
+snap ckd >"$S/w/ckd/snap.after"
+want "--check: a refusal is printed as setup prints it, with its exit status, and the readings' logs shown" check-refused 2 "$rc" \
+    '^  /opt/weaver/bin/weaver-spu  \(its contents changed\)$' '^Make this machine again from the appliance file\.$' \
+    '^What setup.s readings wrote to files\.log, which setup keeps in /var/lib/weaver-setup:$' '^  differs /opt/weaver/bin/weaver-spu$' \
+    '^The check.s scratch folder, /tmp/weaver-setup-check\.XXXXXX, is removed\.$'
+cmp -s "$S/w/ckd/snap.before" "$S/w/ckd/snap.after" && [ -z "$(ls -A "$S/w/ckd/tmp")" ] \
+    && ok "  and the root is the same and the scratch folder removed after a refusal" || bad "--check after a refusal changed the root or left its folder"
+world cku; echo 1000 >"$S/w/cku/uid"
+rc=$(rc_of check root cku check-not-root "weaver-setup --check typed by an account, not root.")
+want "--check: it runs as root, as setup does" check-not-root 1 "$rc" '^The check runs as root, as setup does\.$' '^Type sudo weaver-setup --check, or weaver-setup --check as root\.$'
+world ckx
+{ printf '## check-usage\n## weaver-setup typed with a word it does not know.\n\n'
+  env -i HOME="$S" LANG=C.UTF-8 PATH="$P" WALK_ROOT="$S/w/ckx/root" WALK_WORLD="$S/w/ckx" bash "$S/kit-root/weaver-setup" --chek </dev/null 2>&1; echo "(exit $?)"; } >"$T/check-usage.txt"
+want "--check: a word setup does not know is refused with its use, exit 2" check-usage 0 0 \
+    '^Use: weaver-setup, or weaver-setup --check to read this machine as setup does and change nothing\.$' '^\(exit 2\)$'
+# --check on a build target: neither the stamp nor the MANIFEST stands, so nothing is
+# compared, and every other reading is made
+unseal() { touch "$S/w/$1/keep-manifest"; rm -f "$S/w/$1/root/etc/weaver-appliance/stamp" "$S/w/$1/root/etc/weaver-appliance/MANIFEST"; }
+world bt; unseal bt; snap bt >"$S/w/bt/snap.before"
+rc=$(rc_of check root bt check-build-target "weaver-setup --check on a build target, which holds neither the stamp nor the MANIFEST.")
+snap bt >"$S/w/bt/snap.after"
+want "--check: a build target is read with its files compared with nothing, and every other reading made" check-build-target 0 "$rc" \
+    '^This machine is not sealed: it holds neither the appliance.s stamp nor its MANIFEST\.$' \
+    '^The check compares no file with a record, and reads this machine as a build target\.$' \
+    '^The programs setup calls and the agent.s programs find every library they need\. Their files were not compared\.$' \
+    '^  enp1s0  52:54:00:aa:01:01  link up  holds 192\.0\.2\.10/24 and 2001:db8::10/64$' '^  2  sdb       120 GiB' '^Card: NVIDIA RTX A6000$' \
+    '^The driver is loaded and answers\.$' '^== The network ==$' '^The check stops here, before setup.s first question\. Nothing was changed\.$'
+grep -qx 'ldd /opt/weaver/bin/weaver-spu with /opt/weaver/lib' "$S/w/bt/calls" && grep -qx 'ldd /opt/weaver-web/bin/gate-con' "$S/w/bt/calls" \
+    && cmp -s "$S/w/bt/snap.before" "$S/w/bt/snap.after" \
+    && ok "  and ldd lists every program's libraries, the agent's through the record's folder, and the root is the same after" \
+    || bad "a build target: ldd's calls or the root: $(grep '^ldd ' "$S/w/bt/calls" | tr '\n' '|')"
+world bt2; unseal bt2; rm -f "$S/w/bt2/root/opt/weaver/lib/libllama.so.0"
+rc=$(rc_of check root bt2 check-build-target-library-missing "weaver-setup --check on a build target whose folder of libraries lacks one the model's program needs.")
+want "--check: on a build target a library missing through the record's folder is refused, in setup's words" check-build-target-library-missing 2 "$rc" \
+    '^These files are not as this appliance was made:$' '^  libllama\.so\.0  \(a library a program needs, not found\)$' '^Make this machine again from the appliance file\.$'
+world bt6; unseal bt6; rm -f "$S/w/bt6/root/opt/weaver/bin/weaver-state"
+rc=$(rc_of check root bt6 check-build-target-file-missing "weaver-setup --check on a build target that lacks the state member's program.")
+want "--check: on a build target a file setup needs that is missing is refused, in setup's words" check-build-target-file-missing 2 "$rc" \
+    '^  /opt/weaver/bin/weaver-state  \(missing, or not readable\)$'
+world bt3; unseal bt3
+rc=$(rc_of walk root bt3 refused-build-target "Setup itself on a machine that holds neither the stamp nor the MANIFEST." </dev/null)
+want "setup itself on a build target is refused as a machine with no MANIFEST, as before" refused-build-target 2 "$rc" \
+    '^This setup is not complete\. It lacks:$' '^  /etc/weaver-appliance/MANIFEST, which records the appliance as it was made$'
+lacks "  and says nothing of a build target" refused-build-target 'not sealed'
+world bt4; touch "$S/w/bt4/keep-manifest"; rm -f "$S/w/bt4/root/etc/weaver-appliance/MANIFEST"
+rc=$(rc_of check root bt4 check-stamp-alone "weaver-setup --check on a machine that holds the stamp and no MANIFEST.")
+want "--check: a stamp with no MANIFEST is a damaged seal, refused as setup refuses it" check-stamp-alone 2 "$rc" \
+    '^This setup is not complete\. It lacks:$' '^  /etc/weaver-appliance/MANIFEST, which records the appliance as it was made$'
+lacks "  and is not read as a build target" check-stamp-alone 'not sealed'
+world bt5; mf bt5; rm -f "$S/w/bt5/root/etc/weaver-appliance/stamp"
+rc=$(rc_of check root bt5 check-manifest-alone "weaver-setup --check on a machine that holds the MANIFEST and no stamp.")
+want "--check: a MANIFEST with no stamp is a damaged seal, refused as setup refuses it" check-manifest-alone 2 "$rc" \
+    '^  /etc/weaver-appliance/stamp  \(missing, or not readable\)$'
+lacks "  and is not read as a build target" check-manifest-alone 'not sealed'
+
+# ---------------------------------------------------------------- W9: the second run against the survey file
+world sr
+rc=$(rc_of walk root sr paired-for-second-run "A whole pass, before the second run." < <(printf %s "$DISKS$PAIR"))
+want "W9: a whole pass before the second run" paired-for-second-run 0 "$rc" '== Done =='
+# the date the paired record names, fixed, so the transcripts are the same on every day
+sed -i 's/^since=.*/since=2027-01-05/' "$S/w/sr/root/var/lib/weaver-setup/paired"
+touch "$S/w/sr/keep-manifest"; cp -p "$S/w/sr/root/etc/weaver/survey.json" "$S/w/sr/survey.before"
+rc=$(rc_of walk ask sr second-run-same "SECOND_RUN=ask on a machine the walk paired: the machine is as its survey file says." < <(printf '\n'))
+want "W9: the second run compares the machine with its survey file, and says it is the same" second-run-same 0 "$rc" \
+    '^This machine is as its survey file, /etc/weaver/survey\.json, says\.$'
+echo 34359738368 >"$S/w/sr/memory"; echo $((200 * GIB)) >"$S/w/sr/disks/sdc/avail"; echo renamed >"$S/w/sr/disks/sdc/label"
+rc=$(rc_of walk ask sr second-run-differs "The same machine with less memory and the models drive's label changed. Its free space changed too, which is never compared." < <(printf '\n'))
+want "W9: where the machine differs from its survey file, the second run says so and names what differs, never the free space" second-run-differs 0 "$rc" \
+    '^This machine differs from its survey file, /etc/weaver/survey\.json, in these: the memory, the models drive.s label\.$' \
+    '^Weaver Web holds the survey sent at the pairing\. This version of setup neither writes the file again nor sends it\.$'
+echo 68719476736 >"$S/w/sr/memory"; mv "$S/w/sr/mounts" "$S/w/sr/mounts.aside"; grep -v '/mnt/weaver/models' "$S/w/sr/mounts.aside" >"$S/w/sr/mounts"
+rc=$(rc_of walk ask sr second-run-unmounted "The models drive is not mounted now, and its label was changed before." < <(printf '\n'))
+want "W9: a drive not mounted now is named as such" second-run-unmounted 0 "$rc" '^This machine differs from its survey file, /etc/weaver/survey\.json, in one thing: whether the models drive is mounted\.$'
+mv "$S/w/sr/mounts.aside" "$S/w/sr/mounts"
+cmp -s "$S/w/sr/survey.before" "$S/w/sr/root/etc/weaver/survey.json" \
+    && [ "$(stat -c %Y "$S/w/sr/survey.before")" = "$(stat -c %Y "$S/w/sr/root/etc/weaver/survey.json")" ] \
+    && [ "$(grep -c '^chown 0:0 -- .*/\.survey\.json\.' "$S/w/sr/calls")" = 1 ] && [ "$(grep -c '^as nobody: weaver-survey ' "$S/w/sr/calls")" = 4 ] \
+    && ok "W9: the second run surveys again, and never writes the survey file again" || bad "W9: the second run wrote the survey file again"
+[ "$(grep -c '^dialed ' "$S/w/sr/calls")" = 1 ] && ok "  and it sends nothing to Weaver Web" || bad "the second run dialed Weaver Web"
+sed 's/"bytes": 68719476736$/"bytes": NaN/' "$S/w/sr/survey.before" >"$S/w/sr/survey-print"
+grep -q '"bytes": NaN' "$S/w/sr/survey-print" || bad "the NaN case's report was not made"
+rc=$(rc_of walk ask sr second-run-nan "The survey prints NaN for the memory." < <(printf '\n'))
+want "W9: a report holding NaN is refused, not compared" second-run-nan 0 "$rc" '^The survey of this machine does not finish now, so it cannot be compared with /etc/weaver/survey\.json\.$'
+printf '{"format": "weaver-survey/2", "stage": "pairing", "drives": 1}' >"$S/w/sr/survey-print"
+rc=$(rc_of walk ask sr second-run-drives-number "The survey prints its drives as a number." < <(printf '\n'))
+want "W9: a report the reader cannot read is said so" second-run-drives-number 0 "$rc" '^The survey of this machine does not finish now, so it cannot be compared'
+lacks "  and the reader's errors never reach the console" second-run-drives-number 'Traceback|read-lines'
+! grep -q 'Traceback' "$S/w/sr/root/var/lib/weaver-setup/survey.log" && grep -q '^read-lines: fault in report' "$S/w/sr/root/var/lib/weaver-setup/survey.log" \
+    && ok "  and any error of the reader is a fault, named in the log" || bad "the reader printed a traceback, or no fault line, in survey.log"
+rm -f "$S/w/sr/survey-print"
+cp -p "$S/w/sr/net" "$S/w/sr/net.aside"
+sed -i 's#^addr 192\.0\.2\.10/24 dynamic$#addr 192.0.2.11/24 dynamic#' "$S/w/sr/net"
+rc=$(rc_of walk ask sr second-run-address-gone "The management plane's address is gone from its card." < <(printf '\n'))
+want "W9: a recorded address gone from its card is named as a difference in that plane's address" second-run-address-gone 0 "$rc" \
+    '^The management plane.s address, 192\.0\.2\.10/24, is no longer on its card, enp1s0\.$' \
+    '^This machine differs from its survey file, /etc/weaver/survey\.json, in one thing: the management plane.s address\.$' \
+    '^The survey does not finish with the recorded addresses, so the rest of this machine was not compared\.$' \
+    '^The card is as setup needs it\. The network is not as it was at the pairing, as said above\.$'
+lacks "  and the second run does not say the network is as setup needs it" second-run-address-gone 'The network and the card are as setup needs them'
+cp -p "$S/w/sr/net.aside" "$S/w/sr/net"; sed -i 's#^card enp1s0 52:54:00:aa:01:01 up$#card enp1s0 52:54:00:aa:01:01 down#' "$S/w/sr/net"
+rc=$(rc_of walk ask sr second-run-card-down "The management plane's card is down." < <(printf '\n'))
+want "W9: a recorded address on a card that is down is named" second-run-card-down 0 "$rc" '^The management plane.s card, enp1s0, is down\.$' \
+    'in one thing: the management plane.s address\.$'
+cp -p "$S/w/sr/net.aside" "$S/w/sr/net"; sed -i 's#^addr 192\.0\.2\.10/24 dynamic$#addr 192.0.2.10/16 dynamic#' "$S/w/sr/net"
+rc=$(rc_of walk ask sr second-run-prefix "The management plane's address has another prefix length." < <(printf '\n'))
+want "W9: a recorded address with another prefix length is named" second-run-prefix 0 "$rc" \
+    '^The management plane.s address, 192\.0\.2\.10, has the prefix length 16 now, not 24\.$' 'in one thing: the management plane.s address\.$'
+cp -p "$S/w/sr/net.aside" "$S/w/sr/net"; sed -i '/enp2s0/d; /198\.51\.100\.10/d' "$S/w/sr/net"
+rc=$(rc_of walk ask sr second-run-card-gone "The data plane's card is gone." < <(printf '\n'))
+want "W9: a recorded card that is gone is named" second-run-card-gone 0 "$rc" '^The data plane.s card, enp2s0, is gone from this machine\.$' \
+    'in one thing: the data plane.s address\.$'
+cp -p "$S/w/sr/net.aside" "$S/w/sr/net"
+
+# ---------------------------------------------------------------- W6: the survey file stays whole
+world sf
+rc=$(rc_of walk root sf survey-file-first "A first run that writes the survey file, stopped at the pairing's first question." < <(printf %s "$DISKS"))
+cp -p "$S/w/sf/root/etc/weaver/survey.json" "$S/w/sf/survey.before"; touch "$S/w/sf/survey-fails"
+rc=$(rc_of walk root sf survey-file-kept "The walk again, the cards confirmed again, and now the survey fails." < <(printf %s "$NETY"))
+want "W6: a survey that fails is refused" survey-file-kept 1 "$rc" '^The survey of this machine did not finish\.$' 'survey.log'
+cmp -s "$S/w/sf/survey.before" "$S/w/sf/root/etc/weaver/survey.json" && [ -z "$(find "$S/w/sf/root/etc/weaver" -maxdepth 1 -name '.survey.json.*')" ] \
+    && ok "  and the survey file stands as it was, with no file of its own left beside it" || bad "W6: a failed survey changed the survey file or left a file beside it"
+world sl; printf 'left by a dropped session\n' >"$S/w/sl/root/etc/weaver/.survey.json.Ab12Cd"
+rc=$(rc_of walk root sl survey-leftover "A dropped session left the survey's file of its own beside the survey file." < <(printf %s "$DISKS"))
+[ -s "$S/w/sl/root/etc/weaver/survey.json" ] && [ -z "$(find "$S/w/sl/root/etc/weaver" -maxdepth 1 -name '.survey.json.*')" ] \
+    && ok "W6: a file a dropped survey left beside the survey file is removed" || bad "W6: a dropped survey's file stands beside the survey file"
+
+# ---------------------------------------------------------------- the console's address lines
+# issue WORLD CASE DESC ACTION [CARD]: address-issue as NetworkManager's dispatcher calls it,
+# or as its unit does at boot, with the card "-". The issue file it leaves, or "(no file)",
+# is the case's transcript.
+issue() {
+    local w=$S/w/$1 f=$T/$2.txt
+    env -i PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" bash "$ROOT/walk/address-issue" "${5:-enp1s0}" "$4" >/dev/null 2>&1
+    { printf '## %s\n## %s\n\n' "$2" "$3"
+      if [ -f "$w/root/run/issue.d/50-weaver-address.issue" ]; then cat "$w/root/run/issue.d/50-weaver-address.issue"; else echo "(no file)"; fi
+    } >"$f"
+}
+world i1; issue i1 issue-two-cards "Two cards up, each with an address, before setup." up
+block "Issue: each card that is up shows its addresses of global scope, and the way to set up" issue-two-cards '^## Two cards' \
+    "This machine's network addresses:" '  enp1s0  192.0.2.10/24' '  enp1s0  2001:db8::10/64' '  enp2s0  198.51.100.10/24' \
+    'Log in at this console as weaver, then type sudo weaver-setup.'
+[ "$(stat -c %a "$S/w/i1/root/run/issue.d/50-weaver-address.issue")" = 644 ] && [ -z "$(ls -A "$S/w/i1/root/run/issue.d" | grep -v '^50-weaver-address.issue$')" ] \
+    && grep -qx 'agetty --reload' "$S/w/i1/calls" \
+    && ok "  the file is written whole, 0644, with no temporary file left, and agetty is asked to print it again" || bad "issue: the file's mode, a leftover, or agetty"
+world i2; net i2 "card enp1s0 52:54:00:aa:01:01 up" 'addr fe80::10/64 scope=link' 'addr 2001:db8::7/64 tentative' "card enp2s0 52:54:00:aa:02:02 down" 'addr 198.51.100.10/24'
+issue i2 issue-no-address "One card with a link-local and a tentative address, and one card down." dhcp4-change
+block "Issue: with no address of global scope on a card that is up, it says weaver-setup sets one" issue-no-address '^## One card' \
+    'No card has a network address yet.' "Log in here as weaver, then type sudo weaver-setup, which sets the cards' addresses."
+world i3; net i3 "card enp1s0 52:54:00:aa:01:01 up" 'addr 192.0.2.10/24' 'addr 192.0.2.99/24 deprecated'
+mkdir -p "$S/w/i3/root/var/lib/weaver-setup"; : >"$S/w/i3/root/var/lib/weaver-setup/paired"
+issue i3 issue-paired "A paired machine, one card, with one address deprecated." up
+block "Issue: on a paired machine it gives the login alone, and a deprecated address is left out" issue-paired '^## A paired' \
+    "This machine's network addresses:" '  enp1s0  192.0.2.10/24' 'Log in at this console as weaver.'
+world i4; issue i4 issue-other-action "NetworkManager's dispatcher calls it for another action." connectivity-change
+want "Issue: another action writes nothing" issue-other-action 0 0 '^\(no file\)$'
+! grep -q '^agetty' "$S/w/i4/calls" && ok "  and asks agetty for nothing" || bad "issue: agetty was asked on another action"
+world i5; net i5 "card enp1s0 52:54:00:aa:01:01 down" "card enp2s0 52:54:00:aa:02:02 down"
+issue i5 issue-boot "At boot, before NetworkManager starts, with no card up." boot -
+block "Issue: at boot, with no card up, it says weaver-setup sets one" issue-boot '^## At boot' \
+    'No card has a network address yet.' "Log in here as weaver, then type sudo weaver-setup, which sets the cards' addresses."
+# The unit has bash run the script as installed, with the action boot, before NetworkManager
+# and before getty-pre.target, which the consoles' gettys are ordered after, and is wanted at
+# boot. No test of the kit can see the SELinux label that makes bash needed (the appliance's
+# part I8): these lines hold the measured fix's words.
+u=$ROOT/walk/weaver-address-issue.service
+[ "$(grep -c '^ExecStart=' "$u")" = 1 ] && grep -qx 'ExecStart=/usr/bin/bash /etc/NetworkManager/dispatcher.d/50-weaver-address - boot' "$u" \
+    && grep -qx 'Type=oneshot' "$u" && grep -qx 'WantedBy=multi-user.target' "$u" && grep -qx 'Wants=getty-pre.target' "$u" \
+    && grep '^Before=' "$u" | tr ' =' '\n\n' | grep -qx NetworkManager.service && grep '^Before=' "$u" | tr ' =' '\n\n' | grep -qx getty-pre.target \
+    && ok "Issue: its unit has bash run the installed script once at boot with the action boot, before NetworkManager and getty-pre.target, which it wants" \
+    || { bad "Issue: the unit's lines"; sed 's/^/      | /' "$u"; }
+# The tmpfiles line makes /run/issue.d with the policy's label, which the console on the
+# display needs to read the lines (the appliance's part I8, measured): its one line, as measured.
+t=$ROOT/walk/weaver-address-issue-tmpfiles.conf
+[ "$(grep -vE '^[[:space:]]*(#|$)' "$t")" = 'd /run/issue.d 0755 root root -' ] \
+    && ok "Issue: the tmpfiles line makes /run/issue.d, root's, 0755, and nothing else" || { bad "Issue: the tmpfiles line"; sed 's/^/      | /' "$t"; }
+
+# ---------------------------------------------------------------- the words
+# Rule 2: the walk never says these. Read over every transcript and every file of the walk.
+hits=$(grep -rniE 'carry|build box|developer|tuple|stack record' "$T" "$ROOT/walk" | head)
+[ -z "$hits" ] && ok "no printed or shipped text says carry, build box, developer, tuple or stack record" || { bad "forbidden words:"; sed 's/^/      | /' <<<"$hits"; }
+# The person reads "set up", never lay, laid or laying. The ## lines are the cases' notes.
+laid=$(grep -hvE '^##' "$T"/*.txt | grep -inwE 'lay|laid|laying' | head)
+[ -z "$laid" ] && ok "no printed sentence says lay, laid or laying" || { bad "lay, laid or laying printed:"; sed 's/^/      | /' <<<"$laid"; }
+# Every printed sentence ends at a full stop, a question or a colon: no semicolon.
+semi=$(grep -hvE '^##' "$T"/*.txt | grep -F ';' | head)
+[ -z "$semi" ] && ok "no printed line holds a semicolon" || { bad "a printed line holds a semicolon:"; sed 's/^/      | /' <<<"$semi"; }
+# No transcript holds a control character but the newline: no escape and no carriage
+# return reaches the console, where it would move the cursor over earlier lines (point 3
+# of the walk at the console, 2026-11-28).
+ctl=$(LC_ALL=C grep -lP '[\x00-\x09\x0b-\x1f\x7f]' "$T"/*.txt | head)
+[ -z "$ctl" ] && ok "no transcript holds a control character but the newline" || { bad "a transcript holds a control character:"; sed 's/^/      | /' <<<"$ctl"; }
+nonascii=$(LC_ALL=C grep -rnP '[^\x00-\x7f]' "$T" "$ROOT/walk" | head)
+[ -z "$nonascii" ] && ok "every transcript and file of the walk is ASCII" || { bad "non-ASCII:"; sed 's/^/      | /' <<<"$nonascii"; }
+long=$(grep -hvE '^##|^ {2}[0-9]|^ {2}(lo|enp)' "$T"/*.txt | grep -E '^[A-Z]' | awk '{ n = split($0, a, /[.?:] /); for (i = 1; i <= n; i++) if (split(a[i], w, " ") > 24) { print; break } }' | sort -u | head)
+[ -z "$long" ] && ok "no printed sentence runs past 24 words" || { bad "long sentences:"; sed 's/^/      | /' <<<"$long"; }
+
+# ---------------------------------------------------------------- no wire tripped
+[ -s "$S/guard.log" ] && { bad "a call slipped past the stand-ins:"; sed 's/^/      | /' "$S/guard.log"; } || ok "no call slipped past the stand-ins"
+[ "$(trips)" = "$TRIPS_BEFORE" ] && ok "the tripwire was not tripped" || bad "the tripwire was tripped"
+# No transcript holds a shell's error line or this run's own folder, so a run's output is
+# what an operator would see and the same on every run.
+leaks=$(grep -lE ": line [0-9]+: " "$T"/*.txt; grep -lF -- "$S" "$T"/*.txt)
+[ -z "$leaks" ] && ok "no transcript holds a shell error line or the run's own folder" \
+    || { bad "transcripts hold a shell error line or the run's folder:"; sort -u <<<"$leaks" | sed 's/^/      | /'; }
+echo "== $N checks, $FAILS wrong; transcripts: $(ls "$T" | wc -l) files"
+[ "$FAILS" = 0 ]

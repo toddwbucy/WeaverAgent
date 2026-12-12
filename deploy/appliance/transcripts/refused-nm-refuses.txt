@@ -1,0 +1,41 @@
+## refused-nm-refuses
+## One card with no address: NetworkManager refuses the setting, then the card is left unused.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network card:
+  enp1s0  52:54:00:aa:01:01  link up  holds no address
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+  enp1s0  52:54:00:aa:01:01  link up  holds no address
+enp1s0 has no address.
+How does enp1s0 get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave enp1s0 as it is: dhcp
+
+Setup writes this for enp1s0, through NetworkManager:
+  an address from the network's own address server (DHCP)
+Write this for enp1s0? Type yes to write it, or no to choose again: yes
+NetworkManager did not take the setting for enp1s0.
+Its reason is in /var/lib/weaver-setup/network.log. Choose again, or type unused.
+How does enp1s0 get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave enp1s0 as it is: unused
+enp1s0 is left unused. Setup gives it no plane and changes nothing on it.
+
+No card serves the management plane, so Weaver Web cannot reach this machine.
+Type weaver-setup to go through the cards again. To put both planes on one card, type both at its plane.

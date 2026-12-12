@@ -1,0 +1,4 @@
+## issue-other-action
+## NetworkManager's dispatcher calls it for another action.
+
+(no file)

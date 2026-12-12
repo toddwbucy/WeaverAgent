@@ -1,0 +1,11 @@
+## refused-file-unlisted
+## gate-con is not in the appliance's record.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /opt/weaver-web/bin/gate-con  (not in the appliance's record)
+Make this machine again from the appliance file.

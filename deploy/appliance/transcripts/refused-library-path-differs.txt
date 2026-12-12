@@ -1,0 +1,11 @@
+## refused-library-path-differs
+## The stack's record of the libraries' folder differs from the appliance's record.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /etc/weaver/stack/library-path  (its contents changed)
+Make this machine again from the appliance file.

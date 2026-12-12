@@ -1,0 +1,6 @@
+## refused-root-through-sudo
+## WALK_RUNNER=root; an account types sudo weaver-setup.
+
+
+Setup runs as root.
+Log in as root, at the VM's console or over SSH, then type weaver-setup.

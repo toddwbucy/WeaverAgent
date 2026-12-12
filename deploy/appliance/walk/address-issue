@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# address-issue: the lines the console shows above its login prompt, kept current by
+# NetworkManager. the making's step 14 installs it as
+# /etc/NetworkManager/dispatcher.d/50-weaver-address, root's, 0755. NetworkManager's
+# dispatcher runs it with the card's name and the action (NetworkManager-dispatcher(8)).
+# The unit weaver-address-issue.service runs it once at boot, with the action boot, before
+# NetworkManager starts: a machine that boots with no address gets no action of the
+# dispatcher's to write its lines.
+#
+# At each change of a card's addresses it writes /run/issue.d/50-weaver-address.issue,
+# whole, by rename: each card that is up with its addresses of global scope, or, where
+# there are none, how one is set: by weaver-setup, or with nmtui on a paired machine. The
+# appliance ships with SSH off, so the lines name the console (the operator's ruling of
+# 2026-11-27: console first). kmscon and agetty both print the issue files
+# of /run/issue.d. The text is plain, with no backslash, since kmscon documents none of
+# agetty's escapes. The file is in /run, so the appliance file holds none of it.
+#
+# It changes no setting and sets no address. WALK_ROOT is set by the tests alone.
+set -u
+R=${WALK_ROOT:-}
+case ${2:-} in up | down | dhcp4-change | dhcp6-change | boot) ;; *) exit 0 ;; esac
+dir=$R/run/issue.d
+mkdir -p -m 0755 -- "$dir" 2>/dev/null || exit 0
+tmp=$(mktemp "$dir/.50-weaver-address.XXXXXX" 2>/dev/null) || exit 0
+paired=no
+[ -f "$R/var/lib/weaver-setup/paired" ] && paired=yes
+if ip -j addr show 2>/dev/null | python3 -I -c '
+import json, re, sys
+paired = sys.argv[1] == "yes"
+rows = []
+for c in json.load(sys.stdin):
+    if c.get("operstate") != "UP" or c.get("link_type") == "loopback":
+        continue
+    # A card name may hold any byte but a slash and a space. Only plain ones are printed.
+    name = re.sub(r"[^A-Za-z0-9._@-]", "?", str(c.get("ifname", "")))
+    for i in c.get("addr_info", []):
+        if i.get("scope") != "global" or any(i.get(f) for f in ("deprecated", "tentative", "dadfailed")):
+            continue
+        rows.append("  %s  %s/%d" % (name, i["local"], int(i["prefixlen"])))
+if rows:
+    print("This machine'"'"'s network addresses:")
+    print("\n".join(rows))
+    if paired:
+        print("Log in at this console as weaver.")
+    else:
+        print("Log in at this console as weaver, then type sudo weaver-setup.")
+else:
+    print("No card has a network address yet.")
+    if paired:
+        print("Log in here as weaver and set one with nmtui.")
+    else:
+        print("Log in here as weaver, then type sudo weaver-setup, which sets the cards\x27 addresses.")
+print()
+' "$paired" >"$tmp" && chmod 0644 -- "$tmp" && mv -f -- "$tmp" "$dir/50-weaver-address.issue"; then
+    # agetty on a serial console prints the new lines before its next prompt.
+    agetty --reload >/dev/null 2>&1 || true
+else
+    rm -f -- "$tmp"
+fi
+exit 0

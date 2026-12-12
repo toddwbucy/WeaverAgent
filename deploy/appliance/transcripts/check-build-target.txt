@@ -1,0 +1,39 @@
+## check-build-target
+## weaver-setup --check on a build target, which holds neither the stamp nor the MANIFEST.
+
+
+This check reads this machine as setup does before its first change, and changes nothing.
+This machine is not sealed: it holds neither the appliance's stamp nor its MANIFEST.
+The check compares no file with a record, and reads this machine as a build target.
+Setup's logs go to /tmp/weaver-setup-check.XXXXXX for the check, which removes it at its end.
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+The programs setup calls and the agent's programs find every library they need. Their files were not compared.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+The check stops here, before setup's first question. Nothing was changed.
+
+What setup's readings wrote to files.log, which setup keeps in /var/lib/weaver-setup:
+  checked 60
+
+The check's scratch folder, /tmp/weaver-setup-check.XXXXXX, is removed.

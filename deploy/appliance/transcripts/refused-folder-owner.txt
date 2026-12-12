@@ -1,0 +1,7 @@
+## refused-folder-owner
+## The exchange folder is root's, not weaver-pair's.
+
+
+This setup is not complete. It lacks:
+  the folder /etc/weaver-web/pairing/exchange, owned by weaver-pair, mode 0755
+Use an appliance file whose setup is complete.

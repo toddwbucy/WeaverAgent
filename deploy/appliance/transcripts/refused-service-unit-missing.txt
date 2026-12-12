@@ -1,0 +1,7 @@
+## refused-service-unit-missing
+## The appliance file lacks the weaver-admin service's socket unit.
+
+
+This setup is not complete. It lacks:
+  the weaver-admin service's unit, /etc/systemd/system/weaver-admin.socket
+Use an appliance file whose setup is complete.

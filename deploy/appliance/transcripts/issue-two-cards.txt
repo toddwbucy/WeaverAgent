@@ -1,0 +1,9 @@
+## issue-two-cards
+## Two cards up, each with an address, before setup.
+
+This machine's network addresses:
+  enp1s0  192.0.2.10/24
+  enp1s0  2001:db8::10/64
+  enp2s0  198.51.100.10/24
+Log in at this console as weaver, then type sudo weaver-setup.
+

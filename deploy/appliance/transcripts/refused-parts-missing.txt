@@ -1,0 +1,9 @@
+## refused-parts-missing
+## The appliance file lacks an account and a command the pairing and the loop's install need.
+
+
+This setup is not complete. It lacks:
+  the account weaver-pair
+  /opt/weaver-web/bin/gate-con
+  the folder /etc/weaver-web/pairing/exchange, owned by weaver-pair, mode 0755
+Use an appliance file whose setup is complete.

@@ -1,0 +1,1889 @@
+#!/usr/bin/env bash
+# weaver-setup: the setup walk, from the first login to the pairing.
+#
+# The person logs in at the VM's console, where the appliance is set up (the operator's
+# ruling of 2026-11-27: it ships with SSH off), or over SSH where the operator turned it
+# on, and types one command. The walk reads the machine, gives its network cards their
+# addresses and each address its plane, formats the state disk and the models disk and
+# mounts each at its place, surveys the machine into /etc/weaver/survey.json, and pairs it
+# with Weaver Web. Setting up the agent comes after, and is not part of this version.
+#
+# weaver-setup --check makes every reading the walk makes before its first change, prints
+# what the walk would print for them, and stops, changing nothing (check_only, below).
+#
+# Steps, in the order the person meets them:
+#   W1 the start: settings, who runs it, a terminal, the lock, and a half-done machine
+#   W9 the second run, on a machine already paired
+#   W3 this machine, read once and shown on one screen: setup's files, the programs it
+#      calls and the libraries they need checked against the MANIFEST, the cards with
+#      their addresses, the disks with their sizes, and the card and its driver
+#   W2 the network: each card shown, its address confirmed or set through NetworkManager
+#      (DHCP or typed), and every address it keeps given the management plane or the data
+#      plane. Two cards on two networks is the default, and one card or one network goes
+#      on only on the operator's word (the rulings of 2026-11-25 and 2026-11-27)
+#   W4 the disks: chosen, then erased and formatted only after the disk's name is typed
+#   W5 the places: each disk mounted at its place, with nofail in fstab
+#   W6 the survey: each plane's address read again on its card, then the survey run once,
+#      as nobody, with the two places and the two planes, written to
+#      /etc/weaver/survey.json
+#   W7 the pairing: where Weaver Web is, checked to be reached by the management plane's
+#      card, then the box's name, admin-con's key, the call with the survey file and the
+#      code, then the key's move, the adopt, and the config laid by root with the
+#      management address and the service's socket, then the weaver-admin service
+#      checked, admin-con's service enabled and started, and Weaver Web's admission of its
+#      link read in the journal
+#   the model: the walk says it moves at Weaver Web's Confirm, over the management link,
+#      and pulls nothing itself. W8, the walk's own pull, is gone (the ruling of
+#      2026-12-01, on the operator's of 2026-11-29 that the model moves at Confirm)
+# W0, the prompt at login, is setup-prompt.sh.
+#
+# Exit status: 0 done, or stopped as ruled. 1 a refusal. 2 the settings are not complete,
+# or the command used wrongly.
+#
+# The walk's own record is under /var/lib/weaver-setup:
+#   disk-state, disk-models   the disk chosen for each use, and its UUID
+#   directories               where each disk is mounted
+#   cards                     each card whose address the walk set, and how (dhcp, typed)
+#   planes                    the management plane's and the data plane's addresses,
+#                             each with its card, and whether the planes share
+#   answered                  what Weaver Web answered at pairing, once it is checked
+#   paired                    written when every step after the pairing is done, the
+#                             link to Weaver Web up among them. The pull follows it, so
+#                             a pull that fails is taken again by the second run
+#   *.log                     what a step's commands wrote on standard error
+#   lock                      held while a walk runs
+# Two things stand outside it. /etc/weaver/survey.json, the survey's report, root's, 0644,
+# is a fact about this machine, not about an agent, and the pairing's call carries its
+# bytes as they stand. A second run reads it and never writes it. Each card's connection
+# that the walk writes is NetworkManager's, named weaver-CARD.
+# WALK_ROOT is set by the tests alone, so every file the walk reads or writes sits
+# under a scratch folder. On a machine it is empty.
+set -uo pipefail
+
+HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
+R=${WALK_ROOT:-}
+STATE=$R/var/lib/weaver-setup
+# Where the readings' and steps' commands write what they say on standard error: the
+# walk's record, or a scratch folder under --check.
+LOGS=$STATE
+FSTAB=$R/etc/fstab
+DEFAULT_STATE_DIR=/mnt/weaver/state
+DEFAULT_MODELS_DIR=/mnt/weaver/models
+STATE_MIN_GIB=10
+# The cards the engine is built for, one compute capability per line. The file is
+# written when the appliance is made, from the list the engine was built with.
+CARDS_FILE=$R/etc/weaver-setup/card-capabilities
+CARD_CAPS=
+START=weaver-setup
+# Where the pairing's parts stand (the Arch template's ready layer, below).
+WEB=$R/etc/weaver-web
+PAIRING=$WEB/pairing
+EXCHANGE=$PAIRING/exchange
+CONNECTORS=$WEB/connectors
+WEB_BIN=$R/opt/weaver-web/bin
+SURVEY=$R/opt/weaver-appliance/bin/weaver-survey
+SURVEY_FILE=$R/etc/weaver/survey.json
+# The seal's record of the appliance as made (make/seal): the stamp, and the MANIFEST,
+# a sha256 for each regular file under /usr, /etc, /opt and /boot.
+STAMP=$R/etc/weaver-appliance/stamp
+MANIFEST=$R/etc/weaver-appliance/MANIFEST
+# Weaver Web's page names, from its first page as built at its survey reader's head
+# (4c76a066, in its main by 3dbd79e4), as that head names them on 2026-11-26. Not yet measured
+# against a running page. One edit here sets every sentence that names them.
+PAGE_FIRST="New agent"
+PAGE_WAITING="Appliances awaiting final initialization"
+PAGE_FINGERPRINT="Weaver Web's fingerprint"
+PAGE_NAME="Name the agent"
+PAGE_CODE="Code from the SSH session"
+PAGE_ACTION="Finalize the pairing"
+PAGE_PORT="The page \"New agent\" shows it beside the address, in its pane \"At the appliance\""
+PAGE_AGENT="The agent's Pair page"
+# The programs the walk calls, found on the PATH at the start. nvidia-smi and mokutil
+# are left to W3, which has its own sentences for them: without nvidia-smi the driver does
+# not answer, and mokutil only chooses between two sentences for a driver that is not
+# loaded. realpath and dirname find the walk's own folder, before any check can run.
+PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 rm sed setpriv sleep stat systemctl systemd-escape tail timeout touch tr tty umount wc wipefs"
+# admin-con's unit, laid when the appliance is made (the appliance's part I6), and how long
+# the walk waits, in seconds, for Weaver Web to admit the link it starts. admin-con dials
+# at once and again after about 1, 2, 4 and 8 seconds (WeaverWeb src/link/client.rs,
+# Backoff), so the bound holds its first dial and four more.
+LINK_TEMPLATE=weaver-web-admin-con@.service
+LINK_UNIT_FILE=$R/etc/systemd/system/$LINK_TEMPLATE
+LINK_WAIT=30
+# The weaver-admin service, laid, enabled and started when the appliance is made
+# (the appliance's part I11): its socket and its service, both units WeaverAgent's. admin-con
+# asks it on its socket, the path its config names as admin_socket
+# (weaver-admin-operator-contract section 8.1), and holds no sudo rule.
+ADMIN_UNITS="weaver-admin.socket weaver-admin.service"
+ADMIN_SOCKET=/run/weaver-admin.sock
+UNIT_DIR=$R/etc/systemd/system
+# The agent's programs, and the folder the install writes their list into.
+STACK_DIR=$R/etc/weaver/stack
+
+# ---------------------------------------------------------------- output and input
+say() { printf '%s\n' "$*"; }
+blank() { printf '\n'; }
+heading() { blank; say "== $* =="; }
+# refuse WHAT NEXT: what is wrong, and what to do next. The walk stops.
+refuse() { blank; say "$1"; say "$2"; exit 1; }
+# ask PROMPT: one line into REPLY. With no answer the walk stops.
+# Spaces, tabs and carriage returns before and after the answer are taken off, as a paste
+# or a stray key leaves them, so the answer is what the person meant. Every answer setup
+# reads is plain ASCII, so an answer holding any other character outside printable ASCII
+# is not taken: the character is named in words and the question asked again. Such a
+# character never reaches the console, where an arrow key's escape would move the cursor
+# and print the refusal over the lines above it (the walk at the console, 2026-11-28).
+# Where the input is not a terminal, the answer is printed as typed, each character
+# outside printable ASCII in a visible form, so a transcript shows it.
+ask() {
+    local what
+    while :; do
+        printf '%s ' "$1"
+        if ! IFS= read -r REPLY; then
+            blank; say "Setup stopped without an answer."; say "Type $START to go on from here."; exit 1
+        fi
+        [ -t 0 ] || printf '%s\n' "$(visible "$REPLY")"
+        while [[ $REPLY == [$' \t\r']* ]]; do REPLY=${REPLY:1}; done
+        while [[ $REPLY == *[$' \t\r'] ]]; do REPLY=${REPLY%?}; done
+        what=$(stray "$REPLY")
+        [ -n "$what" ] || return 0
+        again "That answer holds $what." "Type it again. Backspace corrects a mistake here, and the arrow keys do not."
+    done
+}
+# stray TEXT: TEXT's first character outside printable ASCII, named in words, or nothing.
+# Read byte by byte, whatever the console's language.
+stray() {
+    (
+        LC_ALL=C
+        s=$1
+        for ((i = 0; i < ${#s}; i++)); do
+            c=${s:i:1}
+            [[ $c == [\ -~] ]] && continue
+            printf -v n '%d' "'$c"
+            case $n in
+            27) printf 'an escape (ESC), as an arrow key types' ;;
+            9) printf 'a tab' ;;
+            13) printf 'a carriage return' ;;
+            127) printf 'a delete (DEL)' ;;
+            *) if [ "$n" -lt 32 ]; then printf 'the control character %s' "$(visible "$c")"
+               else printf 'a character that is not plain ASCII, such as one a paste brings'
+               fi ;;
+            esac
+            exit 0
+        done
+    )
+}
+# visible TEXT: TEXT with each control character in caret form (^[ for ESC, ^I for a
+# tab, ^M for a carriage return, ^? for DEL), and each byte past ASCII as \xNN
+visible() {
+    (
+        LC_ALL=C
+        s=$1 out= carets='@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_'
+        for ((i = 0; i < ${#s}; i++)); do
+            c=${s:i:1}
+            if [[ $c == [\ -~] ]]; then out+=$c; continue; fi
+            printf -v n '%d' "'$c"
+            if [ "$n" -lt 32 ]; then out+="^${carets:n:1}"
+            elif [ "$n" = 127 ]; then out+='^?'
+            else printf -v c '\\x%02x' "$n"; out+=$c
+            fi
+        done
+        printf '%s' "$out"
+    )
+}
+# again WHAT NEXT: a refused answer. The question is asked again.
+again() { say "$1"; say "$2"; }
+
+# ---------------------------------------------------------------- W1: the settings
+read_settings() {
+    WALK_RUNNER= SECOND_RUN=
+    local k v
+    [ -r "$HERE/settings" ] || { blank; say "This setup has no settings file."; say "Use an appliance file whose setup is complete."; exit 2; }
+    while IFS='=' read -r k v; do
+        case $k in
+        WALK_RUNNER) WALK_RUNNER=$v ;;
+        SECOND_RUN) SECOND_RUN=$v ;;
+        esac
+    done < <(grep -E '^[A-Z_]+=' "$HERE/settings")
+    local empty=()
+    [ -n "$WALK_RUNNER" ] || empty+=(WALK_RUNNER)
+    [ -n "$SECOND_RUN" ] || empty+=(SECOND_RUN)
+    if [ "${#empty[@]}" -gt 0 ]; then
+        blank; say "This setup is not complete. These settings are empty: ${empty[*]}."
+        say "Use an appliance file whose setup is complete."; exit 2
+    fi
+    case $WALK_RUNNER in root | sudo) ;; *) blank; say "This setup's WALK_RUNNER setting is not root or sudo."; say "Use an appliance file whose setup is complete."; exit 2 ;; esac
+    case $SECOND_RUN in stop | ask) ;; *) blank; say "This setup's SECOND_RUN setting is not stop or ask."; say "Use an appliance file whose setup is complete."; exit 2 ;; esac
+    [ "$WALK_RUNNER" = root ] || START="sudo weaver-setup"
+}
+
+# The list of cards, read like a setting: without it the walk does not start.
+read_cards() {
+    local line
+    if [ -r "$CARDS_FILE" ]; then
+        while IFS= read -r line; do
+            line=${line%%#*}; line=${line//[[:space:]]/}
+            [ -n "$line" ] || continue
+            if ! [[ $line =~ ^[0-9]+\.[0-9]+$ ]]; then
+                blank; say "This setup's list of cards holds a line that is not a compute capability: $line."
+                say "Use an appliance file whose setup is complete."; exit 2
+            fi
+            CARD_CAPS="$CARD_CAPS $line"
+        done <"$CARDS_FILE"
+    fi
+    CARD_CAPS=${CARD_CAPS# }
+    if [ -z "$CARD_CAPS" ]; then
+        blank; say "This setup is not complete. It has no list of the cards it can use."
+        say "Use an appliance file whose setup is complete."; exit 2
+    fi
+}
+
+# ---------------------------------------------------------------- W1: who, where, one at a time
+check_runner() {
+    local uid
+    uid=$(id -u)
+    case $WALK_RUNNER in
+    root)
+        if [ "$uid" != 0 ] || { [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; }; then
+            refuse "Setup runs as root." "Log in as root, at the VM's console or over SSH, then type weaver-setup."
+        fi ;;
+    sudo)
+        if [ "$uid" != 0 ] || [ -z "${SUDO_USER:-}" ] || [ "$SUDO_USER" = root ]; then
+            refuse "Setup runs from your own account, through sudo." "Log in with your own account, at the VM's console or over SSH, then type sudo weaver-setup."
+        fi ;;
+    esac
+}
+# The terminal the person typed at: the console's, or an SSH login's pseudo-terminal.
+# Through sudo, sudo names it in SUDO_TTY. With no terminal there is nobody to answer.
+check_terminal() {
+    local t
+    if [ "$WALK_RUNNER" = sudo ] && [ -n "${SUDO_TTY:-}" ]; then t=$SUDO_TTY
+    else t=$(tty 2>/dev/null) || t=
+    fi
+    case $t in
+    /dev/tty[0-9]* | /dev/ttyS[0-9]* | /dev/hvc[0-9]* | /dev/ttyAMA[0-9]* | /dev/console | /dev/pts/[0-9]*) ;;
+    *) refuse "Setup asks questions, so it needs a terminal." "Log in at the VM's console or over SSH, then type $START." ;;
+    esac
+    TERMINAL=$t
+}
+# The kernel prints its messages on the console, such as a disk's "EXT4-fs (sdb): mounted
+# filesystem" when the walk mounts it, and they land among setup's questions. At the
+# console, the walk lowers the console's log level to 1 for its run, so only the kernel's
+# emergencies print there, and sets the level it read back when it ends, by any exit. Bash
+# runs the EXIT trap at a hangup, an interrupt or a termination too, a walk waiting at a
+# question included (measured on bash 5.3.15, 2026-11-28). Every message still reaches the kernel's
+# log and the journal. An SSH login's terminal receives no kernel message, so there the
+# level is not touched. A level that cannot be read or set is left as it is, and the walk
+# goes on. Taken after the lock, so two walks never save each other's level. A walk
+# killed outright leaves the level at 1 until the next start.
+PRINTK=$R/proc/sys/kernel/printk
+CONSOLE_LEVEL= TERMINAL=
+quiet_kernel() {
+    local level rest
+    case $TERMINAL in /dev/pts/*) return 0 ;; esac
+    { read -r level rest <"$PRINTK"; } 2>/dev/null || return 0
+    [[ $level =~ ^[0-9]{1,2}$ ]] && [ "$level" -gt 1 ] || return 0
+    trap restore_kernel EXIT
+    { printf '1\n' >"$PRINTK"; } 2>/dev/null || return 0
+    CONSOLE_LEVEL=$level
+    printf 'The console log level was %s, set to 1 for the walk.\n' "$level" >>"$LOGS/start.log"
+}
+restore_kernel() {
+    [ -n "$CONSOLE_LEVEL" ] || return 0
+    { printf '%s\n' "$CONSOLE_LEVEL" >"$PRINTK"; } 2>/dev/null \
+        && printf 'The console log level is %s again.\n' "$CONSOLE_LEVEL" >>"$LOGS/start.log"
+}
+take_lock() {
+    mkdir -p -- "$STATE" || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
+    exec 9>>"$STATE/lock"
+    flock -n 9 || refuse "Setup is already running on this machine." "Finish it or close it in the other session first."
+}
+
+# The start runs the walk's own readers once, as the account each runs under later, and
+# judges what each says. A part the appliance file lacks stops the walk here, before any
+# disk is touched.
+check_readers() {
+    local out
+    # read-lines.py reads what the console sends, as nobody: every folder on its way open
+    # to nobody, the file readable. A line it knows must come back as its checked value.
+    out=$(printf '%s\n' '{"event":"expired"}' 'exit 5' | checked pair 2>>"$LOGS/start.log") || out=
+    if [ "$out" != expired ]; then
+        blank; say "This setup is not complete. The account nobody cannot read setup's own files."
+        say "Use an appliance file whose setup is complete."; exit 2
+    fi
+}
+# check_files: present and as expected. Setup's own files, the programs it calls, the box
+# commands, the survey, the agent's programs (the three the stack's list names, and the
+# three admin finds beside the worker), the list of cards, and the libraries each program
+# needs, as ldd lists them, are checked against the MANIFEST, as nobody (read-lines.py
+# manifest). The stamp is checked too: the survey reads it at the end, and this check
+# comes before any disk is touched. The scope is these files and their libraries, not the
+# whole MANIFEST, since a file under /etc may change by design (the plan accepted on
+# 2026-11-25). settings is left out for that reason: the operator edits it. Every file is
+# compared before any runs, and ldd runs, by the path checked here, only where it and
+# bash are as made. ldd runs the loader, which maps a matched program's libraries before
+# their rows are compared, and the loader is checked only as ldd lists it.
+#
+# The agent's programs find their libraries in the stack's own folder, which no loader
+# entry names. The install records it in /etc/weaver/stack/library-path, one full path. For
+# the agent's programs, ldd is given that folder and nothing else of any environment. The
+# record is compared with the MANIFEST as every other file is, and nothing runs where it
+# differs. A record that is absent, empty or not one full path is refused here, and never
+# read as no folder. Under --check, a build target, which holds neither the stamp nor the
+# MANIFEST, is read with nothing compared (read-lines.py unsealed): every file named must
+# stand and be readable, and ldd lists every program's libraries, the agent's programs
+# given the record's folder. Each name a program asks for in that folder is a link to a versioned
+# file beside it: the link is followed and the file compared, and a link to a file outside
+# the folder is refused.
+LIBRARY_PATH=$STACK_DIR/library-path
+check_library_path() {
+    local lp what=
+    if [ ! -f "$LIBRARY_PATH" ] || [ -L "$LIBRARY_PATH" ] || ! lp=$(head -n 1 -- "$LIBRARY_PATH" 2>/dev/null); then what="is missing"
+    elif [ -z "$lp" ]; then what="is empty"
+    elif ! [[ $lp =~ ^/[A-Za-z0-9._+@/-]{1,4095}$ ]] || [ "$(wc -l <"$LIBRARY_PATH")" -gt 1 ]; then what="does not name one folder by its full path"
+    fi
+    [ -z "$what" ] && return 0
+    blank; say "This appliance's record of where the agent's libraries are, ${LIBRARY_PATH#"$R"}, $what."
+    say "Make this machine again from the appliance file."; exit 2
+}
+check_files() {
+    local files=() stack=() p k v out line shown=0 more=0 count= ldd= sh= worker
+    check_library_path
+    for p in weaver-setup read-lines.py read-disks.py read-net.py; do files+=("$HERE/$p"); done
+    for p in $PROGRAMS bash nvidia-smi mokutil; do
+        v=$(command -v "$p" 2>/dev/null) && [[ $v == /* ]] && files+=("$v")
+        case $p in ldd) ldd=$v ;; bash) sh=$v ;; esac
+    done
+    files+=("$WEB_BIN/gate-con" "$WEB_BIN/admin-con" "$SURVEY" "$CARDS_FILE" "$LIBRARY_PATH")
+    [ -n "$UNSEALED" ] || files+=("$STAMP")
+    for k in worker-binary spu-binary gate-binary; do stack+=("$R$(head -n 1 -- "$STACK_DIR/$k")"); done
+    # The state member, the trace relay and admin stand beside the worker, where admin
+    # finds the first two (WeaverAgent's weaver-admin, main.rs).
+    worker=$(head -n 1 -- "$STACK_DIR/worker-binary")
+    for p in weaver-admin weaver-state weaver-trace-relay; do stack+=("$R${worker%/*}/$p"); done
+    # The agent's programs follow a line of their own, --, which no path can be. On a
+    # build target under --check (UNSEALED) nothing is compared, and every program's
+    # libraries are listed.
+    if [ -n "$UNSEALED" ]; then
+        out=$(printf '%s\n' "${files[@]}" -- "${stack[@]}" | checked unsealed "$R" "${ldd:-/}" "$LIBRARY_PATH" 2>>"$LOGS/files.log") || out=fault
+    else
+        out=$(printf '%s\n' "${files[@]}" -- "${stack[@]}" | checked manifest "$R" "$MANIFEST" "${ldd:-/}" "${sh:-/}" "$LIBRARY_PATH" 2>>"$LOGS/files.log") || out=fault
+    fi
+    printf '%s\n' "$out" >>"$LOGS/files.log"
+    case $out in
+    nomanifest)
+        blank; say "This setup is not complete. It lacks:"; say "  ${MANIFEST#"$R"}, which records the appliance as it was made"
+        say "Use an appliance file whose setup is complete."; exit 2 ;;
+    badmanifest)
+        blank; say "This appliance's record of its files, ${MANIFEST#"$R"}, is damaged, so setup cannot check them."
+        say "Make this machine again from the appliance file."; exit 2 ;;
+    fault | '') refuse "Setup cannot check its files against the appliance's record." "Its reason is in /var/lib/weaver-setup/files.log. Start the VM again. If this comes back, the appliance file is damaged." ;;
+    esac
+    count=$(sed -n 's/^checked \([0-9][0-9]*\)$/\1/p' <<<"$out" | tail -n 1)
+    [ "$(tail -n 1 <<<"$out")" = "checked $count" ] && [ -n "$count" ] \
+        || refuse "Setup cannot check its files against the appliance's record." "Its reason is in /var/lib/weaver-setup/files.log. Start the VM again. If this comes back, the appliance file is damaged."
+    if [ "$out" = "checked $count" ]; then
+        if [ -n "$UNSEALED" ]; then say "The programs setup calls and the agent's programs find every library they need. Their files were not compared."
+        else say "Setup's files and the programs it calls are as this appliance was made."
+        fi
+        return 0
+    fi
+    blank; say "These files are not as this appliance was made:"
+    while IFS= read -r line; do
+        case $line in
+        "differs "*) p="${line#differs }  (its contents changed)" ;;
+        "unlisted "*) p="${line#unlisted }  (not in the appliance's record)" ;;
+        "unreadable "*) p="${line#unreadable }  (missing, or not readable)" ;;
+        "unfound "*) p="${line#unfound }  (a library a program needs, not found)" ;;
+        "unloadable "*) p="${line#unloadable }  (a program whose libraries do not load)" ;;
+        "escapes "*) p="${line#escapes }  (a link in the agent's libraries' folder to a file outside it)" ;;
+        "hidden "*)
+            # A count from the reader is digits before it reaches arithmetic, where bash
+            # would evaluate a subscript.
+            [[ ${line#hidden } =~ ^[0-9]{1,9}$ ]] \
+                || refuse "Setup cannot check its files against the appliance's record." "Its reason is in /var/lib/weaver-setup/files.log. Start the VM again. If this comes back, the appliance file is damaged."
+            more=$((more + ${line#hidden })); continue ;;
+        *) continue ;;
+        esac
+        if [ "$shown" -lt 10 ]; then say "  $p"; shown=$((shown + 1)); else more=$((more + 1)); fi
+    done <<<"$out"
+    [ "$more" = 0 ] || say "  and $more more, listed in /var/lib/weaver-setup/files.log"
+    say "Make this machine again from the appliance file."; exit 2
+}
+
+# ---------------------------------------------------------------- the record
+# rec_get FILE KEY: one value from a key=value file of the walk's record.
+rec_get() { [ -f "$1" ] && sed -n "s/^$2=//p" "$1" | head -n 1; }
+rec_put() { # rec_put FILE KEY=VALUE...: written whole, then renamed into place
+    local f=$1; shift
+    printf '%s\n' "$@" >"$f.new" && mv -f -- "$f.new" "$f"
+}
+rec_set() { # rec_set FILE KEY VALUE: KEY's line replaced, the others kept, renamed into place
+    local f=$1 k=$2 v=$3
+    { [ ! -f "$f" ] || grep -v -- "^$k=" "$f"; printf '%s=%s\n' "$k" "$v"; } >"$f.new" && mv -f -- "$f.new" "$f"
+}
+
+# ---------------------------------------------------------------- the disks, as lsblk shows them
+# Fills the arrays D_NAME, D_PATH, D_SIZE, D_MODEL, D_SERIAL, D_FS, D_LABEL, D_UUID,
+# D_STATUS and D_DETAIL, one entry per disk.
+read_disks() {
+    D_NAME=() D_PATH=() D_SIZE=() D_MODEL=() D_SERIAL=() D_FS=() D_LABEL=() D_UUID=() D_STATUS=() D_DETAIL=()
+    local json lines n p s m se f l u st de
+    json=$(lsblk -J -b -o NAME,PATH,TYPE,SIZE,MODEL,SERIAL,FSTYPE,LABEL,UUID,MOUNTPOINTS) \
+        || refuse "Setup cannot read this machine's disks." "Start the VM again. If this comes back, the appliance file is damaged."
+    lines=$(python3 -I -B "$HERE/read-disks.py" <<<"$json") \
+        || refuse "Setup cannot read this machine's disks." "Start the VM again. If this comes back, the appliance file is damaged."
+    while IFS=$'\t' read -r n p s m se f l u st de; do
+        [ -n "$n" ] || continue
+        D_NAME+=("$n") D_PATH+=("$p") D_SIZE+=("$s") D_MODEL+=("$m") D_SERIAL+=("$se")
+        D_FS+=("$f") D_LABEL+=("$l") D_UUID+=("$u") D_STATUS+=("$st") D_DETAIL+=("$de")
+    done <<<"$lines"
+}
+gib() { # gib BYTES: a size as the hypervisor shows it
+    awk -v b="$1" 'BEGIN { g = b / 1073741824; if (g < 10) printf "%.1f GiB", g; else printf "%d GiB", g }'
+}
+# what_it_holds I: what a disk holds, in words
+what_it_holds() {
+    local i=$1
+    case ${D_STATUS[$i]} in
+    system) echo "this system's own disk" ;;
+    inuse) echo "${D_DETAIL[$i]}" ;;
+    *)
+        if [ "${D_FS[$i]}" != - ]; then
+            if [ "${D_LABEL[$i]}" != - ]; then echo "holds ${D_FS[$i]}, label ${D_LABEL[$i]}"; else echo "holds ${D_FS[$i]}"; fi
+        elif [ "${D_DETAIL[$i]}" != - ]; then echo "holds partitions: ${D_DETAIL[$i]//,/, }"
+        else echo "empty"
+        fi ;;
+    esac
+}
+describe() { local i=$1; printf '%s %s, serial %s' "$(gib "${D_SIZE[$i]}")" "${D_MODEL[$i]}" "${D_SERIAL[$i]}"; }
+show_disks() {
+    local i st holds
+    st=$(rec_get "$STATE/disk-state" uuid)
+    say "This machine has these disks:"
+    for i in "${!D_NAME[@]}"; do
+        holds=$(what_it_holds "$i")
+        [ -n "$st" ] && [ "${D_UUID[$i]}" = "$st" ] && holds="the state disk"
+        printf '  %d  %-8s  %s  (%s)\n' "$((i + 1))" "${D_NAME[$i]}" "$(describe "$i")" "$holds"
+    done
+}
+index_of_uuid() { local i; for i in "${!D_UUID[@]}"; do [ "${D_UUID[$i]}" = "$1" ] && { echo "$i"; return 0; }; done; return 1; }
+
+# ---------------------------------------------------------------- W9: the network, shown
+# The second run's check on a paired machine, as built: the addresses shown, never set.
+do_network() {
+    heading "The network"
+    local addrs route
+    addrs=$(ip -br addr show scope global 2>/dev/null | awk '$3 != "" { $2 = ""; print }')
+    if [ -z "$addrs" ]; then
+        refuse "This machine has no network address." "Set one with nmtui, then type $START again."
+    fi
+    say "This machine's addresses:"
+    while read -r line; do say "  $line"; done <<<"$addrs"
+    route=$(ip route show default 2>/dev/null | awk '/^default/ { for (i = 1; i < NF; i++) if ($i == "via") { print $(i + 1); exit } }')
+    if [ -n "$route" ]; then say "It reaches other networks through $route."
+    else say "No default route is set. That is fine when Weaver Web is on this network."
+    fi
+}
+
+# ---------------------------------------------------------------- W2: the network
+# The cards ship with no address (the operator's ruling of 2026-11-27). The step takes each
+# card in turn. A card that holds an address is shown, and the operator confirms it or
+# gives the card another. A card with none, or one not confirmed, goes through the
+# assignment loop: an address from the network's own address server (DHCP), or one typed
+# with its prefix, a gateway and name servers where given. Setup shows what it will write,
+# writes it through NetworkManager as a connection of its own, weaver-CARD, waits for the
+# address within a bound, and shows what the card then holds. Every address the step
+# keeps serves a plane: the management plane, where Weaver Web manages this machine, or
+# the data plane, where the agent reaches the world outside. Both on one card only on the
+# operator's word. A card left unused keeps what it has, and serves neither. Setup
+# changes no card it did not ask about, and nmtui stays for what the step does not cover.
+#
+# read_net fills N_NAME, N_HW and N_STATE, one entry per card, A_CARD and A_ADDR, one
+# entry per address, and NET_DEFAULT, NET_GW and NET_WHY (read-net.py).
+read_net() {
+    N_NAME=() N_HW=() N_STATE=() A_CARD=() A_ADDR=() NET_DEFAULT= NET_GW= NET_WHY=
+    local addrs routes lines kind a b c
+    addrs=$(ip -j addr show 2>/dev/null) && routes=$(ip -j route show default 2>/dev/null) \
+        && lines=$(python3 -I -B "$HERE/read-net.py" "$routes" <<<"$addrs" 2>>"$LOGS/network.log") \
+        || refuse "Setup cannot read this machine's network cards." "Start the VM again. If this comes back, the appliance file is damaged."
+    while IFS=$'\t' read -r kind a b c; do
+        case $kind in
+        card) N_NAME+=("$a") N_HW+=("$b") N_STATE+=("$c") ;;
+        addr) A_CARD+=("$a") A_ADDR+=("$b") ;;
+        default) NET_DEFAULT=$a NET_GW=$b NET_WHY=$c ;;
+        esac
+    done <<<"$lines"
+}
+card_state() { local i; for i in "${!N_NAME[@]}"; do [ "${N_NAME[$i]}" = "$1" ] && { echo "${N_STATE[$i]}"; return; }; done; }
+card_hw() { local i; for i in "${!N_NAME[@]}"; do [ "${N_NAME[$i]}" = "$1" ] && { echo "${N_HW[$i]}"; return; }; done; }
+# addrs_on CARD: how many of the listed addresses the card holds
+addrs_on() { local i n=0; for i in "${!A_CARD[@]}"; do [ "${A_CARD[$i]}" = "$1" ] && n=$((n + 1)); done; echo "$n"; }
+# card_addrs CARD: the card's addresses, in words
+card_addrs() {
+    local i out=
+    for i in "${!A_CARD[@]}"; do [ "${A_CARD[$i]}" = "$1" ] && out=${out:+$out and }${A_ADDR[$i]}; done
+    printf '%s' "$out"
+}
+# plane_addr CARD: the index of the address a plane on CARD uses, its first IPv4 address,
+# else its first address
+plane_addr() {
+    local i first=
+    for i in "${!A_CARD[@]}"; do
+        [ "${A_CARD[$i]}" = "$1" ] || continue
+        [ -n "$first" ] || first=$i
+        case ${A_ADDR[$i]} in *:*) ;; *) echo "$i"; return 0 ;; esac
+    done
+    [ -n "$first" ] && echo "$first"
+}
+# addr_index ADDRESS CARD: the address's index, where the card holds it and is up
+addr_index() {
+    local i
+    for i in "${!A_ADDR[@]}"; do
+        if [ "${A_ADDR[$i]}" = "$1" ] && [ "${A_CARD[$i]}" = "$2" ] && [ "$(card_state "$2")" = up ]; then echo "$i"; return 0; fi
+    done
+    return 1
+}
+bare() { printf '%s' "${1%/*}"; }
+# card_line CARD: the card as the step shows it, its name, its hardware address, its link
+# and what it holds
+card_line() {
+    local c=$1 link=down holds="no address"
+    [ "$(card_state "$c")" = up ] && link=up
+    [ "$(addrs_on "$c")" = 0 ] || holds=$(card_addrs "$c")
+    say "  $c  $(card_hw "$c")  link $link  holds $holds"
+}
+# show_net: the cards, one a line, as this machine's screen shows them
+show_net() {
+    local c
+    if [ "${#N_NAME[@]}" = 1 ]; then say "This machine's network card:"; else say "This machine's network cards:"; fi
+    [ "${#N_NAME[@]}" -gt 0 ] || say "  none"
+    for c in "${N_NAME[@]}"; do card_line "$c"; done
+}
+# apart A B: neither address lies in the other's network (two families never meet)
+apart() {
+    python3 -I -B -c 'import ipaddress, sys
+a, b = (ipaddress.ip_interface(x) for x in sys.argv[1:])
+sys.exit(0 if a.version != b.version or (a.ip not in b.network and b.ip not in a.network) else 1)' "$1" "$2" 2>/dev/null
+}
+# same_network A B: the network both addresses are on, or nothing
+same_network() {
+    python3 -I -B -c 'import ipaddress, sys
+a, b = (ipaddress.ip_interface(x) for x in sys.argv[1:])
+print(a.network if a.network == b.network else "")' "$1" "$2" 2>/dev/null
+}
+# lost: what one network costs, said before the operator's word
+lost() {
+    say "On one network, the agent's traffic and Weaver Web's management of this machine travel together."
+    say "$1 keeps them apart. That is the setup we recommend."
+}
+# summary M D: the planes as chosen
+summary() {
+    local m=$1 d=$2 net
+    blank; say "Weaver Web reaches this machine at $(bare "${A_ADDR[$m]}"), on ${A_CARD[$m]}."
+    if [ "$d" = "$m" ]; then say "The agent reaches the world outside at the same address."
+    else
+        say "The agent reaches the world outside at $(bare "${A_ADDR[$d]}"), on ${A_CARD[$d]}."
+        net=$(same_network "${A_ADDR[$m]}" "${A_ADDR[$d]}")
+        [ -n "$net" ] && say "Both addresses are on the network $net."
+    fi
+}
+# The words the step reads: an address with its prefix, a gateway, and name servers.
+# typed_ok ADDRESS/PREFIX: an address of one host, with its prefix, that a card can hold,
+# printed as ip prints it
+typed_ok() {
+    python3 -I -B -c 'import ipaddress, sys
+v = sys.argv[1]
+if "/" not in v: sys.exit(1)
+i = ipaddress.ip_interface(v)
+a = i.ip
+bad = a.is_loopback or a.is_link_local or a.is_multicast or a.is_unspecified or (a.version == 4 and a.is_reserved)
+host = i.network.prefixlen >= i.max_prefixlen - 1 or a not in (i.network.network_address, i.network.broadcast_address)
+if bad or not host: sys.exit(1)
+print(i.compressed)' "$1" 2>/dev/null
+}
+# gateway_ok GATEWAY ADDRESS/PREFIX: an address of the same family inside the address's
+# network, or for IPv6 a link-local one, and not the address itself
+gateway_ok() {
+    python3 -I -B -c 'import ipaddress, sys
+g, i = ipaddress.ip_address(sys.argv[1]), ipaddress.ip_interface(sys.argv[2])
+ok = g.version == i.version and g != i.ip and (g in i.network or (g.version == 6 and g.is_link_local))
+sys.exit(0 if ok else 1)' "$1" "$2" 2>/dev/null
+}
+# servers_ok SERVERS ADDRESS/PREFIX: one to three addresses of the address's family,
+# separated by spaces
+servers_ok() {
+    python3 -I -B -c 'import ipaddress, sys
+s, i = sys.argv[1].split(), ipaddress.ip_interface(sys.argv[2])
+ok = 1 <= len(s) <= 3 and all(ipaddress.ip_address(x).version == i.version for x in s)
+sys.exit(0 if ok else 1)' "$1" "$2" 2>/dev/null
+}
+# NET_WAIT bounds NetworkManager's bringing a card up, in seconds. NET_LOOKS, at one
+# second apart, bounds the wait for the address to show on the card after it.
+NET_WAIT=30
+NET_LOOKS=5
+CONN_PREFIX=weaver-
+# write_card CARD dhcp|typed [ADDRESS GATEWAY SERVERS]: the card's connection, weaver-CARD,
+# written through NetworkManager in place of one setup wrote before, then brought up.
+# A failure of nmcli's goes to the log. 1 where NetworkManager did not take the setting.
+write_card() {
+    local c=$1 how=$2 a=${3:-} gw=${4:-} dns=${5:-} name=$CONN_PREFIX$1 fam=4 other=6 names args
+    names=$(nmcli -g NAME connection show 2>>"$LOGS/network.log") || return 1
+    if grep -qxF -- "$name" <<<"$names"; then
+        nmcli connection delete -- "$name" >/dev/null 2>>"$LOGS/network.log" || return 1
+    fi
+    args=(type ethernet con-name "$name" ifname "$c" connection.autoconnect yes connection.autoconnect-priority 100)
+    if [ "$how" = dhcp ]; then
+        args+=(ipv4.method auto ipv6.method disabled)
+    else
+        case $a in *:*) fam=6 other=4 ;; esac
+        args+=("ipv$fam.method" manual "ipv$fam.addresses" "$a" "ipv$other.method" disabled)
+        [ -z "$gw" ] || args+=("ipv$fam.gateway" "$gw")
+        [ -z "$dns" ] || args+=("ipv$fam.dns" "${dns// /,}")
+    fi
+    nmcli connection add "${args[@]}" >/dev/null 2>>"$LOGS/network.log" || return 1
+    # Bringing the card up is bounded. Its failure is no address, which wait_address reads.
+    timeout $((NET_WAIT + 10)) nmcli --wait "$NET_WAIT" connection up -- "$name" >/dev/null 2>>"$LOGS/network.log"
+    return 0
+}
+# wait_address CARD dhcp|typed [ADDRESS]: the card holds the address typed, or for dhcp an
+# IPv4 address, and is up, within NET_LOOKS looks a second apart. read_net is left read.
+wait_address() {
+    local c=$1 how=$2 a=${3:-} n=0 i
+    while :; do
+        read_net
+        if [ "$(card_state "$c")" = up ]; then
+            for i in "${!A_CARD[@]}"; do
+                [ "${A_CARD[$i]}" = "$c" ] || continue
+                if [ "$how" = typed ]; then [ "${A_ADDR[$i]}" = "$a" ] && return 0
+                else case ${A_ADDR[$i]} in *:*) ;; *) return 0 ;; esac
+                fi
+            done
+        fi
+        n=$((n + 1)); [ "$n" -lt "$NET_LOOKS" ] || return 1
+        sleep 1
+    done
+}
+# assign_card CARD: the assignment loop. 0 once the card holds the address set here, 1
+# where the operator leaves the card unused.
+assign_card() {
+    local c=$1 how a gw dns
+    while :; do
+        ask "How does $c get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave $c as it is:"
+        a= gw= dns=
+        case $REPLY in
+        unused) say "$c is left unused. Setup gives it no plane and changes nothing on it."; return 1 ;;
+        dhcp) how=dhcp ;;
+        *)
+            if ! a=$(typed_ok "$REPLY"); then
+                again "That is not an address with its prefix: $REPLY." "Type an address such as 192.0.2.10/24, or dhcp, or unused."; continue
+            fi
+            how=typed
+            while :; do
+                ask "Type the gateway's address, or press Enter for none:"
+                [ -z "$REPLY" ] && break
+                gateway_ok "$REPLY" "$a" && { gw=$REPLY; break; }
+                again "That is not a gateway on the network of $a: $REPLY." "Type an address on that network, or press Enter for none."
+            done
+            while :; do
+                ask "Type the name servers' addresses, separated by spaces, or press Enter for none:"
+                [ -z "$REPLY" ] && break
+                servers_ok "$REPLY" "$a" && { dns=$REPLY; break; }
+                again "Those are not one to three name servers of the address's kind: $REPLY." "Type up to three addresses such as $([[ $a == *:* ]] && echo 2001:db8::53 || echo 192.0.2.53), or press Enter for none."
+            done ;;
+        esac
+        blank; say "Setup writes this for $c, through NetworkManager:"
+        if [ "$how" = dhcp ]; then say "  an address from the network's own address server (DHCP)"
+        else
+            say "  the address $a"
+            if [ -n "$gw" ]; then say "  the gateway $gw"; else say "  no gateway"; fi
+            if [ -n "$dns" ]; then say "  the name servers ${dns// /, }"; else say "  no name server"; fi
+        fi
+        # Yes or no, and Enter alone answers neither: an Enter read as a yes wrote nothing
+        # at the console on 2026-11-28, and one read as a no would leave the card unset.
+        while :; do
+            ask "Write this for $c? Type yes to write it, or no to choose again:"
+            case $REPLY in
+            yes | no) break ;;
+            '') again "Enter alone answers nothing here, so nothing is written yet." "Type yes to write it, or no to choose again." ;;
+            *) again "That is not yes or no." "Type yes to write it, or no to choose again." ;;
+            esac
+        done
+        if [ "$REPLY" = no ]; then say "Nothing was written for $c."; continue; fi
+        if ! write_card "$c" "$how" "$a" "$gw" "$dns"; then
+            again "NetworkManager did not take the setting for $c." "Its reason is in /var/lib/weaver-setup/network.log. Choose again, or type unused."; continue
+        fi
+        if wait_address "$c" "$how" "$a"; then
+            say "$c now holds $(card_addrs "$c")."
+            rec_set "$STATE/cards" "$c" "$how"
+            return 0
+        fi
+        again "$c got no address within $NET_WAIT seconds." "Check its network in the hypervisor, then choose again, or type unused."
+    done
+}
+# ask_plane CARD: the plane CARD serves, into P_MAN and P_DATA. The plane still free is
+# given without a question. Both, on one card, only on the operator's word.
+ask_plane() {
+    local c=$1 def= r
+    if [ -n "$P_MAN" ]; then P_DATA=$c; say "The management plane is on $P_MAN, so $c serves the data plane."; return; fi
+    if [ -n "$P_DATA" ]; then P_MAN=$c; say "The data plane is on $P_DATA, so $c serves the management plane."; return; fi
+    if [ "$(rec_get "$STATE/planes" management_card)" = "$c" ] && [ "$(rec_get "$STATE/planes" data_card)" = "$c" ]; then def=both
+    elif [ "$(rec_get "$STATE/planes" management_card)" = "$c" ]; then def=management
+    elif [ "$(rec_get "$STATE/planes" data_card)" = "$c" ]; then def=data
+    fi
+    while :; do
+        if [ -n "$def" ]; then ask "Which plane does $c serve? Type management, data or both, or press Enter for $def, as set before:"
+        else ask "Which plane does $c serve? Type management, data or both:"
+        fi
+        r=${REPLY:-$def}
+        case $r in
+        management) P_MAN=$c; return ;;
+        data) P_DATA=$c; return ;;
+        both)
+            blank; say "Both planes would share $c."
+            lost "A second card on a second network"
+            ask "Type shared to put both planes on $c, or press Enter to choose its plane again:"
+            [ "$REPLY" = shared ] && { P_MAN=$c P_DATA=$c; say "Both planes share $c, as you chose."; return; }
+            [ -z "$REPLY" ] || again "That is not shared." "Its plane is asked again." ;;
+        *) again "That is not management, data or both." "Type management, data or both." ;;
+        esac
+    done
+}
+# net_card CARD: one card, shown, then confirmed or given an address, then its plane
+net_card() {
+    local c=$1 rec
+    blank; card_line "$c"
+    if [ -n "$P_MAN" ] && [ -n "$P_DATA" ]; then say "Both planes have their card, so setup leaves $c as it is."; return; fi
+    if [ "$(card_state "$c")" != up ]; then
+        say "$c is down, so it can serve neither plane. Setup leaves it as it is."
+        say "To use it, connect it in the hypervisor, then type $START again."; return
+    fi
+    if [ "$(addrs_on "$c")" -gt 0 ]; then
+        rec=$(rec_get "$STATE/cards" "$c")
+        case $rec in
+        dhcp) say "Setup gave $c its address before, from the network's own address server." ;;
+        typed) say "Setup gave $c its address before, as typed then." ;;
+        esac
+        while :; do
+            ask "Is this address correct for $c? Type yes, no to give $c another, or unused to leave it serving neither plane:"
+            case $REPLY in
+            yes) break ;;
+            no) assign_card "$c" || return 0; break ;;
+            unused) say "$c is left unused. Setup gives it no plane and changes nothing on it."; return ;;
+            *) again "That is not yes, no or unused." "Type yes, no or unused." ;;
+            esac
+        done
+    else
+        say "$c has no address."
+        assign_card "$c" || return 0
+    fi
+    ask_plane "$c"
+}
+# planes_hold: the record names both planes, and each address is still on its card and up
+planes_hold() {
+    local k
+    [ -f "$STATE/planes" ] || return 1
+    for k in management data; do
+        addr_index "$(rec_get "$STATE/planes" "$k")" "$(rec_get "$STATE/planes" "${k}_card")" >/dev/null || return 1
+    done
+}
+net_intro() {
+    heading "The network"
+    say "Weaver Web manages this machine through one card, the management plane."
+    say "The agent reaches the world outside through one card too, the data plane. The two may share a card."
+    say "Setup asks about each card in turn, and gives a card an address where you ask it to."
+    say "This step is safest at the console: changing the card an SSH login came in on ends that login."
+    say "For what this step does not cover, nmtui is on this machine."
+}
+do_planes() {
+    net_intro
+    local c m d layout
+    while :; do
+        read_net
+        [ "${#N_NAME[@]}" -gt 0 ] || refuse "This machine has no network card." "Give this VM a network card in the hypervisor, then type $START again."
+        P_MAN= P_DATA=
+        for c in "${N_NAME[@]}"; do net_card "$c"; done
+        [ -n "$P_MAN" ] || refuse "No card serves the management plane, so Weaver Web cannot reach this machine." "Type $START to go through the cards again. To put both planes on one card, type both at its plane."
+        [ -n "$P_DATA" ] || refuse "No card serves the data plane, so the agent cannot reach the world outside." "Type $START to go through the cards again. To put both planes on one card, type both at its plane."
+        read_net
+        m=$(plane_addr "$P_MAN") d=$(plane_addr "$P_DATA")
+        { [ -n "$m" ] && [ -n "$d" ] && addr_index "${A_ADDR[$m]}" "$P_MAN" >/dev/null && addr_index "${A_ADDR[$d]}" "$P_DATA" >/dev/null; } \
+            || refuse "A card chosen for a plane no longer holds its address, or is down." "Type $START to go through the cards again."
+        summary "$m" "$d"
+        if [ "$P_MAN" = "$P_DATA" ]; then say "The two planes share one card, as you chose."; layout=shared; break; fi
+        if apart "${A_ADDR[$m]}" "${A_ADDR[$d]}"; then say "The two planes are on separate cards and networks, as recommended."; layout=separate; break; fi
+        lost "A second network"
+        while :; do
+            ask "Type shared to keep both planes on one network, or press Enter to go through the cards again:"
+            case $REPLY in shared | '') break ;; *) again "That is not shared." "Type shared, or press Enter to go through the cards again." ;; esac
+        done
+        [ "$REPLY" = shared ] && { say "The two planes share one network, as you chose."; layout=shared; break; }
+    done
+    rec_put "$STATE/planes" "management=${A_ADDR[$m]}" "management_card=$P_MAN" "data=${A_ADDR[$d]}" "data_card=$P_DATA" "layout=$layout" \
+        || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
+}
+# check_planes: before the survey, each plane's address still on its card and up
+check_planes() {
+    read_net
+    planes_hold && return 0
+    refuse "An address chosen for a plane is no longer on its card, or the card is down." "Type $START to go through the network again. The disks stay as they are."
+}
+
+# ---------------------------------------------------------------- W3: the card and the driver
+do_card() { heading "The card"; check_card; }
+check_card() {
+    local d n=0 vendor class
+    for d in "$R"/sys/bus/pci/devices/*; do
+        [ -r "$d/vendor" ] && [ -r "$d/class" ] || continue
+        vendor=$(<"$d/vendor") class=$(<"$d/class")
+        if [ "$vendor" = 0x10de ]; then
+            case $class in 0x0300* | 0x0302*) n=$((n + 1)) ;; esac
+        fi
+    done
+    [ "$n" -gt 0 ] || refuse "This machine has no NVIDIA card." "Pass the card through to this VM in the hypervisor, then start the VM again."
+    if [ ! -d "$R/sys/module/nvidia" ]; then
+        if mokutil --sb-state 2>/dev/null | grep -q 'SecureBoot enabled'; then
+            refuse "The NVIDIA driver is not loaded, because Secure Boot is on." "Turn Secure Boot off in this VM's settings, then start the VM again."
+        fi
+        refuse "The NVIDIA driver is not loaded." "Start the VM again. If this comes back, the appliance file is damaged."
+    fi
+    local out name cap bad=() line
+    out=$(nvidia-smi --query-gpu=name,compute_cap --format=csv,noheader 2>/dev/null) || out=
+    [ -n "$out" ] || refuse "The NVIDIA driver does not answer." "Start the VM again. If this comes back, the appliance file is damaged."
+    while IFS= read -r line; do
+        name=$(sed 's/,[^,]*$//; s/^ *//; s/ *$//' <<<"$line")
+        cap=$(sed 's/.*,//; s/ //g' <<<"$line")
+        say "Card: $name"
+        case " $CARD_CAPS " in *" $cap "*) ;; *) bad+=("$name") ;; esac
+    done <<<"$out"
+    if [ "${#bad[@]}" -gt 0 ]; then
+        refuse "This appliance cannot use the card ${bad[0]}." "Use NVIDIA cards with compute capability ${CARD_CAPS// /, }."
+    fi
+    say "The driver is loaded and answers."
+}
+
+# ---------------------------------------------------------------- W3: this machine
+# this_machine: one screen, read once: the files against the MANIFEST, the cards with
+# their addresses, the disks with their sizes, and the card. The arrays read here serve
+# the disks' step and the network's step after it.
+this_machine() {
+    heading "This machine"
+    check_files
+    blank; read_net; show_net
+    blank; read_disks; show_disks
+    blank; check_card
+}
+
+# ---------------------------------------------------------------- W4: the disks
+# disk_done ROLE: the record names a disk for ROLE and that disk is attached.
+disk_done() {
+    local u
+    u=$(rec_get "$STATE/disk-$1" uuid)
+    [ -n "$u" ] && index_of_uuid "$u" >/dev/null
+}
+# agent_folders I: the name of each agent whose folder, <name>/weaver-<name>/, the disk's
+# filesystem holds, one a line, read through a read-only look. Nothing where it holds none.
+agent_folders() {
+    local i=$1 look=$STATE/look d
+    mkdir -p -- "$look"
+    mount -o ro -- "${D_PATH[$i]}" "$look" 2>/dev/null || return 1
+    for d in "$look"/*/; do
+        d=${d%/}
+        if [ -d "$d/weaver-$(basename -- "$d")" ]; then printf '%s\n' "$(basename -- "$d")"; fi
+    done
+    umount -- "$look" 2>/dev/null
+    return 0
+}
+# has_agent_folder I: the disk's filesystem holds an agent's folder
+has_agent_folder() { [ -n "$(agent_folders "$1")" ]; }
+# warn_agents I: before an erase, whose folders the disk holds, and that erasing removes
+# what those agents keep. Three names at most are shown, and a name outside an agent
+# name's grammar is counted, not shown, so no stray text reaches the console.
+warn_agents() {
+    local i=$1 n shown=() other=0 all list=
+    [ "${D_FS[$i]}" != - ] || return 0
+    while IFS= read -r n; do
+        if [[ $n =~ ^[A-Za-z0-9_-]{1,64}$ ]] && [ "${#shown[@]}" -lt 3 ]; then shown+=("$n"); else other=$((other + 1)); fi
+    done < <(agent_folders "$i")
+    all=$((${#shown[@]} + other))
+    [ "$all" -gt 0 ] || return 0
+    for n in "${shown[@]}"; do list=${list:+$list, }$n; done
+    if [ "$all" -eq 1 ] && [ "$other" -eq 0 ]; then
+        say "This disk holds the folder of the agent $list."
+        say "Erasing removes everything that agent keeps on it."
+        return 0
+    fi
+    if [ "$all" -eq 1 ]; then say "This disk holds the folder of an agent whose name cannot be shown."
+    elif [ -z "$list" ]; then say "This disk holds the folders of $other agents whose names cannot be shown."
+    elif [ "$other" -gt 0 ]; then say "This disk holds the folders of these agents: $list, and $other more."
+    else say "This disk holds the folders of these agents: $list."
+    fi
+    say "Erasing removes everything $([ "$all" -eq 1 ] && echo that agent keeps || echo those agents keep) on it."
+}
+# free_of I: the free bytes on a disk's filesystem, read through a read-only look
+free_of() {
+    local i=$1 look=$STATE/look out=
+    mkdir -p -- "$look"
+    mount -o ro -- "${D_PATH[$i]}" "$look" 2>/dev/null || return 1
+    out=$(df -B1 --output=avail -- "$look" 2>/dev/null | tail -n 1 | tr -d ' ')
+    umount -- "$look" 2>/dev/null
+    [[ $out =~ ^[0-9]+$ ]] && echo "$out"
+}
+# choose ROLE WORDS: one disk for a use, formatted or kept, then recorded
+choose_disk() {
+    local role=$1 words=$2 i other=
+    [ "$role" = models ] && other=$(rec_get "$STATE/disk-state" uuid)
+    while :; do
+        blank; show_disks
+        ask "Which disk is the $words disk? Type its number:"
+        if ! [[ $REPLY =~ ^[0-9]+$ ]] || [ "$REPLY" -lt 1 ] || [ "$REPLY" -gt "${#D_NAME[@]}" ]; then
+            again "There is no disk with that number." "Type one of the numbers shown."; continue
+        fi
+        i=$((REPLY - 1))
+        if [ "${D_STATUS[$i]}" = system ]; then
+            again "That disk holds this system." "Choose another disk."; continue
+        fi
+        if [ "${D_STATUS[$i]}" = inuse ]; then
+            again "Part of that disk is ${D_DETAIL[$i]}." "Choose another disk."; continue
+        fi
+        if [ -n "$other" ] && { [ "${D_UUID[$i]}" = "$other" ] || [ "${D_NAME[$i]}" = "$(rec_get "$STATE/disk-state" name)" ]; }; then
+            again "That disk is already the state disk." "Choose a different disk for the models."; continue
+        fi
+        if [ "$role" = state ] && [ "${D_SIZE[$i]}" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
+            again "The state disk must hold at least $STATE_MIN_GIB GiB. This one holds $(gib "${D_SIZE[$i]}")." "Choose a larger disk, or add one in the hypervisor."; continue
+        fi
+        lay_disk "$role" "$words" "$i" && return 0
+    done
+}
+# lay_disk ROLE WORDS I: keep the disk as it is, or erase and format it. 1 = choose again.
+lay_disk() {
+    local role=$1 words=$2 i=$3 formatted_here
+    formatted_here=$(rec_get "$STATE/formatted" "${D_UUID[$i]}")
+    blank; say "Disk ${D_NAME[$i]}: $(describe "$i"), $(what_it_holds "$i")."
+    if [ "${D_FS[$i]}" != - ] || [ "${D_DETAIL[$i]}" != - ]; then
+        ask "Type erase to erase it, keep to keep what it holds, or back to choose again:"
+        case $REPLY in
+        erase) ;;
+        keep)
+            case ${D_FS[$i]} in ext4 | xfs) ;; *) again "Only a disk that holds ext4 or XFS can be kept." "Erase it, or choose another disk."; return 1 ;; esac
+            if [ "$role" = state ] && [ -z "$formatted_here" ] && ! has_agent_folder "$i"; then
+                again "This disk holds no agent's folder, so it cannot be kept as the state disk." "Erase it, or choose another disk."; return 1
+            fi
+            local free=
+            [ "$role" = models ] && free=$(free_of "$i")
+            record_disk "$role" "$i" "${D_UUID[$i]}"; say "The $words disk is kept as it is."
+            if [ "$role" = models ]; then
+                if [ -n "$free" ]; then say "It holds $(gib "${D_SIZE[$i]}"), with $(gib "$free") free."
+                else say "It holds $(gib "${D_SIZE[$i]}"). Its free space could not be read."
+                fi
+            fi
+            return 0 ;;
+        *) return 1 ;;
+        esac
+        warn_agents "$i"
+        say "Erasing removes everything on this disk."
+    else
+        say "Formatting prepares this disk for its use."
+    fi
+    ask "To go on, type the disk's name, ${D_NAME[$i]}:"
+    if [ "$REPLY" != "${D_NAME[$i]}" ] && [ "$REPLY" != "${D_PATH[$i]}" ]; then
+        again "That is not this disk's name, so nothing was changed." "Choose the disk again."; return 1
+    fi
+    say "Formatting ${D_NAME[$i]} as the $words disk. This takes a moment."
+    wipefs -a -- "${D_PATH[$i]}" >/dev/null 2>&1 \
+        && mkfs.ext4 -q -F -L "weaver-$role" -- "${D_PATH[$i]}" >/dev/null 2>&1 \
+        || refuse "The disk ${D_NAME[$i]} could not be formatted." "Check the disk in the hypervisor, then type $START again."
+    local u
+    u=$(blkid -s UUID -o value -- "${D_PATH[$i]}" 2>/dev/null)
+    [ -n "$u" ] || refuse "The disk ${D_NAME[$i]} was formatted but cannot be read back." "Check the disk in the hypervisor, then type $START again."
+    printf '%s=%s\n' "$u" "$role" >>"$STATE/formatted"
+    record_disk "$role" "$i" "$u"
+    say "The $words disk is formatted."
+}
+record_disk() { rec_put "$STATE/disk-$1" "name=${D_NAME[$2]}" "uuid=$3" "size=${D_SIZE[$2]}"; read_disks; }
+do_disks() {
+    heading "The disks"
+    local spare=0 i
+    for i in "${!D_STATUS[@]}"; do [ "${D_STATUS[$i]}" = system ] || spare=$((spare + 1)); done
+    if [ "$spare" -lt 2 ]; then
+        refuse "This machine needs two more disks: one for state and one for the models." "Attach them in the hypervisor, then type $START again."
+    fi
+    say "Setup needs two disks besides this system's own."
+    say "The state disk holds what the agent keeps. It must hold at least $STATE_MIN_GIB GiB."
+    say "The models disk holds the model, with 10 GB to spare."
+    if disk_done state; then say "The state disk was chosen before: $(rec_get "$STATE/disk-state" name)."
+    else choose_disk state state
+    fi
+    if disk_done models; then say "The models disk was chosen before: $(rec_get "$STATE/disk-models" name)."
+    else choose_disk models models
+    fi
+}
+
+# ---------------------------------------------------------------- W5: the places
+# place_problem ROLE PATH: why a place cannot hold a disk, or nothing
+place_problem() {
+    local role=$1 p=$2 other part acc=
+    [[ $p == /* ]] || { echo "it does not start with /"; return; }
+    [[ $p =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "it may hold only letters, digits, dots, dashes, underscores and slashes"; return; }
+    case $p/ in */./* | */../* | *//*) echo "it holds . or .. or an empty name"; return ;; esac
+    case $p in
+    / | /bin | /boot | /dev | /etc | /home | /lib | /lib64 | /mnt | /opt | /proc | /root | /run | /sbin | /srv | /sys | /tmp | /usr | /var | /var/lib)
+        echo "it is one of this system's own places"; return ;;
+    /boot/* | /dev/* | /etc/* | /proc/* | /run/* | /sys/* | /tmp/* | /usr/* | /var/lib/weaver-setup*)
+        echo "it is inside one of this system's own places"; return ;;
+    esac
+    if [ "$role" = models ]; then other=$(rec_get "$STATE/directories" state); fi
+    if [ -n "${other:-}" ]; then
+        case $p/ in "$other"/*) echo "it is the state disk's place, or inside it"; return ;; esac
+        case $other/ in "$p"/*) echo "the state disk's place is inside it"; return ;; esac
+    fi
+    part=
+    local IFS=/ c
+    for c in ${p#/}; do
+        part=$part/$c
+        if [ -L "$R$part" ]; then echo "$part is a link"; return; fi
+        if [ -e "$R$part" ] && [ "$(stat -c %u -- "$R$part" 2>/dev/null)" != 0 ]; then
+            echo "$part belongs to an account, not to root"; return
+        fi
+    done
+    if [ -e "$R$p" ]; then
+        [ -d "$R$p" ] || { echo "it is a file"; return; }
+        [ -z "$(ls -A -- "$R$p" 2>/dev/null)" ] || { echo "it is not empty"; return; }
+        findmnt -rn -M "$R$p" >/dev/null 2>&1 && { echo "a disk is already mounted there"; return; }
+    fi
+}
+# fstab_set ROLE UUID PLACE: the role's two lines replaced, the file renamed into place
+fstab_set() {
+    local role=$1 u=$2 p=$3 tmp
+    mkdir -p -- "$(dirname -- "$FSTAB")"; touch -- "$FSTAB"
+    tmp=$FSTAB.weaver-setup
+    awk -v m="# weaver-setup: the $role disk" 'skip { skip = 0; next } $0 == m { skip = 1; next } { print }' "$FSTAB" >"$tmp" \
+        && printf '# weaver-setup: the %s disk\nUUID=%s %s auto defaults,nofail 0 2\n' "$role" "$u" "$p" >>"$tmp" \
+        && chmod --reference="$FSTAB" -- "$tmp" && mv -f -- "$tmp" "$FSTAB"
+}
+fstab_has() { grep -qxF "UUID=$2 $3 auto defaults,nofail 0 2" "$FSTAB" 2>/dev/null && grep -qxF "# weaver-setup: the $1 disk" "$FSTAB"; }
+mounted_here() { [ "$(findmnt -rn -o UUID -M "$R$2" 2>/dev/null)" = "$1" ]; }
+place_done() {
+    local role=$1 u p
+    u=$(rec_get "$STATE/disk-$role" uuid); p=$(rec_get "$STATE/directories" "$role")
+    [ -n "$u" ] && [ -n "$p" ] && fstab_has "$role" "$u" "$p" && mounted_here "$u" "$p"
+}
+place_disk() {
+    local role=$1 default=$2 u p why
+    u=$(rec_get "$STATE/disk-$role" uuid)
+    while :; do
+        blank; say "The $role disk will be mounted at $default."
+        ask "Press Enter to keep this place, or type another:"
+        p=${REPLY:-$default}
+        [ "$p" = / ] || p=${p%/}
+        why=$(place_problem "$role" "$p")
+        [ -z "$why" ] && break
+        again "That place cannot hold the disk: $why." "Type another place, or press Enter for $default."
+    done
+    mkdir -p -- "$R$p" || refuse "Setup cannot make the place $p." "Type $START again, and choose another place."
+    fstab_set "$role" "$u" "$p" || refuse "Setup cannot write the list of disks to mount at boot." "Start the VM again. If this comes back, the appliance file is damaged."
+    mount -- "UUID=$u" "$R$p" >/dev/null 2>&1 && mounted_here "$u" "$p" \
+        || refuse "The $role disk could not be mounted at $p." "Check the disk in the hypervisor, then type $START again."
+    # The models disk is admin-con's account's, 0755, from its mount on: admin-con's service
+    # writes the model onto it (the transfer at Weaver Web's Confirm, the operator's ruling of
+    # 2026-11-29), and every account, the agent's among them, reads it. Its unit runs as
+    # weaver-admincon with no sandboxing, so the folder's owner and mode alone let it write.
+    if [ "$role" = models ]; then
+        chown weaver-admincon:weaver-admincon -- "$R$p" && chmod 0755 -- "$R$p" \
+            || refuse "Setup cannot hand the models disk at $p to the management link's account." "Type $START to try again."
+    fi
+    local state models
+    state=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
+    if [ "$role" = state ]; then state=$p; else models=$p; fi
+    rec_put "$STATE/directories" "state=$state" "models=$models"
+    say "The $role disk is mounted at $p."
+}
+do_places() {
+    heading "Where the disks are mounted"
+    say "Each disk is mounted at its own place, and again at every start of the machine."
+    if place_done state; then say "The state disk is mounted at $(rec_get "$STATE/directories" state), as set before."
+    else place_disk state "$DEFAULT_STATE_DIR"
+    fi
+    if place_done models; then say "The models disk is mounted at $(rec_get "$STATE/directories" models), as set before."
+    else place_disk models "$DEFAULT_MODELS_DIR"
+    fi
+}
+
+# ---------------------------------------------------------------- what the pairing needs
+# The appliance's parts for the pairing, laid when the appliance file is made. Their
+# names and folders are those the Arch template's ready layer lays
+# (weaver-appliance-build-Spec section 2); the Fedora appliance has no layout of its
+# own yet.
+check_parts() {
+    local missing=() a p
+    for p in $PROGRAMS; do
+        command -v "$p" >/dev/null 2>&1 || missing+=("the program $p")
+    done
+    for a in weaver-gatecon weaver-admincon weaver-admin weaver-pair nobody; do
+        if ! getent passwd "$a" >/dev/null 2>&1; then missing+=("the account $a")
+        elif [ "$a" != nobody ] && ! shaped "$a"; then missing+=("the account $a, as a system account with no login and a group of its own")
+        fi
+    done
+    for p in "$WEB_BIN/gate-con" "$WEB_BIN/admin-con" "$SURVEY"; do
+        [ -x "$p" ] || missing+=("${p#"$R"}")
+    done
+    { [ -f "$LINK_UNIT_FILE" ] && [ ! -L "$LINK_UNIT_FILE" ]; } || missing+=("admin-con's unit, ${LINK_UNIT_FILE#"$R"}")
+    for p in $ADMIN_UNITS; do
+        { [ -f "$UNIT_DIR/$p" ] && [ ! -L "$UNIT_DIR/$p" ]; } || missing+=("the weaver-admin service's unit, ${UNIT_DIR#"$R"}/$p")
+    done
+    agent_programs || missing+=("the agent's programs, with their list in /etc/weaver/stack")
+    folder "$WEB" root 755; folder "$PAIRING" root 755; folder "$CONNECTORS" root 755
+    folder "$PAIRING/gate" weaver-gatecon 700; folder "$PAIRING/admin" root 700
+    folder "$EXCHANGE" weaver-pair 755
+    # /etc/weaver holds the survey file and the stack's list, so it is root's alone.
+    folder "$R/etc/weaver" root 755
+    # Each config moves into connectors/ by a rename, so every folder of the pairing is on
+    # the filesystem of /etc/weaver-web.
+    local dev; dev=$(stat -c %d -- "$WEB" 2>/dev/null)
+    for p in "$PAIRING/gate" "$PAIRING/admin" "$EXCHANGE" "$CONNECTORS"; do
+        if [ -d "$p" ] && [ "$(stat -c %d -- "$p" 2>/dev/null)" != "$dev" ]; then
+            missing+=("the folder ${p#"$R"}, on the same disk as /etc/weaver-web")
+        fi
+    done
+    if [ "${#missing[@]}" -gt 0 ]; then
+        blank; say "This setup is not complete. It lacks:"
+        for p in "${missing[@]}"; do say "  $p"; done
+        say "Use an appliance file whose setup is complete."; exit 2
+    fi
+}
+# shaped ACCOUNT: a system account below UID_MIN with a nologin shell, whose primary group
+# is its own and has no member: the box's shape in WeaverAgent's
+# deploy/HowToDeployANewAgent.md. Agents' groups join the connectors' accounts at the
+# laying, so other groups are not judged here.
+shaped() {
+    local a=$1 name pw uid gid gecos home shell uid_min gname gpw ggid gmem
+    IFS=: read -r name pw uid gid gecos home shell < <(getent passwd "$a") || return 1
+    uid_min=$(awk '$1 == "UID_MIN" { print $2 }' "$R/etc/login.defs" 2>/dev/null)
+    [[ $uid_min =~ ^[0-9]+$ ]] || uid_min=1000
+    [[ $uid =~ ^[0-9]+$ ]] && [ "$uid" -gt 0 ] && [ "$uid" -lt "$uid_min" ] || return 1
+    [ "${shell##*/}" = nologin ] || return 1
+    IFS=: read -r gname gpw ggid gmem < <(getent group "$gid") || return 1
+    [ "$gname" = "$a" ] && [ -z "$gmem" ]
+}
+# folder DIR OWNER MODE: DIR stands, not a link, owned by OWNER with MODE, as the suite's
+# appliance build Spec lays the pairing's folders (section 2, the ready layer)
+folder() {
+    local d=$1 owner=$2 mode=$3 uid=0 ok=1
+    [ "$owner" = root ] || uid=$(getent passwd "$owner" 2>/dev/null | cut -d: -f3)
+    { [ -d "$d" ] && [ ! -L "$d" ]; } || ok=
+    [ -n "$uid" ] && [ "$(stat -c %u -- "$d" 2>/dev/null)" = "$uid" ] || ok=
+    [ "$(stat -c %a -- "$d" 2>/dev/null)" = "$mode" ] || ok=
+    [ -n "$ok" ] || missing+=("the folder ${d#"$R"}, owned by $owner, mode 0$mode")
+}
+# agent_programs: the agent's programs are installed. The install fills their list in a
+# folder beside it and renames it into place last, so the folder stands whole or not at
+# all. It holds the four keys create-agent.sh requires, and each program it names stands.
+# This rests on WeaverAgent's deploy scripts as drafted on 2026-11-23, not yet merged.
+agent_programs() {
+    local k v
+    [ -d "$STACK_DIR" ] && [ ! -L "$STACK_DIR" ] || return 1
+    for k in worker-binary spu-binary gate-binary coordination-root; do
+        v=$(head -n 1 -- "$STACK_DIR/$k" 2>/dev/null) && [ -n "$v" ] || return 1
+        case $k in *-binary) [ -x "$R$v" ] || return 1 ;; esac
+    done
+}
+# as ACCOUNT COMMAND...: a command run under ACCOUNT, with no privilege kept
+as() { local a=$1; shift; setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@"; }
+# checked MODE [ARG] < LINES: what a box command printed, read by an account without
+# privilege into checked values (read-lines.py). Root reads only its output.
+checked() { as nobody /usr/bin/python3 -I "$HERE/read-lines.py" "$@"; }
+# run_checked LOG MODE [ARG] -- COMMAND...: COMMAND's lines and its exit status, handed
+# to checked. Its reasons go to LOG, so the console shows setup's own sentences.
+run_checked() {
+    local log=$1 mode=$2 arg=; shift 2
+    [ "$1" = -- ] || { arg=$1; shift; }; shift
+    { "$@" 2>>"$LOGS/$log"; printf 'exit %d\n' "$?"; } | checked "$mode" ${arg:+"$arg"} 2>>"$LOGS/$log"
+}
+
+# ---------------------------------------------------------------- W6: the survey
+# The survey reads this machine and writes its report to standard output
+# (weaver-survey-format, version 2). It runs once, as nobody, with the two places and the
+# two planes chosen. Root writes what it printed to /etc/weaver/survey.json, whole: into a
+# file of its own beside it, made root's and 0644, then renamed over the last one. A
+# survey that fails leaves the file as it stood. A file of its own that a dropped session
+# left beside it is removed first, under the walk's lock.
+survey_args() {
+    SURVEY_ARGS=(--stage pairing --state-at "$(rec_get "$STATE/directories" state)" --models-at "$(rec_get "$STATE/directories" models)"
+        --management "$(rec_get "$STATE/planes" management)" --data "$(rec_get "$STATE/planes" data)" --planes "$(rec_get "$STATE/planes" layout)")
+}
+do_survey() {
+    heading "The survey"
+    say "Setup reads this machine's facts for Weaver Web: its CPU, memory, card, disks and network."
+    local tmp
+    survey_args
+    rm -f -- "${SURVEY_FILE%/*}"/.survey.json.??????
+    mkdir -p -m 0755 -- "${SURVEY_FILE%/*}" && tmp=$(mktemp -- "${SURVEY_FILE%/*}/.survey.json.XXXXXX") \
+        || refuse "Setup cannot write the survey file." "Start the VM again. If this comes back, the appliance file is damaged."
+    if ! as nobody "$SURVEY" "${SURVEY_ARGS[@]}" >"$tmp" 2>>"$LOGS/survey.log" \
+        || ! [ -s "$tmp" ] || [ "$(wc -c <"$tmp")" -gt 65536 ]; then
+        rm -f -- "$tmp"
+        refuse "The survey of this machine did not finish." "Its reason is in /var/lib/weaver-setup/survey.log. Type $START to try again."
+    fi
+    chown 0:0 -- "$tmp" && chmod 0644 -- "$tmp" && mv -T -- "$tmp" "$SURVEY_FILE" \
+        || { rm -f -- "$tmp"; refuse "Setup cannot write the survey file." "Start the VM again. If this comes back, the appliance file is damaged."; }
+    say "The survey is done. It is kept in ${SURVEY_FILE#"$R"}, and goes to Weaver Web with the pairing."
+}
+
+# ---------------------------------------------------------------- W7: where Weaver Web is
+# A host name, an IPv4 address or an IPv6 address, as the person types it.
+good_address() {
+    local a=$1
+    [ -n "$a" ] && [ "${#a}" -le 253 ] || return 1
+    [[ $a =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && { local o; for o in ${a//./ }; do [ $((10#$o)) -le 255 ] || return 1; done; return 0; }
+    [[ $a =~ ^[0-9A-Fa-f:]+$ ]] && [[ $a == *:*:* ]] && return 0
+    [[ $a =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$ ]]
+}
+# route_ok ADDRESS: every address ADDRESS stands for is reached by the management plane's
+# card, so the call leaves there. A name is looked up in the management address's family.
+route_ok() {
+    local a=$1 fam addrs x out dev kind
+    case $MADDR in *:*) fam=6 ;; *) fam=4 ;; esac
+    if [[ $a =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || [[ $a == *:* ]]; then
+        if { [ "$fam" = 4 ] && [[ $a == *:* ]]; } || { [ "$fam" = 6 ] && [[ $a != *:* ]]; }; then
+            if [ "$fam" = 4 ]; then again "Setup calls from $MADDR, so Weaver Web's address must be an IPv4 address too." "Type its IPv4 address, or a name that has one."
+            else again "Setup calls from $MADDR, so Weaver Web's address must be an IPv6 address too." "Type its IPv6 address, or a name that has one."
+            fi
+            return 1
+        fi
+        addrs=$a
+    else
+        addrs=$(getent "ahostsv$fam" "$a" 2>>"$LOGS/network.log" | python3 -I -B "$HERE/read-net.py" hosts "$fam" 2>>"$LOGS/network.log")
+        if [ -z "$addrs" ]; then
+            again "This machine cannot find the address of $a." "Check the name, or type Weaver Web's address as a number."; return 1
+        fi
+    fi
+    for x in $addrs; do
+        if ! out=$(ip -j route get "$x" from "$MADDR" 2>>"$LOGS/network.log") \
+            || ! out=$(python3 -I -B "$HERE/read-net.py" route <<<"$out" 2>>"$LOGS/network.log"); then
+            again "This machine has no way to reach $x." "Check the address, or give $MCARD a route to it with nmtui."; return 1
+        fi
+        IFS=$'\t' read -r dev kind <<<"$out"
+        if [ "$kind" = local ]; then
+            again "$x is this machine's own address." "Type the address of the machine Weaver Web runs on."; return 1
+        fi
+        if [ "$dev" != "$MCARD" ]; then
+            again "Weaver Web at $x is reached through $dev, not the management plane's card, $MCARD." \
+                "Give $MCARD a route to it with nmtui, or type Weaver Web's address on the management network."
+            return 1
+        fi
+    done
+}
+# ask_where: where Weaver Web is, in one entry as its page New agent shows it: an address, or
+# an address and its port, an IPv6 address in brackets. The port is asked only if absent.
+# ask_where again: asked once more, after Weaver Web did not answer, without the heading.
+# The question's lines stay within 80 columns, the narrowest console a VM shows.
+ask_where() {
+    local e h p
+    if [ "${1:-}" != again ]; then
+        blank; say "Where is Weaver Web?"
+        say "Type its address on the management network, with no prefix such as /24,"
+        say "or its address and port as Weaver Web shows them, such as 192.0.2.5:7443."
+    fi
+    while :; do
+        ask "Weaver Web's address:"
+        e=$REPLY h= p=
+        if [[ $e == */* ]]; then
+            again "Weaver Web's address takes no prefix: $e." "Type it without the prefix, such as 192.0.2.5 or 192.0.2.5:7443."; continue
+        fi
+        if [[ $e =~ ^\[([0-9A-Fa-f:]*:[0-9A-Fa-f:]*)\](:([0-9]{1,5}))?$ ]]; then h=${BASH_REMATCH[1]} p=${BASH_REMATCH[3]}
+        elif [[ $e == *:*:* ]]; then h=$e
+        elif [[ $e =~ ^([^:]+):([0-9]{1,5})$ ]]; then h=${BASH_REMATCH[1]} p=${BASH_REMATCH[2]}
+        elif [[ $e != *:* ]]; then h=$e
+        fi
+        if [ -z "$h" ] || ! good_address "$h"; then
+            again "That is not an address: $e." "Type an address such as 192.0.2.5, or with its port such as 192.0.2.5:7443."; continue
+        fi
+        if [ -n "$p" ] && ! { [ $((10#$p)) -ge 1 ] && [ $((10#$p)) -le 65535 ]; }; then
+            again "That is not a port: $p." "Type a number from 1 to 65535. $PAGE_PORT."; continue
+        fi
+        route_ok "$h" || continue
+        break
+    done
+    ADDR=$h
+    while [ -z "$p" ]; do
+        ask "Type the port Weaver Web listens on for machines:"
+        [[ $REPLY =~ ^[0-9]{1,5}$ ]] && [ $((10#$REPLY)) -ge 1 ] && [ $((10#$REPLY)) -le 65535 ] && { p=$REPLY; break; }
+        again "That is not a port: $REPLY." "Type a number from 1 to 65535. $PAGE_PORT."
+    done
+    PORT=$((10#$p))
+    case $ADDR in *:*) CONSOLE="[$ADDR]:$PORT" ;; *) CONSOLE="$ADDR:$PORT" ;; esac
+}
+# The box's name, in the register's grammar (WeaverWeb's verbs.rs, is_box). Its bound
+# of 63 characters is this walk's own.
+ask_box() {
+    while :; do
+        blank; say "Weaver Web lists this machine under \"$PAGE_WAITING\" by the name typed here. Every appliance starts with the same one, so give this machine its own."
+        ask "Type this machine's name (letters, digits, dot, underscore and dash):"
+        [[ $REPLY =~ ^[A-Za-z0-9_.-]{1,63}$ ]] && [ "$REPLY" != . ] && [ "$REPLY" != .. ] && break
+        again "That name cannot be used: $REPLY." "Use 1 to 63 letters, digits, dots, underscores and dashes."
+    done
+    BOX=$REPLY
+}
+
+# ---------------------------------------------------------------- W7: each connector's key
+# admin-con's key is made by its request, run as root (WeaverWeb main's request): the key
+# file root's, of the connector's group, 0640, and its request line printed. The key and
+# the request both stand (kept), neither stands (made), or one stands without the other
+# (refused, and nothing is removed). The key waits in pairing/admin, root's and 0700, until
+# the pairing names the agent, then moves by a rename into the agent's folder, keeping its
+# owner, group and mode.
+REQ_HEAD='{"event":"request","request":"-----BEGIN CERTIFICATE REQUEST-----'
+REQ_TAIL='-----END CERTIFICATE REQUEST-----\n"}'
+make_request() {
+    local con=$1 group=$2 plane=$3 key req line tmp
+    key=$PAIRING/$plane/$con.key req=$EXCHANGE/$plane.req
+    if [ -e "$key" ] && [ -e "$req" ]; then return 0; fi
+    [ -e "$key" ] && refuse "The key for $con was left half made: ${key#"$R"} stands without its request." "Remove ${key#"$R"} as root, then type $START."
+    [ -e "$req" ] && refuse "The key for $con was left half made: ${req#"$R"} stands without its key." "Remove ${req#"$R"} as root, then type $START."
+    line=$("$WEB_BIN/$con" request --key-file "$key" --group "$group" 2>>"$LOGS/keys.log") \
+        || refuse "The key for $con could not be made." "Its reason is in /var/lib/weaver-setup/keys.log. Type $START to try again."
+    case $line in *$'\n'* | *$'\r'*) line= ;; esac
+    if [[ $line != "$REQ_HEAD"* ]] || [[ $line != *"$REQ_TAIL" ]] || [ $((${#line} + 1)) -gt 16384 ]; then
+        refuse "The key for $con was made, but its request is not one Weaver Web reads." "Remove ${key#"$R"} as root, then type $START."
+    fi
+    tmp=$(mktemp "$PAIRING/.$plane.req.XXXXXX") || refuse "Setup cannot write the request for $con." "Type $START to try again."
+    printf '%s\n' "$line" >"$tmp" && chmod 0644 -- "$tmp" && mv -T -- "$tmp" "$req" \
+        || { rm -f -- "$tmp"; refuse "Setup cannot write the request for $con." "Type $START to try again."; }
+}
+# gate-con's key is made at the loop's install, not here (WeaverWeb's plan of
+# 2026-11-25): pairing is admin-con's alone.
+do_keys() {
+    heading "This machine's key"
+    make_request admin-con weaver-admincon admin
+    say "This machine holds a key for its management link to Weaver Web. No key leaves it."
+}
+
+# ---------------------------------------------------------------- W7: the pairing
+# grouped FINGERPRINT: sixty-four hex digits as four lines of four groups
+grouped() { local f=$1 i; for i in 0 16 32 48; do say "      ${f:$i:4} ${f:$((i + 4)):4} ${f:$((i + 8)):4} ${f:$((i + 12)):4}"; done; }
+show_code() {
+    local code=$1 fp=$2 secs=$3 min
+    min=$(((secs + 59) / 60))
+    # The operator compares Weaver Web's fingerprint with the page's before entering the
+    # code (the operator's ruling of 2026-11-25, 72 w), and the log keeps it too.
+    printf "Weaver Web's fingerprint, as the call saw it: %s\n" "$fp" >>"$LOGS/pair.log"
+    # The screen follows the page from its top: the fingerprint's pane stands above the
+    # list, and its box is ticked before the form is taken.
+    blank; say "In Weaver Web, open the page \"$PAGE_FIRST\"."
+    say "Compare the pane \"$PAGE_FINGERPRINT\" with this, four rows of four groups, and tick its box:"
+    blank; grouped "$fp"
+    blank; say "Then, under \"$PAGE_WAITING\", pick this machine, $BOX."
+    say "Type the agent's name in \"$PAGE_NAME\", and this code in \"$PAGE_CODE\":"
+    blank; say "      ${code:0:5} ${code:5:5}"
+    blank; say "Then press \"$PAGE_ACTION\"."
+    blank
+    if [ "$min" = 1 ]; then say "The code is good for 1 more minute."; else say "The code is good for $min more minutes."; fi
+    say "This screen goes on by itself once the pairing is finalized."
+}
+# pair_once: one dial. OUTCOME holds its checked outcome line.
+pair_once() {
+    local kind a b c
+    OUTCOME=fault
+    while read -r kind a b c; do
+        case $kind in
+        waiting) show_code "$a" "$b" "$c" ;;
+        *) OUTCOME="$kind${a:+ $a}${b:+ $b}${c:+ $c}" ;;
+        esac
+    done < <(run_checked pair.log pair -- as weaver-pair "$WEB_BIN/admin-con" pair --console "$CONSOLE" \
+        --local-address "$MADDR" --admin-request "$EXCHANGE/admin.req" --answer "$EXCHANGE/answer" --box "$BOX" \
+        --report "$SURVEY_FILE")
+}
+# set_aside: an answer this machine will not use is kept beside, never removed.
+set_aside() {
+    local n=1
+    while [ -e "$EXCHANGE/answer.set-aside.$n" ]; do n=$((n + 1)); done
+    mv -T -- "$EXCHANGE/answer" "$EXCHANGE/answer.set-aside.$n"
+}
+record_answer() { rec_put "$STATE/answered" "agent=$1" "agent_id=$2" "box=$3" "console=$CONSOLE"; }
+# new_code WHY: an expired or missed code. Enter calls again for a new code, stop stops.
+new_code() {
+    blank; say "$1"
+    ask "Press Enter for a new code, or type stop:"
+    [ "$REPLY" = stop ] && { blank; say "Setup stopped before pairing."; say "Type $START to pair later."; exit 1; }
+}
+do_pairing() {
+    heading "Pairing with Weaver Web"
+    MADDR=$(bare "$(rec_get "$STATE/planes" management)") MCARD=$(rec_get "$STATE/planes" management_card)
+    say "Setup asks where Weaver Web is on the management network, then this machine's name."
+    say "Then it calls Weaver Web from $MADDR, the management plane's address, and shows a code to enter there."
+    ask_where
+    ask_box
+    if [ -e "$EXCHANGE/answer" ]; then
+        set_aside
+        blank; say "An answer from an earlier pairing that did not finish is set aside."
+    fi
+    while :; do
+        blank; say "Setup calls Weaver Web at $ADDR, port $PORT, from $MADDR."
+        pair_once
+        set -- $OUTCOME
+        case $1 in
+        paired)
+            record_answer "$2" "$3" "$4"
+            blank; say "Weaver Web paired this machine, $4, as the agent $2."; return 0 ;;
+        expired) new_code "The code expired before it was entered." ;;
+        unreachable)
+            blank; again "Weaver Web did not answer at $ADDR, port $PORT." "Check the address and the port, and that Weaver Web listens for other machines."
+            ask_where again ;;
+        unknown)
+            blank; say "The pairing may not have finished. $PAGE_AGENT in Weaver Web says which."
+            say "The page lists this machine's fingerprint. It must be this:"
+            blank; grouped "$2"
+            blank; ask "Does the page show this same fingerprint? Type yes or no:"
+            if [ "$REPLY" = yes ]; then
+                set -- $(checked answer "$EXCHANGE/answer" 2>>"$LOGS/pair.log")
+                [ "${1:-}" = answer ] || refuse "Setup cannot read the answer Weaver Web sent." "Type $START to pair again."
+                record_answer "$2" "$3" "$4"
+                blank; say "Weaver Web paired this machine, $4, as the agent $2."; return 0
+            fi
+            set_aside
+            blank; say "This machine pairs again. A new code follows." ;;
+        refused)
+            case ${2:-} in
+            code_missed) new_code "The code was entered wrong three times, so it no longer works." ;;
+            busy) refuse "Weaver Web is busy and cannot take this machine now." "Wait a few minutes, then type $START." ;;
+            box_and_name_live) refuse "Weaver Web already has a live agent of that name on a machine named $BOX." "Retire that agent on Weaver Web's register page, or give this machine another name, then type $START." ;;
+            setup_closed) refuse "Weaver Web did not take this pairing." "The page \"$PAGE_FIRST\" in Weaver Web says why. Then type $START." ;;
+            request_refused) refuse "Weaver Web refused this machine's keys." "Make this machine again from the appliance file." ;;
+            frame_refused) refuse "Weaver Web did not take this machine's call as a pairing." "Check that this Weaver Web pairs appliances of this version, then type $START." ;;
+            no_report) refuse "Weaver Web did not receive this machine's survey." "Type $START to try again. If this comes back, the appliance file is damaged." ;;
+            report_refused) refuse "Weaver Web refused this machine's survey." "Check that Weaver Web reads this appliance's survey, then type $START." ;;
+            format_refused) refuse "Weaver Web found no survey version it reads in this machine's survey." "Check which survey version this Weaver Web reads. The survey is in ${SURVEY_FILE#"$R"}. Then type $START." ;;
+            *) refuse "Weaver Web refused the pairing." "The page \"$PAGE_FIRST\" in Weaver Web says why. Then type $START." ;;
+            esac ;;
+        *) refuse "Weaver Web's answer could not be read, so the pairing stopped." "Its reason is in /var/lib/weaver-setup/pair.log. Type $START to try again." ;;
+        esac
+    done
+}
+
+# ---------------------------------------------------------------- W7: after paired
+# WeaverWeb main's layout for a connector (weaver-web-Spec section 8, its trust rule): the
+# agent's folder connectors/AGENT, root's, 0755, and in it admin-con's own folder admin/,
+# root's, of admin-con's group, 0750, holding its config and its key, each root's, of that
+# group, 0640. admin-con refuses any other shape.
+agent_folder() {
+    local agent=$1 d
+    d=$CONNECTORS/$agent
+    mkdir -p -m 0755 -- "$d" && [ ! -L "$d" ] \
+        || refuse "Setup cannot make the agent's folder for its links." "Type $START to try again."
+    mkdir -p -- "$d/admin" && [ ! -L "$d/admin" ] && chown root:weaver-admincon -- "$d/admin" && chmod 0750 -- "$d/admin" \
+        || refuse "Setup cannot make admin-con's folder for the agent." "Type $START to try again."
+}
+# move_key CON PLANE AGENT: the key moves into the connector's folder by a rename, never a
+# copy, so it keeps its owner, group and mode. A rename across filesystems is refused.
+move_key() {
+    local con=$1 plane=$2 agent=$3 from to
+    from=$PAIRING/$plane/$con.key to=$CONNECTORS/$agent/$plane/$con.key
+    if [ ! -e "$from" ]; then
+        [ -e "$to" ] && return 0
+        refuse "The key for $con is missing: ${from#"$R"} does not stand." "Make this machine again from the appliance file."
+    fi
+    [ "$(stat -c %d -- "$PAIRING/$plane")" = "$(stat -c %d -- "$CONNECTORS/$agent/$plane")" ] \
+        || refuse "The key for $con cannot move: ${CONNECTORS#"$R"} is on another disk." "Make this machine again from the appliance file."
+    mv -T --no-copy -- "$from" "$to" || refuse "The key for $con could not be moved." "Type $START to try again."
+}
+# adopt_one CON PLANE AGENT: adopt, run as weaver-pair, which reads no key file, writes the
+# config from the answer into the exchange (WeaverWeb main's adopt: --request, --answer,
+# --key-file, --out). It names the key at its place in the agent's folder and never opens
+# it. A config the walk laid before is kept, and an adopted file an earlier run left in
+# the exchange is removed first, since adopt writes only a new file.
+adopt_one() {
+    local con=$1 plane=$2 agent=$3 kind a b out
+    out=$EXCHANGE/$con.toml
+    [ -e "$CONNECTORS/$agent/$plane/$con.toml" ] && return 0
+    rm -f -- "$out" || refuse "Setup cannot clear the exchange for $con." "Type $START to try again."
+    read -r kind a b < <(run_checked adopt.log adopt "$plane" -- as weaver-pair "$WEB_BIN/$con" adopt \
+        --request "$EXCHANGE/$plane.req" --answer "$EXCHANGE/answer" \
+        --key-file "${CONNECTORS#"$R"}/$agent/$plane/$con.key" --out "$out")
+    case $kind in
+    adopted) [ "$a" = "$agent" ] || refuse "The answer for $con names another agent, $a." "Type $START to pair again." ;;
+    refused) refuse "The certificate Weaver Web sent for $con does not fit this machine's key ($a)." "Make this machine again from the appliance file, and pair it again." ;;
+    *) refuse "The certificate for $con could not be taken in." "Its reason is in /var/lib/weaver-setup/adopt.log. Type $START to try again." ;;
+    esac
+}
+# lay_config CON PLANE AGENT: root lays the adopted file as the connector's config, the one
+# step WeaverWeb's brief of 2026-11-27 asks of the appliance's install by name. It checks
+# the file names the key at its place and carries no key of its own, adds three box facts,
+# local_address (the management plane's address, so the resident link leaves by it),
+# admin_socket (the weaver-admin service's socket) and models_dir (the models disk's place
+# as recorded, where admin-con writes the model at Confirm), and lays it root's, of the
+# connector's group, 0640: written beside its name, then renamed over it. The exchange's
+# copy is then removed. A config laid before is kept. admin-con's config reads past a key
+# it does not know (WeaverWeb src/link/admin_con.rs and client.rs at e63ef31c: no
+# deny_unknown_fields), so an admin-con older than the transfer starts on models_dir. At
+# 3dbd79e4 every member the walk writes is admin-con's own (admin_con.rs:339-354), and
+# setup pull reads the file as a LinkConfig, which reads past them (client.rs:466-492).
+lay_config() {
+    local con=$1 plane=$2 agent=$3 from to tmp m models
+    from=$EXCHANGE/$con.toml to=$CONNECTORS/$agent/$plane/$con.toml
+    [ -e "$to" ] && return 0
+    { [ -f "$from" ] && [ ! -L "$from" ]; } || refuse "The config for $con was not written." "Its reason is in /var/lib/weaver-setup/adopt.log. Type $START to try again."
+    if ! grep -qxF "key_file = \"${CONNECTORS#"$R"}/$agent/$plane/$con.key\"" -- "$from" \
+        || grep -qE '^[[:space:]]*(key|local_address|admin_socket|models_dir)[[:space:]]*=' -- "$from"; then
+        refuse "The config adopt wrote for $con is not one setup lays." "Make this machine again from the appliance file, and pair it again."
+    fi
+    m=$(bare "$(rec_get "$STATE/planes" management)")
+    models=$(rec_get "$STATE/directories" models)
+    [[ $models =~ ^/[A-Za-z0-9._/-]+$ ]] || refuse "Setup has no models disk's place on record for the config of $con." "Type $START to try again."
+    tmp=$(mktemp "$CONNECTORS/$agent/$plane/.$con.toml.XXXXXX") || refuse "Setup cannot write the config for $con." "Type $START to try again."
+    { cat -- "$from" && printf 'local_address = "%s"\nadmin_socket = "%s"\nmodels_dir = "%s"\n' "$m" "$ADMIN_SOCKET" "$models"; } >"$tmp" \
+        && chown root:weaver-admincon -- "$tmp" && chmod 0640 -- "$tmp" && mv -T -- "$tmp" "$to" \
+        || { rm -f -- "$tmp"; refuse "Setup cannot write the config for $con." "Type $START to try again."; }
+    rm -f -- "$from"
+}
+# admin_service: the weaver-admin service's two units enabled where they are not, and
+# started where they are not running. One that runs is left as it is. admin-con asks it,
+# so the link's service starts after it. Then both must read active. A start answers
+# once the program is executed (Type=exec), so a service that exits at once reads
+# started: where the walk started a unit it waits 3 seconds first, past the service's
+# RestartSec=2, so a service that died reads failed or in its restart wait.
+admin_service() {
+    local u states said= i=0 started=
+    local -a st=()
+    for u in $ADMIN_UNITS; do
+        if [ "$(timeout 10 systemctl is-enabled -- "$u" 2>/dev/null)" != enabled ]; then
+            timeout 30 systemctl enable --quiet -- "$u" 2>>"$LOGS/service.log" \
+                || refuse "Setup cannot enable the weaver-admin service's unit, $u." "Its reason is in /var/lib/weaver-setup/service.log. Type $START to try again."
+            say "The weaver-admin service's unit, $u, was not enabled. Setup enabled it, so it starts at every boot."
+        fi
+        if ! timeout 10 systemctl is-active --quiet -- "$u"; then
+            timeout 30 systemctl start -- "$u" 2>>"$LOGS/service.log" \
+                || refuse "The weaver-admin service's unit, $u, did not start." "Its reason is in /var/lib/weaver-setup/service.log, and in the journal: journalctl -u '$u'. Type $START to try again."
+            say "The weaver-admin service's unit, $u, was not running. Setup started it."
+            started=1
+        fi
+    done
+    [ -z "$started" ] || sleep 3
+    # shellcheck disable=SC2086
+    states=$(timeout 10 systemctl is-active -- $ADMIN_UNITS 2>/dev/null) || :
+    if [ "$states" != $'active\nactive' ]; then
+        mapfile -t st <<<"$states"
+        for u in $ADMIN_UNITS; do
+            said+="${said:+, }$u is $(visible "${st[i]:-unknown}")"
+            i=$((i + 1))
+        done
+        refuse "The weaver-admin service is not running: $said." "Its reason is in the journal: journalctl -u weaver-admin.service. Type $START to try again."
+    fi
+    say "The weaver-admin service is running. The management link asks it on $ADMIN_SOCKET."
+}
+# link_unit AGENT: admin-con's instance for AGENT, the name escaped for systemd, which the
+# unit unescapes (%I) into the config's path
+link_unit() { systemd-escape --template="$LINK_TEMPLATE" -- "$1"; }
+# enable_link UNIT: the instance enabled, so it starts at every boot
+enable_link() {
+    timeout 30 systemctl enable --quiet -- "$1" 2>>"$LOGS/link.log" \
+        || refuse "Setup cannot enable the management link's service, $1." "Its reason is in /var/lib/weaver-setup/link.log. Type $START to try again."
+}
+# start_link AGENT: admin-con's instance enabled, so it starts at every boot, and started
+# again, so it reads the config the adopt has just written, then the wait for the link.
+start_link() {
+    local agent=$1 unit
+    unit=$(link_unit "$agent") || refuse "Setup cannot name the management link's service for the agent $agent." "Type $START to try again."
+    enable_link "$unit"
+    timeout 30 systemctl restart -- "$unit" 2>>"$LOGS/link.log" \
+        || refuse "The management link's service, $unit, did not start." "Its reason is in /var/lib/weaver-setup/link.log. Type $START to try again."
+    wait_link "$agent" "$unit"
+}
+# wait_link AGENT UNIT: Weaver Web's admission of the link, read from admin-con's own line
+# in the journal ("AGENT (admin): admitted by SERVER, cadence ..."; WeaverWeb
+# src/link/client.rs:1048 at the connectors' commit). Its log format colours each line's
+# head with escapes (tracing-subscriber 0.3.23, read, not measured in the journal), and
+# journalctl prints a line holding an escape as blob data unless -a is given. The line is
+# looked for among the lines of the service's run now standing alone: its
+# invocation, read again at each look, since a run that fails is started anew. It looks
+# once a second, for LINK_WAIT seconds. With no admission, the service's last lines are
+# kept in link.log, and the walk stops before the machine is recorded as paired, so a walk
+# started again does this step again.
+wait_link() {
+    local agent=$1 unit=$2 n=0 id out
+    say "Setup waits up to $LINK_WAIT seconds for Weaver Web to admit the management link."
+    while :; do
+        id=$(timeout 10 systemctl show -p InvocationID --value -- "$unit" 2>/dev/null)
+        if [[ $id =~ ^[0-9a-f]{32}$ ]]; then
+            out=$(timeout 10 journalctl -a -o cat --no-pager -n 200 "_SYSTEMD_INVOCATION_ID=$id" 2>/dev/null)
+            if [[ $out == *"$agent (admin): admitted by "* ]]; then
+                say "The management link to Weaver Web is up: Weaver Web admitted it."
+                return 0
+            fi
+        fi
+        [ "$n" -lt "$LINK_WAIT" ] || break
+        sleep 1; n=$((n + 1))
+    done
+    { printf '%s: no admission within %s seconds. The last lines of %s:\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$LINK_WAIT" "$unit"
+      timeout 10 journalctl -a -o cat --no-pager -n 40 -u "$unit" 2>&1; } >>"$LOGS/link.log"
+    refuse "Weaver Web did not admit the management link within $LINK_WAIT seconds." "Its reason is in /var/lib/weaver-setup/link.log, and in the journal: journalctl -u '$unit'. Type $START to try again."
+}
+do_after_pairing() {
+    local agent
+    agent=$(rec_get "$STATE/answered" agent)
+    heading "After pairing"
+    agent_folder "$agent"
+    move_key admin-con admin "$agent"
+    adopt_one admin-con admin "$agent"
+    lay_config admin-con admin "$agent"
+    admin_service
+    start_link "$agent"
+    say "The survey of this machine, ${SURVEY_FILE#"$R"}, reached Weaver Web with the pairing."
+    rec_put "$STATE/paired" "console=$(rec_get "$STATE/answered" console)" "agent=$agent" "since=$(date -u +%Y-%m-%d)"
+}
+
+# ---------------------------------------------------------------- the model, at Confirm
+# model_step: the model moves onto the models disk at Weaver Web's Confirm (the operator's
+# ruling of 2026-11-29): Confirm alone starts admin-con's transfer into models_dir over the
+# live management link (WeaverWeb main 3dbd79e4, admin_con.rs), and Weaver Web shows its
+# progress per file, ending on done, failed or ended. A failed or ended run is resumed by
+# Confirm again. So the walk neither stops the link nor pulls (the ruling of
+# 2026-12-01): a stopped link ends a transfer in flight, and files a pull laid first are
+# hashed whole before the transfer's first progress. The transfer's preconditions are laid
+# before this step, and the link is live here:
+# - the models disk is admin-con's account's, 0755, from its mount at the place step, so
+#   models_dir is a folder admin-con's account owns, reached with no link (the place step
+#   refuses a link), before admin-con first starts at the pairing;
+# - models_dir names that place in the config lay_config writes;
+# - the link is started and admitted by the pairing step, or found running on a second run.
+# admin-con's setup pull stays a recovery by hand alone (README, "Recovery: the model by
+# hand").
+model_step() {
+    local models
+    models=$(rec_get "$STATE/directories" models)
+    heading "The model"
+    say "In Weaver Web, pick the agent's model and press Confirm."
+    say "The model then moves onto the models disk at $models over the management link. Weaver Web shows its progress, and says when it is done."
+    say "If Weaver Web says the move failed or ended, press Confirm there again, and it resumes."
+}
+
+# ---------------------------------------------------------------- W9: a paired machine
+second_run() {
+    local console agent since
+    console=$(rec_get "$STATE/paired" console); agent=$(rec_get "$STATE/paired" agent); since=$(rec_get "$STATE/paired" since)
+    blank; say "This machine is paired with Weaver Web at ${console:-an unknown address}, as the agent ${agent:-unnamed}, since ${since:-an unknown date}."
+    [ -z "$agent" ] || { link_again "$agent"; model_step; }
+    case $SECOND_RUN in
+    stop) say "Setup runs once on a paired machine, so it stops here."; exit 0 ;;
+    ask)
+        say "Setup checks the network and the card again, and compares this machine with its survey file. It leaves the disks as they are."
+        do_network; do_card; compare_survey
+        if [ -n "$PLANES_DIFFER" ]; then blank; say "The card is as setup needs it. The network is not as it was at the pairing, as said above."
+        else blank; say "The network and the card are as setup needs them."
+        fi
+        say "Nothing else changes on a paired machine in this version of setup."; exit 0 ;;
+    esac
+}
+# link_again AGENT: on a paired machine, the weaver-admin service checked (admin_service),
+# then admin-con's instance enabled where it is not, and started where it is not running,
+# then the wait for the link. One that runs is left as it is.
+link_again() {
+    local agent=$1 unit st
+    admin_service
+    unit=$(link_unit "$agent") || refuse "Setup cannot name the management link's service for the agent $agent." "Type $START to try again."
+    st=$(timeout 10 systemctl is-enabled -- "$unit" 2>/dev/null)
+    if [ "$st" != enabled ]; then
+        enable_link "$unit"
+        say "The management link's service, $unit, was not enabled. Setup enabled it, so it starts at every boot."
+    fi
+    if timeout 10 systemctl is-active --quiet -- "$unit"; then
+        say "The management link's service, $unit, is running."
+        return 0
+    fi
+    say "The management link's service, $unit, was not running. Setup starts it."
+    timeout 30 systemctl start -- "$unit" 2>>"$LOGS/link.log" \
+        || refuse "The management link's service, $unit, did not start." "Its reason is in /var/lib/weaver-setup/link.log. Type $START to try again."
+    wait_link "$agent" "$unit"
+}
+PLANES_DIFFER=
+# plane_differs PLANE: whether the address recorded for PLANE stands now as recorded, read
+# from the cards (read_net). Where it does not, one sentence says how, and 0 is returned.
+# The survey cannot tell: it takes both planes from the record and prints them back.
+plane_differs() {
+    local plane=$1 rec card a i st= mine=
+    rec=$(rec_get "$STATE/planes" "$plane") card=$(rec_get "$STATE/planes" "${plane}_card")
+    [ -n "$rec" ] && [ -n "$card" ] || return 1
+    a=$(bare "$rec")
+    for i in "${!N_NAME[@]}"; do [ "${N_NAME[$i]}" = "$card" ] && st=${N_STATE[$i]}; done
+    for i in "${!A_CARD[@]}"; do [ "${A_CARD[$i]}" = "$card" ] && [ "$(bare "${A_ADDR[$i]}")" = "$a" ] && mine=${A_ADDR[$i]}; done
+    if [ -z "$st" ]; then say "The $plane plane's card, $card, is gone from this machine."
+    elif [ "$st" != up ]; then say "The $plane plane's card, $card, is down."
+    elif [ -z "$mine" ]; then say "The $plane plane's address, $rec, is no longer on its card, $card."
+    elif [ "$mine" != "$rec" ]; then say "The $plane plane's address, $a, has the prefix length ${mine##*/} now, not ${rec##*/}."
+    else return 1
+    fi
+    return 0
+}
+# compare_survey: the two planes' addresses read from the cards, then the survey run
+# again, as at the first run, and what it prints compared with /etc/weaver/survey.json,
+# as nobody (read-lines.py report). The file is never written again here: sending a
+# survey again after the pairing is a later act.
+compare_survey() {
+    local out w words= n=0 planes=
+    heading "The survey"
+    read_net
+    plane_differs management && planes=management_plane
+    plane_differs data && planes="${planes:+$planes }data_plane"
+    PLANES_DIFFER=$planes
+    survey_args
+    # The survey's own status is left out: the reader judges what reached it, and an
+    # empty report is one it cannot read. The reader's own errors go to the log.
+    out=$({ as nobody "$SURVEY" "${SURVEY_ARGS[@]}" 2>>"$LOGS/survey.log" || :; } | checked report "$SURVEY_FILE" 2>>"$LOGS/survey.log")
+    case $out in same | nofile | "differs "*) ;; *) out=unread ;; esac
+    if [ "$out" = nofile ]; then
+        say "This machine has no survey file, ${SURVEY_FILE#"$R"}. Setup does not write it on a paired machine."; return 0
+    fi
+    for w in $planes; do n=$((n + 1)); words="${words:+$words, }$(member_words "$w")"; done
+    case $out in "differs "*) for w in ${out#differs }; do n=$((n + 1)); words="${words:+$words, }$(member_words "$w")"; done ;; esac
+    if [ "$n" = 0 ]; then
+        if [ "$out" = same ]; then say "This machine is as its survey file, ${SURVEY_FILE#"$R"}, says."
+        else say "The survey of this machine does not finish now, so it cannot be compared with ${SURVEY_FILE#"$R"}."
+             say "Its reason is in /var/lib/weaver-setup/survey.log."
+        fi
+        return 0
+    fi
+    if [ "$n" = 1 ]; then say "This machine differs from its survey file, ${SURVEY_FILE#"$R"}, in one thing: $words."
+    else say "This machine differs from its survey file, ${SURVEY_FILE#"$R"}, in these: $words."
+    fi
+    if [ "$out" = unread ]; then
+        say "The survey does not finish with the recorded addresses, so the rest of this machine was not compared."
+        say "Its reason is in /var/lib/weaver-setup/survey.log."
+    fi
+    say "Weaver Web holds the survey sent at the pairing. This version of setup neither writes the file again nor sends it."
+}
+# member_words WORD: a member read-lines.py names, in words
+member_words() {
+    local role
+    case $1 in
+    format) echo "the survey's version" ;;
+    image) echo "the appliance's image" ;;
+    kernel) echo "the kernel" ;;
+    machine) echo "the machine's make and model" ;;
+    cpu) echo "the CPU" ;;
+    memory) echo "the memory" ;;
+    driver) echo "the driver" ;;
+    cuda_runtime) echo "the CUDA runtime" ;;
+    cards) echo "the cards" ;;
+    management_plane) echo "the management plane's address" ;;
+    data_plane) echo "the data plane's address" ;;
+    state_drive.* | models_drive.*)
+        role=${1%%_drive.*}
+        case ${1#*.} in
+        mounted) echo "whether the $role drive is mounted" ;;
+        label) echo "the $role drive's label" ;;
+        filesystem) echo "the $role drive's filesystem" ;;
+        bytes) echo "the $role drive's size" ;;
+        project_quota) echo "the $role drive's quotas" ;;
+        esac ;;
+    *) echo "a part this setup does not name" ;;
+    esac
+}
+
+# ---------------------------------------------------------------- --check
+# check_only: every reading the walk makes before its first change, printed as the walk
+# prints it, then a stop, with exit 0 where the walk would go on. It changes nothing: no
+# lock, no record, no account, disk, mount, address, connection, dial or pairing. Its one
+# write is the logs of the readings, into a scratch folder under TMPDIR, or /tmp, which it
+# shows at its end and removes. It asks nothing, so it needs no terminal, and it runs as
+# root, as setup does, whatever the setting WALK_RUNNER names.
+check_only() {
+    [ "$(id -u)" = 0 ] || refuse "The check runs as root, as setup does." "Type sudo weaver-setup --check, or weaver-setup --check as root."
+    LOGS=$(mktemp -d -- "${TMPDIR:-/tmp}/weaver-setup-check.XXXXXX" 2>/dev/null) \
+        || { LOGS=; refuse "The check cannot make a scratch folder for its logs." "Check that ${TMPDIR:-/tmp} can be written, then type weaver-setup --check again."; }
+    trap check_end EXIT
+    blank; say "This check reads this machine as setup does before its first change, and changes nothing."
+    # A build target is never sealed: it holds neither the stamp nor the MANIFEST, and is
+    # read with its files compared with nothing. One of the two without the other is a
+    # damaged seal, refused as setup refuses it.
+    if [ ! -e "$STAMP" ] && [ ! -L "$STAMP" ] && [ ! -e "$MANIFEST" ] && [ ! -L "$MANIFEST" ]; then
+        UNSEALED=1
+        say "This machine is not sealed: it holds neither the appliance's stamp nor its MANIFEST."
+        say "The check compares no file with a record, and reads this machine as a build target."
+    fi
+    say "Setup's logs go to $LOGS for the check, which removes it at its end."
+    check_readers
+    if [ -f "$STATE/paired" ]; then
+        blank; say "This machine is paired with Weaver Web, so setup would run as a second run. The check reads it as a first run does."
+    elif [ -f "$STATE/answered" ]; then
+        blank; say "Weaver Web paired this machine before, so setup would go on from there. The check reads it as a first run does."
+    fi
+    blank; say "$INTRO"
+    this_machine
+    net_intro
+    blank; say "The check stops here, before setup's first question. Nothing was changed."
+    exit 0
+}
+# check_end: what the readings logged, shown, and the scratch folder removed
+check_end() {
+    local rc=$? f
+    [ -n "$LOGS" ] && [ -d "$LOGS" ] || exit "$rc"
+    for f in "$LOGS"/*.log; do
+        [ -s "$f" ] || continue
+        blank; say "What setup's readings wrote to ${f##*/}, which setup keeps in /var/lib/weaver-setup:"
+        head -n 40 -- "$f" | sed 's/^/  /'
+    done
+    rm -rf -- "$LOGS"
+    blank; say "The check's scratch folder, $LOGS, is removed."
+    exit "$rc"
+}
+
+# ---------------------------------------------------------------- the walk
+INTRO="Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it."
+finish() {
+    heading "Done"
+    say "This machine is paired with Weaver Web at $(rec_get "$STATE/paired" console), as the agent $(rec_get "$STATE/paired" agent)."
+    say "Its state disk is at $(rec_get "$STATE/directories" state), and its models disk at $(rec_get "$STATE/directories" models)."
+    say "Its survey is in ${SURVEY_FILE#"$R"}."
+    say "The weaver-admin service is running, and the management link is up through it, so the model moves at Confirm in Weaver Web."
+    blank; say "Setting up the agent's loop is not part of this version of setup."
+    exit 0
+}
+CHECK= UNSEALED=
+case $#:${1-} in
+0:) ;;
+1:--check) CHECK=1 ;;
+*) say "Use: weaver-setup, or weaver-setup --check to read this machine as setup does and change nothing."; exit 2 ;;
+esac
+read_settings
+read_cards
+check_parts
+[ -z "$CHECK" ] || check_only
+check_runner
+check_terminal
+take_lock
+quiet_kernel
+check_readers
+[ -f "$STATE/paired" ] && second_run
+
+blank; say "$INTRO"
+if [ -f "$STATE/answered" ]; then
+    blank; say "Weaver Web paired this machine before, as the agent $(rec_get "$STATE/answered" agent). Setup goes on from there."
+    do_after_pairing; model_step; finish
+fi
+this_machine
+do_planes
+DISKS_DONE=
+if [ -f "$STATE/disk-state" ] || [ -f "$STATE/directories" ]; then
+    if place_done state && place_done models; then
+        DISKS_DONE=1
+        blank; say "The disks were set up before. The state disk is at $(rec_get "$STATE/directories" state), the models disk at $(rec_get "$STATE/directories" models)."
+    else
+        say "Setup was started on this machine before. It goes on where it stopped."
+    fi
+fi
+if [ -z "$DISKS_DONE" ]; then
+    do_disks
+    do_places
+    heading "The disks are ready"
+    read_disks
+    mi=$(index_of_uuid "$(rec_get "$STATE/disk-models" uuid)")
+    say "The state disk is mounted at $(rec_get "$STATE/directories" state)."
+    say "The models disk is mounted at $(rec_get "$STATE/directories" models). It holds $(gib "${D_SIZE[$mi]}")."
+    say "It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model."
+fi
+check_planes
+do_survey
+do_keys
+do_pairing
+do_after_pairing
+model_step
+finish

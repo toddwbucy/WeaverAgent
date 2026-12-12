@@ -1,0 +1,20 @@
+## check-refused
+## weaver-setup --check where the model's program differs from the appliance's record.
+
+
+This check reads this machine as setup does before its first change, and changes nothing.
+Setup's logs go to /tmp/weaver-setup-check.XXXXXX for the check, which removes it at its end.
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /opt/weaver/bin/weaver-spu  (its contents changed)
+Make this machine again from the appliance file.
+
+What setup's readings wrote to files.log, which setup keeps in /var/lib/weaver-setup:
+  differs /opt/weaver/bin/weaver-spu
+  checked 61
+
+The check's scratch folder, /tmp/weaver-setup-check.XXXXXX, is removed.

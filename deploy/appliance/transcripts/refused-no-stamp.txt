@@ -1,0 +1,11 @@
+## refused-no-stamp
+## The appliance file lacks its stamp, which the survey reads at the end.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /etc/weaver-appliance/stamp  (missing, or not readable)
+Make this machine again from the appliance file.

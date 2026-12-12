@@ -1,0 +1,6 @@
+## check-not-root
+## weaver-setup --check typed by an account, not root.
+
+
+The check runs as root, as setup does.
+Type sudo weaver-setup --check, or weaver-setup --check as root.

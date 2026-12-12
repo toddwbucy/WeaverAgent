@@ -1,0 +1,10 @@
+## refused-library-path-empty
+## The stack's record of the agent's libraries' folder: empty.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+This appliance's record of where the agent's libraries are, /etc/weaver/stack/library-path, is empty.
+Make this machine again from the appliance file.

@@ -1,0 +1,168 @@
+## pair-expired
+## The code expires before anyone enters it; the person asks for a new one.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+Is this address correct for enp1s0? Type yes, no to give enp1s0 another, or unused to leave it serving neither plane: yes
+Which plane does enp1s0 serve? Type management, data or both: management
+
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+Is this address correct for enp2s0? Type yes, no to give enp2s0 another, or unused to leave it serving neither plane: yes
+The management plane is on enp1s0, so enp2s0 serves the data plane.
+
+Weaver Web reaches this machine at 192.0.2.10, on enp1s0.
+The agent reaches the world outside at 198.51.100.10, on enp2s0.
+The two planes are on separate cards and networks, as recommended.
+
+== The disks ==
+Setup needs two disks besides this system's own.
+The state disk holds what the agent keeps. It must hold at least 10 GiB.
+The models disk holds the model, with 10 GB to spare.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+Which disk is the state disk? Type its number: 2
+
+Disk sdb: 120 GiB QEMU HARDDISK, serial drive-scsi1, empty.
+Formatting prepares this disk for its use.
+To go on, type the disk's name, sdb: sdb
+Formatting sdb as the state disk. This takes a moment.
+The state disk is formatted.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (the state disk)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+Which disk is the models disk? Type its number: 3
+
+Disk sdc: 500 GiB QEMU HARDDISK, serial drive-scsi2, holds ext4, label old.
+Type erase to erase it, keep to keep what it holds, or back to choose again: erase
+Erasing removes everything on this disk.
+To go on, type the disk's name, sdc: sdc
+Formatting sdc as the models disk. This takes a moment.
+The models disk is formatted.
+
+== Where the disks are mounted ==
+Each disk is mounted at its own place, and again at every start of the machine.
+
+The state disk will be mounted at /mnt/weaver/state.
+Press Enter to keep this place, or type another: 
+The state disk is mounted at /mnt/weaver/state.
+
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: 
+The models disk is mounted at /mnt/weaver/models.
+
+== The disks are ready ==
+The state disk is mounted at /mnt/weaver/state.
+The models disk is mounted at /mnt/weaver/models. It holds 500 GiB.
+It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model.
+
+== The survey ==
+Setup reads this machine's facts for Weaver Web: its CPU, memory, card, disks and network.
+The survey is done. It is kept in /etc/weaver/survey.json, and goes to Weaver Web with the pairing.
+
+== This machine's key ==
+This machine holds a key for its management link to Weaver Web. No key leaves it.
+
+== Pairing with Weaver Web ==
+Setup asks where Weaver Web is on the management network, then this machine's name.
+Then it calls Weaver Web from 192.0.2.10, the management plane's address, and shows a code to enter there.
+
+Where is Weaver Web?
+Type its address on the management network, with no prefix such as /24,
+or its address and port as Weaver Web shows them, such as 192.0.2.5:7443.
+Weaver Web's address: weaver-web.example:7443
+
+Weaver Web lists this machine under "Appliances awaiting final initialization" by the name typed here. Every appliance starts with the same one, so give this machine its own.
+Type this machine's name (letters, digits, dot, underscore and dash): appliance-one
+
+Setup calls Weaver Web at weaver-web.example, port 7443, from 192.0.2.10.
+
+In Weaver Web, open the page "New agent".
+Compare the pane "Weaver Web's fingerprint" with this, four rows of four groups, and tick its box:
+
+      8f3a 5c01 e722 b4d9
+      06a1 c3d5 f7e9 b2c4
+      1d3f 5b7a 9c0e 2f46
+      a8b6 c4d2 e0f1 937b
+
+Then, under "Appliances awaiting final initialization", pick this machine, appliance-one.
+Type the agent's name in "Name the agent", and this code in "Code from the SSH session":
+
+      HWX5R 0F74A
+
+Then press "Finalize the pairing".
+
+The code is good for 10 more minutes.
+This screen goes on by itself once the pairing is finalized.
+
+The code expired before it was entered.
+Press Enter for a new code, or type stop: 
+
+Setup calls Weaver Web at weaver-web.example, port 7443, from 192.0.2.10.
+
+In Weaver Web, open the page "New agent".
+Compare the pane "Weaver Web's fingerprint" with this, four rows of four groups, and tick its box:
+
+      8f3a 5c01 e722 b4d9
+      06a1 c3d5 f7e9 b2c4
+      1d3f 5b7a 9c0e 2f46
+      a8b6 c4d2 e0f1 937b
+
+Then, under "Appliances awaiting final initialization", pick this machine, appliance-one.
+Type the agent's name in "Name the agent", and this code in "Code from the SSH session":
+
+      HWX5R 0F74A
+
+Then press "Finalize the pairing".
+
+The code is good for 10 more minutes.
+This screen goes on by itself once the pairing is finalized.
+
+Weaver Web paired this machine, appliance-one, as the agent first.
+
+== After pairing ==
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+Setup waits up to 30 seconds for Weaver Web to admit the management link.
+The management link to Weaver Web is up: Weaver Web admitted it.
+The survey of this machine, /etc/weaver/survey.json, reached Weaver Web with the pairing.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== Done ==
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first.
+Its state disk is at /mnt/weaver/state, and its models disk at /mnt/weaver/models.
+Its survey is in /etc/weaver/survey.json.
+The weaver-admin service is running, and the management link is up through it, so the model moves at Confirm in Weaver Web.
+
+Setting up the agent's loop is not part of this version of setup.

@@ -1,0 +1,6 @@
+## refused-cards-missing
+## The file listing the cards the appliance can use is missing.
+
+
+This setup is not complete. It has no list of the cards it can use.
+Use an appliance file whose setup is complete.

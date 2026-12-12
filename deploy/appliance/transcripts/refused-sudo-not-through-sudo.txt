@@ -1,0 +1,6 @@
+## refused-sudo-not-through-sudo
+## WALK_RUNNER=sudo; root types weaver-setup with no sudo.
+
+
+Setup runs from your own account, through sudo.
+Log in with your own account, at the VM's console or over SSH, then type sudo weaver-setup.
