@@ -1244,7 +1244,6 @@ fn a_malformed_name_refuses_before_the_base_is_read() {
     }
 }
 
-/// **An optional value is absent only where nothing stands at its path**,
 /// **Every path a key names is absolute, and the enter's bound forms a
 /// deadline**, per Spec sections 9 and 2: a relative value at each path key
 /// fails the read naming the key, as does a `load-bound-seconds` too large
@@ -1270,6 +1269,7 @@ fn a_relative_path_or_an_unreachable_bound_fails_the_read() {
         "coordination-root",
         "territory",
         "library-path",
+        "models-root",
     ] {
         fresh();
         std::fs::write(root.join(name), "relative/path").unwrap();
@@ -1296,6 +1296,7 @@ fn a_relative_path_or_an_unreachable_bound_fails_the_read() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// **An optional value is absent only where nothing stands at its path**,
 /// per Spec section 9: at each optional path a directory and bytes that are
 /// not UTF-8 and a dangling link fail the read, naming the value, and an
 /// absent file leaves the read standing. Perturbations: read every error as
@@ -1312,7 +1313,12 @@ fn an_optional_value_that_does_not_read_fails_the_read() {
         std::fs::create_dir_all(&root).unwrap();
         write_root(&root);
     };
-    for name in ["headroom-bytes", "library-path", "load-bound-seconds"] {
+    for name in [
+        "headroom-bytes",
+        "library-path",
+        "load-bound-seconds",
+        "models-root",
+    ] {
         fresh();
         assert!(
             load_service_config_from(&root, "alpha").is_ok(),
@@ -1342,6 +1348,47 @@ fn an_optional_value_that_does_not_read_fails_the_read() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// **The models root is the root's `models-root`, or `/mnt/weaver/models`
+/// where none stands** (Spec section 9): an empty file reads as none, a
+/// named root reads as written, and one holding `.` or `..`, or naming `/`
+/// itself, fails the read naming the key, since `check-model` could admit no
+/// artifact beneath it as written. Perturbations: keep the singular default,
+/// and the first assertion fails; drop the component judgment, and the `..`
+/// row reads.
+#[test]
+fn the_models_root_is_the_roots_or_the_default() {
+    let root = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-models-root-{}", std::process::id())),
+    );
+    let fresh = || {
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        write_root(&root);
+    };
+    fresh();
+    let read = || load_service_config_from(&root, "alpha");
+    assert_eq!(
+        read().unwrap().models_root,
+        std::path::PathBuf::from("/mnt/weaver/models")
+    );
+    std::fs::write(root.join("models-root"), "\n").unwrap();
+    assert_eq!(
+        read().unwrap().models_root,
+        std::path::PathBuf::from("/mnt/weaver/models")
+    );
+    std::fs::write(root.join("models-root"), "/srv/weaver-models\n").unwrap();
+    assert_eq!(
+        read().unwrap().models_root,
+        std::path::PathBuf::from("/srv/weaver-models")
+    );
+    for bad in ["/srv/../models", "/srv/./models", "/", "//"] {
+        std::fs::write(root.join("models-root"), bad).unwrap();
+        let failure = read().err().unwrap_or_default();
+        assert!(failure.contains("models-root"), "{bad}: {failure:?}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// A configuration whose values are never read by the arm under test.
 /// `dispatch`'s observation arm touches no field, which is what lets this
 /// stand without a filesystem.
@@ -1356,6 +1403,7 @@ fn unread_config() -> ServiceConfig {
         library_path: None,
         shell_binary: None,
         load_bound: DEFAULT_LOAD_BOUND,
+        models_root: std::path::PathBuf::from(crate::model_check::MODELS_ROOT_DEFAULT),
         territory: PathBuf::from("/nonexistent/territory"),
         territory_fd: None,
         save_points: None,
@@ -7220,6 +7268,63 @@ fn check_model_judges_the_declaration_before_anything_is_read() {
             path: "/elsewhere/x.gguf".into(),
             reason: "off-mount".into(),
         })
+    );
+}
+
+/// **The artifact is read beneath the root's models root or the stack's
+/// `<prefix>/models`** (step 2): with no `models-root` the plural mount
+/// admits an artifact and the singular one is off-mount, and a named root
+/// admits beneath itself alone, the default then off-mount. An admitted
+/// artifact reads on to the account's lookup, which this box's absent
+/// account refuses `BoundaryUnverified`. Perturbations: keep the singular
+/// mount, and the first row is off-mount; read the default whatever the
+/// root names, and the named row is off-mount.
+#[test]
+fn check_model_reads_beneath_the_configured_models_root() {
+    let agent = AgentName("alpha".into());
+    let off = |path: &str| {
+        Err(LifecycleRefusal::ModelUnread {
+            path: path.into(),
+            reason: "off-mount".into(),
+        })
+    };
+    let (config, _base) = check_model_config(
+        "plural",
+        &check_model_declaration("/mnt/weaver/models/base.gguf"),
+    );
+    assert_eq!(
+        model_check::run(&config, &agent),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    let (config, _base) = check_model_config(
+        "singular",
+        &check_model_declaration("/mnt/weaver/model/base.gguf"),
+    );
+    assert_eq!(
+        model_check::run(&config, &agent),
+        off("/mnt/weaver/model/base.gguf")
+    );
+    let (mut config, _base) = check_model_config(
+        "named",
+        &check_model_declaration("/srv/weaver-models/base.gguf"),
+    );
+    assert_eq!(
+        model_check::run(&config, &agent),
+        off("/srv/weaver-models/base.gguf")
+    );
+    config.models_root = std::path::PathBuf::from("/srv/weaver-models");
+    assert_eq!(
+        model_check::run(&config, &agent),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    let (mut config, _base) = check_model_config(
+        "named-default",
+        &check_model_declaration("/mnt/weaver/models/base.gguf"),
+    );
+    config.models_root = std::path::PathBuf::from("/srv/weaver-models");
+    assert_eq!(
+        model_check::run(&config, &agent),
+        off("/mnt/weaver/models/base.gguf")
     );
 }
 

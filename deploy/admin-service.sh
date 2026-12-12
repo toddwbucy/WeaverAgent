@@ -237,6 +237,25 @@ enable_admin_service() {
   printf '  %s active after %s seconds, restarted by systemd no time\n' "${check[*]}" "$ADMIN_SETTLE"
 }
 
+# **models_root_refusal PATH: why PATH cannot be the stack's models-root**, or
+# nothing where it can (weaver-admin-Spec section 9): an absolute path in
+# printable ASCII, ending in no space, spelled one way (no trailing `/`, no
+# empty, `.` or `..` component), and not `/` itself, so admin reads it as
+# written and `check-model` can admit an artifact beneath it. Its folders are
+# not judged here: the mount may be laid after the install, and admin's
+# `check-model` judges every folder above the root at each check (section 4).
+# bootstrap-stack.sh and install-carry.sh refuse `--models-root` with it, and
+# create-agent.sh refuses the stack record's value with it at the plan.
+MODELS_ROOT_DEFAULT=/mnt/weaver/models
+models_root_refusal() {
+  local path=$1
+  [[ "$path" == /* && "$path" != *[[:cntrl:]]* ]] || { printf -- 'the models root takes an absolute path of one line: %q' "$path"; return; }
+  [[ "$(printf '%s' "$path" | LC_ALL=C tr -cd '\40-\176')" == "$path" && "$path" != *" " ]] \
+    || { printf -- 'the models root takes a path in printable ASCII that ends in no space: %q' "$path"; return; }
+  [[ "$path" != / && "$path" != */ && "$path" != *//* && "$path" != */./* && "$path" != */../* && "$path" != */. && "$path" != */.. ]] \
+    || { printf -- 'the models root %s is not spelled one way, or is / itself: no trailing /, and no empty, . or .. component' "$path"; return; }
+}
+
 # **gate_con_refusal PATH: why PATH cannot be the stack's gate-con-binary**,
 # or nothing where it can (weaver-admin-Spec section 4), as the root
 # program's gate lines judge the binary at each line: an absolute path in

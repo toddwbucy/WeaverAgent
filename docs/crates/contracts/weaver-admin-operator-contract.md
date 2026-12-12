@@ -1832,8 +1832,8 @@ binds any writer, the console included. The custody rule still narrows who can w
 and each load's BLAKE3 weights hash names only what that load hashed. The console's half
 is its duty above. The BLAKE3 weights hash a load records identifies the bytes the SPU
 read when it hashed, and does not by itself show that a change happened. The read stays
-beneath one models root, the model mount `/mnt/weaver/model` or the stack's
-`<prefix>/models`: an artifact off both refuses `ModelUnread` with the reason
+beneath one models root, the agent's root's `models-root`, by default the model mount
+`/mnt/weaver/models`, or the stack's `<prefix>/models`: an artifact off both refuses `ModelUnread` with the reason
 `off-mount`, and every file opens beneath a descriptor held on the root, so no link and
 no account that writes beneath it leads the read off it, with its header read bounded
 (`weaver-admin-Spec` section 4), so the ruling widens no other root read.

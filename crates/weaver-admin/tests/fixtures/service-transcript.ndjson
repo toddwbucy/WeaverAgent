@@ -85,13 +85,13 @@
 {"case":"grants at version 5","from":"service","line":"{\"grants\":{\"verbs\":[\"check-model\"]}}"}
 {"case":"model checked","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"model checked","from":"service","line":"{\"started\":{\"run\":\"0000000000000008\"}}"}
-{"case":"model checked","from":"service","line":"{\"ran\":{\"run\":\"0000000000000008\",\"verb\":\"check-model\",\"exit_code\":0,\"answer\":{\"kind\":\"model_checked\",\"file_type\":\"bf16\",\"files\":1,\"artifact\":\"/mnt/weaver/model/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"model checked","from":"service","line":"{\"ran\":{\"run\":\"0000000000000008\",\"verb\":\"check-model\",\"exit_code\":0,\"answer\":{\"kind\":\"model_checked\",\"file_type\":\"bf16\",\"files\":1,\"artifact\":\"/mnt/weaver/models/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"model mismatch","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"model mismatch","from":"service","line":"{\"started\":{\"run\":\"0000000000000009\"}}"}
-{"case":"model mismatch","from":"service","line":"{\"ran\":{\"run\":\"0000000000000009\",\"verb\":\"check-model\",\"exit_code\":1,\"answer\":{\"kind\":\"model_mismatch\",\"check\":\"file-type\",\"declared\":\"bf16\",\"found\":\"1\",\"path\":\"/mnt/weaver/model/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"model mismatch","from":"service","line":"{\"ran\":{\"run\":\"0000000000000009\",\"verb\":\"check-model\",\"exit_code\":1,\"answer\":{\"kind\":\"model_mismatch\",\"check\":\"file-type\",\"declared\":\"bf16\",\"found\":\"1\",\"path\":\"/mnt/weaver/models/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"model unread","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"model unread","from":"service","line":"{\"started\":{\"run\":\"000000000000000a\"}}"}
-{"case":"model unread","from":"service","line":"{\"ran\":{\"run\":\"000000000000000a\",\"verb\":\"check-model\",\"exit_code\":1,\"answer\":{\"kind\":\"model_unread\",\"path\":\"/mnt/weaver/model/base.gguf\",\"reason\":\"custody\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"model unread","from":"service","line":"{\"ran\":{\"run\":\"000000000000000a\",\"verb\":\"check-model\",\"exit_code\":1,\"answer\":{\"kind\":\"model_unread\",\"path\":\"/mnt/weaver/models/base.gguf\",\"reason\":\"custody\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"check model at version 4","from":"connector","line":"{\"weaver_admin\":{\"version\":4,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
 {"case":"check model at version 4","from":"service","line":"{\"open\":{\"version\":4,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"check model at version 4","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}

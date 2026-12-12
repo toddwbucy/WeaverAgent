@@ -2283,8 +2283,9 @@ naming `binding-kind`, though its parse admits both members: the check confirms 
 serving binding alone, and a declaration naming no kind is serving.
 2. **The artifact is read beneath one models root alone.** The artifact path must be
    absolute and lie under one of two roots, judged on its components as written, with no
-   `.` or `..` among them: the model mount, `/mnt/weaver/model`
-   (`weaver-admin-Spec-vm-environment` section 1), or the stack's own models directory,
+   `.` or `..` among them: the agent's models root, its root's `models-root` or, where
+   none stands, the model mount `/mnt/weaver/models` (section 9,
+   `weaver-admin-Spec-vm-environment` section 1), or the stack's own models directory,
    `<prefix>/models`, where the runbooks and the carry install lay models. Any other
    path refuses `ModelUnread` with the reason `off-mount`. A descriptor is held on that
    root, opened as a directory from `/` by `openat2` with `RESOLVE_NO_SYMLINKS`, which
@@ -4801,7 +4802,11 @@ value that fails to read fails the invocation as `ConfigInvalid` with no field.
 on 2026-10-03 (#50), the boundary file of section 9 below. Required where the
 declaration elects the shell (#29): `shell-binary`, the stack's statically linked
 busybox, its applet list beside it (section 4). Optional: `headroom-bytes`,
-`library-path`, per section 6, `load-bound-seconds`, per section 2, and
+`library-path`, per section 6, `load-bound-seconds`, per section 2, `models-root`, the
+models root `check-model` reads beneath (section 4, the model's check at pairing, step
+2), `/mnt/weaver/models` where none stands, an absolute path with no `.` or `..`
+component that is not `/` itself, which `deploy/create-agent.sh` copies from the stack
+record's `models-root` or writes as that default, and
 `gate-con-binary`, `gate-con-config` and `gate-con-key`, all three or none, per section 4
 (gate-con's enrollment), read by `gate-request` and `gate-adopt` alone, the
 `state-store-socket` key having retired with the service engine. **A root holding a key
@@ -4978,7 +4983,8 @@ seats the prefix the state member holds, on the operator's rulings of 2026-10-06
 2026-12-02.
 
 **An optional value is absent only where nothing stands at its path.** Every optional
-value of this section, `headroom-bytes`, `library-path` and `load-bound-seconds`, reads
+value of this section, `headroom-bytes`, `library-path`, `load-bound-seconds` and
+`models-root`, reads
 as absent only where the path itself names nothing, which is
 asked of the link and never of its target. A dangling link, a directory, bytes that are
 not UTF-8, or a read the kernel refuses is the operator's file failing to read, and

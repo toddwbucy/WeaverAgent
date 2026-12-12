@@ -111,6 +111,10 @@ struct ServiceConfig {
     /// The bound on the enter's answer, per section 2: 900 seconds, or the
     /// root's `load-bound-seconds`.
     load_bound: std::time::Duration,
+    /// **The models root `check-model` reads beneath**, per section 9: the
+    /// root's `models-root`, or [`model_check::MODELS_ROOT_DEFAULT`] where
+    /// none stands, beside the stack's `<prefix>/models` (section 4).
+    models_root: PathBuf,
     /// **The agent's territory**, root-owned, canonical as judged, per
     /// section 9 on the operator's ruling of 2026-10-07 on #1: it holds
     /// `agent.toml`, the prompt draft, `admin.log`, `worker.log`,
@@ -5343,8 +5347,8 @@ fn read_boundary(root: &std::path::Path) -> Result<BoundaryRead, String> {
 /// Reads the root's values, per Spec section 9. Required: `worker-binary`,
 /// `spu-binary`, `gate-binary`, `coordination-root`, `territory`,
 /// `operator` and `roles.toml`. Optional: `headroom-bytes`, `library-path`,
-/// `load-bound-seconds`, and `shell-binary`, which the inventory requires
-/// where the declaration elects the shell (#29). A failure names the value,
+/// `load-bound-seconds`, `models-root` and `shell-binary`, which the
+/// inventory requires where the declaration elects the shell (#29). A failure names the value,
 /// a failure of the boundary file starts with its name, which the caller
 /// carries as the refusal's field.
 fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<ServiceConfig, String> {
@@ -5435,6 +5439,7 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         library_path: optional_path("library-path")?,
         shell_binary: optional_path("shell-binary")?,
         load_bound,
+        models_root: models_root(optional_path("models-root")?)?,
         territory: path("territory")?,
         territory_fd: None,
         save_points: None,
@@ -5444,6 +5449,25 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         boundary,
         root: root.to_path_buf(),
     })
+}
+
+/// **The root's `models-root`, or the default where none stands** (Spec
+/// section 9): absolute, as every path key is, and holding no `.` or `..`
+/// component, since `check-model` judges an artifact beneath it on the
+/// components as written (section 4, step 2) and a root it could never
+/// admit beneath is the operator's file failing, never an empty root.
+fn models_root(named: Option<PathBuf>) -> Result<PathBuf, String> {
+    let Some(root) = named else {
+        return Ok(PathBuf::from(model_check::MODELS_ROOT_DEFAULT));
+    };
+    let text = root.to_str().unwrap_or("");
+    if text.split('/').any(|part| part == "." || part == "..") || text.trim_matches('/').is_empty()
+    {
+        return Err(
+            "the service configuration's models-root holds . or .. or names / itself".to_string(),
+        );
+    }
+    Ok(root)
 }
 
 #[cfg(test)]

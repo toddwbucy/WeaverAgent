@@ -79,7 +79,7 @@ pub(crate) fn run(
     }
     let binding = &declaration.spu_instruction.decoder.model_binding;
     let roots = Roots {
-        roots: models_roots(&config.worker),
+        roots: models_roots(&config.models_root, &config.worker),
         root_owner: 0,
         ancestors_from: PathBuf::from("/"),
     };
@@ -90,10 +90,11 @@ pub(crate) fn run(
     check(binding, &roots, &account)
 }
 
-/// The two models roots: the mount, and `<prefix>/models` where the worker is
-/// `<prefix>/bin/worker`, as the start step finds the loop's grant beside it.
-fn models_roots(worker: &Path) -> Vec<PathBuf> {
-    let mut roots = vec![PathBuf::from(MODEL_MOUNT)];
+/// The two models roots: the agent's root's `models-root` (Spec section 9),
+/// and `<prefix>/models` where the worker is `<prefix>/bin/worker`, as the
+/// start step finds the loop's grant beside it.
+fn models_roots(models_root: &Path, worker: &Path) -> Vec<PathBuf> {
+    let mut roots = vec![models_root.to_path_buf()];
     if let Some(prefix) = worker.parent().and_then(Path::parent) {
         roots.push(prefix.join("models"));
     }
@@ -139,8 +140,9 @@ fn account_gids(primary: u32, named: u32, held: &[u32]) -> Vec<u32> {
     gids
 }
 
-/// The model mount, `weaver-admin-Spec-vm-environment` section 1.
-pub(crate) const MODEL_MOUNT: &str = "/mnt/weaver/model";
+/// **The models root where the agent's root names none**, the model mount
+/// of `weaver-admin-Spec-vm-environment` section 1 (Spec section 9).
+pub(crate) const MODELS_ROOT_DEFAULT: &str = "/mnt/weaver/models";
 
 /// **The header read's bound**, the safetensors format's own header bound,
 /// held on either format (Spec section 4, step 3).
@@ -234,7 +236,7 @@ impl Reason {
 }
 
 /// **Where the check may read, and whose custody it judges.** The verb passes
-/// [`MODEL_MOUNT`] and the stack's `<prefix>/models`, uid 0 and `/`.
+/// the root's `models-root` and the stack's `<prefix>/models`, uid 0 and `/`.
 #[derive(Debug, Clone)]
 pub(crate) struct Roots {
     /// The models roots, absolute.

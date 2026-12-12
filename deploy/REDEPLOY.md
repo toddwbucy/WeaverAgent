@@ -376,6 +376,13 @@ deploy/bootstrap-stack.sh              # preflight, tests, release build, plan
 deploy/bootstrap-stack.sh --install    # then install under sudo
 ```
 
+Where the box's models lie elsewhere than the model mount `/mnt/weaver/models` and
+`<prefix>/models`, add `--models-root <path>` to both runs: the stack record then names it
+as `models-root`, and every agent `create-agent.sh` makes reads its artifact beneath it at
+`check-model` (`weaver-admin-Spec` section 9). The path is absolute, in printable ASCII,
+spelled one way and not `/`; it need not stand yet. Leaving the option out writes no key,
+and each new agent's root names `/mnt/weaver/models`.
+
 Where Weaver Web's install has laid gate-con, add `--gate-con <path>` to both runs: the
 stack record then names it as `gate-con-binary`, the install tuple records it, and every
 agent `create-agent.sh` makes gets gate-con's part (`weaver-admin-Spec` section 4). The

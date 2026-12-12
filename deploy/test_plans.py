@@ -2872,6 +2872,11 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual((root / "territory").read_text(), str(self.decl) + "\n")
         self.assertEqual((root / "operator").read_text(), "12345\n")
         self.assertEqual((root / "roles.toml").read_text(), 'trace-reader = "weaver-admin"\n')
+        # **The models root, the record's or the default** (weaver-admin-Spec
+        # section 9): written into every root, so admin reads the root's.
+        models = self.stack / "models-root"
+        self.assertEqual((root / "models-root").read_text(),
+                         models.read_text() if models.exists() else "/mnt/weaver/models\n")
         # A stack naming no gate-con-binary lays no part, no gate-con key and
         # enables no gate-con unit (weaver-admin-Spec section 9: all three or
         # none).
@@ -3078,6 +3083,32 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         result = self.create()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"the stack record's gate-con-binary: {own} is not root's alone", result.stderr)
+
+    def test_the_models_root_is_the_records_or_the_default(self):
+        # weaver-admin-Spec section 9: a record naming no models-root gives
+        # each new root /mnt/weaver/models, said in the plan, and a record
+        # naming one has it copied as written; a value out of
+        # models_root_refusal's shape is refused at the plan, before anything
+        # is made. Perturbations: write no key, keep the singular default, or
+        # drop the judgment, and a case fails.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        plan = self.create()
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertIn("models root     /mnt/weaver/models  (the default: the stack record names none)",
+                      plan.stdout)
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.config / "m1" / "models-root").read_text(), "/mnt/weaver/models\n")
+        for bad in ("relative/models", "/srv/../models", "/", "/srv/models/"):
+            with self.subTest(models_root=bad):
+                (self.stack / "models-root").write_text(bad + "\n")
+                refused = self.create()
+                self.assertNotEqual(refused.returncode, 0, refused.stdout)
+                self.assertIn("the stack record's models-root: the models root", refused.stderr)
+        (self.stack / "models-root").write_text("/srv/weaver-models\n")
+        plan = self.create()
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertIn("models root     /srv/weaver-models; check-model reads", plan.stdout)
 
     def test_gate_cons_instance_waits_for_weaver_webs_template(self):
         # The planning seat's note of 2026-12-01: where Weaver Web's `.path`
@@ -6601,6 +6632,34 @@ esac
         self.assertLess(text.index(write), text.index('GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")'))
         self.assertIn('"$LOOP_DIR" "$GATE_CON_RECORDED")', text)
 
+    def test_bootstrap_writes_the_models_root_from_its_option(self):
+        """**bootstrap-stack.sh writes models-root from --models-root**,
+        judged by models_root_refusal before anything is built, an empty one
+        refused rather than read as no option, and the key written after
+        `agent-directory` (weaver-admin-Spec section 9). The shape: absolute,
+        printable ASCII, one spelling, not `/`. Perturbations: drop the
+        judgment, a spelling rule, or the write, and a case fails."""
+        judge = lambda value: subprocess.run(
+            ["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
+                           f"models_root_refusal {shlex.quote(value)}"],
+            text=True, capture_output=True, timeout=20).stdout
+        for good in ("/mnt/weaver/models", "/srv/weaver-models", "/a"):
+            self.assertEqual(judge(good), "", good)
+        for bad in ("", "relative", "/", "//", "/a/", "/a//b", "/a/./b", "/a/../b", "/a/..", "/a/.",
+                    "/a b ", "/a\tb", "/caf\u00e9"):
+            self.assertIn("the models root", judge(bad), repr(bad))
+        result = self.bootstrap("--models-root", "relative/models")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
+        result = self.bootstrap("--models-root", "")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
+        text = (DEPLOY / "bootstrap-stack.sh").read_text()
+        write = '[ -z "$MODELS_ROOT" ] || w models-root "$MODELS_ROOT"'
+        self.assertIn(write, text)
+        self.assertLess(text.index("w agent-directory"), text.index(write))
+        self.assertLess(text.index('refusal=$(models_root_refusal "$MODELS_ROOT")'), text.index('say "plan"'))
+
     def test_a_rollback_puts_back_the_gate_con_key_its_run_wrote(self):
         """**A rolled-back run leaves the stack record's gate-con-binary as
         it found it**: restore() writes back the value it replaced, removes
@@ -8268,6 +8327,29 @@ esac
         self.assertFalse([c for c in self.calls() if "ldconfig" in c], self.calls())
         self.assertEqual(self.ldso_conf.read_text(), loader)
         self.assertEqual([p.name for p in self.run_prefix.iterdir() if p.name.startswith(".carry-")], [])
+
+    def test_install_carry_names_the_models_root_as_bootstrap_does(self):
+        """**A carried box gets the models root --models-root names**
+        (weaver-admin-Spec section 9): install-carry.sh judges it by
+        models_root_refusal before anything else, refusing a relative one
+        with no sudo and nothing placed; the plan names the key, or says
+        none is written and the default stands; the install writes it into
+        the record. Perturbations: drop the judgment or the write, and a
+        case fails."""
+        carried, sha = self.carried()
+        result = self.install_carry(carried, sha, "--install", "--models-root", "relative/models")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
+        self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+        self.assertFalse(self.run_prefix.exists())
+        result = self.install_carry(carried, sha)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("no models-root written: no --models-root, so agents made now read beneath "
+                      "/mnt/weaver/models", result.stdout)
+        result = self.install_carry(carried, sha, "--install", "--models-root", "/srv/weaver-models")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"write {self.run_stack}/models-root = /srv/weaver-models  (--models-root)", result.stdout)
+        self.assertEqual((self.run_stack / "models-root").read_text(), "/srv/weaver-models\n")
 
     def test_install_carry_names_gate_con_as_bootstrap_does(self):
         """**A carried box gets gate-con where --gate-con names it** (weaver-

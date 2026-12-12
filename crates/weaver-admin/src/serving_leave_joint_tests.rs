@@ -58,6 +58,7 @@ fn existing_config(root: &Path, agent: String) -> ServiceConfig {
         library_path: None,
         shell_binary: None,
         load_bound: Duration::from_secs(30),
+        models_root: std::path::PathBuf::from(crate::model_check::MODELS_ROOT_DEFAULT),
         territory_fd: Some(save_points::open_directory(&territory).unwrap()),
         save_points: Some(save_points::open_directory(&territory.join("save-points")).unwrap()),
         territory,

@@ -39,8 +39,10 @@ console, enrollment, the WeaverAgent system and the agent.
 
 Per `weaver-admin-PRD` sections 7.5 and 4.1.
 
-**The two mount points are `/mnt/weaver/model` and `/mnt/weaver/state`**, fixed by the
-operator's ruling of 2026-11-14.
+**The two mount points are `/mnt/weaver/models` and `/mnt/weaver/state`**, fixed by the
+operator's ruling of 2026-11-14, the model mount's name plural as the suite's profile,
+the appliance walk and Weaver Web name it. It is the default of the agent's
+`models-root` (`weaver-admin-Spec` section 9), which `check-model` reads beneath.
 
 **The check is made in the load**, between load steps 3 and 4 as the charter's section
 4.1 places it, and `validate` runs it with the rest of the inventory, per the charter's
@@ -50,7 +52,7 @@ section 4.3. It reads the declaration's election of state from step 2.
 
 | Mount | Required | Refuses the load where |
 |---|---|---|
-| `/mnt/weaver/model` | always | the mount point is not a separate filesystem |
+| `/mnt/weaver/models` | always | the mount point is not a separate filesystem |
 | `/mnt/weaver/state` | where the declaration elects state | the declaration elects state and the mount point is not a separate filesystem |
 
 An agent whose declaration elects no state runs on the model mount alone, and its load
