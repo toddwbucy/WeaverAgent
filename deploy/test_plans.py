@@ -9877,6 +9877,24 @@ esac
         self.assertIn("validate -", verbs)
         self.assertFalse([v for v in verbs if v.startswith("load ")], verbs)
 
+    def test_an_update_over_a_declared_schema_that_does_not_judge_rolls_back(self):
+        """**Only a declaration naming no schema is waiting on one**: the
+        same answer, config_invalid naming state-schema, from an agent whose
+        declaration names a schema is a laid file the new build refuses or
+        one off its digest, a fault the update may have made, so the run
+        rolls back naming it. Perturbation: drop the declaration's check, and
+        the run stands calling it no schema laid."""
+        self.window_admin(extra='if [ "$1" = validate ]; then echo "validate -" >> "$ADMIN_CALLS"; '
+                                "echo '{\"kind\":\"config_invalid\",\"field\":\"state-schema\"}'; exit 0; fi\n")
+        declaration = self.existing_territory.resolve() / "agent.toml"
+        declaration.write_text(declaration.read_text() + '\n[state-schema]\nsha256 = "' + "a" * 64
+                               + '"\nversion = 1\norigin = "sv-1"\n')
+        result = self.run_script("update-stack.sh", "--install")
+        said = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, said)
+        self.assertIn("refuses and this script will not guess the fix", said)
+        self.assertNotIn("no schema laid", said)
+
     def test_the_install_window_holds_the_rules_and_unloads_every_agent_first(self):
         """**--install holds each connector rule and unloads every agent before
         any binary moves** (#99 area 2 review, R2): the rule is renamed to its

@@ -1949,7 +1949,12 @@ say "reconcile declarations"
 # `config_invalid` naming `state-schema` passed every other judgment, its loop
 # included. It is named and asked no load, and never rolled back: an agent
 # made before the declared schema is recreated under template 1
-# (REDEPLOY.md), and one made with --no-schema waits on lay-schema.
+# (REDEPLOY.md), and one made with --no-schema waits on lay-schema. **Only
+# where its declaration names no schema**: admin gives the same answer for a
+# laid schema the new build's grammar refuses, a file whose digest is not
+# the declared one, and a `[state-schema]` out of its rules, and each of
+# those is a fault the update may have made, so it rolls back as any other
+# refusal does.
 NO_LOOP=""
 NO_SCHEMA=""
 for agent in $AGENTS; do
@@ -1969,7 +1974,9 @@ for agent in $AGENTS; do
     NO_LOOP="$NO_LOOP $agent"
     continue
   fi
-  if [ "$verdict" = '{"kind":"config_invalid","field":"state-schema"}' ]; then
+  named=0
+  declared_in "$decl" state-schema any >/dev/null 2>&1 || named=$?
+  if [ "$verdict" = '{"kind":"config_invalid","field":"state-schema"}' ] && [ "$named" -eq 3 ]; then
     printf '  %-12s no schema laid: every judgment before the schema'"'"'s passed\n' "$agent"
     printf '%s holds no schema: a serving load refuses it until a schema is laid through lay-schema\n' "$agent" >&2
     NO_SCHEMA="$NO_SCHEMA $agent"
