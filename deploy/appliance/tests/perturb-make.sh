@@ -381,7 +381,7 @@ if@@finish-copy job: nm-stop failing refuses"
  "I11 reads no unit's state@@$C_@@        [ \"\$s\" = enabled ] || M+=(\"\$u enabled, not \${s:-unread}\")@@        :@@check-parts I11: the service's socket not enabled is missing"
  "I6 reads no instance@@$C_@@    [ -z \"\$i\" ] || M+=(\"no instance of admin-con's unit enabled before the walk, not \$i\")@@    :@@check-parts I6: an instance of admin-con enabled before the walk is missing"
  "A7 asks for no tool create-agent.sh calls@@$C_@@progs setquota quotaon repquota chattr@@progs setquota quotaon@@check-parts A7: repquota, which create-agent.sh calls, is missing"
- "I6 reads the unescaped instance@@$C_@@--config /etc/weaver-web/connectors/%i/admin/admin-con\\.toml( .*)?' \\@@--config /etc/weaver-web/connectors/%I/admin/admin-con\\.toml( .*)?' \\@@check-parts I6: admin-con's unit reading the unescaped instance's config is missing"
+ "I6 reads the unescaped instance@@$C_@@--config /etc/weaver-web/connectors/%i/admin/admin-con\\.toml( .*)?' \\@@--config /etc/weaver-web/connectors/%I/admin/admin-con\\.toml( .*)?' \\@@check-parts, as root: exit 1, lines off: I6=missing"
 )
 # One row for each report line: what the part's check found, and what it could not read,
 # is dropped before it is told.
