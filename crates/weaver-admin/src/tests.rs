@@ -1432,6 +1432,9 @@ fn the_models_root_is_the_roots_or_the_default() {
         "/var/lib/weaver-agent/alpha",
         "/var/lib",
         "/var",
+        "/mnt/weaver/state/models",
+        "/mnt/weaver",
+        "/mnt",
     ] {
         let failure = judge(Some(guarded)).err().unwrap_or_default();
         assert!(

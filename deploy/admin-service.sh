@@ -251,7 +251,7 @@ enable_admin_service() {
 # bootstrap-stack.sh and install-carry.sh refuse `--models-root` with it, and
 # create-agent.sh refuses the stack record's value with it at the plan.
 MODELS_ROOT_DEFAULT=/mnt/weaver/models
-MODELS_ROOT_GUARDED=(/etc /usr /boot /proc /sys /dev /run /root /var/lib/weaver /var/lib/weaver-agent)
+MODELS_ROOT_GUARDED=(/etc /usr /boot /proc /sys /dev /run /root /var/lib/weaver /var/lib/weaver-agent /mnt/weaver/state)
 models_root_refusal() {
   local path=$1 tree
   [[ "$path" == /* && "$path" != *[[:cntrl:]]* ]] || { printf -- 'the models root takes an absolute path of one line: %q' "$path"; return; }
@@ -260,8 +260,13 @@ models_root_refusal() {
   [[ "$path" != / && "$path" != */ && "$path" != *//* && "$path" != */./* && "$path" != */../* && "$path" != */. && "$path" != */.. ]] \
     || { printf -- 'the models root %s is not spelled one way, or is / itself: no trailing /, and no empty, . or .. component' "$path"; return; }
   shift
-  # A tree of `/` holds nothing here: `//*` matches no path spelled one way.
-  for tree in "${MODELS_ROOT_GUARDED[@]}" "$@"; do
+  # The caller's trees are compared as they resolve, as admin compares the
+  # judged root's: a trailing `/` or a link in a base names the folder it
+  # leads to (realpath -m, which needs none of it to stand). A tree of `/`
+  # holds nothing here: `//*` matches no path spelled one way.
+  local trees=("${MODELS_ROOT_GUARDED[@]}")
+  for tree in "$@"; do trees+=("$(realpath -m -- "$tree")"); done
+  for tree in "${trees[@]}"; do
     if [[ "$path" == "$tree" || "$path" == "$tree"/* || "$tree" == "$path"/* ]]; then
       printf -- 'the models root %s is, lies inside or holds %s, which check-model would read as root' "$path" "$tree"
       return

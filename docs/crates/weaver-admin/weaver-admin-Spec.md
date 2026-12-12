@@ -4812,10 +4812,10 @@ itself, the shape `deploy/admin-service.sh`'s `models_root_refusal` judges befor
 scripts write it, which `deploy/create-agent.sh` copies from the stack record's
 `models-root` or writes as that default. **It is neither, nor lies inside, nor holds a
 guarded tree**, since `check-model` reads beneath it as root: `/etc`, `/usr`, `/boot`,
-`/proc`, `/sys`, `/dev`, `/run`, `/root`, `/var/lib/weaver` and `/var/lib/weaver-agent`,
-and the configuration's own admin base, agents' directory (the territory's grandparent)
+`/proc`, `/sys`, `/dev`, `/run`, `/root`, `/var/lib/weaver`, `/var/lib/weaver-agent` and
+the state mount `/mnt/weaver/state`, and the configuration's own admin base, agents' directory (the territory's grandparent)
 and coordination root, each but `/`; the scripts judge the fixed list with the admin
-base and the agents' directory they install. **`check-model` alone judges it**, on the
+base and the agents' directory they install, each as it resolves. **`check-model` alone judges it**, on the
 planning seat's ruling of 2026-12-12: the root's read keeps the file's text, an empty
 file, a file that does not read or a value out of the rules refuses `check-model`
 `ConfigInvalid` naming no field, and every other verb, an unload and a forced unload

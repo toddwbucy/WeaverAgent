@@ -6663,7 +6663,8 @@ esac
                     "/a b ", "/a\tb", "/caf\u00e9"):
             self.assertIn("the models root", judge(bad), repr(bad))
         for guarded in ("/etc", "/etc/weaver/admin/m", "/usr/share/m", "/boot/m", "/proc/m", "/sys/m", "/dev/m",
-                        "/run/m", "/root/m", "/var/lib/weaver/m", "/var/lib/weaver-agent/a", "/var/lib", "/var"):
+                        "/run/m", "/root/m", "/var/lib/weaver/m", "/var/lib/weaver-agent/a", "/var/lib", "/var",
+                        "/mnt/weaver/state/m", "/mnt/weaver", "/mnt"):
             self.assertIn("lies inside or holds", judge(guarded), guarded)
         for value, said in (("/srv/agents/a", "lies inside or holds /srv/agents"),
                             ("/srv", "lies inside or holds /srv/admin"), ("/srv/models", "")):
@@ -6671,6 +6672,14 @@ esac
                              bool(said), value)
             self.assertIn(said, judge(value, "/srv/admin", "/srv/agents"), value)
         self.assertEqual(judge("/srv/models", "/"), "")
+        # A caller's tree is compared as it resolves: a trailing / or a link
+        # in a base names the folder it leads to.
+        self.assertIn("lies inside or holds /srv/agents", judge("/srv/agents/m", "/srv/agents/"))
+        link = self.root / "agents-link"
+        (self.root / "agents-real").mkdir()
+        link.symlink_to(self.root / "agents-real")
+        self.assertIn(f"lies inside or holds {self.root / 'agents-real'}",
+                      judge(str(self.root / "agents-real" / "m"), str(link)))
         result = self.bootstrap("--models-root", "relative/models")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--models-root: the models root takes an absolute path", result.stderr)

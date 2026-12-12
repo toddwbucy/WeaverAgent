@@ -5456,9 +5456,10 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
 /// **The trees a models root may neither be, lie inside, nor hold** (Spec
 /// section 9), as `deploy/admin-service.sh`'s `models_root_refusal` names
 /// them: `check-model` reads beneath its root as root, so a root over the
-/// system's own trees, the admin base, the agents' directory or the
-/// coordination root would hand a declaration their files to read.
-pub(crate) const MODELS_ROOT_GUARDED: [&str; 10] = [
+/// system's own trees, the state mount, the admin base, the agents'
+/// directory or the coordination root would hand a declaration their files
+/// to read.
+pub(crate) const MODELS_ROOT_GUARDED: [&str; 11] = [
     "/etc",
     "/usr",
     "/boot",
@@ -5469,6 +5470,7 @@ pub(crate) const MODELS_ROOT_GUARDED: [&str; 10] = [
     "/root",
     "/var/lib/weaver",
     "/var/lib/weaver-agent",
+    "/mnt/weaver/state",
 ];
 
 impl ServiceConfig {

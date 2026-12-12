@@ -394,7 +394,7 @@ mode (`HowToDeployANewAgent.md` section 0's agent-root row). The file holds one 
 absolute path in printable ASCII ending in no space, spelled one way (no trailing `/`,
 no empty, `.` or `..` component), not `/`, and neither, nor inside, nor holding `/etc`,
 `/usr`, `/boot`, `/proc`, `/sys`, `/dev`, `/run`, `/root`, `/var/lib/weaver`,
-`/var/lib/weaver-agent`, the admin base or the agents' directory (`weaver-admin-Spec`
+`/var/lib/weaver-agent`, `/mnt/weaver/state`, the admin base or the agents' directory (`weaver-admin-Spec`
 section 9). An empty file is not the default: remove the file for that. A value out of
 these rules refuses that agent's `check-model` alone, `ConfigInvalid` with the reason on admin's
 standard error, and every other verb, an unload among them, goes on.
