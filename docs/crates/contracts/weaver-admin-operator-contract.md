@@ -1808,7 +1808,9 @@ sections 2 and 4).
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.
 - **The console asks it at the pairing's confirm**, once the model's pull has landed
-  under the model mount and the agent's declaration names it, and before the agent's
+  beneath the agent's models root (its root's `models-root`, by default the model mount
+  `/mnt/weaver/models`, which a configured root replaces) and the agent's declaration
+  names it, and before the agent's
   first load, and **changes nothing along any path the check resolves from the end of
   its pull until that load**: no file, no directory entry and no link on the way, every
   shard of a split and every link's target included, by writing, renaming, linking or

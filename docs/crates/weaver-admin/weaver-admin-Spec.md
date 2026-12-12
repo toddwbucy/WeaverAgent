@@ -4806,11 +4806,20 @@ declaration elects the shell (#29): `shell-binary`, the stack's statically linke
 busybox, its applet list beside it (section 4). Optional: `headroom-bytes`,
 `library-path`, per section 6, `load-bound-seconds`, per section 2, `models-root`, the
 models root `check-model` reads beneath (section 4, the model's check at pairing, step
-2), `/mnt/weaver/models` where none stands, an absolute path in printable ASCII ending in
-no space, spelled one way (no trailing `/`, no empty, `.` or `..` component) and not `/`
+2), `/mnt/weaver/models` where no file stands, an absolute path in printable ASCII ending
+in no space, spelled one way (no trailing `/`, no empty, `.` or `..` component) and not `/`
 itself, the shape `deploy/admin-service.sh`'s `models_root_refusal` judges before the
 scripts write it, which `deploy/create-agent.sh` copies from the stack record's
-`models-root` or writes as that default, and
+`models-root` or writes as that default. **It is neither, nor lies inside, nor holds a
+guarded tree**, since `check-model` reads beneath it as root: `/etc`, `/usr`, `/boot`,
+`/proc`, `/sys`, `/dev`, `/run`, `/root`, `/var/lib/weaver` and `/var/lib/weaver-agent`,
+and the configuration's own admin base, agents' directory (the territory's grandparent)
+and coordination root, each but `/`; the scripts judge the fixed list with the admin
+base and the agents' directory they install. **`check-model` alone judges it**, on the
+planning seat's ruling of 2026-12-12: the root's read keeps the file's text, an empty
+file, a file that does not read or a value out of the rules refuses `check-model`
+`ConfigInvalid` naming no field, and every other verb, an unload and a forced unload
+among them, reads on, since no other verb reads beneath it. And
 `gate-con-binary`, `gate-con-config` and `gate-con-key`, all three or none, per section 4
 (gate-con's enrollment), read by `gate-request` and `gate-adopt` alone, the
 `state-store-socket` key having retired with the service engine. **A root holding a key
@@ -4989,7 +4998,9 @@ seats the prefix the state member holds, on the operator's rulings of 2026-10-06
 **An optional value is absent only where nothing stands at its path.** Every optional
 value of this section, `headroom-bytes`, `library-path`, `load-bound-seconds` and
 `models-root`, reads
-as absent only where the path itself names nothing, which is
+as absent only where the path itself names nothing (`models-root`'s failures meet
+`check-model` alone, above, and an empty `models-root` refuses there rather than read as
+absent), which is
 asked of the link and never of its target. A dangling link, a directory, bytes that are
 not UTF-8, or a read the kernel refuses is the operator's file failing to read, and
 fails the invocation before any verb rather than standing a default the operator did not

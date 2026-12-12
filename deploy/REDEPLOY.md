@@ -380,7 +380,8 @@ Where the box's models lie elsewhere than the model mount `/mnt/weaver/models` a
 `<prefix>/models`, add `--models-root <path>` to both runs: the stack record then names it
 as `models-root`, and every agent `create-agent.sh` makes reads its artifact beneath it at
 `check-model` (`weaver-admin-Spec` section 9). The path is absolute, in printable ASCII,
-spelled one way and not `/`; it need not stand yet. Leaving the option out writes no key,
+spelled one way and not `/`, and is over no system tree, the admin base or the agents'
+directory (below); it need not stand yet. Leaving the option out writes no key,
 and each new agent's root names `/mnt/weaver/models`.
 
 **An agent made before the models root was configurable** has no `models-root` key and now
@@ -389,7 +390,14 @@ reads `/mnt/weaver/models`, where its `check-model` read the fixed mount
 unchanged. One whose artifact lies under `/mnt/weaver/model` refuses `off-mount` at its
 next `check-model` until its artifact moves beneath `/mnt/weaver/models`, or its root's
 `models-root` names the folder that holds it, written as root with the root's owner and
-mode (`HowToDeployANewAgent.md` section 0's agent-root row).
+mode (`HowToDeployANewAgent.md` section 0's agent-root row). The file holds one line: an
+absolute path in printable ASCII ending in no space, spelled one way (no trailing `/`,
+no empty, `.` or `..` component), not `/`, and neither, nor inside, nor holding `/etc`,
+`/usr`, `/boot`, `/proc`, `/sys`, `/dev`, `/run`, `/root`, `/var/lib/weaver`,
+`/var/lib/weaver-agent`, the admin base or the agents' directory (`weaver-admin-Spec`
+section 9). An empty file is not the default: remove the file for that. A value out of
+these rules refuses that agent's `check-model` alone, `ConfigInvalid` with the reason on admin's
+standard error, and every other verb, an unload among them, goes on.
 
 Where Weaver Web's install has laid gate-con, add `--gate-con <path>` to both runs: the
 stack record then names it as `gate-con-binary`, the install tuple records it, and every

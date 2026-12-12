@@ -656,7 +656,9 @@ one check". At pairing, admin's `check-model` line reads the serving decode bind
 base as root, and confirms its precision against the binding's `file-type` and its bytes
 against the binding's `sha256` (`weaver-admin-Spec` section 4,
 `weaver-admin-operator-contract` section 8.13). It reads beneath one models root alone,
-the model mount or the stack's models directory, every file opened beneath a descriptor
+the agent's models root (its root's `models-root`, by default the model mount
+`/mnt/weaver/models`, which a configured root replaces) or the stack's models
+directory, every file opened beneath a descriptor
 held on that root, so no other account can steer the root read off it. Last, every path
 the check resolved resolves again to the object it opened, and the check confirms each
 file's bytes as its one read found them. It and the load trust one boundary, stated once
@@ -1303,8 +1305,9 @@ surface, and the console's documents name it.
 
 ### 7.5 Storage
 
-**Two mount points are fixed, the model's and the state's.** The model mount is
-required. The state mount is required only where the declaration elects state, on the
+**Two mount points, the model's and the state's.** The model mount is the agent's
+models root, `/mnt/weaver/models` unless its root's `models-root` names another folder,
+and is required. The state mount is required only where the declaration elects state, on the
 operator's ruling of 2026-11-15, and an agent whose declaration elects no state runs on
 the model mount alone. The mounts carry what the agent keeps, per section 7.1. **The
 agent's territory stays at `/var/lib/weaver-agent/weaver-<agent>/`**, on the operator's

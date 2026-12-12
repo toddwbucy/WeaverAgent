@@ -153,10 +153,6 @@ if [ "$GATE_CON_GIVEN" = 1 ]; then
   refusal=$(gate_con_refusal "$GATE_CON")
   [ -z "$refusal" ] || die "$refusal"
 fi
-if [ "$MODELS_ROOT_GIVEN" = 1 ]; then
-  refusal=$(models_root_refusal "$MODELS_ROOT")
-  [ -z "$refusal" ] || die "--models-root: $refusal"
-fi
 [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || die "the manifest sha256 '$SHA' is not 64 lowercase hex digits"
 SET=$(realpath -e -- "$SET_ARG" 2>/dev/null) && [ -d "$SET" ] || die "the carry set $SET_ARG is not a directory"
 [ "$HERE" = "$SET/deploy" ] \
@@ -169,6 +165,10 @@ ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
 STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 OPERATOR=${WEAVER_OPERATOR:-${SUDO_USER:-$USER}}
 AGENT_DIR=${WEAVER_AGENT_DIR:-/var/lib/weaver-agent}
+if [ "$MODELS_ROOT_GIVEN" = 1 ]; then
+  refusal=$(models_root_refusal "$MODELS_ROOT" "$ADMIN_BASE" "$AGENT_DIR")
+  [ -z "$refusal" ] || die "--models-root: $refusal"
+fi
 PROGRAM_DIRS=${WEAVER_PROGRAM_DIRS:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
 [[ "$PREFIX" == /?* ]] || die "WEAVER_PREFIX $PREFIX is not an absolute path below /"
 LOOP_PYTHON=${WEAVER_LOOP_PYTHON:-/usr/bin/python3}

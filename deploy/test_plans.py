@@ -3088,9 +3088,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # weaver-admin-Spec section 9: a record naming no models-root gives
         # each new root /mnt/weaver/models, said in the plan, and a record
         # naming one has it copied as written; a value out of
-        # models_root_refusal's shape is refused at the plan, before anything
-        # is made. Perturbations: write no key, keep the singular default, or
-        # drop the judgment, and a case fails.
+        # models_root_refusal's shape, or over a guarded tree, the admin base
+        # or the agents' directory, is refused at the plan, before anything
+        # is made. Perturbations: write no key, keep the singular default,
+        # drop the judgment or the bases, and a case fails.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         plan = self.create()
         self.assertEqual(plan.returncode, 0, plan.stderr)
@@ -3102,7 +3103,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # The plans below start clean, so each refusal is the value's and not
         # the standing agent's.
         self.reset_made()
-        for bad in ("relative/models", "/srv/../models", "/", "/srv/models/"):
+        for bad in ("relative/models", "/srv/../models", "/", "/srv/models/", "/etc/models",
+                    str(self.config / "models"), str(self.root)):
             with self.subTest(models_root=bad):
                 (self.stack / "models-root").write_text(bad + "\n")
                 refused = self.create()
@@ -6643,28 +6645,69 @@ esac
         judged by models_root_refusal before anything is built, an empty one
         refused rather than read as no option, and the key written after
         `agent-directory` (weaver-admin-Spec section 9). The shape: absolute,
-        printable ASCII, one spelling, not `/`. Perturbations: drop the
-        judgment, a spelling rule, or the write, and a case fails."""
-        judge = lambda value: subprocess.run(
+        printable ASCII, one spelling, not `/`, and neither is, lies inside
+        nor holds a guarded tree or a base the caller names. **The record is
+        written as the script writes it**: the fixture's run stops before the
+        install, so the script's own stack-record step, from `say "stack
+        record"` to the admin base, runs with sudo standing in, and the file
+        it leaves is read. Perturbations: drop the judgment, a spelling rule,
+        a guarded tree, the holding direction, or the write, misname its key,
+        or put it under a branch, and a case fails."""
+        judge = lambda value, *trees: subprocess.run(
             ["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
-                           f"models_root_refusal {shlex.quote(value)}"],
+                           f"models_root_refusal {' '.join(shlex.quote(v) for v in (value, *trees))}"],
             text=True, capture_output=True, timeout=20).stdout
-        for good in ("/mnt/weaver/models", "/srv/weaver-models", "/a"):
+        for good in ("/mnt/weaver/models", "/srv/weaver-models", "/a", "/var/lib/weaver-models"):
             self.assertEqual(judge(good), "", good)
         for bad in ("", "relative", "/", "//", "/a/", "/a//b", "/a/./b", "/a/../b", "/a/..", "/a/.",
                     "/a b ", "/a\tb", "/caf\u00e9"):
             self.assertIn("the models root", judge(bad), repr(bad))
+        for guarded in ("/etc", "/etc/weaver/admin/m", "/usr/share/m", "/boot/m", "/proc/m", "/sys/m", "/dev/m",
+                        "/run/m", "/root/m", "/var/lib/weaver/m", "/var/lib/weaver-agent/a", "/var/lib", "/var"):
+            self.assertIn("lies inside or holds", judge(guarded), guarded)
+        for value, said in (("/srv/agents/a", "lies inside or holds /srv/agents"),
+                            ("/srv", "lies inside or holds /srv/admin"), ("/srv/models", "")):
+            self.assertEqual(judge(value, "/srv/admin", "/srv/agents").startswith("the models root") ,
+                             bool(said), value)
+            self.assertIn(said, judge(value, "/srv/admin", "/srv/agents"), value)
+        self.assertEqual(judge("/srv/models", "/"), "")
         result = self.bootstrap("--models-root", "relative/models")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
         result = self.bootstrap("--models-root", "")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
+        result = self.bootstrap("--models-root", "/etc/models")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--models-root: the models root /etc/models is, lies inside or holds /etc", result.stderr)
+        result = self.bootstrap("--models-root", str(self.root / "new-agents" / "m"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"lies inside or holds {self.root / 'new-agents'}", result.stderr)
         text = (DEPLOY / "bootstrap-stack.sh").read_text()
-        write = '[ -z "$MODELS_ROOT" ] || w models-root "$MODELS_ROOT"'
-        self.assertIn(write, text)
-        self.assertLess(text.index("w agent-directory"), text.index(write))
-        self.assertLess(text.index('refusal=$(models_root_refusal "$MODELS_ROOT")'), text.index('say "plan"'))
+        self.assertLess(text.index('refusal=$(models_root_refusal "$MODELS_ROOT" "$ADMIN_BASE" "$AGENT_DIR")'),
+                        text.index('say "plan"'))
+        lines = text.splitlines()
+        step = "\n".join(lines[lines.index('say "stack record"'):
+                                lines.index('sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"')])
+        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\n'
+                    'sudo() { if [ "$1" = install ]; then shift; local a=(); while [ $# -gt 0 ]; do '
+                    'case $1 in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; install "${a[@]}"; '
+                    'else "$@"; fi; }\n')
+        for models_root in ("/srv/weaver-models", ""):
+            with self.subTest(models_root=models_root):
+                stack = self.root / f"stack-step-{bool(models_root)}"
+                ran = subprocess.run(["bash", "-c", stand_in + step],
+                                     env={**self.env, "STACK": str(stack), "PREFIX": "/opt/weaver",
+                                          "AGENT_DIR": "/var/lib/weaver-agent", "GATE_CON": "",
+                                          "MODELS_ROOT": models_root},
+                                     text=True, capture_output=True, timeout=20)
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                self.assertEqual((stack / "agent-directory").read_text(), "/var/lib/weaver-agent\n")
+                if models_root:
+                    self.assertEqual((stack / "models-root").read_text(), models_root + "\n")
+                    self.assertEqual((stack / "models-root").stat().st_mode & 0o777, 0o644)
+                else:
+                    self.assertFalse((stack / "models-root").exists())
 
     def test_a_rollback_puts_back_the_gate_con_key_its_run_wrote(self):
         """**A rolled-back run leaves the stack record's gate-con-binary as
@@ -8337,8 +8380,9 @@ esac
     def test_install_carry_names_the_models_root_as_bootstrap_does(self):
         """**A carried box gets the models root --models-root names**
         (weaver-admin-Spec section 9): install-carry.sh judges it by
-        models_root_refusal before anything else, refusing a relative one
-        with no sudo and nothing placed; the plan names the key, or says
+        models_root_refusal, with the admin base and the agents' directory,
+        before anything is placed, refusing a relative one or one over a
+        guarded tree with no sudo and nothing placed; the plan names the key, or says
         none is written and the default stands; the install writes it into
         the record. Perturbations: drop the judgment or the write, and a
         case fails."""
@@ -8346,6 +8390,11 @@ esac
         result = self.install_carry(carried, sha, "--install", "--models-root", "relative/models")
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
+        self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+        self.assertFalse(self.run_prefix.exists())
+        result = self.install_carry(carried, sha, "--install", "--models-root", "/var/lib/weaver-agent")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("is, lies inside or holds /var/lib/weaver-agent", result.stderr)
         self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
         self.assertFalse(self.run_prefix.exists())
         result = self.install_carry(carried, sha)

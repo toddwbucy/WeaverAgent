@@ -411,7 +411,7 @@ fn root_plan_actual_admin_process() {
         library_path: None,
         shell_binary: None,
         load_bound: Duration::from_secs(10),
-        models_root: std::path::PathBuf::from(crate::model_check::MODELS_ROOT_DEFAULT),
+        models_root: Ok(None),
         territory: root.clone(),
         territory_fd: None,
         save_points: None,

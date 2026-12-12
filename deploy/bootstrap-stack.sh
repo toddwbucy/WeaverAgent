@@ -137,16 +137,16 @@ if [ "$GATE_CON_GIVEN" = 1 ]; then
   refusal=$(gate_con_refusal "$GATE_CON")
   [ -z "$refusal" ] || die "$refusal"
 fi
-if [ "$MODELS_ROOT_GIVEN" = 1 ]; then
-  refusal=$(models_root_refusal "$MODELS_ROOT")
-  [ -z "$refusal" ] || die "--models-root: $refusal"
-fi
 
 PREFIX=${WEAVER_PREFIX:-/opt/weaver}
 ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
 STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 OPERATOR=${WEAVER_OPERATOR:-${SUDO_USER:-$USER}}
 AGENT_DIR=${WEAVER_AGENT_DIR:-/var/lib/weaver-agent}
+if [ "$MODELS_ROOT_GIVEN" = 1 ]; then
+  refusal=$(models_root_refusal "$MODELS_ROOT" "$ADMIN_BASE" "$AGENT_DIR")
+  [ -z "$refusal" ] || die "--models-root: $refusal"
+fi
 
 # A carry set touches no prefix on this box.
 [ -n "$CARRY" ] || refuse_python_install "$PREFIX" "$PREFIX/bin"

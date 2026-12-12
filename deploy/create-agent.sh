@@ -562,7 +562,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/admin-service.sh"
 # record. `check-model` reads the artifact beneath it or `<prefix>/models`.
 MODELS_ROOT=$(stack_key models-root optional) || exit 1
 if [ -n "$MODELS_ROOT" ]; then
-  refusal=$(models_root_refusal "$MODELS_ROOT")
+  refusal=$(models_root_refusal "$MODELS_ROOT" "$ADMIN_BASE" "$AGENT_DIR")
   [ -z "$refusal" ] || die "the stack record's models-root: $refusal"
 else
   MODELS_ROOT=$MODELS_ROOT_DEFAULT

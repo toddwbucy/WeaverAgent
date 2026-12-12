@@ -9,7 +9,8 @@
 //! beneath one models root alone. It is a function of its roots, the owner
 //! standing for root, the directory the ancestors are judged from, and the
 //! agent account's ids, so its instruments run with a scratch root: the verb
-//! passes the two fixed roots, uid 0, `/` and the agent account, and no
+//! passes the agent's models root and `<prefix>/models`, uid 0, `/` and the
+//! agent account, and no
 //! environment variable reaches the root program (the Spec election of
 //! 2026-12-10, point 5).
 //!
@@ -42,13 +43,21 @@ use weaver_types::{
 
 /// **`check-model`, steps 1 to 5 of Spec section 4**: under the invocation
 /// lock, with the agent down, the declaration read and parsed alone, then the
-/// check over the serving decode binding, reading beneath the model mount or
-/// the stack's own `<prefix>/models`, `<prefix>` the worker's (the
+/// check over the serving decode binding, reading beneath the agent's models
+/// root (its root's `models-root`, judged here alone) or the stack's own
+/// `<prefix>/models`, `<prefix>` the worker's (the
 /// election's point 6), judged against the agent's own account.
 pub(crate) fn run(
     config: &crate::ServiceConfig,
     agent: &weaver_types::AgentName,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    // **The models root is judged here alone** (Spec section 9): a file out
+    // of shape refuses this verb before any lock, and no other verb reads it.
+    let models_root = crate::models_root(&config.models_root, &config.models_root_guarded())
+        .map_err(|failure| {
+            diag!("weaver-admin: check-model: {failure}");
+            LifecycleRefusal::ConfigInvalid { field: None }
+        })?;
     let run_directory = config.run_directory();
     let _invocation = crate::start::take_invocation_lock(
         &run_directory,
@@ -79,7 +88,7 @@ pub(crate) fn run(
     }
     let binding = &declaration.spu_instruction.decoder.model_binding;
     let roots = Roots {
-        roots: models_roots(&config.models_root, &config.worker),
+        roots: models_roots(&models_root, &config.worker),
         root_owner: 0,
         ancestors_from: PathBuf::from("/"),
     };

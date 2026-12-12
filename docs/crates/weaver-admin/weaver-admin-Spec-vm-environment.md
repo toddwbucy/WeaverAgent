@@ -42,7 +42,9 @@ Per `weaver-admin-PRD` sections 7.5 and 4.1.
 **The two mount points are `/mnt/weaver/models` and `/mnt/weaver/state`**, fixed by the
 operator's ruling of 2026-11-14, the model mount's name plural as the suite's profile,
 the appliance walk and Weaver Web name it. It is the default of the agent's
-`models-root` (`weaver-admin-Spec` section 9), which `check-model` reads beneath.
+`models-root` (`weaver-admin-Spec` section 9), which `check-model` reads beneath. **A
+configured models root replaces it**: where the agent's root names another folder, that
+folder is the model mount, and `/mnt/weaver/models` is neither read nor required.
 
 **The check is made in the load**, between load steps 3 and 4 as the charter's section
 4.1 places it, and `validate` runs it with the rest of the inventory, per the charter's
@@ -52,7 +54,7 @@ section 4.3. It reads the declaration's election of state from step 2.
 
 | Mount | Required | Refuses the load where |
 |---|---|---|
-| `/mnt/weaver/models` | always | nothing is mounted at the mount point |
+| the agent's models root, `/mnt/weaver/models` by default | always | nothing is mounted at the models root |
 | `/mnt/weaver/state` | where the declaration elects state | the declaration elects state and nothing is mounted at the mount point |
 
 An agent whose declaration elects no state runs on the model mount alone, and its load
@@ -66,8 +68,8 @@ nothing. The sizes of the required mounts are reported.
 
 **A layout on a disk the machine already uses shares that disk's room.** On the machine's
 own disk, what state and the model hold shares room with the territory and the system,
-and can fill it. The choice stays the operator's. **A model read under the model mount
-lies on the one filesystem mounted there**, with no mount beneath it, since the model
+and can fill it. The choice stays the operator's. **A model read beneath the agent's
+models root lies on the one filesystem mounted there**, with no mount beneath it, since the model
 check opens every part of the artifact with `RESOLVE_NO_XDEV`, per `weaver-admin-Spec`
 section 4, step 2. A bind mount of a folder meets that, and a recursive bind of a tree
 holding another mount does not.
