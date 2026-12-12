@@ -51,8 +51,11 @@ ROOT_STEPS = ("useradd", "groupadd", "usermod", "install", "chown", "chgrp", "ch
 # **The installed weaver-admin's stand-in** (the loop act's L2): it answers
 # `install-loop` as the root program does, `loop_installed` naming the frame's
 # sha256 where the header matches the bytes, and records each call beside the
-# fixture. INSTALL_LOOP_ANSWER replaces the answer line. Every other verb
-# answers nothing and exits 0.
+# fixture. INSTALL_LOOP_ANSWER replaces the answer line. It answers
+# `lay-schema` the same way (the declared schema's C1b): `schema_laid` naming
+# the frame's sha256, bytes, version and origin where the header matches the
+# bytes, each call recorded in lay-schema.ndjson, and LAY_SCHEMA_ANSWER
+# replaces the line. Every other verb answers nothing and exits 0.
 ADMIN_STAND_IN = r'''#!/usr/bin/env python3
 import hashlib, json, os, pathlib, sys
 if sys.argv[1:2] == ['install-loop']:
@@ -67,6 +70,20 @@ if sys.argv[1:2] == ['install-loop']:
         print(json.dumps({'kind': 'loop_installed', 'sha256': frame['sha256'], 'bytes': len(body)}))
     else:
         print(json.dumps({'kind': 'refused', 'reason': 'loop_refused'}))
+elif sys.argv[1:2] == ['lay-schema']:
+    head, _, body = sys.stdin.buffer.read().partition(b'\n')
+    frame = json.loads(head)
+    with open(pathlib.Path(sys.argv[0]).resolve().parents[2] / 'lay-schema.ndjson', 'a') as record:
+        record.write(json.dumps({'args': sys.argv[1:], 'base': os.environ.get('WEAVER_ADMIN_CONFIG'),
+                                 'frame': frame, 'sha256': hashlib.sha256(body).hexdigest(),
+                                 'bytes': len(body)}) + '\n')
+    if os.environ.get('LAY_SCHEMA_ANSWER'):
+        print(os.environ['LAY_SCHEMA_ANSWER'])
+    elif frame.get('length') == len(body) and frame.get('sha256') == hashlib.sha256(body).hexdigest():
+        print(json.dumps({'kind': 'schema_laid', 'sha256': frame['sha256'], 'bytes': len(body),
+                          'version': frame['version'], 'origin': frame['origin'], 'again': False}))
+    else:
+        print(json.dumps({'kind': 'refused', 'reason': 'schema_refused', 'cause': 'digest'}))
 '''
 # **The drop's clean start** (B3, #590): the PATH as_account hands a command
 # run as another account, sudo's default secure_path, and the rule that tells
@@ -1227,6 +1244,10 @@ elif name == 'sudo':
         identity = command.pop(0)
     if identity and command[:1] in (['env'], ['timeout']):
         command = clean_start(command, ['timeout', '0', 'setsid', '-w'])
+    # Root's admin named through env (create-agent.sh's lay-schema), read as
+    # the bare assignment the install-loop branch takes.
+    if not identity and command[:1] == ['env'] and command[1:2] and command[1].startswith('WEAVER_ADMIN_CONFIG='):
+        command = command[1:]
     op, *rest = command
     # **A drop sudo refuses** (#577): the walk's operator rule named (root)
     # alone, so `sudo -u <account>` failed before any look was made.
@@ -1431,7 +1452,7 @@ elif name == 'sudo':
         target = pathlib.Path(mapped(rest[-1]))
         assert target.is_relative_to(root), target
         sys.exit(1 if os.environ.get('ACL_FAIL') else 0)
-    elif op.startswith('WEAVER_ADMIN_CONFIG=') and rest[1:2] == ['install-loop'] and not os.environ.get('FIXTURE_ADMIN'):
+    elif op.startswith('WEAVER_ADMIN_CONFIG=') and rest[1:2] in (['install-loop'], ['lay-schema']) and not os.environ.get('FIXTURE_ADMIN'):
         # **The installed admin's install-loop, run as root with the base
         # named**: the fixture's own stand-in, under the tests' root, which
         # records the call, so a script that lays a loop is seen
@@ -1785,7 +1806,7 @@ class PlanTests(unittest.TestCase):
         for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "TRACE_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "RELAY_GROUPS", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
-                     "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER",
+                     "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER",
                      "KEEP_CGROUP", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
                      "LDD_MISSING", "CUDA_LIB_DIR", "DECOY_ENGINE", "LDD_ELSEWHERE", "LDD_STATIC",
                      "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE",
@@ -1890,6 +1911,12 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         """What the stand-in admin was asked to install: each call's
         arguments, base, header and the sha256 of the bytes after it."""
         record = self.root / "install-loop.ndjson"
+        return [json.loads(line) for line in record.read_text().splitlines()] if record.exists() else []
+
+    def lay_schema_calls(self):
+        """What the stand-in admin was asked to lay: each call's arguments,
+        base, header, and the sha256 and size of the bytes after it."""
+        record = self.root / "lay-schema.ndjson"
         return [json.loads(line) for line in record.read_text().splitlines()] if record.exists() else []
 
     def create_naming(self, *args):
@@ -3231,6 +3258,116 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertIn("no loop is installed: build the first one in Weaver Web", result.stdout)
                 self.assertNotIn(str(stale), result.stdout)
 
+    def test_create_agent_lays_template_1_by_default(self):
+        """**Every agent gets a schema** (the operator's word of 2026-12-12):
+        with no --schema, create-agent.sh plans template 1 and lays it once
+        the root is admitted, through the installed admin's `lay-schema` as
+        root, framed with its length, sha256, version 1 and origin
+        `weaveragent-template-1`, as operator and as root. The deploy copy is
+        the floor's fixture byte for byte. Perturbations: skip the lay, lay
+        before the admission, or frame another version or origin, and a case
+        fails."""
+        template = (DEPLOY / "schema-template-1.toml").read_bytes()
+        fixture = (DEPLOY.parent / "crates" / "weaver-types" / "tests" / "fixtures" / "schema-template-1.toml")
+        self.assertEqual(template, fixture.read_bytes())
+        digest = hashlib.sha256(template).hexdigest()
+        plan = self.create()
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertIn(f"schema          {(self.repo / 'deploy' / 'schema-template-1.toml').resolve()}, {len(template)} bytes, "
+                      f"sha256 {digest}, version 1, origin weaveragent-template-1 (template 1, no --schema "
+                      "given); laid by lay-schema once admitted", plan.stdout)
+        self.assertEqual(self.lay_schema_calls(), [])
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        for root_mode in (False, True):
+            with self.subTest(root_mode=root_mode):
+                self.reset_made()
+                if root_mode:
+                    self.root_mode()
+                result = self.create("--root-operator", "--apply") if root_mode else self.create("--apply")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = self.lay_schema_calls()
+                self.assertEqual(len(calls), 1, calls)
+                self.assertEqual(calls[0]["args"], ["lay-schema", "m1"])
+                self.assertEqual(calls[0]["frame"], {"length": len(template), "sha256": digest, "form": "schema",
+                                                     "version": 1, "origin": "weaveragent-template-1"})
+                self.assertEqual((calls[0]["sha256"], calls[0]["bytes"]), (digest, len(template)))
+                self.assertIn(f"   schema laid: {digest}, version 1, origin weaveragent-template-1\n", result.stdout)
+                self.assertLess(result.stdout.index("== admission"), result.stdout.index("== schema"))
+                self.assertLess(result.stdout.index("== schema"), result.stdout.index("== made"))
+
+    def test_create_agent_lays_the_schema_it_is_named(self):
+        """**--schema, --schema-version and --schema-origin name the agent's
+        schema together**, laid in place of template 1 with the version and
+        origin as given. Perturbation: lay template 1 whatever is named, and
+        the frame names it."""
+        named = self.root / "mine.toml"
+        named.write_bytes(b"# a schema of the operator's own\n")
+        digest = hashlib.sha256(named.read_bytes()).hexdigest()
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        result = self.create("--schema", str(named), "--schema-version", "7", "--schema-origin", "sv-a b", "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"sha256 {digest}, version 7, origin sv-a b; laid by lay-schema once admitted", result.stdout)
+        self.assertEqual([c["frame"] for c in self.lay_schema_calls()],
+                         [{"length": named.stat().st_size, "sha256": digest, "form": "schema", "version": 7,
+                           "origin": "sv-a b"}])
+
+    def test_create_agent_refuses_a_schema_partly_named_or_out_of_shape(self):
+        """**The schema's options are judged before anything is made**: all
+        three or none, each once, a version from 1 to 2^63 - 1 with no
+        leading zero, an origin of 1 to 255 printable ASCII bytes, and a
+        regular file of 1 to 65536 bytes. Each is refused at the plan, nothing
+        laid and admin never asked. Perturbation: drop a rule, and its row
+        plans."""
+        good = self.root / "good.toml"
+        good.write_bytes(b"# s\n")
+        empty = self.root / "empty.toml"
+        empty.write_bytes(b"")
+        large = self.root / "large.toml"
+        large.write_bytes(b"#" * 65537)
+        whole = lambda path=good, version="1", origin="o": (
+            "--schema", str(path), "--schema-version", version, "--schema-origin", origin)
+        rows = [
+            (("--schema", str(good)), "given together"),
+            (("--schema-version", "1", "--schema-origin", "o"), "given together"),
+            ((*whole(), "--schema-origin", "o"), "given together"),
+            (whole(origin=""), "given together"),
+            (whole(version="0"), "--schema-version is an integer"),
+            (whole(version="01"), "--schema-version is an integer"),
+            (whole(version="9223372036854775808"), "--schema-version is an integer"),
+            (whole(version="x"), "--schema-version is an integer"),
+            (whole(origin="o" * 256), "--schema-origin is 1 to 255"),
+            (whole(origin="a\tb"), "--schema-origin is 1 to 255"),
+            (whole(origin="caf\u00e9"), "--schema-origin is 1 to 255"),
+            (whole(path=self.root / "absent.toml"), "is not a regular file"),
+            (whole(path=self.root), "is not a regular file"),
+            (whole(path=empty), "and a schema is 1 to 65536"),
+            (whole(path=large), "and a schema is 1 to 65536"),
+        ]
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        for args, said in rows:
+            with self.subTest(args=args):
+                refused = self.create(*args, "--apply")
+                self.assertNotEqual(refused.returncode, 0, refused.stdout)
+                self.assertIn(said, refused.stderr)
+                self.assertFalse((self.config / "m1").exists())
+                self.assertEqual(self.lay_schema_calls(), [])
+        self.assertEqual(self.create(*whole(version="9223372036854775807")).returncode, 0)
+        self.assertEqual(self.create(*whole(origin="o" * 255)).returncode, 0)
+
+    def test_a_refused_lay_leaves_the_agent_made(self):
+        """**A lay admin refuses stops the run with the agent made**, naming
+        admin's answer and the verb that lays a schema, and asking for no
+        take-down. Perturbation: read any answer as laid, and the run ends
+        made with no schema."""
+        self.env.update(ALLOW_APPLY_CHECKS="1",
+                        LAY_SCHEMA_ANSWER='{"kind":"refused","reason":"schema_refused","cause":"grammar"}')
+        result = self.create("--apply")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn('m1 is admitted, but lay-schema did not lay', result.stderr)
+        self.assertIn('"cause":"grammar"', result.stderr)
+        self.assertTrue((self.config / "m1").is_dir())
+        self.assertNotIn("== made", result.stdout)
+
     def test_no_deploy_script_lays_a_loop(self):
         """**No deploy script lays a loop** (the operator's ruling of
         2026-12-08, and the loop brief's decision 5 that an update never
@@ -3277,6 +3414,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.log.unlink(missing_ok=True)
         (self.root / "attrs.json").unlink(missing_ok=True)
         (self.root / "install-loop.ndjson").unlink(missing_ok=True)
+        (self.root / "lay-schema.ndjson").unlink(missing_ok=True)
         for made in (self.config / "m1", self.config / ".m1.partial", self.folder, self.root / "m1"):
             shutil.rmtree(made, ignore_errors=True)
         self.rule.unlink(missing_ok=True)

@@ -1885,10 +1885,14 @@ laid (`weaver-types-Spec` section 2).
 
 **`lay-schema` lays the file and writes the key.** Admin-con reaches it through the
 operator contract's `lay_schema` (section 8.16), and an operator at the box runs the
-same line from a root shell. **`deploy/create-agent.sh` may lay a schema at creation**,
-where the operator names a schema file with its version and origin, by running
-`weaver-admin lay-schema <agent>` itself with that frame, so this crate stays the one
-writer of the file and the key. Its standard input is the operator contract's frame, as
+same line from a root shell. **`deploy/create-agent.sh` lays a schema at creation,
+template 1 where the operator names none** (the operator's word of 2026-12-12): its
+`--schema`, `--schema-version` and `--schema-origin`, given together, name the file,
+the version and the origin, and without them it lays `deploy/schema-template-1.toml`
+at version 1 with origin `weaveragent-template-1`. It runs `weaver-admin lay-schema
+<agent>` itself with that frame once the agent is admitted, so this crate stays the
+one writer of the file and the key, and a lay refused there leaves the agent made with
+no schema. Its standard input is the operator contract's frame, as
 `install-loop`'s: one line of at most 4096 bytes with its newline, exactly
 `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}` and no
 other member, `N` an integer from 1 to 65536, `<hex>` 64 lowercase hex characters, `V`

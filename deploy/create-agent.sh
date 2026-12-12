@@ -35,7 +35,18 @@
 # <size> (a cap on the agent's home as an ext4 project quota, such as 512M,
 # 64G or 2T in binary units, #585; without it the home is not capped), and
 # --root-operator (root runs it, on a single-purpose appliance where root is
-# the operator).
+# the operator), and --schema <file> --schema-version <n> --schema-origin
+# <string>, all three or none: the agent's schema, laid once it is admitted.
+#
+# **Every agent gets a schema** (the operator's word of 2026-12-12): without
+# --schema the script lays template 1, deploy/schema-template-1.toml, at
+# version 1 with origin `weaveragent-template-1`. It lays it through
+# `weaver-admin lay-schema <name>` as root once the root is admitted, so admin
+# stays the one writer of `schema.toml` and the declaration's `[state-schema]`
+# (weaver-admin-Spec section 4, the schema, laid). The script judges the
+# file's size and the two values' shape before anything is made, and admin
+# judges the grammar at the lay; a lay refused there leaves the agent made,
+# without a schema, and says how to lay one.
 #
 # **The adapter's digests are the operator's declared claims**, taken from the
 # conversion record and the fixture report, and this script computes nothing:
@@ -197,6 +208,8 @@ unset TURN_CONTEXT
 MAX_TOKENS_PER_TURN=4096
 # **The home's cap is unset until the flag gives it** (#585).
 unset HOME_QUOTA
+# **The schema: template 1 unless all three options name another.**
+SCHEMA_FILE='' SCHEMA_VERSION='' SCHEMA_ORIGIN='' SCHEMA_GIVEN=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --apply)    APPLY=1 ;;
@@ -227,6 +240,9 @@ while [ $# -gt 0 ]; do
     --context-capacity) [ $# -ge 2 ] || die "--context-capacity needs a count of tokens"; CONTEXT_CAPACITY=$2; shift ;;
     --turn-context)     [ $# -ge 2 ] || die "--turn-context needs continuous or independent"; TURN_CONTEXT=$2; shift ;;
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
+    --schema)           [ $# -ge 2 ] || die "--schema needs a path"; SCHEMA_FILE=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
+    --schema-version)   [ $# -ge 2 ] || die "--schema-version needs a count"; SCHEMA_VERSION=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
+    --schema-origin)    [ $# -ge 2 ] || die "--schema-origin needs a string"; SCHEMA_ORIGIN=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     *) printf 'unknown argument: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift
@@ -261,6 +277,27 @@ SESSION=${SESSION:-$NAME-001}
 # reader in the suite, admin's parser, this script's shell and the harness,
 # must agree on what a path is, and admin refuses a declared path carrying
 # one by name.
+# **The schema is named whole or not at all**, each of the three options
+# once, and template 1 where none is given (the operator's word of
+# 2026-12-12). The values take `[state-schema]`'s rules (weaver-types-Spec
+# section 2.1): a version from 1 to 2^63 - 1 with no leading zero, an origin
+# of 1 to 255 printable ASCII bytes, and a file of 1 to 65536 bytes read
+# here, before anything is made. The grammar is admin's to judge at the lay.
+if [ "$SCHEMA_GIVEN" -eq 0 ]; then
+  SCHEMA_FILE="$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/schema-template-1.toml"
+  SCHEMA_VERSION=1 SCHEMA_ORIGIN=weaveragent-template-1
+elif [ "$SCHEMA_GIVEN" -ne 3 ] || [ -z "$SCHEMA_FILE" ] || [ -z "$SCHEMA_VERSION" ] || [ -z "$SCHEMA_ORIGIN" ]; then
+  die "--schema, --schema-version and --schema-origin are given together, each once, or none of them for template 1"
+fi
+[[ "$SCHEMA_VERSION" =~ ^[1-9][0-9]{0,18}$ ]] && python3 -c 'import sys; sys.exit(0 if int(sys.argv[1]) < 2**63 else 1)' "$SCHEMA_VERSION" \
+  || die "--schema-version is an integer from 1 to 2^63 - 1 with no leading zero: '$SCHEMA_VERSION'"
+[ "${#SCHEMA_ORIGIN}" -le 255 ] && [[ "$(printf '%s' "$SCHEMA_ORIGIN" | LC_ALL=C tr -cd '\40-\176')" == "$SCHEMA_ORIGIN" ]] \
+  || die "--schema-origin is 1 to 255 printable ASCII bytes: '$SCHEMA_ORIGIN'"
+[ -f "$SCHEMA_FILE" ] && [ -r "$SCHEMA_FILE" ] || die "the schema file $SCHEMA_FILE is not a regular file this account reads"
+SCHEMA_BYTES=$(stat -L -c '%s' -- "$SCHEMA_FILE") || die "the schema file $SCHEMA_FILE cannot be read"
+[ "$SCHEMA_BYTES" -ge 1 ] && [ "$SCHEMA_BYTES" -le 65536 ] \
+  || die "the schema file $SCHEMA_FILE is $SCHEMA_BYTES bytes, and a schema is 1 to 65536"
+SCHEMA_SHA256=$(sha256sum -- "$SCHEMA_FILE" | cut -d' ' -f1)
 # **An adapter is declared whole or not at all**, per ADP-1: the table is
 # closed and every member required, so a partial set is refused here, naming
 # what is missing, rather than by the parse after every account is made.
@@ -1146,6 +1183,7 @@ elif [ -n "$GATE_CON_BINARY" ]; then
 fi
 plan "spu-binary      $SPU_BINARY$( [ -n "$SPU_OVERRIDE" ] && printf '  (--spu, in place of the stack record'"'"'s)' )"
 plan "operator key    $OPERATOR_UID ($OPERATOR)"
+plan "schema          $SCHEMA_FILE, $SCHEMA_BYTES bytes, sha256 $SCHEMA_SHA256, version $SCHEMA_VERSION, origin $SCHEMA_ORIGIN$( [ "$SCHEMA_GIVEN" -eq 3 ] || printf ' (template 1, no --schema given)' ); laid by lay-schema once admitted"
 plan "roles.toml      trace-reader = $ADMIN_USER"
 plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
 plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION, artifact $ARTIFACT; edited with sudoedit"
@@ -1722,6 +1760,32 @@ if [ -n "$GATE_CON_BINARY" ]; then
   laid
   printf '   %s laid, root:%s 0750, %s'"'"'s one r-x entry\n' "$GATE_PART" "$GATECON_USER" "$ADMIN_USER"
 fi
+# **The schema, laid through admin** (weaver-admin-Spec section 4, the
+# schema, laid): the file's bytes, read again here and framed with the digest
+# judged at the plan, go to `weaver-admin lay-schema` as root on standard
+# input, so admin writes the file and the key. Bytes changed since the plan
+# refuse `digest` at admin. A refusal leaves the agent made with no schema.
+say "schema"
+laying "the schema laid through lay-schema"
+SCHEMA_ANSWER=$(python3 -I -c '
+import json, sys
+body = open(sys.argv[1], "rb").read()
+head = {"length": int(sys.argv[2]), "sha256": sys.argv[3], "form": "schema",
+        "version": int(sys.argv[4]), "origin": sys.argv[5]}
+sys.stdout.buffer.write((json.dumps(head, separators=(",", ":")) + "\n").encode() + body)
+' "$SCHEMA_FILE" "$SCHEMA_BYTES" "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN" \
+  | root env WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" lay-schema "$NAME" 2>&1 | tail -n 1) || true
+python3 -I -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if d.get("kind") == "schema_laid" and d.get("sha256") == sys.argv[2] else 1)
+' "$SCHEMA_ANSWER" "$SCHEMA_SHA256" \
+  || die "$NAME is admitted, but lay-schema did not lay $SCHEMA_FILE: ${SCHEMA_ANSWER:-no answer}. Lay a schema with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4)"
+laid
+printf '   schema laid: %s, version %s, origin %s\n' "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN"
 say "made"
 # **The group add applies to a login taken after it.** `usermod -aG` changes
 # the account and not a process already running (#673, measured on the W4a

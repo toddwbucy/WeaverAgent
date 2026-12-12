@@ -673,6 +673,13 @@ sudo cat -- <schema.toml> \
 Admin-con reaches it through the service's version 8, `lay_schema`
 (`weaver-admin-operator-contract` section 8.16).
 
+**`create-agent.sh` has laid one already** (the operator's word of 2026-12-12): template
+1, `deploy/schema-template-1.toml` at version 1 with origin `weaveragent-template-1`,
+unless `--schema <file> --schema-version <n> --schema-origin <string>` named another.
+Its plan line `schema` names the file, its sha256, the version and the origin, and its
+run step `schema` says what was laid. The line above is for an agent whose lay was
+refused at creation, or one made before the schema.
+
 Admin-con reaches the same line through the service's version 4
 (`weaver-admin-operator-contract` section 8.12): `install_prompt` runs `seed`, and from
 version 8 `install-state`, `prompt`

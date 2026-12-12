@@ -786,6 +786,14 @@ one by hand, is taken down and made again with `create-agent.sh`
 move to an agent made with the default store, its prompt entered through admin's
 `install-state`; their scripts change in their own act.
 
+Every agent has a schema (the operator's word of 2026-12-12): once the root is admitted,
+`create-agent.sh` lays template 1 through admin's `lay-schema`, or the schema
+`--schema`, `--schema-version` and `--schema-origin` name together
+(`HowToDeployANewAgent.md` section 4). **An agent made before the schema holds none,
+and is taken down and made again under template 1** rather than laid by hand, so every
+agent's store is made under the same schema. A declared schema is never rolled back:
+`lay-schema` lays one once and refuses other bytes.
+
 Then, for each, once its first loop is installed (`HowToDeployANewAgent.md` section 4),
 since a new agent holds none:
 
