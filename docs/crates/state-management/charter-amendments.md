@@ -90,17 +90,18 @@ serving contract remains applicable.
 Replace the clauses that permit the turn to continue after loss of the derivative, that
 give the opener ownership of schema, and that permit silent ingest rejection. The exact
 targets are weaver-state-PRD section 3's "Losing the member loses the derivative and
-never the account" paragraph and section 4's "The schema is the loop's" paragraph, with
+never the account" paragraph and section 4's "The schema is the agent's" paragraph, with
 their continued-serving and missing-schema behavior. The replacement is:
 
-The store owns its schema, reads, and writes. A content write carries content selected
-from the tap with its attribution and the required classification. The store accepts the
-complete filing atomically or refuses it. Acceptance is evidence that the write
-committed to the in-memory holdings. The harness receives that acceptance before
-considering the filing complete. A refused filing, broken carry, or failed store is a
-failure of the operating state flow and stops serving. A correct classifier rejection is
-decided before this write and is not a refused filing. [STORE-1 through STORE-5, SEAM-1,
-SEAM-2, FLOW-4, FLOW-5]
+The store builds and enforces the agent's laid schema, which Weaver Web writes and admin
+lays (the operator's rulings of 2026-12-11), and owns its reads and writes. A content
+write carries content selected from the tap with its attribution and the required
+classification. The store accepts the complete filing atomically or refuses it.
+Acceptance is evidence that the write committed to the in-memory holdings. The harness
+receives that acceptance before considering the filing complete. A refused filing,
+broken carry, or failed store is a failure of the operating state flow and stops
+serving. A correct classifier rejection is decided before this write and is not a
+refused filing. [STORE-1 through STORE-5, SEAM-1, SEAM-2, FLOW-4, FLOW-5]
 
 A halted run takes no save point. The last published save point remains the default
 starting state. There is no attempt to publish incomplete holdings as the next starting
@@ -227,9 +228,9 @@ normal load reads the stored prompt and never files it again. A new prompt requi
 new seed and chain. Diagnostic preload does not seed a serving agent. No configuration
 contains a prompt. [PERSIST-5 through PERSIST-7, PROMPT-1]
 
-Amend admin PRD 3, 4.1 and 8 for the pre-agent seed duty. Admin's fixed `seed` verb,
-reached over admin-con's `install_prompt` ask (`weaver-admin-operator-contract` version
-4) or from a root shell, reads the prompt on standard input and its certificate,
+Amend admin PRD 3, 4.1 and 8 for the pre-agent seed duty. Admin's fixed
+`install-state` verb, reached over admin-con's `install_prompt` ask
+(`weaver-admin-operator-contract` version 4) or from a root shell, reads the prompt on standard input and its certificate,
 verifies their attribution, and asks a temporary member to insert the exact bytes.
 This exception exists before an agent is created. It carries no prompt to a loaded
 agent and grants no arbitrary turn-input verb. Normal load selects and verifies the

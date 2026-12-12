@@ -251,11 +251,13 @@ is owed nothing back, as for every distillate (`weaver-harness-state-contract` s
 `state.write` took it whole, and `false` otherwise: where the load stood no tee, where
 the tee was lost before the write, or where this write's own feed lost it. In each
 `false` case the write stands on the record and not in state. **`true` reports the tee's
-taking, not the member's landing.** A loop's own schema, once the opener carries one,
-may refuse a landing, and the refused landing rolls back whole as any distillate's does
-(`weaver-state-Spec` section 3): the write stands on the record and not in state, and a
-later read finds the value before it, or none. This contract asks nothing of a loop's
-schema: a loop whose schema refuses its own writes reads that refusal back. The recorder
+taking, not the member's landing.** A loop's write lands in the neutral substrate and
+never in a table the agent's laid schema declares, a cut the
+operator approved on 2026-12-11, so a declared table's constraint refuses an Install
+state row and never a loop's landing (`weaver-state-Spec` section 4). A landing the
+store fails rolls back whole as any distillate's does (`weaver-state-Spec` section 3):
+the write stands on the record and not in state, and a later read finds the value
+before it, or none. The recorder
 feeds the tee inside the submit, on the harness's own thread, before the line is queued
 for the disk, and keeps whether it has lost a tee (`weaver-trace` `writer.rs`,
 `tee_lost`). That alone reads `false` on a load that never stood one, so the code act
@@ -361,7 +363,7 @@ version.
 `Ports` offers more than the seat. None of these crosses, and an ask naming one is a
 break:
 
-- `seed`. The system prompt enters state through admin's `seed` verb, in a run under
+- `seed`. The system prompt enters state through admin's `install-state` verb, in a run under
   the `Seeding` binding that raises no gate and runs no loop (`weaver-harness-Spec`
   section 6.1, `weaver-admin-Spec`).
 - `elide` and `replay`.
@@ -963,7 +965,7 @@ Version 2 lands with these, in the same act:
   turn.
 - `weaver-agent-PRD` sections 5.5 and 9: the loop is the laid wire file, with no
   compiled loop, and its install is no longer parked. Section 6.1: no work prompt
-  enters through admin, and the system prompt enters through admin's `seed`.
+  enters through admin, and the system prompt enters through admin's `install-state`.
 - `weaver-types-Spec` section 4: `FaultCase::LoopBroken`.
 - `weaver-spu-Spec` section 6 and the adapter amendment (ADP-7): the declared set and
   the switch per generation, and `model.request` naming the adapter each generation ran

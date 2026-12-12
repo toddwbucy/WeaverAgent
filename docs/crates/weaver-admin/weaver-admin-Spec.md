@@ -142,7 +142,8 @@ and `stat`, are all covered, as are the calls section 6.1's containment adds (`s
 `mkdirat`, `openat`, `fchmod`, `fchown`, `unlinkat`, `renameat`, `fsync`, and `read`
 and `write` on cgroup files), and the gate lines' (`killpg` for the bound's kill of
 the command's group, `prctl`'s no-new-privileges and `geteuid` in the account's pre-exec,
-through `nix`'s `signal` and `process` features), and the state-form seed's
+through `nix`'s `signal` and `process` features), and the sealed memfds of the enter, a
+state-form install's entries and the laid schema
 (`memfd_create` and `fcntl`'s `F_ADD_SEALS`, through `nix`'s `memfd` and `fs`
 features, section 4). **The raw `libc` calls this crate makes
 are listed here, all of them**, each made through `nix`'s re-exported `libc`, adding no
@@ -265,8 +266,14 @@ operator's ruling of 2026-12-02, `seed`, `read-prompt` and `list-save-points`, w
 carry the system prompt in and out and list the save points (section 4, the prompt and
 the save points), and, since the precision act on the operator's ruling of 2026-12-09,
 `check-model`, which confirms the declared base against its file at pairing (section 4,
-the model's check at pairing), with the agent name as the one further argument, which
-every verb takes. **The verbs are the application layer's primitives,
+the model's check at pairing), and, since the declared schema's act on the operator's
+rulings of 2026-12-11, `lay-schema`, which lays the agent's schema file once and writes
+the declaration's `[state-schema]` beside it (section 4, the schema, laid), with the
+agent name as the one further argument, which every verb
+takes. `seed` is renamed `install-state` on the operator's ruling of 2026-12-11, the old
+word kept as its alias while the service speaks version 8 (section 4, the prompt and the
+save points).
+**The verbs are the application layer's primitives,
 and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
 each verb keeps one promise and does inside the agent only what that promise needs, and
 a choice between outcomes that its caller should make is left to the caller, admin-con,
@@ -326,11 +333,13 @@ argument.
 **The role split of #50 is which command lines a role's rule grants**: an observer's
 grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operator's adds
 `validate`, `load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`,
-`install-loop`, `gate-request`, `gate-adopt`, `seed` and `check-model`. **Nothing
+`install-loop`, `gate-request`, `gate-adopt`, `install-state`, its alias `seed`,
+`check-model` and `lay-schema`. **Nothing
 is read from the caller**: no argument the caller chose, which the rule forbids, and
-nothing on standard input but `install-loop`'s, `gate-adopt`'s and `seed`'s, which are
-the loop's text, the console's answer and the prompt's text in the frames section 4
-states, and `restore`'s, the save point's name, each judged before a byte is laid or
+nothing on standard input but `install-loop`'s, `gate-adopt`'s, `install-state`'s and
+`lay-schema`'s, which are the loop's text, the console's answer, the prompt's text or
+the agent's state, and the schema file's bytes in the frames section 4 states, and
+`restore`'s, the save point's name, each judged before a byte is laid or
 handed on, and never an argument or a path. **The cause is the uid sudo
 reports and nothing else**: where the invocation runs as root under sudo, this crate
 reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a malformed value
@@ -380,19 +389,24 @@ without a password, used with `sudo -n`. The operator's human account is never u
 the machine, and the operator's own sudo keeps asking for a password. The reasoning is
 three rules at once. **Human and machine accounts stay separate**, so nothing the
 machine does runs as the person. **Least privilege**: the weaver-admin account holds the
-fixed lines and nothing else, and since root owns the declaration, the kept prompts and
-the published save points and the access group only reads them, a compromised service
+fixed lines and nothing else, and since root owns the declaration, the laid schema, the
+kept prompts and the published save points and the access group only reads them, a
+compromised service
 can write none of them. What it can lay is an agent's loop, only through `install-loop`,
 which judges the text and the folder and records the digest, gate-con's config, only
 through `gate-adopt`, which runs gate-con's own check of the answer and records the
-config's digest, and a new prompt, only through `seed`, which judges the text, records
-its digest and publishes a save point holding it (section 4). The admin-con account holds no line, no group of an agent's and
-no reader role. **Two audit records each answer their own question**: WeaverWeb's audit
-names the operator as the person who asked, and the box's record carries the service uid
-sudo reports as the account that ran it. The same account is the boundary file's
-`trace-reader`, per section 9, so the service's one other contact with the agent is that
-same account. The box's gate-con account, `weaver-gatecon`, is the one caller every gate
-rule names, per `weaver-gate-world-contract` section 1, holds each agent's gate group
+config's digest, a new prompt and the agent's state, only through `install-state`, which
+judges the text, records its digest and publishes a save point holding it, and the
+agent's schema, only through `lay-schema`, which judges the bytes against the frame's
+digest and the schema grammar, writes the declaration's `[state-schema]` itself, and
+never replaces a schema laid (section 4). The admin-con account
+holds no line, no group of an agent's and no reader role. **Two audit records each
+answer their own question**: WeaverWeb's audit names the operator as the person who
+asked, and the box's record carries the service uid sudo reports as the account that ran
+it. The same account is the boundary file's `trace-reader`, per section 9, so the
+service's one other contact with the agent is that same account. The box's gate-con
+account, `weaver-gatecon`, is the one caller every gate rule names, per
+`weaver-gate-world-contract` section 1, holds each agent's gate group
 `weaver-<agent>-gate` and never an agent's own group (the gate's door, section 6), and
 holds no line here, and neither `weaver-admin` nor `weaver-admincon` is in any gate
 rule, so no account reaches another's door. An agent whose rule names its own per-agent
@@ -522,7 +536,7 @@ section 3 states where that obligation lands now.
 |---|---|---|
 | Operator, graceful | `weaver-admin unload` (root, or the connector's sudo rule) | the graceful unload |
 | Operator, force | `weaver-admin force-unload` | the forced unload |
-| Operator, other verbs | `load`, `save-point`, `restore`, `show`, `validate`, `stop`, `seed` | as named |
+| Operator, other verbs | `load`, `save-point`, `restore`, `show`, `validate`, `stop`, `install-state` (and its alias `seed`), `lay-schema` | as named |
 | Dialer | a connection to the gate, admitted by uid | a request; a `system` line from any dialer is a refused request |
 | Tool | a return through the gate | a tool result |
 | Harness (the worker) | the coordination socket, the gate channel, the state seam, the decode seam | turns, the record, answers |
@@ -565,11 +579,11 @@ section 3 states where that obligation lands now.
 
 **A diagnostic binding has no gate** (the operator's ruling of 2026-10-09 on #1; `weaver-agent-PRD` section 6.1): its Gate column reads absent in every state, every gate step (the raise, `ToolInterrupt`, the quiesce, the drain's refusals through the gate, the lower) is skipped, and each state's other columns hold as written, but for three states its harness column does not follow: **it runs no wind-down, so it goes from S4 straight to S6, skipping S5** (`weaver-harness-Spec` section 6, item 3); **it takes no save point, so S6 is the lower alone and S9 is unreachable**; and S3 has no tool call out through a gate. It keeps no state, so its `Left` carries `no_state` true and concludes by the no-state row (`Closed`), graceful or forced.
 
-**A `Seeding` binding has no gate, no SPU and no loop** (the operator's ruling of 2026-12-02; section 4, the prompt and the save points): its Gate column reads absent in every state and every gate step is skipped, as for a diagnostic binding. It serves no turn, so S3 is unreachable, and `seed` drives it through one path alone: S1, S2, then the leave `seed` directs at once, from S4 straight to S6 with no wind-down (S5 skipped), S6 being the save point alone with no lower, then S7, S8a and S0, the save point published the latest. It keeps state, so its `Left` carries the save point and `no_state` false. **A state-form seed's entries are written inside S2**: the harness writes and reads back each entry before it answers the enter, so S4 is reached only with every entry landed, and an entry that does not read back is the enter's refusal, rolled back as any enter's (`weaver-harness-Spec` section 6.1). A run that does not reach S8a by that path publishes nothing new at its `seed`, though a save point it took stays in the room and the next recovery publishes it as any run's (section 4).
+**A `Seeding` binding has no gate, no SPU and no loop** (the operator's ruling of 2026-12-02; section 4, the prompt and the save points): its Gate column reads absent in every state and every gate step is skipped, as for a diagnostic binding. It serves no turn, so S3 is unreachable, and `install-state` drives it through one path alone: S1, S2, then the leave `install-state` directs at once, from S4 straight to S6 with no wind-down (S5 skipped), S6 being the save point alone with no lower, then S7, S8a and S0, the save point published the latest. It keeps state, so its `Left` carries the save point and `no_state` false. **A state-form install's entries are written inside S2**: the harness writes and reads back each entry before it answers the enter, so S4 is reached only with every entry landed, and an entry that does not read back is the enter's refusal, rolled back as any enter's (`weaver-harness-Spec` section 6.1). A run that does not reach S8a by that path publishes nothing new at its `install-state`, though a save point it took stays in the room and the next recovery publishes it as any run's (section 4).
 
 **Transitions: the operator's verbs.** Each cell is the next state, what is recorded and what is answered. "Refuse X" leaves the state unchanged. The lock rule precedes the state (`weaver-agent-PRD` section 6.1, commands one at a time): a verb that needs the invocation lock while another invocation holds it refuses `InvocationInFlight`, whatever the state, `show` alone reading beside a holder (and `read-loop`, `read-prompt` and `list-save-points`, which take no lock and are no column of this table) and `force-unload` alone joining one, and only a holder that is an `unload` (the forced unload, joining, below). The cells of S1 and S4 to S11 are for that holder living; a verb that finds the invocation lock free there, its holder killed, is outside the envelope and gets the conservative answer below (outside the envelope).
 
-| State | `load` | `unload` (graceful) | `force-unload` | `save-point` | `restore` | `show` | `seed` |
+| State | `load` | `unload` (graceful) | `force-unload` | `save-point` | `restore` | `show` | `install-state` |
 |---|---|---|---|---|---|---|---|
 | S0 | S1 | nothing to do: `Unloaded` | nothing to do: `Unloaded` | refuse `OutOfOrder` | names the save point for the next load | `Unloaded` | S1, under the `Seeding` binding (section 4) |
 | S0d | S1: the load publishes the room's finished save points as recovered, and records the reset from the marker. Where the agent's cgroup still holds a run's leftovers (section 6.1, A3), it refuses `AgentRunning` naming them, killing nothing (I8) | kills the agent's cgroup whole where it holds leftovers (section 6.1, the run end), then publishes the room's finished save points as recovered first (section 6), refusing `SavePointNotTaken` naming `published` where a publication refuses or leaves a file. Then `Unloaded`, the marker left as it stands, so the next load records the cause it carries (`Open` records `NoCleanUnload`, `Forced` records `ForcedUnload`) | kills the leftovers and publishes the room first as `unload` does, refusing the same way. Then `Unloaded`, the marker left as it stands: a force on an agent already down ended no run, so the next load records the cause the marker holds | refuse `OutOfOrder` | first publishes the room's finished save points as recovered, as `load` does here, refusing `AgentRunning` where leftovers stand and `SavePointNotTaken` naming `published` where a publication refuses, then names the save point for the next load, so no recovered line outranks it; the marker left as it stands | `Unloaded`, or `InTransition` with the leftovers named where the agent's cgroup holds any (section 6.1, A3, and the ladder's (iv)) | S1 under the `Seeding` binding, after the recovery `load` makes here, refusing `AgentRunning` as `load` does where leftovers stand |
@@ -586,8 +600,15 @@ section 3 states where that obligation lands now.
 The live restore, a reload of state without a process restart, is A5's, with the decode seam's `Reopen`; A5 adds its row. Until then `restore` names the save point the next load restores only while the agent is down (S0, S0d, and S8b once the run lock is freed, from the last two after publishing the room's finished save points as recovered, section 4), and refuses `AgentRunning` while a run holds the run lock (S2, S3, S9, and S8b while it is held): the run's own leave, or the recovery that follows it, publishes under a later ordinal and would outrank the name, and nothing changes on a live agent (the Planner's ruling of 2026-12-02 on #715).
 
 **`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state. **`gate-request` and `gate-adopt` change no state of this table either**: each takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it makes gate-con's key or lays gate-con's config (section 4), neither of which the agent reads. **`read-prompt` and `list-save-points` change no
-state and take no lock**, answering alike in every state. **`check-model` is answered only in S0 and S0d, as `seed` is, and changes no state of this table**: it takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and refuses `AgentRunning` wherever `seed` refuses it, since its read of the whole base would otherwise hold the lock against an `unload` or a `force-unload` of a serving agent for minutes. In S0 and S0d it reads the declared base and answers, starting nothing and publishing nothing (section 4). **`seed` is answered only in
-S0 and S0d**: it takes the invocation lock and the run lock as `load` does, so it
+state and take no lock**, answering alike in every state. **`check-model` is answered only in S0 and S0d, as `install-state` is, and changes no state of this table**: it takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and refuses `AgentRunning` wherever `install-state` refuses it, since its read of the whole base would otherwise hold the lock against an `unload` or a `force-unload` of a serving agent for minutes. In S0 and S0d it reads the declared base and answers, starting nothing and publishing nothing (section 4). **`lay-schema` is answered only in
+S0 and S0d, as `install-state` is, and changes no state of this table**: it takes the
+invocation lock and the run lock as `install-state` takes them, so it refuses
+`InvocationInFlight` and `AgentRunning` wherever `install-state` refuses them, and in S0
+and S0d it lays the schema file and writes the declaration's `[state-schema]`, or finds
+both written, standing no run,
+recovering nothing and publishing nothing (section 4, the schema, laid).
+**`install-state` is answered only in S0 and S0d**, and its alias `seed` is answered as
+it is: it takes the invocation lock and the run lock as `load` does, so it
 refuses `InvocationInFlight` where an invocation holds the one and `AgentRunning` where a
 run holds the other, and in S0 and S0d it stands its own run under the `Seeding`
 binding, S1, S2, S4, S6, S7, S8a and S0 with no gate raised and no turn served (the
@@ -723,7 +744,7 @@ A join after step 2 finds no socket and waits for the unload's conclusion (the f
 | I6 | **Only what this crate published loads.** A save point is loadable only with a manifest line, judged by its bytes; a finished name exists only for an acknowledged save point; the latest is the manifest's highest ordinal that judges sound. | section 6 |
 | I7 | **Cache and state agree.** A load or a restore seats only the state member's identity answer and replays nothing; the KV cache is built from it. | the rulings of 2026-10-06 |
 | I8 | **A load never ends a run.** A held run lock refuses it and changes nothing. | this section |
-| I9 | **Record order.** Within a run: `load` first; then the `admin.act` records the enter handed, in the queue's order; under the `Seeding` binding, the prompt's turnless system message next, then a state-form seed's turnless `state.write` events, one per entry in the entries' order, and no turn; `save_point` before `unload`; the release's faults and any recorder pressure before `unload`; `unload` last, the terminal event, nothing authored after it, the depth check after it skipped: the SPU and the member are released first and `unload` carries the release outcome. | `weaver-harness-Spec` section 6 |
+| I9 | **Record order.** Within a run: `load` first; then the `admin.act` records the enter handed, in the queue's order; under the `Seeding` binding, the prompt's turnless system message next, then a state-form install's turnless `state.write` events, one per entry in the entries' order, and no turn; `save_point` before `unload`; the release's faults and any recorder pressure before `unload`; `unload` last, the terminal event, nothing authored after it, the depth check after it skipped: the SPU and the member are released first and `unload` carries the release outcome. | `weaver-harness-Spec` section 6 |
 
 **The bounds (I3)**, on the operator's ruling of 2026-10-09 recorded on #1. The drain (S4) and the wind-down (S5) are unbounded by default, and `force-unload` is the recourse. An agent may declare a drain bound and a wind-down bound, in seconds, in its declaration's `[lifecycle]` table (`drain-bound`, `wind-down-bound`, per `weaver-types-Spec` section 2), which this crate parses and passes to the harness on the enter (`EnterPayload.drain_bound`, `wind_down_bound`, each absent where the declaration is silent), the harness's only source; **the harness answers them back on `Observe`, on `LoadFacts`** (`weaver-types-Spec` section 4.2), and this crate's unload reads its graceful deadline from that observation before it directs the leave and never parses the declaration again, so its deadline and the harness's timing agree by construction (the Planner's ruling of 2026-10-12, B3), a missing word reading as undeclared; where it does, a leg past its bound turns the leave forced from where it stands, with no `forced_by`, the cause staying the graceful caller's. This crate's wait follows: with no bounds declared, a graceful unload waits for `Left` without a deadline, a force joining lock-free so I3 holds; with one declared alone, it waits without a deadline too, the other phase being unbounded; with both declared, its bound is the drain's plus the wind-down's plus 150 seconds. **Where the observation taught no bounds**, the harness silent (`Unanswered`), the leave is directed as above under the forced bound, 150 seconds from its dial, so a graceful unload against a silent harness is bounded (I3). Each declared bound is a whole number of seconds above zero. The drain is the wait for `GateQuiesced` and the turn's finish together, so a declared drain bound covers both. The legs from the lower on (the lower, the save point's four legs, `unload`, the release) are bounded each, as `weaver-harness-Spec` section 6 names them, and sum inside 150 seconds. A join's escalation bound is the leave's 150 seconds: a joined forced leave still takes its save point, whose answer leg is 120 seconds. These bounds run from the moment the force can act.
 
@@ -1284,9 +1305,10 @@ adds is the mapping and not a second statement of the parse.
 system prompt is state: the parse takes the declaration's text alone, the serving and
 diagnostic enters carry no prompt in bytes or by digest, and every load seats what the
 member holds. Of the prompt and the declaration, the one digest a load computes is the
-declaration's, `declaration` on the enter, per `weaver-admin-harness-contract` section
-5. **The prompt enters state through this crate's `seed` verb alone**, on the operator's
-ruling of 2026-12-02, which replaces the ruling of 2026-10-06's path through the gate:
+declaration's, `declaration` on the enter, per `weaver-admin-harness-contract`
+section 5. **The prompt enters state through this crate's `install-state` verb alone**,
+on the operator's ruling of 2026-12-02, which replaces the ruling of 2026-10-06's path
+through the gate:
 the verb reads the prompt on its standard input and stands one run under the `Seeding`
 binding, whose enter carries the text (the prompt and the save points, below). **The
 enter carries the operator's uid**, `operator`, the value the root's `operator` key
@@ -1314,8 +1336,9 @@ that read as ready. An applet compiled in and not listed refuses, since
 nothing, and a binary that answers no listing refuses, failing closed. Running it is
 trusting what the stack installed, as the organ binaries already judged are trusted.
 **Every inventory judges the shell and builds its grant**, `restore`'s included, since
-every verb that reads a declaration takes the one inventory, `check-model` excepted,
-which takes the parse alone (the model's check at pairing, below), so none holds a serving
+every verb that reads a declaration takes the one inventory, `check-model` and
+`lay-schema` excepted, which take the parse alone (the model's check at pairing, and the
+schema, laid, below), so none holds a serving
 binding electing `sh` without its grant. The grant, which the enter carries, is the two paths this crate authors as deployment facts, `shell-binary` and the run directory's `commands/`, the
 gate reading no root of this crate's (`weaver-types-Spec` section 2). Any failure refuses with `BoundaryUnverified`,
 nothing is repaired, and nothing is built, per charter section 2. **The model
@@ -1372,16 +1395,62 @@ declined: the leg's standing is the declaration's fact and not the directory's,
 per `weaver-state-PRD` section 4 and issue #381, and a missing binary is never
 read as an absent member. Absent, the election resolves to the embedded engine
 under that same requirement. **Every agent has a member** (the operator's ruling of
-2026-12-02): `none` retires, and once the prompt code act removes it from the grammar a
-declaration electing it refuses `ConfigInvalid` naming `state-store.engine`, per
-`weaver-types-Spec` section 2. Until then `none` declines the member and requires
-nothing, and refuses a state election beside it, `ConfigInvalid` naming
-`state-election`. An engine
+2026-12-02): `none` is out of the grammar, and a declaration electing it refuses at the
+parse, `ConfigInvalid` naming `state-store.engine`, per `weaver-types-Spec` section 2.
+So every serving agent stands a member and needs a laid schema (below). An engine
 this build does not provide refuses at the declaration's parse, `ConfigInvalid`
 naming `state-store.engine`, per `weaver-types-Spec` section 2, and the walk's
 two questions to the service engine's gates retired with that engine on the
 operator's ruling of 2026-10-02 on #1. The grant surface is not judged here, only read, at the
 enter and again at the leave, per `weaver-trace-PRD` section 3.1.
+
+**The schema is judged here too, as of 2026-12-11**, on the operator's rulings of that
+day that the agent owns its schema, that nothing on the agent's side changes it, and
+that the tee's filter is part of it (the schema, laid, below). **A serving binding and
+`install-state`'s `Seeding` binding need a laid schema**, and a diagnostic binding none:
+a diagnostic declaration carries no `[state-schema]`, the parse refusing one `BadValue`
+naming `state-schema` (`weaver-types-Spec` section 2), so a diagnostic inventory skips
+the schema's judgment, opens no `schema.toml`, resolves the default election below and
+hands an enter naming no `schema`. A diagnostic member stands no declared table and
+proves no named query, the preload door's opener carrying no schema in this act
+(`weaver-state-Spec` section 4). Under a
+serving or `Seeding` binding, the inventory refuses `ConfigInvalid` naming
+`state-schema` where the declaration names no schema, the parse taking one without
+`[state-schema]`, since a new agent's declaration carries none until its schema is laid
+(`weaver-types-Spec` section 2). Where it names one, the inventory opens `schema.toml`
+beneath the territory's descriptor without following a link and without blocking, judges
+it on that descriptor
+as `agent.toml` is judged (section 9), and reads it through that descriptor alone, at
+most one byte past 65536. It refuses `ConfigInvalid` naming `state-schema` where no file
+stands, where the bytes' sha256 is not `[state-schema].sha256`, or where the floor's
+schema grammar refuses them (`weaver-types-Spec` section 2.1), so a
+schema not laid, or another than the one declared, never stands a member. A file that
+stands and does not judge refuses `BoundaryUnverified` naming it, never read as no file.
+So `validate`, `load`, `restore` and `install-state` of a serving agent refuse naming
+`state-schema` until `lay-schema` has laid the schema, and `check-model` and
+`lay-schema`, which take the parse alone, never meet this judgment. A file standing
+where the declaration names no schema, which a lay stopped between its two writes
+leaves, refuses as no schema named,
+and the same lay asked again completes it. **The schema's judgment is the inventory's
+last**, after the loop's (below, the loop folder), so a new agent, which holds neither,
+refuses naming `loop`, the answer `deploy/create-agent.sh`'s closing probe owes a new
+agent's `validate`, and an agent with its loop installed and no schema laid refuses
+naming `state-schema`. `install-state` judges no loop and meets the schema's judgment
+directly.
+**The election the tee applies is resolved from the file's `[election]`**, whose grammar
+is the retired `[state-election]`'s unchanged, and an absent `[election]` resolves to
+every kind with no payload path, `all_kinds` true and the keys empty, as a diagnostic
+binding, which names no schema, resolves. **A serving or `Seeding` enter
+carries the bytes as read and their sha256** (`weaver-admin-harness-contract` section
+3), and the harness hands them to the member in its opener
+(`weaver-harness-state-contract` section 2). **This crate links no engine**, so it
+judges the file's grammar and digest and never the SQL of a named query: the member
+stands each declared table beside `event` and `field` and proves each named query
+against the stood schema at its open, and a query it cannot prove refuses the enter
+there (`weaver-state-Spec` section 3). The declaration's `[state-election]` retires and
+refuses `UnknownField` naming `state-election`, as `[restore]` does (`weaver-types-Spec`
+section 2). Nothing is cached between verbs, so every serving or `Seeding` inventory
+reads the file again.
 
 **Every election but `none` requires the member's own account too, as of
 2026-09-15**, per issue #545. The account is `weaver-<name>-state`, derived
@@ -1460,7 +1529,7 @@ point's bytes are judged here**, before any process exists, under this crate's c
 through the descriptor it opens and never by path: the entry judgment of section 9 (a
 regular file, not a link, root's, mode 0640, grouped to the access group (judged by
 name, section 9), carrying no access-control entry beyond its mode), a stamp line
-of the format's seven members, a check over the bytes that holds, a digest equal to the
+of the format's eight members, a check over the bytes that holds, a digest equal to the
 manifest's and a published name computable from the stamp per `weaver-state-Spec`
 section 3, and any of these failing refuses `ConfigInvalid` naming the save point, so a
 damaged save point never reaches the member and the operator names another. **The judgment is the member's format rule read twice, and held equal by one corpus**:
@@ -1473,7 +1542,10 @@ schema is the member's to judge**, at the opener and answered on the enter's `re
 ask of `weaver-harness-state-contract` section 2: this crate links no engine and the
 member's vector carries no flag, so the one party that can read the schema a save point
 stands under against the one it runs is the member, and a mismatch refuses the enter
-there, before `load` is authored. **The lineage that crosses the enter is resolved here
+there, before `load` is authored. The schema it runs includes the laid file, whose
+sha256 the save point's stamp names, so a save point taken under another schema refuses
+there too (`weaver-state-Spec` section 3).
+**The lineage that crosses the enter is resolved here
 from the stamp and the manifest line**: the digest, the run, the sequence and the last
 turn the stamp covers, and `named_at_restore`, true where the line arrived by the
 `restore` verb; `built_from` stays absent until the offline builder's runner lands, which
@@ -1789,35 +1861,180 @@ one byte past 256 KiB. It answers on standard output:
   why a load would refuse. That covers a piece out of shape, a `loop/` with no wire file,
   an empty file, a file of more than one link, and a file past the bound.
 
+**The schema, laid.**
+
+**The agent owns its schema, and nothing on the agent's side changes it**, on the
+operator's rulings of 2026-12-11: "the agent owns it own schema. HOWEVER that schema is
+created by weaverweb ... we do not allow the agent to edit its own schema", and "a
+changed schema makes a new agent". Weaver Web writes the file and keeps it as a numbered
+version, this crate lays it in the agent's territory once, and the state member stands
+its tables and enforces them (`weaver-state-Spec` section 3). The loop, the gate, the
+harness and the member never write it, and no verb replaces it: a changed schema is a
+new agent, made on a clean appliance with its schema and its state brought in, so there
+is no replace and no migration in place. **Its grammar is the floor's**
+(`weaver-types-Spec` section 2.1), and **the declaration binds it by
+digest**: `[state-schema]` names the file's `sha256`, over its bytes as laid with no
+canonical form, Weaver Web's `version` and the producer's `origin`. **Weaver Web writes
+no agent file**, on the planning seat's note of 2026-12-11 on a measurement of Weaver
+Web: it hands over the file's bytes and names their sha256, version and origin. So
+`[state-schema]` is written on the agent's side, and **this crate is its one writer**:
+`lay-schema` writes both the laid file and the declaration's `[state-schema]`, or
+refuses. **So the key and the laid bytes cannot disagree: admin writes both, or
+refuses.** A new agent's declaration carries no `[state-schema]` until its schema is
+laid (`weaver-types-Spec` section 2).
+
+**`lay-schema` lays the file and writes the key.** Admin-con reaches it through the
+operator contract's `lay_schema` (section 8.16), and an operator at the box runs the
+same line from a root shell. **`deploy/create-agent.sh` may lay a schema at creation**,
+where the operator names a schema file with its version and origin, by running
+`weaver-admin lay-schema <agent>` itself with that frame, so this crate stays the one
+writer of the file and the key. Its standard input is the operator contract's frame, as
+`install-loop`'s: one line of at most 4096 bytes with its newline, exactly
+`{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}` and no
+other member, `N` an integer from 1 to 65536, `<hex>` 64 lowercase hex characters, `V`
+an integer from 1 to 2^63 - 1 and `<string>` a string of 1 to 255 bytes, each a
+printable ASCII byte (0x20 to 0x7E), the rules of `[state-schema]`'s `version` and
+`origin` (`weaver-types-Spec` section 2.1). Then exactly `N` bytes and the end of input,
+read as `install-loop` reads it, within 30 seconds of its start. Then, in order:
+
+1. **The input is judged**, each refusing `SchemaRefused` naming its cause before any
+   lock is taken, and nothing is written: `frame`, `digest` and `encoding`, as
+   `install-loop`'s step 1, `frame` also naming a `version` or an `origin` outside its
+   rule.
+2. **The locks are taken** as `install-state` takes them: the invocation lock, then the
+   run lock. A held run lock refuses `AgentRunning`, an invocation in flight
+   `InvocationInFlight`, and from S0d a cgroup still holding a run's leftovers
+   `AgentRunning` naming them, killing nothing (section 3.0). It stands no run, recovers
+   nothing and publishes nothing, and holds both locks until it answers, so no load
+   reads the territory beside a lay.
+3. **The declaration and the bytes are judged**, under the locks. It takes the parse
+   alone, as `check-model` does (the model's check at pairing, below), the territory
+   judged first as every verb's (section 9). A declaration that does not parse refuses
+   `ConfigInvalid` as the parse names it, a declaration electing the retired `none`
+   among them (`weaver-types-Spec` section 2). One whose binding stands no declared
+   table, a diagnostic binding, refuses `ConfigInvalid` naming `state-schema`, since the
+   key would make the parse refuse it. Bytes the floor's schema grammar refuses
+   (`weaver-types-Spec` section 2.1) refuse `SchemaRefused` naming the member the parse
+   names. **The lay judges the file under the grammar and proves no named query**: this
+   crate links no engine, so a query is proved only by the state member at its open
+   (`weaver-state-Spec` section 3). A laid file whose query does not prove refuses the
+   first serving load or `install-state` that stands the member, the member answering
+   `restored` with `query-refused: <name>`, and a laid schema is never replaced. The
+   remedy is a new agent laid with a corrected file, on the operator's ruling of
+   2026-12-11 that a changed schema is a new agent. Proving each query before the file
+   is handed over is the producer's, Weaver Web's.
+4. **What stands is read**, and decides what is written. Where `schema.toml` stands in
+   the territory, it is opened, judged on its descriptor and read as the inventory
+   opens, judges and reads it (above, the schema is judged here too), and a file that
+   stands and does not judge refuses `BoundaryUnverified` naming it. Then:
+   - **Nothing is laid and the declaration names no schema**: the file is laid (step 5),
+     then the key is written (step 6).
+   - **The laid bytes and the declaration's three members equal this frame's**: nothing
+     is written, and the answer names `again` true.
+   - **The file stands with these bytes and the declaration names no schema**, which a
+     lay stopped between its two writes leaves: the key is written (step 6), and the
+     file is left as it stood.
+   - **Any other case** refuses `SchemaRefused` naming `laid` and writes nothing: other
+     bytes laid, a declaration naming another schema or other members, or one naming a
+     schema where no file stands. A changed schema is a new agent, so nothing is ever
+     replaced.
+5. **The file is laid once, and never replaced.** The temporary `.schema.toml.partial`
+   is made beneath the territory's descriptor with `O_EXCL` and set to
+   `root:weaver-<agent>-admin 0640` through its descriptor, as `agent.toml` and the kept
+   prompts are (section 9), a stale one a killed lay left removed first, under the
+   locks. It is written and synced, renamed into place with `RENAME_NOREPLACE`, so a lay
+   never replaces a file whatever stands at the name, and the territory is synced.
+6. **The key is written into the declaration**, whole. The temporary
+   `.agent.toml.partial` is made beneath the territory's descriptor with `O_EXCL` and
+   set through its descriptor to the owner, group and mode `agent.toml` was judged at,
+   `root:weaver-<agent>-admin 0640` (section 9), a stale one a killed lay left removed
+   first. It receives the declaration's bytes as the parse read them, a line feed where
+   they do not end in one, then the table appended: `[state-schema]`, then `sha256`,
+   `version` and `origin` as the frame names them, one to a line, `origin` a TOML basic
+   string with each `"` and `\` escaped. The temporary is parsed again by the floor's
+   parse and its `[state-schema]` compared with the frame's three, so a declaration a
+   load would not read is never put in place. It is synced, and **directly before the
+   rename `agent.toml` is read again and compared byte for byte with what the parse
+   read**: an operator's edit of the declaration while the lay held its locks, which
+   admin's locks do not cover, refuses `SchemaRefused` naming `laid` with the temporary
+   removed and nothing renamed, so an edit is never lost under the appended key. A
+   rerun of the lay reads the edited declaration. Otherwise it is renamed over
+   `agent.toml`, and the territory is synced. This rename is the one write of a lay that
+   replaces a file, and what it replaces is the same declaration with the table
+   appended. An edit that lands between that second read and the rename is the one
+   window left, as narrow as `sudoedit`'s own rename.
+7. **Both are judged again** by the inventory's own judge of the schema, the same code,
+   the declaration parsed again from the territory and the file read beneath it, so a
+   lay the inventory would refuse is never answered laid. A refusal here answers the
+   judge's refusal, with what was written left in place.
+8. **The outcome is recorded and answered.** The `admin.log` line names the sha256 and
+   the byte count, the frame's `version` and `origin`, and which of the two it wrote,
+   the file, the key, both or neither, and the act's record is queued as every verb's
+   but the four reads' (section 8). The answer is `SchemaLaid`, naming `sha256`,
+   `bytes`, `version`, `origin` and `again`, true where both stood already and nothing
+   was written.
+
+A refusal before a rename leaves the territory as it stood, the temporaries removed, and
+a lay stopped between its two renames leaves the file laid and the key unwritten, which
+every inventory refuses as no schema named and the same lay asked again completes. The
+declaration's other members are never changed by a lay. A hand edit of `[state-schema]`
+through `sudoedit` that moves it off the laid bytes refuses at every inventory, as a
+schema not laid does. No verb reads the file back: Weaver Web keeps the bytes it wrote
+and names their digest in the frame. The file is read by the inventory of every verb
+that takes it (above), and by no verb that ends or reads a run. **The instrument is
+perturbation.** A lay whose bytes differ from a laid file, and one whose `version` or
+`origin` differs from the declaration's, each refuse `laid` and leave the file and the
+declaration as they stood, watched to fail when the comparison is dropped. A lay into a
+new agent's declaration writes the key, which then parses to the frame's three, watched
+to fail when step 6 is dropped. A lay asked again after one stopped between its two
+writes writes the key and answers `SchemaLaid`, watched to fail when that case is
+dropped. A serving load whose declaration names no schema refuses `ConfigInvalid`
+naming `state-schema`, and so does one whose declared schema is not laid, each watched
+to fail when the inventory's look is dropped. A diagnostic load's inventory opens no
+`schema.toml` and hands an enter naming no `schema`, watched to fail when the look runs
+whatever the kind, and the diagnostic inventory then refuses naming `state-schema`.
+
 **The prompt and the save points.**
 
-**`seed` enters the system prompt into state**, on the operator's ruling of 2026-12-02
-that every administrative task goes through admin-con, the prompt included, and his
-answers of the same day: the seeding enters the prompt "with no generation", and "a new
-prompt replaces the old". It is the one path by which a prompt enters state: the gate
-refuses every `system` line (`weaver-gate-world-contract` section 2). Admin-con reaches
-it through the operator contract's `install_prompt` (section 8.12), and an operator at
-the box runs the same line from a root shell.
+**`install-state` is `seed` renamed**, on the operator's ruling of 2026-12-11, "Seed is
+renamed Install state". The old word `seed` stays an alias of `install-state` while the
+service speaks version 8: the same verb, the same input and the same answers, reached by
+its own fixed line, which an operator's rule grants beside `install-state`'s. The act
+that opens version 9 removes it (`weaver-admin-operator-contract` section 8.16). The
+binding `Seeding` and the answers `PromptSeeded` and `StateSeeded` keep their names in
+this act.
 
-**`seed` also enters the agent's named state entries beside the prompt**, on the
-operator's ruling of 2026-12-10 that an agent's path is pairing, then Prepare state, then
-the loop, and his pick on the hub of the same day, "fill the store as it is now, with
-seed widened to carry named entries", whose design reads "Admin's seed writes each entry
-as a write event in its one run and publishes the save point" (hub choice c-mxhwirb2-2).
-Admin-con reaches it through `seed_state` (section 8.14), on the same root line. **A seed
-replaces all of state**: its `Seeding` run restores no save point, so the next load holds
-the seed's prompt and entries alone, and whatever a loop wrote since the last seed is
-gone from the next load, though it stays in the trace, and a rebuild from the trace
-honours the seed, following the lineage the record names, where the seed's `load` names
-none (`weaver-state-Spec` section 3).
-An entry is removed by seeding without it.
+**`install-state` enters the system prompt into state**, on the operator's ruling of
+2026-12-02 that every administrative task goes through admin-con, the prompt included,
+and his answers of the same day: the `Seeding` run enters the prompt "with no
+generation", and "a new prompt replaces the old". It is the one path by which a prompt
+enters state: the gate refuses every `system` line (`weaver-gate-world-contract` section
+2). Admin-con reaches it through the operator contract's `install_prompt` (section
+8.12), and an operator at the box runs the same line from a root shell.
+
+**`install-state` also enters the agent's named state entries beside the prompt**, on
+the operator's ruling of 2026-12-10 that an agent's path is pairing, then Prepare state,
+then the loop, and his pick on the hub of the same day, "fill the store as it is now,
+with seed widened to carry named entries", whose design reads "Admin's seed writes each
+entry as a write event in its one run and publishes the save point" (hub choice
+c-mxhwirb2-2). **An entry whose key names a table of the laid schema carries that
+table's rows**, on the operator's ruling of 2026-12-11 that Install state sends each
+table as one entry (step 2, below). Admin-con reaches it through the operator contract's
+`install_state` (section 8.16), on the same root line, and through its `seed_state`
+(section 8.14) on the alias's. **An install replaces all of state**: its `Seeding` run restores no save point,
+so the next load holds the install's prompt and entries alone, and whatever a loop wrote
+since the last install is gone from the next load, though it stays in the trace, and a
+rebuild from the trace honours the install in the event and field rows it rebuilds,
+following the lineage the record names, where the install's `load` names none, and
+rebuilds no declared table's rows in this act (`weaver-state-Spec` section 3). An entry
+is removed by an install without it.
 
 **Its standard input is the operator contract's frame**, as `install-loop`'s: one line
 of at most 4096 bytes with its newline, then exactly `N` bytes and the end of input, read
 as `install-loop` reads it, within 30 seconds of its start. The line takes one of two
 forms:
 - **The prompt form**, exactly `{"length":N,"sha256":"<hex>"}`, `N` an integer from 1 to
-  32768. The bytes are the prompt's text, and the seed enters no entry.
+  32768. The bytes are the prompt's text, and the install enters no entry.
 - **The state form**, exactly `{"length":N,"sha256":"<hex>","form":"state"}`, `N` an
   integer from 1 to 262144. The bytes are one JSON object with two members, `prompt` then
   `entries`: `prompt` the prompt's text as a JSON string, and `entries` an array of at
@@ -1854,38 +2071,66 @@ digest, and the count is the array's length. Then, in order:
    member in the answer is at most about 1640 bytes, and 32 of them about 52.5 KB beside
    the answer's other members.
 2. **The agent is judged** as the load's inventory judges it (this section), its
-   declaration, boundary files and territory included, with one exception named for
-   `seed`: the loop is not judged, neither the agent's folder beside the config base
-   and its ancestors nor `loop/`, since the `Seeding` run stands no loop and reads
-   none, so an agent with no loop laid seeds while its load still refuses
-   `ConfigInvalid` naming `loop` (the planning seat's answer of 2026-12-04 on #739). Every
-   agent stands a state member, since a prompt held nowhere is seated nowhere: a
-   declaration electing `none` refuses at the parse, which admin answers
-   `ConfigInvalid` naming `state-store.engine` (`weaver-types-Spec` section 2).
-   **Then `identity` is judged**, still before any lock: a prompt
-   whose `identity` answer would pass the state seam's 1 MiB answer bound
+   declaration, boundary files, territory and laid schema included, with one exception
+   named for `install-state`: the loop is not judged, neither the agent's folder beside
+   the config base and its ancestors nor `loop/`, since the `Seeding` run stands no loop
+   and reads none, so an agent with no loop laid installs its state while its load still
+   refuses `ConfigInvalid` naming `loop` (the planning seat's answer of 2026-12-04 on
+   #739). An agent whose declaration names no schema, or whose declared schema is not
+   laid, refuses `ConfigInvalid` naming `state-schema`, as its load does (the schema is
+   judged here too, above), since the member stands the declared tables before the run
+   writes an entry and an entry's key may name one. So a new agent's schema is laid
+   before its state is installed. Every agent stands a state member, since a prompt held
+   nowhere is seated nowhere: a declaration electing `none` refuses at the parse, which
+   admin answers `ConfigInvalid` naming `state-store.engine` (`weaver-types-Spec`
+   section 2). **Then `identity` is judged**, still before any lock: a prompt whose
+   `identity` answer would pass the state seam's 1 MiB answer bound
    (`weaver-harness-state-contract` section 3) refuses `PromptRefused` naming
-   `identity`, so no seeded prompt is one a load cannot seat. Its cost needs the
-   declaration's session, so it follows the agent's judgment: an oversized prompt to
-   an agent whose declaration does not parse refuses `ConfigInvalid` first. Within the
+   `identity`, so no installed prompt is one a load cannot seat. Its cost needs the
+   declaration's session, so it follows the agent's judgment: an oversized prompt to an
+   agent whose declaration does not parse refuses `ConfigInvalid` first. Within the
    escaped bound of step 1 no prompt reaches the 1 MiB, and the check stands as the
-   seam's own. **Then the enter is rendered** (#743): the enter that will carry the
-   prompt to the harness, at its widest (the run's reference of the length every minted
-   one has, the largest ordinal, a reset for the longer reason, every binary a run may
-   hand named in the stack, and under the state form the `entries` member at its widest,
-   a 64-hex digest and a count of 32), must fit one coordination envelope of 64 KiB
+   seam's own. **Then each entry whose key names a table of the laid schema is judged as
+   that table's rows**, still before any lock, on the operator's ruling of 2026-12-11
+   that Install state sends each table as one entry. Its `value` is a JSON array of
+   objects, one per row, an empty array installing the table with no row. Each object
+   holds only the table's columns, each at most once, and every `required` column and
+   the key column present and not `null`. A value present is of its column's type: an
+   `integer` column's an integer from -2^63 to 2^63 - 1, the engine's range, narrower
+   than the write grammar's, a `boolean` column's `true` or `false`, a `text` column's a
+   string, and a `json` column's any value of the write grammar, held as its compact
+   spelling. A column that is not required may be absent or
+   `null`, and absent reads as `null`. No two rows hold the same key value. The entry's
+   spelling is held to the 61440 bytes every entry's is (step 1), so a table's rows are
+   at most one entry's bound. An entry out of these rules refuses `PromptRefused` naming
+   `entries`, as step 1's entries refuse, and an entry whose key names no table is
+   judged by step 1 alone and lands as before. **The key alone decides**: an existing
+   agent's entry carried into a schema whose table bears its key's name, `entries` under
+   template 1 (`weaver-types-Spec` section 2.1), is judged as that table's rows, and one
+   holding a string, or any value that is not those rows, refuses `PromptRefused` naming
+   `entries`, before any lock. So an agent holding such an entry is not carried under
+   template 1 until the query ask lands, since a loop that reads that key by `read`
+   would lose it. Choosing another template, or another key for the entry, is the
+   operator's and Weaver Web's. **Then the enter is rendered** (#743): the enter that
+   will carry the prompt to the harness, at its widest (the run's reference of the
+   length every minted one has, the largest ordinal, a reset for the longer reason,
+   every binary a run may hand named in the stack, the `schema` member at
+   its widest with all four of its members, a 64-hex `sha256`, `bytes` 65536, `version`
+   2^63 - 1 and an `origin` of 255 bytes each escaped, 510 bytes with every byte a `"`
+   spelled `\"`, and under the state form the `entries` member at its widest, a 64-hex
+   digest and a count of 32), must fit one coordination envelope of 64 KiB
    (`weaver-types-Spec` section 4), else `PromptRefused` naming `frame`. The escaped
    bound keeps the prompt to half the envelope. The enter carries the declaration's
-   digest, not its text, so this refuses only a declaration whose parse hands on a member
-   wide enough to carry the enter past it, such as a session's name, which the grammar
-   does not bound. Nothing is taken before any of these checks, so the order costs
-   nothing, and nothing is laid. The enter is judged again on the inventory taken under
-   the run lock (step 3), before the room is touched or the copy laid, so a declaration
-   saved since this step refuses the same way.
+   digest, not its text, so this refuses only a declaration
+   whose parse hands on a member wide enough to carry the enter past it, such as a
+   session's name, which the grammar does not bound. Nothing is taken before any of
+   these checks, so the order costs nothing, and nothing is laid. The enter is judged
+   again on the inventory taken under the run lock (step 3), before the room is touched
+   or the copy laid, so a declaration saved since this step refuses the same way.
 3. **The locks are taken** as a load takes them: the invocation lock, then the run lock.
-   A held run lock refuses `AgentRunning` (section 3.0's `seed` column), and an invocation
-   in flight `InvocationInFlight`. The recovery a load makes of an ended run (S0d) is
-   made first, as the load makes it.
+   A held run lock refuses `AgentRunning` (section 3.0's `install-state` column), and an
+   invocation in flight `InvocationInFlight`. The recovery a load makes of an ended run
+   (S0d) is made first, as the load makes it.
 4. **The copy is laid.** `prompts/<sha256>` in the territory, `root:weaver-<agent>-admin
    0640`, written, synced and renamed into place atomically as `install-loop` lays the
    wire file, so `read-prompt` can answer the text a save point holds. A copy of the
@@ -1896,31 +2141,46 @@ digest, and the count is the array's length. Then, in order:
 5. **One run stands under the `Seeding` binding** (section 6). The start step stands the
    worker and the state member, and no gate, no SPU and no loop: the run makes no
    generation, so it needs no device and no model resident. The enter carries the
-   prompt's text (`weaver-admin-harness-contract` section 3). The harness seats nothing,
+   prompt's text and, as every serving and `Seeding` enter does, the laid schema in its
+   own sealed memfd (`weaver-admin-harness-contract` section 3), so the member stands
+   the declared tables before the run writes an entry. The harness seats nothing,
    authors the run's `load`, enters the prompt as one turnless `message.system` through
    the identity door (`weaver-harness-Spec` section 6.1), and answers the enter.
    **Under the state form the enter also carries the entries**, in a memfd holding
    exactly their canonical form, sealed against every write, growth and shrink and
    against further seals (`F_SEAL_WRITE`, `F_SEAL_GROW`, `F_SEAL_SHRINK`, `F_SEAL_SEAL`)
    before it is sent. It crosses as the enter's third `SCM_RIGHTS` descriptor, after the
-   sink and the state channel's end (section 5), so nothing more crosses at the exec and
+   sink and the state channel's end (section 5), the laid schema's memfd and the act
+   records' following it, so nothing more crosses at the exec and
    section 10's allowlist stands. The enter names the entries' digest and count. It cannot carry the entries themselves: it fits one
    coordination envelope of 64 KiB, and the prompt takes up to half of it. After the
    prompt's `message.system`, the harness writes each entry as a turnless `state.write`,
    in the entries' order, reads each back from the member before the next, and answers
    the enter only once every entry has read back as written (`weaver-harness-Spec`
    section 6.1). An entry that does not read back refuses the enter, and the run rolls
-   back, the seeding run publishing no save point, as the prompt's own refusal at the
-   door does.
+   back, the `Seeding` run publishing no save point, as the prompt's own refusal at the
+   door does. **An entry whose key names a declared table is written the same way**, one
+   turnless `state.write` carrying its rows whole, so the rows cross the trace, and the
+   member lands them in that table in the same transaction (`weaver-state-Spec` section
+   4).
 6. **The run leaves cleanly at once**, as a graceful unload with no turn and no
    wind-down: its save point is taken and published, and holds the prompt as the newest
    run's turnless `message.system`. Every later load's `identity` answer carries that
-   run's messages, and the harness seats them as the prefix. It also holds each entry
-   as that run's `state.write`, so a loop's `read` of the key answers the seeded value
-   at every later load until a write of its own under the key is newer
-   (`weaver-harness-loop-contract` section 2.2, the newest write wins). The harness
-   reports the entries' digest and count beside the prompt (`weaver-admin-harness-contract`
-   section 3), and the published manifest line carries them (section 6).
+   run's messages, and the harness seats them as the prefix. It also holds each entry as
+   that run's `state.write`, so a loop's `read` of a keyed entry, one whose key names no
+   table of the laid schema, answers the installed value at every later load until a
+   write of its own under the key is newer (`weaver-harness-loop-contract` section 2.2,
+   the newest write wins). **A row of a declared table is not found by `read`**, which
+   answers from `event` and `field` by the write's key, so a `read` of the table's name
+   answers the entry's value as written, the rows whole, and a loop finds one row by the
+   named query ask, a later act's (`weaver-state-Spec` section 4). So until that ask
+   lands, an existing agent recreated under template 1 has its entries installed as
+   keyed entries, an agent holding an entry keyed `entries` not carried under it until
+   then (step 2), and once it lands they may be installed as rows of `entries`
+   (`weaver-types-Spec` section 2.1). The harness
+   reports the entries' digest and count beside the prompt
+   (`weaver-admin-harness-contract` section 3), and the published manifest line carries
+   them (section 6).
 7. **The outcome is recorded and answered.** The `admin.log` line names the prompt's
    sha256 and byte count and the save point published, and under the state form the
    entries' count and digest. The answer to the prompt form is `PromptSeeded`, naming
@@ -1928,44 +2188,49 @@ digest, and the count is the array's length. Then, in order:
    naming the same three and `entries`: for each entry in write order its `key`, the
    `sha256` of its value's spelling and that spelling's `bytes` (`weaver-types-Spec`
    section 4). A save point whose reported entries' digest or count is not the frame's
-   is no seed, as one whose prompt is not the frame's is not.
+   is no install, as one whose prompt is not the frame's is not.
 
-**A run that does not leave cleanly publishes nothing new at its `seed`.** Its failure
-is the load's or the leave's refusal, named as those verbs name it, and a half-entered
-prompt is never seated, nor a part of the entries: the save point is taken only after
-the enter is answered, and the enter is answered only once every entry has read back. **A
-save point the run took and did not publish is recovered as any run's** (the Planner's
-ruling of 2026-12-02 on #715): where the run ended after step 6 took its save point and
-before its publication, the file stays in the member's room, and the next `load`,
-`unload` or `seed` publishes it as recovered (section 6), so the prompt may still
-become the latest. `seed`'s refusal says so in that case, beside naming the step that
-failed, and the `admin.log` line names the file left in the room. Otherwise the next
-load restores the save point that was latest before. The copy laid at step 4 stays,
-read by no load until a recovered save point names it.
+**A run that does not leave cleanly publishes nothing new at its `install-state`.** Its
+failure is the load's or the leave's refusal, named as those verbs name it, and a
+half-entered prompt is never seated, nor a part of the entries: the save point is taken
+only after the enter is answered, and the enter is answered only once every entry has
+read back. **A save point the run took and did not publish is recovered as any run's**
+(the Planner's ruling of 2026-12-02 on #715): where the run ended after step 6 took its
+save point and before its publication, the file stays in the member's room, and the next
+`load`, `unload` or `install-state` publishes it as recovered (section 6), so the prompt
+may still become the latest. `install-state`'s refusal says so in that case, beside
+naming the step that failed, and the `admin.log` line names the file left in the room.
+Otherwise the next load restores the save point that was latest before. The copy laid at
+step 4 stays, read by no load until a recovered save point names it.
+
+**The rows' judgment is watched by perturbation.** Under template 1, a state-form frame
+whose one entry is keyed `entries` and holds a string refuses `PromptRefused` naming
+`entries` before any lock, nothing laid and no run stood. The perturbation drops step
+2's look for the key among the laid schema's tables, and the string, judged by step 1
+alone, passes to the run.
 
 **The value is one across four places**: the frame's `sha256`, the `admin.log` line, the
 `Seeding` run's `message.system`, whose text it digests, and the identity recall's
 `seated` at every later load (`weaver-trace-Spec` section 3, #619).
 
 **`read-prompt` reads back what the published manifest makes the next load seat.** A
-save point waiting in the member's room may be recovered first (section 6), and the
-next load then seats its prompt instead: the case of a `seed` that took its save point
-and did not publish it, whose refusal already said the prompt may still become the
+save point waiting in the member's room may be recovered first (section 6), and the next
+load then seats its prompt instead: the case of an `install-state` that took its save
+point and did not publish it, whose refusal already said the prompt may still become the
 latest (the Planner's ruling of 2026-12-02 on #715). It takes no lock and writes
 nothing, as `read-loop`. It reads the manifest's latest line (this section) and its
 `prompt` member. Where the member names a digest whose copy stands in `prompts/` and
 digests to its name, it answers `PromptHeld` on one line, naming `sha256`, `bytes` and
 `save_point`, then exactly the bytes, at exit 0. A copy is read within 262144 bytes, the
 frame `seed` admitted before #743, so a copy an earlier build kept still reads back,
-though `seed` lays none past 32768 now. Where the line holds no prompt, or no
+though `install-state` lays none past 32768 now. Where the line holds no prompt, or no
 manifest stands, it answers `NoPrompt`, and where the copy is not kept, `PromptUnkept`
 naming `sha256` and `save_point`. Where the line carries no member, written before the
 member existed or holding more than one prompt message (this section, the manifest
-line's `prompt`), it answers
-`PromptUnknown` naming `save_point` (the Planner's ruling of 2026-12-02 on
-#715): its state may hold a prompt the former seeding turn entered, which the next load
-seats, and admin holds no digest of it. Each answers at exit 0. A copy that stands and does not
-digest to its name refuses `BoundaryUnverified` naming it.
+line's `prompt`), it answers `PromptUnknown` naming `save_point` (the Planner's ruling
+of 2026-12-02 on #715): its state may hold a prompt the former seeding turn entered,
+which the next load seats, and admin holds no digest of it. Each answers at exit 0. A
+copy that stands and does not digest to its name refuses `BoundaryUnverified` naming it.
 
 **`list-save-points` lists what a load can restore.** It takes no lock and writes
 nothing. It answers `SavePoints` at exit 0: every manifest line in ordinal order,
@@ -1988,12 +2253,14 @@ through admin holds several turnless `message.system` events, which no one sha25
 names, so the harness's report leaves `prompt` out and admin writes no member.
 
 **The manifest line's `entries`** is `{"count":N,"sha256":"<hex>"}`, the count and digest
-of the entries a state-form seed's `Seeding` run wrote, taken from the `entries` member of
+of the entries a state-form install's `Seeding` run wrote,
+taken from the `entries` member of
 the harness's `SavePointTaken` or `Left` (`weaver-admin-harness-contract` section 3). It
 stands on that run's line alone. A serving run's line carries no `entries` member, since
-its holdings are the seed's entries and whatever its loop wrote, which no one digest
-names, and so does a prompt-form seed's line and every line written before the member
-existed. **So does a seed's line published as recovered** (section 6): no report names
+its holdings are the install's entries and whatever its loop wrote, which no one digest
+names, and so does a prompt-form install's line and every line written before the member
+existed. **So does an install's line published as recovered** (section 6):
+no report names
 its entries, so admin writes no member, and the save point's holdings stand as taken. `list-save-points` and the operator contract's `save_points` do not carry it in
 this version.
 
@@ -2478,24 +2745,25 @@ to: admin-sink-path-dies-at-open-site
 act**, on the operator's ruling of 2026-10-03 on #50 that the agent leaves systemd. No
 unit is installed for the agent and nothing is installed to wait for it, and the init
 system is asked for nothing but one transient scope per operation that stands the start
-step's containment, the load and the seed (section 6.1, on the operator's ruling of 2026-11-07 on #166): restart
-on a crash or a reboot, sandbox hardening and log collection belong to whoever packages
-and deploys the agent, with systemd, a container or anything else, and are not this
-framework's. What the transient unit did for the agent, the start step does itself, as
-root, in the `load` verb, after section 4's inventory has passed and section 5 has
-opened the sink, and holding the invocation lock and the run lock it took, per section
-3's order: it prepares the runtime directory, stands the trace relay, starts the state
-member, and starts the worker under the agent's own account, each child inheriting the
-run lock's description at its fork, per section 3. Each is below, and
-`weaver-admin-systemd-contract` retired with the unit. The code act of #50 removed
-`crates/weaver-admin/src/unit.rs`, and its deploy act removes the units from the deploy
-scripts, which name `weaver-worker@<agent>` only to refuse a box whose agents still run
-under one, `update-stack.sh` before an install and `decommission.sh` before an archive.
+step's containment, the load and `install-state` (section 6.1, on the operator's ruling
+of 2026-11-07 on #166): restart on a crash or a reboot, sandbox hardening and log
+collection belong to whoever packages and deploys the agent, with systemd, a container
+or anything else, and are not this framework's. What the transient unit did for the
+agent, the start step does itself, as root, in the `load` verb, after section 4's
+inventory has passed and section 5 has opened the sink, and holding the invocation lock
+and the run lock it took, per section 3's order: it prepares the runtime directory,
+stands the trace relay, starts the state member, and starts the worker under the agent's
+own account, each child inheriting the run lock's description at its fork, per
+section 3. Each is below, and `weaver-admin-systemd-contract` retired with the unit. The
+code act of #50 removed `crates/weaver-admin/src/unit.rs`, and its deploy act removes
+the units from the deploy scripts, which name `weaver-worker@<agent>` only to refuse a
+box whose agents still run under one, `update-stack.sh` before an install and
+`decommission.sh` before an archive.
 
 **Three bindings, one start step.** A `Serving` load stands the worker, the members the
 declaration elects, and through the worker the SPU, the gate and the loop. A
 `Diagnostic` load stands them without the gate and with the member's preload door. A
-`Seeding` run, which only `seed` stands (section 4, on the operator's ruling of
+`Seeding` run, which only `install-state` stands (section 4, on the operator's ruling of
 2026-12-02), stands the worker and the state member alone: no gate, no SPU and no loop,
 since it makes no generation. Its enter carries the prompt's text and no gate
 instruction (`weaver-admin-harness-contract` section 3), and it holds the same two locks,
@@ -2677,7 +2945,7 @@ the agent's cgroup (section 6.1), so every process it starts lives there. The in
 end, the service's restart included, ends neither the agent nor a start step already
 moved, and root stopping the scope stops the agent, an unclean stop. This crate asks
 PID1 for one transient scope per operation that stands the start step's containment,
-the load and the seed (section 6.1),
+the load and `install-state` (section 6.1),
 and for nothing else: no unit per agent, no restart and no supervision. The
 consequences are stated in `weaver-admin-operator-contract` section 3: a stop of the
 scope is an unclean stop that resets the next load to the latest save point, the
@@ -3318,12 +3586,12 @@ on #166): systemd as PID1, answering the transient-unit call on the system bus, 
 agent's cgroup beneath a scope PID1 makes for the operation, delegated, root's and
 admitting a child root makes. A container or cgroup-namespace deployment is later work,
 tested and built toward then, and this section specifies none of it. **It adds one
-transient scope per operation that stands this containment and no unit per agent**
-(the operator's ruling of 2026-11-07 on #166): the load and the seed, whose `Seeding`
-run stands the worker and the state member in the start step's containment (section
-4). systemd never starts or restarts the agent, and stops it only where
-root stops its scope. The scope's request is all this section asks of systemd, and a
-unit per agent stays later fleet work.
+transient scope per operation that stands this containment and no unit per agent** (the
+operator's ruling of 2026-11-07 on #166): the load and `install-state`, whose `Seeding`
+run stands the worker and the state member in the start step's containment (section 4).
+systemd never starts or restarts the agent, and stops it only where root stops its
+scope. The scope's request is all this section asks of systemd, and a unit per agent
+stays later fleet work.
 
 **The agent's cgroup is made beneath a scope of its own that the start step asks PID1
 for, so its lifetime is the scope's** (section 6, the lifetime, and the operator's
@@ -3382,7 +3650,7 @@ rulings of 2026-11-07 and 2026-11-09 on #166).
 - **The scope's end is its emptiness:** no verb removes a scope. A start step that
   refuses or rolls back exits and leaves the scope empty, and PID1 stops and collects
   it, the empty cgroup beneath it with it (measured, below). A run end empties it the
-  same way. A seed takes the same step to the
+  same way. An `install-state` takes the same step to the
   same scope, `weaver-<agent>.scope`, under the agent's two locks with no agent loaded
   (D7), and its scope ends by the same rule: once it has reaped its member, removed its
   cgroup and exited, the scope is empty and PID1 collects it, and one it leaves
@@ -4145,10 +4413,12 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 **The enter directive and its ancillary payload are one message.** The
 envelope is rendered to JSON and sent with the sink's descriptor, and the
 state channel's end where the member stands, as `SCM_RIGHTS` control data on
-the same `sendmsg`, and under a state-form seed the sealed memfd of the
-entries third (section 4), which is what makes each descriptor cross once, in the
-enter exchange, with no separate delivery to order against anything, the
-receiver telling the two apart by position per the contract's supply order.
+the same `sendmsg`, and under a state-form install the sealed memfd of the
+entries third, then the sealed memfd of the laid schema where the enter names one,
+then the sealed memfd of the queued act records last where it hands any (section 4,
+`weaver-admin-harness-contract` section 3), which is what makes each descriptor cross
+once, in the enter exchange, with no separate delivery to order against anything, the
+receiver telling them apart by position per the contract's supply order.
 The exchange identity is the floor's `ExchangeId { opener: Admin, ordinal }`,
 ordinals assigned serially by this crate, per `weaver-organ-channel`
 section 1.
@@ -4319,27 +4589,29 @@ agent's own**, on the same ruling. A verb that changes the agent, a load, an unl
 stop that closes a turn, goes on the trace with its cause, the uid sudo reports, through
 the harness, per section 2. Boundary activity that changes nothing in the agent goes
 here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
-`install-loop`, a `gate-request` and a `gate-adopt`, a `stop` answered at rest, and the trace
-relay's connects, replacements, refusals and disconnects, never a line per streamed
-record. **Every act but the four reads whose record is queued also reaches the trace,
-timed, at a later load**, as the `admin.act` record this crate composes and the harness
-writes (below), so the boundary's acts stand on the agent's record as well as here. An
-act whose record could not be queued names `unqueued` on its line here and reaches no
-trace, and one whose failed append could not be undone names `unrestored` and may reach
-it (below). Each such line carries the wall time, the command line, the caller's uid, what
-was asked, the boundary file's digest in force, and the outcome. **An `install-loop`'s
-line also names the sha256 and the byte count it laid**, and a `gate-adopt`'s the sha256
-of the config it laid. An install changes nothing in a running
-agent, and the loop reaches the trace at the next load, as the `load` event's composer
-(`weaver-trace-Spec` section 3). **The boundary file's digest is absent
-where no boundary file was read**, a missing or malformed `roles.toml` among them, and
-the line says so rather than inventing a value. **A refusal before the agent's root is
-admitted has no `admin.log` to reach**: a malformed name or `NoSuchAgent` names no agent
-whose territory this crate may write, so that refusal goes to standard
-error alone, beside the answer object, and to no log. **The relay's lines carry a schema
-of their own**, on #73's second item: the wall time, `actor` naming the relay, the
-agent, the event (`connect`, `replaced`, `refused`, `disconnect`, `truncated`, `ended`),
-the peer's uid where a peer stood, the boundary digest and a detail, and none of an
+`install-loop`, a `gate-request`, a `gate-adopt` and a `lay-schema`, a `stop` answered
+at rest, and the trace relay's connects, replacements, refusals and disconnects, never a
+line per streamed record. **Every act but the four reads whose record is queued also
+reaches the trace, timed, at a later load**, as the `admin.act` record this crate
+composes and the harness writes (below), so the boundary's acts stand on the agent's
+record as well as here. An act whose record could not be queued names `unqueued` on its
+line here and reaches no trace, and one whose failed append could not be undone names
+`unrestored` and may reach it (below). Each such line carries the wall time, the command
+line, the caller's uid, what was asked, the boundary file's digest in force, and the
+outcome. **An `install-loop`'s line also names the sha256 and the byte count it laid**,
+a `gate-adopt`'s the sha256 of the config it laid, and a `lay-schema`'s the sha256 and
+the byte count it laid or found laid, the frame's `version` and `origin`, and which of
+the file and the declaration's `[state-schema]` it wrote (section 4, the schema, laid).
+A loop's install changes nothing in a running agent, and the loop reaches the trace at
+the next load, as the `load` event's composer (`weaver-trace-Spec` section 3). **The
+boundary file's digest is absent where no boundary file was read**, a missing or malformed `roles.toml` among
+them, and the line says so rather than inventing a value. **A refusal before the agent's
+root is admitted has no `admin.log` to reach**: a malformed name or `NoSuchAgent` names
+no agent whose territory this crate may write, so that refusal goes to standard error
+alone, beside the answer object, and to no log. **The relay's lines carry a schema of
+their own**, on #73's second item: the wall time, `actor` naming the relay, the agent,
+the event (`connect`, `replaced`, `refused`, `disconnect`, `truncated`, `ended`), the
+peer's uid where a peer stood, the boundary digest and a detail, and none of an
 invocation's fields, no command line and no sudo cause existing in a process that
 outlived its load. **Every line of either writer is one `write` on a descriptor opened
 for appending**, so an invocation's line and the relay's never interleave.
@@ -4435,11 +4707,11 @@ hands the record arrives.
   is queued and the act's final `admin.log` line names `unqueued` with the reason, so the
   act keeps its record of the end there. A failed write that cannot be undone names
   `unrestored` (above).
-- **The handing.** A start step that stands a serving or `Seeding` run, a `load`'s or a
-  `seed`'s, takes the queue's lock under the run lock, reads the queue whole, notes its
-  length and **releases the lock**, so no act's append waits on a load. It judges each
-  line by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section 4.2).
-  It hands at most 256 records that pass, the oldest, in the enter's sealed memfd
+- **The handing.** A start step that stands a serving or `Seeding` run, a `load`'s or an
+  `install-state`'s, takes the queue's lock under the run lock, reads the queue whole,
+  notes its length and **releases the lock**, so no act's append waits on a load. It
+  judges each line by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section
+  4.2). It hands at most 256 records that pass, the oldest, in the enter's sealed memfd
   (`weaver-admin-harness-contract` section 3), so the harness is never handed a record
   it would refuse. **A line that fails the judgment is never handed and never blocks a
   load**: this crate writes one `admin.log` line naming `unhandled` with the line's
@@ -4461,10 +4733,10 @@ hands the record arrives.
   **Every other outcome replaces nothing**: a refusal before or after `load`, a
   rollback, or a harness gone before `Ready` leaves the handed records queued for the
   next enter, as does this crate's death between `Ready` and the rename. **A record that
-  passes the judgment is handed at least once and never dropped unwritten**, so a record the harness had
-  already written can stand twice on the record, and a reader tells the repeat by `act`.
-  This crate never reads the trace to decide which records persisted: a pipe or socket
-  sink is not its to read. A diagnostic start step hands nothing.
+  passes the judgment is handed at least once and never dropped unwritten**, so a record
+  the harness had already written can stand twice on the record, and a reader tells the
+  repeat by `act`. This crate never reads the trace to decide which records persisted: a
+  pipe or socket sink is not its to read. A diagnostic start step hands nothing.
 - **No act stands outside an agent.** Every verb names an agent and needs its root
   admitted, `check-model` at pairing included, which names the agent being paired, so
   every record has an agent's territory and an agent's trace. This crate keeps no
@@ -4551,8 +4823,12 @@ of 2026-10-07 on #1, which retires the operator's `~/.weaveragent/<agent>/` of t
 `/var/lib/weaver-agent/<agent>/weaver-<agent>/` as the deploy scripts lay it out in the
 agent's root-held folder beside its home (the operator's ruling of 2026-11-16 on the
 layout, #578), root-owned, and it holds `agent.toml`, which this
-crate parses per `weaver-types-Spec` section 2 and the operator edits with `sudoedit`;
-`prompts/`, the copies of the prompts `seed` entered, which this crate alone writes and
+crate parses per `weaver-types-Spec` section 2 and the operator edits with `sudoedit`,
+and into which `lay-schema` alone of the verbs writes, appending `[state-schema]` once,
+per section 4;
+`schema.toml`, the agent's schema file, which `lay-schema` alone writes, once, and the
+inventory reads, per section 4, and which no one edits; `prompts/`, the copies of the
+prompts `install-state` entered, which this crate alone writes and
 `read-prompt` reads, per section 4; `admin.log` and
 `worker.log`, per section 8; `save-points/`, holding the published save points and
 `save-points.manifest`, which this crate alone writes, per section 6; the trace, per
@@ -4644,7 +4920,7 @@ declaration, the logs, the trace and each published save point are judged on the
 descriptors for one, and one refuses: the member's room is the member's `0700`, the trace is
 `root:weaver-<agent>-trace 0640`, the logs and `save-points/` are the access group's
 and closed to other, `prompts/` is `root:weaver-<agent>-admin 0750` and each copy in it
-`0640`, and `agent.toml` is
+`0640`, and `agent.toml` and `schema.toml` are each
 `root:weaver-<agent>-admin 0640`, read through the access group alone, which the member
 does not hold (the custody audit's G11); `save-points/` beneath it is opened
 through that descriptor and judged the same way at mode `0750` and the access group;
@@ -4656,18 +4932,26 @@ stands in the territory** (Codex on #94, round 10): the trace and the member's r
 derived from the sink's directory, and the territory is the agent whole, so a
 declaration whose sink's directory is not the judged territory refuses `ConfigInvalid`
 naming `trace-sink`, never standing the trace or the room outside what the territory's
-custody, group and archive cover. **The one entry this
-crate reads is held closed**, and is read only by the verbs that need it, `validate`,
-`load` and `restore` (the #94 survey's S8), never by the verbs that end or read a run, so
+custody, group and archive cover. **The two entries this
+crate reads for an agent's elections are held closed**, and are read only by the verbs
+that need them, `validate`, `load`, `restore` and `install-state`, which take the
+inventory, and `check-model` and `lay-schema`, which take the parse (the #94 survey's
+S8), never by the verbs that end or read a run, so
 a declaration saved invalid while a run stands never strands it: `agent.toml` is opened
 with no link followed and without blocking, and judged on its descriptor a regular file, owned by uid 0, grouped to the
 access group and mode `0640` exactly with no access-control entry beyond it, so the
 access group reads it and never rewrites it and no other uid reads it; a declaration at any other owner, group or mode refuses
 `BoundaryUnverified`, the provisioning being wrong rather than the declaration.
+`schema.toml` is opened and judged the same way, of one link, and refuses the same way,
+and `lay-schema` alone writes it, through a temporary and a rename that replaces
+nothing (section 4, the schema, laid). `lay-schema` also writes `agent.toml` once, the
+declaration's bytes with `[state-schema]` appended, through a temporary set to the
+owner, group and mode the declaration was judged at and renamed over it, so admin is the
+one writer of the key and the laid file both.
 Of the territory's other entries this crate reads `save-points/` and the member's room
 only as sections 4 and 6 say, creates and appends to `admin.log` and `worker.log`
 without following a link, per section 8, and writes and reads `prompts/` only as
-section 4's `seed` and `read-prompt` say, judged as `save-points/` is. A
+section 4's `install-state` and `read-prompt` say, judged as `save-points/` is. A
 `system-prompt.md` an earlier layout laid is read by no verb. **Every directory above it is held closed as
 the root's ancestors are**, each owned by uid 0 and writable by no group or other
 unless its sticky bit is set. Any failure refuses `BoundaryUnverified`, naming the path
@@ -4686,7 +4970,9 @@ to name and never taken from a server ("the box decides", toddwbucy/WeaverTools#
 **Admin reads the declaration as root and the agent never reads it.** What crosses to
 the agent's processes is what the parse yields and the enter carries, never a path into
 the territory's files and never a handle to them, the same discipline the sink's path
-keeps. The system prompt is state and never crosses here: a load reads no prompt, `seed`
+keeps. The laid schema crosses the same way: the bytes the inventory read, in a sealed
+memfd, never the file's path or a handle to it (section 4). The system prompt is state
+and never crosses here: a load reads no prompt, `install-state`
 enters it from its standard input through a `Seeding` run (section 4), and each load
 seats the prefix the state member holds, on the operator's rulings of 2026-10-06 and
 2026-12-02.

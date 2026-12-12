@@ -130,8 +130,9 @@ fires on a condition, watches a threshold, or acts unasked, a save point include
 harness asks for one, per section 4. A loop that consults state is the laid loop in
 the harness's seat, per the tool boundary ruling's placement of control loops, and
 this crate is a place that loop reaches rather than a place one lives. What it holds is
-the neutral substrate and, once the loop provides its schema, what that schema admits,
-so the shape of the holdings is never this crate's own.
+the neutral substrate and what the agent's laid schema admits, a schema Weaver Web
+writes and never the loop, on the operator's ruling of 2026-12-11, so the shape of the
+holdings is never this crate's own.
 
 **It is not the trace and does not compete with it.** The trace is the primary
 artifact and the one authoritative record, per apex section 1, and what this
@@ -140,7 +141,11 @@ ruling carried at `weaver-trace-PRD` section 3.2. Where the two disagree the
 trace is right by construction, because the trace is the account and state is a
 working derivative of the account, and every holding is rebuildable from the trace
 without re-asking a model, the model-made judgments among them standing in the record
-as the events that made them. The distillation surface is the tee over
+as the events that made them. The rows of the tables an agent's laid schema declares
+are the exception for now: the schema file's bytes are not on the record, so a rebuild
+reproduces the event and field rows and no declared table's until the preload door
+carries the schema (`weaver-state-Spec` section 3), on the operator's rulings of
+2026-12-11. The distillation surface is the tee over
 the canonical event stream, ruled by the operator 2026-08-12: the mechanism is
 `weaver-trace`'s, because what is being tee'd is the trace's own rendering,
 and the harness applies it as the one party that writes. Its output is this
@@ -284,11 +289,11 @@ that produced it without this crate minting any identity of its own.
 ruling of 2026-10-06 (#1) that the system prompt is state, which supersedes the ruling
 of 2026-10-02 that the prompt file was authoritative. The system prompt is the first
 bounding of the possibility space the decoder samples from, which is to say it is
-context, and context is this crate's material: the prompt enters through admin's `seed`
-verb, on the operator's ruling of 2026-12-02 (`weaver-admin-Spec`), the harness authors
-it as the turnless `message.system` event of a run under the `Seeding` binding, which
-raises no gate and generates nothing, and the tee lands it here, every later load asks
-this crate for it and seats
+context, and context is this crate's material: the prompt enters through admin's
+`install-state` verb, on the operator's ruling of 2026-12-02 (`weaver-admin-Spec`), the
+harness authors it as the turnless `message.system` event of a run under the `Seeding`
+binding, which raises no gate and generates nothing, and the tee lands it here, every
+later load asks this crate for it and seats
 the answer, authoring nothing, the run's `load` event naming its save point and the
 ask's `recall` naming the answer, on the operator's ruling of 2026-10-06 (later, #1)
 that a session's trace and the state it loaded from are not tied together once the agent
@@ -331,22 +336,25 @@ for the next run, so nothing this crate holds needs an identity it minted itself
 
 What organizing means at this charter's level: the holdings are queryable by
 the facts the record already carries, the run, the turn, the kind, and the
-keys the tee elected, and by whatever the loop's schema adds.
+keys the tee elected, and by the tables the agent's laid schema declares, on the
+operator's ruling of 2026-12-11.
 
-**The schema is the loop's, and this crate holds a slot for it.** The loop provides its
-schema, the tables its state takes and how each distilled kind lands in them, and the
-store stands that schema at open and holds nothing it does not admit. That is
-enforcement by construction, per the operator's ruling of 2026-10-02: a distillate the
-schema has no place for has nowhere to land, and the trace still holds it whole. **The
-neutral substrate stays custody's**: the event row and its elected pairs, the envelope
-and the key paths the tee carried, are a shape with no opinion in it. **The typed tables
-and the selection rules this crate holds today are loop opinions and leave custody**
-into the loop and its schema: the message, part, measurement and series tables of
+**The schema is the agent's, and this crate builds and enforces it**, on the operator's
+ruling of 2026-12-11. Weaver Web writes the schema file, admin lays it in the agent's
+territory, and the store stands its declared tables at open beside the neutral substrate
+and holds nothing in them that they do not admit. Nothing on the agent's side changes
+the schema, the loop included, and a changed schema is a new agent, so the store
+migrates nothing. That is enforcement by construction, per the operator's ruling of
+2026-10-02: a row a declared table has no place for has nowhere to land, and the trace
+still holds it whole. **The neutral substrate stays custody's**: the event row and its
+elected pairs, the envelope and the key paths the tee carried, are a shape with no
+opinion in it. **The typed tables and the selection rules this crate holds today are
+loop opinions**: the message, part, measurement and series tables of
 `weaver-state-Spec` section 3, the recall's choice of message kinds, the identity's
 newest-run rule, and the read's newest-write rule. Each was elected here against a real
 ask, and each is a judgment about what a turn needs rather than a mechanic of keeping,
-so each moves with the act that writes the loop's schema, and until it lands the store
-serves them as it does.
+so each stays custody's until an act moves it, and until then the store serves them as
+it does.
 
 **Save points are custody's mechanics, and their timing is the harness's ask**, on the
 operator's rulings of 2026-10-02 on this act's second and third questions. A save point
@@ -365,7 +373,8 @@ one, and the reset is recorded on the trace, so a full rebuild honours it, and t
 is no tail replay by default. **With no save point, state is rebuilt from the trace**,
 by the offline builder landing every distillate the record holds through the preload
 door of section 3 and writing a save point the next load restores, so deleting save
-points never loses state while the record stands, and a fresh state is a new agent, per
+points never loses state while the record stands (for an agent with a laid schema, once
+the preload door carries the schema, `weaver-state-Spec` section 3), and a fresh state is a new agent, per
 the seventh question. **Taking, restoring and resetting each author a trace event**,
 which save point by digest and which position, per the fourth question, so the record
 says where state came from. A restore and a full rebuild to the same position arrive at
@@ -512,9 +521,10 @@ today.
   and a contract is a complete interface or it is not a valid contract. The
   store's internal shape is ruled at section 4 and is not this cell: what the
   seam carries and what the store holds are two facts, and only the first is
-  the contract's. **The loop's schema is a third fact, opened 2026-10-02**: it
-  crosses this seam in the opener, per the contract's section 2, and what it
-  holds is the loop act's to write, the slot being all this charter carries.
+  the contract's. **The agent's laid schema is a third fact**, opened 2026-10-02
+  and given to the agent on the operator's ruling of 2026-12-11: it crosses this
+  seam in the opener, per the contract's section 2, and what it holds is Weaver
+  Web's to write and never the loop's, its carriage being all this charter carries.
 - **The tee's charter section. Closed 2026-08-19.** The distillation
   surface's mechanism is `weaver-trace`'s, per the ruling of 2026-08-18,
   its paper standing at `weaver-trace-PRD` section 11 since the seam act,

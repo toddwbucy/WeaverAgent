@@ -9,7 +9,8 @@
 ## 0. What this document is
 
 Replace serving Spec sections 2, 3, 4, and 6, and add section 5 instruments. Serving
-owns state-content/1 (state-content/2 at STATE-GOVERNING's cutover) and no caller DDL.
+owns state-content/1 (state-content/2 at STATE-GOVERNING's cutover) plus the tables of
+the agent's laid schema (the operator's rulings of 2026-12-11), and no loop DDL.
 Diagnostic retains the old database, election, preload door and eight asks. They are
 separate modes and connections. No serving reader uses event or field after the
 qualified foundation code cutover. The document merge alone does not retire the existing
@@ -956,11 +957,11 @@ closing the work it reviews. [MARK-3, MARK-5, MARK-6, PLAN-2, PERSIST-1]
 | grants and ask_grants | Retained as a typed control, answered by the member room's surface(), not by SQLite |
 | restored | opened result supplies loaded artifact facts, no second restore ask |
 | snapshot and acknowledge | New persistence continuation on the same channel |
-| Store::index_election and serving schema slot | Retired, fixed schema and indexes |
+| Store::index_election and serving schema slot | Index election retired with fixed indexes, the slot filled by the agent's laid schema beside the fixed schema (the operator's rulings of 2026-12-11) |
 | Store::adopt and judge_image | Verify new schema and seeded span on scratch connection, adopt atomically |
 | Store::land | Replaced in serving by ServingStore::file and its atomic receipt, retained in diagnostic |
 | Store::retire_and_index | Diagnostic preload only, no serving caller or matching control |
-| Store::schema | Serving catalog inspection checks the fixed schema, never accepts caller DDL, legacy schema text remains diagnostic |
+| Store::schema | Serving catalog inspection checks the fixed schema plus the agent's laid schema, never accepts loop DDL, legacy schema text remains diagnostic |
 
 Conversation requires last_turns, a positive DecimalU64. Select the newest N distinct
 (run,turn) pairs by their greatest content ID, then all message.user and
