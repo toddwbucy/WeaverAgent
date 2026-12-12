@@ -199,34 +199,45 @@ unit_state() { systemctl --root="$ROOTED" is-enabled -- "$1" 2>/dev/null | head 
 # the machine names it
 found() { local d=$1; shift; [ -e "$R$d" ] || return 0; find "$R$d" "$@" 2>/dev/null | sed "s|^$R||"; }
 first_of() { head -n 1 <<<"$1"; }
-# unit_files UNIT: the unit's file under $R, then the drop-ins systemd applies to it, from
-# /etc, /run, /usr/local/lib and /usr/lib in that rank: the folders of the unit's name, of
-# its template's for an instance, of each dash prefix of its name, and of its type. A
-# drop-in's name in a higher folder hides the same name below, and the drop-ins are
-# applied in the order of their names, whatever folder holds them.
+# The folders systemd reads a system unit's files and drop-ins from, in its order of rank.
+UNIT_DIRS="/etc/systemd/system.control /run/systemd/system.control /run/systemd/transient /run/systemd/generator.early /etc/systemd/system /etc/systemd/system.attached /run/systemd/system /run/systemd/system.attached /run/systemd/generator /usr/local/lib/systemd/system /usr/lib/systemd/system /run/systemd/generator.late"
+# unit_files UNIT: sets UF to the unit's file under $R, then the drop-ins systemd applies to it from
+# the folders of UNIT_DIRS: in each, the folders of the unit's name, of its template's for
+# an instance, of each dash prefix of its name, longest first, and of its type, in that
+# rank. A drop-in's name in a folder of higher rank hides the same name below, a link to
+# /dev/null hiding it with nothing, and the drop-ins are applied in the order of their
+# names, whatever folder holds them. A drop-in that is any other link is not followed,
+# since its target would be read on the machine reading, and is missing.
 unit_files() {
     local u=$1 base type stem d n f
     local -A by=()
-    local -a names=()
+    local -a names=() sorted=()
     base=${u##*/}; type=${base##*.}; stem=${base%.*}
-    names+=("$type.d")
+    names+=("$base.d")
+    [[ $stem == *@?* ]] && names+=("${stem%%@*}@.$type.d")
     n=$stem
     while [[ $n == *-* ]]; do n=${n%-*}; names+=("$n-.$type.d"); done
-    [[ $stem == *@?* ]] && names+=("${stem%%@*}@.$type.d")
-    names+=("$base.d")
-    printf '%s\n' "$R$u"
-    for d in /etc/systemd/system /run/systemd/system /usr/local/lib/systemd/system /usr/lib/systemd/system; do
+    names+=("$type.d")
+    UF=("$R$u")
+    for d in $UNIT_DIRS; do
         for n in "${names[@]}"; do
             for f in "$R$d/$n"/*.conf; do
-                [ -f "$f" ] || continue
-                [ -n "${by[${f##*/}]+x}" ] || by[${f##*/}]=$f
+                [ -e "$f" ] || [ -L "$f" ] || continue
+                [ -z "${by[${f##*/}]+x}" ] || continue
+                if [ -L "$f" ] && [ "$(readlink -- "$f")" = /dev/null ]; then by[${f##*/}]=; continue; fi
+                [ ! -L "$f" ] || M+=("no link among the drop-ins of ${u##*/}, not ${f#"$R"}")
+                by[${f##*/}]=$f
             done
         done
     done
-    for n in "${!by[@]}"; do printf '%s\n' "$n"; done | LC_ALL=C sort | while IFS= read -r n; do printf '%s\n' "${by[$n]}"; done
+    [ "${#by[@]}" -eq 0 ] || mapfile -t sorted < <(printf '%s\n' "${!by[@]}" | LC_ALL=C sort)
+    for n in "${sorted[@]}"; do
+        [ -z "${by[$n]}" ] || [ -L "${by[$n]}" ] || UF+=("${by[$n]}")
+    done
 }
 # unit_last KEY FILE...: the last value FILE... assign KEY in [Service], as systemd reads
-# them: lines continued by a final backslash are joined, comments skipped, the blanks
+# them: comment lines skipped, inside a continued line too, and never continued, lines
+# continued by a final backslash joined, the blanks
 # around the key and the value dropped, and an empty assignment resets the value.
 unit_last() {
     local k=$1; shift
@@ -234,11 +245,12 @@ unit_last() {
     K=$k awk '
         FNR == 1 { s = 0; acc = "" }
         {
+            if ($0 ~ /^[ \t]*[#;]/) next
             line = acc $0
             if (line ~ /\\$/) { acc = substr(line, 1, length(line) - 1) " "; next }
             acc = ""
             sub(/^[ \t]+/, "", line)
-            if (line ~ /^[#;]/ || line == "") next
+            if (line == "") next
             if (line ~ /^\[/) { s = (line ~ /^\[Service\][ \t]*$/); next }
             if (!s) next
             i = index(line, "="); if (!i) next
@@ -573,7 +585,12 @@ done
 # empty one resetting it.
 au=/etc/systemd/system/weaver-web-admin-con@.service
 if [ -f "$R$au" ]; then
-    mapfile -t aufiles < <(unit_files "$au")
+    unit_files "$au"; aufiles=("${UF[@]}")
+    for d in $UNIT_DIRS; do
+        for f in "$R$d"/weaver-web-admin-con@?*.service.d; do
+            [ ! -e "$f" ] || M+=("no drop-in folder for an instance of admin-con's unit, not ${f#"$R"}")
+        done
+    done
     [ "$(unit_last User "${aufiles[@]}")" = weaver-admincon ] || M+=("admin-con's unit running it as weaver-admincon")
     [ "$(unit_last Group "${aufiles[@]}")" = weaver-admincon ] || M+=("admin-con's unit running it in the group weaver-admincon")
     case " $(unit_last ExecStart "${aufiles[@]}") " in
