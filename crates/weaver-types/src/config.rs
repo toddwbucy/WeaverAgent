@@ -19,6 +19,16 @@ use serde::{Deserialize, Serialize};
 use crate::identity::AccessRule;
 use crate::wire::SessionId;
 
+mod schema;
+#[cfg(feature = "config")]
+pub use schema::parse_schema;
+pub use schema::{
+    ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, QueryParameter,
+    RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND, SCHEMA_FILE_BOUND,
+    SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile, StateSchema,
+    is_identifier, origin_admitted, schema_version_admitted, sha256_admitted, table_name_admitted,
+};
+
 #[cfg(feature = "config")]
 mod serving;
 #[cfg(feature = "config")]
@@ -72,6 +82,12 @@ pub struct AgentConfig {
     /// absence at inventory, so the worker never re-derives it.
     #[serde(default)]
     pub state_election: Option<StateElection>,
+    /// The laid schema file's binding, per `weaver-types-Spec` section 2.1:
+    /// absent until admin's `lay-schema` writes it, which a new agent's
+    /// declaration is. A diagnostic declaration carrying it refuses at the
+    /// parse, and whether the laid bytes match it is admin's judgment.
+    #[serde(default)]
+    pub state_schema: Option<StateSchema>,
     /// The store the state member stands on, per `weaver-types-Spec` section
     /// 2 and the ruling of 2026-09-04 that the store is a port: absent means
     /// the embedded engine with the member standing. This parse refuses an
@@ -704,6 +720,7 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     check_lifecycle_bounds(source)?;
     check_turn_context(source)?;
     check_base_members(source)?;
+    schema::check_state_schema(source)?;
     let config: AgentConfig =
         toml::from_str(source).map_err(|e| classify_toml_error(e.message()))?;
     if config

@@ -103,10 +103,13 @@ impl ServingDeclaration {
 
 /// Parse a root-owned authoring draft. A missing start table or hash is allowed.
 /// An invalid present hash, retired key or incomplete operational table refuses.
+/// `[state-schema]` refuses as a retired key does: the declared schema
+/// (`weaver-types-Spec` section 2.1) lands on today's engine, and the
+/// foundation's path, unchanged by it, carries none.
 pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
     let mut document: toml::Table =
         toml::from_str(source).map_err(|error| super::classify_toml_error(error.message()))?;
-    for retired in ["state-election", "state-flow", "restore"] {
+    for retired in ["state-election", "state-flow", "restore", "state-schema"] {
         if document.contains_key(retired) {
             return Err(grammar::error(retired, ConfigErrorKind::UnknownField));
         }

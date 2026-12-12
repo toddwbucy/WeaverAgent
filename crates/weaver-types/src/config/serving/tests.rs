@@ -392,6 +392,7 @@ fn ste100_manifest_locator_has_exact_field_attribution_and_preserves_legacy_bind
 fn retired_and_root_only_fields_never_enter_the_operational_copy() {
     for key in [
         "state-election",
+        "state-schema",
         "state-flow",
         "restore",
         "restore-artifact",

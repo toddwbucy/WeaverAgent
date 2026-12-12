@@ -1,0 +1,449 @@
+//! The schema file's parse, per `weaver-types-Spec` sections 2.1 and 10. Each
+//! refusal is asked of a file that parses but for the one change, so a test
+//! fails where its rule is removed.
+
+use super::*;
+use crate::config::{ConfigErrorKind, FieldName};
+
+const TEMPLATE_1: &str = include_str!("../../../tests/fixtures/schema-template-1.toml");
+
+/// A small file that parses, each test changing one thing in it.
+const BASE: &str = r#"
+[[table]]
+name = "notes"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "body"
+type = "text"
+required = false
+
+[[query]]
+name = "note"
+sql = "SELECT body FROM notes WHERE id = :id"
+parameters = [{ name = "id", type = "integer" }]
+"#;
+
+fn refusal(source: &str) -> (ConfigErrorKind, Option<String>) {
+    let error = parse_schema(source.as_bytes()).expect_err("refuses");
+    (error.kind, error.field.map(|FieldName(name)| name))
+}
+
+fn bad(source: &str, field: &str) {
+    assert_eq!(
+        refusal(source),
+        (ConfigErrorKind::BadValue, Some(field.to_string())),
+        "{source}"
+    );
+}
+
+#[test]
+fn the_base_parses() {
+    let file = parse_schema(BASE.as_bytes()).expect("parses");
+    assert_eq!(file.table.len(), 1);
+    assert_eq!(file.table[0].column[1].column_type, ColumnType::Text);
+    assert!(!file.table[0].column[1].required);
+    assert_eq!(
+        file.query[0].parameters[0].parameter_type,
+        ParameterType::Integer
+    );
+    assert_eq!(file.election, None);
+}
+
+/// **Template 1 parses, and the fixture is the Spec's file byte for byte**, so
+/// the test reads what `weaver-types-Spec` section 2.1 writes and not a copy
+/// that drifted.
+#[test]
+fn template_1_parses_and_is_the_specs() {
+    let file = parse_schema(TEMPLATE_1.as_bytes()).expect("template 1 parses");
+    assert_eq!(file.table.len(), 1);
+    let entries = &file.table[0];
+    assert_eq!(entries.name, "entries");
+    assert_eq!(entries.key, "key");
+    assert_eq!(entries.column[1].column_type, ColumnType::Json);
+    let election = file.election.expect("template 1 elects");
+    assert!(election.all_kinds);
+    assert_eq!(election.keys.len(), 2);
+    assert_eq!(file.query[0].name, "entry");
+
+    let spec = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/crates/weaver-types/weaver-types-Spec.md"
+    ))
+    .expect("the Spec reads");
+    let start = spec
+        .find("about = \"Template 1: one entries table")
+        .expect("the Spec holds template 1");
+    let end = start + spec[start..].find("\n```").expect("its block ends");
+    assert_eq!(
+        &spec[start..=end],
+        TEMPLATE_1,
+        "the fixture is the Spec's file"
+    );
+}
+
+/// **The bound and the encoding are judged before the grammar**: past 65536
+/// bytes, not UTF-8 or not TOML refuses `Malformed` naming no field.
+#[test]
+fn bound_encoding_and_syntax_refuse_malformed() {
+    let mut long = BASE.to_string();
+    long.push_str(&"#".repeat(SCHEMA_FILE_BOUND - long.len()));
+    parse_schema(long.as_bytes()).expect("65536 bytes parse");
+    long.push('#');
+    assert_eq!(refusal(&long), (ConfigErrorKind::Malformed, None));
+    let mut bytes = BASE.as_bytes().to_vec();
+    bytes.extend_from_slice(b"# \xff\n");
+    assert_eq!(
+        parse_schema(&bytes).expect_err("refuses").kind,
+        ConfigErrorKind::Malformed
+    );
+    assert_eq!(refusal("[[table]\n"), (ConfigErrorKind::Malformed, None));
+}
+
+/// **A key no member names refuses `UnknownField` naming it**, at every
+/// level, by index inside a list.
+#[test]
+fn an_unknown_key_refuses_by_its_place() {
+    for (extra, field) in [
+        ("extra = 1\n", "extra"),
+        (
+            "[[table]]\nname = \"t2\"\nkey = \"k\"\ncheck = \"x\"\n",
+            "table.1.check",
+        ),
+    ] {
+        let source = format!("{extra}{BASE}");
+        let source = if field == "extra" {
+            source
+        } else {
+            format!("{BASE}{extra}")
+        };
+        assert_eq!(
+            refusal(&source),
+            (ConfigErrorKind::UnknownField, Some(field.to_string())),
+            "{source}"
+        );
+    }
+    let column = BASE.replacen("type = \"text\"\n", "type = \"text\"\ndefault = \"\"\n", 1);
+    assert_eq!(
+        refusal(&column),
+        (
+            ConfigErrorKind::UnknownField,
+            Some("table.0.column.1.default".into())
+        )
+    );
+    let parameter = BASE.replace(
+        "{ name = \"id\", type = \"integer\" }",
+        "{ name = \"id\", type = \"integer\", default = 1 }",
+    );
+    assert_eq!(
+        refusal(&parameter),
+        (
+            ConfigErrorKind::UnknownField,
+            Some("query.0.parameters.0.default".into())
+        )
+    );
+    let election = format!("{BASE}\n[election]\nall-kinds = true\nkeys = []\nextra = 1\n");
+    assert_eq!(
+        refusal(&election),
+        (ConfigErrorKind::UnknownField, Some("election.extra".into()))
+    );
+}
+
+/// **A name is an identifier**: every table, column, query and parameter name.
+#[test]
+fn a_name_outside_the_identifier_rule_refuses() {
+    assert!(is_identifier("a"));
+    assert!(is_identifier(&format!("a{}", "b".repeat(62))));
+    assert!(!is_identifier(&format!("a{}", "b".repeat(63))));
+    for name in ["", "Notes", "1st", "_x", "a-b", "a b", "\u{e9}"] {
+        assert!(!is_identifier(name), "{name:?}");
+    }
+    bad(
+        &BASE.replacen("name = \"notes\"", "name = \"Notes\"", 1),
+        "table.0.name",
+    );
+    bad(
+        &BASE.replacen("name = \"body\"", "name = \"Body\"", 1),
+        "table.0.column.1.name",
+    );
+    bad(
+        &BASE.replacen("name = \"note\"", "name = \"no-te\"", 1),
+        "query.0.name",
+    );
+    bad(
+        &BASE.replace("{ name = \"id\", type", "{ name = \"ID\", type"),
+        "query.0.parameters.0.name",
+    );
+}
+
+/// **A second use of a name refuses naming the second**, in its own scope.
+#[test]
+fn a_second_use_of_a_name_refuses_naming_the_second() {
+    let twice = format!("{BASE}{}", &BASE[..BASE.find("[[query]]").unwrap()]);
+    bad(&twice, "table.1.name");
+    bad(
+        &BASE.replacen("name = \"body\"", "name = \"id\"", 1),
+        "table.0.column.1.name",
+    );
+    let queries = format!("{BASE}\n[[query]]\nname = \"note\"\nsql = \"SELECT 1\"\n");
+    bad(&queries, "query.1.name");
+    let parameters = BASE.replace(
+        "[{ name = \"id\", type = \"integer\" }]",
+        "[{ name = \"id\", type = \"integer\" }, { name = \"id\", type = \"text\" }]",
+    );
+    bad(&parameters, "query.0.parameters.1.name");
+    // A column may share its name with another table's column, a query with a
+    // table: each name is unique in its own scope.
+    let shared = format!(
+        "{BASE}\n[[table]]\nname = \"note\"\nkey = \"id\"\n[[table.column]]\nname = \"id\"\ntype = \"text\"\nrequired = true\n"
+    );
+    parse_schema(shared.as_bytes()).expect("scopes are apart");
+}
+
+/// **A table never takes a reserved name**: the store's, the engine's, the
+/// election's indexes', the table-valued functions' and the cutover's.
+#[test]
+fn a_reserved_table_name_refuses() {
+    for name in [
+        "event",
+        "field",
+        "series_event",
+        "json_each",
+        "json_tree",
+        "store_meta",
+        "plan_one_active",
+        "governing_current",
+        "sqlite_master",
+        "sqlite_x",
+        "field_elected_message",
+    ] {
+        bad(
+            &BASE.replacen("name = \"notes\"", &format!("name = \"{name}\""), 1),
+            "table.0.name",
+        );
+    }
+    // A column may take such a name: the rule is the table namespace's.
+    parse_schema(
+        BASE.replacen("name = \"body\"", "name = \"event\"", 1)
+            .as_bytes(),
+    )
+    .expect("a column named event parses");
+    // A name only near a reserved one is admitted.
+    parse_schema(
+        BASE.replacen("name = \"notes\"", "name = \"events\"", 1)
+            .as_bytes(),
+    )
+    .expect("events parses");
+}
+
+/// **A column's type is one of four, its `required` a required flag.**
+#[test]
+fn a_column_refuses_an_unknown_type_or_a_missing_flag() {
+    bad(
+        &BASE.replacen("type = \"text\"", "type = \"real\"", 1),
+        "table.0.column.1.type",
+    );
+    bad(
+        &BASE.replacen("type = \"text\"", "type = 1", 1),
+        "table.0.column.1.type",
+    );
+    assert_eq!(
+        refusal(&BASE.replacen("required = false\n", "", 1)),
+        (
+            ConfigErrorKind::MissingField,
+            Some("table.0.column.1.required".into())
+        )
+    );
+    bad(
+        &BASE.replacen("required = false", "required = \"no\"", 1),
+        "table.0.column.1.required",
+    );
+    for kind in ["text", "integer", "boolean", "json"] {
+        parse_schema(
+            BASE.replacen("type = \"text\"", &format!("type = \"{kind}\""), 1)
+                .as_bytes(),
+        )
+        .expect(kind);
+    }
+}
+
+/// **`key` names one required column of the table**: a missing column, an
+/// optional one or a list refuses naming `table.<n>.key`.
+#[test]
+fn the_key_names_one_required_column() {
+    bad(
+        &BASE.replacen("key = \"id\"", "key = \"nope\"", 1),
+        "table.0.key",
+    );
+    bad(
+        &BASE.replacen("key = \"id\"", "key = \"body\"", 1),
+        "table.0.key",
+    );
+    bad(
+        &BASE.replacen("key = \"id\"", "key = [\"id\", \"body\"]", 1),
+        "table.0.key",
+    );
+    assert_eq!(
+        refusal(&BASE.replacen("key = \"id\"\n", "", 1)),
+        (ConfigErrorKind::MissingField, Some("table.0.key".into()))
+    );
+}
+
+/// **The bounds**: 0 to 32 tables, 1 to 32 columns a table, 0 to 32 queries,
+/// a statement of 1 to 8192 bytes, each refusing naming its list or member.
+#[test]
+fn the_bounds_refuse_naming_their_list() {
+    let table = |n: usize| {
+        format!(
+            "[[table]]\nname = \"t{n}\"\nkey = \"k\"\n[[table.column]]\nname = \"k\"\ntype = \"text\"\nrequired = true\n"
+        )
+    };
+    let at = |count: usize| (0..count).map(table).collect::<String>();
+    parse_schema(at(SCHEMA_TABLE_BOUND).as_bytes()).expect("32 tables");
+    bad(&at(SCHEMA_TABLE_BOUND + 1), "table");
+    parse_schema(b"").expect("no table");
+
+    let columns = |count: usize| {
+        let mut source = "[[table]]\nname = \"t\"\nkey = \"c0\"\n".to_string();
+        for m in 0..count {
+            source.push_str(&format!(
+                "[[table.column]]\nname = \"c{m}\"\ntype = \"text\"\nrequired = true\n"
+            ));
+        }
+        source
+    };
+    parse_schema(columns(SCHEMA_COLUMN_BOUND).as_bytes()).expect("32 columns");
+    bad(&columns(SCHEMA_COLUMN_BOUND + 1), "table.0.column");
+    bad(
+        "[[table]]\nname = \"t\"\nkey = \"k\"\ncolumn = []\n",
+        "table.0.column",
+    );
+    assert_eq!(
+        refusal("[[table]]\nname = \"t\"\nkey = \"k\"\n"),
+        (ConfigErrorKind::MissingField, Some("table.0.column".into()))
+    );
+
+    let queries = |count: usize| {
+        (0..count)
+            .map(|n| format!("[[query]]\nname = \"q{n}\"\nsql = \"SELECT 1\"\n"))
+            .collect::<String>()
+    };
+    parse_schema(queries(SCHEMA_QUERY_BOUND).as_bytes()).expect("32 queries");
+    bad(&queries(SCHEMA_QUERY_BOUND + 1), "query");
+
+    let sql = |len: usize| format!("[[query]]\nname = \"q\"\nsql = \"{}\"\n", "x".repeat(len));
+    parse_schema(sql(SCHEMA_SQL_BOUND).as_bytes()).expect("8192 bytes");
+    bad(&sql(SCHEMA_SQL_BOUND + 1), "query.0.sql");
+    bad(&sql(0), "query.0.sql");
+}
+
+/// **A statement holds no control character but tab, line feed and carriage
+/// return.**
+#[test]
+fn a_statement_with_a_control_character_refuses() {
+    parse_schema(b"[[query]]\nname = \"q\"\nsql = \"SELECT\\t1\\r\\nFROM x\"\n").expect("parses");
+    bad(
+        "[[query]]\nname = \"q\"\nsql = \"SELECT 1\\u0000\"\n",
+        "query.0.sql",
+    );
+    bad(
+        "[[query]]\nname = \"q\"\nsql = \"SELECT 1\\u001b\"\n",
+        "query.0.sql",
+    );
+    bad(
+        "[[query]]\nname = \"q\"\nsql = \"SELECT 1\\u0085\"\n",
+        "query.0.sql",
+    );
+}
+
+/// **A parameter's type is one of three**, and `parameters` absent is the
+/// empty list.
+#[test]
+fn a_parameter_type_is_one_of_three() {
+    bad(
+        &BASE.replace("type = \"integer\" }", "type = \"json\" }"),
+        "query.0.parameters.0.type",
+    );
+    let file = parse_schema(b"[[query]]\nname = \"q\"\nsql = \"SELECT 1\"\n").expect("parses");
+    assert!(file.query[0].parameters.is_empty());
+}
+
+/// **`[election]` is `[state-election]`'s grammar**: both members required
+/// where it stands, and absent meaning the default, resolved by admin.
+#[test]
+fn the_election_takes_the_declarations_grammar() {
+    assert_eq!(
+        refusal(&format!("{BASE}\n[election]\nkeys = []\n")),
+        (
+            ConfigErrorKind::MissingField,
+            Some("election.all-kinds".into())
+        )
+    );
+    assert_eq!(
+        refusal(&format!("{BASE}\n[election]\nall-kinds = true\n")),
+        (ConfigErrorKind::MissingField, Some("election.keys".into()))
+    );
+    assert_eq!(
+        refusal(&format!(
+            "{BASE}\n[election]\nall-kinds = true\nkeys = [{{ kind = \"load\" }}]\n"
+        )),
+        (
+            ConfigErrorKind::MissingField,
+            Some("election.keys.0.paths".into())
+        )
+    );
+    bad(&format!("election = 1\n{BASE}"), "election");
+    let file = parse_schema(
+        format!("{BASE}\n[election]\nall-kinds = false\nkeys = [{{ kind = \"load\", paths = [\"a.b\"] }}]\n")
+            .as_bytes(),
+    )
+    .expect("parses");
+    let election = file.election.expect("present");
+    assert!(!election.all_kinds);
+    assert_eq!(election.keys[0].paths, vec!["a.b".to_string()]);
+}
+
+/// **Every `about` is a string and nothing more**, and kept.
+#[test]
+fn an_about_is_a_string() {
+    bad(&format!("about = 1\n{BASE}"), "about");
+    bad(
+        &BASE.replacen("key = \"id\"", "key = \"id\"\nabout = []", 1),
+        "table.0.about",
+    );
+    let file = parse_schema(format!("about = \"a file\"\n{BASE}").as_bytes()).expect("parses");
+    assert_eq!(file.about.as_deref(), Some("a file"));
+}
+
+/// **`[state-schema]`'s rules**, shared with the lay's frame.
+#[test]
+fn the_bindings_rules() {
+    assert!(sha256_admitted(&"a".repeat(64)));
+    for sha in [
+        "A".repeat(64),
+        "a".repeat(63),
+        "a".repeat(65),
+        "g".repeat(64),
+    ] {
+        assert!(!sha256_admitted(&sha), "{sha}");
+    }
+    assert!(schema_version_admitted(1));
+    assert!(schema_version_admitted(i64::MAX as u64));
+    assert!(!schema_version_admitted(0));
+    assert!(!schema_version_admitted(i64::MAX as u64 + 1));
+    assert!(origin_admitted(" "));
+    assert!(origin_admitted(&"~".repeat(255)));
+    for origin in [
+        "".to_string(),
+        "x".repeat(256),
+        "a\tb".into(),
+        "\u{e9}".into(),
+    ] {
+        assert!(!origin_admitted(&origin), "{origin:?}");
+    }
+}
