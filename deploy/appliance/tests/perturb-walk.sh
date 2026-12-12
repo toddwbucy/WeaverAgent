@@ -422,7 +422,8 @@ finish@@the clean pass runs from start to end"
  "a folder's state disk is not checked@@$F@@            && [ \"\$(rec_get \"\$STATE/disk-\$1\" host)\" = \"\$(rec_get \"\$STATE/disk-state\" uuid)\" ]@@            && true@@W4: a folder on a disk that is no longer the state disk is chosen again"
  "the state disk in use is refused for the models@@$F@@        # The state disk before the in-use refusal: on a resumed walk it is mounted at its place.@@        [ \"\${D_STATUS[\$i]}\" != inuse ] || { again \"Part of that disk is \${D_DETAIL[\$i]}.\" \"Choose another disk.\"; continue; }@@W4: the state disk, mounted at its place, still takes the models"
  "state on the system disk is not said to fill it@@$F@@        say \"The agent's home is not capped there, and what state holds can fill this system's own disk, which the machine runs from.\"@@        :@@W4: with no spare disk, both uses go in folders"
- "a folder's path that is a link is taken@@$F@@    if [ -n \"\$f\" ] && { [ -L \"\$R\$f\" ] ||@@    if false && { [ -L \"\$R\$f\" ] ||@@W4: a folder's path that is a link is refused"
+ "a folder's path that is a link is taken@@$F@@            if [ -L \"\$R\$part\" ] ||@@            if false ||@@W4: a folder's path that is a link is refused"
+ "only the folder's own name is checked@@$F@@        done < <(tr '/' '\\n' <<<\"\${f#/}\")@@        done < <(tr '/' '_' <<<\"\${f#/}\")@@W4: a folder whose parent is a link is refused"
 )
 fails=0 runs=0
 for spec in "${P[@]}"; do

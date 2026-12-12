@@ -1601,8 +1601,12 @@ lacks "  and is not refused as in use" state-disk-in-use 'Part of that disk is'
 # a folder's path that is a link
 world w4x; rm -rf "$S/w/w4x/disks/sdc"; mkdir -p "$S/w/w4x/root/srv" "$S/w/w4x/elsewhere"; ln -s "$S/w/w4x/elsewhere" "$S/w/w4x/root/srv/weaver-models"
 rc=$(rc_of walk root w4x folder-is-link "The models folder's path stands as a link." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
-want "W4: a folder's path that is a link is refused" folder-is-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: it is a link, or an account.s\.$'
+want "W4: a folder's path that is a link is refused" folder-is-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: /srv/weaver-models is a link, or an account.s\.$'
 [ "$(calls w4x 'mount --bind')" = 0 ] && ok "  and nothing is bound" || bad "W4: a link was bound"
+world w4y; rm -rf "$S/w/w4y/disks/sdc"; mkdir -p "$S/w/w4y/elsewhere"; rm -rf "$S/w/w4y/root/srv"; ln -s "$S/w/w4y/elsewhere" "$S/w/w4y/root/srv"
+rc=$(rc_of walk root w4y folder-parent-link "The models folder's parent, /srv, stands as a link." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: a folder whose parent is a link is refused" folder-parent-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: /srv is a link, or an account.s\.$'
+[ ! -e "$S/w/w4y/elsewhere/weaver-models" ] && ok "  and nothing is made through the link" || bad "W4: a folder was made through a link"
 # the folder typed as its own place
 world w4s; rm -rf "$S/w/w4s/disks/sdc"
 rc=$(rc_of walk root w4s folder-as-place "The models in a folder on the system's disk, and the folder typed as their place." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n/srv/weaver-models\n\n'))
