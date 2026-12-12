@@ -515,6 +515,16 @@ for u in weaver-web-admin-con@.service weaver-web-gate-con@.path weaver-web-gate
     owned "/etc/systemd/system/$u" root 644 file
     if [ -n "$UNITS" ] && [ -d "$UNITS" ] && [ -f "$R/etc/systemd/system/$u" ] && ! cmp -s -- "$R/etc/systemd/system/$u" "$UNITS/$u"; then M+=("/etc/systemd/system/$u, the same as WeaverWeb's render of $u"); fi
 done
+# What the walk rests on in admin-con's unit, read in the laid unit whatever the render:
+# admin-con runs as its account, in its group, on the config the walk lays for the
+# agent, the instance unescaped (%I), so an agent's name is the config's folder as given.
+au=$R/etc/systemd/system/weaver-web-admin-con@.service
+if [ -f "$au" ]; then
+    grep -qxF 'User=weaver-admincon' "$au" || M+=("admin-con's unit running it as weaver-admincon")
+    grep -qxF 'Group=weaver-admincon' "$au" || M+=("admin-con's unit running it in the group weaver-admincon")
+    grep -E '^ExecStart=' "$au" | grep -qF -- '--config /etc/weaver-web/connectors/%I/admin/admin-con.toml' \
+        || M+=("admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con.toml, where the walk lays it")
+fi
 while IFS= read -r i; do
     [ -z "$i" ] || M+=("no instance of admin-con's unit enabled before the walk, not $i")
 done < <(found /etc/systemd/system -name 'weaver-web-admin-con@?*.service')

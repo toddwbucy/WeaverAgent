@@ -569,8 +569,19 @@ machine. **It rests on decision 48 on the operator's list, which the operator ha
 confirmed:** "The January appliance file is made once, by hand, from the clean VM. No build
 step for it yet."
 
-**`make/check-parts`** prints one line for each part of the appliance's list of parts, A1 to I10, and
-for each item of list 2, 2.1 to 2.23:
+**`WEAVER_WEB_UNITS` names the connectors' rendered units, and `check-parts` needs it.**
+The connectors' three units are WeaverWeb's, rendered from its templates at the
+connectors' commit, and this folder carries no copy. Name the folder that holds the three
+renders in `WEAVER_WEB_UNITS` for `check-parts`, `finish` and `finish-copy`. Without it,
+I6 reads missing and names the setting. sudo's `env_reset` drops it, so pass it on the
+command line: `sudo WEAVER_WEB_UNITS=<folder> make/finish-copy plan ...`, and the same
+for `finish` and `check-parts`. `finish-copy` names it to the unit that reads the parts
+and carries the folder into the job's run folder. I6 also reads, in the laid admin-con
+unit whatever the render, what the walk rests on: admin-con runs as `weaver-admincon`, in
+its group, on the config at `/etc/weaver-web/connectors/%I/admin/admin-con.toml`.
+
+**`make/check-parts`** prints one line for each part of the appliance's list of parts,
+A1 to I10, and for each item of list 2, 2.1 to 2.23:
 - `ok`, the part stands as the list says;
 - `missing`, and what is missing or wrong;
 - `waits`, the part is the operator's, so nothing is checked (B, C2, C3, D4, I2 and I3,
@@ -669,7 +680,8 @@ here). So 2.2's seed, 2.13 and 2.16 cannot read done on a running machine. The A
 does those three itself in its last step, then powers off. None of the three is in the
 MANIFEST's scope. This follows the lean on decision 48 (c), not a ruling.
 
-**`make/finish`**, as root, with no argument, on the running machine:
+**`make/finish`**, as root, with no argument, on the running machine, `WEAVER_WEB_UNITS`
+named (above):
 - **It refuses** with an argument, not as root, where `MAKE_ROOT` names another root,
   without the stamp or the MANIFEST, where `check-parts` reads any part `missing` or
   `unread`, or where `check-parts` does not run to its end.
@@ -696,7 +708,8 @@ MANIFEST's scope. This follows the lean on decision 48 (c), not a ruling.
 
 **`make/finish-copy plan|start ACCOUNT VERSION WEAVERAGENT-COMMIT WEAVERWEB-COMMIT`**, as
 root on a copy of the build target, over SSH, by the preparing account `ACCOUNT` through
-sudo. The making's "Finishing a copy" gives the procedure.
+sudo, `WEAVER_WEB_UNITS` named on sudo's command line (above). The making's "Finishing a
+copy" gives the procedure.
 - **Both verbs refuse** when used wrongly (exit 2), not as root, where `MAKE_ROOT` names
   another root, where `ACCOUNT` does not stand, is root, is the starting account or has a
   system uid, where another person's account stands beside it, where a group or a home

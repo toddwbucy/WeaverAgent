@@ -343,6 +343,9 @@ if@@finish-copy job: nm-stop failing refuses"
  "I6 reads no unit file@@$C_@@weaver-web-gate-con@.service; do
     owned \"/etc/systemd/system/\$u\" root 644 file@@weaver-web-gate-con@.service; do
     :@@check-parts I6: no unit for admin-con is missing"
+ "I6 reads no account in admin-con's unit@@$C_@@    grep -qxF 'User=weaver-admincon' \"\$au\" ||@@    true ||@@check-parts I6: admin-con's unit running it as another account is missing"
+ "I6 reads no group in admin-con's unit@@$C_@@    grep -qxF 'Group=weaver-admincon' \"\$au\" ||@@    true ||@@check-parts I6: admin-con's unit running it in another group is missing"
+ "I6 reads no config path in admin-con's unit@@$C_@@grep -qF -- '--config /etc/weaver-web/connectors/%I/admin/admin-con.toml' \\@@grep -qF -- '' \\@@check-parts I6: admin-con's unit reading the escaped instance's config is missing"
  "I6 refuses no unnamed folder@@$C_@@if [ -z \"\$UNITS\" ] || [ ! -d \"\$UNITS\" ]; then M+=@@if false; then M+=@@check-parts I6: no folder of WeaverWeb's rendered units named is missing"
  "I6 compares no unit@@$C_@@[ -f \"\$R/etc/systemd/system/\$u\" ] && ! cmp -s --@@false && ! cmp -s --@@check-parts I6: a unit for admin-con that differs from this one is missing"
  "I6 reads no gate-con unit@@$C_@@for u in weaver-web-admin-con@.service weaver-web-gate-con@.path weaver-web-gate-con@.service; do@@for u in weaver-web-admin-con@.service; do@@check-parts I6: no path unit for gate-con is missing"

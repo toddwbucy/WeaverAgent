@@ -22,7 +22,7 @@ trap cleanup EXIT
 # files, and check-parts compares the laid units with the folder WEAVER_WEB_UNITS names.
 WEB_UNITS=$S/web-units
 mkdir -p "$WEB_UNITS"
-printf '[Service]\nUser=weaver-admincon\nExecStart=/opt/weaver-web/bin/admin-con --config /etc/weaver-web/connectors/%%I/admin/admin-con.toml\n' >"$WEB_UNITS/weaver-web-admin-con@.service"
+printf '[Service]\nUser=weaver-admincon\nGroup=weaver-admincon\nExecStart=/opt/weaver-web/bin/admin-con --config /etc/weaver-web/connectors/%%I/admin/admin-con.toml\n' >"$WEB_UNITS/weaver-web-admin-con@.service"
 printf '[Path]\nPathExists=/etc/weaver/%%i/gate/gate-con.toml\nUnit=weaver-web-gate-con@%%i.service\n' >"$WEB_UNITS/weaver-web-gate-con@.path"
 printf '[Service]\nUser=weaver-gatecon\nExecStart=/opt/weaver-web/bin/gate-con --config /etc/weaver/%%i/gate/gate-con.toml\n' >"$WEB_UNITS/weaver-web-gate-con@.service"
 trap 'exit 143' TERM; trap 'exit 130' INT
@@ -856,6 +856,9 @@ mutate I11 "the service not enabled is missing" 'sed -i "s/^weaver-admin.service
 mutate I11 "a unit others may write is missing" 'chmod 0666 root/etc/systemd/system/weaver-admin.socket' 'the file /etc/systemd/system/weaver-admin\.socket, owned by root, mode 0644'
 mutate I11 "the service's socket not enabled is missing" 'sed -i "s/^weaver-admin.socket enabled/weaver-admin.socket disabled/" units' 'weaver-admin\.socket enabled, not disabled'
 mutate I6 "no folder of WeaverWeb's rendered units named is missing" 'touch no-web-units' "the connectors' units as WeaverWeb renders them, in a folder WEAVER_WEB_UNITS names"
+mutate I6 "admin-con's unit running it as another account is missing" 'sed -i "s/^User=weaver-admincon$/User=root/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it as weaver-admincon"
+mutate I6 "admin-con's unit running it in another group is missing" 'sed -i "s/^Group=weaver-admincon$/Group=weaver-pair/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it in the group weaver-admincon"
+mutate I6 "admin-con's unit reading the escaped instance's config is missing" 'sed -i "s|connectors/%I/admin|connectors/%i/admin|" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con\\.toml"
 mutate I6 "no unit for admin-con is missing" 'rm "root/etc/systemd/system/weaver-web-admin-con@.service"' 'the file /etc/systemd/system/weaver-web-admin-con@\.service'
 mutate I6 "a unit for admin-con that differs from this one is missing" 'echo "# changed" >>"root/etc/systemd/system/weaver-web-admin-con@.service"' "the same as WeaverWeb's render of weaver-web-admin-con@\\.service"
 mutate I6 "a unit for admin-con others may write is missing" 'chmod 0666 "root/etc/systemd/system/weaver-web-admin-con@.service"' 'the file /etc/systemd/system/weaver-web-admin-con@\.service, owned by root, mode 0644'
