@@ -26,32 +26,30 @@ reports the outcome to Weaver Web in the form `weaver-laid/1` (WeaverTools,
 - **The WeaverWeb `%i` question goes to WeaverWeb** (the Planner, 2026-12-12). The walk
   does not work around it.
 
-## Open: the layout and the home quota
+## Ruled: January's layout and the home quota
 
-The operator is asked again. P2's code waits on the answer.
+On 2026-12-12 the operator kept today's layout for January: "yes we can do that after
+January", of the home's move to the appliance's own disk. With the picks of the same day:
 
-- **The ruling of 2026-11-26** puts the agent's home at `/home/weaver-<name>` on the
-  appliance's own disk, and `/var/lib/weaver/<name>/trace/` and
-  `/var/lib/weaver/<name>/state/` on the state drive. It says the operator may move the
-  home to another drive later.
-- **`create-agent.sh` today** lays one folder per agent, `<agent-directory>/<name>/`,
-  holding the territory `weaver-<name>/` and the home `home/` side by side
-  (`create-agent.sh` lines 61-65 and 750-755, citing the layout of 2026-11-16). Its
-  `--home-quota` (#585) caps that home with an ext4 project quota, which needs the home on
-  ext4 mounted `prjquota`.
-- **The picks of 2026-12-12** were made on the premise that the home lies on the state
-  drive. On it, the stack record's `agent-directory` names the state drive's mount (route
-  (a)), the walk formats the state drive with project quotas and mounts it `prjquota`, and
-  the walk passes `--home-quota` at a fixed default.
-- **On the ruling of 2026-11-26 instead,** `create-agent.sh` lays the home and the
-  territory apart, on two disks. That is a change to `create-agent.sh`,
-  `decommission.sh` and the lifecycle verifier, with their tests. It is a separate act
-  ahead of P2, sized after the answer. The home quota then caps a home on the appliance's
-  own disk, whose filesystem the image's making chooses.
-
-**P2's part, whichever layout stands:** the walk tells `create-agent.sh` where to lay the
-agent and, where the layout carries one, the quota. That is the stack record's key, the
-state drive's format and mount options, and one flag.
+- **The layout is unchanged.** `create-agent.sh` lays one folder per agent,
+  `<agent-directory>/<name>/`, holding the territory `weaver-<name>/` and the home `home/`
+  side by side (its lines 61-65 and 750-755). `create-agent.sh` is not changed.
+- **Route (a).** After the place step mounts the state drive, the walk writes the box's
+  stack record's `agent-directory` as the state drive's place, so `create-agent.sh` lays
+  the folder there. `decommission.sh` and the lifecycle verifier read the same key, so
+  they keep finding the agent. The walk refuses to move the key while an agent's folder
+  stands under the place it names.
+- **Project quotas.** The walk formats the state drive with `mkfs.ext4 -O quota,project`,
+  which gives the drive a project quota inode with no further option (measured with
+  e2fsprogs 1.47.4). It mounts the drive with `prjquota` in fstab and at its mount.
+- **The home quota is `--home-quota 2G`, a fixed default.** The state drive's floor is 10
+  GiB (`STATE_MIN_GIB`). The home holds only what the agent writes through the gate's
+  shell. The save points, the state room, the trace and the logs sit beside it on the
+  same drive, uncapped. 2 GiB is a fifth of the floor, and leaves at least 8 GiB to them.
+  A choice in Weaver Web, or a measured save point's size, can move it later.
+- **After January** the home moves to `/home/weaver-<name>` on the appliance's own disk,
+  and the state drive keeps `/var/lib/weaver/<name>/trace/` and `state/`. That is the
+  ruling of 2026-11-26, its own act, not this one.
 
 ## The step
 
@@ -72,7 +70,7 @@ draft until a live run shows it working.
   `--context-capacity` and `--turn-context`, and the adapter's four where the tuple holds
   one
 - `--connector-role operator`, `--apply`
-- the layout's flags, open above
+- `--home-quota 2G`
 
 How it runs depends on the walk's runner, which is set when the appliance is made
 (`weaver-setup`, `check_runner`):
@@ -124,11 +122,12 @@ The walk's records live under `/var/lib/weaver-setup/`.
 
 ## What changes
 
-- **`walk/weaver-setup`.** The step, its records, and the state drive's format and mount
-  options as the layout's answer requires.
-- **`make/check-parts`.** The programs the step calls join the walk's list. Where the
-  layout keeps the quota, that means `setquota`, `repquota`, `chattr`, `lsattr` and
-  `findmnt`.
+- **`walk/weaver-setup`.** The step and its records. The state drive's format
+  (`-O quota,project`) and its mount option (`prjquota`). The stack record's
+  `agent-directory`, written after the state drive's place.
+- **`make/check-parts`.** The programs `create-agent.sh` calls for the quota join the
+  walk's list: `setquota`, `repquota`, `chattr`, `lsattr` and `findmnt`. The quota tools'
+  package joins the making's list of packages, which the maker is told.
 - **`tests/test-walk.sh`, `tests/perturb-walk.sh` and `transcripts/`.** A case for every
   row of the state table, and a perturbation for each refusal and each record. These use
   a stand-in `create-agent.sh` and a stand-in `admin-con` that print what they were
@@ -145,6 +144,6 @@ The walk's records live under `/var/lib/weaver-setup/`.
 
 ## Not in this act
 
-- The layout's change to `create-agent.sh`, if the answer needs one. That is its own act.
+- The home's move to the appliance's own disk, the ruling of 2026-11-26, after January.
 - WeaverWeb's act 2: describe beside the live link, the `laid` stage, and its page.
 - The unload's hash rule, whose questions are with the operator.
