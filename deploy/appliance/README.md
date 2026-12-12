@@ -127,8 +127,11 @@ its own yet. The appliance's list of parts gives each part's source.
   config moves through must be on the filesystem of `/etc/weaver-web`.
 - **The agent's programs**: `/etc/weaver/stack` stands, not a link, and holds the four
   program keys `create-agent.sh` requires (`worker-binary`, `spu-binary`, `gate-binary`,
-  `coordination-root`), each `*-binary` naming an executable file. `create-agent.sh`
-  requires `agent-directory` and `prefix` too, which this check does not read. The install
+  `coordination-root`), each `*-binary` naming an executable file, and `prefix`, under
+  which `deploy/create-agent.sh` is executable and its three sourced files
+  (`retired-python.sh`, `admin-service.sh`, `account-drop.sh`) stand. The agent's step
+  runs it from there. `create-agent.sh` requires `agent-directory` too, which the agent's
+  step writes (below). The install
   fills that folder beside its place and renames it in last, so it stands whole or not at
   all.
   **This rests on WeaverAgent's carry drafts, not merged:** `deploy/install-carry.sh`:300-331
@@ -422,8 +425,11 @@ operator's step 4, and the first page's own order.
   root, and asks Weaver Web for none (the operator's ruling of 2026-11-25, 72 x).
 - **The management link** (the note of 2026-11-28: nothing started admin-con's
   link after the pairing, so Weaver Web showed it never connected). Right after
-  `local_address`, the walk enables admin-con's instance for the agent, named by
-  `systemd-escape --template=weaver-web-admin-con@.service`, so it starts at every boot,
+  `local_address`, the walk enables admin-con's instance for the agent,
+  `weaver-web-admin-con@<agent>.service`, named by the agent's raw name and never through
+  `systemd-escape`, since WeaverWeb's unit reads its config at `connectors/%i/`, the
+  instance as enabled (as `create-agent.sh` names gate-con's). A name holding anything but
+  letters, digits, `-` and `_`, or longer than 226 bytes, is refused. It starts at every boot,
   and starts it again, so it reads the config just adopted. Then it looks once a second,
   for up to 30 seconds, for Weaver Web's admission in admin-con's own line in the journal,
   "`<agent> (admin): admitted by <server>, cadence <n>s`" (WeaverWeb `src/link/client.rs`,
@@ -437,7 +443,8 @@ operator's step 4, and the first page's own order.
 - **On a paired machine's second run**, before either setting's step: the service's units
   and the instance are each enabled where they are not, and started where they are not
   running, each said, then the link is waited for as above. One that runs is left alone,
-  and the walk says it is running. Then the model step is said again.
+  and the walk says it is running. Then the model step is said again, then the agent's
+  step (below).
 
 ## The model, at Confirm
 
@@ -451,7 +458,7 @@ walk's model step says, and asks nothing:
     If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
 
 A second run, and a walk resumed after the pairing, say the same after the link. The
-walk's last word says the link is up, so the model moves at Confirm.
+agent's step follows.
 
 **What Weaver Web does at Confirm** (WeaverWeb main `3dbd79e4`, as Weaver Web read it on
 2026-12-01; `src/link/admin_con.rs` about :1603-1661): Confirm alone starts
@@ -470,6 +477,56 @@ a pull are hashed whole, once, before its first progress shows.
 | `models_dir` in admin-con's config | W7's laying of the config (`lay_config`), from the place on record |
 | the admin link live at the press | W7's link step (started, admission waited for), and on a second run the link found running or started again |
 
+## The agent, at Confirm
+
+Once Weaver Web's Confirm stands, the walk sets up the agent: it runs WeaverAgent's
+`create-agent.sh` with the confirmed choices and reports the outcome in the form
+`weaver-laid/1` (WeaverTools `docs/profiles/weaver-laid-format.md`), then starts the link
+again, so admin-con takes the groups `create-agent.sh` gave its account. It loads nothing:
+Weaver Web installs the loop, seeds the prompt and loads, each through admin-con.
+`describe` beside the live link and the stage `laid` are WeaverWeb's act 2. At its `main`
+(`a90b3854`) a setup ask is refused while the link stands, and `setup report` takes the
+stage `pairing` alone, so the step waits on that act for a live run.
+
+- **The wait:** `admin-con setup describe`, as `weaver-admincon`, every 15 seconds or at
+  once at Enter, until it answers with the confirmed choices. It says once that Weaver Web
+  has no Confirm yet, or did not answer. An answer for another agent, a refused ask or an
+  answer it cannot read stops the walk. Input that ends stops it, to wait again.
+- **Choices `create-agent.sh` cannot take** (no file type, a model path outside the
+  snapshot grammar, a value out of its range) are reported `refused`, with no exit and no
+  folder, and the walk says to make a new setup in Weaver Web. `create-agent.sh` is not run.
+- **Where the agent goes:** the stack's `agent-directory` is written as the state disk's
+  place, root's, 0644, renamed into place (January's layout, the operator's picks of
+  2026-12-12). It is never moved while an agent's config root stands under
+  `/etc/weaver/admin/`.
+- **The home's cap:** `--home-quota 2G` where the state disk's filesystem is ext4 mounted
+  `prjquota` and `chattr`, `setquota` and `repquota` stand. The walk formats the state
+  disk with `-O quota,project` and mounts it `prjquota`. Elsewhere the home is not capped,
+  and the walk says why.
+- **The run:** from root's own login, `create-agent.sh <agent> ... --apply --root-operator`
+  as root. Through `sudo`, as the person who ran it (`SUDO_USER`), with their groups and
+  environment and without `--root-operator`, which `create-agent.sh` refuses under sudo
+  from another account. It asks sudo for each root step itself. Its standard input is
+  `/dev/null`. Its two streams are kept apart, and both go whole into `create-agent.log`,
+  with the shell's own notice of a death by a signal.
+- **The outcome is judged by the look, not the status:** the config root
+  `/etc/weaver/admin/<agent>` standing, a folder and not a link, is `laid` at exit 0 and
+  `admitted` otherwise. Absent, it is `refused` at any exit. The console shows the stream's
+  last 12 lines, each byte outside printable ASCII as `?`. The report carries the last 32
+  of standard output (laid, or refused at exit 0) or standard error, cut at 512 bytes, the
+  last 31 with a count first where more stand. `read-lines.py` makes it as `nobody`.
+- **A config root that stood before this run** is never run over. It is reported
+  `refused`, with no exit and the folder, and the walk says so, and says too where an
+  earlier run stopped before its report.
+- **The report:** `admin-con setup report --stage laid`, as `weaver-admincon`, the report
+  on standard input. `accepted` goes on. `refused`, `unknown` and `unreachable` stop the
+  walk and keep the report, which the next run sends again, byte for byte, without
+  running `create-agent.sh` again. A report taken whose outcome is `refused` clears the
+  step's records and stops, so the next run asks Weaver Web again.
+- **After the report is taken,** for `laid` and `admitted`: the link is started again and
+  waited for, as at the pairing, then the record `laid` is written last. A later run says
+  when the agent was set up, and asks nothing.
+
 ## Recovery: the model by hand
 
 `admin-con setup pull` is a recovery only, for when the transfer at Confirm cannot run.
@@ -482,8 +539,7 @@ The walk never calls it. Three rules hold:
    (`already_connected`), so admin-con's instance is stopped for the pull. **The link is
    started again before Confirm**, which needs it live.
 
-As root, for the agent `<agent>` (escape the name with `systemd-escape` where it holds a
-`-`). This exact form has not been run:
+As root, for the agent `<agent>`, by its raw name. This exact form has not been run:
 
     systemctl stop weaver-web-admin-con@<agent>.service
     setpriv --reuid=weaver-admincon --regid=weaver-admincon --init-groups -- \
@@ -507,6 +563,8 @@ Root runs the walk, and admin-con's request, which Weaver Web's `main` runs as r
 | `admin-con adopt`, which never opens the key | `weaver-pair` |
 | `admin-con` itself, resident, started by systemd from its unit after the pairing | `weaver-admincon` (the unit's `User=`) |
 | `admin-con pair` | `weaver-pair` |
+| `admin-con setup describe` and `setup report`, at the agent's step | `weaver-admincon` |
+| `create-agent.sh`, at the agent's step | root from root's own login, with `--root-operator`; through `sudo`, the person who ran it, whose own sudo grants its root steps |
 | `read-lines.py`, over every command's output that carries what the console sent, the MANIFEST and the files it names, and the survey file | `nobody` |
 
 Root acts only on the values `read-lines.py` prints, with one exception: the journal is
@@ -527,9 +585,15 @@ The walk keeps its own record in `/var/lib/weaver-setup/`:
 - `lock`: held while a walk runs.
 - `answered`: the agent, its identity, the box and the console, once the pairing's answer is
   checked. A rerun with it goes on after the pairing and never pairs again.
+- `laying`: the confirmed choices' identity, then the outcome once the report is made, then
+  `sent=yes` once Weaver Web took it.
+- `agent-report.json`: the report, from its making until Weaver Web takes it.
+- `laid`: written last, once the report is taken and the link admitted, with
+  `confirmed=`, `outcome=` and `since=`.
 - `paired`: written last, once Weaver Web has admitted the management link, with
   `console=`, `agent=` and `since=`. W0 and W9 read it.
-- `network.log`, `keys.log`, `pair.log`, `adopt.log`, `service.log`, `link.log`, `survey.log`, `files.log`: each
+- `network.log`, `keys.log`, `pair.log`, `adopt.log`, `service.log`, `link.log`, `survey.log`, `files.log`,
+  `describe.log`, `report.log`, `create-agent.log` (`create-agent.sh`'s whole output, each run's): each
   step's commands' standard error. `files.log` also holds what the check of W3 printed. `pair.log` also holds Weaver Web's fingerprint as the
   call saw it.
 
@@ -543,7 +607,8 @@ its fstab line present and mounted. It goes on at the first result that is absen
   removes what that agent keeps. A disk holding partitions is not looked into;
 - one NetworkManager connection, `weaver-<card>`, for each card the operator asked it to
   set, an older one of that name deleted first (W2);
-- two lines per disk in `/etc/fstab`, by UUID with `nofail`;
+- two lines per disk in `/etc/fstab`, by UUID with `nofail`, the state disk's with
+  `prjquota` where this walk formatted it with project quotas;
 - the two places, made and mounted, the models disk's handed to `weaver-admincon`, 0755,
   right after its mount, so admin-con's service can write the model there. The state
   disk's stays root's;
@@ -556,10 +621,12 @@ its fstab line present and mounted. It goes on at the first result that is absen
   `answer.set-aside.<n>`, never removed;
 - admin-con's instance for the agent, enabled (one link in
   `/etc/systemd/system/multi-user.target.wants/`) and started, after the pairing and on a
-  second run where it is not running.
+  second run where it is not running, and started again once the agent is set up;
+- the stack's `agent-directory`, the state disk's place (the agent's step);
+- the agent itself, made by `create-agent.sh`: its accounts, its config root and its folder.
 
-**What it does not change:** nothing else on the machine. In particular it writes nothing
-into the installed agent's own files. The two places are handed on from its record when
+**What it does not change:** nothing else on the machine. Of the installed stack's record
+it writes `agent-directory` alone. The two places are handed on from its record when
 that hand-over is defined.
 
 ## Making the appliance by hand: `make/`
@@ -578,7 +645,8 @@ command line: `sudo WEAVER_WEB_UNITS=<folder> make/finish-copy plan ...`, and th
 for `finish` and `check-parts`. `finish-copy` names it to the unit that reads the parts
 and carries the folder into the job's run folder. I6 also reads in the laid admin-con unit
 what the walk rests on: admin-con runs as `weaver-admincon`, in its group, on the config
-at `/etc/weaver-web/connectors/%I/admin/admin-con.toml`, the instance unescaped. It reads
+at `/etc/weaver-web/connectors/%i/admin/admin-con.toml`, the instance as enabled, which
+the walk names by the agent's raw name. It reads
 the plain spelling alone (one assignment of each key, the command with no prefix, no line
 continued), and refuses anything beside the unit that would change how systemd runs it:
 another file of its name or an instance's, a drop-in folder that applies to it, and a

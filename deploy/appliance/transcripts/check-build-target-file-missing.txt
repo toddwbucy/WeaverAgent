@@ -17,6 +17,6 @@ Make this machine again from the appliance file.
 
 What setup's readings wrote to files.log, which setup keeps in /var/lib/weaver-setup:
   unreadable /opt/weaver/bin/weaver-state
-  checked 59
+  checked 62
 
 The check's scratch folder, /tmp/weaver-setup-check.XXXXXX, is removed.

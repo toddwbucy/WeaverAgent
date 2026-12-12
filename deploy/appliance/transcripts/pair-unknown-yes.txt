@@ -146,10 +146,25 @@ In Weaver Web, pick the agent's model and press Confirm.
 The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
 If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
 
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /mnt/weaver/state.
+The agent's home is capped at 2G.
+Setup runs create-agent.sh, which makes the agent's two accounts and its folder. This takes a minute.
+
+create-agent.sh ended with 0. Its last words:
+  plan   the agent first
+  Made first.
+Weaver Web took setup's report on the agent.
+Setup waits up to 30 seconds for Weaver Web to admit the management link.
+The management link to Weaver Web is up: Weaver Web admitted it.
+The agent first is set up.
+
 == Done ==
 This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first.
 Its state disk is at /mnt/weaver/state, and its models disk at /mnt/weaver/models.
 Its survey is in /etc/weaver/survey.json.
-The weaver-admin service is running, and the management link is up through it, so the model moves at Confirm in Weaver Web.
+The agent's folder is under /mnt/weaver/state, and the management link is up through the weaver-admin service.
 
-Setting up the agent's loop is not part of this version of setup.
+Weaver Web installs the agent's loop, seeds its prompt and loads it. Setup does none of these.

@@ -34,6 +34,6 @@ For what this step does not cover, nmtui is on this machine.
 The check stops here, before setup's first question. Nothing was changed.
 
 What setup's readings wrote to files.log, which setup keeps in /var/lib/weaver-setup:
-  checked 60
+  checked 63
 
 The check's scratch folder, /tmp/weaver-setup-check.XXXXXX, is removed.

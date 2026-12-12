@@ -35,6 +35,9 @@
 #   the model: the walk says it moves at Weaver Web's Confirm, over the management link,
 #      and pulls nothing itself. W8, the walk's own pull, is gone (the ruling of
 #      2026-12-01, on the operator's of 2026-11-29 that the model moves at Confirm)
+#   the agent: once Confirm stands, the agent laid from the confirmed choices by
+#      create-agent.sh, the outcome reported to Weaver Web, and the link started again
+#      (the operator's approval of 2026-12-12)
 # W0, the prompt at login, is setup-prompt.sh.
 #
 # Exit status: 0 done, or stopped as ruled. 1 a refusal. 2 the settings are not complete,
@@ -48,8 +51,10 @@
 #                             each with its card, and whether the planes share
 #   answered                  what Weaver Web answered at pairing, once it is checked
 #   paired                    written when every step after the pairing is done, the
-#                             link to Weaver Web up among them. The pull follows it, so
-#                             a pull that fails is taken again by the second run
+#                             link to Weaver Web up among them. The laying follows it,
+#                             so a laying that stops is taken again by the second run
+#   laying, laid              the agent's setup at Confirm, and its report kept in
+#                             agent-report.json until Weaver Web takes it (below)
 #   *.log                     what a step's commands wrote on standard error
 #   lock                      held while a walk runs
 # Two things stand outside it. /etc/weaver/survey.json, the survey's report, root's, 0644,
@@ -102,7 +107,7 @@ PAGE_AGENT="The agent's Pair page"
 # are left to W3, which has its own sentences for them: without nvidia-smi the driver does
 # not answer, and mokutil only chooses between two sentences for a driver that is not
 # loaded. realpath and dirname find the walk's own folder, before any check can run.
-PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 rm sed setpriv sleep stat systemctl systemd-escape tail timeout touch tr tty umount wc wipefs"
+PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 rm sed setpriv sleep stat systemctl tail timeout touch tr tty umount wc wipefs"
 # admin-con's unit, laid when the appliance is made (the appliance's part I6), and how long
 # the walk waits, in seconds, for Weaver Web to admit the link it starts. admin-con dials
 # at once and again after about 1, 2, 4 and 8 seconds (WeaverWeb src/link/client.rs,
@@ -355,6 +360,10 @@ check_files() {
         case $p in ldd) ldd=$v ;; bash) sh=$v ;; esac
     done
     files+=("$WEB_BIN/gate-con" "$WEB_BIN/admin-con" "$SURVEY" "$CARDS_FILE" "$LIBRARY_PATH")
+    # create-agent.sh, which root runs to lay the agent, and the three files it sources
+    # from its own folder (deploy/deployed-copy.txt names every file the copy needs).
+    p=$(head -n 1 -- "$STACK_DIR/prefix")
+    for k in create-agent.sh retired-python.sh admin-service.sh account-drop.sh; do files+=("$R$p/deploy/$k"); done
     [ -n "$UNSEALED" ] || files+=("$STAMP")
     for k in worker-binary spu-binary gate-binary; do stack+=("$R$(head -n 1 -- "$STACK_DIR/$k")"); done
     # The state member, the trace relay and admin stand beside the worker, where admin
@@ -990,8 +999,13 @@ lay_disk() {
         again "That is not this disk's name, so nothing was changed." "Choose the disk again."; return 1
     fi
     say "Formatting ${D_NAME[$i]} as the $words disk. This takes a moment."
+    # The state disk carries project quotas, so create-agent.sh can cap the agent's home
+    # on it (January's layout, the operator's picks of 2026-12-12). -O quota,project
+    # gives it a project quota inode with no further option (e2fsprogs 1.47.4).
+    local features=()
+    [ "$role" = state ] && features=(-O quota,project)
     wipefs -a -- "${D_PATH[$i]}" >/dev/null 2>&1 \
-        && mkfs.ext4 -q -F -L "weaver-$role" -- "${D_PATH[$i]}" >/dev/null 2>&1 \
+        && mkfs.ext4 -q -F "${features[@]}" -L "weaver-$role" -- "${D_PATH[$i]}" >/dev/null 2>&1 \
         || refuse "The disk ${D_NAME[$i]} could not be formatted." "Check the disk in the hypervisor, then type $START again."
     local u
     u=$(blkid -s UUID -o value -- "${D_PATH[$i]}" 2>/dev/null)
@@ -1052,16 +1066,24 @@ place_problem() {
         findmnt -rn -M "$R$p" >/dev/null 2>&1 && { echo "a disk is already mounted there"; return; }
     fi
 }
+# mount_options ROLE UUID: the state disk the walk formatted is mounted with project
+# quotas, which its format carries. A disk kept as it was is mounted as before, since a
+# filesystem without the feature refuses prjquota.
+mount_options() {
+    if [ "$1" = state ] && [ "$(rec_get "$STATE/formatted" "$2")" = state ]; then echo defaults,nofail,prjquota
+    else echo defaults,nofail
+    fi
+}
 # fstab_set ROLE UUID PLACE: the role's two lines replaced, the file renamed into place
 fstab_set() {
     local role=$1 u=$2 p=$3 tmp
     mkdir -p -- "$(dirname -- "$FSTAB")"; touch -- "$FSTAB"
     tmp=$FSTAB.weaver-setup
     awk -v m="# weaver-setup: the $role disk" 'skip { skip = 0; next } $0 == m { skip = 1; next } { print }' "$FSTAB" >"$tmp" \
-        && printf '# weaver-setup: the %s disk\nUUID=%s %s auto defaults,nofail 0 2\n' "$role" "$u" "$p" >>"$tmp" \
+        && printf '# weaver-setup: the %s disk\nUUID=%s %s auto %s 0 2\n' "$role" "$u" "$p" "$(mount_options "$role" "$u")" >>"$tmp" \
         && chmod --reference="$FSTAB" -- "$tmp" && mv -f -- "$tmp" "$FSTAB"
 }
-fstab_has() { grep -qxF "UUID=$2 $3 auto defaults,nofail 0 2" "$FSTAB" 2>/dev/null && grep -qxF "# weaver-setup: the $1 disk" "$FSTAB"; }
+fstab_has() { grep -qxF "UUID=$2 $3 auto $(mount_options "$1" "$2") 0 2" "$FSTAB" 2>/dev/null && grep -qxF "# weaver-setup: the $1 disk" "$FSTAB"; }
 mounted_here() { [ "$(findmnt -rn -o UUID -M "$R$2" 2>/dev/null)" = "$1" ]; }
 place_done() {
     local role=$1 u p
@@ -1082,7 +1104,9 @@ place_disk() {
     done
     mkdir -p -- "$R$p" || refuse "Setup cannot make the place $p." "Type $START again, and choose another place."
     fstab_set "$role" "$u" "$p" || refuse "Setup cannot write the list of disks to mount at boot." "Start the VM again. If this comes back, the appliance file is damaged."
-    mount -- "UUID=$u" "$R$p" >/dev/null 2>&1 && mounted_here "$u" "$p" \
+    local opts
+    opts=$(mount_options "$role" "$u"); opts=${opts#defaults,nofail}; opts=${opts#,}
+    mount ${opts:+-o "$opts"} -- "UUID=$u" "$R$p" >/dev/null 2>&1 && mounted_here "$u" "$p" \
         || refuse "The $role disk could not be mounted at $p." "Check the disk in the hypervisor, then type $START again."
     # The models disk is admin-con's account's, 0755, from its mount on: admin-con's service
     # writes the model onto it (the transfer at Weaver Web's Confirm, the operator's ruling of
@@ -1131,7 +1155,7 @@ check_parts() {
     for p in $ADMIN_UNITS; do
         { [ -f "$UNIT_DIR/$p" ] && [ ! -L "$UNIT_DIR/$p" ]; } || missing+=("the weaver-admin service's unit, ${UNIT_DIR#"$R"}/$p")
     done
-    agent_programs || missing+=("the agent's programs, with their list in /etc/weaver/stack")
+    agent_programs || missing+=("the agent's programs and create-agent.sh, with their list in /etc/weaver/stack")
     folder "$WEB" root 755; folder "$PAIRING" root 755; folder "$CONNECTORS" root 755
     folder "$PAIRING/gate" weaver-gatecon 700; folder "$PAIRING/admin" root 700
     folder "$EXCHANGE" weaver-pair 755
@@ -1177,14 +1201,20 @@ folder() {
 }
 # agent_programs: the agent's programs are installed. The install fills their list in a
 # folder beside it and renames it into place last, so the folder stands whole or not at
-# all. It holds the four keys create-agent.sh requires, and each program it names stands.
-# This rests on WeaverAgent's deploy scripts as drafted on 2026-11-23, not yet merged.
+# all. It holds the four keys create-agent.sh requires for the programs, each program it
+# names standing, and the prefix, under which the deploy copy holds create-agent.sh, which
+# lays the agent. agent-directory is the walk's to write (point_agents).
 agent_programs() {
     local k v
     [ -d "$STACK_DIR" ] && [ ! -L "$STACK_DIR" ] || return 1
-    for k in worker-binary spu-binary gate-binary coordination-root; do
+    for k in worker-binary spu-binary gate-binary coordination-root prefix; do
         v=$(head -n 1 -- "$STACK_DIR/$k" 2>/dev/null) && [ -n "$v" ] || return 1
-        case $k in *-binary) [ -x "$R$v" ] || return 1 ;; esac
+        case $k in
+        *-binary) [ -x "$R$v" ] || return 1 ;;
+        prefix) [[ $v =~ ^/[A-Za-z0-9._/-]+$ ]] && [ -x "$R$v/deploy/create-agent.sh" ] \
+            && [ -f "$R$v/deploy/retired-python.sh" ] && [ -f "$R$v/deploy/admin-service.sh" ] \
+            && [ -f "$R$v/deploy/account-drop.sh" ] || return 1 ;;
+        esac
     done
 }
 # as ACCOUNT COMMAND...: a command run under ACCOUNT, with no privilege kept
@@ -1570,9 +1600,15 @@ admin_service() {
     fi
     say "The weaver-admin service is running. The management link asks it on $ADMIN_SOCKET."
 }
-# link_unit AGENT: admin-con's instance for AGENT, the name escaped for systemd, which the
-# unit unescapes (%I) into the config's path
-link_unit() { systemd-escape --template="$LINK_TEMPLATE" -- "$1"; }
+# link_unit AGENT: admin-con's instance for AGENT, named by the agent's raw name, never
+# escaped: WeaverWeb's unit reads the config at connectors/%i/, the instance exactly as
+# enabled (WeaverWeb's measurement of 2026-12-12), as create-agent.sh names gate-con's
+# instance. So the name holds nothing systemd escapes: letters, digits, - and _, which is
+# the register's grammar, and at most 226 bytes, so the unit's name stays within 255.
+link_unit() {
+    [[ $1 =~ ^[A-Za-z0-9_-]{1,226}$ ]] || return 1
+    printf '%s\n' "${LINK_TEMPLATE%@.service}@$1.service"
+}
 # enable_link UNIT: the instance enabled, so it starts at every boot
 enable_link() {
     timeout 30 systemctl enable --quiet -- "$1" 2>>"$LOGS/link.log" \
@@ -1656,12 +1692,259 @@ model_step() {
     say "If Weaver Web says the move failed or ended, press Confirm there again, and it resumes."
 }
 
+# ---------------------------------------------------------------- the agent, laid at Confirm
+# Once Weaver Web's Confirm stands, the walk lays the agent from the confirmed choices (the
+# operator's approval of 2026-12-12). It reads them with admin-con's setup describe, runs
+# WeaverAgent's create-agent.sh with them, tells whether this run admitted the agent by its
+# config root alone, and reports the outcome with admin-con's setup report at the stage
+# laid, in the form weaver-laid/1 (WeaverTools docs/profiles/weaver-laid-format.md). It then
+# starts the link again, so admin-con's hello reads the new agent's grants. It loads
+# nothing: Weaver Web installs the loop, seeds the prompt and loads, each through admin-con
+# (the appliance profile, section 3). describe beside the live link, and the stage laid,
+# are WeaverWeb's act 2: at its main a90b3854 a setup ask is refused while the link stands,
+# and setup report takes the stage pairing alone.
+#
+# The step's records, in the walk's record:
+#   laying             the confirmed choices' identity (dt-...), then the outcome once
+#                      the report is made, then sent=yes once Weaver Web took it
+#   agent-report.json  the report, from its making until Weaver Web takes it
+#   laid               written last, once the report is taken and the link admitted
+#   create-agent.log   create-agent.sh's whole output, each run's
+# The walk holds its lock throughout (take_lock), so no other run of it lays the agent's
+# root between the look before and the look after. A rerun finds where a laying stopped:
+# a report accepted goes on to the link, a report made is sent, and a laying with no report
+# asks again. It never runs create-agent.sh over a config root that stands.
+#
+# ADMIN_BASE is create-agent.sh's default, which the walk leaves as it is (the format's
+# section 1 names the base by it). LAY_EVERY is how often, in seconds, the walk asks
+# Weaver Web while it waits for Confirm. HOME_QUOTA caps the agent's home where its
+# folder's filesystem carries project quotas: a fifth of the state disk's 10 GiB floor,
+# so the save points, the state room, the trace and the logs beside it keep the rest.
+ADMIN_BASE=/etc/weaver/admin
+LAY_EVERY=15
+HOME_QUOTA=2G
+
+# admin_config AGENT: admin-con's config, which the setup asks read
+admin_config() { printf '%s' "$CONNECTORS/$1/admin/admin-con.toml"; }
+# wait_laying AGENT: Weaver Web asked until Confirm stands, every LAY_EVERY seconds and at
+# once at the person's Enter. LAYING holds describe's checked line (read-lines.py).
+wait_laying() {
+    local agent=$1 said= rc key
+    while :; do
+        LAYING=()
+        read -r -a LAYING < <(run_checked describe.log describe "$agent" -- \
+            as weaver-admincon "$WEB_BIN/admin-con" setup describe --config "$(admin_config "$agent")")
+        case ${LAYING[0]:-fault} in
+        laying | unlaid) return 0 ;;
+        none)
+            [ "$said" = none ] || say "Weaver Web has no Confirm for this agent yet. Setup asks again every $LAY_EVERY seconds, or at once when you press Enter."
+            said=none ;;
+        unreachable)
+            [ "$said" = unreachable ] || say "Weaver Web did not answer. Setup asks again every $LAY_EVERY seconds, or at once when you press Enter."
+            said=unreachable ;;
+        other) refuse "Weaver Web answered for another agent, not $agent." "Its answer is in /var/lib/weaver-setup/describe.log. Make this machine again from the appliance file, and pair it again." ;;
+        refused) refuse "Weaver Web would not say how to set up the agent: it refused the question (${LAYING[1]})." "Its reason is in /var/lib/weaver-setup/describe.log. Type $START to try again." ;;
+        *) refuse "Setup cannot read what Weaver Web said about the agent." "Its reason is in /var/lib/weaver-setup/describe.log. Type $START to try again." ;;
+        esac
+        IFS= read -r -t "$LAY_EVERY" key; rc=$?
+        if [ "$rc" -ne 0 ] && [ "$rc" -le 128 ]; then
+            blank; say "Setup stopped waiting for Confirm."; say "Type $START to wait again."; exit 1
+        fi
+    done
+}
+# unlaid_words WHAT: the walk's own refusal of a laying it cannot hand to create-agent.sh
+unlaid_words() {
+    case $1 in
+    file_type) say "The confirmed choices name no file type, so the agent cannot be set up from them. Make a new setup in Weaver Web." ;;
+    artifact) say "The confirmed model's path is not one setup passes to create-agent.sh. Make a new setup in Weaver Web." ;;
+    *) say "The confirmed choices' ${1:-values} are not ones create-agent.sh takes. Make a new setup in Weaver Web." ;;
+    esac
+}
+# point_agents PLACE: the stack's list names PLACE as the folder create-agent.sh lays the
+# agent under (January's layout, the operator's picks of 2026-12-12: the list's key
+# agent-directory, which decommission.sh and the lifecycle verifier read too). The key is
+# written beside its name, root's, 0644, as the install writes it, then renamed over it.
+# It is never moved while an agent's config root stands, since that agent lies under the
+# place it names now.
+point_agents() {
+    local place=$1 now tmp
+    now=$(head -n 1 -- "$STACK_DIR/agent-directory" 2>/dev/null)
+    [ "$now" = "$place" ] && return 0
+    if [ -n "$(ls -A -- "$R$ADMIN_BASE" 2>/dev/null)" ]; then
+        refuse "An agent already stands on this machine, under ${now:-another folder}, so setup does not move where agents go." "Take that agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7, then type $START again."
+    fi
+    tmp=$(mktemp -- "$STACK_DIR/.agent-directory.XXXXXX") \
+        && printf '%s\n' "$place" >"$tmp" && chown root:root -- "$tmp" && chmod 0644 -- "$tmp" \
+        && mv -T -- "$tmp" "$STACK_DIR/agent-directory" \
+        || { [ -z "${tmp:-}" ] || rm -f -- "$tmp"; refuse "Setup cannot record where the agent's folder goes." "Type $START to try again."; }
+    say "The agent's folder goes on the state disk, at $place."
+}
+# home_quota PLACE: QUOTA holds --home-quota at its default where the filesystem under PLACE
+# is ext4 mounted with project quotas and the programs create-agent.sh caps a home with
+# stand here (its --home-quota, #585). Elsewhere QUOTA is empty, and one line says so.
+QUOTA=()
+home_quota() {
+    local place=$1 fs opts p
+    QUOTA=()
+    fs=$(findmnt -n -o FSTYPE --target "$R$place" 2>/dev/null)
+    opts=$(findmnt -n -o OPTIONS --target "$R$place" 2>/dev/null)
+    if [ "$fs" != ext4 ] || [[ ,$opts, != *,prjquota,* ]]; then
+        say "The agent's home is not capped: the filesystem at $place is not ext4 with project quotas."; return 0
+    fi
+    for p in chattr setquota repquota; do
+        command -v "$p" >/dev/null 2>&1 || { say "The agent's home is not capped: this machine has no $p."; return 0; }
+    done
+    QUOTA=(--home-quota "$HOME_QUOTA")
+    say "The agent's home is capped at $HOME_QUOTA."
+}
+# as_person ACCOUNT COMMAND...: a command run as the person who started the walk through
+# sudo, with their own environment and groups. Privilege is not dropped for good
+# (no --no-new-privs), since create-agent.sh asks sudo for each root step itself.
+as_person() {
+    local a=$1 g; shift
+    g=$(id -g -- "$a") || return 126
+    setpriv --reuid="$a" --regid="$g" --init-groups --reset-env -- "$@"
+}
+# create_agent ARGS...: create-agent.sh run as the walk's runner runs it. Root's own login
+# passes --root-operator. Through sudo it runs as SUDO_USER without the flag, which
+# create-agent.sh refuses under sudo from another account so that the root's operator key
+# names the person who runs the agent, and it asks sudo itself (create-agent.sh, its
+# callers). Its two streams are kept apart for the report, and both whole in create-agent.log.
+# CREATED holds its exit status, 128 + N for a death by signal N. The shell's own notice of
+# such a death goes to create-agent.log, not the console.
+create_agent() {
+    local prefix ca out=$STATE/create-agent.out err=$STATE/create-agent.err
+    prefix=$(head -n 1 -- "$STACK_DIR/prefix" 2>/dev/null)
+    ca=$R$prefix/deploy/create-agent.sh
+    : >"$out"; : >"$err"
+    if [ "$WALK_RUNNER" = root ]; then
+        { "$ca" "$@" --root-operator >"$out" 2>"$err" </dev/null; } 2>>"$LOGS/create-agent.log"
+    else
+        say "create-agent.sh runs as $SUDO_USER, and asks for that account's password through sudo where sudo needs it."
+        { as_person "$SUDO_USER" "$ca" "$@" >"$out" 2>"$err" </dev/null; } 2>>"$LOGS/create-agent.log"
+    fi
+    CREATED=$?
+    { printf '%s: create-agent.sh %s, exit %s\n--- its standard output\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" "$CREATED"
+      cat -- "$out"; printf -- '--- its standard error\n'; cat -- "$err"; } >>"$LOGS/create-agent.log"
+}
+# make_report ID OUTCOME EXIT FOLDER < LINES: the report written whole into agent-report.json,
+# made by read-lines.py as nobody from what the walk hands it. Never in a pipeline, where
+# its refusal would end a subshell and not the walk.
+make_report() {
+    local out
+    out=$(checked laid "$@" 2>>"$LOGS/create-agent.log")
+    [[ $out == '{"format":"weaver-laid/1",'* ]] || refuse "Setup cannot make its report on the agent." "Its reason is in /var/lib/weaver-setup/create-agent.log. Type $START to try again."
+    printf '%s\n' "$out" >"$STATE/agent-report.json.new" && mv -f -- "$STATE/agent-report.json.new" "$STATE/agent-report.json" \
+        || refuse "Setup cannot keep its report on the agent." "Type $START to try again."
+}
+# shown FILE: a file's last lines, each byte outside printable ASCII shown as ?
+shown() { tail -n 12 -- "$1" | LC_ALL=C tr -c '\n -~' '?' | sed 's/^/  /'; }
+# send_laid AGENT: the report sent, and on its acceptance the laying finished
+send_laid() {
+    local agent=$1 kind reason
+    read -r kind reason < <(run_checked report.log sent -- \
+        as weaver-admincon "$WEB_BIN/admin-con" setup report --config "$(admin_config "$agent")" --stage laid <"$STATE/agent-report.json")
+    case $kind in
+    accepted) ;;
+    refused) refuse "Weaver Web refused setup's report on the agent ($reason)." "The report is kept in /var/lib/weaver-setup/agent-report.json, and its reason is in /var/lib/weaver-setup/report.log. Type $START to send it again." ;;
+    unknown) refuse "The connection to Weaver Web ended after setup sent its report on the agent, so whether Weaver Web kept it is not known." "Type $START to send it again." ;;
+    unreachable) refuse "Weaver Web did not answer when setup sent its report on the agent." "Type $START to send it again." ;;
+    *) refuse "Setup cannot read Weaver Web's answer to its report on the agent." "Its reason is in /var/lib/weaver-setup/report.log. Type $START to send it again." ;;
+    esac
+    rec_set "$STATE/laying" sent yes || refuse "Setup cannot record that Weaver Web took its report." "Type $START to go on."
+    rm -f -- "$STATE/agent-report.json"
+    say "Weaver Web took setup's report on the agent."
+    finish_laying "$agent"
+}
+# finish_laying AGENT: after an accepted report, the link started again for an agent that
+# stands, since create-agent.sh puts admin-con's account in the agent's groups and a
+# process takes its groups when it starts; and the record laid written last. A refused
+# laying clears its records, so the next run asks Weaver Web again.
+finish_laying() {
+    local agent=$1 outcome confirmed
+    outcome=$(rec_get "$STATE/laying" outcome); confirmed=$(rec_get "$STATE/laying" confirmed)
+    case $outcome in
+    laid | admitted)
+        start_link "$agent"
+        rec_put "$STATE/laid" "confirmed=$confirmed" "outcome=$outcome" "since=$(date -u +%Y-%m-%d)" \
+            || refuse "Setup cannot record that the agent is set up." "Type $START to go on."
+        rm -f -- "$STATE/laying"
+        if [ "$outcome" = laid ]; then say "The agent $agent is set up."
+        else say "The agent $agent stands, and create-agent.sh stopped before its last steps. What it said is above, and all of it is in /var/lib/weaver-setup/create-agent.log."
+        fi ;;
+    *)
+        rm -f -- "$STATE/laying"
+        refuse "The agent was not set up." "What stopped it is above, and all of it is in /var/lib/weaver-setup/create-agent.log. Correct it, then type $START, and setup asks Weaver Web again." ;;
+    esac
+}
+# lay_agent AGENT: the step, from wherever an earlier run stopped
+lay_agent() {
+    local agent=$1 confirmed place models stream outcome args stood
+    if [ -f "$STATE/laid" ]; then
+        say "The agent $agent was set up on $(rec_get "$STATE/laid" since)."
+        return 0
+    fi
+    heading "The agent"
+    if [ "$(rec_get "$STATE/laying" sent)" = yes ]; then
+        say "Weaver Web took setup's report on the agent before. Setup goes on from there."
+        finish_laying "$agent"; return 0
+    fi
+    if [ -f "$STATE/agent-report.json" ]; then
+        say "Setup made its report on the agent before, and Weaver Web has not taken it. Setup sends it now."
+        send_laid "$agent"; return 0
+    fi
+    say "Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed."
+    wait_laying "$agent"
+    confirmed=${LAYING[1]}
+    if [ "${LAYING[0]}" = unlaid ]; then
+        rec_put "$STATE/laying" "confirmed=$confirmed" "outcome=refused" || refuse "Setup cannot write its record." "Type $START to try again."
+        blank; unlaid_words "${LAYING[2]}"
+        make_report "$confirmed" refused null null < <(unlaid_words "${LAYING[2]}")
+        send_laid "$agent"; return 0
+    fi
+    say "Weaver Web confirmed the agent's setup."
+    place=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
+    point_agents "$place"
+    home_quota "$place"
+    # A laying that stopped with no report leaves its record here. Its root, if it stands,
+    # was laid by that run, which this run cannot judge.
+    [ -f "$STATE/laying" ] && stood="An earlier run of setup stopped while it set up the agent, before it made its report: what create-agent.sh said is in /var/lib/weaver-setup/create-agent.log."
+    rec_put "$STATE/laying" "confirmed=$confirmed" || refuse "Setup cannot write its record." "Type $START to try again."
+    if [ -e "$R$ADMIN_BASE/$agent" ] || [ -L "$R$ADMIN_BASE/$agent" ]; then
+        rec_set "$STATE/laying" outcome refused || refuse "Setup cannot write its record." "Type $START to try again."
+        stood="The agent's config root, $ADMIN_BASE/$agent, stood before this run, so setup did not run create-agent.sh over it.${stood:+
+$stood}"
+        blank; say "$stood"
+        make_report "$confirmed" refused null "$place" <<<"$stood"
+        send_laid "$agent"; return 0
+    fi
+    args=("$agent" --artifact "$models/${LAYING[2]}" --sha256 "${LAYING[3]}" --file-type "${LAYING[4]}"
+        --devices "${LAYING[5]}" --context-capacity "${LAYING[6]}" --turn-context "${LAYING[7]}")
+    [ "${LAYING[8]}" = - ] || args+=(--adapter "$models/${LAYING[8]}" --adapter-sha256 "${LAYING[9]}"
+        --base-blake3 "${LAYING[10]}" --adapter-scale "${LAYING[11]}")
+    args+=(--connector-role operator "${QUOTA[@]}" --apply)
+    say "Setup runs create-agent.sh, which makes the agent's two accounts and its folder. This takes a minute."
+    create_agent "${args[@]}"
+    if [ -d "$R$ADMIN_BASE/$agent" ] && [ ! -L "$R$ADMIN_BASE/$agent" ]; then
+        if [ "$CREATED" = 0 ]; then outcome=laid stream=$STATE/create-agent.out
+        else outcome=admitted stream=$STATE/create-agent.err
+        fi
+    else
+        outcome=refused
+        if [ "$CREATED" = 0 ]; then stream=$STATE/create-agent.out; else stream=$STATE/create-agent.err; fi
+    fi
+    rec_set "$STATE/laying" outcome "$outcome" || refuse "Setup cannot write its record." "Type $START to try again."
+    blank; say "create-agent.sh ended with $CREATED. Its last words:"; shown "$stream"
+    make_report "$confirmed" "$outcome" "$CREATED" "$place" <"$stream"
+    send_laid "$agent"
+}
+
 # ---------------------------------------------------------------- W9: a paired machine
 second_run() {
     local console agent since
     console=$(rec_get "$STATE/paired" console); agent=$(rec_get "$STATE/paired" agent); since=$(rec_get "$STATE/paired" since)
     blank; say "This machine is paired with Weaver Web at ${console:-an unknown address}, as the agent ${agent:-unnamed}, since ${since:-an unknown date}."
-    [ -z "$agent" ] || { link_again "$agent"; model_step; }
+    [ -z "$agent" ] || { link_again "$agent"; model_step; lay_agent "$agent"; }
     case $SECOND_RUN in
     stop) say "Setup runs once on a paired machine, so it stops here."; exit 0 ;;
     ask)
@@ -1833,8 +2116,8 @@ finish() {
     say "This machine is paired with Weaver Web at $(rec_get "$STATE/paired" console), as the agent $(rec_get "$STATE/paired" agent)."
     say "Its state disk is at $(rec_get "$STATE/directories" state), and its models disk at $(rec_get "$STATE/directories" models)."
     say "Its survey is in ${SURVEY_FILE#"$R"}."
-    say "The weaver-admin service is running, and the management link is up through it, so the model moves at Confirm in Weaver Web."
-    blank; say "Setting up the agent's loop is not part of this version of setup."
+    say "The agent's folder is under $(head -n 1 -- "$STACK_DIR/agent-directory" 2>/dev/null), and the management link is up through the weaver-admin service."
+    blank; say "Weaver Web installs the agent's loop, seeds its prompt and loads it. Setup does none of these."
     exit 0
 }
 CHECK= UNSEALED=
@@ -1857,7 +2140,7 @@ check_readers
 blank; say "$INTRO"
 if [ -f "$STATE/answered" ]; then
     blank; say "Weaver Web paired this machine before, as the agent $(rec_get "$STATE/answered" agent). Setup goes on from there."
-    do_after_pairing; model_step; finish
+    do_after_pairing; model_step; lay_agent "$(rec_get "$STATE/paired" agent)"; finish
 fi
 this_machine
 do_planes
@@ -1886,4 +2169,5 @@ do_keys
 do_pairing
 do_after_pairing
 model_step
+lay_agent "$(rec_get "$STATE/paired" agent)"
 finish

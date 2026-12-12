@@ -15,6 +15,6 @@ Make this machine again from the appliance file.
 
 What setup's readings wrote to files.log, which setup keeps in /var/lib/weaver-setup:
   differs /opt/weaver/bin/weaver-spu
-  checked 61
+  checked 64
 
 The check's scratch folder, /tmp/weaver-setup-check.XXXXXX, is removed.

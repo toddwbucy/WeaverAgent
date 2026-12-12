@@ -1,0 +1,29 @@
+## report-unknown
+## The connection ends after the report is sent.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, was not enabled. Setup enabled it, so it starts at every boot.
+The management link's service, weaver-web-admin-con@first.service, was not running. Setup starts it.
+Setup waits up to 30 seconds for Weaver Web to admit the management link.
+The management link to Weaver Web is up: Weaver Web admitted it.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /mnt/weaver/state.
+The agent's home is not capped: the filesystem at /mnt/weaver/state is not ext4 with project quotas.
+Setup runs create-agent.sh, which makes the agent's two accounts and its folder. This takes a minute.
+
+create-agent.sh ended with 0. Its last words:
+  plan   the agent first
+  Made first.
+
+The connection to Weaver Web ended after setup sent its report on the agent, so whether Weaver Web kept it is not known.
+Type weaver-setup to send it again.

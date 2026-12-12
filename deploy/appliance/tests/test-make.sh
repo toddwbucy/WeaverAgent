@@ -22,7 +22,7 @@ trap cleanup EXIT
 # files, and check-parts compares the laid units with the folder WEAVER_WEB_UNITS names.
 WEB_UNITS=$S/web-units
 mkdir -p "$WEB_UNITS"
-printf '[Service]\nUser=weaver-admincon\nGroup=weaver-admincon\nExecStart=/opt/weaver-web/bin/admin-con --config /etc/weaver-web/connectors/%%I/admin/admin-con.toml\n' >"$WEB_UNITS/weaver-web-admin-con@.service"
+printf '[Service]\nUser=weaver-admincon\nGroup=weaver-admincon\nExecStart=/opt/weaver-web/bin/admin-con --config /etc/weaver-web/connectors/%%i/admin/admin-con.toml\n' >"$WEB_UNITS/weaver-web-admin-con@.service"
 printf '[Path]\nPathExists=/etc/weaver/%%i/gate/gate-con.toml\nUnit=weaver-web-gate-con@%%i.service\n' >"$WEB_UNITS/weaver-web-gate-con@.path"
 printf '[Service]\nUser=weaver-gatecon\nExecStart=/opt/weaver-web/bin/gate-con --config /etc/weaver/%%i/gate/gate-con.toml\n' >"$WEB_UNITS/weaver-web-gate-con@.service"
 trap 'exit 143' TERM; trap 'exit 130' INT
@@ -432,7 +432,7 @@ complete() {
     ln -s bin "$r/usr/sbin"
     mkdir -p "$r/usr/lib/sysimage/rpm"; echo rpmdb >"$r/usr/lib/sysimage/rpm/rpmdb.sqlite"
     # shellcheck disable=SC2086
-    for p in $WALK_PROGS mokutil realpath dirname python3 systemd-detect-virt modinfo ldconfig findmnt setquota quotaon nologin nmtui; do
+    for p in $WALK_PROGS mokutil realpath dirname python3 systemd-detect-virt modinfo ldconfig findmnt setquota quotaon repquota chattr nologin nmtui; do
         printf '#!/bin/sh\nexit 0\n' >"$r/usr/bin/$p"; chmod 0755 "$r/usr/bin/$p"
     done
     printf 'NAME="Fedora Linux"\nVERSION_ID=45\nVARIANT_ID=cloud\n' >"$r/etc/os-release"
@@ -789,6 +789,8 @@ mutate A4 "the stack's program check refusing is missing" 'touch program-check-f
 mutate A5 "sudo not installed is missing" 'printf "coreutils\n" >packages' 'the package sudo'
 mutate A6 "/etc/shells naming nologin is missing" 'echo /usr/sbin/nologin >>root/etc/shells' '/etc/shells naming no nologin'
 mutate A7 "a quota tool is missing" 'rm root/usr/bin/setquota' 'the program setquota'
+mutate A7 "repquota, which create-agent.sh calls, is missing" 'rm root/usr/bin/repquota' 'the program repquota'
+mutate A7 "chattr, which create-agent.sh calls, is missing" 'rm root/usr/bin/chattr' 'the program chattr'
 mutate A8 "no nmtui is missing" 'rm root/usr/bin/nmtui' 'the program nmtui'
 mutate C1 "a member of the stack is missing" 'rm root/opt/weaver/bin/weaver-gate' '/opt/weaver/bin/weaver-gate'
 mutate C1 "the install's record without its line is missing" 'echo x >root/etc/weaver/stack/install-tuple' "the install's record"
@@ -859,7 +861,7 @@ mutate I11 "the service's socket not enabled is missing" 'sed -i "s/^weaver-admi
 mutate I6 "no folder of WeaverWeb's rendered units named is missing" 'touch no-web-units' "the connectors' units as WeaverWeb renders them, in a folder WEAVER_WEB_UNITS names"
 mutate I6 "admin-con's unit running it as another account is missing" 'sed -i "s/^User=weaver-admincon$/User=root/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it as weaver-admincon"
 mutate I6 "admin-con's unit running it in another group is missing" 'sed -i "s/^Group=weaver-admincon$/Group=weaver-pair/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it in the group weaver-admincon"
-mutate I6 "admin-con's unit reading the escaped instance's config is missing" 'sed -i "s|connectors/%I/admin|connectors/%i/admin|" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con\\.toml"
+mutate I6 "admin-con's unit reading the unescaped instance's config is missing" 'sed -i "s|connectors/%i/admin|connectors/%I/admin|" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit reading the config at /etc/weaver-web/connectors/%i/admin/admin-con\\.toml"
 U6=root/etc/systemd/system/weaver-web-admin-con@.service
 mutate I6 "a later assignment running admin-con as another account is missing" 'printf "User=root\n" >>"$U6"' "admin-con's unit running it as weaver-admincon"
 mutate I6 "the account and group outside [Service] are missing" 'sed -i "s/^\[Service\]$/[Unit]/; s/^ExecStart=/[Service]\nExecStart=/" "$U6"' "admin-con's unit running it as weaver-admincon"

@@ -51,6 +51,22 @@ January", of the home's move to the appliance's own disk. With the picks of the 
   and the state drive keeps `/var/lib/weaver/<name>/trace/` and `state/`. That is the
   ruling of 2026-11-26, its own act, not this one.
 
+## Split: P2a, then P2b
+
+The operator's word of 2026-12-12 at 01:58 UTC makes the layout the operator's choice,
+ours the default, with room for the model the only hard floor. The act splits in two,
+stacked on #779:
+
+- **P2a, this pull request:** the step below on the default layout, two disks with the
+  agent's folder on the state disk, with the project quota. It names admin-con's
+  instance by the agent's raw name, never through `systemd-escape`, since WeaverWeb's
+  unit reads `%i`, and check-parts' I6 moves to `%i` with it.
+- **P2b, next:** the operator's layout. A folder on any disk is bind-mounted with
+  `bind,nofail`, so the survey and Weaver Web need no change. The state disk's 10 GiB
+  floor becomes a warning the operator may pass. The kept-disk rule for the agent's
+  folder holds for a whole disk only. The refusals of one disk for both uses and of the
+  system's own disk go, and the system's own disk is never erased.
+
 ## The step
 
 **When it runs.** After the pairing is recorded and the model step has printed its words.
@@ -125,9 +141,11 @@ The walk's records live under `/var/lib/weaver-setup/`.
 - **`walk/weaver-setup`.** The step and its records. The state drive's format
   (`-O quota,project`) and its mount option (`prjquota`). The stack record's
   `agent-directory`, written after the state drive's place.
-- **`make/check-parts`.** The programs `create-agent.sh` calls for the quota join the
-  walk's list: `setquota`, `repquota`, `chattr`, `lsattr` and `findmnt`. The quota tools'
-  package joins the making's list of packages, which the maker is told.
+- **`make/check-parts`.** A7, the quota tools, takes the two `create-agent.sh` calls to
+  cap a home that it did not yet require, `repquota` and `chattr`, beside `setquota` and
+  `quotaon`. `findmnt` is already the walk's. The sealed image holds all four
+  (`deploy/image-programs.txt`), so the making's packages do not change. I6 reads
+  admin-con's config at `%i`.
 - **`tests/test-walk.sh`, `tests/perturb-walk.sh` and `transcripts/`.** A case for every
   row of the state table, and a perturbation for each refusal and each record. These use
   a stand-in `create-agent.sh` and a stand-in `admin-con` that print what they were
