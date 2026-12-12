@@ -1,0 +1,16 @@
+## second-run-stop
+## SECOND_RUN=stop on a paired machine whose link's service was never enabled.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, was not enabled. Setup enabled it, so it starts at every boot.
+The management link's service, weaver-web-admin-con@first.service, was not running. Setup starts it.
+Setup waits up to 30 seconds for Weaver Web to admit the management link.
+The management link to Weaver Web is up: Weaver Web admitted it.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+Setup runs once on a paired machine, so it stops here.

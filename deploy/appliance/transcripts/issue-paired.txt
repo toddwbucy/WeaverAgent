@@ -1,0 +1,7 @@
+## issue-paired
+## A paired machine, one card, with one address deprecated.
+
+This machine's network addresses:
+  enp1s0  192.0.2.10/24
+Log in at this console as weaver.
+

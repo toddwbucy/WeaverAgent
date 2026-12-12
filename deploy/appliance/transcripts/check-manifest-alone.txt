@@ -1,0 +1,20 @@
+## check-manifest-alone
+## weaver-setup --check on a machine that holds the MANIFEST and no stamp.
+
+
+This check reads this machine as setup does before its first change, and changes nothing.
+Setup's logs go to /tmp/weaver-setup-check.XXXXXX for the check, which removes it at its end.
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /etc/weaver-appliance/stamp  (missing, or not readable)
+Make this machine again from the appliance file.
+
+What setup's readings wrote to files.log, which setup keeps in /var/lib/weaver-setup:
+  unreadable /etc/weaver-appliance/stamp
+  checked 67
+
+The check's scratch folder, /tmp/weaver-setup-check.XXXXXX, is removed.

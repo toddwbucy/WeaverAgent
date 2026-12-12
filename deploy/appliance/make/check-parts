@@ -1,0 +1,846 @@
+#!/usr/bin/env bash
+# check-parts: reads a machine being made by hand against the appliance's list of parts,
+# and changes nothing. One line for each part, A1 to I10, and for each item of list 2, 2.1 to 2.23:
+#
+#   ok        the part stands as the list says
+#   missing   the part is not there, or not as the list says, and what is wrong
+#   waits     the part is the operator's to decide, so nothing is checked
+#   not run   the check reads what only root may read, and this account is not root
+#   unread    the check needs a program the machine reading does not have (rpm,
+#             systemctl, systemd-analyze, sshd, ssh-keygen, python3, ss), so nothing it
+#             names was read. A line with something missing beside says missing.
+#   last      on the running machine, an item of list 2 that make/finish does at the
+#             power-off: 2.2's random seed, 2.13 and 2.16, which a running machine
+#             writes itself. Where MAKE_ROOT names another root, they are checked.
+#
+# It exits 0 only when no line says missing or unread, 1 when one says missing, 3 when
+# none does and one says unread, and 2 when it cannot run.
+#
+# MAKE_ROOT names the root of the machine to read, / where it is empty. Every file is read
+# under it. Programs that take a root are given it: rpm --root, systemctl --root and
+# systemd-analyze --root. Where a part names a live command, the line says what is read
+# in its place. sshd takes no root, so where MAKE_ROOT names another root, sshd -T reads a
+# scratch copy of the root's sshd_config and every file it includes, at any depth, each
+# Include pointed into the copy and each link followed under the root (sshd_tree).
+# MAKE_SCRATCH names where sshd's throwaway host key is made, /run where it is empty, so
+# that nothing lands in /tmp, which list 2 reads.
+set -uo pipefail
+export LC_ALL=C
+HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
+REPO=$(dirname -- "$HERE")
+R=${MAKE_ROOT:-}
+R=${R%/}
+if [ -n "$R" ] && [ ! -d "$R" ]; then
+    echo "check-parts cannot run. MAKE_ROOT names $R, which is not a folder."; exit 2
+fi
+ROOTED=${R:-/}
+SCRATCH=${MAKE_SCRATCH:-/run}
+# WEAVER_WEB_UNITS names the folder that holds the connectors' three units as WeaverWeb
+# renders them at the connectors' commit. They are WeaverWeb's files and this repository
+# carries no copy, so I6 compares the laid units with that folder's, and is missing where
+# it names none.
+UNITS=${WEAVER_WEB_UNITS:-}
+UNITS=${UNITS%/}
+# The starting account, by the operator's ruling of 2026-11-25: weaver, a person's account
+# with sudo through wheel.
+STARTING=weaver
+AS_ROOT=0
+[ "$(id -u)" = 0 ] && AS_ROOT=1
+# The root is the running machine where it is the same folder as / itself.
+RUNNING=0
+[ "$(stat -c %d:%i -- "$ROOTED" 2>/dev/null)" = "$(stat -c %d:%i -- / 2>/dev/null)" ] && RUNNING=1
+LAST_WORDS="make/finish does this at the power-off"
+COUNT_MISSING=0
+COUNT_NOTRUN=0
+COUNT_UNREAD=0
+COUNT_LAST=0
+
+# ------------------------------------------------------------------ helpers
+# line ID STATUS [DETAIL]: one line of the report
+line() {
+    printf '%-5s %-8s %s\n' "$1" "$2" "${3:-}"
+    case $2 in missing) COUNT_MISSING=$((COUNT_MISSING + 1)) ;; "not run") COUNT_NOTRUN=$((COUNT_NOTRUN + 1)) ;;
+        unread) COUNT_UNREAD=$((COUNT_UNREAD + 1)) ;; last) COUNT_LAST=$((COUNT_LAST + 1)) ;; esac
+}
+# M collects what one part lacks, U what one part could not read. report ID [OK-DETAIL]:
+# missing with M, naming U beside, else unread with U, else ok.
+M=() U=()
+report() {
+    local id=$1 ok=${2:-} joined= unread= m
+    for m in "${U[@]}"; do unread=${unread:+$unread, }$m; done
+    if [ "${#M[@]}" -gt 0 ]; then
+        for m in "${M[@]}"; do joined=${joined:+$joined, }$m; done
+        line "$id" missing "$joined${unread:+, and not read: $unread}"
+    elif [ -n "$unread" ]; then
+        line "$id" unread "Not read: $unread."
+    else
+        line "$id" ok "$ok"
+    fi
+    M=() U=()
+}
+# said OUT STATUS: the first line a program said, trimmed and at most 200 characters, or
+# its exit status where it said nothing. A check whose program did not run names it so.
+said() {
+    local l
+    l=$(awk 'NF { sub(/^[ \t]+/, ""); sub(/[ \t\r]+$/, ""); print; exit }' <<<"$1" | cut -c1-200)
+    printf '%s' "${l:-it exited $2 and said nothing}"
+}
+# lacking PROG WHAT: true where PROG is not on this machine's PATH, and WHAT is then
+# unread. A check that needs PROG reads only where this is false.
+lacking() {
+    command -v -- "$1" >/dev/null 2>&1 && return 1
+    U+=("$2, since $1 is not on this machine")
+    return 0
+}
+# rootonly ID WHY: the line for a check marked # when this account is not root.
+# Returns 0 where the check must not run.
+rootonly() {
+    [ "$AS_ROOT" = 1 ] && return 1
+    if [ "${#M[@]}" -gt 0 ]; then report "$1"; else line "$1" "not run" "It runs only as root. ${2^}"; M=() U=(); fi
+    return 0
+}
+BIN_DIRS="/usr/local/sbin /usr/local/bin /usr/sbin /usr/bin"
+# has_prog NAME: an executable file NAME in one of the program folders under the root
+has_prog() { local d; for d in $BIN_DIRS; do [ -f "$R$d/$1" ] && [ -x "$R$d/$1" ] && return 0; done; return 1; }
+progs() { local p; for p in "$@"; do has_prog "$p" || M+=("the program $p"); done; }
+# pw NAME FIELD: a field of NAME's line in the root's passwd (1 name, 3 uid, 4 gid, 7 shell)
+pw() { awk -F: -v n="$1" -v f="$2" '$1 == n { print $f; exit }' "$R/etc/passwd" 2>/dev/null; }
+# gr_by_gid GID FIELD and gr_names_with NAME: the root's group file
+gr_by_gid() { awk -F: -v g="$1" -v f="$2" '$3 == g { print $f; exit }' "$R/etc/group" 2>/dev/null; }
+gr_member_of() { awk -F: -v n="$1" '{ k = split($4, m, ","); for (i = 1; i <= k; i++) if (m[i] == n) print $1 }' "$R/etc/group" 2>/dev/null; }
+uid_of() { if [ "$1" = root ]; then echo 0; else pw "$1" 3; fi; }
+# owned PATH OWNER MODE [kind]: the folder or file stands, not a link, with that owner and mode
+owned() {
+    local p=$1 o=$2 m=$3 kind=${4:-folder} want got_u got_m
+    want=$(uid_of "$o")
+    if [ "$kind" = folder ] && { [ ! -d "$R$p" ] || [ -L "$R$p" ]; }; then M+=("the folder $p"); return; fi
+    if [ "$kind" = file ] && { [ ! -f "$R$p" ] || [ -L "$R$p" ]; }; then M+=("the file $p"); return; fi
+    got_u=$(stat -c %u -- "$R$p" 2>/dev/null); got_m=$(stat -c %a -- "$R$p" 2>/dev/null)
+    if [ -z "$want" ] || [ "$got_u" != "$want" ] || [ "$got_m" != "$m" ]; then
+        M+=("the $kind $p, owned by $o, mode 0$m")
+    fi
+}
+# absent PATH...: each path stands nowhere under the root
+absent() { local p; for p in "$@"; do if [ -e "$R$p" ] || [ -L "$R$p" ]; then M+=("$p still stands"); fi; done; }
+# under_root PATH: the path PATH names on the root, each link on the way followed under
+# the root, as the root itself follows it. Fails on more than 40 links.
+under_root() {
+    local rest=${1#/} out= c t n=0
+    while [ -n "$rest" ]; do
+        c=${rest%%/*}
+        if [ "$c" = "$rest" ]; then rest=; else rest=${rest#*/}; fi
+        case $c in '' | .) continue ;; ..) out=${out%/*}; continue ;; esac
+        if [ -L "$R$out/$c" ]; then
+            n=$((n + 1)); [ "$n" -le 40 ] || return 1
+            t=$(readlink -- "$R$out/$c") || return 1
+            case $t in /*) out=; rest=${t#/}${rest:+/$rest} ;; *) rest=$t${rest:+/$rest} ;; esac
+        else
+            out=$out/$c
+        fi
+    done
+    printf '%s\n' "${out:-/}"
+}
+# sshd_tree TOP: under TOP, a copy of the root's /etc/ssh/sshd_config and of every file its
+# Include lines name, to any depth, each at its own path under TOP, every Include pointed
+# at the same path under TOP. A relative Include is under /etc/ssh, as sshd takes it, and a
+# pattern that matches nothing adds nothing, as for sshd. sshd then reads the copy with its
+# own rules, a Match block ending with its file among them. A file it names that cannot be
+# read under the root, or includes deeper than sshd's 16, is missing. Fails where it adds.
+sshd_tree() {
+    local top=$1 q=("0 /etc/ssh/sshd_config") seen=" " i=0 e dep f real out line ind rest a p dir base rdir m args
+    while [ "$i" -lt "${#q[@]}" ]; do
+        e=${q[$i]}; i=$((i + 1)); dep=${e%% *}; f=${e#* }
+        case $seen in *" $f "*) continue ;; esac
+        seen="$seen$f "
+        [ "$dep" -le 16 ] || { M+=("sshd's settings, with includes no deeper than 16"); return 1; }
+        real=$(under_root "$f") && [ -f "$R$real" ] && [ -r "$R$real" ] \
+            || { M+=("sshd's settings file $f, readable under the root"); return 1; }
+        out=$top$f
+        mkdir -p -- "${out%/*}" && : >"$out" || { M+=("a copy of sshd's settings in $top"); return 1; }
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [[ $line =~ ^([[:space:]]*)[Ii][Nn][Cc][Ll][Uu][Dd][Ee]([[:space:]]+|[[:space:]]*=[[:space:]]*)(.*)$ ]]; then
+                ind=${BASH_REMATCH[1]}; rest=${BASH_REMATCH[3]}; args=
+                while [[ $rest =~ ^[[:space:]]*(\"([^\"]*)\"|([^[:space:]\"#]+))(.*)$ ]]; do
+                    a=${BASH_REMATCH[2]}${BASH_REMATCH[3]}; rest=${BASH_REMATCH[4]}
+                    case $a in /*) p=$a ;; *) p=/etc/ssh/$a ;; esac
+                    args="$args \"$top$p\""
+                    dir=${p%/*}; base=${p##*/}
+                    if [[ $dir == *[*?[]* ]]; then
+                        while IFS= read -r m; do [ -n "$m" ] && q+=("$((dep + 1)) ${m#"$R"}"); done < <(compgen -G "$R$p" | LC_ALL=C sort)
+                    elif rdir=$(under_root "${dir:-/}"); then
+                        while IFS= read -r m; do [ -n "$m" ] && q+=("$((dep + 1)) $dir/${m##*/}"); done < <(compgen -G "$R${rdir%/}/$base" | LC_ALL=C sort)
+                    fi
+                done
+                printf '%sInclude%s\n' "$ind" "$args" >>"$out"
+            else
+                printf '%s\n' "$line" >>"$out"
+            fi
+        done <"$R$real"
+    done
+}
+# rpm_has PKG: rpm says the package is installed under the root
+rpm_has() { rpm --root="$ROOTED" -q --quiet -- "$1" >/dev/null 2>&1; }
+# no_rpm WHAT: true where rpm cannot read the root's packages, and WHAT is then unread:
+# rpm is not on this machine, or the root holds no rpm database. rpm --root, run as root,
+# writes under the root it reads (measured with rpm 6.1.0 on 2026-11-27):
+# on a root with no database it makes a new, empty one, under which every package reads
+# as not installed, so it is not run there. On a root that holds one, a query rewrites
+# rpmdb.sqlite-shm, whose sha256 was the same after and whose time was new.
+no_rpm() {
+    lacking rpm "$1" && return 0
+    [ -f "$R/usr/lib/sysimage/rpm/rpmdb.sqlite" ] && return 1
+    [ ! -L "$R/var/lib/rpm" ] && [ -f "$R/var/lib/rpm/rpmdb.sqlite" ] && return 1
+    U+=("$1, since the root holds no rpm database")
+    return 0
+}
+# unit_state UNIT: what systemctl reads of a unit's enablement under the root
+unit_state() { systemctl --root="$ROOTED" is-enabled -- "$1" 2>/dev/null | head -n 1; }
+# found DIR FIND-ARGS...: what find prints under DIR (under the root), each path shown as
+# the machine names it
+found() { local d=$1; shift; [ -e "$R$d" ] || return 0; find "$R$d" "$@" 2>/dev/null | sed "s|^$R||"; }
+first_of() { head -n 1 <<<"$1"; }
+# The folders systemd reads a system unit's files and drop-ins from.
+UNIT_DIRS="/etc/systemd/system.control /run/systemd/system.control /run/systemd/transient /run/systemd/generator.early /etc/systemd/system /etc/systemd/system.attached /run/systemd/system /run/systemd/system.attached /run/systemd/generator /usr/local/lib/systemd/system /usr/lib/systemd/system /run/systemd/generator.late"
+# unit_alone FILE KEY...: FILE stands alone, as a missing line for each entry that would
+# change how systemd runs its unit or an instance of it: a file of the unit's name or of an
+# instance's in any folder of UNIT_DIRS but FILE itself, a drop-in folder of the unit's
+# name, of an instance's or of a dash prefix of the name, and a folder of the type's
+# drop-ins anywhere but the distribution's /usr/lib/systemd/system, where each drop-in is
+# a plain file that assigns none of KEY.... It reads names and those files alone, and
+# follows no link.
+unit_alone() {
+    local file=$1 base stem type n d e k; shift
+    local -a dirs=()
+    base=${file##*/}; type=${base##*.}; stem=${base%.*}
+    n=$stem
+    while [[ $n == *-* ]]; do n=${n%-*}; dirs+=("$n-.$type.d"); done
+    for d in $UNIT_DIRS; do
+        for e in "$R$d/$stem"*".$type" "$R$d/$stem"*".$type.d" "${dirs[@]/#/$R$d/}" "$R$d/$type.d"; do
+            [ -e "$e" ] || [ -L "$e" ] || continue
+            [ "${e#"$R"}" != "$file" ] || continue
+            if [ "${e#"$R"}" = "/usr/lib/systemd/system/$type.d" ] && [ -d "$e" ] && [ ! -L "$e" ]; then
+                for f in "$e"/*; do
+                    [ -e "$f" ] || [ -L "$f" ] || continue
+                    if [ ! -f "$f" ] || [ -L "$f" ]; then M+=("${f#"$R"} as a plain file"); continue; fi
+                    for k in "$@"; do
+                        ! grep -qE "^[[:space:]]*$k[[:space:]]*=" -- "$f" || M+=("${f#"$R"} assigning no $k")
+                    done
+                done
+                continue
+            fi
+            M+=("nothing beside $file that changes how systemd runs it, not ${e#"$R"}")
+        done
+    done
+}
+# sys_account NAME: a system account with no login and a primary group of its own with
+# no member. Before the walk lays an agent, it is in no other group either.
+sys_account() {
+    local a=$1 uid gid shell min g
+    uid=$(pw "$a" 3); gid=$(pw "$a" 4); shell=$(pw "$a" 7)
+    [ -n "$uid" ] || { M+=("the account $a"); return; }
+    min=$(awk '$1 == "UID_MIN" { print $2; exit }' "$R/etc/login.defs" 2>/dev/null)
+    [[ $min =~ ^[0-9]+$ ]] || min=1000
+    if ! { [ "$uid" -gt 0 ] && [ "$uid" -lt "$min" ]; }; then M+=("the account $a, with a system uid, not $uid"); fi
+    [ "${shell##*/}" = nologin ] || M+=("the account $a, with no login shell, not $shell")
+    g=$(gr_by_gid "$gid" 1)
+    if [ "$g" != "$a" ] || [ -n "$(gr_by_gid "$gid" 4)" ]; then M+=("the account $a, with a group of its own and no member"); fi
+    [ -z "$(gr_member_of "$a")" ] || M+=("the account $a, in no other group")
+}
+
+echo "Reading the machine under $ROOTED$([ "$RUNNING" = 1 ] && echo ", the running machine,")$([ "$AS_ROOT" = 1 ] && echo " as root" || echo " not as root")."
+
+# ------------------------------------------------------------------ Part A
+v=$(sed -n 's/^VERSION_ID=//p' "$R/etc/os-release" 2>/dev/null | tr -d '"')
+[ "$v" = 45 ] || M+=("Fedora 45, the release reads ${v:-nothing}")
+no_rpm "cloud-init removed" || { rpm_has cloud-init && M+=("cloud-init removed"); }
+report A1
+
+# The walk's own list, read from its PROGRAMS line, and the three it leaves to W3 or uses
+# before any check: mokutil, realpath and dirname. nvidia-smi is part B's.
+walk_progs=$(sed -n 's/^PROGRAMS="\(awk .*wipefs\)"$/\1/p' "$REPO/walk/weaver-setup")
+if [ -z "$walk_progs" ]; then M+=("the walk's program list, which this check reads from walk/weaver-setup")
+else
+    # shellcheck disable=SC2086
+    progs $walk_progs mokutil realpath dirname
+fi
+report A2 "the walk's programs, nvidia-smi left to part B"
+
+progs python3 systemd-detect-virt modinfo ldconfig findmnt
+report A3 "nvidia-smi left to part B"
+
+pc=$R/opt/weaver/deploy/program_check.py copy=$R/opt/weaver/deploy/deployed-copy.txt
+if [ ! -f "$pc" ] || [ ! -f "$copy" ]; then
+    line A4 missing "the stack's deploy copy, /opt/weaver/deploy, comes with part C"
+elif lacking python3 "the stack's program check"; then
+    report A4
+else
+    out=$(python3 -I "$pc" --programs <(for d in $BIN_DIRS; do ls -1 -- "$R$d" 2>/dev/null; done | sort -u) --copy "$copy" 2>&1)
+    if [ $? = 0 ]; then line A4 ok
+    else line A4 missing "the program check refuses: $(tr '\n' ' ' <<<"$out" | sed 's/  */ /g; s/ $//' | cut -c1-300)"
+    fi
+fi
+
+no_rpm "the packages sudo and coreutils" || for p in sudo coreutils; do rpm_has "$p" || M+=("the package $p"); done
+report A5 "the two probes through sudo are not run, they need a throwaway account"
+
+n=$(readlink -f -- "$R/usr/sbin/nologin" 2>/dev/null)
+[ "$n" = "$R/usr/bin/nologin" ] || M+=("/usr/sbin/nologin resolving to /usr/bin/nologin")
+if [ -f "$R/etc/shells" ] && grep -q nologin -- "$R/etc/shells"; then M+=("/etc/shells naming no nologin"); fi
+report A6
+
+progs setquota quotaon
+report A7
+
+# A8: nmtui, which the walk's sentences send the operator to for an address
+progs nmtui
+report A8
+
+# ------------------------------------------------------------------ Part B
+line B waits "the GPU driver and its route are the operator's"
+
+# ------------------------------------------------------------------ Part C
+# The install's own record and members, as WeaverAgent's install drafts of 2026-11-23 lay
+# them (deploy/install-carry.sh at 3a00dc19). These drafts are not merged.
+grep -qE '^carry = .' -- "$R/etc/weaver/stack/install-tuple" 2>/dev/null || M+=("the install's record, /etc/weaver/stack/install-tuple")
+for b in worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-admin-service busybox; do
+    [ -f "$R/opt/weaver/bin/$b" ] && [ -x "$R/opt/weaver/bin/$b" ] || M+=("/opt/weaver/bin/$b")
+done
+[ -f "$R/opt/weaver/bin/busybox.applets" ] || M+=("/opt/weaver/bin/busybox.applets")
+owned /opt/weaver/bin root 755; owned /opt/weaver/lib root 755; owned /opt/weaver/deploy root 755
+report C1 "rests on install drafts that are not merged"
+
+line C2 waits "where the agents' folder stands is the operator's, through issue 54"
+line C3 waits "the model's way onto the models disk is the operator's"
+
+progs_found=()
+for p in cc gcc nvcc; do has_prog "$p" && progs_found+=("$p"); done
+[ "${#progs_found[@]}" = 0 ] || M+=("no compiler, but ${progs_found[*]} stand")
+report C4
+
+# ------------------------------------------------------------------ Part D
+sys_account weaver-gatecon; sys_account weaver-admincon
+report D1
+sys_account weaver-pair
+report D2
+[ -n "$(pw nobody 3)" ] || M+=("the account nobody")
+report D3
+line D4 waits "an operator account with sudo is the operator's"
+# D5: the weaver-admin account, under which the weaver-admin service runs (WeaverAgent's
+# weaver-admin-operator-contract section 8). Laid when the appliance is made, since the walk
+# lays no agent and the service's units name it.
+sys_account weaver-admin
+report D5
+
+# ------------------------------------------------------------------ Part E
+owned /etc/weaver-web root 755; owned /etc/weaver-web/pairing root 755; owned /etc/weaver-web/connectors root 755
+owned /etc/weaver-web/pairing/gate weaver-gatecon 700; owned /etc/weaver-web/pairing/admin root 700
+owned /etc/weaver-web/pairing/exchange weaver-pair 755
+owned /opt/weaver-web/bin root 755; owned /opt/weaver-appliance/bin root 755; owned /opt/weaver-appliance/libexec root 755
+owned /etc/weaver-appliance root 755; owned /etc/weaver-setup root 755
+# The six under /etc/weaver-web on the root's own filesystem, read as findmnt -T reads it:
+# the same device as the root itself.
+rdev=$(stat -c %d -- "$ROOTED" 2>/dev/null)
+for p in /etc/weaver-web /etc/weaver-web/pairing /etc/weaver-web/connectors /etc/weaver-web/pairing/gate /etc/weaver-web/pairing/admin /etc/weaver-web/pairing/exchange; do
+    [ -d "$R$p" ] || continue
+    [ "$(stat -c %d -- "$R$p" 2>/dev/null)" = "$rdev" ] || M+=("the folder $p, on the root filesystem")
+done
+report E
+
+# ------------------------------------------------------------------ Part F
+owned /opt/weaver-web/bin/gate-con root 755 file; owned /opt/weaver-web/bin/admin-con root 755 file
+report F1 "their digests are for the person to set against the ones recorded at their making"
+owned /opt/weaver-appliance/bin/weaver-survey root 755 file
+if [ -f "$R/opt/weaver-appliance/bin/weaver-survey" ] && [ "$(head -c 2 -- "$R/opt/weaver-appliance/bin/weaver-survey")" != '#!' ]; then
+    M+=("the survey, starting with #!")
+fi
+report F2
+# The survey's own rule (guest/ready/weaver-survey, 83-92): one version line, of two
+# numbers with a point between, and a MANIFEST it can read.
+st=$R/etc/weaver-appliance/stamp
+if [ ! -f "$st" ]; then M+=("the stamp, which make/seal writes last")
+elif [ "$(grep -c '^appliance\.version = ' -- "$st")" != 1 ] || ! grep -qE '^appliance\.version = [0-9]+\.[0-9]+$' -- "$st"; then
+    M+=("the stamp, with one line appliance.version = N.N")
+fi
+[ -f "$R/etc/weaver-appliance/MANIFEST" ] && [ -r "$R/etc/weaver-appliance/MANIFEST" ] || M+=("the MANIFEST, which make/seal writes last")
+report F3
+# F4 is left out, as the list recommends. Where its unit stands it must be enabled.
+u=weaver-appliance-requests.service
+if [ -e "$R/etc/systemd/system/$u" ] || [ -e "$R/usr/lib/systemd/system/$u" ]; then
+    lacking systemctl "the unit $u, enabled" || [ "$(unit_state "$u")" = enabled ] || M+=("the unit $u, enabled, since it stands")
+    report F4 "the request unit stands, enabled"
+else
+    line F4 ok "the request unit is left out, as the list recommends"
+fi
+
+# ------------------------------------------------------------------ Part G
+# G1 is the list's proposal: the walk under /opt/weaver-appliance/libexec/weaver-setup,
+# the same files as this repository's walk/, and a link in /usr/local/sbin.
+G=/opt/weaver-appliance/libexec/weaver-setup
+owned "$G" root 755
+owned "$G/weaver-setup" root 755 file
+for f in read-lines.py read-disks.py read-net.py settings; do owned "$G/$f" root 644 file; done
+for f in weaver-setup read-lines.py read-disks.py read-net.py; do
+    if [ -f "$R$G/$f" ] && ! cmp -s -- "$R$G/$f" "$REPO/walk/$f"; then M+=("$G/$f, the same as this repository's walk/$f"); fi
+done
+l=$(readlink -- "$R/usr/local/sbin/weaver-setup" 2>/dev/null)
+[ "$l" = "$G/weaver-setup" ] || M+=("the link /usr/local/sbin/weaver-setup to $G/weaver-setup")
+# nobody passes every folder on the way to read-lines.py
+p=$G
+while [ -n "$p" ] && [ "$p" != / ]; do
+    [ ! -d "$R$p" ] || [ $(( 8#$(stat -c %a -- "$R$p" 2>/dev/null || echo 0) & 1 )) = 1 ] || M+=("the folder $p, open to others")
+    p=$(dirname -- "$p")
+done
+report G1 "the walk's folder is the list's proposal"
+
+s=$R$G/settings
+if [ ! -f "$s" ]; then line G2 missing "the settings file, $G/settings"
+else
+    wr=$(sed -n 's/^WALK_RUNNER=//p' "$s" | head -n 1); sr=$(sed -n 's/^SECOND_RUN=//p' "$s" | head -n 1)
+    if [ -z "$wr" ] || [ -z "$sr" ]; then line G2 waits "WALK_RUNNER and SECOND_RUN are the operator's"
+    else
+        case $wr in root | sudo) ;; *) M+=("WALK_RUNNER as root or sudo, not $wr") ;; esac
+        case $sr in stop | ask) ;; *) M+=("SECOND_RUN as stop or ask, not $sr") ;; esac
+        report G2
+    fi
+fi
+
+owned /etc/weaver-setup/card-capabilities root 644 file
+f=$R/etc/weaver-setup/card-capabilities
+if [ -f "$f" ]; then
+    [ -s "$f" ] || M+=("a capability in the card list")
+    if grep -qvE '^[0-9]+\.[0-9]+$' -- "$f"; then M+=("the card list, one capability a line, as 8.6"); fi
+fi
+report G3
+
+owned /etc/profile.d/weaver-setup-prompt.sh root 644 file
+f=$R/etc/profile.d/weaver-setup-prompt.sh
+if [ -f "$f" ]; then
+    e=$(bash -n -- "$f" 2>&1) || M+=("the prompt, which bash reads without error: $(said "$e" "$?")")
+    cmp -s -- "$f" "$REPO/walk/setup-prompt.sh" || M+=("the prompt, the same as this repository's walk/setup-prompt.sh")
+fi
+report G4
+
+# ------------------------------------------------------------------ Part H
+# H1: the starting account, with sudo through wheel and its password expired, and root's
+# password locked
+{
+    uid=$(pw "$STARTING" 3) shell=$(pw "$STARTING" 7) home=$(pw "$STARTING" 6)
+    min=$(awk '$1 == "UID_MIN" { print $2; exit }' "$R/etc/login.defs" 2>/dev/null)
+    [[ $min =~ ^[0-9]+$ ]] || min=1000
+    if [ -z "$uid" ]; then M+=("the starting account $STARTING")
+    else
+        { [ "$uid" -ge "$min" ] && [ "$uid" -lt 65534 ]; } || M+=("the starting account $STARTING, with a person's uid, not $uid")
+        case ${shell##*/} in nologin | false | '') M+=("the starting account $STARTING, with a login shell") ;; esac
+        { [ -d "$R$home" ] && [ "$(stat -c %u -- "$R$home" 2>/dev/null)" = "$uid" ]; } || M+=("the starting account's home, $home, its own")
+        gr_member_of "$STARTING" | grep -qx wheel || M+=("the starting account $STARTING, in wheel")
+    fi
+    if ! rootonly H1 "/etc/shadow is root's to read."; then
+        sh_pw=$(awk -F: -v n="$STARTING" '$1 == n { print $2; exit }' "$R/etc/shadow" 2>/dev/null)
+        sh_last=$(awk -F: -v n="$STARTING" '$1 == n { print $3; exit }' "$R/etc/shadow" 2>/dev/null)
+        root_pw=$(awk -F: '$1 == "root" { print $2; exit }' "$R/etc/shadow" 2>/dev/null)
+        case $sh_pw in '' | '!'* | '*'*) M+=("the starting account's first password, set and not empty") ;; esac
+        [ "$sh_last" = 0 ] || M+=("the starting account's password expired, to be changed at the first login")
+        [ "${root_pw:0:1}" = '!' ] || M+=("root's password locked")
+        report H1 "$STARTING, in wheel, its password expired, and root's password locked"
+    fi
+}
+
+# H2: sshd's settings as sshd reads them for root (the Arch build's six), and keys alone
+# for the starting account too: no account has a password login over SSH (the operator's
+# ruling of 2026-11-27). The first login's drop-in of earlier makings is gone. On another
+# root, sshd reads sshd_tree's copy of the root's settings, never the files of the machine
+# reading. Whether sshd runs at all is H4 and 2.23.
+if ! rootonly H2 "sshd reads its settings and a host key only as root."; then
+    absent /etc/ssh/sshd_config.d/90-weaver-first-login.conf
+    d=$(mktemp -d -- "$SCRATCH/check-parts.XXXXXX" 2>/dev/null) || d=
+    if lacking sshd "sshd's settings" || lacking ssh-keygen "sshd's settings, read with a throwaway key"; then
+        [ -z "$d" ] || rmdir -- "$d" 2>/dev/null
+    elif [ -z "$d" ]; then M+=("a scratch folder in $SCRATCH for sshd's throwaway key")
+    else
+        cfg=$R/etc/ssh/sshd_config
+        if [ "$RUNNING" = 0 ]; then
+            if sshd_tree "$d/settings"; then cfg=$d/settings/etc/ssh/sshd_config; else cfg=; fi
+        fi
+        # Each program that does not run is named with the first line it said.
+        if [ -z "$cfg" ]; then
+            :
+        elif kg=$(ssh-keygen -q -t ed25519 -N '' -C check-parts -f "$d/k" </dev/null 2>&1); kst=$?; [ "$kst" != 0 ]; then
+            M+=("a throwaway key for sshd, which ssh-keygen did not make: $(said "$kg" "$kst")")
+        elif t=$(sshd -T -f "$cfg" -o HostKey="$d/k" -C user=root,host=localhost,addr=127.0.0.1 2>&1); kst=$?; [ "$kst" != 0 ]; then
+            M+=("sshd -T, which did not run: $(said "$t" "$kst")")
+        else
+            for k in "passwordauthentication no" "kbdinteractiveauthentication no" "permitemptypasswords no" \
+                     "permitrootlogin prohibit-password" "authorizedkeysfile .ssh/authorized_keys" "authorizedkeyscommand none"; do
+                grep -qixF -- "$k" <<<"$t" || M+=("sshd reading $k")
+            done
+            # A Match block could give the starting account a password where root has none.
+            if t=$(sshd -T -f "$cfg" -o HostKey="$d/k" -C "user=$STARTING,host=localhost,addr=127.0.0.1" 2>&1); then
+                grep -qixF -- "passwordauthentication no" <<<"$t" || M+=("sshd reading passwordauthentication no for $STARTING")
+            else
+                M+=("sshd -T for $STARTING, which did not run: $(said "$t" "$?")")
+            fi
+        fi
+        rm -f -- "$d/k" "$d/k.pub"; rm -rf -- "$d/settings"; rmdir -- "$d" 2>/dev/null
+    fi
+    report H2
+fi
+
+if ! rootonly H3 "/root is root's to read."; then
+    absent /root/.ssh/authorized_keys
+    report H3 "root's authorized_keys is absent, and nothing writes it"
+fi
+
+# H4: SSH stays off at every boot (the operator's ruling of 2026-11-27: console first). A
+# preset-all reads the presets, and Fedora's own enables sshd.service, so the appliance's
+# preset disables it and sshd.socket. A copy's first start applies none (H5). preset_of UNIT prints the verb of the first preset
+# line whose pattern matches UNIT: the files are read by name, where one in /etc hides one
+# of the same name in /run or /usr, and a unit no line names is enabled, as systemd does.
+PRESET_DIRS="/etc/systemd/system-preset /run/systemd/system-preset /usr/local/lib/systemd/system-preset /usr/lib/systemd/system-preset"
+preset_of() {
+    local u=$1 n dd verb pat rest
+    while IFS= read -r n; do
+        for dd in $PRESET_DIRS; do
+            [ -e "$R$dd/$n" ] || continue
+            while read -r verb pat rest; do
+                case $verb in enable | disable | ignore) ;; *) continue ;; esac
+                # shellcheck disable=SC2053
+                [[ $u == $pat ]] && { echo "$verb"; return; }
+            done <"$R$dd/$n"
+            break
+        done
+    done < <(for dd in $PRESET_DIRS; do ls -1 -- "$R$dd" 2>/dev/null | grep -E '\.preset$'; done | LC_ALL=C sort -u)
+    echo enable
+}
+for u in sshd.service sshd.socket; do
+    v=$(preset_of "$u")
+    [ "$v" = disable ] || M+=("the preset disable $u, which a first boot reads, not $v")
+done
+report H4 "the presets leave SSH off"
+
+# ------------------------------------------------------------------ Part I
+# The network is shown by the walk and never set. Read in nmcli's place: NetworkManager
+# enabled, as the walk's W2 assumes.
+lacking systemctl "NetworkManager.service, enabled" || [ "$(unit_state NetworkManager.service)" = enabled ] || M+=("NetworkManager.service, enabled")
+report I1 "NetworkManager is enabled, read in place of nmcli"
+line I2 waits "the base firewall policy is the operator's"
+sel=$(sed -n 's/^SELINUX=//p' "$R/etc/selinux/config" 2>/dev/null | head -n 1)
+line I3 waits "whether SELinux stays enforcing is the operator's (48 a). Its config reads ${sel:-nothing}"
+# I4: crashes leave a journal record and no core (the hand-made parts, section 2)
+if ! lacking systemd-analyze "coredump's settings"; then
+    cd_conf=$(systemd-analyze --root="$ROOTED" cat-config systemd/coredump.conf 2>/dev/null)
+    grep -qx 'Storage=none' <<<"$cd_conf" || M+=("coredump's Storage=none")
+    grep -qx 'ProcessSizeMax=0' <<<"$cd_conf" || M+=("coredump's ProcessSizeMax=0")
+fi
+report I4
+# I5: the image's own name, the Arch image's (the lean of 2026-11-24)
+APPLIANCE_NAME=weaver-appliance
+h=$(head -n 1 -- "$R/etc/hostname" 2>/dev/null)
+[ "$h" = "$APPLIANCE_NAME" ] || M+=("the hostname $APPLIANCE_NAME, not ${h:-nothing}")
+report I5 "rests on a lean, not a ruling"
+# I6: the connectors' units, each rendered from WeaverWeb's template at the connectors'
+# commit and laid with no instance enabled. admin-con's: the walk enables the agent's
+# instance after the pairing (the note of 2026-11-28: the walk starts admin-con
+# alone). gate-con's two: create-agent.sh enables the agent's .path instance when the agent
+# is made, where the template stands, and the .path starts the service when gate-con's
+# config appears at the loop's install (the ruling of 2026-12-01, K2).
+if [ -z "$UNITS" ] || [ ! -d "$UNITS" ]; then M+=("the connectors' units as WeaverWeb renders them, in a folder WEAVER_WEB_UNITS names"); fi
+for u in weaver-web-admin-con@.service weaver-web-gate-con@.path weaver-web-gate-con@.service; do
+    owned "/etc/systemd/system/$u" root 644 file
+    if [ -n "$UNITS" ] && [ -d "$UNITS" ] && [ -f "$R/etc/systemd/system/$u" ] && ! cmp -s -- "$R/etc/systemd/system/$u" "$UNITS/$u"; then M+=("/etc/systemd/system/$u, the same as WeaverWeb's render of $u"); fi
+done
+# What the walk rests on in admin-con's unit: admin-con runs as its account, in its group,
+# on the config the walk lays for the agent, the instance unescaped (%I), so an agent's
+# name is the config's folder as given. The unit is WeaverWeb's render, laid byte for byte
+# (above), so it is read in the plain spelling alone: one assignment of each key, at a
+# line's start in a [Service] section, the command with no prefix, and no line continued.
+# A render spelled otherwise is missing here, and nothing beside the file may change how
+# systemd runs it.
+au=/etc/systemd/system/weaver-web-admin-con@.service
+if [ -f "$R$au" ] && [ ! -L "$R$au" ]; then
+    unit_alone "$au" User Group ExecStart DynamicUser
+    # Its [Service] sections alone, where systemd reads these keys.
+    svc=$(awk '/^[[:space:]]*\[/ { s = ($0 ~ /^\[Service\][[:space:]]*$/); next } s' "$R$au")
+    one() { [ "$(grep -cE "^[[:space:]]*$1[[:space:]]*=" <<<"$svc")" = 1 ] && grep -qxE -- "$2" <<<"$svc"; }
+    one User 'User=weaver-admincon' || M+=("admin-con's unit running it as weaver-admincon")
+    one Group 'Group=weaver-admincon' || M+=("admin-con's unit running it in the group weaver-admincon")
+    one ExecStart 'ExecStart=/[^ ]+ (.* )?--config /etc/weaver-web/connectors/%I/admin/admin-con\.toml( .*)?' \
+        || M+=("admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con.toml, where the walk lays it")
+    ! grep -qE '^[[:space:]]*DynamicUser[[:space:]]*=' -- "$R$au" || M+=("admin-con's unit with no DynamicUser")
+    ! grep -qE '\\[[:space:]]*$' -- "$R$au" || M+=("admin-con's unit with no line continued")
+fi
+while IFS= read -r i; do
+    [ -z "$i" ] || M+=("no instance of admin-con's unit enabled before the walk, not $i")
+done < <(found /etc/systemd/system -name 'weaver-web-admin-con@?*.service')
+while IFS= read -r i; do
+    [ -z "$i" ] || M+=("no instance of gate-con's units enabled before an agent is made, not $i")
+done < <(found /etc/systemd/system \( -name 'weaver-web-gate-con@?*.path' -o -name 'weaver-web-gate-con@?*.service' \))
+report I6 "admin-con's, and gate-con's path and service, no instance enabled"
+# I7: the units the hand-made parts mask. A unit this base does not hold passes.
+lacking systemctl "every unit masked" ||
+for u in dnf-makecache.timer unbound-anchor.timer systemd-sysupdate-update.timer systemd-sysupdate-reboot.timer \
+    systemd-sysupdate-reboot.service systemd-sysupdate-notify-bootctl.socket systemd-sysupdate-notify-pcrlock.socket \
+    systemd-sysupdate-notify-sysext.socket systemd-sysext.service systemd-confext.service systemd-homed.service \
+    systemd-homed-activate.service systemd-homed-firstboot.service systemd-userdbd.socket systemd-userdbd.service \
+    systemd-report.socket systemd-report-basic.socket systemd-report-cgroup.socket systemd-report-files.socket \
+    systemd-report-sign-plain.socket systemd-report-sign-tpm2.socket systemd-report-sign-tsm.socket \
+    systemd-journalctl-metrics.socket systemd-boot-clear-sysfail.service podman-auto-update.timer; do
+    s=$(unit_state "$u")
+    case $s in masked | masked-runtime | not-found | "") ;; *) M+=("$u masked, not $s") ;; esac
+done
+report I7 "rests on a lean, not a ruling"
+
+# I8: the console's address lines, the walk's address-issue as NetworkManager's dispatcher
+# script (the operator's ruling of 2026-11-25, 72 y), its unit at boot, enabled, and the
+# tmpfiles line that makes /run/issue.d with the policy's label, which the console on the
+# display needs to read them (measured on 2026-11-26)
+d=/etc/NetworkManager/dispatcher.d/50-weaver-address
+owned "$d" root 755 file
+if [ -f "$R$d" ] && ! cmp -s -- "$R$d" "$REPO/walk/address-issue"; then M+=("$d, the same as this repository's walk/address-issue"); fi
+u=/etc/systemd/system/weaver-address-issue.service
+owned "$u" root 644 file
+if [ -f "$R$u" ] && ! cmp -s -- "$R$u" "$REPO/walk/weaver-address-issue.service"; then M+=("$u, the same as this repository's walk/weaver-address-issue.service"); fi
+if ! lacking systemctl "weaver-address-issue.service, enabled"; then
+    s=$(unit_state weaver-address-issue.service)
+    [ "$s" = enabled ] || M+=("weaver-address-issue.service enabled, not ${s:-not-found}")
+fi
+t=/etc/tmpfiles.d/weaver-address-issue.conf
+owned "$t" root 644 file
+if [ -f "$R$t" ] && ! cmp -s -- "$R$t" "$REPO/walk/weaver-address-issue-tmpfiles.conf"; then M+=("$t, the same as this repository's walk/weaver-address-issue-tmpfiles.conf"); fi
+report I8
+
+# I9: the resolver's port 5355 off (the operator's ruling of 2026-11-25, 72 t). The value of
+# LLMNR= that resolved settles on: its main file, then its drop-ins by file name, where one
+# in /etc hides one of the same name in /run or /usr, and the last value read wins. Fedora's
+# built-in value is resolve, which still listens.
+llmnr=resolve
+main=/etc/systemd/resolved.conf; [ -f "$R$main" ] || main=/usr/lib/systemd/resolved.conf
+files=("$main")
+while IFS= read -r n; do
+    for dd in /etc/systemd/resolved.conf.d /run/systemd/resolved.conf.d /usr/local/lib/systemd/resolved.conf.d /usr/lib/systemd/resolved.conf.d; do
+        [ -e "$R$dd/$n" ] && { files+=("$dd/$n"); break; }
+    done
+done < <(for dd in /etc/systemd/resolved.conf.d /run/systemd/resolved.conf.d /usr/local/lib/systemd/resolved.conf.d /usr/lib/systemd/resolved.conf.d; do
+    ls -1 -- "$R$dd" 2>/dev/null | grep -E '\.conf$'; done | LC_ALL=C sort -u)
+for f in "${files[@]}"; do
+    v=$(sed -n 's/^[[:space:]]*LLMNR[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$R$f" 2>/dev/null | tail -n 1)
+    [ -n "$v" ] && llmnr=$v
+done
+case ${llmnr,,} in no | false | off | 0) ;; *) M+=("systemd-resolved's LLMNR=no, in a drop-in, not $llmnr") ;; esac
+if [ "$RUNNING" = 1 ] && ! lacking ss "what listens on port 5355"; then
+    l=$(ss -H -lnut 'sport = :5355' 2>/dev/null)
+    [ -z "$l" ] || M+=("nothing listening on port 5355, while ss reads: $(tr '\n' ' ' <<<"$l" | sed 's/  */ /g; s/ $//' | cut -c1-200)")
+fi
+report I9
+
+# I10: no card comes up by itself (the operator's ruling of 2026-11-27: the cards ship
+# present and unassigned). NetworkManager's value of no-auto-default in [main], read in
+# NetworkManager.conf(5)'s order: the drop-ins of /usr/lib, then of /run, each by file name,
+# then the main file, then the drop-ins of /etc, then the file NetworkManager writes itself,
+# the last value read winning. A drop-in in /etc hides one of the same name in /run or
+# /usr/lib, and one in /run hides one in /usr/lib. With no value, NetworkManager makes a
+# DHCP connection for each wired card. A list changed by += or -= is not read, and reads
+# as missing.
+nm_dropins() {  # nm_dropins DIR HIDERS...: DIR's drop-ins by name, less those a HIDER holds
+    local d=$1 n h hid; shift
+    while IFS= read -r n; do
+        hid=0; for h in "$@"; do [ -e "$R$h/$n" ] && hid=1; done
+        [ "$hid" = 1 ] || echo "$d/$n"
+    done < <(ls -1 -- "$R$d" 2>/dev/null | grep -E '\.conf$' | LC_ALL=C sort)
+}
+nad=
+mapfile -t files < <(nm_dropins /usr/lib/NetworkManager/conf.d /run/NetworkManager/conf.d /etc/NetworkManager/conf.d
+    nm_dropins /run/NetworkManager/conf.d /etc/NetworkManager/conf.d
+    echo /etc/NetworkManager/NetworkManager.conf
+    nm_dropins /etc/NetworkManager/conf.d
+    echo /var/lib/NetworkManager/NetworkManager-intern.conf)
+for f in "${files[@]}"; do
+    v=$(awk '/^[[:space:]]*\[/ { m = ($0 ~ /^[[:space:]]*\[main\][[:space:]]*$/) ; next }
+             m && /^[[:space:]]*no-auto-default[[:space:]]*[-+]?=/ { l = $0 } END { if (l != "") print l }' "$R$f" 2>/dev/null)
+    [ -n "$v" ] && nad=$v
+done
+nad_v=$(sed 's/^[^=]*=[[:space:]]*//; s/[[:space:]]*$//' <<<"$nad")
+if [[ $nad =~ ^[[:space:]]*no-auto-default[[:space:]]*[-+]= ]]; then
+    M+=("NetworkManager's no-auto-default=*, set whole, not changed by += or -=")
+elif [ "$nad_v" != '*' ]; then
+    M+=("NetworkManager's no-auto-default=*, in a drop-in, not ${nad_v:-unset}")
+fi
+report I10 "no card comes up by itself"
+# I11: the weaver-admin service's units, in the shape the stack's install owns: the carry
+# install lays both from the set's own templates, checked against the set, and enables and
+# starts them (WeaverAgent's install-carry.sh), and keeps no template on the machine. So
+# the kit pins no set (the ruling of 2026-12-01, K1 (a)): each unit root's, 0644,
+# and enabled, the service's one ExecStart= naming /opt/weaver/bin/weaver-admin-service,
+# and each active where the root is the running machine. admin-con asks the service on its
+# socket.
+ADMIN_EXEC=/opt/weaver/bin/weaver-admin-service
+for u in weaver-admin.socket weaver-admin.service; do
+    owned "/etc/systemd/system/$u" root 644 file
+done
+au=$R/etc/systemd/system/weaver-admin.service
+if [ -f "$au" ] && { [ "$(grep -c '^ExecStart=' -- "$au")" != 1 ] || ! grep -qx "ExecStart=$ADMIN_EXEC" -- "$au"; }; then
+    M+=("/etc/systemd/system/weaver-admin.service, with one ExecStart= naming $ADMIN_EXEC")
+fi
+if ! lacking systemctl "whether the weaver-admin service's units are enabled and active"; then
+    for u in weaver-admin.socket weaver-admin.service; do
+        s=$(unit_state "$u")
+        [ "$s" = enabled ] || M+=("$u enabled, not ${s:-unread}")
+        if [ "$RUNNING" = 1 ]; then
+            a=$(systemctl is-active -- "$u" 2>/dev/null | head -n 1)
+            [ "$a" = active ] || M+=("$u active, not ${a:-unread}")
+        fi
+    done
+fi
+report I11 "$([ "$RUNNING" = 1 ] && echo "both enabled and active" || echo "both enabled. Whether they are active is read on the running machine alone")"
+
+# ------------------------------------------------------------------ List 2
+# 2.1: the machine identity is an empty file, root's, 0444 (part H5). An empty file is no
+# first boot (machine-id(5), rule 4), so a copy's first start applies no preset. An absent
+# file or one reading uninitialized is a first boot.
+mid=$R/etc/machine-id
+if [ -L "$mid" ]; then
+    M+=("the machine identity, an empty file, not a link")
+elif [ ! -e "$mid" ]; then
+    M+=("the machine identity, an empty file, not absent, which makes a first boot")
+elif [ ! -f "$mid" ]; then
+    M+=("the machine identity, an empty file, not another kind of file")
+elif [ "$(head -n 1 -- "$mid" 2>/dev/null)" = uninitialized ]; then
+    M+=("the machine identity, an empty file, not uninitialized, which makes a first boot")
+elif [ -s "$mid" ]; then
+    n=$(stat -c %s -- "$mid" 2>/dev/null)
+    M+=("the machine identity, an empty file, not one holding $n byte$([ "$n" = 1 ] || echo s)")
+else
+    owned /etc/machine-id root 444 file
+fi
+report 2.1
+absent /var/lib/systemd/credential.secret
+if [ "$RUNNING" = 1 ]; then
+    if [ "${#M[@]}" -gt 0 ]; then report 2.2 "$LAST_WORDS"; else line 2.2 last "$LAST_WORDS"; fi
+else
+    absent /var/lib/systemd/random-seed
+    report 2.2
+fi
+k=$(found /etc/ssh -maxdepth 1 -name 'ssh_host_*')
+[ -z "$k" ] || M+=("the SSH host keys, $(first_of "$k") among them")
+report 2.3
+# 2.4 reads /, /root, /home and /var, each on its own filesystem: the build target mounts
+# /home and /var as subvolumes of their own, which find -xdev from / does not enter.
+if ! rootonly 2.4 "find reads every folder only as root."; then
+    k=$(for d in / /root /home /var; do found "$d" -xdev -name 'authorized_keys*'; done | LC_ALL=C sort -u)
+    [ -z "$k" ] || M+=("every authorized key, $(first_of "$k") among them")
+    report 2.4
+fi
+a=$(awk -F: -v s="$STARTING" '$3 >= 1000 && $3 < 65534 && $1 != s { print $1 }' "$R/etc/passwd" 2>/dev/null | head -n 1)
+[ -z "$a" ] || M+=("the preparing account $a")
+if ! rootonly 2.5 "/etc/sudoers.d is root's to read."; then
+    k=$(found /etc/sudoers.d -mindepth 1 -maxdepth 1)
+    [ -z "$k" ] || M+=("the sudo rule $(first_of "$k")")
+    report 2.5 "no account but the starting account, and /etc/sudoers.d holds nothing"
+fi
+no_rpm "the package cloud-init" || { rpm_has cloud-init && M+=("the package cloud-init"); }
+absent /etc/cloud /var/lib/cloud
+k=$( { found /etc/NetworkManager/system-connections -name '*cloud-init*'; found /etc/NetworkManager/conf.d -name '*cloud-init*'; } )
+[ -z "$k" ] || M+=("cloud-init's NetworkManager files, $(first_of "$k") among them")
+report 2.6
+if ! no_rpm "a guest agent's package"; then
+    k=$(rpm --root="$ROOTED" -qa 2>/dev/null | grep -i guest-agent | head -n 1)
+    [ -z "$k" ] || M+=("the package $k")
+fi
+report 2.7
+if ! rootonly 2.8 "/var/lib/NetworkManager is root's to read."; then
+    k=$(found /var/lib/NetworkManager -mindepth 1 -maxdepth 1)
+    [ -z "$k" ] || M+=("NetworkManager's state, $(first_of "$k") among it")
+    report 2.8
+fi
+if ! rootonly 2.9 "the pairing folders are the connectors' to read."; then
+    k=$(found /etc/weaver-web -type f)
+    [ -z "$k" ] || M+=("connector files, $(first_of "$k") among them")
+    report 2.9
+fi
+absent /var/lib/weaver-setup /mnt/weaver
+if [ -f "$R/etc/fstab" ] && grep -q '^# weaver-setup:' -- "$R/etc/fstab"; then M+=("the walk's lines in /etc/fstab"); fi
+report 2.10
+k=$( { found /opt/weaver -mindepth 1 -maxdepth 1 \( -name '.carry-*' -o -name '.stack-*' \)
+       found /etc/weaver -mindepth 1 -maxdepth 1 \( -name '.carry-*' -o -name '.stack-*' \); } )
+[ -z "$k" ] || M+=("what the install left half done, $(first_of "$k") among it")
+report 2.11
+if ! rootonly 2.12 "/root is root's to read."; then
+    k=$( { found /root \( -name '.*history' -o -name .lesshst -o -name .viminfo \); found /home \( -name '.*history' -o -name .lesshst -o -name .viminfo \); } )
+    [ -z "$k" ] || M+=("shell histories, $(first_of "$k") among them")
+    report 2.12
+fi
+if [ "$RUNNING" = 1 ]; then line 2.13 last "$LAST_WORDS"
+elif ! rootonly 2.13 "some logs are root's to read."; then
+    k=$(found /var/log -type f -size +0)
+    [ -z "$k" ] || M+=("empty logs, but $(first_of "$k") holds lines")
+    absent /var/log/wtmp
+    report 2.13
+fi
+if ! rootonly 2.14 "the package caches are root's to read."; then
+    k=$( { found /var/cache/libdnf5 -mindepth 1; found /var/cache/dnf -mindepth 1; } )
+    [ -z "$k" ] || M+=("empty package caches, but $(first_of "$k") stands")
+    report 2.14
+fi
+# 2.15: a name that is not the preparing machine's, read as the image's own name (I5)
+[ "$h" = "$APPLIANCE_NAME" ] || M+=("the hostname $APPLIANCE_NAME, not ${h:-nothing}")
+report 2.15
+if [ "$RUNNING" = 1 ]; then line 2.16 last "$LAST_WORDS"
+elif ! rootonly 2.16 "some temporary files are root's to read."; then
+    k=$( { found /tmp -mindepth 1 -maxdepth 1; found /var/tmp -mindepth 1 -maxdepth 1; } )
+    [ -z "$k" ] || M+=("no temporary files, but $(first_of "$k") stands")
+    report 2.16
+fi
+# 2.17 to 2.22: what a copy of the build target carries from it, and make/finish-copy takes
+# out (the making's "Finishing a copy"). Each is read here, so that seal holds it.
+if ! rootonly 2.17 "/var/lib/lastlog is root's to read."; then
+    absent /var/lib/lastlog/lastlog2.db
+    report 2.17
+fi
+if ! rootonly 2.18 "/etc/ssh/sshd_config.d is root's to read."; then
+    absent /etc/ssh/sshd_config.d/50-cloud-init.conf
+    report 2.18
+fi
+# 2.19: /etc/hosts holds no header of cloud-init's, and names no machine but the loopback
+# and the image's own name. A name of the build target is one it would carry.
+if [ -f "$R/etc/hosts" ]; then
+    if grep -qE "^# Your system has configured 'manage_etc_hosts'|^# The following lines are desired by cloud-init" -- "$R/etc/hosts"; then
+        M+=("/etc/hosts without cloud-init's header")
+    fi
+    k=$(awk -v own="$APPLIANCE_NAME" '
+        BEGIN { n = split("localhost localhost.localdomain localhost4 localhost4.localdomain4 localhost6 localhost6.localdomain6 ip6-localhost ip6-loopback " own, a, " "); for (i = 1; i <= n; i++) known[a[i]] = 1 }
+        { sub(/#.*/, ""); for (i = 2; i <= NF; i++) if (!($i in known)) { print $i; exit } }' "$R/etc/hosts" 2>/dev/null)
+    [ -z "$k" ] || M+=("/etc/hosts naming no machine but the loopback and $APPLIANCE_NAME, not $k")
+fi
+report 2.19
+if ! rootonly 2.20 "chrony's folder is root's to read."; then
+    k=$(found /var/lib/systemd/timers -mindepth 1 -maxdepth 1 -name 'stamp-*')
+    [ -z "$k" ] || M+=("no timer stamps, but $(first_of "$k") stands")
+    absent /var/lib/chrony/drift
+    report 2.20
+fi
+# 2.21: no connection file but cloud-init's, which 2.6 reads, so the appliance boots with no
+# address until the operator sets one with nmtui.
+if ! rootonly 2.21 "the connection files are root's to read."; then
+    k=$(found /etc/NetworkManager/system-connections -mindepth 1 -maxdepth 1 ! -name '*cloud-init*')
+    [ -z "$k" ] || M+=("no connection file, but $(first_of "$k") stands")
+    report 2.21
+fi
+# 2.22: no backup of the account files, which useradd and userdel write at each change and
+# which name the preparing account once it is taken out, and no record of make/finish-copy's.
+absent /etc/passwd- /etc/shadow- /etc/group- /etc/gshadow- /etc/subuid- /etc/subgid- /var/lib/weaver-finish
+report 2.22
+
+# 2.23: SSH off in the appliance (the operator's ruling of 2026-11-27: console first). The
+# build target is made over SSH, so its sshd stands until a copy's job turns it off after
+# the cut. An operator who wants SSH turns it on by hand.
+if ! lacking systemctl "sshd.service and sshd.socket, off"; then
+    for u in sshd.service sshd.socket; do
+        st=$(unit_state "$u")
+        case $st in enabled | enabled-runtime | linked | linked-runtime | alias) M+=("$u off, not $st") ;; esac
+    done
+fi
+report 2.23
+
+echo "$COUNT_MISSING missing, $COUNT_NOTRUN not run, $COUNT_UNREAD unread, $COUNT_LAST last."
+[ "$COUNT_MISSING" = 0 ] || exit 1
+[ "$COUNT_UNREAD" = 0 ] || exit 3
+exit 0

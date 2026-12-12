@@ -1,0 +1,7 @@
+## refused-folder-mode
+## The gate connector's folder is open to others.
+
+
+This setup is not complete. It lacks:
+  the folder /etc/weaver-web/pairing/gate, owned by weaver-gatecon, mode 0700
+Use an appliance file whose setup is complete.

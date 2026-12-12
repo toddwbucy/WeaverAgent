@@ -1,0 +1,21 @@
+## refused-files-many
+## Six files differ and six libraries are not found.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /opt/weaver-web/bin/gate-con  (its contents changed)
+  /opt/weaver-web/bin/admin-con  (its contents changed)
+  /opt/weaver-appliance/bin/weaver-survey  (its contents changed)
+  /etc/weaver-appliance/stamp  (its contents changed)
+  /opt/weaver/bin/weaver-gate  (its contents changed)
+  libgone1.so.1  (a library a program needs, not found)
+  libgone2.so.1  (a library a program needs, not found)
+  libgone3.so.1  (a library a program needs, not found)
+  libgone4.so.1  (a library a program needs, not found)
+  libgone5.so.1  (a library a program needs, not found)
+  and 2 more, listed in /var/lib/weaver-setup/files.log
+Make this machine again from the appliance file.

@@ -1,0 +1,11 @@
+## refused-library-differs
+## A library the model's program needs differs from the appliance's record.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /usr/lib64/libweaver-model.so.1  (its contents changed)
+Make this machine again from the appliance file.

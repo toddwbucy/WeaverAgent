@@ -1,0 +1,914 @@
+# The setup walk
+
+The walk is the interactive shell script that the person types once, at the first login,
+at the VM's console, to finish setting the machine up. The appliance ships with SSH off,
+so the console comes first (the operator's ruling of 2026-11-27). An operator who turns
+SSH on can run it there too, and nothing refuses that. It runs from the
+login prompt to the end of the pairing with Weaver Web: the first part (W0 to W5, and
+W9) and the second part (W6 and W7, then the model step, which says the model moves at
+Weaver Web's Confirm). Setting up the
+agent's loop comes after and is not here.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `walk/weaver-setup` | The walk: W1 the start, W9 the second run, W3 this machine, W2 the network, W4 the disks, W5 where each disk is mounted, W6 the survey, W7 the pairing. `weaver-setup --check` makes W3's readings and changes nothing |
+| `walk/setup-prompt.sh` | W0: a profile snippet that prints the prompt at a login with a terminal, at the console or over SSH, while the machine is not paired |
+| `walk/address-issue` | NetworkManager's dispatcher script, installed as `/etc/NetworkManager/dispatcher.d/50-weaver-address`: the console's lines above its login prompt, each card that is up with its addresses, or that `sudo weaver-setup` sets them (the appliance's part I8) |
+| `walk/read-disks.py` | lsblk's JSON read into one line per disk (Python, because it parses JSON) |
+| `walk/read-net.py` | `ip -j addr show` and `ip -j route show default` read into one line per card, per address and for the default. Two more modes read `getent ahostsv4` and `ahostsv6` and `ip -j route get` for the check before the pairing's call |
+| `walk/read-lines.py` | What a box command printed, read as `nobody` into checked values, so root parses nothing the network sent. Each grammar cites WeaverWeb's file and line. Two more modes check the files setup calls against the MANIFEST (W3) and compare the survey file with a new report (W9). Any error it meets is `fault`, with one line naming it in the step's log, never a traceback on the console. NaN, Infinity and -Infinity are refused as no JSON numbers. |
+| `walk/settings` | The two settings not yet ruled, both empty, so the walk refuses to start as shipped |
+| `tests/test-walk.sh` | Every step and refusal against stand-ins, behind the tripwire. It writes the transcripts. |
+| `tests/perturb-walk.sh` | Each property removed in a scratch copy must make its test fail |
+| `transcripts/` | The walk's whole console text from one test run: `clean-pass.txt`, and one file per refusal or stop |
+| `make/check-parts` | Reads a machine being made against the appliance's list of parts, one line a part, and changes nothing. The connectors' three units are WeaverWeb's, rendered from its templates at the connectors' commit, and this folder carries no copy: I6 compares the laid units with the folder `WEAVER_WEB_UNITS` names |
+| `make/seal` | Writes the stamp and the MANIFEST, as root, after every other part |
+| `make/finish` | The last step: removes the random seed, the temporary files and the logs, and powers off |
+| `make/finish-copy` | Finishes a copy of the build target with no console: every step that can refuse while the way in stands, then the cut, then `seal` and `finish`, as a job that goes on after the session ends |
+| `tests/test-make.sh` | Both against scratch roots and stand-ins, behind the tripwire |
+| `tests/perturb-make.sh` | Each of their checks and refusals removed in a scratch copy must make its test fail |
+| `tests/fixtures/weaver-survey` | The survey's version 2, copied from WeaverTools' draft pull request 57 at `1415dea0` (`experiments/vm-per-agent/template-clone/code/guest/ready/weaver-survey`, sha256 `41e9d609...`), so a test runs its own `image` reader. Its `image` is the same as version 1's |
+
+## The settings
+
+The walk does not start while either setting is empty. Exit status 2 means the settings
+are not complete.
+- `WALK_RUNNER`: `root` (root types `weaver-setup`) or `sudo` (an account types
+  `sudo weaver-setup`). At the VM's console, or over SSH where the operator turned it on. A run with no terminal
+  is refused: "Setup asks questions, so it needs a terminal."
+  - **Every answer.** Spaces, tabs and carriage returns before and after an answer are
+    taken off, so "192.0.2.10/24 " is the address meant. Every answer setup reads is plain
+    ASCII, so any other character outside printable ASCII is named and the question asked
+    again: "That answer holds an escape (ESC), as an arrow key types." (or "a tab", "a
+    carriage return", "a delete (DEL)", "the control character ^A", "a character that is
+    not plain ASCII, such as one a paste brings"), then "Type it again. Backspace corrects
+    a mistake here, and the arrow keys do not." Such a character is never printed back, so
+    an arrow key's escape never moves the console's cursor over the lines above (the walk at
+    the console, 2026-11-28).
+  - **The console's kernel messages.** At the console, after the lock, the walk sets the
+    console's log level (`/proc/sys/kernel/printk`, its first field) to 1, so a kernel line
+    such as "EXT4-fs (sdb): mounted filesystem" does not print among its questions, and
+    sets the level it read back when it ends, at any exit and at a hangup, an interrupt or
+    a termination. `start.log` records both. Every message still reaches the kernel's log
+    and the journal. Over SSH the level is not touched, since an SSH login's terminal
+    receives no kernel message. A level that cannot be read or set is left as it is. A walk
+    killed outright leaves the level at 1 until the next start.
+- `SECOND_RUN`: `stop` (a paired machine is said to be paired, and the walk stops) or `ask`
+  (it checks the network and the card again, reads the two planes' addresses from the
+  cards, compares the machine with `/etc/weaver/survey.json` and names what differs, and
+  leaves the disks and the file alone). Where no survey file stands it says so and writes
+  none. Sending a survey again after the pairing is a later act.
+  - **The planes are read from the cards,** since the survey takes both from the walk's
+    record and prints them back. A recorded address gone from its card, on a card that is
+    down or gone, or with another prefix length, is named in one sentence and counted as
+    a difference in that plane's address. Where the survey then cannot run with the
+    recorded addresses, the walk says the rest was not compared.
+  - **What a real run can name:** the survey's version, the image, the kernel, the
+    machine, the CPU, the memory, the driver, the CUDA runtime, the cards, and for each
+    drive whether it is mounted, its label, its filesystem, its size and its quotas, then
+    each plane's address from the cards, and a member this setup does not name. A drive's
+    place, the planes from the report and whether they are separate are not compared,
+    since the survey prints back what the record gave it. A drive's free space is not
+    compared, since it changes on any machine in use (the word of 2026-11-26).
+
+**The list of cards.** `/etc/weaver-setup/card-capabilities` is written when the appliance
+is made, from the list the engine was built with: one compute capability per line, with
+`#` comments allowed. The walk judges each card against it. Without the file, with no line
+in it, or with a line that is not a compute capability, the walk does not start, as with
+an empty setting (exit status 2).
+
+## What the start checks, before any disk is touched
+
+**The network** is no longer a start check. The cards ship unassigned (the appliance's list of parts,
+I10), and the network step (W2) gives them their addresses before the disks.
+
+The walk does not start without these, as with an empty setting (exit status 2). Their
+names and folders are the ones the Arch template's ready layer lays
+(`weaver-appliance-build-Spec` section 2), since the Fedora appliance has no layout of
+its own yet. The appliance's list of parts gives each part's source.
+
+**Read by the walk's own readers, each run once as the account it runs under later:**
+- **`read-lines.py`**, at the start, as `nobody`, must read one known line back as its
+  checked value. So every folder on its way must be open to `nobody` and the file readable.
+- **The survey no longer runs at the start.** Version 2 takes the two places and the two
+  planes as arguments, so it runs once, at W6. The stamp and the MANIFEST it reads are
+  checked at W3, before any disk is touched.
+
+**Judged by a copy of the rule, since no reader can be run without a change:**
+- **The programs the walk calls**, by `command -v`. Two are left to W3, which has its own
+  sentences for them: `nvidia-smi` (without it, "The NVIDIA driver does not answer.") and
+  `mokutil` (it only chooses between W3's two sentences for a driver not loaded).
+  `realpath` and `dirname` find the walk's own folder before any check runs, so no check
+  can speak for them.
+- **The accounts** `weaver-gatecon`, `weaver-admincon`, `weaver-pair`, `weaver-admin` and
+  `nobody`. The first four must have the box's shape (WeaverAgent's `deploy/HowToDeployANewAgent.md`:50-51):
+  a uid above 0 and below `UID_MIN`, a nologin shell, and a primary group of their own with
+  no member. The connectors' real readers, `request` and `create-agent.sh`, each change the
+  machine. Other groups are not judged, because agents' groups join these accounts at the
+  laying.
+- **`/opt/weaver-web/bin/gate-con` and `admin-con`, and the survey**, executable.
+- **admin-con's unit**, `/etc/systemd/system/weaver-web-admin-con@.service`, a regular file.
+- **The weaver-admin service's units**, `/etc/systemd/system/weaver-admin.socket` and
+  `weaver-admin.service`, regular files. The walk enables and starts them after the pairing
+  (W7). admin-con from Weaver Web's `main` asks the service on `/run/weaver-admin.sock`,
+  and holds no sudo rule.
+- **What the start still reads of gate-con:** its account, its program and its folder
+  `pairing/gate`. The walk no longer calls gate-con (W7, below): its request, move and
+  adopt wait for the loop's install, which runs them on the same appliance. The start
+  keeps checking them so an appliance file that lacks them is refused at the first
+  login, not at the loop's install.
+- **`/etc/weaver`**, root's 0755 and not a link: it holds the survey file and the stack's
+  list.
+- **The pairing's folders**, with owner and mode: `/etc/weaver-web`, `pairing` and
+  `connectors` root's 0755, `pairing/gate` `weaver-gatecon`'s 0700, `pairing/admin`
+  root's 0700, and `pairing/exchange` `weaver-pair`'s 0755. The four that a
+  config moves through must be on the filesystem of `/etc/weaver-web`.
+- **The agent's programs**: `/etc/weaver/stack` stands, not a link, and holds the four
+  program keys `create-agent.sh` requires (`worker-binary`, `spu-binary`, `gate-binary`,
+  `coordination-root`), each `*-binary` naming an executable file. `create-agent.sh`
+  requires `agent-directory` and `prefix` too, which this check does not read. The install
+  fills that folder beside its place and renames it in last, so it stands whole or not at
+  all.
+  **This rests on WeaverAgent's carry drafts, not merged:** `deploy/install-carry.sh`:300-331
+  and `deploy/create-agent.sh`:430-441 at `3a00dc19`.
+
+## W3: this machine
+
+One screen, read once, before any disk is touched: the operator's first step of
+2026-11-25, "the NICs, the drives and their sizes, and that our binaries are present and
+as expected".
+- **Setup's files and the programs it calls, against the MANIFEST.** The walk's own four
+  files, every program it calls (by `command -v`), `bash`, `nvidia-smi` and `mokutil`
+  where found, gate-con, admin-con, the survey, the stamp, the list of cards, the stack's
+  record of its libraries' folder (`/etc/weaver/stack/library-path`), the three programs
+  `/etc/weaver/stack` names, and `weaver-admin`, `weaver-state` and `weaver-trace-relay`
+  beside the worker, where admin finds the last two.
+  `read-lines.py manifest`, as `nobody`, reads each where the machine resolves it, hashes
+  it, and looks it up in `/etc/weaver-appliance/MANIFEST`.
+  - **Every named file is compared before any runs.** Then, only where `ldd` and `bash`
+    are as made, it runs that `ldd`, by the path the walk checked, never one found on
+    `nobody`'s PATH, on each program that is as made, and checks each library it lists
+    the same way. `ldd` runs the loader, which maps a matched program's libraries before
+    their rows are compared. The loader is checked only as `ldd` lists it.
+  - **The agent's libraries are found through the stack's record.** The stack keeps its
+    libraries in its own folder, with no entry in the loader's cache, and records the
+    folder in `/etc/weaver/stack/library-path`. The first real walk, on 2026-11-27,
+    refused a machine that was as made, since `ldd` found none of the six libraries in
+    that folder. For the stack's six programs, `ldd` is now given that folder as
+    `LD_LIBRARY_PATH` and nothing else of the caller's environment but `LC_ALL=C`.
+    gate-con, admin-con, the survey and the walk's own programs are given no folder. The
+    folder is read by `nobody` from the record as made: `ldd` runs only where `ldd`,
+    `bash` and the record are each as made. A library found in neither that folder nor
+    the loader's own places stays "(a library a program needs, not found)". A record that
+    is missing, empty, not one folder by its full path, or more than one line is refused
+    before any `ldd`: "This appliance's record of where the agent's libraries are,
+    /etc/weaver/stack/library-path, is missing." (or "is empty", or "does not name one
+    folder by its full path") / "Make this machine again from the appliance file." (exit
+    2). A record that differs from the MANIFEST is named as any file is. Measured with
+    glibc 2.44's `ldd` on a Fedora 45 machine, as `env -i LC_ALL=C
+    LD_LIBRARY_PATH=<folder> ldd`: it needs no PATH.
+  - **A link in that folder is followed to its file.** Each name a program asks for there
+    is a link to a versioned file beside it (read on the build target on 2026-11-27, for
+    example `libllama.so.0` to `libllama.so.0.0.8783`). The reader follows the link and
+    compares the file it names. A link whose file is outside the folder is refused by
+    the link's name, "(a link in the agent's libraries' folder to a file outside it)",
+    and the file it lands on is not compared.
+  - **What the build target showed, read on 2026-11-27 as `nobody`:** the
+    record is one line and root's, the folder has no loader entry, and of the stack's six
+    programs only `weaver-spu` needs the folder: six libraries not found bare, none with
+    the folder given. The walk's own reader on the appliance, with the real `ldd` and the
+    real folder, is unmeasured. A walk on the next sealed copy measures it.
+  - **A program `ldd` cannot list is refused, never taken for a script.** `ldd` exits 1
+    on both. A file that is no dynamic program prints "not a dynamic executable" alone on
+    standard error. Measured on the build machine, glibc 2.44: a library of 200 bytes
+    that are no ELF file printed "PROGRAM: error while loading shared libraries: LIBRARY:
+    invalid ELF header" on standard output, and a library cut short printed nothing. Both
+    are named "(a program whose libraries do not load)", and `ldd`'s words go to
+    `files.log`.
+  - **What is refused, by name:** a file that differs, one the MANIFEST does not list, one
+    missing or not readable, a library not found, a program whose libraries do not load,
+    and a link in the agent's libraries' folder to a file outside it. Ten at most are on the screen and every one in `files.log`: "These files are not
+    as this appliance was made:" / "Make this machine again from the appliance file." (exit
+    2).
+  - **The MANIFEST itself:** without one, "This setup is not complete. It lacks: ..." One
+    that stands and cannot be read whole, past its bound, not UTF-8, with a row outside
+    its form, a path named in two rows, or no links' marker, is damaged: "This appliance's
+    record of its files, /etc/weaver-appliance/MANIFEST, is damaged, so setup cannot check
+    them." (exit 2).
+  - **The scope** is these files and their libraries, not the whole MANIFEST, since a file
+    under `/etc` may change by design. `settings` is left out for that reason. The list of
+    cards is written when the appliance is made (the making's step 10, checked by
+    `make/check-parts` G3), and nothing writes it after, so it is checked.
+- **Its time,** measured on the build machine on 2026-11-26 over the carry build's programs,
+  the walk's files and programs, and every library they link (93 files, 911 MiB), against a
+  MANIFEST of 48,177 lines: 0.72 to 0.84 s warm. A cold read is unmeasured. A made appliance
+  measures it again, as `nobody`, after a boot.
+- **The cards with their addresses** (`read-net.py`) and **the disks with their sizes**
+  (`read-disks.py`). The lists read here serve W2 and W4, which show them again for the
+  operator's choice. A machine with no address is not refused: W2 gives the cards theirs.
+- **The card and its driver**, with W3's sentences as before.
+
+## W2: the network
+
+After W3 and before the disks, the walk goes through the cards one by one and gives each
+address a plane: the **management plane**, where Weaver Web manages the machine, or the
+**data plane**, where the agent reaches the world outside. It sets the addresses itself,
+through NetworkManager (the operator's rulings of 2026-11-27). **Two cards on two networks
+is the default.** Both planes on one card, or on one network, go on only on the
+operator's word. nmtui stays on the appliance for what the step does not cover, and the
+walk says so once.
+
+- **What is shown for each card:** its name, its hardware address, whether its link is up,
+  and the addresses of global scope it holds, as `  enp1s0  52:54:00:aa:01:01  link up
+  holds 192.0.2.10/24`. Link-local addresses, and IPv6 addresses flagged temporary,
+  deprecated, tentative or dadfailed, are left out.
+- **A card that holds an address:** "Is this address correct for enp1s0? Type yes, no to
+  give enp1s0 another, or unused to leave it serving neither plane:". `yes` asks its
+  plane. `no` goes to the assignment loop. `unused` leaves the card as it is, and the walk
+  says so.
+- **A card that holds none:** "enp1s0 has no address." and the assignment loop.
+- **The assignment loop:** "How does enp1s0 get its address? Type dhcp to take one from
+  the network, an address with its prefix such as 192.0.2.10/24, or unused to leave
+  enp1s0 as it is:". A typed address is then asked its gateway and its name servers, each
+  Enter for none. The walk shows what it will write ("Setup writes this for enp1s0,
+  through NetworkManager:") and asks "Write this for enp1s0? Type yes to write it, or no
+  to choose again:". Enter alone answers neither, and the question is asked again: "Enter
+  alone answers nothing here, so nothing is written yet." On yes it writes the connection, brings it up, waits for the address, and shows
+  what the card holds: "enp1s0 now holds 192.0.2.10/24." A card that got no address says
+  "enp1s0 got no address within 30 seconds." and offers the loop again, as does a setting
+  NetworkManager refuses ("NetworkManager did not take the setting for enp1s0.", its
+  reason in `network.log`).
+- **What is written:** one NetworkManager connection per card the walk sets, named
+  `weaver-<card>`, of type ethernet, bound to the card by name, with
+  `connection.autoconnect yes` and `connection.autoconnect-priority 100`. An older
+  connection of that name is deleted first. Other connections on the card are left, and
+  the priority makes this one win. DHCP is `ipv4.method auto` with `ipv6.method disabled`.
+  A typed address sets its own family `manual` with the address, the gateway and the name
+  servers given, and the other family `disabled`. It is brought up with
+  `nmcli --wait 30 connection up`, bounded by `timeout 40`, and the card is then read up to
+  five times, a second apart. The record `cards` names each card the walk set and how,
+  `dhcp` or `typed`.
+- **Refused, and asked again:** an address that is not an address with its prefix, a
+  loopback, link-local, multicast, unspecified or reserved one, a network's own address or
+  its broadcast address below /31, a gateway outside the address's network (an IPv6
+  link-local gateway passes), one to three name servers of another kind, and a word that is
+  not one of those asked.
+- **The plane:** "Which plane does enp1s0 serve? Type management, data or both:". Once one
+  plane has its card, the next card that holds an address is given the other without a
+  question: "The management plane is on enp1s0, so enp2s0 serves the data plane." Once
+  both have their card, a card left over is left as it is: "Both planes have their card,
+  so setup leaves enp3s0 as it is." A plane takes the card's first IPv4 address, else its
+  first address.
+- **Both planes on one card:** `both` says what one network costs, then asks "Type shared
+  to put both planes on enp1s0, or press Enter to choose its plane again:".
+- **A card that is down** serves neither plane, and the walk leaves it as it is and says
+  how to connect it.
+- **After the cards:** a plane with no card is refused, "No card serves the management
+  plane, so Weaver Web cannot reach this machine." (or the data plane's sentence), and a
+  run again goes through the cards again. Two cards on one network are asked: "Type
+  shared to keep both planes on one network, or press Enter to go through the cards
+  again:". The planes are shown, with "The two planes are on separate cards and networks,
+  as recommended." where they are.
+- **A second run** shows each card the first run set with "Setup gave enp1s0 its address
+  before, as typed then." and asks to confirm it, as for any address that is present. A
+  plane's Enter is then the plane recorded before.
+- **The walk changes no card it did not ask about.** A machine with no network card is
+  refused: "This machine has no network card."
+- **Before the survey** each plane's address is read again on its card, and an address
+  gone or a card down is refused: "An address chosen for a plane is no longer on its card,
+  or the card is down." The disks stay as they are. The route from the management card to
+  Weaver Web is checked before the pairing's call, as before.
+- **The login's address is no longer read.** The walk asks for each card instead, so it
+  reads no `SSH_CONNECTION` and no forebear's environment.
+- **Unmeasured:** NetworkManager writing and bringing up a connection on a real card, the
+  wait's bounds against a real DHCP server, and `nmcli`'s words for a refusal. The tests'
+  `nmcli` stand-in follows nmcli(1) as read, not as run.
+
+The planes are recorded in `planes`. They reach the survey at W6 as its `--management`,
+`--data` and `--planes`, each address with its prefix length. The second run shows the
+addresses as before, and reads each recorded address on its card again (W9).
+
+## `weaver-setup --check`: the readings alone
+
+For a read of the build target before each copy is made, where setup itself
+never runs. `weaver-setup --check`, as root, makes every reading setup makes before its
+first change, prints what setup would print for them, and stops: the settings, the list of
+cards, the start check of the parts, the readers' check as `nobody`, W3 whole (the files
+against the MANIFEST, the cards, the disks, the card and its driver) and W2's opening. It
+exits 0 where setup would go on, and with setup's own status and words
+where setup would refuse.
+- **It changes nothing:** no account, disk, mount, address, connection, dial, pairing,
+  lock or record in `/var/lib/weaver-setup`. It needs no terminal and takes no lock, so it
+  runs where setup would refuse for want of one. A paired machine is read as a first run,
+  and the check says so.
+- **What it opens for writing:** its standard output and error, and the readings' logs in
+  a scratch folder it makes with `mktemp -d` in `$TMPDIR`, else `/tmp`
+  (`weaver-setup-check.XXXXXX`): `start.log`, `files.log` and `network.log` as setup would
+  write them in its record. It names the folder, prints each log that holds a line, and
+  removes the folder at its end, on a refusal too. bash may hold a long here-string in a
+  temporary file in `$TMPDIR`, removed at once. The programs it runs write nothing of
+  their own that the tests can see: `ldd` as `nobody`, `ip`, `lsblk`, `nvidia-smi`,
+  `mokutil`, `systemd-detect-virt` and the readers. Whether `nvidia-smi` or `mokutil`
+  writes anywhere on a real machine is unmeasured.
+- **On a build target, which is never sealed,** neither `/etc/weaver-appliance/stamp` nor
+  the MANIFEST stands. The check says so at its start: "This machine is not sealed: it
+  holds neither the appliance's stamp nor its MANIFEST." / "The check compares no file
+  with a record, and reads this machine as a build target."
+  - **Then it makes every other reading** (`read-lines.py unsealed`, as `nobody`):
+    - the library record's form;
+    - every file setup names, which must stand and be readable;
+    - `ldd` on each, with the record's folder for the agent's programs alone, and a link
+      in that folder to a file outside it refused;
+    - the cards, the disks, the card and its driver, and W2's opening.
+  - **Each file missing, library not found and program whose libraries do not load is
+    refused** in setup's words (exit 2).
+  - **Where every one is found** it says: "The programs setup calls and the agent's
+    programs find every library they need. Their files were not compared."
+  - **A stamp with no MANIFEST, or a MANIFEST with no stamp, is a damaged seal.** It is
+    refused under `--check` as setup refuses it.
+  - **Setup itself, without `--check`,** refuses a machine with no MANIFEST as before.
+  - **So on the build target,** every file setup names must stand where setup looks for
+    it. One the start check needs (the survey, gate-con and admin-con among them) is named
+    there: "This setup is not complete. It lacks:". Any other, such as one of the agent's
+    programs, is named at W3 as "(missing, or not readable)".
+- Typed by an account, not root: "The check runs as root, as setup does." (exit 1).
+- `weaver-setup` with any other word prints its use and exits 2.
+
+## W6: the survey
+
+After the disks the survey runs once, as `nobody`, as WeaverTools' draft pull request 57
+has version 2: `weaver-survey --stage pairing --state-at <state place> --models-at <models
+place> --management <address>/<prefix length> --data <address>/<prefix length> --planes
+separate|shared`. Root writes what it prints to **`/etc/weaver/survey.json`**: into
+`.survey.json.XXXXXX` beside it, `chown 0:0`, `chmod 0644`, then renamed over the last
+one. A survey that fails, prints nothing or prints more than 64 KiB is refused, and the
+file stands as it was. A `.survey.json.XXXXXX` that a dropped session left is removed at
+the start of the step, under the walk's lock. The file is a fact about this machine, not about an agent. A walk
+that resumes before the pairing writes it again. A paired machine's walk never does.
+
+## W7: the pairing
+
+The walk asks where Weaver Web is first, then this machine's name, then calls: the
+operator's step 4, and the first page's own order.
+- **One entry:** an address alone, or an address and its port as Weaver Web's page "New
+  agent" shows them in its pane "At the appliance", an IPv6 address in brackets (`[2001:db8::5]:7443`). The port is asked only
+  where the entry has none. There is no fixed port. The question says that no prefix is
+  wanted, in lines of at most 80 columns, and asks "Weaver Web's address:". An entry with
+  a prefix is refused by name: "Weaver Web's address takes no prefix: 192.0.2.5/24."
+- **The check before any call:** every address the entry stands for must be reached by
+  the management plane's card, by `ip -j route get <address> from <management address>`.
+  A name is looked up with `getent ahostsv4` or `ahostsv6`, in the management address's
+  family, and every address it gives is checked. Refused, and asked again: a name not
+  found, an address of the other family, this machine's own address, no route, and a
+  route that leaves by another card.
+- **The call:** `admin-con pair --console <address:port> --local-address <management
+  address> --admin-request ... --answer ... --box <name> --report
+  /etc/weaver/survey.json`, as `weaver-pair`. It carries the file itself, never a copy,
+  so one digest names the file and what Weaver Web keeps. There is no drives report: at
+  WeaverWeb's survey reader head (`4c76a066`, not in its `main`) `--drives-report` is a
+  usage error, exit 2, before any dial. gate-con's request is not made.
+- **The code's screen**, in the page's order from its top: open "New agent", compare the
+  pane "Weaver Web's fingerprint" with the four rows of four groups shown and tick its
+  box, pick this machine under "Appliances awaiting final initialization", type the
+  agent's name in "Name the agent" and the code in "Code from the SSH session", then
+  press "Finalize the pairing". The fingerprint is compared before the code (the
+  operator's ruling of 2026-11-25, 72 w).
+  `pair.log` keeps it too.
+- **Its outcomes:** paired; expired, and `refused` with `code_missed`, each offering a new
+  code on a new call; unreachable, asking where Weaver Web is again; unknown, comparing
+  admin-con's fingerprint with the agent's Pair page; and each refusal with its sentence.
+  The words after `refused` are the nine of WeaverWeb's `src/link/frames.rs`:686-712 at
+  that head: `busy`, `box_and_name_live`, `setup_closed`, `request_refused`,
+  `frame_refused`, `no_report`, `code_missed`, `report_refused` and `format_refused`. Each
+  crosses with no detail, so the walk owns every sentence. `setup_closed` says "Weaver Web
+  did not take this pairing." A word it does not know takes the last: "Weaver Web refused
+  the pairing." Both go on "The page "New agent" in Weaver Web says why.", since a pairing
+  begun there is told `setup_closed` where an open setup holds the agent's name, and that
+  page shows the reason (WeaverWeb's source at its pushed base).
+- **The request, before the call** (Weaver Web `main`, `46cfbd5e`): `admin-con request
+  --key-file /etc/weaver-web/pairing/admin/admin-con.key --group weaver-admincon`, run as
+  root, which makes the key root's, of admin-con's group, 0640. The request goes to the
+  exchange.
+- **After paired**, in the layout admin-con's trust rule accepts and no other:
+  - the agent's folder `connectors/<agent>/`, root's 0755, and in it `admin/`, root's, of
+    `weaver-admincon`, 0750;
+  - the key moved there by rename, as `admin/admin-con.key`;
+  - `admin-con adopt --request --answer --key-file --out`, as `weaver-pair`, which writes
+    the config into the exchange and never opens the key;
+  - the walk, as root, refuses a config that carries the key inline, or already names
+    `local_address`, `admin_socket` or `models_dir`, or names a key file other than the
+    one laid. It appends `local_address = "<management address>"`, so the resident link
+    leaves by the management plane too, `admin_socket = "/run/weaver-admin.sock"`, and
+    `models_dir = "<the models disk's place, as recorded>"`, then lays it as
+    `admin/admin-con.toml`, root's, of `weaver-admincon`, 0640, by rename. With no models
+    disk's place on record it lays nothing and refuses.
+  - **`models_dir` is for the transfer at Weaver Web's Confirm** (the operator's ruling of
+    2026-11-29): admin-con's service writes the model there over the live link. An
+    admin-con older than the transfer reads the key past: its
+    config has no `deny_unknown_fields` (WeaverWeb `src/link/admin_con.rs` and
+    `client.rs` at `e63ef31c`, read, not measured on a machine). The stand-in reads the
+    config as that loader does: TOML that does not parse, a retired member, a key inline
+    or a `local_address` that is no IP literal is refused, and an unknown member is read
+    past.
+- **The weaver-admin service**, after the config: each of its two units enabled where it
+  is not, and started where it is not running, each step's error in `service.log`. A step
+  refused stops the walk and names that log. Then `systemctl is-active` reads both, after
+  3 seconds where the walk started one (a start answers once the program is executed, so
+  a service that exits at once reads started), and anything but both active stops the
+  walk, naming each unit's state and `journalctl -u weaver-admin.service`. The walk
+  writes no SSH key for
+  root, and asks Weaver Web for none (the operator's ruling of 2026-11-25, 72 x).
+- **The management link** (the note of 2026-11-28: nothing started admin-con's
+  link after the pairing, so Weaver Web showed it never connected). Right after
+  `local_address`, the walk enables admin-con's instance for the agent, named by
+  `systemd-escape --template=weaver-web-admin-con@.service`, so it starts at every boot,
+  and starts it again, so it reads the config just adopted. Then it looks once a second,
+  for up to 30 seconds, for Weaver Web's admission in admin-con's own line in the journal,
+  "`<agent> (admin): admitted by <server>, cadence <n>s`" (WeaverWeb `src/link/client.rs`,
+  unchanged on `main`). It reads only the lines of the service's run now standing,
+  by its invocation, read again at each look, and with `-a`, since admin-con's lines carry
+  colour escapes. It then says "The management link to Weaver Web is up: Weaver Web
+  admitted it." With no admission it keeps the service's last 40 lines in `link.log`,
+  refuses, names `link.log` and the unit's journal, and does not record the machine as
+  paired, so the walk started again does this step again. The bound holds admin-con's
+  first dial and four more (its backoff, `Backoff::default`, 1 second doubling to 60).
+- **On a paired machine's second run**, before either setting's step: the service's units
+  and the instance are each enabled where they are not, and started where they are not
+  running, each said, then the link is waited for as above. One that runs is left alone,
+  and the walk says it is running. Then the model step is said again.
+
+## The model, at Confirm
+
+The model moves onto the models disk at Weaver Web's Confirm (the operator's ruling of
+2026-11-29). The walk pulls nothing and never stops the link (the ruling of
+2026-12-01, which took out W8, the walk's own pull). After the link is admitted, the
+walk's model step says, and asks nothing:
+
+    In Weaver Web, pick the agent's model and press Confirm.
+    The model then moves onto the models disk at <place> over the management link. Weaver Web shows its progress, and says when it is done.
+    If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+A second run, and a walk resumed after the pairing, say the same after the link. The
+walk's last word says the link is up, so the model moves at Confirm.
+
+**What Weaver Web does at Confirm** (WeaverWeb main `3dbd79e4`, as Weaver Web read it on
+2026-12-01; `src/link/admin_con.rs` about :1603-1661): Confirm alone starts
+admin-con's transfer into `models_dir` over the live admin link. The page shows progress
+per file and ends on done, failed or ended, and a failed or ended run is resumed by
+Confirm again. A link stopped during the transfer ends it `ended`. Files already laid by
+a pull are hashed whole, once, before its first progress shows.
+
+**Its preconditions, and where the walk lays each:**
+
+| Precondition | Laid by |
+|---|---|
+| admin-con from `3dbd79e4` on the appliance | the making (MAKING step 9), not the walk |
+| `models_dir` names a folder admin-con's account owns, reached with no link | the place step (W5): the models disk handed to `weaver-admincon`, 0755, right after its mount; a place reached through a link is refused there |
+| that, before admin-con starts | W5 runs before the pairing (W7), which first starts admin-con's instance |
+| `models_dir` in admin-con's config | W7's laying of the config (`lay_config`), from the place on record |
+| the admin link live at the press | W7's link step (started, admission waited for), and on a second run the link found running or started again |
+
+## Recovery: the model by hand
+
+`admin-con setup pull` is a recovery only, for when the transfer at Confirm cannot run.
+The walk never calls it. Three rules hold:
+
+1. `--into` is exactly the `models_dir` the config names.
+2. It runs as admin-con's account, `weaver-admincon`, under `umask 022`, so every file is
+   readable and every folder searchable by the agent's account.
+3. Weaver Web refuses a setup ask while the agent's admin credential is connected
+   (`already_connected`), so admin-con's instance is stopped for the pull. **The link is
+   started again before Confirm**, which needs it live.
+
+As root, for the agent `<agent>` (escape the name with `systemd-escape` where it holds a
+`-`). This exact form has not been run:
+
+    systemctl stop weaver-web-admin-con@<agent>.service
+    setpriv --reuid=weaver-admincon --regid=weaver-admincon --init-groups -- \
+        sh -c 'umask 022; exec /opt/weaver-web/bin/admin-con setup pull \
+            --config /etc/weaver-web/connectors/<agent>/admin/admin-con.toml --into <models_dir>'
+    systemctl start weaver-web-admin-con@<agent>.service
+
+It writes one JSON line per file, then one for the whole: `pulled` 0, `fault` 1, `usage`
+2, `unreachable` 3, `refused` 4. A run again skips what is right and resumes a cut file.
+Confirm afterwards hashes what the pull laid before it shows progress.
+
+## Who runs what
+
+Root runs the walk, and admin-con's request, which Weaver Web's `main` runs as root. Every other command runs under its own account through `setpriv`
+(no privilege kept, environment cleared):
+
+| Command | Account |
+|---|---|
+| the survey, once at W6, and again on a second run | `nobody` |
+| `admin-con request`, which makes a key root's of admin-con's group | root |
+| `admin-con adopt`, which never opens the key | `weaver-pair` |
+| `admin-con` itself, resident, started by systemd from its unit after the pairing | `weaver-admincon` (the unit's `User=`) |
+| `admin-con pair` | `weaver-pair` |
+| `read-lines.py`, over every command's output that carries what the console sent, the MANIFEST and the files it names, and the survey file | `nobody` |
+
+Root acts only on the values `read-lines.py` prints, with one exception: the journal is
+root's to read, not `nobody`'s, so root reads admin-con's lines there itself, and only
+asks whether one holds the fixed words of the admission for the agent's name. Each command's standard error goes to
+a log in the walk's record, so the screen shows setup's own sentences.
+
+## What the walk keeps
+
+The walk keeps its own record in `/var/lib/weaver-setup/`:
+- `disk-state` and `disk-models`: each disk's name, UUID and size.
+- `formatted`: each UUID this walk formatted.
+- `directories`: each disk's place.
+- `planes`: `management=` and `data=`, each an address with its prefix,
+  `management_card=` and `data_card=`, the card that holds each, and `layout=separate` or
+  `shared`.
+- `cards`: each card the walk gave an address, as `<card>=dhcp` or `<card>=typed`.
+- `lock`: held while a walk runs.
+- `answered`: the agent, its identity, the box and the console, once the pairing's answer is
+  checked. A rerun with it goes on after the pairing and never pairs again.
+- `paired`: written last, once Weaver Web has admitted the management link, with
+  `console=`, `agent=` and `since=`. W0 and W9 read it.
+- `network.log`, `keys.log`, `pair.log`, `adopt.log`, `service.log`, `link.log`, `survey.log`, `files.log`: each
+  step's commands' standard error. `files.log` also holds what the check of W3 printed. `pair.log` also holds Weaver Web's fingerprint as the
+  call saw it.
+
+A rerun verifies each result before it trusts it: the recorded disk must be attached, and
+its fstab line present and mounted. It goes on at the first result that is absent.
+
+**What the walk changes on a machine:**
+- the two chosen disks, erased and formatted as ext4 (labels `weaver-state` and
+  `weaver-models`) only after their names are typed. Before the name is asked, a disk
+  whose filesystem holds an agent's folder is named by whose, with the words that erasing
+  removes what that agent keeps. A disk holding partitions is not looked into;
+- one NetworkManager connection, `weaver-<card>`, for each card the operator asked it to
+  set, an older one of that name deleted first (W2);
+- two lines per disk in `/etc/fstab`, by UUID with `nofail`;
+- the two places, made and mounted, the models disk's handed to `weaver-admincon`, 0755,
+  right after its mount, so admin-con's service can write the model there. The state
+  disk's stays root's;
+- admin-con's key, made by root in `pairing/admin/`, then moved by rename into
+  `/etc/weaver-web/connectors/<agent>/admin/`, and its config, adopted into the exchange,
+  given `local_address`, `admin_socket` and `models_dir`, and laid beside the key (W7);
+- the weaver-admin service's two units, enabled and started (W7);
+- `/etc/weaver/survey.json`, the survey's report, root's and 0644, written whole (W6);
+- admin-con's request file and the answer in `pairing/exchange/`. An answer the walk does not use is set aside as
+  `answer.set-aside.<n>`, never removed;
+- admin-con's instance for the agent, enabled (one link in
+  `/etc/systemd/system/multi-user.target.wants/`) and started, after the pairing and on a
+  second run where it is not running.
+
+**What it does not change:** nothing else on the machine. In particular it writes nothing
+into the installed agent's own files. The two places are handed on from its record when
+that hand-over is defined.
+
+## Making the appliance by hand: `make/`
+
+For the person who makes the January appliance once, by hand, from a clean Fedora 45
+machine. **It rests on decision 48 on the operator's list, which the operator has not
+confirmed:** "The January appliance file is made once, by hand, from the clean VM. No build
+step for it yet."
+
+**`WEAVER_WEB_UNITS` names the connectors' rendered units, and `check-parts` needs it.**
+The connectors' three units are WeaverWeb's, rendered from its templates at the
+connectors' commit, and this folder carries no copy. Name the folder that holds the three
+renders in `WEAVER_WEB_UNITS` for `check-parts`, `finish` and `finish-copy`. Without it,
+I6 reads missing and names the setting. sudo's `env_reset` drops it, so pass it on the
+command line: `sudo WEAVER_WEB_UNITS=<folder> make/finish-copy plan ...`, and the same
+for `finish` and `check-parts`. `finish-copy` names it to the unit that reads the parts
+and carries the folder into the job's run folder. I6 also reads in the laid admin-con unit
+what the walk rests on: admin-con runs as `weaver-admincon`, in its group, on the config
+at `/etc/weaver-web/connectors/%I/admin/admin-con.toml`, the instance unescaped. It reads
+the plain spelling alone (one assignment of each key, the command with no prefix, no line
+continued), and refuses anything beside the unit that would change how systemd runs it:
+another file of its name or an instance's, a drop-in folder that applies to it, and a
+folder of every service's drop-ins anywhere but the distribution's `/usr/lib`, whose
+drop-ins may assign none of the keys it reads.
+
+**`make/check-parts`** prints one line for each part of the appliance's list of parts,
+A1 to I10, and for each item of list 2, 2.1 to 2.23:
+- `ok`, the part stands as the list says;
+- `missing`, and what is missing or wrong;
+- `waits`, the part is the operator's, so nothing is checked (B, C2, C3, D4, I2 and I3,
+  and G2 while a setting is empty);
+- `not run`, the check is marked `#` in the list and this account is not root;
+- `unread`, the check needs a program the machine reading lacks (`rpm`, `systemctl`,
+  `systemd-analyze`, `sshd`, `ssh-keygen`, `python3`, and `ss` on the running machine),
+  so nothing it names was read, and the line names the program. A line with something
+  missing beside says `missing`, naming what it could not read. The four package lines
+  (A1, A5, 2.6 and 2.7) are `unread` too on a root that holds no rpm database, "since the
+  root holds no rpm database", and rpm is not run there;
+- `last`, on the running machine alone: 2.2's random seed, 2.13 and 2.16, which
+  `make/finish` does at the power-off. 2.2's credential secret is still checked. Where
+  `MAKE_ROOT` names another root, all three are checked. The root is the running machine
+  where it is the same folder as `/` itself.
+
+**What rpm leaves.** `check-parts` writes nothing itself, but `rpm --root`, run as root,
+writes under the root it reads (measured with rpm 6.1.0 on the build target,
+2026-11-27). On a root with no rpm database it makes a new and empty one under
+`usr/lib/sysimage/rpm`, under which every package reads as not installed, so
+`check-parts` does not run rpm there. On a root that holds one, a query rewrites
+`rpmdb.sqlite-shm`: its sha256 was the same after, and its time was new. That file is
+under `/usr`, so it is in the MANIFEST's scope, and a query after the seal can change its
+time and, where SQLite rewrites its index, possibly its bytes. One query measured none.
+The walk's W3 compares only the files it names, and the rpm database is not one, so no
+query can make the walk refuse. A check of the whole MANIFEST would see such a change. No
+such check exists, and whether `seal` should leave the database's `-shm` and `-wal` out of
+its scope is an open question.
+
+It exits 0 only when no line says `missing` or `unread`, 1 when one says `missing`, 3
+when none does and one says `unread`, and 2 when it cannot run. The last line counts each
+state but `ok` and `waits`. It
+changes nothing: the tests set every file's type, mode, owner, size, link target and
+digest under the root before and after a run, as root and not, and find them equal.
+
+- **It reads under `MAKE_ROOT`**, `/` where it is empty. Files are read under it, and
+  `rpm`, `systemctl` and `systemd-analyze` are given it with `--root`. So it can read a
+  disk mounted from another system as well as the running machine.
+- **Where the list names a live command, the line reads a file in its place:**
+  - `getent` reads the root's `passwd` and `group`, and so sees no account from another
+    name service;
+  - `getenforce` reads `/etc/selinux/config`;
+  - `findmnt -T` reads the folder's filesystem by `stat`, against the root's;
+  - `nmcli` reads whether NetworkManager is enabled.
+- **`sshd -T`** (H2) is given a throwaway host key, made in `MAKE_SCRATCH` (`/run`
+  where it is empty), not in `/tmp`, which list 2 reads. On the running machine it reads
+  `/etc/ssh/sshd_config` in place. Where `MAKE_ROOT` names another root, sshd takes no
+  root, so it is given a scratch copy in `MAKE_SCRATCH` of the root's `sshd_config` and
+  every file its `Include` lines name, to any depth, each at its own path, each `Include`
+  pointed into the copy (a relative one under `/etc/ssh`), and each link followed under
+  the root. sshd then applies its own rules to the copy: the files of a pattern in
+  lexical order, and a `Match` block ending with its file, which pasting the files' text
+  in place of each `Include` would not keep (measured with OpenSSH 10.5p1 on
+  2026-11-27). A pattern that matches nothing adds nothing, as for sshd. A file named
+  that cannot be read under the root, or includes deeper than sshd's 16, read missing.
+  The key and the copy go after. The six settings it wants are the Arch build's.
+  Where `ssh-keygen` does not make the key, or `sshd -T` does not run, H2 reads missing
+  with the first line the program said, or its exit status where it said nothing.
+- **A program** is a file under the root's `/usr/local/sbin`, `/usr/local/bin`,
+  `/usr/sbin` or `/usr/bin`. A link with an absolute target resolves on the machine that
+  runs the check.
+- **A2 reads the walk's own program list** from `walk/weaver-setup`, so the two cannot
+  drift.
+- **G1 and G4 compare** the installed walk and prompt with this repository's `walk/`.
+- **C1 rests on WeaverAgent's install drafts of 2026-11-23**, which are not merged.
+- **I4, I5 and I7 rest on leans** of 2026-11-24, not rulings. The hostname
+  it wants is `weaver-appliance`, and 2.15 reads the same file.
+
+**`make/seal VERSION WEAVERAGENT-COMMIT WEAVERWEB-COMMIT`**, as root, last:
+- **No argument has a default.** The version is two numbers with a point between, the
+  survey's grammar (the Arch seal holds a stricter one, `[1-9][0-9]*\.0`). Each commit is
+  40 lowercase hex digits, as the Arch seal requires.
+- **It refuses unless `check-parts` finds nothing missing or unread in list 2**, naming
+  each item that is not done or could not be read, and writes nothing. A line that reads `last` does not hold it: those
+  three are written again by the running machine itself, so `make/finish` does them after
+  the seal.
+- **The stamp first:** `sealed`, then the records sorted by key (the version, the two
+  commits, and `sha256.<path>` for each file in `/opt/weaver/bin`, `/opt/weaver-web/bin`,
+  `/opt/weaver-appliance/bin` and the walk's folder), then `manifest.scope`.
+- **The MANIFEST last**, in the build Spec's form: each regular file under `/usr`,
+  `/etc`, `/opt`, `/boot` and `/boot/efi` with its sha256, less the MANIFEST and
+  `/boot/grub2/grubenv`, then the marker, then each link's path and target, every path as
+  the appliance names it. `/boot/efi` is its own start, since on this base it is its own
+  vfat filesystem and `find -xdev` from `/boot` stops at it (measured 2026-11-24).
+- **Each is written whole and renamed into place.** If the MANIFEST cannot be written,
+  the stamp goes too.
+- **Run again where nothing changed, it leaves both files as they stand**, the stamp's
+  `sealed` time included. A change in scope writes the MANIFEST again. A new version
+  or binary writes both.
+
+**Why there is a last step, measured on this base on 2026-11-24:**
+`/var/lib/systemd/random-seed` stands while the machine runs, and systemd writes it again
+at the power-off. journald and auditd write under `/var/log`, and running services keep
+their private folders in `/var/tmp` (chronyd, dbus-broker, NetworkManager and logind
+here). So 2.2's seed, 2.13 and 2.16 cannot read done on a running machine. The Arch seal
+does those three itself in its last step, then powers off. None of the three is in the
+MANIFEST's scope. This follows the lean on decision 48 (c), not a ruling.
+
+**`make/finish`**, as root, with no argument, on the running machine, `WEAVER_WEB_UNITS`
+named (above):
+- **It refuses** with an argument, not as root, where `MAKE_ROOT` names another root,
+  without the stamp or the MANIFEST, where `check-parts` reads any part `missing` or
+  `unread`, or where `check-parts` does not run to its end.
+- **Then, in the Arch seal's order:** it stops `systemd-random-seed`, whose stop saves a
+  seed, and removes the seed. It removes the temporary files. It stops auditd, and
+  refuses with auditctl's words where that fails, before any log is emptied, since a
+  running auditd writes its log until the power-off, after the reading below. It moves
+  journald to `/run`, removes the journal's files and the rotated logs, empties the
+  other logs, and removes `wtmp`, which the power-off appends to where it stands.
+- **Where any of these still stands, it says which and does not power off.** Otherwise
+  it powers off, with one call, `systemctl poweroff`.
+- **It writes nothing in the MANIFEST's scope.** The tests check every file line of the
+  MANIFEST after it, and the scope's files, modes and digests.
+- **Its tests' stand-ins write what a real power-off writes** where nothing stopped it:
+  a seed, journal lines, audit lines and a `wtmp` record. After `finish`, `check-parts`
+  reads `ok` on all three under the scratch root.
+
+**Guesses in `finish`, each unmeasured:**
+- That `auditctl --signal stop` stops Fedora's auditd, whose unit refuses a manual stop
+  (`RefuseManualStop=yes`, measured). It is auditctl(8)'s own way. Fedora's legacy
+  `service auditd stop` action is root's to read, and was not read.
+- That NetworkManager writes nothing under `/var/lib/NetworkManager` at the power-off,
+  after 2.8 is done.
+
+**`make/finish-copy plan|start ACCOUNT VERSION WEAVERAGENT-COMMIT WEAVERWEB-COMMIT`**, as
+root on a copy of the build target, over SSH, by the preparing account `ACCOUNT` through
+sudo, `WEAVER_WEB_UNITS` named on sudo's command line (above). The making's "Finishing a
+copy" gives the procedure.
+- **Both verbs refuse** when used wrongly (exit 2), not as root, where `MAKE_ROOT` names
+  another root, where `ACCOUNT` does not stand, is root, is the starting account or has a
+  system uid, where another person's account stands beside it, where a group or a home
+  `/home/weaver` stands with no starting account, where `check-parts` reads a part
+  `unread`, and where it does not run to its end or gives no line for list 2. A starting account the job's record
+  (`/var/lib/weaver-finish`) names by its uid is the job's own, made by an earlier run
+  before its cut, and passes.
+- **`plan` reads the parts as the job will.** It runs `check-parts` in a transient system
+  unit, `weaver-finish-read`, with the job's own options, and waits for it. The job's
+  unit and this one both take `--expand-environment=no` and the SELinux context
+  `system_u:system_r:unconfined_service_t:s0`. A unit started from a root shell takes
+  `initrc_t` under the targeted policy, where `ssh-keygen` may not write H2's throwaway
+  key under `/run` and `sshd` may not read it, so the job read H2 missing where the shell
+  read it ok (measured on the first copy, 2026-11-27, with the audit log's
+  denials). In a unit given `unconfined_service_t` the parts read as from the shell. A
+  check the unit's context refuses so refuses at `plan`, while `ACCOUNT` is logged in.
+  systemd ignores the context where SELinux is disabled (systemd.exec(5)), and a policy
+  that does not authorize it fails the unit, which `plan` refuses with systemd-run's
+  words. `--expand-environment=no` keeps systemd from reading `$` and `%` in the words it
+  is given: without it a unit's `$$` reaches the program as `$` (measured with systemd
+  262 on 2026-11-27).
+- **`plan` refuses where a part is missing that the job does not do**, naming each, and
+  changes nothing. The job's parts are F3, H1, H3, 2.1 to 2.6, 2.8, 2.12, 2.14 and 2.17
+  to 2.23. A copy on which some of them already stand passes.
+- **Every refusal for a program that failed names it** with the first line the program
+  said, or its exit status where it said nothing: `useradd`, `chpasswd`, `chage`,
+  `usermod`, `userdel`, `dnf`, each `systemctl stop`, `systemd-run`, the reading and
+  the writing of `/etc/hosts`, the machine identity and the job's record, the removals of the home and
+  the mail spool, the kit's copy, and a `check-parts` that stops, whose first line that
+  is not a part's is told. `finish` tells a stopped `check-parts` the same way.
+- **`start`** reads as `plan` does, refuses where the unit `weaver-finish` reads
+  anything but inactive or failed, copies `make/` and `walk/` into `/run/weaver-finish`
+  (0700), and starts `finish-copy job` from there as the transient system unit
+  `weaver-finish`. The operator then logs out.
+- **The job** reads the parts again, waits up to 120 seconds for every session of
+  `ACCOUNT` to end, ends its user manager, and waits up to 30 seconds for its processes.
+  Then, before the cut, everything that can refuse while `ACCOUNT`, its key, its sudo
+  rule, the host keys and the connection files stand: step 18, the package caches,
+  `/etc/hosts`, `lastlog2`'s record, cloud-init's sshd drop-in, every shell history, and
+  every timer stopped. It reads `check-parts` again and refuses where a part is missing
+  that neither the cut nor `seal` does. Then the cut: `userdel` first, without `-r`, then
+  the home and the mail spool, the account files' backups and the job's record, the sudo
+  rules, step 2's files, every authorized key, the host keys, the machine identity,
+  NetworkManager's and chrony's state, and the timers' stamps. Then SSH off:
+  `sshd.service` and `sshd.socket`, each disabled where it is enabled (2.23). `dnf clean
+  all`, each `systemctl stop` and each disable run under `timeout 120`. Then `seal` and
+  `finish`, which powers off. Each line goes to `/dev/ttyS0`, where it stands, and to the
+  unit's output. A refusal says the copy stays running, and whether the cut is made.
+  Before it, every step is safe to run twice, and a second `start` finishes the copy.
+- **Its tests' stand-ins** keep the accounts in the scratch root's `passwd`, `shadow`
+  and `group`, writing each file's backup first as the real ones do, count down two
+  sessions of one login and the processes, and have NetworkManager and chronyd write
+  their state as they stop, as at a power-off where nothing stopped them. A timer not
+  stopped writes its stamp as `finish` rotates the journal. After the job, `check-parts`
+  under the scratch root reads every part `ok` but the operator's. Two rows run in a mount
+  namespace of the test's own, with `/home` and `/var` each a tmpfs, as the build target
+  mounts them on subvolumes of their own.
+  `systemd-run` runs a waited unit itself and answers its status, with no environment but
+  the `-E` settings, `PATH` and the world's own. A world can model the targeted policy's
+  refusal of H2's throwaway key in a unit not given the job's context, and a refusal in
+  any unit, which a reading made outside a unit would not see. Where SELinux is disabled
+  systemd ignores the context, and the stand-in does too unless the world models a
+  refusal.
+
+**Guesses in `finish-copy`, each unmeasured** (a live run on a copy measures
+them):
+- That `systemd-run --wait --pipe` as a system unit, through sudo over SSH, hands
+  `check-parts`'s lines and exit status back as it does for a user unit: measured on
+  2026-11-27 as a user unit alone (status 3 came back as 3, stdout and stderr apart, and
+  no environment inherited but the `-E` settings). `plan` on a copy measures it.
+- **Keep `systemd-run --pipe`'s output through a pipe, never a file redirect.** `--pipe`
+  hands the caller's output file to systemd. With the output redirected to a file under
+  `/tmp`, the unit did not start: "Failed to start transient service unit: Failed to set
+  unit properties: Bad message", and the audit log showed systemd denied the write
+  (measured on 2026-11-27). Through a pipe it runs, so a person who keeps
+  the output writes `sudo systemd-run ... --pipe ... | tee <file>`. `finish-copy` reads
+  through a pipe.
+- **Measured on the first copy, 2026-11-27, SELinux enforcing**, each as
+  the job calls it, in a plain unit (`initrc_t`) and in one given `unconfined_service_t`:
+  `loginctl show-user`, `useradd --create-home`, `chpasswd`, `chage --lastday 0`,
+  `usermod --password '!'`, `userdel` and the home's removal, `dnf clean all`, `systemctl
+  stop` of a timer and `is-active`, `journalctl --rotate`, `sha256sum` of the shadow
+  files and a host key, and `auditctl -s` and `--signal state` all exit 0 in both. In the
+  plain unit `auditctl` runs as `auditctl_t` and draws a denial on the audit log's
+  folder, and in the unit given `unconfined_service_t` none. `chpasswd` says "BAD
+  PASSWORD: The password is shorter than 8 characters" and exits 0 with the password
+  set, so the job reads its status alone, and its stand-in says the same.
+- That the steps the copy could not run without changing for good do in
+  `unconfined_service_t` what they do in a shell: `journalctl --vacuum-time` and
+  `--relinquish-var`, `auditctl --signal stop`, the stops of NetworkManager and chronyd,
+  `systemctl poweroff`, and `seal` as a whole. `auditctl --signal stop` refuses where it
+  exits non-zero. Whether it exits non-zero where a denial keeps the signal from auditd
+  is not measured, and the stand-in's words for that refusal are its own.
+- That a transient system unit started through sudo from an SSH session goes on after the
+  session ends and `loginctl terminate-user` ends the account's manager.
+- That `loginctl show-user ACCOUNT --property=Sessions --value` answers empty, or fails,
+  once the last session has ended.
+- That a write to `/dev/ttyS0` does not block where nothing reads the serial line.
+- That `userdel` succeeds once `pgrep -u` finds no process of the account, and that
+  where it exits non-zero after writing the account files, the account is gone from
+  `passwd` (the job reads `passwd` to tell the two apart).
+- That `systemctl stop '*.timer'` stops every loaded timer, as systemctl(1) documents
+  for a pattern, and that none starts again before the power-off.
+- That `systemctl is-active weaver-finish.service` reads `inactive` or `failed` once a job
+  started with `--collect` has ended.
+
+## Running the tests
+
+```bash
+tests/test-walk.sh [TRANSCRIPT-FOLDER]   # 0 when every check passes
+tests/perturb-walk.sh [NAME-FRAGMENT]    # 0 when every perturbation is caught
+tests/test-make.sh                       # make/: check-parts, seal, finish and finish-copy
+tests/perturb-make.sh [NAME-FRAGMENT]
+```
+
+They need bash, python3, flock and awk, and the suite's tripwire, named by `TRIPWIRE` (the folder whose `bin` holds it). `test-make.sh`
+also needs `unshare --map-root-user --mount`, which takes no privilege where the kernel
+allows unprivileged user namespaces, as Fedora does, and fails a row where it cannot run.
+They touch no disk, no fstab and no mount of the machine they run on: the two tmpfs
+mounts stand in the test's own namespace and end with it. Every file the walk writes sits
+under a scratch folder in `runs/`, which is removed afterwards.
+
+The test data uses documentation values alone: addresses from 192.0.2.0/24,
+198.51.100.0/24, 203.0.113.0/24 and 2001:db8::/32, the name `weaver-web.example`, the account `someone`, the agent `first`,
+the box `appliance-one`, and a made-up SSH key.
+
+**Guesses, each to be measured before it is trusted:**
+- **The console's level, written as root.** That one number written to
+  `/proc/sys/kernel/printk` sets the console's level alone and leaves the other three
+  fields, and that level 1 keeps a disk's mount line off the console. No test reaches
+  `/proc`, and writing it needs root. A walk at a copy's console measures it.
+- **What reached the walk at the console on 2026-11-28.** A space, a tab or a carriage
+  return around an address makes the address check refuse, and the refusal printed it
+  back unseen. The prompt overwritten from its first column needs the cursor moved up a
+  row, which an escape printed back does, and neither a carriage return nor a line wider
+  than the console does. Which keys were pressed is not measured. A walk at a copy's
+  console, with the same keys, measures it.
+- **admin-con's admission as the journal holds it.** The walk looks for
+  "`<agent> (admin): admitted by `" in `journalctl -a -o cat` of the run standing, found by
+  `systemctl show -p InvocationID --value` and the field `_SYSTEMD_INVOCATION_ID`. The
+  line's words are read from WeaverWeb's source at the connectors' commit, and the
+  operator saw "admitted by" at a copy's console on 2026-11-28. The lookup by invocation
+  was measured on systemd 262 for a user unit only, and the colour escapes that make `-a`
+  needed are read, not seen. A walk on a copy, then `journalctl -u` on the instance,
+  measures it.
+- **The 30 seconds.** Enough for admin-con's first dial and four retries, and for a
+  Weaver Web that answers at once. Not measured against a real Weaver Web.
+- **Weaver Web's page names**, from its first page as built at its survey reader head and
+  not in its `main` yet: the page "New agent", its list "Appliances awaiting final
+  initialization", the panes "Weaver Web's fingerprint" and "At the appliance", the
+  fields "Name the agent" and "Code from the SSH session", the button "Finalize the
+  pairing", and the agent's Pair page. They are set once, at the top of
+  `walk/weaver-setup` (`PAGE_*`), so one edit changes every sentence that names them.
+- **`admin-con pair`'s shape**, read from WeaverWeb's survey reader head
+  (`4c76a06690fea62ee56dfb58f713efc6e678bcd4`, `src/link/box_commands.rs`:61-85 and
+  :251-282, `src/link/frames.rs`:686-712), not from its `main`: its six options, the
+  report read before any dial, and the nine refusals. The stand-in follows that head.
+- That the survey answers on every machine whose appliance file is complete. The walk runs
+  it once, at W6, after the disks are formatted. A survey that fails there stops the walk
+  with "The survey of this machine did not finish", and its reason is in `survey.log`. The
+  disks stay as they are, and a rerun goes on at W6. Its stamp, its MANIFEST and the
+  driver are checked at W3, before any disk. A CUDA runtime not known to the loader
+  (the hand-made parts, section 1.1) is met at W3 too, before any disk: `ldd` on the SPU names
+  its CUDA libraries "not found". Measured on the build machine with the loader's cache
+  ignored, as `ldd` calls it (`LD_TRACE_LOADED_OBJECTS=1`, `--inhibit-cache`): the carry
+  SPU's `libcudart.so.13`, `libcublas.so.13` and the rest were each "not found", exit 0.
+- The remedy printed for `request_refused`, "Make this machine again from the appliance
+  file." WeaverWeb's source gives the reason as a certificate request that is not ECDSA
+  P-256 with SHA-256, or whose own signature does not verify (`src/link/frames.rs`:646-649).
+  Whether a new machine cures that is not measured.
+- **The box commands' lines that need a console** are read from WeaverWeb's source, not
+  measured: `pair`'s `waiting`, `paired`, `expired`, `refused` and `unknown`; `adopt`'s
+  `adopted` and `refused`. So is the order in which the stand-in prints `waiting` before a
+  refusal.
+
+**Measured** on the real `gate-con` and `admin-con`, built from WeaverWeb at 4263a2db with
+no console: the `usage` lines (missing arguments, a config that stands, a request file
+that is not one, an answer that stands, a box name outside the grammar, `adopt` without
+its answer, `setup report` and `setup describe` on a config holding its key alone),
+`request` and its line, which passes the walk's own form check, `pair`'s `unreachable` at a
+closed port, and its `fault` on an address with no port. Each equals the stand-in's line
+on standard output. The reasons on standard error now match too.
+
+**The box commands' stand-ins** (`gate-con`, `admin-con`, in `tests/test-walk.sh`) print
+the lines and take the exit status WeaverWeb's own commands do on its `main` at
+4263a2dbd0f0c6e5cf81f029c1cb0d984fb375be, and each line they print cites its file and
+line there, but for `pair`, which follows the survey reader head above. **The `ip route get` and `getent ahosts*`
+stand-ins** print the shapes the real commands printed on the build machine on
+2026-11-25: the route as a one-element JSON list with `dst`, `from`, `dev` and, off the
+card's network, `gateway`; this machine's own address as `type` `local` on `lo`; "Network
+is unreachable" with status 2; and `getent`'s STREAM, DGRAM and RAW lines per address,
+status 2 for a name it does not hold. The survey's stand-in takes version 2's arguments as
+WeaverTools' draft pull request 57 has them, and prints the members the walk compares.
+The `ldd` stand-in prints glibc's lines as `ldd` printed them on the build machine on
+2026-11-26, a refused library's line among them, and logs each call. The `setpriv`
+stand-in gives `--reset-env` the PATH a world names, so a world can put another `ldd`
+first on `nobody`'s PATH. Each world's MANIFEST is written before each walk in the seal's form.

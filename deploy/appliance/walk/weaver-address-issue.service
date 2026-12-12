@@ -1,0 +1,20 @@
+# The console's address lines at boot, written once before NetworkManager starts and before
+# the consoles' logins, so a machine that boots with no address shows how to set one.
+# NetworkManager's dispatcher keeps them current after. The making's step 14 installs this file
+# as /etc/systemd/system/weaver-address-issue.service, root's, 0644, and enables it (I8).
+#
+# bash runs the script: SELinux refuses systemd (init_t) the execute of a file labelled as
+# the dispatcher's scripts are, NetworkManager_dispatcher_script_t, and allows bash to read
+# it (the measurement of 2026-11-26). The consoles' gettys are ordered after
+# getty-pre.target, so the unit is ordered before that, not before getty.target.
+[Unit]
+Description=The console's address lines at boot
+Wants=getty-pre.target
+Before=getty-pre.target NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /etc/NetworkManager/dispatcher.d/50-weaver-address - boot
+
+[Install]
+WantedBy=multi-user.target

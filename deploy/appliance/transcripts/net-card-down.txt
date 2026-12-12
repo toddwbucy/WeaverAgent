@@ -1,0 +1,58 @@
+## net-card-down
+## The first card is down with an address; the second takes both planes.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link down  holds 192.0.2.10/24
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+  enp1s0  52:54:00:aa:01:01  link down  holds 192.0.2.10/24
+enp1s0 is down, so it can serve neither plane. Setup leaves it as it is.
+To use it, connect it in the hypervisor, then type weaver-setup again.
+
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+Is this address correct for enp2s0? Type yes, no to give enp2s0 another, or unused to leave it serving neither plane: yes
+Which plane does enp2s0 serve? Type management, data or both: both
+
+Both planes would share enp2s0.
+On one network, the agent's traffic and Weaver Web's management of this machine travel together.
+A second card on a second network keeps them apart. That is the setup we recommend.
+Type shared to put both planes on enp2s0, or press Enter to choose its plane again: shared
+Both planes share enp2s0, as you chose.
+
+Weaver Web reaches this machine at 198.51.100.10, on enp2s0.
+The agent reaches the world outside at the same address.
+The two planes share one card, as you chose.
+
+== The disks ==
+Setup needs two disks besides this system's own.
+The state disk holds what the agent keeps. It must hold at least 10 GiB.
+The models disk holds the model, with 10 GB to spare.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+Which disk is the state disk? Type its number: 
+Setup stopped without an answer.
+Type weaver-setup to go on from here.

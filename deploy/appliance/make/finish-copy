@@ -1,0 +1,411 @@
+#!/usr/bin/env bash
+# finish-copy VERB ACCOUNT VERSION WEAVERAGENT-COMMIT WEAVERWEB-COMMIT: finishes a copy of the
+# build target as an appliance, with no console (the making's "Finishing a copy"). It runs as
+# root on the copy, started over SSH by ACCOUNT, the preparing account, through sudo.
+#
+#   plan    reads check-parts as the job will, in a transient system unit with the job's
+#           own options, and refuses where a part is missing that the job does not do.
+#           Nothing is changed.
+#   start   plan's reading, then copies this kit's make/ and walk/ into /run/weaver-finish
+#           and starts the job from there as the transient system unit weaver-finish, which
+#           goes on after the session ends. Log out once it has started.
+#   job     run by that unit alone: waits for ACCOUNT's sessions and processes to end, does
+#           everything that can refuse while the way in stands, reads check-parts again,
+#           then the cut, then seal and finish, which powers the copy off.
+#
+# **The cut** is the one point in the job after which no account can log in over SSH.
+# After it the job also turns SSH off (2.23), so the appliance boots with no sshd.
+# Before it, ACCOUNT, its key, its sudo rule and the host keys all stand, so a refusal
+# leaves a copy the operator can log in to, fix and start again, and every step before it
+# is safe to run twice. A second start finds the starting account an earlier run made by
+# the job's record, /var/lib/weaver-finish, which the cut removes. After the cut nothing
+# but seal and finish runs, and their lines on the serial console are the record.
+#
+# - VERSION and the two commits are seal's three arguments. None has a default.
+# - Each line the job says goes to /dev/ttyS0, the serial console, where it stands, and to
+#   the unit's own output, which the journal keeps until finish empties it.
+# - A refusal leaves the copy running and says so, and says whether the cut was made. A
+#   copy that powers off is finished.
+# - No root password is set, and no root shell runs.
+# - **The job and the reading before it run in units with the same options** (UNIT_OPTS),
+#   so a check the job's context refuses refuses at plan, while ACCOUNT is logged in. A
+#   unit started from a root shell takes the domain initrc_t under SELinux's targeted
+#   policy, where ssh-keygen may not write its throwaway key under /run and sshd may not
+#   read it (measured on the first copy, 2026-11-27). Each unit is given the context
+#   unconfined_service_t, as a service is that runs a program of no policy of its own.
+#   systemd ignores the setting where SELinux is disabled, and a policy that does not
+#   authorize the context fails the unit, which the reading then refuses with its words.
+#   --expand-environment=no keeps systemd from reading $ and % in the words it is given.
+#
+# MAKE_ROOT names the running machine's own root, as for finish, and is set by the tests
+# alone. Exits 0 when done (the job: when it has powered off), 1 on a refusal, 2 when used
+# wrongly.
+set -uo pipefail
+export LC_ALL=C
+HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
+REPO=$(dirname -- "$HERE")
+R=${MAKE_ROOT:-}
+R=${R%/}
+ROOTED=${R:-/}
+STARTING=weaver
+APPLIANCE_NAME=weaver-appliance
+UNIT=weaver-finish
+READ_UNIT=weaver-finish-read
+JOB_CONTEXT=system_u:system_r:unconfined_service_t:s0
+UNIT_OPTS=(--expand-environment=no -p "SELinuxContext=$JOB_CONTEXT")
+RUN_DIR=/run/weaver-finish
+# The job waits up to 120 seconds for the session to end, and 30 more for its processes.
+POLL=2 SESSION_POLLS=60 PROC_POLLS=15
+# Each step that waits on another program (dnf, and each systemctl stop) is bounded, so a
+# hang gives a line on the serial console in place of a job that never ends.
+BOUND=120
+# The parts the job does. Every other part must stand before it starts.
+COPY_PARTS="F3 H1 H3 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.12 2.14 2.17 2.18 2.19 2.20 2.21 2.22 2.23"
+# The parts the cut and seal do. Every other part must stand before the cut, so that seal
+# does not refuse after it.
+CUT_PARTS="F3 H3 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.20 2.21 2.22 2.23"
+# The job's record: the uid of the starting account it made, so that a second start after a
+# refusal before the cut knows it for the job's own.
+RECORD=/var/lib/weaver-finish
+# The backups of the account files that useradd and userdel write at each change. After
+# the cut they name the preparing account (measured on the build target, 2026-11-26).
+BACKUPS="/etc/passwd- /etc/shadow- /etc/group- /etc/gshadow- /etc/subuid- /etc/subgid-"
+# Where authorized keys are looked for, each on its own filesystem (2.4 reads the same).
+KEY_ROOTS="/ /root /home /var"
+TTY=$R/dev/ttyS0
+VERB=
+CUT=0 OURS=0
+
+usage() { echo "Use: finish-copy plan|start ACCOUNT VERSION WEAVERAGENT-COMMIT WEAVERWEB-COMMIT, as finish-copy plan fedora 6.0 <40 hex digits> <40 hex digits>."; exit 2; }
+# say LINE: one line to the output, and to the serial console where the job runs
+say() {
+    printf '%s\n' "$1"
+    if [ "$VERB" = job ] && [ -w "$TTY" ]; then printf 'weaver-finish: %s\n' "$1" >>"$TTY" 2>/dev/null; fi
+    return 0
+}
+say_each() { local l; while IFS= read -r l; do say "$l"; done; }
+# stop_here: the job's last words on a refusal, which say whether the cut was made
+stop_here() {
+    if [ "$VERB" = job ]; then
+        say "The copy stays running."
+        if [ "$CUT" = 0 ]; then
+            say "The cut is not made: the preparing account, its key, its sudo rule, the host keys and the connection files stand as they stood. Log in, see to it, and run start again."
+        else
+            say "The cut is made, so no account can log in over SSH. These lines are the record."
+        fi
+    fi
+    exit 1
+}
+refuse() {
+    say "Not finished. $1"
+    [ -z "${2:-}" ] || say "$2"
+    stop_here
+}
+# said OUT STATUS: the first line a program said, trimmed and at most 200 characters, or
+# its exit status where it said nothing. Every refusal for a program names it so.
+said() {
+    local l
+    l=$(awk 'NF { sub(/^[ \t]+/, ""); sub(/[ \t\r]+$/, ""); print; exit }' <<<"$1" | cut -c1-200)
+    printf '%s' "${l:-it exited $2 and said nothing}"
+}
+# bounded COMMAND...: COMMAND under timeout, its output in out. One that runs past BOUND
+# seconds refuses with its own words. Answers COMMAND's status otherwise.
+bounded() {
+    local rc
+    out=$(timeout "$BOUND" "$@" 2>&1); rc=$?
+    [ "$rc" != 124 ] || refuse "$* did not end within $BOUND seconds${out:+, and said: $(said "$out" "$rc")}."
+    return "$rc"
+}
+# unmake_starting WHY REMEDY: a starting account this run made and could not finish is
+# taken out again where it stands, and the refusal says which state the copy is in.
+unmake_starting() {
+    local o
+    if awk -F: -v n="$STARTING" '$1 == n { f = 1 } END { exit !f }' "$R/etc/passwd"; then
+        o=$(userdel -r "$STARTING" 2>&1) \
+            || refuse "$1" "$STARTING stands half made, and userdel could not take it out: $(said "$o" "$?"). Take it out with userdel -r $STARTING, then run start again."
+        refuse "$1" "$STARTING was taken out again. $2"
+    fi
+    refuse "$1" "$STARTING does not stand. $2"
+}
+
+[ "$#" = 5 ] || usage
+VERB=$1 ACCOUNT=$2 VERSION=$3 WA=$4 WW=$5
+case $VERB in plan | start | job) ;; *) usage ;; esac
+[[ $ACCOUNT =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "The account must be an account's name, not $ACCOUNT."; usage; }
+[[ $VERSION =~ ^[0-9]+\.[0-9]+$ ]] || { echo "The version must be two numbers with a point between, as 6.0, not $VERSION."; usage; }
+[[ $WA =~ ^[0-9a-f]{40}$ ]] || { echo "The WeaverAgent commit must be 40 lowercase hex digits, not $WA."; usage; }
+[[ $WW =~ ^[0-9a-f]{40}$ ]] || { echo "The WeaverWeb commit must be 40 lowercase hex digits, not $WW."; usage; }
+[ -z "$R" ] || [ -d "$R" ] || { echo "MAKE_ROOT names $R, which is not a folder."; exit 2; }
+[ "$(id -u)" = 0 ] || refuse "finish-copy runs only as root." "Run it again with sudo."
+[ "$(stat -c %d:%i -- "$ROOTED" 2>/dev/null)" = "$(stat -c %d:%i -- / 2>/dev/null)" ] \
+    || refuse "finish-copy acts on the running copy, and MAKE_ROOT names another root." "Run it on the copy, with MAKE_ROOT empty."
+
+# accounts: ACCOUNT is the one person's account, and the starting account does not stand
+# yet, or stands as the job's record says an earlier run made it
+accounts() {
+    local min uid others s_uid kept=
+    min=$(awk '$1 == "UID_MIN" { print $2; exit }' "$R/etc/login.defs" 2>/dev/null)
+    [[ $min =~ ^[0-9]+$ ]] || min=1000
+    uid=$(awk -F: -v n="$ACCOUNT" '$1 == n { print $3; exit }' "$R/etc/passwd" 2>/dev/null)
+    [ -n "$uid" ] || refuse "There is no account $ACCOUNT." "Name the account this copy was prepared with."
+    if [ "$ACCOUNT" = "$STARTING" ] || [ "$uid" = 0 ]; then refuse "$ACCOUNT is not the preparing account." "Name the account this copy was prepared with."; fi
+    { [ "$uid" -ge "$min" ] && [ "$uid" -lt 65534 ]; } || refuse "$ACCOUNT is a system account, uid $uid, not the preparing account." "Name the account this copy was prepared with."
+    s_uid=$(awk -F: -v n="$STARTING" '$1 == n { print $3; exit }' "$R/etc/passwd" 2>/dev/null)
+    if [ -n "$s_uid" ] && [ -f "$R$RECORD/starting-account" ] && [ "$(head -n 1 -- "$R$RECORD/starting-account" 2>/dev/null)" = "$s_uid" ]; then
+        OURS=1 kept=$STARTING
+    fi
+    others=$(awk -F: -v n="$ACCOUNT" -v k="$kept" -v m="$min" '$3 >= m && $3 < 65534 && $1 != n && $1 != k { printf "%s%s", s, $1; s = " " }' "$R/etc/passwd" 2>/dev/null)
+    [ -z "$others" ] || refuse "Other accounts stand beside $ACCOUNT: $others." "The job takes out one preparing account. Take the others out on the build target, then make a new copy."
+    if [ "$OURS" = 0 ]; then
+        # useradd refuses a name a group already has, and leaves a home that stands to its
+        # old owner, where H1 then reads missing.
+        if awk -F: -v n="$STARTING" '$1 == n { f = 1 } END { exit !f }' "$R/etc/group" 2>/dev/null; then
+            refuse "A group $STARTING stands, and no account of that name, so useradd would refuse to make it." "Take the group out on the build target, then make a new copy."
+        fi
+        if [ -e "$R/home/$STARTING" ] || [ -L "$R/home/$STARTING" ]; then
+            refuse "/home/$STARTING stands, and no account of that name, so useradd would leave it to its old owner." "Take it out on the build target, then make a new copy."
+        fi
+    fi
+    ACCOUNT_UID=$uid
+}
+
+# check_parts: check-parts's lines and status. The job reads in its own unit. plan and
+# start read in a unit of their own with the job's options, waited for, so that the
+# reading is the job's. The unit inherits no environment, so the tests' two settings and
+# WEAVER_WEB_UNITS, the folder of WeaverWeb's rendered units that I6 compares with, go by
+# name.
+check_parts() {
+    if [ "$VERB" = job ]; then
+        MAKE_ROOT="$R" bash "$HERE/check-parts" 2>&1
+        return
+    fi
+    systemd-run --unit="$READ_UNIT" --wait --pipe --quiet --collect "${UNIT_OPTS[@]}" \
+        --description="Reading the parts as the job will" -E "MAKE_ROOT=$R" ${MAKE_SCRATCH+-E "MAKE_SCRATCH=$MAKE_SCRATCH"} \
+        ${WEAVER_WEB_UNITS+-E "WEAVER_WEB_UNITS=$WEAVER_WEB_UNITS"} \
+        -- /usr/bin/bash "$HERE/check-parts" </dev/null 2>&1
+}
+# not_a_part OUT: the first line of check-parts's output that is not a part's line or the
+# last line, which is what a check-parts that stopped said
+not_a_part() { awk '!/^[A-Z0-9][A-Z0-9.]* +(ok|missing|not run|unread|last|waits)( |$)/ && !/^[0-9]+ missing, / && !/^Reading the machine under / && NF { print; exit }' <<<"$1"; }
+
+# parts_read KEEP: check-parts, and every missing part one of KEEP, which is the job's
+# parts before it starts and the cut's and seal's before the cut
+parts_read() {
+    local keep=$1 parts rc outside inside unread
+    parts=$(check_parts); rc=$?
+    [ -n "$(awk '$1 ~ /^2\.[0-9]+$/' <<<"$parts")" ] || refuse "check-parts gave no line for list 2$([ "$VERB" = job ] || echo ", read in the unit $READ_UNIT"). It said: $(said "$parts" "$rc")" "Run make/check-parts and read what it says."
+    unread=$(awk '$2 == "unread" { print }' <<<"$parts")
+    if [ -n "$unread" ]; then
+        say "Not finished. check-parts could not read these parts, since a program each needs is not on this machine:"
+        sed 's/^/  /' <<<"$unread" | say_each
+        say "Install each program it names, then run finish-copy again."
+        stop_here
+    fi
+    outside=$(awk -v keep=" $keep " '$2 == "missing" && index(keep, " " $1 " ") == 0 { print }' <<<"$parts")
+    if [ -n "$outside" ]; then
+        if [ "$keep" = "$COPY_PARTS" ]; then
+            say "Not finished. check-parts reads these parts as missing, and the job does not do them:"
+            sed 's/^/  /' <<<"$outside" | say_each
+            say "Do each one on the build target, then make a new copy."
+        else
+            say "Not finished. Before the cut, check-parts reads these parts as missing, and neither the cut nor seal does them:"
+            sed 's/^/  /' <<<"$outside" | say_each
+            say "See to each one, then run start again."
+        fi
+        stop_here
+    fi
+    { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } || refuse "check-parts did not run to its end: $(said "$(not_a_part "$parts")" "$rc")" "Run make/check-parts and read what it says."
+    inside=$(awk -v keep=" $keep " '$2 == "missing" && index(keep, " " $1 " ") > 0 { printf "%s%s", s, $1; s = " " }' <<<"$parts")
+    if [ "$keep" = "$COPY_PARTS" ]; then say "Every part stands but the copy's own: ${inside:-none is missing}."
+    else say "Before the cut, every part stands but the cut's own and seal's: ${inside:-none is missing}."; fi
+}
+
+accounts
+case $VERB in
+plan)
+    parts_read "$COPY_PARTS"
+    say "Ready. Run finish-copy start with the same words, then log out."
+    exit 0 ;;
+start)
+    parts_read "$COPY_PARTS"
+    # A job that runs keeps its kit in RUN_DIR, so a second start refuses before it.
+    s=$(systemctl is-active "$UNIT.service" 2>/dev/null)
+    case $s in
+    inactive | failed) ;;
+    *) refuse "The unit $UNIT reads ${s:-nothing}, not inactive, so a job may still run." "Wait for its lines on the serial console, or read systemctl status $UNIT." ;;
+    esac
+    rm -rf -- "$R$RUN_DIR" 2>/dev/null
+    out=$({ mkdir -p -- "$R${RUN_DIR%/*}" && mkdir -m 0700 -- "$R$RUN_DIR" && mkdir -- "$R$RUN_DIR/make" "$R$RUN_DIR/walk" \
+        && cp -p -- "$HERE/check-parts" "$HERE/seal" "$HERE/finish" "$HERE/finish-copy" "$R$RUN_DIR/make/" \
+        && cp -p -- "$REPO"/walk/* "$R$RUN_DIR/walk/" \
+        && { [ -z "${WEAVER_WEB_UNITS:-}" ] || { mkdir -- "$R$RUN_DIR/units" && cp -p -- "${WEAVER_WEB_UNITS%/}"/* "$R$RUN_DIR/units/"; }; }; } 2>&1) \
+        || refuse "The kit could not be copied into $RUN_DIR: $(said "$out" "$?")" "Check that $RUN_DIR can be written, then run start again."
+    out=$(systemd-run --unit="$UNIT" --collect --no-block "${UNIT_OPTS[@]}" --description="Finishing this copy as an appliance" \
+        ${WEAVER_WEB_UNITS:+-E "WEAVER_WEB_UNITS=$RUN_DIR/units"} \
+        -- /usr/bin/bash "$RUN_DIR/make/finish-copy" job "$ACCOUNT" "$VERSION" "$WA" "$WW" 2>&1) \
+        || refuse "systemd-run did not start the job: $(said "$out" "$?")" "Read systemctl status $UNIT, then run start again."
+    say "The job runs as the unit $UNIT. Log out now."
+    say "It waits up to 120 seconds for every session of $ACCOUNT to end, then finishes this copy and powers it off."
+    say "Its lines go to the serial console."
+    exit 0 ;;
+esac
+
+# ------------------------------------------------------------------ the job
+say "Finishing this copy as an appliance. Waiting for $ACCOUNT's sessions to end."
+parts_read "$COPY_PARTS"
+# 1. The session. loginctl answers no sessions, or no such user, once the last one ends.
+sessions() { local s; s=$(loginctl show-user "$ACCOUNT" --property=Sessions --value 2>/dev/null) || return 1; [ -n "$s" ]; }
+n=0
+while sessions; do
+    n=$((n + 1))
+    [ "$n" -le "$SESSION_POLLS" ] || refuse "$ACCOUNT still has a session after 120 seconds." "Log out every session of $ACCOUNT, log in again, and run start again."
+    sleep "$POLL"
+done
+loginctl terminate-user "$ACCOUNT" >/dev/null 2>&1
+n=0
+while pgrep -u "$ACCOUNT_UID" >/dev/null 2>&1; do
+    n=$((n + 1))
+    [ "$n" -le "$PROC_POLLS" ] || refuse "Processes of $ACCOUNT still run 30 seconds after its last session ended." "Log in again, end them, and run start again."
+    sleep "$POLL"
+done
+say "$ACCOUNT's sessions have ended."
+
+# ------------------------------------------------------------------ before the cut
+# Everything that can refuse while the way in stands. Each step is safe to run twice.
+say "Before the cut: $ACCOUNT, its key, its sudo rule, the host keys and the connection files stand through every step until the cut."
+
+# 2. Step 18: the starting account, its first password expired, and root's password locked.
+#    It takes the next uid, since the preparing account still stands. Where an earlier run
+#    made it, it is not made again.
+say "Step 18: the account $STARTING, its first password expired, and root's password locked."
+if [ "$OURS" = 1 ]; then
+    say "$STARTING stands, made by an earlier run of this job before its cut."
+else
+    # useradd can exit non-zero after it wrote the account, so one that stands then is
+    #    taken out again.
+    out=$(useradd --create-home --groups wheel --comment "Weaver appliance" "$STARTING" 2>&1) \
+        || unmake_starting "useradd did not make $STARTING: $(said "$out" "$?")" "See to it, then run start again."
+    s_uid=$(awk -F: -v n="$STARTING" '$1 == n { print $3; exit }' "$R/etc/passwd" 2>/dev/null)
+    out=$({ [ -n "$s_uid" ] || { echo "useradd left no uid for $STARTING in /etc/passwd"; exit 1; }
+        mkdir -p -m 0700 -- "$R$RECORD" && printf '%s\n' "$s_uid" >"$R$RECORD/starting-account"; } 2>&1) \
+        || unmake_starting "The job's record of $STARTING could not be written in $RECORD: $(said "$out" "$?")" "See that $RECORD can be written, then run start again."
+fi
+out=$(printf '%s:%s\n' "$STARTING" "$STARTING" | chpasswd 2>&1) || refuse "chpasswd did not set $STARTING's first password: $(said "$out" "$?")"
+out=$(chage --lastday 0 "$STARTING" 2>&1) || refuse "chage did not expire $STARTING's first password: $(said "$out" "$?")"
+out=$(usermod --password '!' root 2>&1) || refuse "usermod did not lock root's password: $(said "$out" "$?")"
+
+# 3. Step 15's part that leaves the way in, with what a copy carries from the build target.
+say "Step 15, before the cut: the package caches, /etc/hosts, lastlog2's record, cloud-init's sshd drop-in and every shell history."
+bounded dnf clean all || refuse "dnf did not empty the package caches: $(said "$out" "$?")"
+# /etc/hosts, written in place so its owner, mode and label stay. Where cloud-init's header
+# stands, the file is cloud-init's template, and its comments and blank lines go with the
+# header. Any line naming a machine but the loopback and the image's own name goes, as
+# 2.19 reads it.
+if [ -f "$R/etc/hosts" ]; then
+    kept=$(awk -v own="$APPLIANCE_NAME" '
+        BEGIN { n = split("localhost localhost.localdomain localhost4 localhost4.localdomain4 localhost6 localhost6.localdomain6 ip6-localhost ip6-loopback " own, a, " "); for (i = 1; i <= n; i++) known[a[i]] = 1 }
+        /^# Your system has configured .manage_etc_hosts./ { cloud = 1 }
+        cloud && /^[[:space:]]*(#|$)/ { next }
+        { l = $0; sub(/#.*/, "", l); k = split(l, f, " "); for (i = 2; i <= k; i++) if (!(f[i] in known)) next; print }' "$R/etc/hosts" 2>/dev/null) \
+        || refuse "/etc/hosts could not be read: $(said "$(cat -- "$R/etc/hosts" 2>&1 >/dev/null)" "$?")"
+    out=$({ printf '%s\n' "$kept" >"$R/etc/hosts"; } 2>&1) || refuse "/etc/hosts could not be written: $(said "$out" "$?")"
+fi
+rm -f -- "$R/var/lib/lastlog/lastlog2.db" "$R/etc/ssh/sshd_config.d/50-cloud-init.conf"
+# Every shell history, at any depth, as 2.12 finds them.
+for d in /root /home; do
+    [ -d "$R$d" ] || continue
+    find "$R$d" \( -name '.*history' -o -name .lesshst -o -name .viminfo \) -prune -exec rm -rf -- {} + 2>/dev/null
+done
+# Every timer stops, so none writes its stamp again between the stamps' removal and
+# finish's reading, while seal hashes.
+say "Every timer stops, so none writes its stamp again before the copy powers off."
+bounded systemctl stop '*.timer' || refuse "The timers did not stop, so one could write its stamp again after the cut: $(said "$out" "$?")"
+# The preparing account's home, which the cut removes as a step of its own.
+HOME_OF=$(awk -F: -v n="$ACCOUNT" '$1 == n { print $6; exit }' "$R/etc/passwd")
+case $HOME_OF in
+/home/?* | /var/home/?*) ;;
+*) refuse "$ACCOUNT's home is ${HOME_OF:-not named}, not a folder under /home, so the cut would not remove it." "See to it, then run start again." ;;
+esac
+
+# 4. The reading before the cut: every part stands but what the cut and seal do, so that
+#    seal does not refuse after the cut.
+parts_read "$CUT_PARTS"
+
+# ------------------------------------------------------------------ the cut
+say "The cut: from here no account can log in over SSH, and these lines are the record."
+# 5. Step 17: userdel first, without -r, since a refusal there still leaves the way in.
+#    Where it exits non-zero and the account no longer stands, it wrote the account files
+#    and failed after, so the cut is made all the same. The home and the mail spool go as
+#    steps of their own. Then the backups of the account files, which name the preparing
+#    account, and the job's record.
+say "Step 17: the account $ACCOUNT, its home and its mail spool, the account files' backups, and its sudo rule."
+out=$(userdel "$ACCOUNT" 2>&1); ust=$?
+if [ "$ust" != 0 ]; then
+    awk -F: -v n="$ACCOUNT" '$1 == n { f = 1 } END { exit !f }' "$R/etc/passwd" \
+        && refuse "userdel did not take out $ACCOUNT: $(said "$out" "$ust")"
+    CUT=1
+    say "userdel ended with an error ($(said "$out" "$ust")), and $ACCOUNT no longer stands, so the cut is made and the job goes on."
+fi
+CUT=1
+out=$(rm -rf -- "$R$HOME_OF" 2>&1) || refuse "$ACCOUNT's home, $HOME_OF, could not be removed: $(said "$out" "$?")"
+out=$(rm -f -- "$R/var/spool/mail/$ACCOUNT" 2>&1) || refuse "$ACCOUNT's mail spool could not be removed: $(said "$out" "$?")"
+# shellcheck disable=SC2086
+for f in $BACKUPS; do rm -f -- "$R$f"; done
+rm -rf -- "$R$RECORD"
+find "$R/etc/sudoers.d" -mindepth 1 -maxdepth 1 -exec rm -f -- {} + 2>/dev/null
+# 6. Step 2: cloud-init's files, and every connection file. The copy then boots with no
+#    address, as an operator's appliance does, and weaver-setup sets one at the console. The
+#    running connection stays up until the power-off. It is in the cut, since a copy that
+#    refuses before it must keep its address through a reboot.
+say "Step 2: cloud-init's files and every connection file. The copy boots with no address, and weaver-setup sets the cards' addresses at the console."
+rm -rf -- "$R/etc/cloud" "$R/var/lib/cloud"
+find "$R/etc/NetworkManager/system-connections" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
+find "$R/etc/NetworkManager/conf.d" -mindepth 1 -maxdepth 1 -name '*cloud-init*' -exec rm -rf -- {} + 2>/dev/null
+# 7. Step 15's part that takes the way in: every authorized key, the host keys, the machine
+#    identity, NetworkManager's and chrony's state, stopped first since each writes it as
+#    it stops, and the timers' stamps.
+say "Step 15, the cut: every authorized key, the host keys, this machine's identity, NetworkManager's and chrony's state, and the timers' stamps."
+# shellcheck disable=SC2086
+for d in $KEY_ROOTS; do
+    [ -d "$R$d" ] || continue
+    find "$R$d" -xdev -name 'authorized_keys*' -exec rm -f -- {} + 2>/dev/null
+done
+rm -f -- "$R"/etc/ssh/ssh_host_*
+# The machine identity is left an empty file, mode 0444 (part H5). An empty
+# /etc/machine-id is no first boot (machine-id(5), rule 4), so the copy's first start
+# applies no preset and runs no first-boot unit, and still draws its own identity and
+# commits it once /etc is writable. The file is emptied in place, so it keeps its label. A
+# link is removed first, so the file stands at the name. The job runs as root, so the
+# file is root's.
+[ ! -L "$R/etc/machine-id" ] || rm -f -- "$R/etc/machine-id"
+out=$({ : >"$R/etc/machine-id" && chmod 0444 -- "$R/etc/machine-id"; } 2>&1) || refuse "The machine identity could not be emptied: $(said "$out" "$?")"
+rm -f -- "$R/var/lib/systemd/credential.secret"
+bounded systemctl stop NetworkManager.service || refuse "NetworkManager did not stop, so its state would be written again: $(said "$out" "$?")"
+if systemctl --quiet is-active chronyd.service; then
+    bounded systemctl stop chronyd.service || refuse "chronyd did not stop, so its drift would be written again: $(said "$out" "$?")"
+fi
+find "$R/var/lib/NetworkManager" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
+rm -f -- "$R/var/lib/chrony/drift" "$R"/var/lib/systemd/timers/stamp-*
+# 8. SSH off (2.23, the operator's ruling of 2026-11-27: console first). The build target
+#    and this copy are reached over SSH, so it goes off here, after the cut, and never
+#    before. Each unit that is enabled is disabled. The sshd that runs is not stopped, and
+#    ends at the power-off. The copy's first start applies no preset (H5), and H4's preset
+#    keeps it off if one is ever applied.
+say "SSH off: sshd.service and sshd.socket are disabled, so the appliance boots with nothing listening for SSH."
+for u in sshd.service sshd.socket; do
+    st=$(systemctl --root="$ROOTED" is-enabled -- "$u" 2>/dev/null | head -n 1)
+    case $st in
+    enabled | enabled-runtime | linked | linked-runtime | alias)
+        bounded systemctl --root="$ROOTED" disable -- "$u" || refuse "$u could not be disabled: $(said "$out" "$?")" ;;
+    esac
+done
+
+# 9. Steps 19 and 20.
+say "Step 19: the stamp and the MANIFEST."
+out=$(MAKE_ROOT="$R" bash "$HERE/seal" "$VERSION" "$WA" "$WW" 2>&1); rc=$?
+say_each <<<"$out"
+[ "$rc" = 0 ] || refuse "seal did not seal this copy."
+say "Step 20: finish, which powers the copy off."
+MAKE_ROOT="$R" bash "$HERE/finish" </dev/null 2>&1 | say_each
+[ "${PIPESTATUS[0]}" = 0 ] || refuse "finish did not finish this copy."
+exit 0

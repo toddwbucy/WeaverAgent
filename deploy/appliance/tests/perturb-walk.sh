@@ -1,0 +1,407 @@
+#!/usr/bin/env bash
+# perturb-walk.sh [NAME]: each property the walk's tests claim, removed in a
+# scratch copy of the walk, must make test-walk.sh fail on the check that names it. NAME
+# runs the row of that exact name alone, never every row whose name holds it.
+# A test that passes either way is not a test. The walk itself is not touched, and
+# each copy is removed after.
+set -uo pipefail
+ONLY=${1-}
+ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
+F=walk/weaver-setup
+# Fields: name @@ file @@ text to change @@ its replacement @@ the FAIL text that must appear.
+P=(
+ "the root disk is not refused@@$F@@        if [ \"\${D_STATUS[\$i]}\" = system ]; then@@        if false; then@@the root disk is refused"
+ "one disk serves both uses@@$F@@        if [ -n \"\$other\" ] && {@@        if false && {@@one disk for both uses is refused"
+ "a disk with a mounted partition is taken@@$F@@        if [ \"\${D_STATUS[\$i]}\" = inuse ]; then@@        if false; then@@a disk with a mounted partition is refused"
+ "erasing needs no typed name@@$F@@    if [ \"\$REPLY\" != \"\${D_NAME[\$i]}\" ] && [ \"\$REPLY\" != \"\${D_PATH[\$i]}\" ]; then@@    if false; then@@erasing needs the typed name"
+ "the agent's folder is not named before an erase@@$F@@        warn_agents \"\$i\"
+@@@@erasing a disk that holds an agent's folder says whose, for the state disk"
+ "a name outside the grammar is shown@@$F@@        if [[ \$n =~ ^[A-Za-z0-9_-]{1,64}\$ ]] && [@@        if [@@a name outside the grammar is not shown"
+ "a kept state disk needs no agent's folder@@$F@@            if [ \"\$role\" = state ] && [ -z \"\$formatted_here\" ] && ! has_agent_folder \"\$i\"; then@@            if false; then@@without an agent's folder is refused"
+ "a small state disk is taken@@$F@@        if [ \"\$role\" = state ] && [ \"\${D_SIZE[\$i]}\" -lt@@        if false && [ \"\${D_SIZE[\$i]}\" -lt@@a state disk below 10 GiB is refused"
+ "a half-done machine starts over@@$F@@    if disk_done state; then say@@    if false; then say@@resumes at the first step whose result is absent"
+ "the second run goes on under stop@@$F@@    stop) say \"Setup runs once on a paired machine, so it stops here.\"; exit 0 ;;@@    stop) ;;@@the second run says so and stops"
+ "the lock holds nothing@@$F@@    flock -n 9 ||@@    true ||@@the lock holds a second walk out"
+ "an empty setting does not stop the start@@$F@@    if [ \"\${#empty[@]}\" -gt 0 ]; then@@    if false; then@@an empty setting stops the start"
+ "the walk runs without a terminal@@$F@@    *) refuse \"Setup asks questions, so it needs a terminal.\"@@    *) : \"Setup asks questions, so it needs a terminal.\"@@the walk refuses without a terminal"
+ "an SSH login's terminal is refused@@$F@@/dev/console | /dev/pts/[0-9]*) ;;@@/dev/console) ;;@@the walk runs over SSH"
+ "fstab lines lose nofail@@$F@@auto defaults,nofail 0 2\\n' \"\$role\"@@auto defaults 0 2\\n' \"\$role\"@@fstab lines (nofail)"
+ "root's walk takes an account@@$F@@        if [ \"\$uid\" != 0 ] || { [ -n \"\${SUDO_USER:-}\" ] && [ \"\$SUDO_USER\" != root ]; }; then@@        if false; then@@root's walk refuses an account"
+ "a filled disk is not shown before erasing@@$F@@    if [ \"\${D_FS[\$i]}\" != - ] || [ \"\${D_DETAIL[\$i]}\" != - ]; then@@    if false; then@@a disk holding partitions is shown first"
+ "the route is not checked@@$F@@        route_ok \"\$h\" || continue@@        :@@an address reached through another card than the management plane's is refused"
+ "only a name's first address is checked@@$F@@    for x in \$addrs; do@@    for x in \${addrs%%[[:space:]]*}; do@@every address a name gives is checked"
+ "this machine's own address is called@@$F@@        if [ \"\$kind\" = local ]; then@@        if false; then@@this machine's own address are each refused"
+ "the other family is not refused by name@@$F@@        if { [ \"\$fam\" = 4 ] && [[ \$a == *:* ]]; } || { [ \"\$fam\" = 6 ] && [[ \$a != *:* ]]; }; then@@        if false; then@@this machine's own address are each refused"
+ "the port is asked though pasted@@$F@@    while [ -z \"\$p\" ]; do@@    p=; while [ -z \"\$p\" ]; do@@an address and port pasted in one piece asks no port"
+ "an IPv6 entry loses its brackets@@$F@@    case \$ADDR in *:*) CONSOLE=\"[\$ADDR]:\$PORT\" ;; *) CONSOLE=\"\$ADDR:\$PORT\" ;; esac@@    CONSOLE=\"\$ADDR:\$PORT\"@@an IPv6 call: dialed"
+ "the call leaves from any address@@$F@@        --local-address \"\$MADDR\" --admin-request@@        --admin-request@@W7: the call's address, source or box"
+ "the survey file is not carried@@$F@@ --box \"\$BOX\" \\
+        --report \"\$SURVEY_FILE\")@@ --box \"\$BOX\" \\
+        --report \"\$EXCHANGE/survey.json\")@@the report the call carried"
+ "local_address is not written@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'admin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$ADMIN_SOCKET\" \"\$models\"@@W7: local_address and admin_socket in admin-con's config"
+ "admin_socket is not written@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'local_address = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$models\"@@W7: local_address and admin_socket in admin-con's config"
+ "a code entered wrong three times stops@@$F@@            code_missed) new_code \"The code was entered wrong three times, so it no longer works.\" ;;
+@@@@a code entered wrong three times offers a new one"
+ "code_missed is read as other@@walk/read-lines.py@@             \"no_report\", \"code_missed\", \"report_refused\", \"format_refused\"},@@             \"no_report\", \"report_refused\", \"format_refused\"},@@a code entered wrong three times offers a new one"
+ "the code screen leaves out Weaver Web's fingerprint@@$F@@    blank; grouped \"\$fp\"
+@@@@the code screen shows Weaver Web's fingerprint whole"
+ "Weaver Web's fingerprint is not logged@@$F@@    printf \"Weaver Web's fingerprint, as the call saw it: %s\\n\" \"\$fp\" >>\"\$LOGS/pair.log\"
+@@@@Weaver Web's fingerprint goes to the log"
+ "the name is asked before the address@@$F@@    ask_where
+    ask_box
+    if@@    ask_box
+    ask_where
+    if@@Weaver Web's address is asked first, then the name, then the call"
+ "gate-con makes its key in the walk@@$F@@    make_request admin-con weaver-admincon admin
+    say@@    make_request gate-con weaver-gatecon gate
+    make_request admin-con weaver-admincon admin
+    say@@gate-con was called in the walk"
+ "W0 stays off over SSH@@walk/setup-prompt.sh@@/dev/console | /dev/pts/[0-9]*) ;;@@/dev/console) ;;@@W0: the prompt shows over SSH"
+ "an address on record but gone is kept@@$F@@        addr_index \"\$(rec_get \"\$STATE/planes\" \"\$k\")\" \"\$(rec_get \"\$STATE/planes\" \"\${k}_card\")\" >/dev/null || return 1@@        :@@W6: a plane's address gone from its card before the survey is refused"
+ "no card passes@@$F@@    [ \"\$n\" -gt 0 ] || refuse@@    true || refuse@@no card is refused"
+ "a card of any kind passes@@$F@@        case \" \$CARD_CAPS \" in *\" \$cap \"*) ;; *) bad+=(\"\$name\") ;; esac@@        :@@a card the engine is not built for is refused"
+ "a driver not loaded passes@@$F@@    if [ ! -d \"\$R/sys/module/nvidia\" ]; then@@    if false; then@@the driver not loaded is refused"
+ "a place through a link is taken@@$F@@        if [ -L \"\$R\$part\" ]; then@@        if false; then@@a place through a link is refused"
+ "a place that is not empty is taken@@$F@@        [ -z \"\$(ls -A -- \"\$R\$p\" 2>/dev/null)\" ] ||@@        true ||@@a place that is not empty is refused"
+ "nested places are taken@@$F@@        case \$p/ in \"\$other\"/*)@@        case \$p/ in NEVER/*)@@the models place inside the state place is refused"
+ "fewer than two disks pass@@$F@@    if [ \"\$spare\" -lt 2 ]; then@@    if false; then@@fewer than two spare disks is refused"
+ "a place an account owns is taken@@$F@@        if [ -e \"\$R\$part\" ] && [ \"\$(stat -c %u -- \"\$R\$part\" 2>/dev/null)\" != 0 ]; then@@        if false; then@@a place an account owns is refused"
+ "a printed sentence says laid@@$F@@blank; say \"The disks were set up before.@@blank; say \"The disks were laid before.@@lay, laid or laying printed"
+ "the walk starts without its list of cards@@$F@@    if [ -z \"\$CARD_CAPS\" ]; then@@    if false; then@@without the list of cards the walk does not start"
+ "the walk keeps a list of cards of its own@@$F@@        done <\"\$CARDS_FILE\"@@        done <\"\$CARDS_FILE\"; CARD_CAPS=\"8.6 8.9 12.0 12.1\"@@the card is judged by the list the file holds"
+ "a kept models disk hides its free space@@$F@@                if [ -n \"\$free\" ]; then say@@                if false; then say@@a kept models disk shows its free space"
+ "swap is printed as a mount@@walk/read-disks.py@@            elif swap:
+                detail = \"in use as swap\"
+@@@@a disk with active swap is in use, and said to be so"
+ "a mount two levels down is missed@@walk/read-disks.py@@        out.extend(mounts(child))@@        out.extend(m for m in (child.get(\"mountpoints\") or []) if m)@@a disk mounted two levels down is in use"
+ "root reads what the console sent@@$F@@checked() { as nobody /usr/bin/python3 -I@@checked() { /usr/bin/python3 -I@@what the console sent is read as nobody"
+ "the configs move before paired@@$F@@        pair_once
+        set -- \$OUTCOME@@        mkdir -p -- \"\$CONNECTORS/\$BOX\"; move_config admin-con admin \"\$BOX\"
+        pair_once
+        set -- \$OUTCOME@@on a refused pairing the key stays where it was made"
+ "an expired code offers no new one@@$F@@    ask \"Press Enter for a new code, or type stop:\"@@    refuse \"The code expired.\" \"Type weaver-setup.\"@@an expired code offers a new one"
+ "a value outside its grammar reaches root@@walk/read-lines.py@@AGENT = re.compile(r\"[A-Za-z0-9_-]{1,255}\")@@AGENT = re.compile(r\".{1,255}\")@@an agent name outside its grammar never reaches root"
+ "an unknown pairing is taken unconfirmed@@$F@@            if [ \"\$REPLY\" = yes ]; then@@            if true; then@@an unknown pairing the person does not confirm is paired again"
+ "a config is copied, not renamed@@$F@@chmod 0640 -- \"\$tmp\" && mv -T -- \"\$tmp\" \"\$to\"@@chmod 0640 -- \"\$tmp\" && cp -- \"\$tmp\" \"\$to\"@@W7: the config's laying"
+ "the code is shown in one run@@$F@@    blank; say \"      \${code:0:5} \${code:5:5}\"@@    blank; say \"      \$code\"@@the clean pass runs from start to end"
+ "a fingerprint row is printed twice@@$F@@for i in 0 16 32 48; do@@for i in 0 16 16 48; do@@the fingerprint is shown whole"
+ "two fingerprint rows are swapped@@$F@@for i in 0 16 32 48; do@@for i in 16 0 32 48; do@@the fingerprint is shown whole"
+ "the last line joins two sentences with a semicolon@@$F@@the management link is up through it, so the model moves@@the management link is up through it; so the model moves@@a printed line holds a semicolon"
+ "the reader is not tried at the start@@$F@@    if [ \"\$out\" != expired ]; then@@    if false; then@@a reader nobody cannot read stops the start"
+ "an account of any shape passes@@$F@@        elif [ \"\$a\" != nobody ] && ! shaped \"\$a\"; then@@        elif false; then@@an account with a login shell stops the start"
+ "an account above the system range passes@@$F@@[ \"\$uid\" -lt \"\$uid_min\" ] || return 1@@true || return 1@@an account above the system range stops the start"
+ "an account whose group has a member passes@@$F@@    [ \"\$gname\" = \"\$a\" ] && [ -z \"\$gmem\" ]@@    [ \"\$gname\" = \"\$a\" ]@@an account whose group has a member stops the start"
+ "a folder's owner is not read@@$F@@= \"\$uid\" ] || ok=@@= \"\$uid\" ] || :@@a pairing folder with the wrong owner stops the start"
+ "a folder's mode is not read@@$F@@= \"\$mode\" ] || ok=@@= \"\$mode\" ] || :@@a pairing folder with the wrong mode stops the start"
+ "a folder on another disk passes@@$F@@[ \"\$(stat -c %d -- \"\$p\" 2>/dev/null)\" != \"\$dev\" ]; then@@false; then@@a pairing folder on another disk stops the start"
+ "a missing program passes@@$F@@        command -v \"\$p\" >/dev/null 2>&1 || missing+=(\"the program \$p\")@@        :@@a missing program stops the start"
+ "the agent's programs are not looked for@@$F@@    [ -d \"\$STACK_DIR\" ] && [ ! -L \"\$STACK_DIR\" ] || return 1@@    [ -d \"\$STACK_DIR\" ] || return 0@@without the agent's programs the walk does not start"
+ "a program the list names is not looked for@@$F@@        case \$k in *-binary) [ -x \"\$R\$v\" ] || return 1 ;; esac@@        :@@a program the list names but lacks stops the start"
+ "W0 prompts on a paired machine@@walk/setup-prompt.sh@@    [ -f \"\${WALK_ROOT:-}/var/lib/weaver-setup/paired\" ] && return 0@@    :@@W0: a prompt on a paired machine"
+ "root's SSH keys come back@@$F@@    say \"The survey of this machine, \${SURVEY_FILE#\"\$R\"}, reached Weaver Web with the pairing.\"@@    say \"The survey of this machine, \${SURVEY_FILE#\"\$R\"}, reached Weaver Web with the pairing.\"; mkdir -p \"\$R/root/.ssh\"@@root's SSH keys were written or asked for"
+ "the address lines show an address of any scope@@walk/address-issue@@        if i.get(\"scope\") != \"global\" or any(@@        if any(@@with no address of global scope on a card that is up"
+ "the address lines show a tentative or deprecated address@@walk/address-issue@@(\"deprecated\", \"tentative\", \"dadfailed\")@@(\"dadfailed\",)@@Issue: with no address of global scope"
+ "the address lines show a card that is down@@walk/address-issue@@    if c.get(\"operstate\") != \"UP\" or c.get@@    if c.get@@Issue: with no address of global scope"
+ "the address lines answer every action@@walk/address-issue@@case \${2:-} in up | down | dhcp4-change | dhcp6-change | boot) ;; *) exit 0 ;; esac@@:@@Issue: another action writes nothing"
+ "the address lines write nothing at boot@@walk/address-issue@@| dhcp6-change | boot) ;;@@| dhcp6-change) ;;@@Issue: at boot, with no card up"
+ "the unit runs the script for another action@@walk/weaver-address-issue.service@@ExecStart=/usr/bin/bash /etc/NetworkManager/dispatcher.d/50-weaver-address - boot@@ExecStart=/usr/bin/bash /etc/NetworkManager/dispatcher.d/50-weaver-address - up@@Issue: the unit's lines"
+ "the unit executes the script itself, which SELinux refuses@@walk/weaver-address-issue.service@@ExecStart=/usr/bin/bash /etc/@@ExecStart=/etc/@@Issue: the unit's lines"
+ "the unit runs after NetworkManager may@@walk/weaver-address-issue.service@@Before=getty-pre.target NetworkManager.service@@Before=getty-pre.target@@Issue: the unit's lines"
+ "the unit runs after the logins may@@walk/weaver-address-issue.service@@Before=getty-pre.target NetworkManager.service@@Before=getty.target NetworkManager.service@@Issue: the unit's lines"
+ "the unit wants no getty-pre.target@@walk/weaver-address-issue.service@@Wants=getty-pre.target
+@@@@Issue: the unit's lines"
+ "the unit is not a oneshot@@walk/weaver-address-issue.service@@Type=oneshot@@Type=simple@@Issue: the unit's lines"
+ "the unit is wanted by nothing@@walk/weaver-address-issue.service@@WantedBy=multi-user.target@@WantedBy=@@Issue: the unit's lines"
+ "the address lines ignore a paired machine@@walk/address-issue@@[ -f \"\$R/var/lib/weaver-setup/paired\" ] && paired=yes@@:@@Issue: on a paired machine it gives the login alone"
+ "the address lines leave agetty as it was@@walk/address-issue@@    agetty --reload >/dev/null 2>&1 || true@@    true@@issue: the file's mode, a leftover, or agetty"
+ "the survey file is written in place@@$F@@    if ! as nobody \"\$SURVEY\" \"\${SURVEY_ARGS[@]}\" >\"\$tmp\" 2>>\"\$LOGS/survey.log\"@@    if ! as nobody \"\$SURVEY\" \"\${SURVEY_ARGS[@]}\" 2>>\"\$LOGS/survey.log\" | tee \"\$SURVEY_FILE\" >\"\$tmp\"@@a failed survey changed the survey file"
+ "the survey file is not made root's@@$F@@    chown 0:0 -- \"\$tmp\" && chmod 0644@@    chmod 0644@@the survey file, its owner or its mode"
+ "the survey file keeps mktemp's mode@@$F@@    chown 0:0 -- \"\$tmp\" && chmod 0644 -- \"\$tmp\" && mv@@    chown 0:0 -- \"\$tmp\" && mv@@the survey file, its owner or its mode"
+ "a failed survey leaves its file beside@@$F@@        rm -f -- \"\$tmp\"
+        refuse \"The survey of this machine did not finish.\"@@        refuse \"The survey of this machine did not finish.\"@@a failed survey changed the survey file or left a file beside it"
+ "the call carries a drives report@@$F@@        --report \"\$SURVEY_FILE\")@@        --report \"\$SURVEY_FILE\" --drives-report \"\$SURVEY_FILE\")@@a drives report or a copy of a report"
+ "the survey runs with no planes@@$F@@ --planes \"\$(rec_get \"\$STATE/planes\" layout)\")@@)@@the survey's run"
+ "frame_refused takes the last branch@@$F@@            frame_refused) refuse@@            frame_refused_not) refuse@@frame_refused says Weaver Web did not take the call as a pairing"
+ "format_refused takes the last branch@@$F@@            format_refused) refuse@@            format_refused_not) refuse@@format_refused says no survey version it reads was found"
+ "frame_refused is read as other@@walk/read-lines.py@@\"request_refused\", \"frame_refused\",@@\"request_refused\",@@frame_refused says Weaver Web did not take the call as a pairing"
+ "format_refused is read as other@@walk/read-lines.py@@\"report_refused\", \"format_refused\"},@@\"report_refused\"},@@format_refused says no survey version it reads was found"
+ "the last branch is gone@@$F@@            *) refuse \"Weaver Web refused the pairing.\"@@            nothing_known) refuse \"Weaver Web refused the pairing.\"@@a word the walk does not know, code_misses among them, takes the last branch"
+ "the button comes before the code@@$F@@    blank; say \"      \${code:0:5} \${code:5:5}\"
+    blank; say \"Then press \\\"\$PAGE_ACTION\\\".\"@@    blank; say \"Then press \\\"\$PAGE_ACTION\\\".\"
+    blank; say \"      \${code:0:5} \${code:5:5}\"@@W7: the code screen's order"
+ "a file that differs passes@@walk/read-lines.py@@        if want != got:
+@@        if False:
+@@a program that differs from the MANIFEST is refused"
+ "a file the MANIFEST lacks passes@@walk/read-lines.py@@            say(\"unlisted\", name)
+@@@@a file the MANIFEST does not list is refused"
+ "the libraries are not checked@@walk/read-lines.py@@        compare([(f, None) for f in list_libraries(root, ldd, folder, matched, record_real, say)])@@        list_libraries(root, ldd, folder, matched, record_real, say)@@a library that differs is refused"
+ "a library not found passes@@walk/read-lines.py@@                say(\"unfound\", lib, LIBRARY)@@                pass@@a library a program needs and lacks is refused"
+ "the programs the walk calls are not checked@@$F@@    for p in \$PROGRAMS bash nvidia-smi mokutil; do
+        v=@@    for p in; do
+        v=@@a program the walk calls that differs is refused"
+ "the agent's programs are not checked@@$F@@    for k in worker-binary spu-binary gate-binary; do stack+=@@    for k in; do stack+=@@a program that differs from the MANIFEST is refused"
+ "the stamp is not checked@@$F@@    [ -n \"\$UNSEALED\" ] || files+=(\"\$STAMP\")@@    true || files+=(\"\$STAMP\")@@without the appliance's stamp the walk does not start"
+ "the files are checked as root@@$F@@| checked manifest \"\$R\" \"\$MANIFEST\"@@| /usr/bin/python3 -I \"\$HERE/read-lines.py\" manifest \"\$R\" \"\$MANIFEST\"@@the check of the files as nobody"
+ "the files are not checked@@$F@@    heading \"This machine\"
+    check_files
+@@    heading \"This machine\"
+@@a program that differs from the MANIFEST is refused"
+ "every file not as made is shown@@$F@@        if [ \"\$shown\" -lt 10 ]; then@@        if true; then@@many files not as made"
+ "a MANIFEST that cannot be read passes@@$F@@    nomanifest)
+@@    nomanifest_not)
+@@without the appliance's MANIFEST the walk does not start"
+ "the second run writes the survey file again@@$F@@        do_network; do_card; compare_survey@@        do_network; do_card; do_survey; compare_survey@@the second run wrote the survey file again"
+ "the second run finds every machine the same@@walk/read-lines.py@@    emit(*([\"differs\"] + what if what else [\"same\"]))@@    emit(\"same\")@@where the machine differs from its survey file"
+ "the second run does not compare@@$F@@        do_network; do_card; compare_survey@@        do_network; do_card@@the second run compares the machine with its survey file"
+ "a drive not mounted names every member@@walk/read-lines.py@@        keys = (\"mounted\",) if a.get(\"mounted\") != b.get(\"mounted\") else DRIVE_MEMBERS@@        keys = DRIVE_MEMBERS@@a drive not mounted now is named as such"
+ "a paired machine with no survey file is given one@@$F@@    if [ \"\$out\" = nofile ]; then
+        say@@    if [ \"\$out\" = nofile ]; then
+        do_survey; say@@the second run wrote a survey file, or did not survey"
+ "a library is named once for each program that lacks it@@walk/read-lines.py@@            if lib not in unfound:@@            if True:@@a library two programs lack, named more than once"
+ "a program whose libraries do not load passes@@walk/read-lines.py@@said[:400]))
+        return None@@said[:400]))
+        return found, missing@@a program whose libraries do not load is refused"
+ "a script is taken for a program that does not load@@walk/read-lines.py@@        if not p.stdout and err[-1] == LDD_STATIC:@@        if False:@@the clean pass runs from start to end"
+ "a card gone is not named@@$F@@    if [ -z \"\$st\" ]; then say \"The \$plane plane's card, \$card, is gone from this machine.\"@@    if false; then :@@a recorded card that is gone is named"
+ "a card down passes@@$F@@    elif [ \"\$st\" != up ]; then say@@    elif false; then say@@a recorded address on a card that is down is named"
+ "an address gone passes@@$F@@    elif [ -z \"\$mine\" ]; then say@@    elif false; then say@@a recorded address gone from its card is named"
+ "another prefix length passes@@$F@@    elif [ \"\$mine\" != \"\$rec\" ]; then say@@    elif false; then say@@a recorded address with another prefix length is named"
+ "the rest is taken as compared@@$F@@    if [ \"\$out\" = unread ]; then
+        say \"The survey does not finish@@    if false; then
+        say \"The survey does not finish@@a recorded address gone from its card is named"
+ "the network is said as needed after a plane differs@@$F@@        if [ -n \"\$PLANES_DIFFER\" ]; then blank;@@        if false; then blank;@@a recorded address gone from its card is named"
+ "free space is compared again@@walk/read-lines.py@@DRIVE_MEMBERS = (\"mounted\", \"label\", \"filesystem\", \"bytes\", \"project_quota\")@@DRIVE_MEMBERS = (\"mounted\", \"label\", \"filesystem\", \"bytes\", \"free_bytes\", \"project_quota\")@@names what differs, never the free space"
+ "the list of cards is not checked@@$F@@ \"\$SURVEY\" \"\$CARDS_FILE\" \"\$LIBRARY_PATH\")@@ \"\$SURVEY\" \"\$LIBRARY_PATH\")@@a list of cards that differs is refused"
+ "the programs beside the worker are not checked@@$F@@    for p in weaver-admin weaver-state weaver-trace-relay; do stack+=@@    for p in; do stack+=@@a program beside the worker that differs is refused"
+ "the list comes before the fingerprint@@$F@@    blank; say \"In Weaver Web, open the page \\\"\$PAGE_FIRST\\\".\"
+    say \"Compare the pane \\\"\$PAGE_FINGERPRINT\\\" with this, four rows of four groups, and tick its box:\"
+    blank; grouped \"\$fp\"
+    blank; say \"Then, under \\\"\$PAGE_WAITING\\\", pick this machine, \$BOX.\"@@    blank; say \"In Weaver Web, open the page \\\"\$PAGE_FIRST\\\".\"
+    say \"Then, under \\\"\$PAGE_WAITING\\\", pick this machine, \$BOX.\"
+    say \"Compare the pane \\\"\$PAGE_FINGERPRINT\\\" with this, four rows of four groups, and tick its box:\"
+    blank; grouped \"\$fp\"@@W7: the code screen's order"
+ "the fingerprint's box is not ticked@@$F@@, four rows of four groups, and tick its box:\"@@, four rows of four groups:\"@@the clean pass runs from start to end"
+ "a count from the reader is not checked@@$F@@            [[ \${line#hidden } =~ ^[0-9]{1,9}\$ ]] \\@@            true \\@@a count that is not digits is refused before arithmetic"
+ "ldd is found on nobody's PATH@@walk/read-lines.py@@        listed = libraries(ldd, real, folder if kind == \"stack\" else None)@@        listed = libraries(\"ldd\", real, folder if kind == \"stack\" else None)@@the ldd on nobody's PATH ran"
+ "ldd runs though ldd differs@@walk/read-lines.py@@    if ldd_real in as_made and bash_real in as_made and record_real in as_made:@@    if bash_real in as_made and record_real in as_made:@@ldd ran though ldd differs"
+ "ldd runs though bash differs@@walk/read-lines.py@@    if ldd_real in as_made and bash_real in as_made and record_real in as_made:@@    if ldd_real in as_made and record_real in as_made:@@ldd ran though bash differs"
+ "a dropped survey's file is left@@$F@@    rm -f -- \"\${SURVEY_FILE%/*}\"/.survey.json.??????
+@@@@a dropped survey's file stands beside the survey file"
+ "/etc/weaver is not checked@@$F@@    folder \"\$R/etc/weaver\" root 755
+@@@@/etc/weaver with the wrong mode stops the start"
+ "NaN is read as a number@@walk/read-lines.py@@    \"\"\"NaN, Infinity and -Infinity are no JSON numbers, so a text holding one is refused.\"\"\"
+    raise Bad()@@    \"\"\"NaN, Infinity and -Infinity are no JSON numbers, so a text holding one is refused.\"\"\"
+    return float(name)@@a report holding NaN is refused"
+ "an error of the reader is a traceback@@walk/read-lines.py@@    except Exception as e:  # any error is a fault, never a traceback on the console@@    except (Bad, OSError, UnicodeDecodeError, subprocess.SubprocessError) as e:@@the reader printed a traceback, or no fault line, in survey.log"
+ "the report reader's errors reach the console@@$F@@| checked report \"\$SURVEY_FILE\" 2>>\"\$LOGS/survey.log\")@@| checked report \"\$SURVEY_FILE\")@@the reader's errors never reach the console"
+ "a MANIFEST with no marker is said as lacking@@walk/read-lines.py@@    raise Damaged()  # no marker: the MANIFEST was not written whole@@    return None  # no marker: the MANIFEST was not written whole@@a MANIFEST with no links' marker is damaged"
+ "a bad row of the MANIFEST is passed over@@walk/read-lines.py@@        if not m:
+            raise Damaged()@@        if not m:
+            continue@@a MANIFEST with a row outside its form is damaged"
+ "a path named twice passes@@walk/read-lines.py@@        if name in rows:
+            raise Damaged()
+@@@@a MANIFEST with a path named in two rows is damaged"
+ "a damaged MANIFEST is said as lacking@@$F@@    badmanifest)
+@@    badmanifest_not)
+@@a MANIFEST with no links' marker is damaged"
+ "setup_closed sends to a setup's pairing page@@$F@@            setup_closed) refuse \"Weaver Web did not take this pairing.\" \"The page \\\"\$PAGE_FIRST\\\" in Weaver Web says why. Then type \$START.\" ;;@@            setup_closed) refuse \"The setup in Weaver Web is past its pairing step.\" \"Open the pairing page of a setup in Weaver Web again, then type \$START.\" ;;@@setup_closed sends the operator to the page New agent"
+ "the last branch sends to a setup's pairing page@@$F@@            *) refuse \"Weaver Web refused the pairing.\" \"The page \\\"\$PAGE_FIRST\\\" in Weaver Web says why. Then type \$START.\" ;;@@            *) refuse \"Weaver Web refused the pairing.\" \"Check the setup's pairing page in Weaver Web, then type \$START.\" ;;@@a word the walk does not know, code_misses among them, takes the last branch"
+ "a program that differs is listed by ldd@@walk/read-lines.py@@                say(\"differs\", name)
+                continue@@                say(\"differs\", name)@@ldd ran on a program that differs"
+ "the agent's programs are given no folder@@walk/read-lines.py@@        listed = libraries(ldd, real, folder if kind == \"stack\" else None)@@        listed = libraries(ldd, real, None)@@the agent's programs find their libraries through the folder the stack's record names"
+ "every program is given the folder@@walk/read-lines.py@@        listed = libraries(ldd, real, folder if kind == \"stack\" else None)@@        listed = libraries(ldd, real, folder)@@the agent's programs find their libraries through the folder the stack's record names"
+ "ldd is given the caller's environment@@walk/read-lines.py@@    env = {\"LC_ALL\": \"C\"}@@    env = dict(os.environ, LC_ALL=\"C\")@@the agent's programs find their libraries through the folder the stack's record names"
+ "ldd runs where the record differs@@walk/read-lines.py@@    if ldd_real in as_made and bash_real in as_made and record_real in as_made:@@    if ldd_real in as_made and bash_real in as_made:@@ldd ran though the record of the libraries' folder differs"
+ "an absent record is read as no folder@@$F@@2>/dev/null); then what=\"is missing\"@@2>/dev/null); then return 0@@a record of the libraries' folder that is missing is refused"
+ "an empty record is read as no folder@@$F@@    elif [ -z \"\$lp\" ]; then what=\"is empty\"@@    elif [ -z \"\$lp\" ]; then return 0@@a record of the libraries' folder that is empty is refused"
+ "a relative record is taken@@$F@@    elif ! [[ \$lp =~ ^/[A-Za-z0-9._+@/-]{1,4095}\$ ]] || [ \"\$(wc -l <\"\$LIBRARY_PATH\")\" -gt 1 ]; then@@    elif [ \"\$(wc -l <\"\$LIBRARY_PATH\")\" -gt 1 ]; then@@a record of the libraries' folder that is relative is refused"
+ "a record of two lines is taken@@$F@@    elif ! [[ \$lp =~ ^/[A-Za-z0-9._+@/-]{1,4095}\$ ]] || [ \"\$(wc -l <\"\$LIBRARY_PATH\")\" -gt 1 ]; then@@    elif ! [[ \$lp =~ ^/[A-Za-z0-9._+@/-]{1,4095}\$ ]]; then@@a record of the libraries' folder that is two is refused"
+ "the record is not compared@@$F@@ \"\$SURVEY\" \"\$CARDS_FILE\" \"\$LIBRARY_PATH\")@@ \"\$SURVEY\" \"\$CARDS_FILE\")@@a record of the libraries' folder that differs is refused"
+ "the tmpfiles line makes the folder open to all@@walk/weaver-address-issue-tmpfiles.conf@@d /run/issue.d 0755 root root -@@d /run/issue.d 0777 root root -@@Issue: the tmpfiles line"
+ "a confirmed address is given no plane@@$F@@    ask_plane \"\$c\"
+}@@    :
+}@@W2: two cards on two networks, each confirmed: the planes on separate cards and networks"
+ "an address not confirmed is kept@@$F@@            no) assign_card \"\$c\" || return 0; break ;;@@            no) break ;;@@W2: an address not confirmed goes through the loop"
+ "unused at the confirmation gives a plane@@$F@@            unused) say \"\$c is left unused. Setup gives it no plane and changes nothing on it.\"; return ;;@@            unused) say \"\$c is left unused. Setup gives it no plane and changes nothing on it.\"; break ;;@@W2: a card left unused says so, and a card past both planes is left as it is"
+ "a word at the confirmation is taken for yes@@$F@@            *) again \"That is not yes, no or unused.\" \"Type yes, no or unused.\" ;;@@            *) break ;;@@W2: a word at the confirmation other than yes, no or unused is asked again"
+ "a card with no address is given none@@$F@@        say \"\$c has no address.\"
+        assign_card \"\$c\" || return 0@@        say \"\$c has no address.\"
+        return 0@@W2: two cards with no address, each typed: written, shown, and given a plane"
+ "a card that is down is asked about@@$F@@    if [ \"\$(card_state \"\$c\")\" != up ]; then
+        say \"\$c is down@@    if false; then
+        say \"\$c is down@@W2: a card that is down serves neither plane, and is left as it is"
+ "a card past both planes is asked about@@$F@@    if [ -n \"\$P_MAN\" ] && [ -n \"\$P_DATA\" ]; then say \"Both planes have their card@@    if false; then say \"Both planes have their card@@W2: a card left unused says so, and a card past both planes is left as it is"
+ "dhcp is not offered@@$F@@        dhcp) how=dhcp ;;
+@@@@W2: a card given an address by DHCP holds the network's address"
+ "unused at the loop is not offered@@$F@@        unused) say \"\$c is left unused. Setup gives it no plane and changes nothing on it.\"; return 1 ;;
+@@@@W2: unused at the loop leaves a card with no address as it is"
+ "an address of any kind is taken@@$F@@if bad or not host: sys.exit(1)@@if False: sys.exit(1)@@W2: each wrong answer of the step is said and asked again"
+ "an address with no prefix is taken@@$F@@if \"/\" not in v: sys.exit(1)@@if False: sys.exit(1)@@W2: each wrong answer of the step is said and asked again"
+ "a gateway off the network is taken@@$F@@                gateway_ok \"\$REPLY\" \"\$a\" && { gw=\$REPLY; break; }@@                { gw=\$REPLY; break; }@@W2: each wrong answer of the step is said and asked again"
+ "name servers of another kind are taken@@$F@@                servers_ok \"\$REPLY\" \"\$a\" && { dns=\$REPLY; break; }@@                { dns=\$REPLY; break; }@@W2: each wrong answer of the step is said and asked again"
+ "the setting is written without yes@@$F@@        if [ \"\$REPLY\" = no ]; then say \"Nothing was written for \$c.\"; continue; fi
+@@@@W2: each wrong answer of the step is said and asked again"
+ "Enter at the write question is taken for no@@$F@@            '') again \"Enter alone answers nothing here, so nothing is written yet.\" \"Type yes to write it, or no to choose again.\" ;;@@            '') REPLY=no; break ;;@@W2: Enter at the write question"
+ "an answer keeps a space after it@@$F@@        while [[ \$REPLY == *[\$' \\t\\r'] ]]; do REPLY=\${REPLY%?}; done@@        :@@W2: an address with a space after it is taken as the address"
+ "an answer keeps a space before it@@$F@@        while [[ \$REPLY == [\$' \\t\\r']* ]]; do REPLY=\${REPLY:1}; done@@        :@@W2: a gateway with a space before it is taken as the gateway"
+ "a stray character is not named@@$F@@        [ -n \"\$what\" ] || return 0@@        return 0@@W2: an answer holding another character outside printable ASCII is named and asked again"
+ "an answer is printed back as typed@@$F@@        [ -t 0 ] || printf '%s\\n' \"\$(visible \"\$REPLY\")\"@@        [ -t 0 ] || printf '%s\\n' \"\$REPLY\"@@a transcript holds a control character"
+ "the console's level is not lowered@@$F@@quiet_kernel
+check_readers@@check_readers@@the console's kernel messages are quieted at the console while the walk runs"
+ "the console's level is not set back@@$F@@    trap restore_kernel EXIT
+@@@@the console's level after the walk"
+ "the console's level is lowered over SSH@@$F@@    case \$TERMINAL in /dev/pts/*) return 0 ;; esac
+@@@@the console's level over SSH"
+ "a prefix at Weaver Web's address is not named@@$F@@        if [[ \$e == */* ]]; then@@        if false; then@@W7: Weaver Web's address with a prefix is refused by name"
+ "the question does not say no prefix@@$F@@        say \"Type its address on the management network, with no prefix such as /24,\"@@        say \"Type its address on the management network,\"@@W7: the question for Weaver Web's address says that no prefix is wanted"
+ "the question's prompt is the long line@@$F@@        ask \"Weaver Web's address:\"@@        ask \"Type its address on the management network, or its address and port as Weaver Web shows them:\"@@W7: lines of the question past 80 columns"
+ "a setting NetworkManager refuses is taken@@$F@@        if ! write_card \"\$c\" \"\$how\" \"\$a\" \"\$gw\" \"\$dns\"; then@@        if ! write_card \"\$c\" \"\$how\" \"\$a\" \"\$gw\" \"\$dns\" && false; then@@W2: a setting NetworkManager refuses is said, and the loop offered again"
+ "a card that got no address is taken@@$F@@        if wait_address \"\$c\" \"\$how\" \"\$a\"; then@@        if wait_address \"\$c\" \"\$how\" \"\$a\" || true; then@@W2: a card that gets no address says so and offers the loop again"
+ "the wait looks once@@$F@@NET_LOOKS=5@@NET_LOOKS=1@@the wait for an address"
+ "the connection is not brought up@@$F@@    timeout \$((NET_WAIT + 10)) nmcli --wait \"\$NET_WAIT\" connection up -- \"\$name\" >/dev/null 2>>\"\$LOGS/network.log\"@@    :@@W2: two cards with no address, each typed: written, shown, and given a plane"
+ "an older connection of the name is kept@@$F@@    if grep -qxF -- \"\$name\" <<<\"\$names\"; then@@    if false; then@@the first attempt's connection"
+ "DHCP leaves IPv6 to NetworkManager@@$F@@        args+=(ipv4.method auto ipv6.method disabled)@@        args+=(ipv4.method auto)@@the DHCP connection"
+ "the gateway is not written@@$F@@        [ -z \"\$gw\" ] || args+=(\"ipv\$fam.gateway\" \"\$gw\")@@        :@@the typed connections"
+ "the name servers are not written@@$F@@        [ -z \"\$dns\" ] || args+=(\"ipv\$fam.dns\" \"\${dns// /,}\")@@        :@@the typed connections"
+ "the other family is left on@@$F@@\"ipv\$other.method\" disabled)@@)@@the typed connections"
+ "the record of cards is not written@@$F@@            rec_set \"\$STATE/cards\" \"\$c\" \"\$how\"@@            :@@the record after two typed cards"
+ "a second run does not say what it wrote@@$F@@        typed) say \"Setup gave \$c its address before, as typed then.\" ;;@@        typed) ;;@@W2: a second run shows what the first run wrote and asks to confirm it"
+ "the plane's Enter is not the plane before@@$F@@        r=\${REPLY:-\$def}@@        r=\$REPLY@@W2: a second run shows what the first run wrote and asks to confirm it"
+ "the plane left is asked@@$F@@    if [ -n \"\$P_MAN\" ]; then P_DATA=\$c; say \"The management plane is on \$P_MAN, so \$c serves the data plane.\"; return; fi
+@@@@W2: two cards with no address, each typed: written, shown, and given a plane"
+ "both needs no word@@$F@@            [ \"\$REPLY\" = shared ] && { P_MAN=\$c P_DATA=\$c;@@            true && { P_MAN=\$c P_DATA=\$c;@@W2: Enter at the word asks the plane again, and no card for the data plane is refused"
+ "a plane not named is taken@@$F@@        *) again \"That is not management, data or both.\" \"Type management, data or both.\" ;;@@        *) P_MAN=\$c; return ;;@@W2: each wrong answer of the step is said and asked again"
+ "no management card passes@@$F@@        [ -n \"\$P_MAN\" ] || refuse \"No card serves the management plane@@        true || refuse \"No card serves the management plane@@W2: no card for the management plane is refused"
+ "no data card passes@@$F@@        [ -n \"\$P_DATA\" ] || refuse \"No card serves the data plane@@        true || refuse \"No card serves the data plane@@W2: Enter at the word asks the plane again, and no card for the data plane is refused"
+ "two cards on one network go on without the word@@$F@@        if apart \"\${A_ADDR[\$m]}\" \"\${A_ADDR[\$d]}\"; then say \"The two planes are on separate@@        if true; then say \"The two planes are on separate@@W2: two cards on one network go on only on the word, and the shared network is said"
+ "Enter at one network's word goes on@@$F@@        [ \"\$REPLY\" = shared ] && { say \"The two planes share one network, as you chose.\"; layout=shared; break; }@@        { say \"The two planes share one network, as you chose.\"; layout=shared; break; }@@two cards on one network"
+ "no network card passes@@$F@@        [ \"\${#N_NAME[@]}\" -gt 0 ] || refuse \"This machine has no network card.\"@@        true || refuse \"This machine has no network card.\"@@W2: a machine with no network card is refused"
+ "a plane's address is not read again before the survey@@$F@@    planes_hold && return 0
+    refuse@@    return 0
+    refuse@@W6: a plane's address gone from its card before the survey is refused"
+ "the address lines name SSH@@walk/address-issue@@print(\"Log in at this console as weaver, then type sudo weaver-setup.\")@@print(\"Log in at this console or over SSH as weaver, then type sudo weaver-setup.\")@@Issue: each card that is up shows its addresses of global scope, and the way to set up"
+ "the address lines send a machine with no address to nmtui@@walk/address-issue@@print(\"Log in here as weaver, then type sudo weaver-setup, which sets the cards\\x27 addresses.\")@@print(\"Log in here as weaver and set one with nmtui, then type sudo weaver-setup.\")@@Issue: with no address of global scope on a card that is up, it says weaver-setup sets one"
+ "the check lets one write through@@$F@@    check_readers
+    if [ -f \"\$STATE/paired\" ]; then@@    check_readers; mkdir -p -- \"\$STATE\"; : >\"\$STATE/lock\"
+    if [ -f \"\$STATE/paired\" ]; then@@--check changed the root"
+ "the check keeps its scratch folder@@$F@@    rm -rf -- \"\$LOGS\"
+@@@@--check left its scratch folder"
+ "the check removes nothing on its end@@$F@@    trap check_end EXIT
+@@@@--check left its scratch folder"
+ "the check goes on into setup@@$F@@[ -z \"\$CHECK\" ] || check_only
+@@@@--check: every reading before the first change is made and printed, and it ends where setup would go on"
+ "the check runs as any account@@$F@@    [ \"\$(id -u)\" = 0 ] || refuse \"The check runs as root, as setup does.\"@@    true || refuse \"The check runs as root, as setup does.\"@@--check: it runs as root, as setup does"
+ "a word setup does not know runs setup@@$F@@*) say \"Use: weaver-setup, or weaver-setup --check to read this machine as setup does and change nothing.\"; exit 2 ;;@@*) ;;@@--check: a word setup does not know is refused with its use, exit 2"
+ "the check reads no files@@$F@@    check_files
+    blank; read_net; show_net@@    blank; read_net; show_net@@--check: a refusal is printed as setup prints it, with its exit status, and the readings' logs shown"
+ "a library link that leaves the folder is compared where it lands@@walk/read-lines.py@@                if os.path.abspath(f).startswith(folder + \"/\") and not os.path.realpath(f).startswith(inside):@@                if os.path.abspath(f).startswith(folder + \"/\") and False:@@W3: a link in the stack's folder to a file outside it is refused, by its name"
+ "the seal is judged by the stamp alone@@$F@@    if [ ! -e \"\$STAMP\" ] && [ ! -L \"\$STAMP\" ] && [ ! -e \"\$MANIFEST\" ] && [ ! -L \"\$MANIFEST\" ]; then@@    if [ ! -e \"\$STAMP\" ] && [ ! -L \"\$STAMP\" ]; then@@--check: a MANIFEST with no stamp is a damaged seal, refused as setup refuses it"
+ "the seal is judged by the MANIFEST alone@@$F@@    if [ ! -e \"\$STAMP\" ] && [ ! -L \"\$STAMP\" ] && [ ! -e \"\$MANIFEST\" ] && [ ! -L \"\$MANIFEST\" ]; then@@    if [ ! -e \"\$MANIFEST\" ] && [ ! -L \"\$MANIFEST\" ]; then@@--check: a stamp with no MANIFEST is a damaged seal, refused as setup refuses it"
+ "setup itself reads a build target@@$F@@    if [ -n \"\$UNSEALED\" ]; then
+        out=@@    if [ -n \"\$UNSEALED\" ] || [ ! -e \"\$MANIFEST\" ]; then
+        out=@@setup itself on a build target is refused as a machine with no MANIFEST, as before"
+ "the build target is not said@@$F@@        say \"This machine is not sealed: it holds neither the appliance's stamp nor its MANIFEST.\"
+@@@@--check: a build target is read with its files compared with nothing, and every other reading made"
+ "a build target's libraries are not listed@@walk/read-lines.py@@    if any(r == ldd_real for r, _, _ in programs) and@@    if False and any(r == ldd_real for r, _, _ in programs) and@@--check: on a build target a library missing through the record's folder is refused, in setup's words"
+ "a build target's agent programs are not given the folder@@walk/read-lines.py@@list_libraries(root, ldd, root + folder_of(record_real), programs@@list_libraries(root, ldd, \"/nonexistent\", programs@@--check: a build target is read with its files compared with nothing, and every other reading made"
+ "a file missing on a build target passes@@walk/read-lines.py@@            say(\"unreadable\", name)
+            continue
+        checked += 1
+        programs.append@@            continue
+        checked += 1
+        programs.append@@--check: on a build target a file setup needs that is missing is refused, in setup's words"
+ "the link's instance is not enabled@@$F@@    timeout 30 systemctl enable --quiet -- \"\$1\" 2>>\"\$LOGS/link.log\" \\@@    true \\@@W7: the link's calls"
+ "the link's instance is started, not started again@@$F@@timeout 30 systemctl restart -- \"\$unit\"@@timeout 30 systemctl start -- \"\$unit\"@@W7: a walk started again after no admission does the step again"
+ "the link's instance is named unescaped@@$F@@link_unit() { systemd-escape --template=\"\$LINK_TEMPLATE\" -- \"\$1\"; }@@link_unit() { printf '%s' \"weaver-web-admin-con@\$1.service\"; }@@W7: an agent name with a - names its instance escaped"
+ "the admission is read in every run of the unit@@$F@@\"_SYSTEMD_INVOCATION_ID=\$id\"@@-u \"\$unit\"@@W7: an admission in an earlier run of the service is not read as this one's"
+ "the journal is read without -a@@$F@@journalctl -a -o cat --no-pager -n 200@@journalctl -o cat --no-pager -n 200@@the clean pass runs from start to end"
+ "the admission is looked for once@@$F@@        [ \"\$n\" -lt \"\$LINK_WAIT\" ] || break@@        break@@W7: an admission that comes later in the bound is waited for"
+ "the bound is 10 seconds@@$F@@LINK_WAIT=30@@LINK_WAIT=10@@the bound: "
+ "the run standing is read once@@$F@@        id=\$(timeout 10 systemctl show -p InvocationID --value -- \"\$unit\" 2>/dev/null)@@        [ -n \"\${id:-}\" ] || id=\$(timeout 10 systemctl show -p InvocationID --value -- \"\$unit\" 2>/dev/null)@@the waits: "
+ "the link is said up unread@@$F@@            if [[ \$out == *\"\$agent (admin): admitted by \"* ]]; then@@            if :; then@@W7: no admission within the bound is a refusal that says where its reason is"
+ "link.log keeps nothing@@$F@@      timeout 10 journalctl -a -o cat --no-pager -n 40 -u \"\$unit\" 2>&1; } >>\"\$LOGS/link.log\"@@      :; } >/dev/null@@link.log: "
+ "no admission goes on to paired@@$F@@    refuse \"Weaver Web did not admit the management link within \$LINK_WAIT seconds.\"@@    say \"Weaver Web did not admit the management link within \$LINK_WAIT seconds.\"@@a link never admitted was recorded as paired"
+ "no admission says nowhere@@$F@@\"Its reason is in /var/lib/weaver-setup/link.log, and in the journal: journalctl -u '\$unit'. Type \$START to try again.\"@@\"Type \$START to try again.\"@@W7: no admission within the bound is a refusal that says where its reason is"
+ "a second run leaves the link alone@@$F@@    [ -z \"\$agent\" ] || { link_again \"\$agent\"; model_step; }@@    [ -z \"\$agent\" ] || model_step@@W9: a paired machine's second run enables and starts the link's service"
+ "a second run starts a link that runs@@$F@@    if timeout 10 systemctl is-active --quiet -- \"\$unit\"; then@@    if false; then@@a running link's service was started again"
+ "a second run enables a link that is enabled@@$F@@    if [ \"\$st\" != enabled ]; then@@    if :; then@@a running link's service was started again"
+ "the start does not need admin-con's unit@@$F@@    { [ -f \"\$LINK_UNIT_FILE\" ] && [ ! -L \"\$LINK_UNIT_FILE\" ]; } || missing+=(\"admin-con's unit, \${LINK_UNIT_FILE#\"\$R\"}\")@@    :@@W1: an appliance file without admin-con's unit does not start"
+ "the service is not asked for after the pairing@@$F@@    lay_config admin-con admin \"\$agent\"
+    admin_service
+@@    lay_config admin-con admin \"\$agent\"
+@@the service's start and the link's"
+ "a service not running is not started@@$F@@        if ! timeout 10 systemctl is-active --quiet -- \"\$u\"; then@@        if false; then@@W7: a unit of the weaver-admin service not enabled is enabled, one not running is started"
+ "a unit not enabled is not enabled@@$F@@        if [ \"\$(timeout 10 systemctl is-enabled -- \"\$u\" 2>/dev/null)\" != enabled ]; then@@        if false; then@@W7: a unit of the weaver-admin service not enabled is enabled, one not running is started"
+ "a service that does not start goes on@@$F@@|| refuse \"The weaver-admin service's unit, \$u, did not start.\"@@|| say \"The weaver-admin service's unit, \$u, did not start.\"@@W7: a weaver-admin service that does not start is refused"
+ "the start does not need the service's units@@$F@@|| missing+=(\"the weaver-admin service's unit, \${UNIT_DIR#\"\$R\"}/\$p\")@@|| :@@W1: an appliance file without the weaver-admin service's unit does not start"
+ "the start does not need the service's account@@$F@@    for a in weaver-gatecon weaver-admincon weaver-admin weaver-pair nobody; do@@    for a in weaver-gatecon weaver-admincon weaver-pair nobody; do@@W1: an appliance file without the weaver-admin account does not start"
+ "a config with its key inline is laid@@$F@@'^[[:space:]]*(key|local_address|admin_socket|models_dir)[[:space:]]*='@@'^[[:space:]]*(local_address|admin_socket|models_dir)[[:space:]]*='@@W7: a config adopt wrote with a key of its own is not laid"
+ "the config is laid readable by all@@$F@@chown root:weaver-admincon -- \"\$tmp\" && chmod 0640 -- \"\$tmp\"@@chown root:weaver-admincon -- \"\$tmp\" && chmod 0644 -- \"\$tmp\"@@W7: the config's laying"
+ "the request names no group@@$F@@request --key-file \"\$key\" --group \"\$group\"@@request --key-file \"\$key\"@@W7: the key's account"
+ "the key is copied, not renamed@@$F@@    mv -T --no-copy -- \"\$from\" \"\$to\" ||@@    cp -- \"\$from\" \"\$to\" ||@@W7: the key's move"
+ "the adopt runs as admin-con's account@@$F@@as weaver-pair \"\$WEB_BIN/\$con\" adopt@@as weaver-admincon \"\$WEB_BIN/\$con\" adopt@@W7: the commands' accounts"
+ "a service that exits at start reads running@@$F@@    if [ \"\$states\" != \$'active\\nactive' ]; then@@    if false; then@@W7: a weaver-admin service that starts and does not stay running is refused"
+ "a link stop is put back before the model@@$F@@    heading \"The model\"
+@@    heading \"The model\"
+    timeout 30 systemctl stop -- \"\$(link_unit \"\$(rec_get \"\$STATE/paired\" agent)\")\" 2>/dev/null || :
+@@the model step's calls"
+ "a pull is put back in the model step@@$F@@    heading \"The model\"
+@@    heading \"The model\"
+    as weaver-admincon \"\$WEB_BIN/admin-con\" setup pull --config /dev/null --into \"\$R\$models\" >/dev/null 2>&1 </dev/null || :
+@@the model step's calls"
+ "the model step comes before the link@@$F@@do_after_pairing
+model_step
+finish@@model_step
+do_after_pairing
+finish@@the model step's place"
+ "a second run says nothing of the model@@$F@@    [ -z \"\$agent\" ] || { link_again \"\$agent\"; model_step; }@@    [ -z \"\$agent\" ] || link_again \"\$agent\"@@W9: a paired machine's second run says the model moves at Confirm"
+ "a walk resumed after the pairing says nothing of the model@@$F@@    do_after_pairing; model_step; finish@@    do_after_pairing; finish@@W7: a machine paired before goes on after the pairing"
+ "the model step asks for Enter@@$F@@    say \"In Weaver Web, pick the agent's model and press Confirm.\"
+@@    say \"In Weaver Web, pick the agent's model and press Confirm.\"
+    ask \"Then press Enter here:\"
+@@and asks for no Enter"
+ "Confirm again is not said@@$F@@    say \"If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.\"
+@@@@the model step's place"
+ "the models disk is not handed over at its mount@@$F@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@true@@W5: the models disk's hand-over"
+ "the models disk is handed over closed@@$F@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0700 -- \"\$R\$p\"@@the place step's hand-over"
+ "the models disk is handed to root@@$F@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@chown root:root -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@the place step's hand-over"
+ "the state disk is handed over too@@$F@@    if [ \"\$role\" = models ]; then
+        chown weaver-admincon@@    if :; then
+        chown weaver-admincon@@W5: the models disk's hand-over"
+ "models_dir is not written@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\"@@W7: models_dir in admin-con's config"
+ "models_dir names the default whatever the record@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"/mnt/weaver/models\"@@the typed place"
+ "models_dir is written unquoted@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = %s\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@today's admin-con on models_dir"
+ "a config with a models_dir of its own is laid@@$F@@(key|local_address|admin_socket|models_dir)@@(key|local_address|admin_socket)@@W7: a config adopt wrote with a models_dir of its own is not laid"
+ "a config is laid with no models place on record@@$F@@[[ \$models =~ ^/[A-Za-z0-9._/-]+\$ ]] || refuse@@[[ \$models =~ ^/[A-Za-z0-9._/-]+\$ ]] || :@@W7: a config is not laid with no models disk's place on record"
+)
+fails=0 runs=0
+for spec in "${P[@]}"; do
+    name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}
+    new=${rest%%@@*}; want=${rest#*@@}
+    [ -z "$ONLY" ] || [ "$name" = "$ONLY" ] || continue
+    runs=$((runs + 1))
+    C=$(mktemp -d "$ROOT/runs/perturb-XXXXXX")
+    cp -rp "$ROOT"/{walk,tests} "$C/"
+    if ! python3 -I - "$C/$rel" "$old" "$new" <<'PYEOF'
+import sys
+p, old, new = sys.argv[1:]
+s = open(p).read()
+if s.count(old) != 1:
+    sys.exit("the text to change stands %d times in %s" % (s.count(old), p))
+open(p, "w").write(s.replace(old, new))
+PYEOF
+    then echo "NOT RUN  $name"; fails=$((fails + 1)); rm -rf -- "$C"; continue; fi
+    timeout 600 bash "$C/tests/test-walk.sh" >"$C.out" 2>&1; rc=$?
+    out=$(<"$C.out")
+    # The match reads all its input: a grep -q that stops early can end the first grep by
+    # SIGPIPE, which pipefail counts as no match.
+    if [ "$rc" != 0 ] && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
+        echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
+    else
+        echo "MISSED   $name (exit $rc; its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))
+    fi
+    rm -rf -- "$C"
+done
+[ "$runs" -gt 0 ] || { echo "NOT RUN  no row is named $ONLY"; fails=$((fails + 1)); }
+echo "== $runs run, $fails missed or not run"
+[ "$fails" = 0 ]

@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# finish: the last step of an appliance made by hand, as root, on the running machine,
+# after make/seal. It takes no argument. It does the three items of list 2 that a running
+# machine keeps writing itself (2.2's random seed, 2.13 the logs and 2.16 the temporary
+# files), in the order the Arch seal's last step does them (WeaverTools fb9ca9f,
+# guest/template-steps, seal_final), then powers the machine off.
+#
+# - It refuses unless the stamp and the MANIFEST stand, and check-parts reads nothing
+#   missing and nothing unread.
+# - It acts on the running machine alone. MAKE_ROOT, where it is set, must name that
+#   machine's own root, as check-parts reads it.
+# - It writes nothing in the MANIFEST's scope (/usr, /etc, /opt, /boot): it removes and
+#   empties files under /var and /tmp alone.
+# - Where a removal did not take, it says what stands and does not power off.
+#
+# Exits 1 on a refusal and 2 when used wrongly. On success the machine powers off.
+set -uo pipefail
+export LC_ALL=C
+HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
+R=${MAKE_ROOT:-}
+R=${R%/}
+ROOTED=${R:-/}
+
+refuse() { echo "Not finished. $1"; [ -z "${2:-}" ] || echo "$2"; exit 1; }
+[ "$#" = 0 ] || { echo "Use: finish, with no argument."; exit 2; }
+[ -z "$R" ] || [ -d "$R" ] || { echo "MAKE_ROOT names $R, which is not a folder."; exit 2; }
+[ "$(id -u)" = 0 ] || refuse "Finish runs only as root." "Run it again as root."
+[ "$(stat -c %d:%i -- "$ROOTED" 2>/dev/null)" = "$(stat -c %d:%i -- / 2>/dev/null)" ] \
+    || refuse "Finish acts on the running machine, and MAKE_ROOT names another root." "Run it on the machine being made, with MAKE_ROOT empty."
+[ -f "$R/etc/weaver-appliance/stamp" ] || refuse "There is no stamp." "Run make/seal first."
+[ -f "$R/etc/weaver-appliance/MANIFEST" ] || refuse "There is no MANIFEST." "Run make/seal first."
+parts=$(MAKE_ROOT="$R" bash "$HERE/check-parts" 2>&1); rc=$?
+held=$(awk '$2 == "missing" { print }' <<<"$parts")
+unread=$(awk '$2 == "unread" { print }' <<<"$parts")
+if [ -n "$unread" ] && [ -z "$held" ]; then
+    echo "Not finished. check-parts could not read these parts, since a program each needs is not on this machine:"
+    sed 's/^/  /' <<<"$unread"
+    echo "Install each program it names, then run finish again."
+    exit 1
+fi
+if [ -n "$held" ]; then
+    echo "Not finished. check-parts reads these parts as missing:"
+    sed 's/^/  /' <<<"$held"
+    echo "Do each one, then run finish again."
+    exit 1
+fi
+# What a check-parts that stopped said: the first line that is not a part's line or the
+# last line, else its exit status.
+if [ "$rc" != 0 ]; then
+    l=$(awk '!/^[A-Z0-9][A-Z0-9.]* +(ok|missing|not run|unread|last|waits)( |$)/ && !/^[0-9]+ missing, / && !/^Reading the machine under / && NF { sub(/^[ \t]+/, ""); print; exit }' <<<"$parts" | cut -c1-200)
+    refuse "check-parts did not run to its end: ${l:-it exited $rc and said nothing}" "Run make/check-parts and read what it says."
+fi
+
+# 1. The random seed. systemd-random-seed saves a seed when it stops, so it is stopped
+#    first, and its seed removed after. A stopped unit is not stopped again at the
+#    power-off, so no seed is written then.
+echo "Stopping systemd-random-seed, then removing the random seed."
+systemctl stop systemd-random-seed.service
+rm -f -- "$R/var/lib/systemd/random-seed"
+
+# 2. The temporary files.
+echo "Removing the temporary files."
+find "$R/tmp" "$R/var/tmp" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
+
+# 3. The logs. auditd is stopped first, as its unit refuses a manual stop, so that it
+#    writes nothing after its log is emptied. journald moves to /run and the journal
+#    files go. Rotated logs go, the rest are emptied, and wtmp is removed: the power-off
+#    appends to a wtmp that stands, and the first boot lays it again.
+echo "Stopping auditd, moving the journal to /run, and emptying the logs."
+# A running auditd writes its log until the power-off, after the reading below, so one
+# that does not stop refuses here, before any log is emptied, and finish can run again.
+if ! out=$(auditctl --signal stop 2>&1); then
+    l=$(awk 'NF { sub(/^[ \t]+/, ""); print; exit }' <<<"$out" | cut -c1-200)
+    refuse "auditctl did not stop auditd: ${l:-it said nothing}" "Stop auditd with auditctl --signal stop, then run finish again."
+fi
+journalctl --rotate -q; journalctl --vacuum-time=1s -q; journalctl --relinquish-var
+find "$R/var/log/journal" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
+find "$R/var/log" -xdev -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -delete 2>/dev/null
+find "$R/var/log" -xdev -type f -exec truncate -s 0 -- {} + 2>/dev/null
+rm -f -- "$R/var/log/wtmp"
+
+# What stands after the three, read before the power-off.
+stands=()
+[ ! -e "$R/var/lib/systemd/random-seed" ] || stands+=("/var/lib/systemd/random-seed")
+k=$(find "$R/tmp" "$R/var/tmp" -mindepth 1 -maxdepth 1 2>/dev/null | head -n 1)
+[ -z "$k" ] || stands+=("${k#"$R"}")
+k=$(find "$R/var/log" -xdev -type f -size +0 2>/dev/null | head -n 1)
+[ -z "$k" ] || stands+=("${k#"$R"}, holding lines")
+[ ! -e "$R/var/log/wtmp" ] || stands+=("/var/log/wtmp")
+if [ "${#stands[@]}" -gt 0 ]; then
+    echo "Not powered off. These still stand:"
+    printf '  %s\n' "${stands[@]}"
+    echo "Remove each by hand, then run finish again."
+    exit 1
+fi
+echo "The random seed, the temporary files and the logs are gone. Powering off."
+sync
+systemctl poweroff

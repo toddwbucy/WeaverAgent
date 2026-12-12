@@ -1,0 +1,431 @@
+#!/usr/bin/env bash
+# perturb-make.sh [NAME]: each property test-make.sh claims for make/check-parts
+# and make/seal, removed in a scratch copy, must make test-make.sh fail on the check that
+# names it. The repository itself is not touched, and each copy is removed after. NAME runs
+# the row of that exact name alone, never every row whose name holds it.
+#
+# Every line of check-parts that reports a part gets one perturbation that drops what the
+# part's check found and what it could not read. The rows below add one for each rule a
+# check holds, and one for each of seal's refusals.
+set -uo pipefail
+ONLY=${1-}
+ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
+C_=make/check-parts S_=make/seal F_=make/finish FC_=make/finish-copy
+# Fields: name @@ file @@ text to change @@ its replacement @@ the FAIL text that must appear.
+P=(
+ "A4's refusal reads as ok@@$C_@@    else line A4 missing \"the program check refuses@@    else line A4 ok \"the program check refuses@@check-parts A4:"
+ "a check marked # runs when not root@@$C_@@    [ \"\$AS_ROOT\" = 1 ] && return 1@@    return 1@@check-parts, not as root: exit"
+ "mokutil is not a part@@$C_@@    progs \$walk_progs mokutil realpath dirname@@    progs \$walk_progs realpath dirname@@mokutil, which the walk leaves to W3"
+ "the version's grammar is not read@@$C_@@ || ! grep -qE '^appliance\\.version = [0-9]+\\.[0-9]+\$' -- \"\$st\"; then@@; then@@check-parts F3: a stamp whose version"
+ "an account at uid 0 passes@@$C_@@    if ! { [ \"\$uid\" -gt 0 ] && [ \"\$uid\" -lt \"\$min\" ]; }; then@@    if ! { [ \"\$uid\" -lt \"\$min\" ]; }; then@@check-parts D2: the pair account with uid 0"
+ "an account at UID_MIN passes@@$C_@@    if ! { [ \"\$uid\" -gt 0 ] && [ \"\$uid\" -lt \"\$min\" ]; }; then@@    if ! { [ \"\$uid\" -gt 0 ]; }; then@@check-parts D2 D5: the pair account at UID_MIN"
+ "an account with a login shell passes@@$C_@@    [ \"\${shell##*/}\" = nologin ] || M+=@@    true || M+=@@check-parts D1: a connector account with a login shell"
+ "an account in another group passes@@$C_@@    [ -z \"\$(gr_member_of \"\$a\")\" ] || M+=@@    true || M+=@@check-parts D1: a connector account in another group"
+ "an account whose group has a member passes@@$C_@@    if [ \"\$g\" != \"\$a\" ] || [ -n \"\$(gr_by_gid \"\$gid\" 4)\" ]; then@@    if [ \"\$g\" != \"\$a\" ]; then@@check-parts D1: a connector account whose group has a member"
+ "a folder's owner is not read@@$C_@@    if [ -z \"\$want\" ] || [ \"\$got_u\" != \"\$want\" ] || [ \"\$got_m\" != \"\$m\" ]; then@@    if [ -z \"\$want\" ] || [ \"\$got_m\" != \"\$m\" ]; then@@check-parts E: a pairing folder of the wrong owner"
+ "a folder's mode is not read@@$C_@@    if [ -z \"\$want\" ] || [ \"\$got_u\" != \"\$want\" ] || [ \"\$got_m\" != \"\$m\" ]; then@@    if [ -z \"\$want\" ] || [ \"\$got_u\" != \"\$want\" ]; then@@check-parts E: a pairing folder of the wrong mode"
+ "a folder on another filesystem passes@@$C_@@    [ \"\$(stat -c %d -- \"\$R\$p\" 2>/dev/null)\" = \"\$rdev\" ] || M+=@@    true || M+=@@check-parts E: a pairing folder on another filesystem"
+ "a unit in any state passes I7@@$C_@@    case \$s in masked | masked-runtime | not-found | \"\") ;; *) M+=@@    case \$s in *) ;; x) M+=@@check-parts I7:"
+ "sshd's throwaway key stays@@$C_@@        rm -f -- \"\$d/k\" \"\$d/k.pub\"; rm -rf@@        rm -rf@@check-parts, as root: the root changed, or the throwaway key stayed"
+ "sshd reads the settings for no user@@$C_@@ -C user=root,host=localhost,addr=127.0.0.1 2>&1); kst=\$?;@@ 2>&1); kst=\$?;@@sshd was not asked as the list asks"
+ "an empty wtmp passes@@$C_@@    absent /var/log/wtmp@@    :@@check-parts 2.13: wtmp standing"
+ "seal runs without its three arguments@@$S_@@[ \"\$#\" = 3 ] || usage@@true || usage@@seal: no arguments"
+ "seal takes any version@@$S_@@[[ \$VERSION =~ ^[0-9]+\\.[0-9]+\$ ]] || {@@true || {@@seal: version six"
+ "seal takes any WeaverAgent commit@@$S_@@[[ \$WA =~ ^[0-9a-f]{40}\$ ]] || {@@true || {@@seal: short commit"
+ "seal takes any WeaverWeb commit@@$S_@@[[ \$WW =~ ^[0-9a-f]{40}\$ ]] || {@@true || {@@seal: upper-case commit"
+ "seal runs not as root@@$S_@@[ \"\$(id -u)\" = 0 ] || refuse@@true || refuse@@seal: not as root"
+ "seal goes on with list 2 not done@@$S_@@if [ -n \"\$held\" ]; then@@if false; then@@seal: list 2 not done"
+ "seal goes on with no line for list 2@@$S_@@if [ -z \"\$(awk '\$1 ~ /^2\\.[0-9]+\$/' <<<\"\$parts\")\" ]; then@@if false; then@@seal: no list 2 lines"
+ "seal goes on with a digest it cannot read@@$S_@@body=\$(records) || refuse@@body=\$(records) || true@@seal: unreadable binary"
+ "seal goes on when the stamp cannot be written@@$S_@@        || { rm -f -- \"\$st.part\"; refuse \"The stamp could not be written.\"@@        || { rm -f -- \"\$st.part\"; true \"The stamp could not be written.\"@@seal: stamp not writable"
+ "the stamp stays when the MANIFEST cannot be written@@$S_@@    rm -f -- \"\$mf.part\"
+    [ \"\$wrote_stamp\" = 0 ] || rm -f -- \"\$st\"
+    refuse \"The MANIFEST could not be written whole@@    rm -f -- \"\$mf.part\"
+    refuse \"The MANIFEST could not be written whole@@seal: MANIFEST not written"
+ "the stamp is written again on every run@@$S_@@if [ -f \"\$st\" ] && [ \"\$old_body\" = \"\$body\" ]@@if false && [ \"\$old_body\" = \"\$body\" ]@@seal: a second run"
+ "the MANIFEST is written again on every run@@$S_@@if [ -f \"\$mf\" ] && cmp -s -- \"\$mf.part\" \"\$mf\"; then@@if false; then@@seal: a second run"
+ "the MANIFEST lists itself@@$S_@@ -not -path \"\${REC#/}/MANIFEST\" -not@@ -not@@seal: the MANIFEST's form"
+ "the MANIFEST lists grubenv@@$S_@@          -not -path boot/grub2/grubenv -print0@@          -print0@@seal: the MANIFEST's form"
+ "the MANIFEST's paths are the scratch root's@@$S_@@ | sed 's|  |  /|' \\@@ | sed \"s|  |  \$ROOTED/|\" \\@@seal: the MANIFEST's form"
+ "the MANIFEST leaves out the links@@$S_@@          && find \"\${starts[@]}\" -xdev -type l -printf '/%p\\0%l\\0' | links_format )@@          && true )@@seal: the MANIFEST's form"
+ "check-parts never sees the running machine@@$C_@@[ \"\$(stat -c %d:%i -- \"\$ROOTED\" 2>/dev/null)\" = \"\$(stat -c %d:%i -- / 2>/dev/null)\" ] && RUNNING=1@@:@@check-parts last: exits"
+ "the credential secret is not checked on the running machine@@$C_@@absent /var/lib/systemd/credential.secret
+if [ \"\$RUNNING\" = 1 ]; then@@if [ \"\$RUNNING\" = 1 ]; then@@check-parts last: the credential secret"
+ "2.13 is checked on the running machine@@$C_@@if [ \"\$RUNNING\" = 1 ]; then line 2.13 last@@if false; then line 2.13 last@@check-parts last: exits"
+ "seal holds on a line that reads last@@$S_@@ && \$2 != \"ok\" && \$2 != \"last\" && @@ && \$2 != \"ok\" && @@seal: on the running machine"
+ "finish takes an argument@@$F_@@[ \"\$#\" = 0 ] || {@@true || {@@finish: an argument is refused"
+ "finish runs not as root@@$F_@@[ \"\$(id -u)\" = 0 ] || refuse@@true || refuse@@finish: not as root"
+ "finish runs under another root@@$F_@@    || refuse \"Finish acts on the running machine@@    || true \"Finish acts on the running machine@@finish: under another root"
+ "finish runs without the stamp@@$F_@@[ -f \"\$R/etc/weaver-appliance/stamp\" ] || refuse@@true || refuse@@finish: without the stamp"
+ "finish runs without the MANIFEST@@$F_@@[ -f \"\$R/etc/weaver-appliance/MANIFEST\" ] || refuse@@true || refuse@@finish: without the MANIFEST"
+ "finish runs with a part missing@@$F_@@if [ -n \"\$held\" ]; then@@if false; then@@finish: a part check-parts reads missing"
+ "finish runs when check-parts did not finish@@$F_@@if [ \"\$rc\" != 0 ]; then
+    l=\$(awk@@if false; then
+    l=\$(awk@@finish: check-parts did not finish"
+ "finish powers off with something standing@@$F_@@if [ \"\${#stands[@]}\" -gt 0 ]; then@@if false; then@@finish: a removal that did not take"
+ "the random seed is not removed@@$F_@@rm -f -- \"\$R/var/lib/systemd/random-seed\"@@:@@finish: a sealed running machine"
+ "the random seed's service is not stopped@@$F_@@systemctl stop systemd-random-seed.service@@:@@finish: after the power-off"
+ "the random seed is removed before its service stops@@$F_@@systemctl stop systemd-random-seed.service
+rm -f -- \"\$R/var/lib/systemd/random-seed\"@@rm -f -- \"\$R/var/lib/systemd/random-seed\"
+systemctl stop systemd-random-seed.service@@finish: a sealed running machine"
+ "the temporary files are not removed@@$F_@@find \"\$R/tmp\" \"\$R/var/tmp\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null@@:@@finish: a sealed running machine"
+ "the logs are not emptied@@$F_@@find \"\$R/var/log\" -xdev -type f -exec truncate -s 0 -- {} + 2>/dev/null@@:@@finish: a sealed running machine"
+ "the journal's files stay@@$F_@@find \"\$R/var/log/journal\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null@@:@@finish: the journal or a rotated log stands"
+ "the rotated logs stay@@$F_@@ \\( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \\) -delete 2>/dev/null@@ -name nothing -delete 2>/dev/null@@finish: the journal or a rotated log stands"
+ "journald keeps writing to /var@@$F_@@; journalctl --relinquish-var@@@@finish: after the power-off"
+ "auditd is not stopped@@$F_@@if ! out=\$(auditctl --signal stop 2>&1); then@@if ! out=\$(true); then@@finish: after the power-off"
+ "finish goes on when auditd does not stop@@$F_@@    refuse \"auditctl did not stop auditd: \${l:-it said nothing}\"@@    true \"auditctl did not stop auditd: \${l:-it said nothing}\"@@finish: an auditd that does not stop refuses"
+ "finish's audit refusal says no words@@$F_@@auditctl did not stop auditd: \${l:-it said nothing}@@auditctl did not stop auditd@@finish: an auditd that does not stop refuses"
+ "fc's hosts read refusal says no words@@$FC_@@/etc/hosts could not be read: \$(said \"\$(cat -- \"\$R/etc/hosts\" 2>&1 >/dev/null)\" \"\$?\")\"@@/etc/hosts could not be read.\"@@finish-copy job: hosts-read refusing"
+ "wtmp is emptied, not removed@@$F_@@rm -f -- \"\$R/var/log/wtmp\"@@:@@finish: a sealed running machine"
+ "wheel is not read@@$C_@@        gr_member_of \"\$STARTING\" | grep -qx wheel || M+=@@        true || M+=@@check-parts H1: a starting account outside wheel"
+ "the first password's expiry is not read@@$C_@@        [ \"\$sh_last\" = 0 ] || M+=@@        true || M+=@@check-parts H1: a first password not expired"
+ "an empty first password passes@@$C_@@        case \$sh_pw in '' | '!'* | '*'*)@@        case \$sh_pw in '!'* | '*'*)@@check-parts H1: an empty first password"
+ "root's lock is not read@@$C_@@        [ \"\${root_pw:0:1}\" = '!' ] || M+=@@        true || M+=@@check-parts H1: root's password not locked"
+ "the home is not read@@$C_@@        { [ -d \"\$R\$home\" ] && [@@        { true || [@@check-parts H1: a starting account with no home"
+ "the starting account's SSH password is not read@@$C_@@                grep -qixF -- \"passwordauthentication no\" <<<\"\$t\" || M+=(\"sshd reading passwordauthentication no for \$STARTING\")@@                true || M+=(\"sshd reading passwordauthentication no for \$STARTING\")@@check-parts H2: the starting account with a password login over SSH is missing"
+ "the starting account counts as a preparing one@@$C_@@ && \$1 != s { print \$1 }'@@ { print \$1 }'@@check-parts, as root: exit"
+ "the walk's network reader is not checked@@$C_@@for f in read-lines.py read-disks.py read-net.py settings; do@@for f in read-lines.py read-disks.py settings; do@@check-parts G1: the walk's network reader not installed"
+ "the address lines script is not compared@@$C_@@if [ -f \"\$R\$d\" ] && ! cmp -s -- \"\$R\$d\" \"\$REPO/walk/address-issue\"; then@@if false; then@@check-parts I8: an address lines script that differs"
+ "Fedora's built-in LLMNR value is not counted@@$C_@@llmnr=resolve
+main=@@llmnr=no
+main=@@check-parts I9: no LLMNR drop-in"
+ "resolved's drop-ins are read in the wrong order@@$C_@@grep -E '\.conf\$'; done | LC_ALL=C sort -u)@@grep -E '\.conf\$'; done | LC_ALL=C sort -ru)@@check-parts I9: a later drop-in"
+ "2.19 reads no header of cloud-init's@@$C_@@        M+=(\"/etc/hosts without cloud-init's header\")@@        :@@check-parts 2.19: cloud-init's header"
+ "2.19 reads no name of another machine@@$C_@@    [ -z \"\$k\" ] || M+=(\"/etc/hosts naming@@    true || M+=(\"/etc/hosts naming@@check-parts 2.19: a line naming the build target"
+ "2.19 reads a name inside a comment@@$C_@@        { sub(/#.*/, \"\"); for@@        { for@@check-parts 2.19: a comment's name was read"
+ "2.20 reads no timer stamp@@$C_@@    [ -z \"\$k\" ] || M+=(\"no timer stamps@@    true || M+=(\"no timer stamps@@check-parts 2.20: a timer stamp"
+ "2.20 reads no drift@@$C_@@    absent /var/lib/chrony/drift@@    :@@check-parts 2.20: chrony's drift"
+ "2.21 reads cloud-init's connection too@@$C_@@ -maxdepth 1 ! -name '*cloud-init*')@@ -maxdepth 1)@@check-parts 2.6: cloud-init's NetworkManager connection"
+ "the running machine's listener is not read@@$C_@@if [ \"\$RUNNING\" = 1 ] && ! lacking ss \"what listens on port 5355\"; then
+    l=\$(ss@@if false; then
+    l=\$(ss@@check-parts I9: ss on the running machine"
+ "I8 reads no unit file@@$C_@@owned \"\$u\" root 644 file@@:@@check-parts I8: no unit for the address lines at boot"
+ "I8 takes any unit file@@$C_@@if [ -f \"\$R\$u\" ] && ! cmp -s -- \"\$R\$u\"@@if false && ! cmp -s -- \"\$R\$u\"@@check-parts I8: a unit for the address lines that differs"
+ "I8 takes a unit not enabled@@$C_@@[ \"\$s\" = enabled ] || M+=(\"weaver-address-issue@@true || M+=(\"weaver-address-issue@@check-parts I8: the address lines' unit not enabled"
+ "fc takes four words@@$FC_@@[ \"\$#\" = 5 ] || usage@@true || usage@@finish-copy: four words are refused"
+ "fc takes any verb@@$FC_@@case \$VERB in plan | start | job) ;; *) usage ;; esac@@case \$VERB in *) ;; esac@@finish-copy: a verb it does not know"
+ "fc takes any account's name@@$FC_@@[[ \$ACCOUNT =~ ^[a-z_][a-z0-9_-]{0,31}\$ ]] || {@@true || {@@finish-copy: an account's name it cannot be"
+ "fc takes any version@@$FC_@@[[ \$VERSION =~ ^[0-9]+\\.[0-9]+\$ ]] || {@@true || {@@finish-copy: a version that is not two numbers"
+ "fc takes any WeaverAgent commit@@$FC_@@[[ \$WA =~ ^[0-9a-f]{40}\$ ]] || {@@true || {@@finish-copy: a short WeaverAgent commit"
+ "fc takes any WeaverWeb commit@@$FC_@@[[ \$WW =~ ^[0-9a-f]{40}\$ ]] || {@@true || {@@finish-copy: an upper-case WeaverWeb commit"
+ "fc runs not as root@@$FC_@@[ \"\$(id -u)\" = 0 ] || refuse@@true || refuse@@finish-copy: not as root"
+ "fc runs under another root@@$FC_@@    || refuse \"finish-copy acts on the running copy@@    || true \"finish-copy acts on the running copy@@finish-copy: under another root"
+ "fc takes an account that does not stand@@$FC_@@[ -n \"\$uid\" ] || refuse@@true || refuse@@finish-copy: an account that does not stand"
+ "fc takes root@@$FC_@@ || [ \"\$uid\" = 0 ]; then refuse@@; then refuse@@finish-copy: root is not the preparing account"
+ "fc takes the starting account@@$FC_@@if [ \"\$ACCOUNT\" = \"\$STARTING\" ] ||@@if false ||@@finish-copy: the starting account is not the preparing account"
+ "fc takes a system account@@$FC_@@|| refuse \"\$ACCOUNT is a system account@@|| true \"\$ACCOUNT is a system account@@finish-copy: a system account"
+ "fc takes another account beside@@$FC_@@[ -z \"\$others\" ] || refuse@@true || refuse@@finish-copy: a starting account that already stands"
+ "fc goes on with a part it does not do@@$FC_@@if [ -n \"\$outside\" ]; then@@if false; then@@finish-copy: plan: a part missing that the job does not do"
+ "fc refuses when the list differs@@$FC_@@outside=\$(awk -v keep=\" \$keep \" '\$2 == \"missing\" && index(keep, \" \" \$1 \" \") == 0 { print }' <<<\"\$parts\")@@outside=\$(awk -v keep=\" \$keep \" '(\$2 == \"missing\") != (index(keep, \" \" \$1 \" \") > 0) { print }' <<<\"\$parts\")@@finish-copy plan: a subset of the copy's parts"
+ "fc goes on when check-parts did not finish@@$FC_@@{ [ \"\$rc\" = 0 ] || [ \"\$rc\" = 1 ]; } || refuse@@true || refuse@@finish-copy: check-parts did not finish"
+ "fc goes on with no line for list 2@@$FC_@@[ -n \"\$(awk '\$1 ~ /^2\\.[0-9]+\$/' <<<\"\$parts\")\" ] || refuse@@true || refuse@@finish-copy: no list 2 lines"
+ "fc start does not read the parts@@$FC_@@start)
+    parts_read \"\$COPY_PARTS\"
+@@start)
+@@finish-copy: start: a part missing that the job does not do"
+ "fc start copies no walk@@$FC_@@cp -p -- \"\$REPO\"/walk/* \"\$R\$RUN_DIR/walk/\"@@true@@finish-copy start: the copy in /run/weaver-finish"
+ "fc start copies no units@@$FC_@@cp -p -- \"\${WEAVER_WEB_UNITS%/}\"/* \"\$R\$RUN_DIR/units/\"@@true@@finish-copy start: the copy in /run/weaver-finish"
+ "fc start's folder is not 0700@@$FC_@@mkdir -m 0700 -- \"\$R\$RUN_DIR\"@@mkdir -- \"\$R\$RUN_DIR\"@@finish-copy start: the copy in /run/weaver-finish"
+ "fc start goes on when systemd-run fails@@$FC_@@|| refuse \"systemd-run did not start the job@@|| true \"systemd-run did not start the job@@finish-copy start: systemd-run failing"
+ "fc job reads no parts@@$FC_@@parts_read \"\$COPY_PARTS\"
+# 1. The session.@@# 1. The session.@@finish-copy job: an act before plan's reading"
+ "fc job writes nothing to the serial console@@$FC_@@if [ \"\$VERB\" = job ] && [ -w \"\$TTY\" ]; then printf@@if false; then printf@@finish-copy job: a whole copy"
+ "fc job waits for no session@@$FC_@@while sessions; do@@while false; do@@finish-copy job: the order of its calls"
+ "fc job waits for a session without bound@@$FC_@@|| refuse \"\$ACCOUNT still has a session@@|| true \"\$ACCOUNT still has a session@@finish-copy job: a session that stands past the bound"
+ "fc job ends no user manager@@$FC_@@loginctl terminate-user \"\$ACCOUNT\" >/dev/null 2>&1@@:@@finish-copy job: the order of its calls"
+ "fc job waits for no process@@$FC_@@while pgrep -u \"\$ACCOUNT_UID\" >/dev/null 2>&1; do@@while false; do@@finish-copy job: processes that stand past the bound"
+ "fc job waits for a process without bound@@$FC_@@|| refuse \"Processes of@@|| true \"Processes of@@finish-copy job: processes that stand past the bound"
+ "fc job leaves cloud-init's files@@$FC_@@rm -rf -- \"\$R/etc/cloud\" \"\$R/var/lib/cloud\"@@:@@finish-copy job: a whole copy"
+ "fc job leaves the connection files@@$FC_@@find \"\$R/etc/NetworkManager/system-connections\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
+ "fc job leaves cloud-init's drop-in@@$FC_@@find \"\$R/etc/NetworkManager/conf.d\" -mindepth 1 -maxdepth 1 -name '*cloud-init*' -exec rm -rf -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
+ "fc job goes on when userdel fails@@$FC_@@        && refuse \"userdel did not take out \$ACCOUNT@@        && true \"userdel did not take out \$ACCOUNT@@finish-copy job: userdel failing"
+ "fc job leaves the sudo rule@@$FC_@@find \"\$R/etc/sudoers.d\" -mindepth 1 -maxdepth 1 -exec rm -f -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
+ "fc job's starting account is in no wheel@@$FC_@@--groups wheel @@@@finish-copy job: a whole copy"
+ "fc job sets no first password@@$FC_@@out=\$(printf '%s:%s\\n' \"\$STARTING\" \"\$STARTING\" | chpasswd 2>&1)@@out=\$(true)@@finish-copy job: a whole copy"
+ "fc job expires no first password@@$FC_@@out=\$(chage --lastday 0 \"\$STARTING\" 2>&1)@@out=\$(true)@@finish-copy job: a whole copy"
+ "fc job locks no root password@@$FC_@@out=\$(usermod --password '!' root 2>&1)@@out=\$(true)@@finish-copy job: a whole copy"
+ "fc job goes on when useradd fails@@$FC_@@|| unmake_starting \"useradd did not make@@|| true \"useradd did not make@@finish-copy job: useradd refusing refuses before the cut"
+ "fc job goes on when chpasswd fails@@$FC_@@|| refuse \"chpasswd did not@@|| true \"chpasswd did not@@finish-copy job: chpasswd refusing refuses before the cut"
+ "fc job goes on when chage fails@@$FC_@@|| refuse \"chage did not@@|| true \"chage did not@@finish-copy job: chage refusing refuses before the cut"
+ "fc job goes on when usermod fails@@$FC_@@|| refuse \"usermod did not@@|| true \"usermod did not@@finish-copy job: usermod refusing refuses before the cut"
+ "fc job keeps the machine identity@@$FC_@@out=\$({ : >\"\$R/etc/machine-id\" && chmod 0444 -- \"\$R/etc/machine-id\"; } 2>&1) || refuse@@out=\$({ chmod 0444 -- \"\$R/etc/machine-id\"; } 2>&1) || refuse@@finish-copy job: the machine identity after the cut"
+ "fc job keeps the credential secret@@$FC_@@rm -f -- \"\$R/var/lib/systemd/credential.secret\"
+@@
+@@finish-copy job: a whole copy"
+ "fc job keeps the host keys@@$FC_@@rm -f -- \"\$R\"/etc/ssh/ssh_host_*@@:@@finish-copy job: a whole copy"
+ "fc job stops no NetworkManager@@$FC_@@systemctl stop NetworkManager.service || refuse@@true || refuse@@finish-copy job: after the power-off"
+ "fc job goes on when NetworkManager does not stop@@$FC_@@systemctl stop NetworkManager.service || refuse@@systemctl stop NetworkManager.service || true@@finish-copy job: nm-stop failing"
+ "fc job stops no chronyd@@$FC_@@if systemctl --quiet is-active chronyd.service; then@@if false; then@@finish-copy job: after the power-off"
+ "fc job goes on when chronyd does not stop@@$FC_@@systemctl stop chronyd.service || refuse@@systemctl stop chronyd.service || true@@finish-copy job: chronyd-stop failing"
+ "fc job keeps NetworkManager's state@@$FC_@@find \"\$R/var/lib/NetworkManager\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
+ "fc job keeps the drift and the timer stamps@@$FC_@@rm -f -- \"\$R/var/lib/chrony/drift\" \"\$R\"/var/lib/systemd/timers/stamp-*@@:@@finish-copy job: a whole copy"
+ "fc job keeps the keys@@$FC_@@find \"\$R\$d\" -xdev -name 'authorized_keys*' -exec rm -f -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
+ "fc job reads no key under /var@@$FC_@@KEY_ROOTS=\"/ /root /home /var\"@@KEY_ROOTS=\"/ /root /home\"@@finish-copy job: keys under /home and /var on their own filesystems"
+ "fc job reads no key under /home@@$FC_@@KEY_ROOTS=\"/ /root /home /var\"@@KEY_ROOTS=\"/ /root /var\"@@finish-copy job: keys under /home and /var on their own filesystems"
+ "2.4 reads / alone@@$C_@@for d in / /root /home /var; do found@@for d in / /root; do found@@check-parts 2.4: keys under /home and /var on their own filesystems"
+ "fc job keeps the histories@@$FC_@@find \"\$R\$d\" \\( -name '.*history' -o -name .lesshst -o -name .viminfo \\) -prune -exec rm -rf -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
+ "fc job keeps the histories under /home@@$FC_@@for d in /root /home; do@@for d in /root; do@@finish-copy job: a whole copy"
+ "fc job empties no package cache@@$FC_@@bounded dnf clean all || refuse@@true || refuse@@finish-copy job: a whole copy"
+ "fc job goes on when dnf fails@@$FC_@@|| refuse \"dnf did not@@|| true \"dnf did not@@finish-copy job: dnf refusing refuses before the cut"
+ "fc job keeps lastlog2 and cloud-init's sshd drop-in@@$FC_@@rm -f -- \"\$R/var/lib/lastlog/lastlog2.db\" \"\$R/etc/ssh/sshd_config.d/50-cloud-init.conf\"@@:@@finish-copy job: a whole copy"
+ "fc job writes no /etc/hosts@@$FC_@@    out=\$({ printf '%s\\n' \"\$kept\" >\"\$R/etc/hosts\"; } 2>&1) || refuse@@    out=\$(true) || refuse@@finish-copy job: a whole copy"
+ "fc job keeps cloud-init's hosts header@@$FC_@@        /^# Your system has configured .manage_etc_hosts./ { cloud = 1 }
+@@@@finish-copy job: a whole copy"
+ "fc job keeps the template's blank lines@@$FC_@@        cloud && /^[[:space:]]*(#|\$)/ { next }@@        cloud && /^#/ { next }@@finish-copy job: the build target's /etc/hosts"
+ "fc job keeps the build target's names@@$FC_@@for (i = 2; i <= k; i++) if (!(f[i] in known)) next; print@@print@@finish-copy job: a whole copy"
+ "fc start runs while a job runs@@$FC_@@    inactive | failed) ;;@@    *) ;;@@finish-copy: start: a job that still runs"
+ "fc takes the job's record with another uid@@$FC_@@[ \"\$(head -n 1 -- \"\$R\$RECORD/starting-account\" 2>/dev/null)\" = \"\$s_uid\" ]@@true@@finish-copy: a starting account the job's record names with another uid"
+ "fc knows no starting account of its own@@$FC_@@        OURS=1 kept=\$STARTING@@        :@@finish-copy plan: the job's own starting account"
+ "fc takes a group of the starting account's name@@$FC_@@        if awk -F: -v n=\"\$STARTING\" '\$1 == n { f = 1 } END { exit !f }' \"\$R/etc/group\" 2>/dev/null; then@@        if false; then@@finish-copy: a group named for the starting account"
+ "fc takes a home of the starting account's name@@$FC_@@        if [ -e \"\$R/home/\$STARTING\" ] || [ -L \"\$R/home/\$STARTING\" ]; then@@        if false; then@@finish-copy: a home named for the starting account"
+ "fc's parts hold no H3@@$FC_@@COPY_PARTS=\"F3 H1 H3 @@COPY_PARTS=\"F3 H1 @@finish-copy plan: H3: exit"
+ "fc's parts hold no 2.22@@$FC_@@2.19 2.20 2.21 2.22 2.23\"@@2.19 2.20 2.21 2.23\"@@finish-copy plan: on a copy"
+ "the cut's parts hold no 2.22@@$FC_@@2.8 2.20 2.21 2.22 2.23\"@@2.8 2.20 2.21 2.23\"@@finish-copy job: a whole copy"
+ "fc job reads no parts before the cut@@$FC_@@parts_read \"\$CUT_PARTS\"
+@@@@finish-copy job: reading refusing took the way in"
+ "fc job marks the cut before userdel@@$FC_@@its sudo rule.\"
+out=\$(userdel \"\$ACCOUNT\" 2>&1); ust=\$?@@its sudo rule.\"
+CUT=1
+out=\$(userdel \"\$ACCOUNT\" 2>&1); ust=\$?@@finish-copy job: userdel refusing took the way in"
+ "fc job's refusal does not say the way in stands@@$FC_@@        if [ \"\$CUT\" = 0 ]; then@@        if false; then@@finish-copy job: session refusing took the way in"
+ "fc job leaves the starting account its record failed@@$FC_@@    if awk -F: -v n=\"\$STARTING\" '\$1 == n { f = 1 } END { exit !f }' \"\$R/etc/passwd\"; then@@    if false; then@@finish-copy job: the record's refusal left weaver standing"
+ "fc job makes its own starting account again@@$FC_@@if [ \"\$OURS\" = 1 ]; then
+    say@@if false; then
+    say@@finish-copy job: a second start after chpasswd"
+ "fc job stops no timer@@$FC_@@systemctl stop '*.timer' || refuse@@true || refuse@@finish-copy job: after the power-off"
+ "fc job goes on when the timers do not stop@@$FC_@@|| refuse \"The timers did not stop@@|| true \"The timers did not stop@@finish-copy job: timers refusing refuses before the cut"
+ "fc job keeps the account files' backups@@$FC_@@for f in \$BACKUPS; do rm -f -- \"\$R\$f\"; done@@:@@finish-copy job: a whole copy"
+ "fc job keeps its record@@$FC_@@rm -rf -- \"\$R\$RECORD\"
+@@@@finish-copy job: a whole copy"
+ "fc job goes on when seal fails@@$FC_@@[ \"\$rc\" = 0 ] || refuse \"seal did not@@true || refuse \"seal did not@@finish-copy job: seal refusing"
+ "fc job goes on when finish fails@@$FC_@@[ \"\${PIPESTATUS[0]}\" = 0 ] || refuse@@true || refuse@@finish-copy job: finish refusing"
+ "fc job leaves a half-made account after useradd@@$FC_@@    if awk -F: -v n=\"\$STARTING\" '\$1 == n { f = 1 } END { exit !f }' \"\$R/etc/passwd\"; then@@    if false; then@@finish-copy job: useradd failing partway left weaver standing"
+ "fc job does not check the clean-up of the starting account@@$FC_@@            || refuse \"\$1\" \"\$STARTING stands half made@@            || true \"\$1\" \"\$STARTING stands half made@@finish-copy job: a failed clean-up's words"
+ "fc job says nothing of the starting account's state@@$FC_@@refuse \"\$1\" \"\$STARTING does not stand. \$2\"@@refuse \"\$1\" \"\$2\"@@finish-copy job: useradd failing did not say weaver's state"
+ "fc job refuses a userdel that wrote the account files@@$FC_@@    awk -F: -v n=\"\$ACCOUNT\" '\$1 == n { f = 1 } END { exit !f }' \"\$R/etc/passwd\" \\
+        && refuse@@    true \\
+        && refuse@@finish-copy job: userdel failing partway"
+ "fc job runs userdel -r@@$FC_@@out=\$(userdel \"\$ACCOUNT\" 2>&1); ust=\$?@@out=\$(userdel -r \"\$ACCOUNT\" 2>&1); ust=\$?@@finish-copy job: the order of its calls"
+ "fc job leaves the preparing account's home@@$FC_@@out=\$(rm -rf -- \"\$R\$HOME_OF\" 2>&1) || refuse@@out=\$(true) || refuse@@finish-copy job: userdel failing partway"
+ "fc job leaves the preparing account's mail spool@@$FC_@@out=\$(rm -f -- \"\$R/var/spool/mail/\$ACCOUNT\" 2>&1) || refuse@@out=\$(true) || refuse@@finish-copy job: userdel failing partway"
+ "fc job takes any home@@$FC_@@*) refuse \"\$ACCOUNT's home is@@:) refuse \"\$ACCOUNT's home is@@finish-copy job: home refusing refuses before the cut"
+ "fc job takes the connection files before the cut@@$FC_@@parts_read \"\$CUT_PARTS\"
+@@find \"\$R/etc/NetworkManager/system-connections\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
+parts_read \"\$CUT_PARTS\"
+@@finish-copy job: reading refusing took the way in"
+ "the cut's parts hold no 2.21@@$FC_@@2.8 2.20 2.21 2.22 2.23\"@@2.8 2.20 2.22 2.23\"@@finish-copy job: a whole copy"
+ "the cut's parts hold no 2.6@@$FC_@@2.5 2.6 2.8 2.20 2.21 2.22 2.23\"@@2.5 2.8 2.20 2.21 2.22 2.23\"@@finish-copy job: a whole copy"
+ "fc job's refusal does not name the connection files@@$FC_@@, the host keys and the connection files stand as they stood.@@ and the host keys stand as they stood.@@finish-copy job: session refusing took the way in"
+ "fc job bounds no wait@@$FC_@@out=\$(timeout \"\$BOUND\" \"\$@\" 2>&1); rc=\$?@@out=\$(\"\$@\" 2>&1); rc=\$?@@finish-copy job: the order of its calls"
+ "fc job reads a timeout as a failure@@$FC_@@[ \"\$rc\" != 124 ] || refuse \"\$* did not end@@true || refuse \"\$* did not end@@finish-copy job: dnf-hang refusing refuses before the cut"
+ "fc job stops the timers unbounded@@$FC_@@bounded systemctl stop '*.timer'@@systemctl stop '*.timer'@@finish-copy job: timers-hang refusing refuses before the cut"
+ "fc job stops NetworkManager unbounded@@$FC_@@bounded systemctl stop NetworkManager.service@@systemctl stop NetworkManager.service@@finish-copy job: nm-hang failing refuses"
+ "I8 reads no tmpfiles line@@$C_@@owned \"\$t\" root 644 file@@:@@check-parts I8: no tmpfiles line for the address lines' folder"
+ "I8 takes any tmpfiles line@@$C_@@if [ -f \"\$R\$t\" ] && ! cmp -s -- \"\$R\$t\"@@if false && ! cmp -s -- \"\$R\$t\"@@check-parts I8: a tmpfiles line that differs"
+ "lacking finds every program@@$C_@@    command -v -- \"\$1\" >/dev/null 2>&1 && return 1
+@@    return 1
+@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+ "an unread line reads ok@@$C_@@    elif [ -n \"\$unread\" ]; then@@    elif false; then@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+ "a missing line hides what it could not read@@$C_@@\"\$joined\${unread:+, and not read: \$unread}\"@@\"\$joined\"@@check-parts A1: missing beside unread"
+ "an unread reading exits 0@@$C_@@[ \"\$COUNT_UNREAD\" = 0 ] || exit 3@@true@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+ "the last line counts no unread@@$C_@@\$COUNT_NOTRUN not run, \$COUNT_UNREAD unread, @@\$COUNT_NOTRUN not run, @@a complete root's last line"
+ "A1 reads cloud-init with no rpm@@$C_@@no_rpm \"cloud-init removed\" || @@@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+ "A5 reads the packages with no rpm@@$C_@@no_rpm \"the packages sudo and coreutils\" || @@@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+ "2.6 reads cloud-init with no rpm@@$C_@@no_rpm \"the package cloud-init\" || @@@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+ "2.7 reads a guest agent with no rpm@@$C_@@if ! no_rpm \"a guest agent's package\"; then@@if true; then@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+ "2.23 reads sshd's units with no systemctl@@$C_@@if ! lacking systemctl \"sshd.service and sshd.socket, off\"; then@@if true; then@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
+ "I1 reads NetworkManager with no systemctl@@$C_@@lacking systemctl \"NetworkManager.service, enabled\" || @@@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
+ "I7 reads the masks with no systemctl@@$C_@@lacking systemctl \"every unit masked\" ||
+@@@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
+ "I8 reads its unit with no systemctl@@$C_@@if ! lacking systemctl \"weaver-address-issue.service, enabled\"; then@@if true; then@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
+ "F4 reads its unit with no systemctl@@$C_@@    lacking systemctl \"the unit \$u, enabled\" || [@@    [@@check-parts F4 I1 I7 I8 I11 2.23: with no systemctl"
+ "I4 reads coredump with no systemd-analyze@@$C_@@if ! lacking systemd-analyze \"coredump's settings\"; then@@if true; then@@check-parts I4: with no systemd-analyze"
+ "H2 runs with no sshd@@$C_@@    if lacking sshd \"sshd's settings\" || lacking@@    if lacking@@check-parts H2: with no sshd"
+ "H2 runs with no ssh-keygen@@$C_@@ || lacking ssh-keygen \"sshd's settings, read with a throwaway key\"; then@@; then@@check-parts H2: with no ssh-keygen"
+ "A4 runs with no python3@@$C_@@elif lacking python3 \"the stack's program check\"; then
+    report A4
+@@@@check-parts A4: with no python3"
+ "I9 runs with no ss@@$C_@@if [ \"\$RUNNING\" = 1 ] && ! lacking ss \"what listens on port 5355\"; then@@if [ \"\$RUNNING\" = 1 ]; then@@check-parts I9: with no ss"
+ "seal seals over an unread item@@$S_@@if [ -n \"\$unread\" ]; then
+    echo \"Not sealed. check-parts could not read@@if false; then
+    echo \"Not sealed. check-parts could not read@@seal: with no rpm"
+ "seal calls an unread item not done@@$S_@@ && \$2 != \"unread\" { print }@@ { print }@@seal: with no rpm"
+ "finish powers off over an unread part@@$F_@@if [ -n \"\$unread\" ] && [ -z \"\$held\" ]; then@@if false; then@@finish: with no rpm it refuses"
+ "finish-copy plans over an unread part@@$FC_@@    if [ -n \"\$unread\" ]; then
+        say \"Not finished. check-parts could not read@@    if false; then
+        say \"Not finished. check-parts could not read@@finish-copy plan: with no rpm"
+ "H2's copy keeps each Include pointing at the machine reading@@$C_@@args=\"\$args \\\"\$top\$p\\\"\"@@args=\"\$args \\\"\$p\\\"\"@@check-parts H2, on another root: the root's own drop-ins, nested include and link read"
+ "H2's copy takes no nested include@@$C_@@q+=(\"\$((dep + 1)) \$dir/\${m##*/}\")@@[ \"\$dep\" = 0 ] && q+=(\"\$((dep + 1)) \$dir/\${m##*/}\")@@check-parts H2, on another root: the root's own drop-ins, nested include and link read"
+ "H2's copy follows a link on the machine reading@@$C_@@        if [ -L \"\$R\$out/\$c\" ]; then
+            n=\$((n + 1))@@        if false; then
+            n=\$((n + 1))@@check-parts H2, on another root: the root's own drop-ins, nested include and link read"
+ "H2's copy takes a relative Include from the machine reading@@$C_@@                    case \$a in /*) p=\$a ;; *) p=/etc/ssh/\$a ;; esac@@                    case \$a in /*) p=\$a ;; *) p=\$a ;; esac@@check-parts H2, on another root: a relative Include"
+ "H2's copy has no depth bound@@$C_@@[ \"\$dep\" -le 16 ] || { M+=@@true || { M+=@@check-parts H2, on another root: includes deeper than sshd's 16"
+ "H2's copy takes a file it cannot read@@$C_@@[ -f \"\$R\$real\" ] && [ -r \"\$R\$real\" ] \\
+@@[ -f \"\$R\$real\" ] \\
+@@check-parts H2, on another root: a settings file the root holds that cannot be read"
+ "H2's copy is left in the scratch folder@@$C_@@rm -rf -- \"\$d/settings\"; @@@@check-parts H2, on another root: the root's own drop-ins, nested include and link read"
+ "H2 copies the settings on the running machine too@@$C_@@        if [ \"\$RUNNING\" = 0 ]; then
+            if sshd_tree@@        if true; then
+            if sshd_tree@@check-parts H2, on the running machine"
+ "H2 on another root reads the root's main file in place@@$C_@@if sshd_tree \"\$d/settings\"; then cfg=\$d/settings/etc/ssh/sshd_config; else cfg=; fi@@if sshd_tree \"\$d/settings\"; then :; else cfg=; fi@@check-parts H2, on another root: the root's own drop-ins, nested include and link read"
+ "fc's job unit takes no context@@$FC_@@out=\$(systemd-run --unit=\"\$UNIT\" --collect --no-block \"\${UNIT_OPTS[@]}\" @@out=\$(systemd-run --unit=\"\$UNIT\" --collect --no-block @@finish-copy start: exit"
+ "fc's reading takes no context@@$FC_@@--wait --pipe --quiet --collect \"\${UNIT_OPTS[@]}\" @@--wait --pipe --quiet --collect --expand-environment=no @@finish-copy plan: in a unit with the job's context"
+ "fc plan reads outside a unit@@$FC_@@    if [ \"\$VERB\" = job ]; then
+        MAKE_ROOT=@@    if true; then
+        MAKE_ROOT=@@finish-copy plan: a refusal in the unit alone"
+ "fc's reading is not waited for@@$FC_@@--unit=\"\$READ_UNIT\" --wait --pipe@@--unit=\"\$READ_UNIT\" --pipe@@finish-copy plan: in a unit with the job's context"
+ "the units read $ and %@@$FC_@@UNIT_OPTS=(--expand-environment=no -p@@UNIT_OPTS=(-p@@finish-copy start: exit"
+ "fc's reading carries no test settings@@$FC_@@ \${MAKE_SCRATCH+-E \"MAKE_SCRATCH=\$MAKE_SCRATCH\"}@@@@finish-copy start: the reading's unit"
+ "fc's reading's refusal names no unit@@$FC_@@\$([ \"\$VERB\" = job ] || echo \", read in the unit \$READ_UNIT\")@@@@finish-copy: plan: a reading whose unit does not start"
+ "check-parts says no words@@$C_@@    printf '%s' \"\${l:-it exited \$2 and said nothing}\"
+}
+# lacking@@    printf '%s' \"it exited \$2\"
+}
+# lacking@@check-parts H2, on another root: an ssh-keygen"
+ "ssh-keygen's words are not kept@@$C_@@which ssh-keygen did not make: \$(said \"\$kg\" \"\$kst\")@@which ssh-keygen did not make@@check-parts H2, on another root: an ssh-keygen"
+ "sshd's words are not kept@@$C_@@M+=(\"sshd -T, which did not run: \$(said \"\$t\" \"\$kst\")\")@@M+=(\"sshd -T, which did not run\")@@check-parts H2, on another root: an sshd -T that does not run is"
+ "sshd's words for the starting account are not kept@@$C_@@which did not run: \$(said \"\$t\" \"\$?\")\")@@which did not run\")@@for the starting account"
+ "sshd's status is not kept@@$C_@@M+=(\"sshd -T, which did not run: \$(said \"\$t\" \"\$kst\")\")@@M+=(\"sshd -T, which did not run: \$(said \"\$t\" 0)\")@@an sshd -T that fails with no words"
+ "fc says no words@@$FC_@@    printf '%s' \"\${l:-it exited \$2 and said nothing}\"
+}
+# bounded@@    printf '%s' \"it exited \$2\"
+}
+# bounded@@finish-copy job: nm-stop failing refuses"
+ "fc's timers refusal says no words@@$FC_@@again after the cut: \$(said \"\$out\" \"\$?\")\"@@again after the cut.\"@@finish-copy job: timers refusing"
+ "fc's NetworkManager refusal says no words@@$FC_@@written again: \$(said \"\$out\" \"\$?\")\"
+if@@written again.\"
+if@@finish-copy job: nm-stop failing refuses"
+ "fc's chronyd refusal says no words@@$FC_@@its drift would be written again: \$(said \"\$out\" \"\$?\")\"@@its drift would be written again.\"@@finish-copy job: chronyd-stop failing refuses"
+ "fc's hosts refusal says no words@@$FC_@@\"/etc/hosts could not be written: \$(said \"\$out\" \"\$?\")\"@@\"/etc/hosts could not be written.\"@@finish-copy job: hosts refusing"
+ "fc's record refusal says no words@@$FC_@@could not be written in \$RECORD: \$(said \"\$out\" \"\$?\")\"@@could not be written in \$RECORD.\"@@finish-copy job: record refusing"
+ "fc's stopped check-parts says no words@@$FC_@@did not run to its end: \$(said \"\$(not_a_part \"\$parts\")\" \"\$rc\")\"@@did not run to its end: \$(said \"\" \"\$rc\")\"@@finish-copy: check-parts did not finish"
+ "fc's missing list 2 says no words@@$FC_@@. It said: \$(said \"\$parts\" \"\$rc\")\"@@.\"@@finish-copy: no list 2 lines"
+ "finish's stopped check-parts says no words@@$F_@@did not run to its end: \${l:-it exited \$rc and said nothing}\"@@did not run to its end\"@@finish: check-parts did not finish"
+ "an earlier making's first-login drop-in passes@@$C_@@    absent /etc/ssh/sshd_config.d/90-weaver-first-login.conf
+@@@@check-parts H2: the first login's drop-in of earlier makings, standing, is missing"
+ "the preset is not read@@$C_@@    [ \"\$v\" = disable ] || M+=(\"the preset disable \$u@@    true || M+=(\"the preset disable \$u@@check-parts H4: no preset of the appliance's, so Fedora's enables sshd at the first boot, is missing"
+ "the presets are read last name first@@$C_@@grep -E '\\.preset\$'; done | LC_ALL=C sort -u)@@grep -E '\\.preset\$'; done | LC_ALL=C sort -ru)@@check-parts H4: a preset read before the appliance's that enables sshd is missing"
+ "a preset in /etc hides none of its name@@$C_@@            break
+        done
+    done < <(for dd in \$PRESET_DIRS@@        done
+    done < <(for dd in \$PRESET_DIRS@@check-parts H4: the appliance's preset hidden by an empty one of its name in /etc is missing"
+ "a unit no preset names reads disabled@@$C_@@    echo enable
+}@@    echo disable
+}@@check-parts H4: with no preset at all, systemd enables every unit, and that is missing"
+ "no-auto-default is not read@@$C_@@elif [ \"\$nad_v\" != '*' ]; then@@elif false; then@@check-parts I10: no drop-in for no-auto-default, so every wired card comes up by DHCP, is missing"
+ "no-auto-default is read in any section@@$C_@@             m && /^[[:space:]]*no-auto-default@@             /^[[:space:]]*no-auto-default@@check-parts I10: the key under another section is missing"
+ "a list changed by += or -= is read whole@@$C_@@if [[ \$nad =~ ^[[:space:]]*no-auto-default[[:space:]]*[-+]= ]]; then@@if false; then@@check-parts I10: a list changed by -= is missing"
+ "/etc's drop-ins are read before the main file@@$C_@@    echo /etc/NetworkManager/NetworkManager.conf
+    nm_dropins /etc/NetworkManager/conf.d
+@@    nm_dropins /etc/NetworkManager/conf.d
+    echo /etc/NetworkManager/NetworkManager.conf
+@@check-parts I10: NetworkManager's order"
+ "a drop-in in /etc hides none in /run@@$C_@@    nm_dropins /run/NetworkManager/conf.d /etc/NetworkManager/conf.d
+@@    nm_dropins /run/NetworkManager/conf.d
+@@check-parts I10: the appliance's drop-in hidden by an empty one of its name in /etc is missing"
+ "the file NetworkManager writes is not read@@$C_@@    echo /var/lib/NetworkManager/NetworkManager-intern.conf)@@    true)@@check-parts I10 2.8: the file NetworkManager writes itself, read last, unsetting it is missing"
+ "sshd enabled in the appliance passes@@$C_@@        case \$st in enabled | enabled-runtime | linked | linked-runtime | alias) M+=(\"\$u off, not \$st\") ;; esac@@        :@@check-parts 2.23: sshd.service enabled in the appliance is missing"
+ "rpm runs on a root with no database@@$C_@@    [ ! -L \"\$R/var/lib/rpm\" ] && [ -f \"\$R/var/lib/rpm/rpmdb.sqlite\" ] && return 1
+    U+=@@    return 1
+    U+=@@check-parts: a root with no rpm database"
+ "SSH stays on after the cut@@$FC_@@        bounded systemctl --root=\"\$ROOTED\" disable -- \"\$u\" || refuse \"\$u could not be disabled: \$(said \"\$out\" \"\$?\")\" ;;@@        : ;;@@finish-copy job: SSH off after the cut"
+ "a disable that fails goes on@@$FC_@@|| refuse \"\$u could not be disabled: \$(said \"\$out\" \"\$?\")\" ;;@@|| true ;;@@finish-copy job: a disable that fails"
+ "SSH is disabled with no bound@@$FC_@@        bounded systemctl --root=\"\$ROOTED\" disable -- \"\$u\"@@        systemctl --root=\"\$ROOTED\" disable -- \"\$u\"@@finish-copy job: SSH off after the cut"
+ "a unit already off is disabled again@@$FC_@@    case \$st in
+    enabled | enabled-runtime | linked | linked-runtime | alias)@@    case enabled in
+    enabled | enabled-runtime | linked | linked-runtime | alias)@@finish-copy job: SSH off after the cut"
+ "SSH goes off before the cut@@$FC_@@say \"The cut: from here no account can log in over SSH, and these lines are the record.\"@@systemctl --root=\"\$ROOTED\" disable -- sshd.service >/dev/null 2>&1; say \"The cut: from here no account can log in over SSH, and these lines are the record.\"@@finish-copy job: SSH off after the cut"
+ "check-parts accepts an identity reading uninitialized@@$C_@@    M+=(\"the machine identity, an empty file, not uninitialized, which makes a first boot\")@@    :@@check-parts 2.1: a machine identity reading uninitialized, a first boot, is missing"
+ "fc writes uninitialized as the identity@@$FC_@@out=\$({ : >\"\$R/etc/machine-id\" && chmod 0444@@out=\$({ printf 'uninitialized\\n' >\"\$R/etc/machine-id\" && chmod 0444@@finish-copy job: the machine identity after the cut"
+ "fc leaves the identity absent@@$FC_@@out=\$({ : >\"\$R/etc/machine-id\" && chmod 0444 -- \"\$R/etc/machine-id\"; } 2>&1) || refuse@@out=\$(rm -f -- \"\$R/etc/machine-id\" 2>&1) || refuse@@finish-copy job: the machine identity after the cut"
+ "I6 reads no unit file@@$C_@@weaver-web-gate-con@.service; do
+    owned \"/etc/systemd/system/\$u\" root 644 file@@weaver-web-gate-con@.service; do
+    :@@check-parts I6: no unit for admin-con is missing"
+ "I6 reads no account in admin-con's unit@@$C_@@    one User 'User=weaver-admincon' ||@@    true ||@@check-parts I6: admin-con's unit running it as another account is missing"
+ "I6 reads no group in admin-con's unit@@$C_@@    one Group 'Group=weaver-admincon' ||@@    true ||@@check-parts I6: admin-con's unit running it in another group is missing"
+ "I6 reads no config path in admin-con's unit@@$C_@@    one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@    true || one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@check-parts I6: admin-con's unit reading the escaped instance's config is missing"
+ "I6 reads every section@@$C_@@    svc=\$(awk '/^[[:space:]]*\\[/ { s = (\$0 ~ /^\\[Service\\][[:space:]]*\$/); next } s' \"\$R\$au\")@@    svc=\$(cat -- \"\$R\$au\")@@check-parts I6: the account and group outside [Service] are missing"
+ "I6 counts no assignment@@$C_@@[ \"\$(grep -cE \"^[[:space:]]*\$1[[:space:]]*=\" <<<\"\$svc\")\" = 1 ] && @@@@check-parts I6: a later assignment running admin-con as another account is missing"
+ "I6 reads a prefixed command@@$C_@@'ExecStart=/[^ ]+ (.* )?--config@@'ExecStart=[^ ]+ (.* )?--config@@check-parts I6: a command with a prefix is missing"
+ "I6 reads a continued line@@$C_@@    ! grep -qE '\\\\[[:space:]]*\$' -- \"\$R\$au\" ||@@    true ||@@check-parts I6: a continued line is missing"
+ "I6 reads a DynamicUser@@$C_@@    ! grep -qE '^[[:space:]]*DynamicUser[[:space:]]*=' -- \"\$R\$au\" ||@@    true ||@@check-parts I6: DynamicUser is missing"
+ "I6 reads nothing beside the unit@@$C_@@    unit_alone \"\$au\" User Group ExecStart DynamicUser@@    :@@check-parts I6: a drop-in folder of admin-con's unit is missing"
+ "I6 reads no dash prefix@@$C_@@    while [[ \$n == *-* ]]; do n=\${n%-*}; dirs+=(\"\$n-.\$type.d\"); done@@    :@@check-parts I6: a drop-in folder of a dash prefix is missing"
+ "I6 reads no system.control@@$C_@@UNIT_DIRS=\"/etc/systemd/system.control @@UNIT_DIRS=\"@@check-parts I6: admin-con's unit in system.control is missing"
+ "I6 reads no instance's file@@$C_@@\"\$R\$d/\$stem\"*\".\$type\" \"\$R\$d/\$stem\"*\".\$type.d\"@@\"\$R\$d/\$stem.\$type\" \"\$R\$d/\$stem\"*\".\$type.d\"@@check-parts I6: a file of an instance of admin-con is missing"
+ "I6 reads no instance's folder@@$C_@@\"\$R\$d/\$stem\"*\".\$type.d\" \"\${dirs@@\"\$R\$d/\$stem.\$type.d\" \"\${dirs@@check-parts I6: a drop-in folder for an instance of admin-con is missing"
+ "I6 passes every service.d@@$C_@@\"\${dirs[@]/#/\$R\$d/}\" \"\$R\$d/\$type.d\"; do@@\"\${dirs[@]/#/\$R\$d/}\"; do@@check-parts I6: a folder of every service's drop-ins outside /usr/lib is missing"
+ "I6 reads no key in the distribution's drop-ins@@$C_@@                        ! grep -qE \"^[[:space:]]*\$k[[:space:]]*=\" -- \"\$f\" ||@@                        true ||@@check-parts I6: the distribution's drop-in assigning User is missing"
+ "I6 reads the distribution's links@@$C_@@                    if [ ! -f \"\$f\" ] || [ -L \"\$f\" ]; then M+=@@                    if false; then M+=@@check-parts I6: the distribution's drop-in that is not a plain file is missing"
+ "I6 refuses the distribution's drop-ins@@$C_@@            if [ \"\${e#\"\$R\"}\" = \"/usr/lib/systemd/system/\$type.d\" ] && [ -d \"\$e\" ] && [ ! -L \"\$e\" ]; then@@            if false; then@@check-parts I6: the distribution's drop-ins assigning no key it reads are ok"
+ "I6 refuses no unnamed folder@@$C_@@if [ -z \"\$UNITS\" ] || [ ! -d \"\$UNITS\" ]; then M+=@@if false; then M+=@@check-parts I6: no folder of WeaverWeb's rendered units named is missing"
+ "I6 compares no unit@@$C_@@[ -f \"\$R/etc/systemd/system/\$u\" ] && ! cmp -s --@@false && ! cmp -s --@@check-parts I6: a unit for admin-con that differs from this one is missing"
+ "I6 reads no gate-con unit@@$C_@@for u in weaver-web-admin-con@.service weaver-web-gate-con@.path weaver-web-gate-con@.service; do@@for u in weaver-web-admin-con@.service; do@@check-parts I6: no path unit for gate-con is missing"
+ "I6 reads no instance of gate-con@@$C_@@    [ -z \"\$i\" ] || M+=(\"no instance of gate-con's units enabled before an agent is made, not \$i\")@@    :@@check-parts I6: an instance of gate-con's path unit enabled before an agent is made is missing"
+ "I6 looks for no instance of gate-con's service@@$C_@@ -o -name 'weaver-web-gate-con@?*.service' \\)@@ \\)@@check-parts I6: an instance of gate-con's service enabled before an agent is made is missing"
+ "C1 does not need the admin service's binary@@$C_@@weaver-gate weaver-spu weaver-state weaver-admin-service busybox; do@@weaver-gate weaver-spu weaver-state busybox; do@@check-parts C1: no weaver-admin-service is missing"
+ "D5 reads no weaver-admin account@@$C_@@sys_account weaver-admin
+@@@@check-parts D5: no weaver-admin account is missing"
+ "pairing/admin may be admin-con's@@$C_@@owned /etc/weaver-web/pairing/admin root 700@@owned /etc/weaver-web/pairing/admin weaver-admincon 700@@check-parts E: pairing/admin that is not root's is missing"
+ "I11 reads no unit file@@$C_@@for u in weaver-admin.socket weaver-admin.service; do
+    owned \"/etc/systemd/system/\$u\" root 644 file@@for u in weaver-admin.socket weaver-admin.service; do
+    :@@check-parts I11: no socket unit for the weaver-admin service is missing"
+ "I11 reads no ExecStart@@$C_@@if [ -f \"\$au\" ] && { @@if false && { @@check-parts I11: a service unit whose ExecStart names another program is missing"
+ "I11 takes a second ExecStart@@$C_@@[ \"\$(grep -c '^ExecStart=' -- \"\$au\")\" != 1 ] || @@@@check-parts I11: a service unit with a second ExecStart is missing"
+ "I11 reads no unit active@@$C_@@            [ \"\$a\" = active ] || M+=(\"\$u active, not \${a:-unread}\")@@            :@@check-parts I11: an inactive unit"
+ "I11 asks active on any root@@$C_@@        if [ \"\$RUNNING\" = 1 ]; then
+            a=@@        if true; then
+            a=@@check-parts I11: active on the running machine"
+ "I11 reads no unit's state@@$C_@@        [ \"\$s\" = enabled ] || M+=(\"\$u enabled, not \${s:-unread}\")@@        :@@check-parts I11: the service's socket not enabled is missing"
+ "I6 reads no instance@@$C_@@    [ -z \"\$i\" ] || M+=(\"no instance of admin-con's unit enabled before the walk, not \$i\")@@    :@@check-parts I6: an instance of admin-con enabled before the walk is missing"
+)
+# One row for each report line: what the part's check found, and what it could not read,
+# is dropped before it is told.
+while IFS= read -r -d '' row; do P+=("$row"); done < <(python3 -I - "$ROOT/$C_" "$C_" <<'PYEOF'
+import re, sys
+path, rel = sys.argv[1:]
+text = open(path).read()
+groups = {"I5": "I5 2.15", "2.15": "I5 2.15", "H3": "H3 2.4"}
+for line in text.split("\n"):
+    m = re.match(r"^(\s*)report (\S+)(.*)$", line)
+    if not m or text.count(line + "\n") != 1:
+        continue
+    ident = m.group(2)
+    want = "check-parts %s:" % groups.get(ident, ident)
+    new = "%sM=() U=(); report %s%s" % (m.group(1), ident, m.group(3))
+    sys.stdout.write("what %s finds is dropped@@%s@@%s\n@@%s\n@@%s\0" % (ident, rel, line, new, want))
+PYEOF
+)
+fails=0 runs=0
+for spec in "${P[@]}"; do
+    name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}
+    new=${rest%%@@*}; want=${rest#*@@}
+    [ -z "$ONLY" ] || [ "$name" = "$ONLY" ] || continue
+    runs=$((runs + 1))
+    C=$(mktemp -d "$ROOT/runs/perturb-make-XXXXXX")
+    cp -rp "$ROOT"/{walk,tests,make} "$C/"
+    if ! python3 -I - "$C/$rel" "$old" "$new" <<'PYEOF'
+import sys
+p, old, new = sys.argv[1:]
+s = open(p).read()
+if s.count(old) != 1:
+    sys.exit("the text to change stands %d times in %s" % (s.count(old), p))
+open(p, "w").write(s.replace(old, new))
+PYEOF
+    then echo "NOT RUN  $name"; fails=$((fails + 1)); rm -rf -- "$C"; continue; fi
+    timeout 900 bash "$C/tests/test-make.sh" >"$C.out" 2>&1; rc=$?
+    out=$(<"$C.out")
+    # The match reads all its input: a grep -q that stops early can end the first grep by
+    # SIGPIPE, which pipefail counts as no match.
+    if [ "$rc" != 0 ] && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
+        echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
+    else
+        echo "MISSED   $name (exit $rc, its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))
+    fi
+    chmod -R u+rwX -- "$C" 2>/dev/null; rm -rf -- "$C"
+done
+[ "$runs" -gt 0 ] || { echo "NOT RUN  no row is named $ONLY"; fails=$((fails + 1)); }
+echo "== $runs run, $fails missed or not run"
+[ "$fails" = 0 ]

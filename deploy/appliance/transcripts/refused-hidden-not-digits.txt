@@ -1,0 +1,12 @@
+## refused-hidden-not-digits
+## The reader's count of hidden lines is not digits.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+
+Setup cannot check its files against the appliance's record.
+Its reason is in /var/lib/weaver-setup/files.log. Start the VM again. If this comes back, the appliance file is damaged.

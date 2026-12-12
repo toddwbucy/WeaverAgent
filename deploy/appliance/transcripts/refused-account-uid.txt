@@ -1,0 +1,8 @@
+## refused-account-uid
+## The gate connector's account is a person's, above the system range.
+
+
+This setup is not complete. It lacks:
+  the account weaver-gatecon, as a system account with no login and a group of its own
+  the folder /etc/weaver-web/pairing/gate, owned by weaver-gatecon, mode 0700
+Use an appliance file whose setup is complete.

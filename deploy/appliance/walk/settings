@@ -1,0 +1,13 @@
+# The setup walk's settings. Each one is a ruling still to be made, so each is empty,
+# and the walk does not start while one is empty.
+#
+# WALK_RUNNER: who runs the walk.
+#   root  root logs in at the console or over SSH and types weaver-setup.
+#   sudo  an account with sudo logs in at the console or over SSH and types
+#         sudo weaver-setup. The starting account is that account.
+WALK_RUNNER=
+#
+# SECOND_RUN: what a run does on a machine that is already paired.
+#   stop  it says the machine is paired and stops.
+#   ask   it says so, checks the network and the card again, and leaves the disks alone.
+SECOND_RUN=

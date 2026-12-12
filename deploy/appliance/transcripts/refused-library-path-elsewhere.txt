@@ -1,0 +1,16 @@
+## refused-library-path-elsewhere
+## The stack's record, as made, names a folder that does not hold the agent's libraries.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  libcudart.so.13  (a library a program needs, not found)
+  libcublas.so.13  (a library a program needs, not found)
+  libcurand.so.10  (a library a program needs, not found)
+  libggml-base.so.0  (a library a program needs, not found)
+  libggml.so.0  (a library a program needs, not found)
+  libllama.so.0  (a library a program needs, not found)
+Make this machine again from the appliance file.

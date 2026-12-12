@@ -1,0 +1,7 @@
+## refused-account-shape
+## The account weaver-pair takes a login shell.
+
+
+This setup is not complete. It lacks:
+  the account weaver-pair, as a system account with no login and a group of its own
+Use an appliance file whose setup is complete.

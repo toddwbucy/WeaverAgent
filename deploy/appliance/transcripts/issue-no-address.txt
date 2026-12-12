@@ -1,0 +1,6 @@
+## issue-no-address
+## One card with a link-local and a tentative address, and one card down.
+
+No card has a network address yet.
+Log in here as weaver, then type sudo weaver-setup, which sets the cards' addresses.
+

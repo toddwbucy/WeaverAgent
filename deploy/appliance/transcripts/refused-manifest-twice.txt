@@ -1,0 +1,10 @@
+## refused-manifest-twice
+## The MANIFEST holds a path named in two rows.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+This appliance's record of its files, /etc/weaver-appliance/MANIFEST, is damaged, so setup cannot check them.
+Make this machine again from the appliance file.

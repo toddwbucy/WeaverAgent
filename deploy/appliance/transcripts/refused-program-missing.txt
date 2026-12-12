@@ -1,0 +1,7 @@
+## refused-program-missing
+## The appliance file lacks mkfs.ext4, which formats the disks.
+
+
+This setup is not complete. It lacks:
+  the program mkfs.ext4
+Use an appliance file whose setup is complete.

@@ -1,0 +1,8 @@
+## refused-account-group
+## The admin connector's own group has a member.
+
+
+This setup is not complete. It lacks:
+  the account weaver-admincon, as a system account with no login and a group of its own
+  the account weaver-admin, as a system account with no login and a group of its own
+Use an appliance file whose setup is complete.

@@ -1,0 +1,81 @@
+## net-stray-named
+## Two cards with no address: the first answer begins with an arrow key's escape, the second ends in a non-breaking space a paste carried, the third holds a tab inside it, then the address alone.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link up  holds no address
+  enp2s0  52:54:00:aa:02:02  link up  holds no address
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+  enp1s0  52:54:00:aa:01:01  link up  holds no address
+enp1s0 has no address.
+How does enp1s0 get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave enp1s0 as it is: ^[[A192.0.2.10/24
+That answer holds an escape (ESC), as an arrow key types.
+Type it again. Backspace corrects a mistake here, and the arrow keys do not.
+How does enp1s0 get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave enp1s0 as it is: 192.0.2.10/24\xc2\xa0
+That answer holds a character that is not plain ASCII, such as one a paste brings.
+Type it again. Backspace corrects a mistake here, and the arrow keys do not.
+How does enp1s0 get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave enp1s0 as it is: 192.0.2.10^I/24
+That answer holds a tab.
+Type it again. Backspace corrects a mistake here, and the arrow keys do not.
+How does enp1s0 get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave enp1s0 as it is: 192.0.2.10/24
+Type the gateway's address, or press Enter for none: 
+Type the name servers' addresses, separated by spaces, or press Enter for none: 
+
+Setup writes this for enp1s0, through NetworkManager:
+  the address 192.0.2.10/24
+  no gateway
+  no name server
+Write this for enp1s0? Type yes to write it, or no to choose again: yes
+enp1s0 now holds 192.0.2.10/24.
+Which plane does enp1s0 serve? Type management, data or both: management
+
+  enp2s0  52:54:00:aa:02:02  link up  holds no address
+enp2s0 has no address.
+How does enp2s0 get its address? Type dhcp to take one from the network, an address with its prefix such as 192.0.2.10/24, or unused to leave enp2s0 as it is: 198.51.100.10/24
+Type the gateway's address, or press Enter for none: 
+Type the name servers' addresses, separated by spaces, or press Enter for none: 
+
+Setup writes this for enp2s0, through NetworkManager:
+  the address 198.51.100.10/24
+  no gateway
+  no name server
+Write this for enp2s0? Type yes to write it, or no to choose again: yes
+enp2s0 now holds 198.51.100.10/24.
+The management plane is on enp1s0, so enp2s0 serves the data plane.
+
+Weaver Web reaches this machine at 192.0.2.10, on enp1s0.
+The agent reaches the world outside at 198.51.100.10, on enp2s0.
+The two planes are on separate cards and networks, as recommended.
+
+== The disks ==
+Setup needs two disks besides this system's own.
+The state disk holds what the agent keeps. It must hold at least 10 GiB.
+The models disk holds the model, with 10 GB to spare.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+Which disk is the state disk? Type its number: 
+Setup stopped without an answer.
+Type weaver-setup to go on from here.
