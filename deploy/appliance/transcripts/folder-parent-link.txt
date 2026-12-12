@@ -73,5 +73,5 @@ The state disk is mounted at /mnt/weaver/state.
 The models folder will be mounted at /mnt/weaver/models.
 Press Enter to keep this place, or type another: 
 
-Setup cannot use the folder /srv/weaver-models: /srv is a link, or an account's.
-Move it aside, then type weaver-setup again.
+Setup cannot use the folder /srv/weaver-models: /srv is a link.
+Make each part of /srv/weaver-models root's alone, and no link, then type weaver-setup again.

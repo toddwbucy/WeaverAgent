@@ -492,9 +492,11 @@ EOF
 cat >"$B/stat" <<'STATEOF'
 #!/bin/bash
 # stand-in stat: the owner the world names for a path, else root's, and the filesystem
-# the world names for it, else one for every path. Any other format is the real stat's.
+# the world names for it, else one for every path. A mode is the real stat's, but fails
+# for a path the world's modeless file names. Any other format is the real stat's.
 case "$1 $2" in
 "-c %u") f=owners d=0 ;;
+"-c %a") grep -qxF -- "${@: -1}" "$WALK_WORLD/modeless" 2>/dev/null && exit 1; exec /usr/bin/stat "$@" ;;
 "-c %d") f=devices d=2049 ;;
 *) exec /usr/bin/stat "$@" ;;
 esac
@@ -1601,16 +1603,24 @@ lacks "  and is not refused as in use" state-disk-in-use 'Part of that disk is'
 # a folder's path that is a link
 world w4x; rm -rf "$S/w/w4x/disks/sdc"; mkdir -p "$S/w/w4x/root/srv" "$S/w/w4x/elsewhere"; ln -s "$S/w/w4x/elsewhere" "$S/w/w4x/root/srv/weaver-models"
 rc=$(rc_of walk root w4x folder-is-link "The models folder's path stands as a link." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
-want "W4: a folder's path that is a link is refused" folder-is-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: /srv/weaver-models is a link, or an account.s\.$'
+want "W4: a folder's path that is a link is refused" folder-is-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: /srv/weaver-models is a link\.$'
 [ "$(calls w4x 'mount --bind')" = 0 ] && ok "  and nothing is bound" || bad "W4: a link was bound"
 world w4y; rm -rf "$S/w/w4y/disks/sdc"; mkdir -p "$S/w/w4y/elsewhere"; rm -rf "$S/w/w4y/root/srv"; ln -s "$S/w/w4y/elsewhere" "$S/w/w4y/root/srv"
 rc=$(rc_of walk root w4y folder-parent-link "The models folder's parent, /srv, stands as a link." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
-want "W4: a folder whose parent is a link is refused" folder-parent-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: /srv is a link, or an account.s\.$'
+want "W4: a folder whose parent is a link is refused" folder-parent-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: /srv is a link\.$'
 [ ! -e "$S/w/w4y/elsewhere/weaver-models" ] && ok "  and nothing is made through the link" || bad "W4: a folder was made through a link"
 world w4z; rm -rf "$S/w/w4z/disks/sdc"; mkdir -p "$S/w/w4z/root/srv"; chmod 1777 "$S/w/w4z/root/srv"
 rc=$(rc_of walk root w4z folder-parent-open "The models folder's parent, /srv, is writable by every account." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
 want "W4: a folder under a part any account may write in is refused" folder-parent-open 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: accounts other than root can write in /srv\.$'
 [ ! -e "$S/w/w4z/root/srv/weaver-models" ] && ok "  and the folder is not made" || bad "W4: a folder was made under an open part"
+world w4m; rm -rf "$S/w/w4m/disks/sdc"; mkdir -p "$S/w/w4m/root/srv"; echo "$S/w/w4m/root/srv" >"$S/w/w4m/modeless"
+rc=$(rc_of walk root w4m folder-mode-unread "The mode of the models folder's parent, /srv, cannot be read." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: a part whose mode cannot be read is refused" folder-mode-unread 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: the mode of /srv cannot be read\.$'
+world w4o; rm -rf "$S/w/w4o/disks/sdb" "$S/w/w4o/disks/sdc" "$S/w/w4o/root/srv" "$S/w/w4o/root/mnt"
+rc=$(umask 0000; rc_of walk root w4o umask-open "Both uses in folders on the system's disk, the walk started under umask 0000." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n\n'))
+want "W4: under a permissive umask the walk still sets both folders up" umask-open 1 "$rc" '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+m=$(stat -c %a "$S/w/w4o/root/srv" "$S/w/w4o/root/mnt" "$S/w/w4o/root/mnt/weaver" 2>&1 | tr '\n' ' ')
+[ "$m" = "755 755 755 " ] && ok "  and every part it made is 0755" || bad "W4: the parts the walk made under umask 0000: $m"
 chmod 0755 "$S/w/w4z/root/srv"
 # the folder typed as its own place
 world w4s; rm -rf "$S/w/w4s/disks/sdc"
@@ -1695,6 +1705,10 @@ grep -qx "$S/w/w5g/root/srv/weaver-models weaver-admincon" "$S/w/w5g/owners" && 
 world w5h; mkdir -p "$S/w/w5h/root/srv/shared"; printf '%s 1000\n' "$S/w/w5h/root/srv/shared" >>"$S/w/w5h/owners"
 rc=$(rc_of walk root w5h refused-place-not-roots "The person types a place inside a folder an account owns." < <(printf %s "${lay}"$'\n/srv/shared/models\n'))
 want "W5: a place an account owns is refused" refused-place-not-roots 1 "$rc" 'cannot hold the disk: /srv/shared belongs to an account, not to root'
+world w5o; mkdir -p "$S/w/w5o/root/srv/shared"; chmod 1777 "$S/w/w5o/root/srv/shared"
+rc=$(rc_of walk root w5o refused-place-open "The person types a place inside a folder every account may write in." < <(printf %s "${lay}"$'\n/srv/shared/models\n'))
+want "W5: a place under a part any account may write in is refused" refused-place-open 1 "$rc" 'cannot hold the disk: accounts other than root can write in /srv/shared'
+chmod 0755 "$S/w/w5o/root/srv/shared"
 
 
 # ---------------------------------------------------------------- W6 and W7: the survey and the pairing

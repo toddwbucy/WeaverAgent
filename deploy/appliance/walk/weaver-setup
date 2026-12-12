@@ -1095,8 +1095,34 @@ chosen_before() {
 
 # ---------------------------------------------------------------- W5: the places
 # place_problem ROLE PATH: why a place cannot hold a disk, or nothing
+# path_problem PATH: the first part of PATH, from the top, that is a link, an account's or
+# open to an account's writing, said as a reason. Nothing where every standing part is
+# root's alone. A part not yet standing is made root's, 0755, by make_path. A mode that
+# cannot be read is a reason, so the check never passes on a failed read.
+path_problem() {
+    local part= c m
+    while IFS= read -r c; do
+        part=$part/$c
+        if [ -L "$R$part" ]; then echo "$part is a link"; return; fi
+        [ -e "$R$part" ] || continue
+        if [ "$(stat -c %u -- "$R$part" 2>/dev/null)" != 0 ]; then echo "$part belongs to an account, not to root"; return; fi
+        m=$(stat -c %a -- "$R$part" 2>/dev/null) && [[ $m =~ ^[0-7]+$ ]] || { echo "the mode of $part cannot be read"; return; }
+        if (( 8#$m & 8#022 )); then echo "accounts other than root can write in $part"; return; fi
+    done < <(tr '/' '\n' <<<"${1#/}")
+}
+# make_path PATH: each part of PATH not yet standing made 0755 whatever the umask, and none a
+# link. path_problem has passed it first, so no account can write where a part is made.
+make_path() {
+    local part= c ps
+    IFS=/ read -ra ps <<<"${1#/}"
+    for c in "${ps[@]}"; do
+        part=$part/$c
+        [ -e "$R$part" ] || [ -L "$R$part" ] || mkdir -m 0755 -- "$R$part" || return 1
+        [ ! -L "$R$part" ] || return 1
+    done
+}
 place_problem() {
-    local role=$1 p=$2 other part acc=
+    local role=$1 p=$2 other part
     [[ $p == /* ]] || { echo "it does not start with /"; return; }
     [[ $p =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "it may hold only letters, digits, dots, dashes, underscores and slashes"; return; }
     case $p/ in */./* | */../* | *//*) echo "it holds . or .. or an empty name"; return ;; esac
@@ -1111,15 +1137,8 @@ place_problem() {
         case $p/ in "$other"/*) echo "it is the state disk's place, or inside it"; return ;; esac
         case $other/ in "$p"/*) echo "the state disk's place is inside it"; return ;; esac
     fi
-    part=
-    local IFS=/ c
-    for c in ${p#/}; do
-        part=$part/$c
-        if [ -L "$R$part" ]; then echo "$part is a link"; return; fi
-        if [ -e "$R$part" ] && [ "$(stat -c %u -- "$R$part" 2>/dev/null)" != 0 ]; then
-            echo "$part belongs to an account, not to root"; return
-        fi
-    done
+    part=$(path_problem "$p")
+    [ -z "$part" ] || { echo "$part"; return; }
     if [ -e "$R$p" ]; then
         [ -d "$R$p" ] || { echo "it is a file"; return; }
         [ -z "$(ls -A -- "$R$p" 2>/dev/null)" ] || { echo "it is not empty"; return; }
@@ -1193,25 +1212,17 @@ place_disk() {
         [ -z "$why" ] && break
         again "That place cannot hold the $kind: $why." "Type another place, or press Enter for $default."
     done
-    mkdir -p -- "$R$p" || refuse "Setup cannot make the place $p." "Type $START again, and choose another place."
+    make_path "$p" || refuse "Setup cannot make the place $p." "Type $START again, and choose another place."
     # Each part of the folder's path, the folder's own name last, is no link, no account's
     # and open to no account's writing, so no account can put a link where root makes it.
     if [ -n "$f" ]; then
-        local part= c
-        while IFS= read -r c; do
-            part=$part/$c
-            if [ -L "$R$part" ] || { [ -e "$R$part" ] && [ "$(stat -c %u -- "$R$part" 2>/dev/null)" != 0 ]; }; then
-                refuse "Setup cannot use the folder $f: $part is a link, or an account's." "Move it aside, then type $START again."
-            fi
-            if [ -e "$R$part" ] && [ -n "$(find "$R$part" -maxdepth 0 -perm /022 2>/dev/null)" ]; then
-                refuse "Setup cannot use the folder $f: accounts other than root can write in $part." "Make $part writable by root alone, then type $START again."
-            fi
-        done < <(tr '/' '\n' <<<"${f#/}")
+        why=$(path_problem "$f")
+        [ -z "$why" ] || refuse "Setup cannot use the folder $f: $why." "Make each part of $f root's alone, and no link, then type $START again."
     fi
     if [ -n "$f" ]; then
         # The folder is root's, 0755, made by the walk, so create-agent.sh finds no name in
         # its path that another account could make (its creatable_in).
-        mkdir -p -- "$R$f" && [ ! -L "$R$f" ] && chown root:root -- "$R$f" && chmod 0755 -- "$R$f" \
+        make_path "$f" && chown root:root -- "$R$f" && chmod 0755 -- "$R$f" \
             || refuse "Setup cannot make the folder $f." "Type $START to try again."
     fi
     fstab_set "$role" "$p" || refuse "Setup cannot write the list of disks to mount at boot." "Start the VM again. If this comes back, the appliance file is damaged."

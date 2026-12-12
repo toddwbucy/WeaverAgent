@@ -1,0 +1,94 @@
+## umask-open
+## Both uses in folders on the system's disk, the walk started under umask 0000.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+Is this address correct for enp1s0? Type yes, no to give enp1s0 another, or unused to leave it serving neither plane: yes
+Which plane does enp1s0 serve? Type management, data or both: management
+
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+Is this address correct for enp2s0? Type yes, no to give enp2s0 another, or unused to leave it serving neither plane: yes
+The management plane is on enp1s0, so enp2s0 serves the data plane.
+
+Weaver Web reaches this machine at 192.0.2.10, on enp1s0.
+The agent reaches the world outside at 198.51.100.10, on enp2s0.
+The two planes are on separate cards and networks, as recommended.
+
+== The disks ==
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+This machine has no disk besides this system's own, so both go in folders on it. To give each a disk, attach two in the hypervisor first.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+Which disk is the state disk? Type its number: 1
+
+State goes in a folder on this system's own disk, /srv/weaver-state. That disk is never erased.
+The agent's home is not capped there, and what state holds can fill this system's own disk, which the machine runs from.
+Type folder to use it, or back to choose again: folder
+State goes in a folder.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+Which disk is the models disk? Type its number: 1
+
+The models go in a folder on this system's own disk, /srv/weaver-models. That disk is never erased.
+Type folder to use it, or back to choose again: folder
+The models go in a folder.
+
+== Where the disks are mounted ==
+Each disk or folder is mounted at its own place, and again at every start of the machine.
+
+The state folder will be mounted at /mnt/weaver/state.
+Press Enter to keep this place, or type another: 
+The state folder /srv/weaver-state is mounted at /mnt/weaver/state.
+
+The models folder will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: 
+The models folder /srv/weaver-models is mounted at /mnt/weaver/models.
+
+== The disks are ready ==
+State is mounted at /mnt/weaver/state.
+The models are mounted at /mnt/weaver/models, from the folder /srv/weaver-models.
+It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model.
+
+== The survey ==
+Setup reads this machine's facts for Weaver Web: its CPU, memory, card, disks and network.
+The survey is done. It is kept in /etc/weaver/survey.json, and goes to Weaver Web with the pairing.
+
+== This machine's key ==
+This machine holds a key for its management link to Weaver Web. No key leaves it.
+
+== Pairing with Weaver Web ==
+Setup asks where Weaver Web is on the management network, then this machine's name.
+Then it calls Weaver Web from 192.0.2.10, the management plane's address, and shows a code to enter there.
+
+Where is Weaver Web?
+Type its address on the management network, with no prefix such as /24,
+or its address and port as Weaver Web shows them, such as 192.0.2.5:7443.
+Weaver Web's address: 
+Setup stopped without an answer.
+Type weaver-setup to go on from here.

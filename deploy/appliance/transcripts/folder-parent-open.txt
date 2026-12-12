@@ -74,4 +74,4 @@ The models folder will be mounted at /mnt/weaver/models.
 Press Enter to keep this place, or type another: 
 
 Setup cannot use the folder /srv/weaver-models: accounts other than root can write in /srv.
-Make /srv writable by root alone, then type weaver-setup again.
+Make each part of /srv/weaver-models root's alone, and no link, then type weaver-setup again.
