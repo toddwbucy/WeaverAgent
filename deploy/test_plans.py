@@ -3298,9 +3298,11 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_create_agent_lays_the_schema_it_is_named(self):
         """**--schema, --schema-version and --schema-origin name the agent's
         schema together**, laid in place of template 1 with the version and
-        origin as given. Perturbation: lay template 1 whatever is named, and
-        the frame names it."""
-        named = self.root / "mine.toml"
+        origin as given. The file's name holds a backslash, which GNU
+        sha256sum escapes when it hashes by name, so the digest is of the
+        bytes alone. Perturbations: lay template 1 whatever is named, and the
+        frame names it; hash by name, and the digest gains a backslash."""
+        named = self.root / "mi\\ne.toml"
         named.write_bytes(b"# a schema of the operator's own\n")
         digest = hashlib.sha256(named.read_bytes()).hexdigest()
         self.env["ALLOW_APPLY_CHECKS"] = "1"

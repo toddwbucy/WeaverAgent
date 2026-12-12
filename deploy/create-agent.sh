@@ -297,7 +297,9 @@ fi
 SCHEMA_BYTES=$(stat -L -c '%s' -- "$SCHEMA_FILE") || die "the schema file $SCHEMA_FILE cannot be read"
 [ "$SCHEMA_BYTES" -ge 1 ] && [ "$SCHEMA_BYTES" -le 65536 ] \
   || die "the schema file $SCHEMA_FILE is $SCHEMA_BYTES bytes, and a schema is 1 to 65536"
-SCHEMA_SHA256=$(sha256sum -- "$SCHEMA_FILE" | cut -d' ' -f1)
+# From standard input: GNU sha256sum escapes a file name holding a backslash or
+# a line feed, and prefixes its line with one (install-tuple.sh says the same).
+SCHEMA_SHA256=$(sha256sum < "$SCHEMA_FILE" | cut -d' ' -f1)
 # **An adapter is declared whole or not at all**, per ADP-1: the table is
 # closed and every member required, so a partial set is refused here, naming
 # what is missing, rather than by the parse after every account is made.
