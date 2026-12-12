@@ -1244,7 +1244,6 @@ fn a_malformed_name_refuses_before_the_base_is_read() {
     }
 }
 
-/// **An optional value is absent only where nothing stands at its path**,
 /// **Every path a key names is absolute, and the enter's bound forms a
 /// deadline**, per Spec sections 9 and 2: a relative value at each path key
 /// fails the read naming the key, as does a `load-bound-seconds` too large
@@ -1296,11 +1295,14 @@ fn a_relative_path_or_an_unreachable_bound_fails_the_read() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// **An optional value is absent only where nothing stands at its path**,
 /// per Spec section 9: at each optional path a directory and bytes that are
 /// not UTF-8 and a dangling link fail the read, naming the value, and an
 /// absent file leaves the read standing. Perturbations: read every error as
 /// absent, as the first form of this loader did, or decide presence by
 /// following the link, as the second did, and the failing cases are accepted.
+/// `models-root` is read the same way and its failure held for `check-model`
+/// alone (`the_models_root_is_the_roots_or_the_default`).
 #[test]
 fn an_optional_value_that_does_not_read_fails_the_read() {
     // Held by the guard, so its territory sibling goes with it (#113).
@@ -1342,6 +1344,148 @@ fn an_optional_value_that_does_not_read_fails_the_read() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// **The root's `models-root` is read raw, and judged by `check-model`
+/// alone** (Spec section 9, on the planning seat's ruling of 2026-12-12):
+/// the configuration's read keeps what it found, absent, the trimmed text
+/// or why it did not read, and fails no verb, so an unload stands whatever
+/// the file holds. [`crate::models_root`] then reads absent as
+/// `/mnt/weaver/models`, refuses an empty file (as the scripts refuse an
+/// empty value) and one that did not read, takes the text in
+/// `models_root_refusal`'s shape (no `.`, `..` or empty component, no
+/// trailing `/`, not `/`, printable ASCII ending in no space), and refuses
+/// a root that is, lies inside or holds a guarded tree, fixed or the
+/// configuration's own. Perturbations: keep the singular default, read an
+/// empty file as absent, drop the shape's rules or the guard's either
+/// direction, or judge at the configuration's read, and a row fails.
+#[test]
+fn the_models_root_is_the_roots_or_the_default() {
+    let root = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-models-root-{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    write_root(&root);
+    let read = || load_service_config_from(&root, "alpha").map(|config| config.models_root);
+    assert_eq!(read(), Ok(Ok(None)));
+    std::fs::write(root.join("models-root"), "\n").unwrap();
+    assert_eq!(read(), Ok(Ok(Some(String::new()))));
+    std::fs::write(root.join("models-root"), "/srv/../models\n").unwrap();
+    assert_eq!(read(), Ok(Ok(Some("/srv/../models".into()))));
+    // A file that does not read, as `an_optional_value_that_does_not_read_fails_the_read`
+    // judges every optional value: a directory, bytes not UTF-8, a dangling
+    // link. The read stands and holds the failure, and the judgment refuses.
+    let unread = |make: &dyn Fn(&std::path::Path)| {
+        let _ = std::fs::remove_file(root.join("models-root"));
+        let _ = std::fs::remove_dir(root.join("models-root"));
+        make(&root.join("models-root"));
+        let held = read().unwrap();
+        assert!(
+            matches!(&held, Err(failure) if failure.contains("models-root")),
+            "{held:?}"
+        );
+        assert!(crate::models_root(&held, &[]).is_err());
+    };
+    unread(&|path| std::fs::create_dir(path).unwrap());
+    unread(&|path| std::fs::write(path, [0xff, 0xfe, 0x00]).unwrap());
+    unread(&|path| std::os::unix::fs::symlink(root.join("gone"), path).unwrap());
+    let _ = std::fs::remove_dir(root.join("models-root"));
+    let _ = std::fs::remove_file(root.join("models-root"));
+    let _ = std::fs::remove_dir_all(&root);
+
+    let judge = |text: Option<&str>| crate::models_root(&Ok(text.map(String::from)), &[]);
+    assert_eq!(judge(None), Ok(PathBuf::from("/mnt/weaver/models")));
+    assert!(crate::models_root(&Err("models-root does not read".into()), &[]).is_err());
+    assert!(
+        judge(Some(""))
+            .unwrap_err()
+            .contains("models-root is empty")
+    );
+    for bad in [
+        "",
+        "/srv/../models",
+        "/srv/./models",
+        "/",
+        "//",
+        "/srv/models/",
+        "/srv//models",
+        "/srv/models ",
+        "/srv/caf\u{e9}",
+        "/srv/a\tb",
+        "/srv/models/.",
+        "/srv/models/..",
+        "srv/models",
+    ] {
+        let failure = judge(Some(bad)).err().unwrap_or_default();
+        assert!(failure.contains("models-root"), "{bad:?}: {failure:?}");
+    }
+    for guarded in [
+        "/etc",
+        "/etc/weaver/admin/models",
+        "/usr/share/models",
+        "/boot/m",
+        "/proc/self",
+        "/sys/m",
+        "/dev/shm/m",
+        "/run/m",
+        "/root/models",
+        "/var/lib/weaver/m",
+        "/var/lib/weaver-agent/alpha",
+        "/var/lib",
+        "/var",
+        "/mnt/weaver/state/models",
+        "/mnt/weaver",
+        "/mnt",
+    ] {
+        let failure = judge(Some(guarded)).err().unwrap_or_default();
+        assert!(
+            failure.contains("lies inside or holds"),
+            "{guarded:?}: {failure:?}"
+        );
+    }
+    let configured = [PathBuf::from("/srv/agents")];
+    for (text, refused) in [
+        ("/srv/agents/a", true),
+        ("/srv", true),
+        ("/srv/agents", true),
+        ("/srv/models", false),
+    ] {
+        assert_eq!(
+            crate::models_root(&Ok(Some(text.into())), &configured).is_err(),
+            refused,
+            "{text}"
+        );
+    }
+    for good in [
+        "/mnt/weaver/models",
+        "/srv/weaver-models",
+        "/a",
+        "/var/lib/weaver-models",
+    ] {
+        assert_eq!(judge(Some(good)), Ok(PathBuf::from(good)));
+    }
+}
+
+/// **The guarded trees a configuration adds** are its admin base, its
+/// agents' directory and its coordination root, and one that is `/` guards
+/// nothing. Perturbation: keep `/`, and every root refuses.
+#[test]
+fn the_configured_guarded_trees_are_the_bases() {
+    let mut config = unread_config();
+    config.root = PathBuf::from("/srv/admin/alpha");
+    config.territory = PathBuf::from("/srv/agents/alpha/weaver-alpha");
+    config.coordination_root = PathBuf::from("/srv/run");
+    assert_eq!(
+        config.models_root_guarded(),
+        ["/srv/admin", "/srv/agents", "/srv/run"]
+            .map(PathBuf::from)
+            .to_vec()
+    );
+    config.root = PathBuf::from("/alpha");
+    config.territory = PathBuf::from("/alpha/weaver-alpha");
+    config.coordination_root = PathBuf::from("/");
+    assert_eq!(config.models_root_guarded(), Vec::<PathBuf>::new());
+}
+
 /// A configuration whose values are never read by the arm under test.
 /// `dispatch`'s observation arm touches no field, which is what lets this
 /// stand without a filesystem.
@@ -1356,6 +1500,7 @@ fn unread_config() -> ServiceConfig {
         library_path: None,
         shell_binary: None,
         load_bound: DEFAULT_LOAD_BOUND,
+        models_root: Ok(None),
         territory: PathBuf::from("/nonexistent/territory"),
         territory_fd: None,
         save_points: None,
@@ -7221,6 +7366,79 @@ fn check_model_judges_the_declaration_before_anything_is_read() {
             reason: "off-mount".into(),
         })
     );
+}
+
+/// **The artifact is read beneath the root's models root or the stack's
+/// `<prefix>/models`** (step 2): with no `models-root` the plural mount
+/// admits an artifact and the singular one is off-mount, and a named root
+/// admits beneath itself alone, the default then off-mount. An admitted
+/// artifact reads on to the account's lookup, which this box's absent
+/// account refuses `BoundaryUnverified`. Perturbations: keep the singular
+/// mount, and the first row is off-mount; read the default whatever the
+/// root names, and the named row is off-mount; judge no root at
+/// check-model, and the last rows read on.
+#[test]
+fn check_model_reads_beneath_the_configured_models_root() {
+    let agent = AgentName("alpha".into());
+    let off = |path: &str| {
+        Err(LifecycleRefusal::ModelUnread {
+            path: path.into(),
+            reason: "off-mount".into(),
+        })
+    };
+    let (config, _base) = check_model_config(
+        "plural",
+        &check_model_declaration("/mnt/weaver/models/base.gguf"),
+    );
+    assert_eq!(
+        model_check::run(&config, &agent),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    let (config, _base) = check_model_config(
+        "singular",
+        &check_model_declaration("/mnt/weaver/model/base.gguf"),
+    );
+    assert_eq!(
+        model_check::run(&config, &agent),
+        off("/mnt/weaver/model/base.gguf")
+    );
+    let (mut config, _base) = check_model_config(
+        "named",
+        &check_model_declaration("/srv/weaver-models/base.gguf"),
+    );
+    assert_eq!(
+        model_check::run(&config, &agent),
+        off("/srv/weaver-models/base.gguf")
+    );
+    config.models_root = Ok(Some("/srv/weaver-models".into()));
+    assert_eq!(
+        model_check::run(&config, &agent),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    let (mut config, _base) = check_model_config(
+        "named-default",
+        &check_model_declaration("/mnt/weaver/models/base.gguf"),
+    );
+    config.models_root = Ok(Some("/srv/weaver-models".into()));
+    assert_eq!(
+        model_check::run(&config, &agent),
+        off("/mnt/weaver/models/base.gguf")
+    );
+    // A root out of shape, empty, unread or over a guarded tree refuses
+    // check-model `ConfigInvalid` naming no field, before any lock.
+    for read in [
+        Ok(Some(String::new())),
+        Ok(Some("/srv/weaver-models/".into())),
+        Ok(Some("/etc".into())),
+        Err("the service configuration's models-root does not read".into()),
+    ] {
+        config.models_root = read.clone();
+        assert_eq!(
+            model_check::run(&config, &agent),
+            Err(LifecycleRefusal::ConfigInvalid { field: None }),
+            "{read:?}"
+        );
+    }
 }
 
 /// **A diagnostic declaration refuses `ConfigInvalid` naming

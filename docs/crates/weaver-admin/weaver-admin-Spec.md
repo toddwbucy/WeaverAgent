@@ -2283,10 +2283,13 @@ naming `binding-kind`, though its parse admits both members: the check confirms 
 serving binding alone, and a declaration naming no kind is serving.
 2. **The artifact is read beneath one models root alone.** The artifact path must be
    absolute and lie under one of two roots, judged on its components as written, with no
-   `.` or `..` among them: the model mount, `/mnt/weaver/model`
-   (`weaver-admin-Spec-vm-environment` section 1), or the stack's own models directory,
-   `<prefix>/models`, where the runbooks and the carry install lay models. Any other
-   path refuses `ModelUnread` with the reason `off-mount`. A descriptor is held on that
+   `.` or `..` among them: the agent's models root, its root's `models-root` or, where
+   none stands, the model mount `/mnt/weaver/models` (section 9,
+   `weaver-admin-Spec-vm-environment` section 1), or the stack's own models directory,
+   `<prefix>/models`, where the runbooks and the carry install lay models. Where both
+   roots hold the path, the deeper one is its root, so a `models-root` that holds
+   `<prefix>/models` beneath it leaves the stack's artifacts judged from the stack's root.
+   Any other path refuses `ModelUnread` with the reason `off-mount`. A descriptor is held on that
    root, opened as a directory from `/` by `openat2` with `RESOLVE_NO_SYMLINKS`, which
    triggers an automount where one stands. Every directory above the root must be owned
    by root and writable by neither its group nor others, so no other account can
@@ -4801,7 +4804,22 @@ value that fails to read fails the invocation as `ConfigInvalid` with no field.
 on 2026-10-03 (#50), the boundary file of section 9 below. Required where the
 declaration elects the shell (#29): `shell-binary`, the stack's statically linked
 busybox, its applet list beside it (section 4). Optional: `headroom-bytes`,
-`library-path`, per section 6, `load-bound-seconds`, per section 2, and
+`library-path`, per section 6, `load-bound-seconds`, per section 2, `models-root`, the
+models root `check-model` reads beneath (section 4, the model's check at pairing, step
+2), `/mnt/weaver/models` where no file stands, an absolute path in printable ASCII ending
+in no space, spelled one way (no trailing `/`, no empty, `.` or `..` component) and not `/`
+itself, the shape `deploy/admin-service.sh`'s `models_root_refusal` judges before the
+scripts write it, which `deploy/create-agent.sh` copies from the stack record's
+`models-root` or writes as that default. **It is neither, nor lies inside, nor holds a
+guarded tree**, since `check-model` reads beneath it as root: `/etc`, `/usr`, `/boot`,
+`/proc`, `/sys`, `/dev`, `/run`, `/root`, `/var/lib/weaver`, `/var/lib/weaver-agent` and
+the state mount `/mnt/weaver/state`, and the configuration's own admin base, agents' directory (the territory's grandparent)
+and coordination root, each but `/`; the scripts judge the fixed list with the admin
+base and the agents' directory they install, each as it resolves. **`check-model` alone judges it**, on the
+planning seat's ruling of 2026-12-12: the root's read keeps the file's text, an empty
+file, a file that does not read or a value out of the rules refuses `check-model`
+`ConfigInvalid` naming no field, and every other verb, an unload and a forced unload
+among them, reads on, since no other verb reads beneath it. And
 `gate-con-binary`, `gate-con-config` and `gate-con-key`, all three or none, per section 4
 (gate-con's enrollment), read by `gate-request` and `gate-adopt` alone, the
 `state-store-socket` key having retired with the service engine. **A root holding a key
@@ -4978,8 +4996,11 @@ seats the prefix the state member holds, on the operator's rulings of 2026-10-06
 2026-12-02.
 
 **An optional value is absent only where nothing stands at its path.** Every optional
-value of this section, `headroom-bytes`, `library-path` and `load-bound-seconds`, reads
-as absent only where the path itself names nothing, which is
+value of this section, `headroom-bytes`, `library-path`, `load-bound-seconds` and
+`models-root`, reads
+as absent only where the path itself names nothing (`models-root`'s failures meet
+`check-model` alone, above, and an empty `models-root` refuses there rather than read as
+absent), which is
 asked of the link and never of its target. A dangling link, a directory, bytes that are
 not UTF-8, or a read the kernel refuses is the operator's file failing to read, and
 fails the invocation before any verb rather than standing a default the operator did not

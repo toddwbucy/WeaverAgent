@@ -6,6 +6,8 @@
 #   deploy/bootstrap-stack.sh --install    then install under sudo
 #   --gate-con <path>                      Weaver Web's installed gate-con, written to
 #                                          the stack record as gate-con-binary
+#   --models-root <path>                   the models root, written to the stack record
+#                                          as models-root (default /mnt/weaver/models)
 #   deploy/bootstrap-stack.sh --carry DIR  preflight, test, build; write a carry set to DIR, no sudo
 #
 # **A carry set is the stack built here to install on another box**
@@ -43,7 +45,9 @@
 # the scripts alone `prefix`, `agent-directory` and `install-tuple`, the
 # box-side half of the deployment tuple (deploy/install-tuple.sh), which
 # update-stack.sh rewrites after each verified install. `headroom-bytes` and
-# `load-bound-seconds` are optional, and this script writes neither. An
+# `load-bound-seconds` are optional, and this script writes neither.
+# `models-root` is optional, written from `--models-root`, and create-agent.sh
+# writes `/mnt/weaver/models` into each root where the record names none. An
 # operator who writes one into the record has it copied into every agent made
 # after. The admin base is created empty here, root-owned 0755, and gains one
 # root per agent. **No init system is involved**: admin's start step stands
@@ -99,12 +103,19 @@ INSTALL=0
 GATE_CON=""
 # Given, even empty: an empty value is refused, never read as no option.
 GATE_CON_GIVEN=0
+# **--models-root PATH: the models root `check-model` reads beneath**,
+# written to the stack record as `models-root`, which create-agent.sh copies
+# into each new agent's root, and where it is not given create-agent.sh writes
+# /mnt/weaver/models (weaver-admin-Spec section 9).
+MODELS_ROOT=""
+MODELS_ROOT_GIVEN=0
 CARRY=""
 CARRY_GIVEN=0
 while [ $# -gt 0 ]; do
   case $1 in
     --install) INSTALL=1; shift ;;
     --gate-con) [ $# -ge 2 ] || die "--gate-con takes the path of an installed gate-con"; GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;
+    --models-root) [ $# -ge 2 ] || die "--models-root takes the path of the models root"; MODELS_ROOT=$2; MODELS_ROOT_GIVEN=1; shift 2 ;;
     --carry)
       [ $# -ge 2 ] && [ -n "$2" ] || die "--carry takes one argument, the directory the carry set is written to"
       CARRY=$2
@@ -119,7 +130,7 @@ while [ $# -gt 0 ]; do
 done
 # **--carry stands alone**: a carry set installs nothing on this box, and
 # gate-con is Weaver Web's, installed on the run box and never carried.
-if [ "$CARRY_GIVEN" = 1 ] && { [ "$INSTALL" = 1 ] || [ "$GATE_CON_GIVEN" = 1 ]; }; then
+if [ "$CARRY_GIVEN" = 1 ] && { [ "$INSTALL" = 1 ] || [ "$GATE_CON_GIVEN" = 1 ] || [ "$MODELS_ROOT_GIVEN" = 1 ]; }; then
   die "--carry takes one argument, the directory the carry set is written to, and no other option"
 fi
 if [ "$GATE_CON_GIVEN" = 1 ]; then
@@ -132,6 +143,10 @@ ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
 STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 OPERATOR=${WEAVER_OPERATOR:-${SUDO_USER:-$USER}}
 AGENT_DIR=${WEAVER_AGENT_DIR:-/var/lib/weaver-agent}
+if [ "$MODELS_ROOT_GIVEN" = 1 ]; then
+  refusal=$(models_root_refusal "$MODELS_ROOT" "$ADMIN_BASE" "$AGENT_DIR")
+  [ -z "$refusal" ] || die "--models-root: $refusal"
+fi
 
 # A carry set touches no prefix on this box.
 [ -n "$CARRY" ] || refuse_python_install "$PREFIX" "$PREFIX/bin"
@@ -624,6 +639,11 @@ if [ -n "$GATE_CON" ]; then
 else
   plan "no gate-con-binary written: no --gate-con, so agents made now get no gate-con part"
 fi
+if [ -n "$MODELS_ROOT" ]; then
+  plan "write $STACK/models-root = $MODELS_ROOT  (--models-root)"
+else
+  plan "no models-root written: no --models-root, so agents made now read beneath $MODELS_ROOT_DEFAULT"
+fi
 plan "install -d $ADMIN_BASE (root:root 0755): empty; create-agent.sh adds one root per agent"
 plan "install -d $AGENT_DIR (root:root 0755): each agent's folder <name>/, root:root 0755, holding its territory weaver-<name>/ (root:weaver-<name>-state 0710, not setgid, its trace root:weaver-<name>-trace 0640) and its home home/"
 for unit in $ADMIN_UNITS; do
@@ -694,6 +714,7 @@ w library-path "$PREFIX/lib"
 w prefix "$PREFIX"
 w agent-directory "$AGENT_DIR"
 [ -z "$GATE_CON" ] || w gate-con-binary "$GATE_CON"
+[ -z "$MODELS_ROOT" ] || w models-root "$MODELS_ROOT"
 sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"
 plan "admin base $ADMIN_BASE (empty)"
 # The territories' base is root's, so no other principal can make a name in it

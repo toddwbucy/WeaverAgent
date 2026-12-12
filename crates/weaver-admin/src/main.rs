@@ -111,6 +111,12 @@ struct ServiceConfig {
     /// The bound on the enter's answer, per section 2: 900 seconds, or the
     /// root's `load-bound-seconds`.
     load_bound: std::time::Duration,
+    /// **The root's `models-root` as read, judged by `check-model` alone**
+    /// (section 9, on the planning seat's ruling of 2026-12-12): absent,
+    /// its trimmed text, or why it did not read. [`models_root`] judges it
+    /// where `check-model` reads beneath it (section 4), so a file out of
+    /// shape refuses that verb and never an unload.
+    models_root: Result<Option<String>, String>,
     /// **The agent's territory**, root-owned, canonical as judged, per
     /// section 9 on the operator's ruling of 2026-10-07 on #1: it holds
     /// `agent.toml`, the prompt draft, `admin.log`, `worker.log`,
@@ -5343,8 +5349,8 @@ fn read_boundary(root: &std::path::Path) -> Result<BoundaryRead, String> {
 /// Reads the root's values, per Spec section 9. Required: `worker-binary`,
 /// `spu-binary`, `gate-binary`, `coordination-root`, `territory`,
 /// `operator` and `roles.toml`. Optional: `headroom-bytes`, `library-path`,
-/// `load-bound-seconds`, and `shell-binary`, which the inventory requires
-/// where the declaration elects the shell (#29). A failure names the value,
+/// `load-bound-seconds`, `models-root` and `shell-binary`, which the
+/// inventory requires where the declaration elects the shell (#29). A failure names the value,
 /// a failure of the boundary file starts with its name, which the caller
 /// carries as the refusal's field.
 fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<ServiceConfig, String> {
@@ -5435,6 +5441,7 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         library_path: optional_path("library-path")?,
         shell_binary: optional_path("shell-binary")?,
         load_bound,
+        models_root: optional("models-root"),
         territory: path("territory")?,
         territory_fd: None,
         save_points: None,
@@ -5444,6 +5451,99 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         boundary,
         root: root.to_path_buf(),
     })
+}
+
+/// **The trees a models root may neither be, lie inside, nor hold** (Spec
+/// section 9), as `deploy/admin-service.sh`'s `models_root_refusal` names
+/// them: `check-model` reads beneath its root as root, so a root over the
+/// system's own trees, the state mount, the admin base, the agents'
+/// directory or the coordination root would hand a declaration their files
+/// to read.
+pub(crate) const MODELS_ROOT_GUARDED: [&str; 11] = [
+    "/etc",
+    "/usr",
+    "/boot",
+    "/proc",
+    "/sys",
+    "/dev",
+    "/run",
+    "/root",
+    "/var/lib/weaver",
+    "/var/lib/weaver-agent",
+    "/mnt/weaver/state",
+];
+
+impl ServiceConfig {
+    /// The configured trees a models root is held off besides
+    /// [`MODELS_ROOT_GUARDED`]: the admin base (this root's parent), the
+    /// agents' directory (the territory's grandparent) and the coordination
+    /// root. One that is `/` itself guards nothing, since every root lies
+    /// beneath it.
+    fn models_root_guarded(&self) -> Vec<PathBuf> {
+        [
+            self.root.parent(),
+            self.territory.parent().and_then(std::path::Path::parent),
+            Some(self.coordination_root.as_path()),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|path| path.parent().is_some())
+        .map(std::path::Path::to_path_buf)
+        .collect()
+    }
+}
+
+/// **The models root `check-model` reads beneath** (Spec section 9): the
+/// root's `models-root`, or [`model_check::MODELS_ROOT_DEFAULT`] where no
+/// file stands. A file that does not read, or reads empty, refuses rather
+/// than stand the default, as the scripts refuse an empty value. Its text
+/// takes `models_root_refusal`'s shape: absolute, printable ASCII ending in
+/// no space, spelled one way (no trailing `/`, no empty, `.` or `..`
+/// component), and not `/` itself, since `check-model` judges an artifact
+/// beneath it on the components as written (section 4, step 2). It is
+/// neither, nor lies inside, nor holds one of [`MODELS_ROOT_GUARDED`] or
+/// `guarded`.
+fn models_root(
+    read: &Result<Option<String>, String>,
+    guarded: &[PathBuf],
+) -> Result<PathBuf, String> {
+    let text = match read {
+        Err(failure) => return Err(failure.clone()),
+        Ok(None) => return Ok(PathBuf::from(model_check::MODELS_ROOT_DEFAULT)),
+        Ok(Some(text)) if text.is_empty() => {
+            return Err(
+                "the service configuration's models-root is empty: an empty file is not the default, which no file stands for"
+                    .to_string(),
+            );
+        }
+        Ok(Some(text)) => text.as_str(),
+    };
+    let root = PathBuf::from(text);
+    let printable = text.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) && !text.ends_with(' ');
+    let one_spelling = text.starts_with('/')
+        && text != "/"
+        && !text.ends_with('/')
+        && !text[1..]
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..");
+    if !(printable && one_spelling) {
+        return Err(
+            "the service configuration's models-root is not an absolute path in printable ASCII ending in no space, spelled one way (no trailing /, no empty, . or .. component), other than / itself"
+                .to_string(),
+        );
+    }
+    let held = MODELS_ROOT_GUARDED
+        .iter()
+        .map(PathBuf::from)
+        .chain(guarded.iter().cloned())
+        .find(|tree| root.starts_with(tree) || tree.starts_with(&root));
+    if let Some(tree) = held {
+        return Err(format!(
+            "the service configuration's models-root {text} is, lies inside or holds {}, which check-model would read as root",
+            tree.display()
+        ));
+    }
+    Ok(root)
 }
 
 #[cfg(test)]
