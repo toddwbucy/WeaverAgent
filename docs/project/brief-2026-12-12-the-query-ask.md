@@ -77,7 +77,8 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
   once the bound has passed, and the member answers `interrupted`. It does not cover the
   distillates the member lands ahead of the ask, the exposure every small ask has under
   the state seam's two seconds, to which a query adds at most 500 milliseconds and its
-  rendering, nor one step that sorts or walks a JSON value past the bound. A late answer
+  rendering, nor the 1000 steps between two of the handler's calls, a sort or a walk of a
+  JSON value among them, past the bound. A late answer
   retires the seam, as any ask's does. The answer a given store gives may differ between
   machines at the bound, and the record holds what was answered.
 - **The pass bound counts a query's time**: the relay times its `query` call from the

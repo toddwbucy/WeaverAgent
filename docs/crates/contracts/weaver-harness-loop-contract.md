@@ -400,8 +400,9 @@ SQL (`weaver-types-Spec` section 2.1).
   of the ask before it reads the ask's frame, the exposure every small ask has, a
   `read`'s included, under the state seam's answer bound of two seconds
   (`weaver-harness-state-contract` section 2), and a query adds at most its
-  500 milliseconds and its answer's rendering to that. The handler runs between steps,
-  so one step that sorts or walks a JSON value can run past the bound by that step. And
+  500 milliseconds and its answer's rendering to that. The handler runs once every 1000
+  steps, so the steps between two of its calls, one that sorts or walks a JSON value
+  among them, can run past the bound by their time. And
   a late answer retires the seam for the load, as any ask's does
   (`weaver-harness-state-contract` section 5). So the answer a given store gives may
   differ between machines at the bound, and the record holds what was answered.

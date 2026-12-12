@@ -765,8 +765,8 @@ interrupts the statement with `SQLITE_INTERRUPT`, and the member resets the stat
 and answers `{"answer":{"query":{"refused":"interrupted"}}}`. So a recursive query that
 does not end never holds the member, and the next ask is answered in its turn. **The
 bound is a time and not a step count**, because a step is not a time. What it does not
-cover, the distillates landed ahead of the ask, a single step that runs past it, and a
-late answer, is stated in `weaver-harness-loop-contract` section 2.2. The answer a given
+cover, the distillates landed ahead of the ask, the steps between two of the handler's
+calls that run past it, and a late answer, is stated in `weaver-harness-loop-contract` section 2.2. The answer a given
 store gives may therefore differ between machines at the bound, and the record holds
 what was answered.
 
@@ -836,10 +836,10 @@ the loop seam as one message while every row Install state can land fits one ans
 a query's time in the member: a run past it is interrupted and answers `interrupted`, so
 the member answers inside the harness's two seconds and a query never holds the serve
 loop, save where the distillates landed ahead of the ask take the time, since the clock
-starts at the member's read of the ask, or where one engine step runs past the two
-seconds, since the handler runs between steps: the harness then retires the seam as for
-any late answer (`weaver-harness-loop-contract` section 2.2). The values are the acts' and a measurement may move them, the meanings being the
-elections.
+starts at the member's read of the ask, or where the 1000 steps between two of the
+handler's calls run past the two seconds: the harness then retires the seam as for any
+late answer (`weaver-harness-loop-contract` section 2.2). The values are the acts' and
+a measurement may move them, the meanings being the elections.
 
 **The preload door lands its distillates through the same path the first door does, and
 that is the mechanism of the contract's indistinguishability claim.** A distillate
