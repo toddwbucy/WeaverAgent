@@ -277,13 +277,12 @@ check_terminal() {
 # goes on. Taken after the lock, so two walks never save each other's level. A walk
 # killed outright leaves the level at 1 until the next start.
 PRINTK=$R/proc/sys/kernel/printk
-CONSOLE_LEVEL= TERMINAL=
+CONSOLE_LEVEL= TERMINAL= CHILDREN=
 quiet_kernel() {
     local level rest
     case $TERMINAL in /dev/pts/*) return 0 ;; esac
     { read -r level rest <"$PRINTK"; } 2>/dev/null || return 0
     [[ $level =~ ^[0-9]{1,2}$ ]] && [ "$level" -gt 1 ] || return 0
-    trap restore_kernel EXIT
     { printf '1\n' >"$PRINTK"; } 2>/dev/null || return 0
     CONSOLE_LEVEL=$level
     printf 'The console log level was %s, set to 1 for the walk.\n' "$level" >>"$LOGS/start.log"
@@ -297,6 +296,12 @@ take_lock() {
     mkdir -p -- "$STATE" || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
     exec 9>>"$STATE/lock"
     flock -n 9 || refuse "Setup is already running on this machine." "Finish it or close it in the other session first."
+    # A walk killed outright leaves its names here: they are cleared, never signalled, since
+    # a pid that ended may name another process now.
+    rm -rf -- "$STATE/children" && mkdir -m 0700 -- "$STATE/children" \
+        || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
+    CHILDREN=$STATE/children
+    trap walk_end EXIT
 }
 
 # The start runs the walk's own readers once, as the account each runs under later, and
@@ -428,18 +433,18 @@ rec_fail() { refuse "Setup cannot write its record on this machine." "Start the 
 
 # ---------------------------------------------------------------- the disks, as lsblk shows them
 # Fills the arrays D_NAME, D_PATH, D_SIZE, D_MODEL, D_SERIAL, D_FS, D_LABEL, D_UUID,
-# D_STATUS and D_DETAIL, one entry per disk.
+# D_STATUS, D_DETAIL and D_TWINS, one entry per disk.
 read_disks() {
-    D_NAME=() D_PATH=() D_SIZE=() D_MODEL=() D_SERIAL=() D_FS=() D_LABEL=() D_UUID=() D_STATUS=() D_DETAIL=()
-    local json lines n p s m se f l u st de
+    D_NAME=() D_PATH=() D_SIZE=() D_MODEL=() D_SERIAL=() D_FS=() D_LABEL=() D_UUID=() D_STATUS=() D_DETAIL=() D_TWINS=()
+    local json lines n p s m se f l u st de tw
     json=$(lsblk -J -b -o NAME,PATH,TYPE,SIZE,MODEL,SERIAL,FSTYPE,LABEL,UUID,MOUNTPOINTS) \
         || refuse "Setup cannot read this machine's disks." "Start the VM again. If this comes back, the appliance file is damaged."
     lines=$(python3 -I -B "$HERE/read-disks.py" <<<"$json") \
         || refuse "Setup cannot read this machine's disks." "Start the VM again. If this comes back, the appliance file is damaged."
-    while IFS=$'\t' read -r n p s m se f l u st de; do
+    while IFS=$'\t' read -r n p s m se f l u st de tw; do
         [ -n "$n" ] || continue
         D_NAME+=("$n") D_PATH+=("$p") D_SIZE+=("$s") D_MODEL+=("$m") D_SERIAL+=("$se")
-        D_FS+=("$f") D_LABEL+=("$l") D_UUID+=("$u") D_STATUS+=("$st") D_DETAIL+=("$de")
+        D_FS+=("$f") D_LABEL+=("$l") D_UUID+=("$u") D_STATUS+=("$st") D_DETAIL+=("$de") D_TWINS+=("$tw")
     done <<<"$lines"
 }
 gib() { # gib BYTES: a size as the hypervisor shows it
@@ -629,18 +634,31 @@ CONN_PREFIX=weaver-
 # write_card CARD dhcp|typed [ADDRESS GATEWAY SERVERS]: the card's connection, weaver-CARD,
 # written through NetworkManager in place of one setup wrote before, then brought up. The
 # new one is added as setup-new-CARD first, so a setting NetworkManager refuses takes
-# nothing away: only then is the earlier one deleted and the new one given its name. A
-# failure of nmcli's goes to the log. 1 where NetworkManager did not take the setting and
-# the card's connections stand as they were, 2 where the setting was written and did not
-# come up, so an address another connection holds on the card is never read as this one's.
-# WROTE names each card whose connections the walk changed, for the word unused.
-WROTE=
+# nothing away. The earlier one then steps aside as setup-old-CARD, the new one takes the
+# name, and only then is the earlier one deleted. A step refused puts back each step before
+# it, so the card's connections stand as they were: 1. 3 where putting one back is refused
+# too, so they do not. 2 where the setting was written and did not come up, so an address
+# another connection holds on the card is never read as this one's. A failure of nmcli's
+# goes to the log. Every connection is named by nmcli's own selector, id NAME: nmcli reads
+# a bare -- as a connection's name (nmcli 1.58.1, measured 2026-12-12).
+# WROTE names each card whose connections the walk changed, for the word unused, and
+# UNSURE each whose connections it could not put back.
+WROTE= UNSURE=
+nm() { nmcli connection "$@" >/dev/null 2>>"$LOGS/network.log"; }
+nm_names() { nmcli -g NAME connection show 2>>"$LOGS/network.log"; }
 write_card() {
-    local c=$1 how=$2 a=${3:-} gw=${4:-} dns=${5:-} name=$CONN_PREFIX$1 new=setup-new-$1 fam=4 other=6 names args
-    names=$(nmcli -g NAME connection show 2>>"$LOGS/network.log") || return 1
-    if grep -qxF -- "$new" <<<"$names"; then
-        nmcli connection delete -- "$new" >/dev/null 2>>"$LOGS/network.log" || return 1
+    local c=$1 how=$2 a=${3:-} gw=${4:-} dns=${5:-} name=$CONN_PREFIX$1 new=setup-new-$1 old=setup-old-$1 fam=4 other=6 names had= args
+    names=$(nm_names) || return 1
+    # A walk stopped between two steps leaves setup-new-CARD, which goes, or the earlier
+    # connection as setup-old-CARD, which takes its name back where nothing holds it.
+    if grep -qxF -- "$new" <<<"$names"; then nm delete id "$new" || return 1; fi
+    if grep -qxF -- "$old" <<<"$names"; then
+        if grep -qxF -- "$name" <<<"$names"; then nm delete id "$old" || return 1
+        else nm modify id "$old" connection.id "$name" || return 1
+        fi
+        names=$(nm_names) || return 1
     fi
+    grep -qxF -- "$name" <<<"$names" && had=1
     args=(type ethernet con-name "$new" ifname "$c" connection.autoconnect yes connection.autoconnect-priority 100)
     if [ "$how" = dhcp ]; then
         args+=(ipv4.method auto ipv6.method disabled)
@@ -650,20 +668,32 @@ write_card() {
         [ -z "$gw" ] || args+=("ipv$fam.gateway" "$gw")
         [ -z "$dns" ] || args+=("ipv$fam.dns" "${dns// /,}")
     fi
-    nmcli connection add "${args[@]}" >/dev/null 2>>"$LOGS/network.log" || return 1
-    if grep -qxF -- "$name" <<<"$names" && ! nmcli connection delete -- "$name" >/dev/null 2>>"$LOGS/network.log"; then
-        nmcli connection delete -- "$new" >/dev/null 2>>"$LOGS/network.log"
+    nm add "${args[@]}" || return 1
+    if [ -n "$had" ] && ! nm modify id "$name" connection.id "$old"; then
+        nm delete id "$new" || { UNSURE="$UNSURE $c "; return 3; }
+        return 1
+    fi
+    if ! nm modify id "$new" connection.id "$name"; then
+        nm delete id "$new" && { [ -z "$had" ] || nm modify id "$old" connection.id "$name"; } \
+            || { UNSURE="$UNSURE $c "; return 3; }
+        return 1
+    fi
+    if [ -n "$had" ] && ! nm delete id "$old"; then
+        nm modify id "$name" connection.id "$new" && nm modify id "$old" connection.id "$name" && nm delete id "$new" \
+            || { UNSURE="$UNSURE $c "; return 3; }
         return 1
     fi
     WROTE="$WROTE $c "
-    nmcli connection modify -- "$new" connection.id "$name" >/dev/null 2>>"$LOGS/network.log" || return 2
     # Bringing the card up is bounded. Its failure is no address.
-    timeout $((NET_WAIT + 10)) nmcli --wait "$NET_WAIT" connection up -- "$name" >/dev/null 2>>"$LOGS/network.log" || return 2
+    timeout $((NET_WAIT + 10)) nmcli --wait "$NET_WAIT" connection up id "$name" >/dev/null 2>>"$LOGS/network.log" || return 2
     return 0
 }
 # left_unused CARD: the word unused, said as it stands: a card whose connections this walk
 # changed keeps the one it wrote, and setup does not take it away.
 left_unused() {
+    case $UNSURE in
+    *" $1 "*) say "$1 is left unused. Setup gives it no plane. Its connections are not as they were: /var/lib/weaver-setup/network.log names what NetworkManager refused."; return ;;
+    esac
     case $WROTE in
     *" $1 "*) say "$1 is left unused. Setup gives it no plane. It keeps the connection setup wrote for it, $CONN_PREFIX$1." ;;
     *) say "$1 is left unused. Setup gives it no plane and changes nothing on it." ;;
@@ -736,6 +766,9 @@ assign_card() {
         write_card "$c" "$how" "$a" "$gw" "$dns"; r=$?
         if [ "$r" = 1 ]; then
             again "NetworkManager did not take the setting for $c, so its connections stand as they were." "Its reason is in /var/lib/weaver-setup/network.log. Choose again, or type unused."; continue
+        fi
+        if [ "$r" = 3 ]; then
+            again "NetworkManager did not take the setting for $c, and refused to put its connections back as they were." "Its reasons are in /var/lib/weaver-setup/network.log. Choose again, or type unused."; continue
         fi
         if [ "$r" = 0 ] && wait_address "$c" "$how" "$a"; then
             say "$c now holds $(card_addrs "$c")."
@@ -976,7 +1009,7 @@ choose_disk() {
         n=
         [[ $REPLY =~ ^[0-9]{1,4}$ ]] && n=$((10#$REPLY))
         if [ -z "$n" ] || [ "$n" -lt 1 ] || [ "$n" -gt "${#D_NAME[@]}" ]; then
-            again "There is no disk with that number." "Type one of the numbers shown."; continue
+            again "There is no disk with that number." "Type one of the numbers shown, or type stop."; continue
         fi
         i=$((n - 1))
         if [ "${D_STATUS[$i]}" = system ]; then
@@ -1004,16 +1037,15 @@ lay_disk() {
         case $REPLY in
         erase) ;;
         keep)
-            case ${D_FS[$i]} in ext4 | xfs) ;; *) again "Only a disk that holds ext4 or XFS can be kept." "Erase it, or choose another disk."; return 1 ;; esac
+            case ${D_FS[$i]} in ext4 | xfs) ;; *) again "Only a disk that holds ext4 or XFS can be kept." "Erase it, choose another disk, or type stop."; return 1 ;; esac
             # The disk is recorded and mounted by its filesystem's UUID, so a copy of it that
-            # stands beside it could be mounted in its place.
-            local k twin=
-            for k in "${!D_UUID[@]}"; do [ "$k" = "$i" ] || [ "${D_UUID[$k]}" != "${D_UUID[$i]}" ] || twin=${D_NAME[$k]}; done
-            if [ -n "$twin" ]; then
-                again "The disks ${D_NAME[$i]} and $twin hold filesystems with the same UUID, so setup cannot tell them apart." "Detach one of them in the hypervisor, or erase ${D_NAME[$i]}."; return 1
+            # stands anywhere beside it, a disk, a partition, a volume or a loop device,
+            # could be mounted in its place (read-disks.py's twins).
+            if [ "${D_TWINS[$i]}" != - ]; then
+                again "${D_NAME[$i]} and ${D_TWINS[$i]//,/, } hold filesystems with the same UUID, so setup cannot tell them apart." "Detach the other in the hypervisor, erase ${D_NAME[$i]}, or type stop."; return 1
             fi
             if [ "$role" = state ] && [ -z "$formatted_here" ] && ! has_agent_folder "$i"; then
-                again "This disk holds no agent's folder, so it cannot be kept as the state disk." "Erase it, or choose another disk."; return 1
+                again "This disk holds no agent's folder, so it cannot be kept as the state disk." "Erase it, choose another disk, or type stop."; return 1
             fi
             local free=
             [ "$role" = models ] && free=$(free_of "$i")
@@ -1033,7 +1065,7 @@ lay_disk() {
     fi
     ask "To go on, type the disk's name, ${D_NAME[$i]}:"
     if [ "$REPLY" != "${D_NAME[$i]}" ] && [ "$REPLY" != "${D_PATH[$i]}" ]; then
-        again "That is not this disk's name, so nothing was changed." "Choose the disk again."; return 1
+        again "That is not this disk's name, so nothing was changed." "Choose the disk again, or type stop."; return 1
     fi
     # The disks are read again just before the erase. A name that now names another device,
     # or a disk whose size, serial, filesystem, partitions or use changed since it was shown,
@@ -1258,13 +1290,40 @@ agent_programs() {
 # nothing. as_fed ACCOUNT COMMAND... < INPUT: the same, reading INPUT, which is never a
 # terminal: where standard input is one, the command reads nothing. Each runs in a session
 # of its own, so no process without privilege holds the terminal root types at, nor reads
-# what is typed there or pushes keys into it.
+# what is typed there or pushes keys into it. So the terminal's interrupt and hangup never
+# reach it: its pid, which is its session's, is left in CHILDREN while it runs, and the
+# walk's end, by any exit, ends that session (end_children). Nor does it hold the walk's
+# lock (fd 9), so a walk typed again is never held out by a command a walk left.
 as() { as_fed "$@" </dev/null; }
 as_fed() {
-    local a=$1; shift
+    local a=$1 p rc; shift
     if [ -t 0 ]; then as_fed "$a" "$@" </dev/null; return; fi
-    setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@"
+    setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@" <&0 9>&- &
+    p=$!
+    [ -z "$CHILDREN" ] || : >"$CHILDREN/$p"
+    wait "$p"; rc=$?
+    [ -z "$CHILDREN" ] || rm -f -- "$CHILDREN/$p"
+    return "$rc"
 }
+# end_children: each session as_fed left running ended, a termination first, then a kill
+# for any still standing a second later. The walk's EXIT trap.
+end_children() {
+    local f p left=() i
+    [ -n "$CHILDREN" ] && [ -d "$CHILDREN" ] || return 0
+    for f in "$CHILDREN"/*; do
+        [ -e "$f" ] || continue
+        p=${f##*/}; rm -f -- "$f"
+        kill -TERM -- "-$p" 2>/dev/null && left+=("$p")
+    done
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        [ "${#left[@]}" -gt 0 ] || return 0
+        for p in "${!left[@]}"; do kill -0 -- "-${left[$p]}" 2>/dev/null || unset "left[$p]"; done
+        [ "${#left[@]}" -gt 0 ] && sleep 0.1
+    done
+    for p in "${left[@]}"; do kill -KILL -- "-$p" 2>/dev/null; done
+    return 0
+}
+walk_end() { end_children; restore_kernel; }
 # checked MODE [ARG] < LINES: what a box command printed, read by an account without
 # privilege into checked values (read-lines.py). Root reads only its output.
 checked() { as_fed nobody /usr/bin/python3 -I "$HERE/read-lines.py" "$@"; }

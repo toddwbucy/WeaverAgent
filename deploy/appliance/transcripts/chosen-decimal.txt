@@ -67,7 +67,7 @@ Disk sdh: 50 GiB QEMU HARDDISK, serial drive-scsi-h, empty.
 Formatting prepares this disk for its use.
 To go on, type the disk's name, sdh: no
 That is not this disk's name, so nothing was changed.
-Choose the disk again.
+Choose the disk again, or type stop.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)

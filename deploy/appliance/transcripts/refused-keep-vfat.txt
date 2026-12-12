@@ -64,7 +64,7 @@ Which disk is the models disk? Type its number: 3
 Disk sdc: 500 GiB QEMU HARDDISK, serial drive-scsi2, holds vfat, label STICK.
 Type erase to erase it, keep to keep what it holds, or back to choose again: keep
 Only a disk that holds ext4 or XFS can be kept.
-Erase it, or choose another disk.
+Erase it, choose another disk, or type stop.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)

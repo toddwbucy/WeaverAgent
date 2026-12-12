@@ -64,10 +64,10 @@ POLL=2 SESSION_POLLS=60 PROC_POLLS=15
 # hang gives a line on the serial console in place of a job that never ends.
 BOUND=120
 # The parts the job does. Every other part must stand before it starts.
-COPY_PARTS="F3 H1 H3 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.12 2.14 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24"
+COPY_PARTS="F3 H1 H3 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.12 2.14 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 2.25"
 # The parts the cut and seal do. Every other part must stand before the cut, so that seal
 # does not refuse after it.
-CUT_PARTS="F3 H3 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.20 2.21 2.22 2.23 2.24"
+CUT_PARTS="F3 H3 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.20 2.21 2.22 2.23 2.24 2.25"
 # The job's record: the uid of the starting account it made, so that a second start after a
 # refusal before the cut knows it for the job's own.
 RECORD=/var/lib/weaver-finish
@@ -227,7 +227,23 @@ parts_read() {
     else say "Before the cut, every part stands but the cut's own and seal's: ${inside:-none is missing}."; fi
 }
 
+# ssh_homes: /root and each home /etc/passwd names, once each, with no trailing /, as
+# check-parts's 2.24 reads them
+ssh_homes() { { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null; } | sed 's|/*$||' | LC_ALL=C sort -u; }
+# ssh_links: an account's SSH folder that is a link refuses, naming where it leads. The cut
+# removes a link at its name alone, so what it leads to would be sealed into the image,
+# and 2.24 would then read the folder as absent. The person takes it out by hand.
+ssh_links() {
+    local h
+    while IFS= read -r h; do
+        [ -L "$R$h/.ssh" ] || continue
+        refuse "$h/.ssh is a link to $(readlink -- "$R$h/.ssh"), so the cut would leave what it leads to in the image." \
+            "Take the link and what it leads to out on the build target, then make a new copy."
+    done < <(ssh_homes)
+}
+
 accounts
+ssh_links
 case $VERB in
 plan)
     parts_read "$COPY_PARTS"
@@ -369,19 +385,27 @@ say "Step 2: cloud-init's files and every connection file. The copy boots with n
 rm -rf -- "$R/etc/cloud" "$R/var/lib/cloud"
 find "$R/etc/NetworkManager/system-connections" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
 find "$R/etc/NetworkManager/conf.d" -mindepth 1 -maxdepth 1 -name '*cloud-init*' -exec rm -rf -- {} + 2>/dev/null
-# 7. Step 15's part that takes the way in: every authorized key, root's SSH folder (2.24),
+# 7. Step 15's part that takes the way in: every authorized key, every account's SSH
+#    folder (2.24), root's dot-entries but the skeleton's (2.25),
 #    the host keys, the machine
 #    identity, NetworkManager's and chrony's state, stopped first since each writes it as
 #    it stops, and the timers' stamps.
-say "Step 15, the cut: every authorized key, root's SSH folder, the host keys, this machine's identity, NetworkManager's and chrony's state, and the timers' stamps."
+say "Step 15, the cut: every authorized key, every account's SSH folder, root's files but its skeleton, the host keys, this machine's identity, NetworkManager's and chrony's state, and the timers' stamps."
 # shellcheck disable=SC2086
 for d in $KEY_ROOTS; do
     [ -d "$R$d" ] || continue
     find "$R$d" -xdev -name 'authorized_keys*' -exec rm -f -- {} + 2>/dev/null
 done
-# Root's SSH folder goes whole, a link at its name alone: a key made on the build target
-# and the known_hosts it wrote go with it.
-rm -rf -- "$R/root/.ssh"
+# Every account's SSH folder goes whole: a key made on the build target and the
+# known_hosts it wrote go with it. plan and start refused one that is a link.
+while IFS= read -r h; do rm -rf -- "$R$h/.ssh"; done < <(ssh_homes)
+# Root's home keeps no dot-entry but the skeleton's five, each a regular file (2.25, which
+# names them): a credential root kept goes with the rest.
+for f in "$R"/root/.[!.]* "$R"/root/..?*; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    case ${f##*/} in .bash_logout | .bash_profile | .bashrc | .cshrc | .tcshrc) [ -f "$f" ] && [ ! -L "$f" ] && continue ;; esac
+    rm -rf -- "$f"
+done
 rm -f -- "$R"/etc/ssh/ssh_host_*
 # The machine identity is left an empty file, mode 0444 (part H5). An empty
 # /etc/machine-id is no first boot (machine-id(5), rule 4), so the copy's first start

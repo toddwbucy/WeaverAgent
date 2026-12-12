@@ -84,6 +84,10 @@ for name in sorted(os.listdir(os.path.join(w, "disks"))):
         kids.append({"name": name + "1", "type": "part", "fstype": "ext4", "mountpoints": [rd(d, "inuse")]})
     if rd(d, "swap"):
         kids.append({"name": name + "3", "type": "part", "fstype": "swap", "mountpoints": ["[SWAP]"]})
+    if rd(d, "part-uuid"):
+        kids.append({"name": name + "9", "type": "part", "fstype": "ext4", "uuid": rd(d, "part-uuid"), "mountpoints": [None]})
+    if rd(d, "loop-uuid"):
+        out.append({"name": "loop0", "path": "/dev/loop0", "type": "loop", "size": 1, "fstype": "ext4", "uuid": rd(d, "loop-uuid"), "mountpoints": [None]})
     if rd(d, "nested"):
         lv = {"name": "vg0-data", "type": "lvm", "fstype": "ext4", "mountpoints": [rd(d, "nested")]}
         kids.append({"name": name + "4", "type": "part", "fstype": "LVM2_member", "mountpoints": [None], "children": [lv]})
@@ -232,9 +236,14 @@ cat >"$B/nmcli" <<'NMEOF'
 #!/usr/bin/python3 -I
 # stand-in nmcli: the world's connections, one JSON file a connection in its folder nm,
 # each holding the settings `connection add` was given. It answers `-g NAME connection
-# show`, `connection delete -- NAME`, `connection add type ethernet con-name NAME ifname
-# CARD SETTING VALUE...`, `connection modify -- NAME connection.id NEW` and `[--wait N]
-# connection up -- NAME`. Bringing a connection up
+# show`, `connection delete [id] NAME...`, `connection add type ethernet con-name NAME
+# ifname CARD SETTING VALUE...`, `connection modify [id] NAME connection.id NEW` and
+# `[--wait N] connection up [id] NAME`. A connection is named as nmcli 1.58.1 names it
+# (measured 2026-12-12): `id` takes the next word as the name, and a bare `--` is itself
+# a name, which no connection holds, so `delete -- X` deletes X and still fails (10).
+# The world's nm-delete-fails and nm-modify-fails refuse a delete or a modify of each
+# connection the file names, one a line, or of every connection where it is empty, with
+# nothing changed (1). Bringing a connection up
 # gives its card the address it names, or for ipv4.method auto the lease the world's dhcp
 # file names for the card (CARD ADDRESS/PREFIX), and sets the default route to a gateway it
 # names. A card that is down, or a lease the world does not hold, fails as NetworkManager's
@@ -256,29 +265,66 @@ def rd(name):
     return open(p).read() if os.path.exists(p) else ""
 if a == ["-g", "NAME", "connection", "show"]:
     sys.stdout.write("".join(n + "\n" for n in sorted(os.listdir(nm)))); sys.exit(0)
-if a[:2] == ["connection", "delete"]:
-    p = os.path.join(nm, a[-1])
+def names(words):
+    out = []
+    while words:
+        if words[0] == "id" and len(words) > 1:
+            out.append(words[1]); words = words[2:]
+        else:
+            out.append(words[0]); words = words[1:]
+    return out
+def refused(flag, name):
+    p = os.path.join(w, flag)
     if not os.path.exists(p):
-        print("Error: unknown connection '%s'." % a[-1], file=sys.stderr); sys.exit(10)
-    os.remove(p); sys.exit(0)
+        return False
+    listed = [l for l in open(p).read().split("\n") if l]
+    return not listed or name in listed
+def unknown(name):
+    print("Error: unknown connection '%s'." % name, file=sys.stderr); sys.exit(10)
+if a[:2] == ["connection", "delete"]:
+    gone = [n for n in names(a[2:]) if not os.path.exists(os.path.join(nm, n))]
+    for n in names(a[2:]):
+        if n in gone:
+            continue
+        if refused("nm-delete-fails", n):
+            print("Error: Connection deletion failed: the stand-in refuses '%s'." % n, file=sys.stderr); sys.exit(1)
+        os.remove(os.path.join(nm, n))
+    if gone:
+        for n in gone:
+            print("Error: unknown connection '%s'." % n, file=sys.stderr)
+        sys.exit(10)
+    sys.exit(0)
 if a[:2] == ["connection", "add"]:
     if os.path.exists(os.path.join(w, "nm-add-fails")):
         print("Error: Failed to add 'stand-in' connection: the stand-in refuses", file=sys.stderr); sys.exit(2)
     kv = a[2:]
     d = dict(zip(kv[::2], kv[1::2]))
     json.dump(d, open(os.path.join(nm, d["con-name"]), "w")); sys.exit(0)
-if a[:2] == ["connection", "modify"] and a[2:3] == ["--"] and a[4:5] == ["connection.id"]:
-    p, q = os.path.join(nm, a[3]), os.path.join(nm, a[5])
-    if not os.path.exists(p):
-        print("Error: unknown connection '%s'." % a[3], file=sys.stderr); sys.exit(10)
-    d = json.load(open(p)); d["con-name"] = a[5]
+def selected(words):
+    # one connection and what follows it
+    if words[:1] == ["id"] and len(words) > 1:
+        return words[1], words[2:]
+    return (words[0], words[1:]) if words else ("", [])
+if a[:2] == ["connection", "modify"]:
+    n, rest = selected(a[2:])
+    if not os.path.exists(os.path.join(nm, n)):
+        unknown(n)
+    if rest[:1] != ["connection.id"] or len(rest) != 2:
+        print("Error: the stand-in answers connection.id alone", file=sys.stderr); sys.exit(2)
+    if refused("nm-modify-fails", n):
+        print("Error: Failed to modify connection '%s': the stand-in refuses" % n, file=sys.stderr); sys.exit(1)
+    p, q = os.path.join(nm, n), os.path.join(nm, rest[1])
+    d = json.load(open(p)); d["con-name"] = rest[1]
     json.dump(d, open(q, "w")); os.remove(p); sys.exit(0)
 if a[:2] == ["connection", "up"]:
+    n, rest = selected(a[2:])
+    if not os.path.exists(os.path.join(nm, n)):
+        unknown(n)
     if os.path.exists(os.path.join(w, "nm-up-silent")):
         sys.exit(0)
     if os.path.exists(os.path.join(w, "nm-up-fails")):
         print("Error: Connection activation failed: the stand-in refuses", file=sys.stderr); sys.exit(4)
-    d = json.load(open(os.path.join(nm, a[-1])))
+    d = json.load(open(os.path.join(nm, n)))
     card = d["ifname"]
     blocks = []
     for l in rd("net").splitlines():
@@ -595,6 +641,8 @@ echo "as $acct: $(basename -- "$1") ${*:2}" >>"$WALK_WORLD/calls"
 fd0=$(readlink /proc/$$/fd/0); [ -t 0 ] && fd0=tty; case $fd0 in pipe:*) fd0=pipe ;; /dev/null | tty) ;; *) fd0=file ;; esac
 sid=$(awk '{ print $6 }' /proc/$$/stat); [ "$sid" = $$ ] && lead=leader || lead=no-session
 echo "$acct $(basename -- "$1") $fd0 $lead" >>"$WALK_WORLD/as-io"
+# Each that holds the walk's lock (fd 9), one line a call in the world's as-fd9.
+[ ! -e /proc/$$/fd/9 ] || echo "$acct $(basename -- "$1")" >>"$WALK_WORLD/as-fd9"
 [ -z "$reset" ] || [ ! -f "$WALK_WORLD/reset-path" ] || PATH=$(cat "$WALK_WORLD/reset-path")
 WALK_AS=$acct exec "$@"
 SETEOF
@@ -765,6 +813,10 @@ if cmd == "pair":
     line("waiting", code="HWX5R 0F74A", fingerprint=grouped(FP_AUTH), expires_in_secs=600)
     if first == "expired":
         line("expired"); sys.exit(5)  # :330
+    if first == "hang":
+        # Nobody enters the code: the call waits out the test, its pid left in the world.
+        open(os.path.join(w, "pair-pid"), "w").write("%d\n" % os.getpid())
+        import time; time.sleep(60); line("expired"); sys.exit(5)
     if first.startswith("refused:"):
         line("refused", reason=first.split(":", 1)[1]); sys.exit(4)  # :331
     if first == "fault":
@@ -1290,7 +1342,7 @@ want "W2: two cards with no address, each typed: written, shown, and given a pla
     '^The two planes are on separate cards and networks, as recommended\.$' '== The disks =='
 grep -qx "$ADD setup-new-enp1s0 ifname enp1s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv6.method disabled ipv4.gateway 192.0.2.1 ipv4.dns 192.0.2.53,192.0.2.54" "$S/w/nt/calls" \
     && grep -qx "$ADD setup-new-enp2s0 ifname enp2s0 connection.autoconnect yes connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 198.51.100.10/24 ipv6.method disabled" "$S/w/nt/calls" \
-    && grep -qx 'nmcli --wait 30 connection up -- weaver-enp1s0' "$S/w/nt/calls" && grep -qx 'nmcli --wait 30 connection up -- weaver-enp2s0' "$S/w/nt/calls" \
+    && grep -qx 'nmcli --wait 30 connection up id weaver-enp1s0' "$S/w/nt/calls" && grep -qx 'nmcli --wait 30 connection up id weaver-enp2s0' "$S/w/nt/calls" \
     && ok "  and each card's connection is written through NetworkManager as typed, then brought up" || { bad "the typed connections: $(grep '^nmcli' "$S/w/nt/calls" | tr '\n' '|')"; }
 [ "$(cards nt)" = "enp1s0=typed enp2s0=typed " ] && [ "$(planes nt)" = "management=192.0.2.10/24 management_card=enp1s0 data=198.51.100.10/24 data_card=enp2s0 layout=separate " ] \
     && ok "  and the record names each card set and each plane" || bad "the record after two typed cards: $(cards nt)| $(planes nt)"
@@ -1353,10 +1405,16 @@ world nnb; net nnb "$C1"; : >"$S/w/nnb/route"; touch "$S/w/nnb/nm-up-silent"
 rc=$(rc_of walk root nnb net-no-address-waited "One card: DHCP comes up with no address within the wait, then the card is left unused." < <(printf %s $'dhcp\nyes\nunused\n'))
 want "W2: a connection up with no address is waited for, then said" net-no-address-waited 1 "$rc" '^enp1s0 got no address within 30 seconds\.$'
 [ "$(grep -c '^sleep 1$' "$S/w/nnb/calls")" = 4 ] && ok "  and the wait is bounded: five looks, a second apart" || bad "the wait for an address: $(grep -c '^sleep' "$S/w/nnb/calls") sleeps"
-d=$(grep -nx 'nmcli connection delete -- weaver-enp1s0' "$S/w/nna/calls" | cut -d: -f1); a2=$(grep -n "^$ADD setup-new-enp1s0 " "$S/w/nna/calls" | sed -n 2p | cut -d: -f1)
-m=$(grep -nx 'nmcli connection modify -- setup-new-enp1s0 connection.id weaver-enp1s0' "$S/w/nna/calls" | sed -n 2p | cut -d: -f1)
-[ -n "$d" ] && [ -n "$a2" ] && [ -n "$m" ] && [ "$a2" -lt "$d" ] && [ "$d" -lt "$m" ] && [ "$(ls "$S/w/nna/nm" | tr '\n' ' ')" = "weaver-enp1s0 weaver-enp2s0 " ] \
-    && ok "  and the first attempt's connection is deleted only once the second is written, which then takes its name" || bad "the first attempt's connection: $(grep -E '^nmcli connection (delete|modify)' "$S/w/nna/calls" | tr '\n' '|')"
+a2=$(grep -n "^$ADD setup-new-enp1s0 " "$S/w/nna/calls" | sed -n 2p | cut -d: -f1)
+o=$(grep -nx 'nmcli connection modify id weaver-enp1s0 connection.id setup-old-enp1s0' "$S/w/nna/calls" | cut -d: -f1)
+m=$(grep -nx 'nmcli connection modify id setup-new-enp1s0 connection.id weaver-enp1s0' "$S/w/nna/calls" | sed -n 2p | cut -d: -f1)
+d=$(grep -nx 'nmcli connection delete id setup-old-enp1s0' "$S/w/nna/calls" | cut -d: -f1)
+[ -n "$a2" ] && [ -n "$o" ] && [ -n "$m" ] && [ -n "$d" ] && [ "$a2" -lt "$o" ] && [ "$o" -lt "$m" ] && [ "$m" -lt "$d" ] \
+    && [ "$(ls "$S/w/nna/nm" | tr '\n' ' ')" = "weaver-enp1s0 weaver-enp2s0 " ] \
+    && ok "  and the first attempt's connection steps aside once the second is written, which then takes its name, and only then goes" || bad "the first attempt's connection: $(grep -E '^nmcli connection (delete|modify)' "$S/w/nna/calls" | tr '\n' '|')"
+# nmcli reads a bare -- as a connection's name (1.58.1, measured 2026-12-12), and the
+# stand-in does too: no call names a connection after it.
+! grep -hE '^nmcli .*connection (delete|modify|up) -- ' "$S"/w/*/calls && ok "  and every connection is named by id, never after --" || bad "a connection named after --"
 # Questions answered wrong, each asked again
 world nq; net nq "$C1" "$C2"; : >"$S/w/nq/route"
 rc=$(rc_of walk root nq net-words-refused "Each answer of the loop given wrong first: an address without its prefix, a network's own address, a link-local address, a gateway off the network, a name server of the other kind, Enter at write, a plane not named." \
@@ -1472,6 +1530,56 @@ want "W2: a setting refused on a card with a connection leaves that connection s
     '^enp1s0 is left unused\. Setup gives it no plane and changes nothing on it\.$'
 [ "$(ls "$S/w/nkp/nm" | tr '\n' ' ')" = "weaver-enp1s0 " ] && grep -q '"ipv4.method": "auto"' "$S/w/nkp/nm/weaver-enp1s0" \
     && ok "  and the earlier connection stands as it was" || bad "a refused setting took the earlier connection away: $(ls "$S/w/nkp/nm" | tr '\n' ' ')"
+# Each step NetworkManager refuses puts back the steps before it, so the card's
+# connections stand as they were: a first write whose new connection cannot take its
+# name, and a write over an earlier connection that will not step aside, whose aside name
+# the new one cannot take, or which cannot be deleted. nm_case WORLD CASE FLAG NAME
+# [EARLIER]: EARLIER, where given, is the card's connection before the walk.
+nm_before() { local f; for f in "$S/w/$1/nm"/*; do [ -e "$f" ] && printf '%s=%s\n' "${f##*/}" "$(cat "$f")"; done; }
+nm_case() {
+    local w=$1 c=$2 flag=$3 nm=$4 earlier=${5:-} before
+    world "$w"; mkdir -p "$S/w/$w/nm"; printf '%s\n' $nm >"$S/w/$w/$flag"
+    if [ -n "$earlier" ]; then
+        net "$w" "$C1" 'addr 192.0.2.77/24 dynamic'
+        printf '{"con-name": "%s", "ifname": "enp1s0", "ipv4.method": "auto"}' "$earlier" >"$S/w/$w/nm/$earlier"
+        before=$(nm_before "$w" | sed "s/$earlier/weaver-enp1s0/g")
+        rc=$(rc_of walk root "$w" "$c" "One card whose earlier connection is $earlier: NetworkManager refuses $flag of $nm, then the card is left unused." \
+            < <(printf %s $'no\ndhcp\nyes\nunused\n'))
+    else
+        net "$w" "$C1"; : >"$S/w/$w/route"; before=
+        rc=$(rc_of walk root "$w" "$c" "One card with no connection: NetworkManager refuses $flag of $nm, then the card is left unused." \
+            < <(printf %s $'dhcp\nyes\nunused\n'))
+    fi
+    want "W2: $c: the refusal is said, and the card's connections stand as they were" "$c" 1 "$rc" \
+        '^NetworkManager did not take the setting for enp1s0, so its connections stand as they were\.$' \
+        '^enp1s0 is left unused\. Setup gives it no plane and changes nothing on it\.$'
+    [ "$(nm_before "$w")" = "$before" ] && ok "  and they do: $(nm_before "$w" | cut -d= -f1 | tr '\n' ' ')" \
+        || bad "$c: the card's connections are now: $(nm_before "$w" | tr '\n' '|'), not: $(printf %s "$before" | tr '\n' '|')"
+}
+nm_case nrf net-rename-refused-first nm-modify-fails setup-new-enp1s0
+nm_case nas net-aside-refused nm-modify-fails weaver-enp1s0 weaver-enp1s0
+nm_case nrr net-rename-refused-replace nm-modify-fails setup-new-enp1s0 weaver-enp1s0
+nm_case ndr net-delete-refused-replace nm-delete-fails setup-old-enp1s0 weaver-enp1s0
+# A walk stopped between two steps left the earlier connection aside, as setup-old-CARD:
+# it takes its name back, though the new setting is then refused.
+world nso; mkdir -p "$S/w/nso/nm"; touch "$S/w/nso/nm-add-fails"; net nso "$C1" 'addr 192.0.2.77/24 dynamic'
+printf '{"con-name": "setup-old-enp1s0", "ifname": "enp1s0", "ipv4.method": "auto"}' >"$S/w/nso/nm/setup-old-enp1s0"
+rc=$(rc_of walk root nso net-aside-left "One card whose earlier connection a stopped walk left aside as setup-old-enp1s0: the new setting is refused, then the card is left unused." \
+    < <(printf %s $'no\ndhcp\nyes\nunused\n'))
+want "W2: an earlier connection a stopped walk left aside takes its name back" net-aside-left 1 "$rc" \
+    '^NetworkManager did not take the setting for enp1s0, so its connections stand as they were\.$'
+[ "$(nm_before nso)" = 'weaver-enp1s0={"con-name": "weaver-enp1s0", "ifname": "enp1s0", "ipv4.method": "auto"}' ] \
+    && ok "  and it stands as weaver-enp1s0" || bad "the connection left aside: $(nm_before nso | tr '\n' '|')"
+# A refusal that cannot be put back is said as it is, and unused does not say nothing changed.
+world npb; mkdir -p "$S/w/npb/nm"; net npb "$C1"; : >"$S/w/npb/route"
+echo setup-new-enp1s0 >"$S/w/npb/nm-modify-fails"; echo setup-new-enp1s0 >"$S/w/npb/nm-delete-fails"
+rc=$(rc_of walk root npb net-put-back-refused "One card with no connection: the new connection can neither take its name nor be deleted, then the card is left unused." \
+    < <(printf %s $'dhcp\nyes\nunused\n'))
+want "W2: a refusal NetworkManager will not let setup put back is said as it is" net-put-back-refused 1 "$rc" \
+    '^NetworkManager did not take the setting for enp1s0, and refused to put its connections back as they were\.$' \
+    '^Its reasons are in /var/lib/weaver-setup/network\.log\. Choose again, or type unused\.$' \
+    '^enp1s0 is left unused\. Setup gives it no plane\. Its connections are not as they were: /var/lib/weaver-setup/network\.log names what NetworkManager refused\.$'
+lacks "  and does not say its connections stand as they were" net-put-back-refused 'stand as they were'
 # A typed IPv6 address
 world n6; net n6 "$C1"; : >"$S/w/n6/route"
 rc=$(rc_of walk root n6 net-typed-ipv6 "One card given an IPv6 address typed, with a link-local gateway and a name server, then both planes." \
@@ -1563,8 +1671,19 @@ want "W4: a kept models disk shows its free space beside its size" kept-models-d
 world w4v; disk w4v sdd 500 drive-scsi3 fstype=ext4 label=old uuid=2222cccc-0000-4000-8000-000000000002
 rc=$(rc_of walk root w4v refused-keep-twin "The person keeps a disk whose filesystem's UUID a copy of it beside it shares." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n'))
 want "W4: a kept disk whose UUID another disk shares is refused, naming both" refused-keep-twin 1 "$rc" \
-    '^The disks sdc and sdd hold filesystems with the same UUID, so setup cannot tell them apart\.$' '^Detach one of them in the hypervisor, or erase sdc\.$'
+    '^sdc and sdd hold filesystems with the same UUID, so setup cannot tell them apart\.$' '^Detach the other in the hypervisor, erase sdc, or type stop\.$'
 [ ! -e "$S/w/w4v/root/var/lib/weaver-setup/disk-models" ] && ok "  and no models disk is recorded" || bad "a disk with a twin was recorded"
+# The same where the twin is a partition of another disk, or a loop device.
+world w4p; echo 2222cccc-0000-4000-8000-000000000002 >"$S/w/w4p/disks/sda/part-uuid"
+rc=$(rc_of walk root w4p refused-keep-twin-part "The person keeps a disk whose filesystem's UUID a partition of the system disk shares." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n'))
+want "W4: a kept disk whose UUID a partition elsewhere shares is refused, naming it" refused-keep-twin-part 1 "$rc" \
+    '^sdc and sda9 hold filesystems with the same UUID, so setup cannot tell them apart\.$'
+world w4l; echo 2222cccc-0000-4000-8000-000000000002 >"$S/w/w4l/disks/sda/loop-uuid"
+rc=$(rc_of walk root w4l refused-keep-twin-loop "The person keeps a disk whose filesystem's UUID a loop device shares." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n'))
+want "W4: a kept disk whose UUID a loop device shares is refused, naming it" refused-keep-twin-loop 1 "$rc" \
+    '^sdc and loop0 hold filesystems with the same UUID, so setup cannot tell them apart\.$'
+[ ! -e "$S/w/w4p/root/var/lib/weaver-setup/disk-models" ] && [ ! -e "$S/w/w4l/root/var/lib/weaver-setup/disk-models" ] \
+    && ok "  and no models disk is recorded" || bad "a disk with a partition or loop twin was recorded"
 world w4i; disk w4i sdc 500 drive-scsi2 fstype=vfat label=STICK uuid=AAAA-BBBB
 rc=$(rc_of walk root w4i refused-keep-vfat "The person keeps a disk holding vfat." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n'))
 want "W4: a kept disk must hold ext4 or XFS" refused-keep-vfat 1 "$rc" 'Only a disk that holds ext4 or XFS can be kept'
@@ -1577,6 +1696,11 @@ want "W4: a disk holding partitions is shown first, and erasing is asked" shown-
 world w4l
 rc=$(rc_of walk root w4l refused-bad-number "The person types a number no disk has." < <(printf %s "$NETY"$'9\n'))
 want "W4: a number no disk has is refused" refused-bad-number 1 "$rc" '^There is no disk with that number\.$'
+# Every refusal of a disk offers stop, so an operator who meets only these is told the way out.
+for c in refused-bad-number refused-keep-vfat refused-keep-twin refused-keep-no-folder refused-wrong-name; do
+    a=$(grep -A1 -E "^(There is no disk with that number|Only a disk that holds ext4|sdc and sdd hold|This disk holds no agent|That is not this disk)" "$T/$c.txt" | sed -n 2p)
+    case $a in *", or type stop.") ok "W4: $c offers stop: $a" ;; *) bad "W4: $c does not offer stop: ${a:-no hint}" ;; esac
+done
 world w4p; mkdir -p "$S/w/w4p/disks/sdc/content/first/weaver-first"
 rc=$(rc_of walk root w4p erase-agent-state "The person erases, as the state disk, a disk that holds an agent's folder, then types another name." < <(printf %s "$NETY"$'3\nerase\nsdb\n'))
 want "W4: erasing a disk that holds an agent's folder says whose, for the state disk" erase-agent-state 1 "$rc" \
@@ -1716,6 +1840,7 @@ io=$(awk '$4 != "leader" || $3 == "tty" || ($2 != "python3" && $3 != "/dev/null"
 [ -s "$C/as-io" ] && [ -z "$io" ] && grep -q '^weaver-pair admin-con /dev/null leader$' "$C/as-io" && grep -q '^nobody python3 pipe leader$' "$C/as-io" \
     && ok "W7: every command run without privilege leads a session of its own, and reads no terminal" \
     || { bad "W7: a command without privilege kept the terminal or read it:"; sed 's/^/      | /' <<<"${io:-$(head -n 3 "$C/as-io" 2>&1)}"; }
+[ ! -e "$C/as-fd9" ] && ok "W7: no command run without privilege holds the walk's lock" || bad "W7: commands without privilege hold the walk's lock: $(sort -u "$C/as-fd9" | tr '\n' '|')"
 SF=$C/root/etc/weaver/survey.json
 [ "$(grep -c '^as nobody: weaver-survey ' "$C/calls")" = 1 ] \
     && grep -qx 'as nobody: weaver-survey --stage pairing --state-at /mnt/weaver/state --models-at /mnt/weaver/models --management 192.0.2.10/24 --data 198.51.100.10/24 --planes separate' "$C/calls" \
@@ -1773,6 +1898,22 @@ world p1; printf 'expired\npaired\n' >"$S/w/p1/web/pair-outcomes"
 rc=$(rc_of walk root p1 pair-expired "The code expires before anyone enters it; the person asks for a new one." < <(printf %s "$DISKS$PAIR"$'\n\n'))
 want "W7: an expired code offers a new one" pair-expired 0 "$rc" 'The code expired before it was entered' 'Press Enter for a new code' 'Weaver Web paired this machine, appliance-one, as the agent first'
 [ "$(grep -c '^dialed ' "$S/w/p1/calls")" = 2 ] && ok "  and the new code is a new call" || bad "an expired code: the calls"
+# Ctrl-C at the pairing code: the terminal's interrupt reaches the walk's process group,
+# not admin-con's session, so the walk's end ends that session, and the walk typed again
+# is not held out. The walk runs as a job of its own, as a login shell runs it.
+world pi; echo hang >"$S/w/pi/web/pair-outcomes"
+( set -m
+  walk root pi pair-interrupted "Ctrl-C at the pairing code, while the call waits for it to be entered." < <(printf %s "$DISKS$PAIR") &
+  j=$!
+  for i in $(seq 100); do grep -q '^This screen goes on by itself once the pairing is finalized\.$' "$T/pair-interrupted.txt" 2>/dev/null && [ -s "$S/w/pi/pair-pid" ] && break; sleep 0.1; done
+  kill -INT -- "-$j"; wait "$j" )
+pp=$(cat "$S/w/pi/pair-pid" 2>/dev/null)
+for i in $(seq 30); do [ -n "$pp" ] && kill -0 "$pp" 2>/dev/null || break; sleep 0.1; done
+if [ -n "$pp" ] && ! kill -0 "$pp" 2>/dev/null; then ok "W7: Ctrl-C at the pairing code ends the call waiting for it"
+else bad "W7: the call waiting for the code outlived the walk (${pp:-no pid})"; fi
+rc=$(rc_of walk root pi pair-interrupted-again "The walk typed again after Ctrl-C at the pairing code; stopped at its first question." </dev/null)
+lacks "  and the walk typed again is not held out" pair-interrupted-again 'already running'
+[ -z "$pp" ] || kill "$pp" 2>/dev/null
 world p2; printf 'expired\n' >"$S/w/p2/web/pair-outcomes"
 rc=$(rc_of walk root p2 pair-expired-stop "The code expires, and the person stops." < <(printf %s "$DISKS$PAIR"$'stop\n'))
 want "W7: after an expired code the person may stop" pair-expired-stop 1 "$rc" 'Setup stopped before pairing' 'Type weaver-setup to pair later'
@@ -2021,6 +2162,14 @@ for how in link hardlink fifo; do
         && [ -z "$(find "$S/w/cx$how/root/etc/weaver-web/connectors/first/admin" -name '.admin-con.toml.*')" ] \
         && ok "  and no config is laid, and root's own copy is removed" || bad "a config in the exchange that is a $how was laid, or root's copy left"
 done
+# A config past 64 KiB is not read whole, and not laid.
+world cxbig; awk 'BEGIN { for (i = 0; i < 1100; i++) printf "# %060d\n", i }' >"$S/w/cxbig/web/adopt-extra"
+rc=$(rc_of walk root cxbig refused-config-big "adopt's config in the exchange is past 64 KiB." < <(printf %s "$DISKS$PAIR"))
+want "W7: a config in the exchange past 64 KiB is not laid" refused-config-big 1 "$rc" \
+    "^The config for admin-con in the exchange is not a file adopt wrote, so setup does not use it\.$"
+grep -q 'admin-con.toml: more than 64 KiB' "$S/w/cxbig/root/var/lib/weaver-setup/adopt.log" \
+    && [ ! -e "$S/w/cxbig/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] \
+    && ok "  and the log says why, and no config is laid" || bad "a config past 64 KiB: $(tail -n 2 "$S/w/cxbig/root/var/lib/weaver-setup/adopt.log" 2>&1)"
 # ---------------------------------------------------------------- the model, at Confirm
 # The model moves at Weaver Web's Confirm, over the live link (the ruling of
 # 2026-12-01). The walk neither stops the link nor asks admin-con anything for it: it says

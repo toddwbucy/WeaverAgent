@@ -56,7 +56,7 @@ Erasing removes everything that agent keeps on it.
 Erasing removes everything on this disk.
 To go on, type the disk's name, sdc: sdb
 That is not this disk's name, so nothing was changed.
-Choose the disk again.
+Choose the disk again, or type stop.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)

@@ -1,12 +1,17 @@
 """read-disks.py: lsblk's JSON on standard input, one line per disk on standard output.
 
 Each line holds tab-separated fields:
-    name, path, size in bytes, model, serial, filesystem, label, UUID, status, detail
+    name, path, size in bytes, model, serial, filesystem, label, UUID, status, detail,
+    twins
 
 - status is "system" (a part of it holds /), "inuse" (a part of it, at any depth,
   is mounted elsewhere or is active swap) or "free".
 - detail is, for an in-use disk, the words that say how it is in use; for a free one,
   the partitions' filesystems.
+- twins names every other block device, at any depth and of any type (a partition, an
+  LVM or md volume, a loop device, another disk), that holds the disk's own filesystem
+  UUID, separated by commas: a filesystem is mounted by its UUID, so any of them could be
+  mounted in its place.
 
 Only devices of type "disk" are listed. Python, because the walk reads JSON here.
 """
@@ -24,6 +29,14 @@ def mounts(dev):
     return out
 
 
+def every(devs):
+    """Each device of the tree and everything under it, a device listed under two
+    parents once."""
+    for dev in devs:
+        yield dev
+        yield from every(dev.get("children") or [])
+
+
 def clean(value):
     """One field: no tab or newline, and "-" for an empty value."""
     text = "" if value is None else str(value).strip()
@@ -32,6 +45,7 @@ def clean(value):
 
 def main():
     data = json.load(sys.stdin)
+    everything = list(every(data.get("blockdevices") or []))
     for dev in data.get("blockdevices") or []:
         if dev.get("type") != "disk":
             continue
@@ -55,6 +69,11 @@ def main():
         fields = [dev.get("name"), dev.get("path"), dev.get("size"), dev.get("model"),
                   dev.get("serial"), dev.get("fstype"), dev.get("label"), dev.get("uuid"),
                   status, detail]
+        uuid, twins = dev.get("uuid"), []
+        for other in everything:
+            if uuid and other is not dev and other.get("uuid") == uuid and other.get("name") not in twins:
+                twins.append(other.get("name"))
+        fields.append(",".join(twins))
         print("\t".join(clean(f) for f in fields))
 
 

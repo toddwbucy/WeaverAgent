@@ -552,12 +552,16 @@ its fstab line present and mounted. It goes on at the first result that is absen
   whose filesystem holds an agent's folder is named by whose, with the words that erasing
   removes what that agent keeps. A disk holding partitions is not looked into. The disks
   are read again just before the erase, and a disk whose name, size, serial, filesystem,
-  partitions or use is not as shown is not erased. A disk whose filesystem's UUID another
-  attached disk shares is not kept, and both are named. Each refusal of a disk offers
-  `stop`, which ends the walk where no disk fits;
+  partitions or use is not as shown is not erased. A disk whose filesystem's UUID any other
+  block device shares, another disk, a partition, a volume or a loop device, is not kept,
+  and both are named. Each refusal of a disk offers `stop`, which ends the walk where no
+  disk fits;
 - one NetworkManager connection, `weaver-<card>`, for each card the operator asked it to
-  set, added as `setup-new-<card>` and then given the name, an older one of that name
-  deleted only once the new one is added (W2);
+  set, added as `setup-new-<card>`; an older one of that name steps aside as
+  `setup-old-<card>`, the new one takes the name, and only then is the older one deleted.
+  A step NetworkManager refuses puts back the steps before it, and where putting back is
+  refused too the walk says so. Every connection is named by `id NAME`, since nmcli reads
+  a bare `--` as a connection's name (W2);
 - two lines per disk in `/etc/fstab`, by UUID with `nofail`;
 - the two places, made and mounted, the models disk's handed to `weaver-admincon`, 0755,
   right after its mount, so admin-con's service can write the model there. The state
@@ -603,7 +607,7 @@ folder of every service's drop-ins anywhere but the distribution's `/usr/lib`, w
 drop-ins may assign none of the keys it reads.
 
 **`make/check-parts`** prints one line for each part of the appliance's list of parts,
-A1 to I11, and for each item of list 2, 2.1 to 2.24. A4 runs the kit's own program check,
+A1 to I11, and for each item of list 2, 2.1 to 2.25. A4 runs the kit's own program check,
 `deploy/program_check.py` of this checkout (or the copy `finish-copy` stages beside it in
 its run folder), never the copy inside the root it reads, whose deployed files it reads as
 data:
@@ -765,7 +769,9 @@ copy" gives the procedure.
   262 on 2026-11-27).
 - **`plan` refuses where a part is missing that the job does not do**, naming each, and
   changes nothing. The job's parts are F3, H1, H3, 2.1 to 2.6, 2.8, 2.12, 2.14 and 2.17
-  to 2.24. A copy on which some of them already stand passes.
+  to 2.25. A copy on which some of them already stand passes. **`plan`, `start` and the
+  job refuse where an account's SSH folder is a link**, naming where it leads: the cut
+  removes a link at its name alone, so what it leads to would be sealed into the image.
 - **Every refusal for a program that failed names it** with the first line the program
   said, or its exit status where it said nothing: `useradd`, `chpasswd`, `chage`,
   `usermod`, `userdel`, `dnf`, each `systemctl stop`, `systemd-run`, the reading and
@@ -784,7 +790,7 @@ copy" gives the procedure.
   every timer stopped. It reads `check-parts` again and refuses where a part is missing
   that neither the cut nor `seal` does. Then the cut: `userdel` first, without `-r`, then
   the home and the mail spool, the account files' backups and the job's record, the sudo
-  rules, step 2's files, every authorized key, root's SSH folder (2.24), the host keys, the machine identity,
+  rules, step 2's files, every authorized key, every account's SSH folder (2.24), root's dot-entries but its skeleton (2.25), the host keys, the machine identity,
   NetworkManager's and chrony's state, and the timers' stamps. Then SSH off:
   `sshd.service` and `sshd.socket`, each disabled where it is enabled (2.23). `dnf clean
   all`, each `systemctl stop` and each disable run under `timeout 120`, killed 10 seconds
@@ -869,7 +875,10 @@ sentence fails the suite until its transcripts are written again, by a run given
 folder, and copied into `transcripts/`. A perturbation driver's NAME is a row's exact
 name, and runs that row alone. Before any row runs, each driver refuses every row whose
 text to change does not stand exactly once in the file it perturbs, naming the row and
-the count, and runs none. `PERTURB_ANCHORS_ONLY=1` runs that check alone. `test-make.sh`
+the count, and runs none. `PERTURB_ANCHORS_ONLY=1` runs that check alone. **One check has
+no test**: the walk's read of adopt's config refuses a file another account owns than the
+exchange's owner, and a suite run without privilege cannot make a file another account
+owns, so neither `test-walk.sh` nor a perturbation row reaches that branch. `test-make.sh`
 also needs `unshare --map-root-user --mount`, which takes no privilege where the kernel
 allows unprivileged user namespaces, as Fedora does, and fails a row where it cannot run.
 They touch no disk, no fstab and no mount of the machine they run on: the two tmpfs

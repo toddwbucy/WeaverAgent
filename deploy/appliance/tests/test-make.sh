@@ -479,6 +479,8 @@ open(os.path.join(os.environ.get("MAKE_WORLD", "/nonexistent"), "image-check-ran
 PY
     echo "deploy/decommission.sh" >"$r/opt/weaver/deploy/deployed-copy.txt"
     # part D
+    # Root's home holds the skeleton Fedora's rootfiles lays there, which 2.25 keeps.
+    for p in .bash_logout .bash_profile .bashrc .cshrc .tcshrc; do echo "# $p" >"$r/root/$p"; done
     printf '%s\n' 'root:x:0:0:root:/root:/bin/bash' 'nobody:x:65534:65534:Kernel Overflow User:/:/usr/sbin/nologin' \
         'weaver-gatecon:x:981:981::/:/usr/sbin/nologin' 'weaver-admincon:x:982:982::/:/usr/sbin/nologin' \
         'weaver-pair:x:983:983::/:/usr/sbin/nologin' 'weaver-admin:x:984:984::/:/usr/sbin/nologin' >"$r/etc/passwd"
@@ -611,9 +613,9 @@ listing() {
 }
 
 # ---------------------------------------------------------------- check-parts
-ALL_IDS="A1 A2 A3 A4 A5 A6 A7 A8 B C1 C2 C3 C4 D1 D2 D3 D4 D5 E F1 F2 F3 F4 G1 G2 G3 G4 H1 H2 H3 H4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I11 2.1 2.2 2.3 2.4 2.5 2.6 2.7 2.8 2.9 2.10 2.11 2.12 2.13 2.14 2.15 2.16 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 "
+ALL_IDS="A1 A2 A3 A4 A5 A6 A7 A8 B C1 C2 C3 C4 D1 D2 D3 D4 D5 E F1 F2 F3 F4 G1 G2 G3 G4 H1 H2 H3 H4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I11 2.1 2.2 2.3 2.4 2.5 2.6 2.7 2.8 2.9 2.10 2.11 2.12 2.13 2.14 2.15 2.16 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 2.25 "
 WAITS="B C2 C3 D4 I2 I3"
-ROOT_ONLY="H1 H2 H3 2.4 2.5 2.8 2.9 2.12 2.13 2.14 2.16 2.17 2.18 2.20 2.21 2.24"
+ROOT_ONLY="H1 H2 H3 2.4 2.5 2.8 2.9 2.12 2.13 2.14 2.16 2.17 2.18 2.20 2.21 2.24 2.25"
 
 complete user
 listing "$S/w/user/root" >"$S/before-user"
@@ -973,6 +975,11 @@ mutate 2.11 "what the install left half done is missing" 'mkdir root/opt/weaver/
 mutate 2.24 "a key in root's SSH folder is missing" 'mkdir -p root/root/.ssh && echo key >root/root/.ssh/id_ed25519' 'nothing in /root/.ssh, but /root/.ssh/id_ed25519 stands'
 mutate 2.24 "root's known_hosts is missing" 'mkdir -p root/root/.ssh && echo host >root/root/.ssh/known_hosts' 'nothing in /root/.ssh, but /root/.ssh/known_hosts stands'
 mutate 2.24 "root's SSH folder as a link is missing" 'mkdir -p root/srv/keys && ln -s ../srv/keys root/root/.ssh' 'nothing in /root/.ssh, but it is a link'
+mutate 2.24 "a known_hosts in another account's SSH folder is missing" 'mkdir -p root/home/weaver/.ssh && echo host >root/home/weaver/.ssh/known_hosts' 'nothing in /home/weaver/.ssh, but /home/weaver/.ssh/known_hosts stands'
+mutate 2.24 "a key in the SSH folder of the accounts whose home is / is missing" 'mkdir -p root/.ssh && echo key >root/.ssh/id_ed25519' 'nothing in /.ssh, but /.ssh/id_ed25519 stands'
+mutate 2.25 "gh's token in root's home is missing" 'mkdir -p root/root/.config/gh && echo token >root/root/.config/gh/hosts.yml' "no dot-entry in /root but the skeleton's, but /root/.config stands"
+mutate 2.25 "root's .netrc is missing" 'echo "machine example login x" >root/root/.netrc' "no dot-entry in /root but the skeleton's, but /root/.netrc stands"
+mutate 2.25 "a skeleton name in root's home that is a link is missing" 'rm -f root/root/.bashrc && ln -s ../srv/rc root/root/.bashrc' "no dot-entry in /root but the skeleton's, but /root/.bashrc stands"
 mutate 2.12 "a shell history is missing" 'touch root/root/.bash_history' 'shell histories, /root/.bash_history'
 mutate 2.13 "a log with lines is missing" 'echo line >root/var/log/lastlog' 'empty logs, but /var/log/lastlog holds lines'
 mutate 2.13 "wtmp standing, even empty, is missing" 'touch root/var/log/wtmp' '/var/log/wtmp still stands'
@@ -1283,6 +1290,10 @@ copy() {
     mkdir -p "$r/root/.ssh"; echo key >"$r/root/.ssh/authorized_keys2"
     # a key made on the build target, and the hosts it reached (2.24)
     echo private >"$r/root/.ssh/id_ed25519"; echo "build.example ssh-ed25519 AAAA" >"$r/root/.ssh/known_hosts"
+    # a credential root kept on the build target, and a known_hosts in the SSH folder of
+    # the accounts whose home is / (2.24 and 2.25)
+    mkdir -p "$r/root/.config/gh" "$r/.ssh"; echo token >"$r/root/.config/gh/hosts.yml"; echo "machine example" >"$r/root/.netrc"
+    echo "build.example ssh-ed25519 AAAA" >"$r/.ssh/known_hosts"
     : >"$r/dev/ttyS0"
     echo "2 5" >"$w/sessions"; echo 1 >"$w/procs"; touch "$w/nm-active" "$w/chronyd-active" "$w/timers-armed"
 }
@@ -1305,7 +1316,7 @@ rc=$(cd "$S" && env -i HOME="$S" LANG=C.UTF-8 PATH="$P_ROOT" MAKE_ROOT="$S/w/fr/
     && ! grep -q '^systemd-run ' "$S/w/fr/calls" \
     && ok "finish-copy: a units folder not named from / is refused, exit 2, before anything runs" \
     || { bad "finish-copy: a relative units folder: exit $rc"; sed 's/^/      | /' "$S/out/fc-relative.txt"; }
-COPY_MISSING="F3 H1 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.12 2.14 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24"
+COPY_MISSING="F3 H1 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.12 2.14 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 2.25"
 
 copy c1; listing "$S/w/c1/root" >"$S/c1-before"
 rc=$(run_fc c1 fc-plan root plan "${FC_ARGS[@]}")
@@ -1355,6 +1366,13 @@ copy c4g; echo "weaver:x:1001:" >>"$S/w/c4g/root/etc/group"
 fc_refuses c4g fc-group root 1 '^Not finished\. A group weaver stands, and no account of that name, so useradd would refuse to make it\.$' "a group named for the starting account, with no account, is refused" plan "${FC_ARGS[@]}"
 copy c4h; mkdir -p "$S/w/c4h/root/home/weaver"
 fc_refuses c4h fc-home root 1 '^Not finished\. /home/weaver stands, and no account of that name, so useradd would leave it to its old owner\.$' "a home named for the starting account, with no account, is refused" plan "${FC_ARGS[@]}"
+# An account's SSH folder that is a link is refused before anything runs, naming where it
+# leads: the cut would remove the link alone, and seal what it leads to.
+copy c4l; rm -rf "$S/w/c4l/root/root/.ssh"; mkdir -p "$S/w/c4l/root/srv/keys"; echo private >"$S/w/c4l/root/srv/keys/id_ed25519"
+ln -s /srv/keys "$S/w/c4l/root/root/.ssh"
+fc_refuses c4l fc-ssh-link root 1 '^Not finished\. /root/\.ssh is a link to /srv/keys, so the cut would leave what it leads to in the image\.$' "root's SSH folder as a link is refused at plan, naming where it leads" plan "${FC_ARGS[@]}"
+copy c4m; rm -rf "$S/w/c4m/root/.ssh"; mkdir -p "$S/w/c4m/root/srv/keys"; ln -s /srv/keys "$S/w/c4m/root/.ssh"
+fc_refuses c4m fc-ssh-link-other root 1 '^Not finished\. /\.ssh is a link to /srv/keys, so the cut would leave what it leads to in the image\.$' "another account's SSH folder as a link is refused at start" start "${FC_ARGS[@]}"
 copy c4k; mkdir -p "$S/w/c4k/root/root/.ssh"; echo key >"$S/w/c4k/root/root/.ssh/authorized_keys"
 rc=$(run_fc c4k fc-plan-h3 root plan "${FC_ARGS[@]}")
 [ "$rc" = 0 ] && grep -qx "Every part stands but the copy's own: F3 H1 H3 ${COPY_MISSING#F3 H1 }." "$S/out/fc-plan-h3.txt" \
@@ -1476,6 +1494,9 @@ off=$(awk '$2 != "ok" && $2 != "waits" { print $1 "=" $2 }' "$S/out/fc-after.txt
     && [ -z "$(ls -A "$r/etc/sudoers.d")" ] && [ ! -e "$r/home/maker" ] && [ -d "$r/home/weaver" ] \
     && [ ! -e "$r/root/.ssh/authorized_keys2" ] && [ ! -e "$r/var/spool/mail/maker" ] && ! grep -qE '(:|,)maker(,|$)' "$r/etc/group" \
     && ok "  every connection file, cloud-init's drop-in, the sudo rule, maker's home, mail spool and groups, and root's other key file are gone, and weaver's home stands" || bad "finish-copy job: a file the job takes out stands"
+[ ! -e "$r/root/.ssh" ] && [ ! -e "$r/.ssh" ] && [ ! -e "$r/root/.config" ] && [ ! -e "$r/root/.netrc" ] \
+    && [ "$(ls -A "$r/root" | LC_ALL=C sort | tr '\n' ' ')" = ".bash_logout .bash_profile .bashrc .cshrc .tcshrc " ] \
+    && ok "  every account's SSH folder and root's credentials are gone, and root's home keeps its skeleton alone" || bad "finish-copy job: root's home holds: $(ls -A "$r/root" | tr '\n' ' '), / holds .ssh: $([ -e "$r/.ssh" ] && echo yes || echo no)"
 gone=1; for f in passwd shadow group gshadow subuid subgid; do [ ! -e "$r/etc/$f-" ] || gone=0; done
 [ "$gone" = 1 ] && [ ! -e "$r/var/lib/weaver-finish" ] && [ "$(awk -F: '$1 == "weaver" { print $3 }' "$r/etc/passwd")" = 1001 ] \
     && ok "  the account files' backups and the job's record are gone, and weaver took the next uid, 1001" || bad "finish-copy job: a backup, the record, or weaver's uid"

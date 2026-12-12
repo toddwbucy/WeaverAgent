@@ -855,16 +855,35 @@ if ! lacking systemctl "sshd.service and sshd.socket, off"; then
 fi
 report 2.23
 
-# 2.24: root's SSH folder holds nothing, or is absent: no key made on the build target to
-# reach other machines, and no known_hosts naming the machines it reached. 2.4 and H3 read
-# authorized keys alone.
+# 2.24: no account's SSH folder holds anything, or stands: root's, and that of each home
+# /etc/passwd names. No key made on the build target to reach other machines, and no
+# known_hosts naming the machines it reached. 2.4 and H3 read authorized keys alone.
+# ssh_homes: /root and each home /etc/passwd names, once each, with no trailing /.
+ssh_homes() { { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null; } | sed 's|/*$||' | LC_ALL=C sort -u; }
 if ! rootonly 2.24 "/root is root's to read."; then
-    if [ -L "$R/root/.ssh" ]; then M+=("nothing in /root/.ssh, but it is a link")
-    else
-        k=$(found /root/.ssh -mindepth 1 -maxdepth 1)
-        [ -z "$k" ] || M+=("nothing in /root/.ssh, but $(first_of "$k") stands")
-    fi
+    while IFS= read -r h; do
+        if [ -L "$R$h/.ssh" ]; then M+=("nothing in $h/.ssh, but it is a link")
+        else
+            k=$(found "$h/.ssh" -mindepth 1 -maxdepth 1)
+            [ -z "$k" ] || M+=("nothing in $h/.ssh, but $(first_of "$k") stands")
+        fi
+    done < <(ssh_homes)
     report 2.24
+fi
+
+# 2.25: root's home holds no dot-entry but the skeleton's, each a regular file: the five
+# Fedora's rootfiles package lays in /root (.bash_logout, .bash_profile, .bashrc, .cshrc
+# and .tcshrc; bash's /etc/skel holds the first three). A credential root kept on the
+# build target, gh's hosts.yml under .config, .git-credentials, .netrc, .gnupg or
+# .docker's config, is not sealed into the image. finish-copy's cut keeps the same five.
+# The SSH folder (2.24) and the shell histories (2.12) are their own parts' and read there.
+ROOT_SKELETON=(.bash_logout .bash_profile .bashrc .cshrc .tcshrc)
+if ! rootonly 2.25 "/root is root's to read."; then
+    kept=(); for f in "${ROOT_SKELETON[@]}"; do kept+=(-not -name "$f"); done
+    k=$(found /root -mindepth 1 -maxdepth 1 -name '.*' -not -name .ssh -not -name '.*history' -not -name .lesshst -not -name .viminfo \
+        \( -not -type f -o \( "${kept[@]}" \) \))
+    [ -z "$k" ] || M+=("no dot-entry in /root but the skeleton's, but $(first_of "$k") stands")
+    report 2.25
 fi
 
 echo "$COUNT_MISSING missing, $COUNT_NOTRUN not run, $COUNT_UNREAD unread, $COUNT_LAST last."
