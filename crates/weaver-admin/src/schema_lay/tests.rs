@@ -80,7 +80,23 @@ impl Fixture {
         Result<LifecycleAnswer, LifecycleRefusal>,
         Option<SchemaLogged>,
     ) {
-        self.settle();
+        assert!(
+            self.settle(),
+            "the fixture's run lock was still held after 2 seconds: a forked child of another test \
+             has not exec'd, or a lock leaked"
+        );
+        self.lay_now(input)
+    }
+
+    /// The lay at once, the run lock not settled: for the test that holds
+    /// the lock on purpose.
+    fn lay_now(
+        &self,
+        input: &[u8],
+    ) -> (
+        Result<LifecycleAnswer, LifecycleRefusal>,
+        Option<SchemaLogged>,
+    ) {
         let mut laid = None;
         let mut wrote = None;
         let answer = lay(&self.config, input, &mut laid, &mut wrote);
@@ -91,16 +107,17 @@ impl Fixture {
     /// forks while a lay holds this fixture's run lock carries the lock's
     /// open description into its child until that child execs, so a second
     /// lay at once meets a holder no run is. Waits, at most 2 seconds, for
-    /// no description to hold it. A lock this fixture's test holds on
-    /// purpose stays held, and the lay then meets it.
-    fn settle(&self) {
+    /// no description to hold it, and answers whether none does, so a wait
+    /// that gives up names itself rather than failing as `AgentRunning`.
+    fn settle(&self) -> bool {
         let run_directory = self.config.run_directory();
         for _ in 0..200 {
             if !crate::start::run_lock_held(&run_directory).unwrap_or(true) {
-                return;
+                return true;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
+        false
     }
 
     fn lock_files(&self) -> Vec<String> {
@@ -423,6 +440,69 @@ fn a_standing_file_that_does_not_judge_refuses() {
         fx.lay(&framed(TEMPLATE_1, 1, "sv-1")).0,
         Err(LifecycleRefusal::BoundaryUnverified)
     );
+    // **Of one link** (Spec section 9): a second name refuses, at the lay
+    // and at the inventory alike, though the bytes are the frame's.
+    // Perturbation: drop the link count, and both pass.
+    let fx = Fixture::new("lay-two-names", DECLARATION_TEXT);
+    fx.put(SCHEMA_FILE, TEMPLATE_1);
+    std::fs::hard_link(fx.path(SCHEMA_FILE), fx.path("second-name")).unwrap();
+    assert_eq!(
+        fx.lay(&framed(TEMPLATE_1, 1, "sv-1")).0,
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(
+        read_laid(fx.config.territory_fd().unwrap(), fx.config.access_gid).err(),
+        Some(LifecycleRefusal::BoundaryUnverified)
+    );
+}
+
+/// **`laid` names only bytes laid or found laid** (Spec section 8): a lay
+/// refused before its file was laid or found, by the grammar, by another
+/// schema standing or by a run holding the lock, leaves `laid` `None`; a
+/// new lay, a repeat and a completion name the frame's. Perturbation: set
+/// `laid` once the frame is read, and the refusals name it.
+#[test]
+fn laid_names_only_bytes_laid_or_found_laid() {
+    let run = |fx: &Fixture, input: &[u8], settle: bool| {
+        if settle {
+            assert!(fx.settle(), "the run lock settled");
+        }
+        let (mut laid, mut wrote) = (None, None);
+        let answer = lay(&fx.config, input, &mut laid, &mut wrote);
+        (answer.is_ok(), laid)
+    };
+    let frame = framed(TEMPLATE_1, 1, "sv-1");
+    let named_laid = Some((sha(TEMPLATE_1), TEMPLATE_1.len() as u64));
+    let fx = Fixture::new("laid-grammar", DECLARATION_TEXT);
+    let ungrammatical = b"[[table]]\nname = \"Event\"\n";
+    assert_eq!(
+        run(&fx, &framed(ungrammatical, 1, "sv-1"), true),
+        (false, None)
+    );
+    let fx = Fixture::new("laid-other", DECLARATION_TEXT);
+    fx.put(SCHEMA_FILE, b"# another schema\n");
+    assert_eq!(run(&fx, &frame, true), (false, None));
+    let fx = Fixture::new("laid-running", DECLARATION_TEXT);
+    {
+        let _held = crate::start::take_run_lock(&fx.config.run_directory())
+            .unwrap()
+            .expect("free");
+        assert_eq!(run(&fx, &frame, false), (false, None));
+    }
+    let fx = Fixture::new("laid-new", DECLARATION_TEXT);
+    assert_eq!(run(&fx, &frame, true), (true, named_laid.clone()), "laid");
+    assert_eq!(
+        run(&fx, &frame, true),
+        (true, named_laid.clone()),
+        "found laid"
+    );
+    let fx = Fixture::new("laid-key", DECLARATION_TEXT);
+    fx.put(SCHEMA_FILE, TEMPLATE_1);
+    assert_eq!(
+        run(&fx, &frame, true),
+        (true, named_laid),
+        "found, the key written"
+    );
 }
 
 /// **The declaration and the bytes are judged under the locks**, step 3: a
@@ -478,7 +558,7 @@ fn a_held_run_lock_refuses_agent_running() {
         .unwrap()
         .expect("free");
     assert_eq!(
-        fx.lay(&framed(TEMPLATE_1, 1, "sv-1")).0,
+        fx.lay_now(&framed(TEMPLATE_1, 1, "sv-1")).0,
         Err(LifecycleRefusal::AgentRunning)
     );
     assert_eq!(fx.read(SCHEMA_FILE), None);
@@ -533,9 +613,11 @@ fn a_file_appearing_at_the_name_is_never_replaced() {
 }
 
 /// **An edit of the declaration while the lay held its locks refuses
-/// `laid`**, step 6: the temporary is removed, nothing is renamed, and the
-/// edit stands. Perturbation: drop the second read's comparison, and the
-/// edit is lost under the appended key.
+/// `BoundaryUnverified`, never `laid`**, step 6: the temporary is removed,
+/// the declaration is not renamed, and the edit stands; the file step 5 laid
+/// stands, and the same lay asked again completes it. Perturbations: drop
+/// the second read's comparison, and the edit is lost under the appended
+/// key; answer `laid` again, and the refusal's row fails.
 #[test]
 fn an_edit_under_the_locks_is_never_lost() {
     let fx = Fixture::new("lay-edited", DECLARATION_TEXT);
@@ -549,13 +631,23 @@ fn an_edit_under_the_locks_is_never_lost() {
             DECLARATION_TEXT,
             &named(TEMPLATE_1, 1, "sv-1")
         ),
-        Err(LifecycleRefusal::SchemaRefused {
-            cause: SchemaInput::Laid,
-            field: None,
-        })
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "never laid, which answers another schema"
     );
     assert_eq!(fx.read("agent.toml").as_deref(), Some(edited.as_bytes()));
     assert_eq!(fx.read(DECLARATION_PARTIAL), None);
+    // Step 5 had laid the file in this same lay: the same lay asked again
+    // reads the edit, finds the file and no key, and completes it.
+    fx.put(SCHEMA_FILE, TEMPLATE_1);
+    let (answer, wrote) = fx.lay(&framed(TEMPLATE_1, 1, "sv-1"));
+    assert!(
+        matches!(answer, Ok(LifecycleAnswer::SchemaLaid { again: false, .. })),
+        "{answer:?}"
+    );
+    assert_eq!(wrote.map(|logged| logged.wrote), Some("key"));
+    let after = String::from_utf8(fx.read("agent.toml").unwrap()).unwrap();
+    assert!(after.starts_with(&edited), "the edit is kept");
+    assert!(after.contains("[state-schema]"), "the key is written");
 }
 
 /// **Stale temporaries a killed lay left are removed first**, so a lay is

@@ -3293,7 +3293,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertEqual((calls[0]["sha256"], calls[0]["bytes"]), (digest, len(template)))
                 self.assertIn(f"   schema laid: {digest}, version 1, origin weaveragent-template-1\n", result.stdout)
                 self.assertLess(result.stdout.index("== admission"), result.stdout.index("== schema"))
-                self.assertLess(result.stdout.index("== schema"), result.stdout.index("== made"))
+                # The lay is the run's last step, once the agent stands whole.
+                self.assertLess(result.stdout.index("== made"), result.stdout.index("== schema"))
 
     def test_create_agent_lays_no_schema_under_no_schema(self):
         """**--no-schema lays none** (the planning seat's note of 2026-12-12,
@@ -3380,18 +3381,27 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual(self.create(*whole(origin="o" * 255)).returncode, 0)
 
     def test_a_refused_lay_leaves_the_agent_made(self):
-        """**A lay admin refuses stops the run with the agent made**, naming
-        admin's answer and the verb that lays a schema, and asking for no
-        take-down. Perturbation: read any answer as laid, and the run ends
-        made with no schema."""
+        """**A lay admin refuses stops the run with the agent whole**: the
+        lay is the run's last step, after the connector's probe, the
+        weaver-admin service and gate-con's path unit, so the run has said
+        `made` and stood every step before the refusal, which names admin's
+        answer and the verb that lays a schema and says the agent stands
+        made, with no take-down note from the exit trap. Perturbations: read
+        any answer as laid, and the run exits 0; lay before the made steps,
+        and `made` follows the refusal or never comes; leave the exit trap
+        armed, and the take-down note prints."""
         self.env.update(ALLOW_APPLY_CHECKS="1",
                         LAY_SCHEMA_ANSWER='{"kind":"refused","reason":"schema_refused","cause":"grammar"}')
         result = self.create("--apply")
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn('m1 is admitted, but lay-schema did not lay', result.stderr)
+        self.assertIn("m1 is admitted and stands made, but lay-schema did not lay", result.stderr)
         self.assertIn('"cause":"grammar"', result.stderr)
         self.assertTrue((self.config / "m1").is_dir())
-        self.assertNotIn("== made", result.stdout)
+        self.assertIn("== made", result.stdout)
+        self.assertIn("== schema", result.stdout)
+        self.assertLess(result.stdout.index("== made"), result.stdout.index("== schema"),
+                        "every made step stands before the lay")
+        self.assertNotIn("STANDS MADE", result.stderr, "the exit trap's take-down note")
 
     def test_no_deploy_script_lays_a_loop(self):
         """**No deploy script lays a loop** (the operator's ruling of
