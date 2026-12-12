@@ -64,11 +64,11 @@ nothing. The sizes of the required mounts are reported.
 
 **A layout on a disk the machine already uses shares that disk's room.** On the machine's
 own disk, what state and the model hold shares room with the territory and the system,
-and can fill it. The choice stays the operator's. **The model lies on the one filesystem
-mounted at the model mount**, with no mount beneath it, since the model check opens every
-part of the artifact with `RESOLVE_NO_XDEV`, per `weaver-admin-Spec` section 4, step 2. A
-bind mount of a folder meets that, and a recursive bind of a tree holding another mount
-does not.
+and can fill it. The choice stays the operator's. **A model read under the model mount
+lies on the one filesystem mounted there**, with no mount beneath it, since the model
+check opens every part of the artifact with `RESOLVE_NO_XDEV`, per `weaver-admin-Spec`
+section 4, step 2. A bind mount of a folder meets that, and a recursive bind of a tree
+holding another mount does not.
 
 How admin knows it runs on an appliance, how it tells a mount from a plain folder, the
 refusal's case and what it names, and the form of the report with the surface it crosses
@@ -203,8 +203,10 @@ later item, per the charter's section 7.5.
   per `weaver-admin-PRD` section 11.
 - **How admin tells a mount from a plain folder, the refusal's case and what it names.**
   Settled by the act that adds the check. A bind mount of a folder on the parent's own
-  filesystem has the parent's device, so the test reads the mount table and does not
-  compare devices. The table lists an automount as `autofs` whether or not its disk is
+  filesystem has the parent's device, so the test does not compare devices. It asks of
+  the point itself whether it is a mount's root (`statx` with `STATX_ATTR_MOUNT_ROOT`),
+  which sees a bind mount, and which a table entry hidden by a later mount above the
+  point cannot fool. The table lists an automount as `autofs` whether or not its disk is
   there, and a bind whose source sits on a disk that did not come up binds whatever
   stands at the source's path, so the act says how it reads each. Whether a mount that
   keeps nothing across a restart, such as tmpfs, counts as a data mount is that act's
