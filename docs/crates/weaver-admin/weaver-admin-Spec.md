@@ -1890,9 +1890,10 @@ template 1 where the operator names none** (the operator's word of 2026-12-12): 
 `--schema`, `--schema-version` and `--schema-origin`, given together, name the file,
 the version and the origin, and without them it lays `deploy/schema-template-1.toml`
 at version 1 with origin `weaveragent-template-1`. It runs `weaver-admin lay-schema
-<agent>` itself with that frame once the agent is admitted, so this crate stays the
-one writer of the file and the key, and a lay refused there leaves the agent made with
-no schema. **`--no-schema` lays none** (the planning seat's note of 2026-12-12): given
+<agent>` itself with that frame as its last step, after the connector's probe, the
+weaver-admin service and gate-con's path unit, so this crate stays the one writer of the
+file and the key, and a lay refused there leaves the agent whole with no schema, the run
+saying it stands made. **`--no-schema` lays none** (the planning seat's note of 2026-12-12): given
 alone, with none of the three, it makes the agent with no schema and asks admin
 nothing, for the move that puts an agent, its state and its loop on an appliance
 together, which lays the producer's staged schema through `lay_schema`, since a laid
@@ -1964,9 +1965,12 @@ read as `install-loop` reads it, within 30 seconds of its start. Then, in order:
    load would not read is never put in place. It is synced, and **directly before the
    rename `agent.toml` is read again and compared byte for byte with what the parse
    read**: an operator's edit of the declaration while the lay held its locks, which
-   admin's locks do not cover, refuses `SchemaRefused` naming `laid` with the temporary
-   removed and nothing renamed, so an edit is never lost under the appended key. A
-   rerun of the lay reads the edited declaration. Otherwise it is renamed over
+   admin's locks do not cover, refuses `BoundaryUnverified` with the temporary removed
+   and the declaration not renamed, so an edit is never lost under the appended key. It
+   says on standard error that the declaration changed and that `schema.toml` stands with
+   the frame's bytes, and never `laid`, which answers another schema: step 5 may have
+   laid the file in this same lay. The same lay asked again reads the edited declaration
+   and completes it, step 4 finding the file and no key. Otherwise it is renamed over
    `agent.toml`, and the territory is synced. This rename is the one write of a lay that
    replaces a file, and what it replaces is the same declaration with the table
    appended. An edit that lands between that second read and the rename is the one

@@ -1771,35 +1771,6 @@ if [ -n "$GATE_CON_BINARY" ]; then
   laid
   printf '   %s laid, root:%s 0750, %s'"'"'s one r-x entry\n' "$GATE_PART" "$GATECON_USER" "$ADMIN_USER"
 fi
-# **The schema, laid through admin** (weaver-admin-Spec section 4, the
-# schema, laid): the file's bytes, read again here and framed with the digest
-# judged at the plan, go to `weaver-admin lay-schema` as root on standard
-# input, so admin writes the file and the key. Bytes changed since the plan
-# refuse `digest` at admin. A refusal leaves the agent made with no schema.
-# Under --no-schema nothing is laid and admin is not asked.
-if [ "$NO_SCHEMA" -eq 0 ]; then
-  say "schema"
-  laying "the schema laid through lay-schema"
-  SCHEMA_ANSWER=$(python3 -I -c '
-import json, sys
-body = open(sys.argv[1], "rb").read()
-head = {"length": int(sys.argv[2]), "sha256": sys.argv[3], "form": "schema",
-        "version": int(sys.argv[4]), "origin": sys.argv[5]}
-sys.stdout.buffer.write((json.dumps(head, separators=(",", ":")) + "\n").encode() + body)
-  ' "$SCHEMA_FILE" "$SCHEMA_BYTES" "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN" \
-    | root env WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" lay-schema "$NAME" 2>&1 | tail -n 1) || true
-  python3 -I -c '
-import json, sys
-try:
-    d = json.loads(sys.argv[1])
-except ValueError:
-    sys.exit(1)
-sys.exit(0 if d.get("kind") == "schema_laid" and d.get("sha256") == sys.argv[2] else 1)
-  ' "$SCHEMA_ANSWER" "$SCHEMA_SHA256" \
-    || die "$NAME is admitted, but lay-schema did not lay $SCHEMA_FILE: ${SCHEMA_ANSWER:-no answer}. Lay a schema with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4)"
-  laid
-  printf '   schema laid: %s, version %s, origin %s\n' "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN"
-fi
 say "made"
 # **The group add applies to a login taken after it.** `usermod -aG` changes
 # the account and not a process already running (#673, measured on the W4a
@@ -1901,6 +1872,39 @@ if gate_path_step_applies; then
   printf '   enabled and started %s, which waits for %s\n' "$GATE_PATH_UNIT" "$GATE_CONFIG"
 elif [ -n "$GATE_CON_BINARY" ]; then
   printf '   %s is not enabled: systemd lists no %s, does not manage this box, or this is not the base the service serves\n' "$GATE_PATH_UNIT" "$GATE_PATH_TEMPLATE"
+fi
+# **The schema, laid through admin** (weaver-admin-Spec section 4, the
+# schema, laid): the file's bytes, read again here and framed with the digest
+# judged at the plan, go to `weaver-admin lay-schema` as root on standard
+# input, so admin writes the file and the key. Bytes changed since the plan
+# refuse `digest` at admin. **It is the run's last step**, after the
+# connector's probe, the weaver-admin service and gate-con's path unit, so a
+# refused lay finds the agent whole and stops the run saying it stands made
+# with no schema, as the service's refusals do: nothing is skipped that the
+# operator would have to stand by hand. Under --no-schema nothing is laid and
+# admin is not asked.
+if [ "$NO_SCHEMA" -eq 0 ]; then
+  say "schema"
+  laying "the schema laid through lay-schema"
+  SCHEMA_ANSWER=$(python3 -I -c '
+import json, sys
+body = open(sys.argv[1], "rb").read()
+head = {"length": int(sys.argv[2]), "sha256": sys.argv[3], "form": "schema",
+        "version": int(sys.argv[4]), "origin": sys.argv[5]}
+sys.stdout.buffer.write((json.dumps(head, separators=(",", ":")) + "\n").encode() + body)
+  ' "$SCHEMA_FILE" "$SCHEMA_BYTES" "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN" \
+    | root env WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" lay-schema "$NAME" 2>&1 | tail -n 1) || true
+  python3 -I -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if d.get("kind") == "schema_laid" and d.get("sha256") == sys.argv[2] else 1)
+  ' "$SCHEMA_ANSWER" "$SCHEMA_SHA256" \
+    || { trap - EXIT; die "$NAME is admitted and stands made, but lay-schema did not lay $SCHEMA_FILE: ${SCHEMA_ANSWER:-no answer}. Lay a schema with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4)"; }
+  laid
+  printf '   schema laid: %s, version %s, origin %s\n' "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN"
 fi
 printf '   no loop is installed: build the first one in Weaver Web, which lays it through the\n'
 printf '   install-loop verb of %q for %s; a serving load refuses the agent until then,\n' "$ADMIN_BINARY" "$NAME"

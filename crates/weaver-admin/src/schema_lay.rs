@@ -52,7 +52,8 @@ fn schema_input(cause: weaver_types::LoopInput) -> SchemaInput {
 
 /// **The laid file, opened beneath the territory's descriptor and judged on
 /// that descriptor as `agent.toml` is** (`weaver-admin-Spec` section 9):
-/// opened without following a link and without blocking, a regular file,
+/// opened without following a link and without blocking, a regular file of
+/// one link,
 /// root's, grouped to the access group, mode `0640` exactly and carrying no
 /// access entry beyond its mode, then read through that descriptor alone, at
 /// most one byte past the schema file's bound. `None` where no file stands. A
@@ -81,6 +82,11 @@ pub(crate) fn read_laid(
     let metadata = file.metadata().map_err(|_| refuse("does not stat"))?;
     if !metadata.is_file() {
         return Err(refuse("is not a regular file"));
+    }
+    // **Of one link** (Spec section 9), as the loop folder's files are: a
+    // second name would let the bytes change through it.
+    if metadata.nlink() != 1 {
+        return Err(refuse("is not of one link"));
     }
     if metadata.uid() != nix::unistd::geteuid().as_raw() {
         return Err(refuse("is not root's"));
@@ -314,12 +320,9 @@ fn write_key(
     if !unchanged {
         let _ = remove_stale(territory, DECLARATION_PARTIAL);
         diag!(
-            "weaver-admin: lay-schema: agent.toml changed while the lay held its locks; nothing is renamed, and a lay asked again reads the edit"
+            "weaver-admin: lay-schema: agent.toml changed while the lay held its locks; the declaration is not renamed, {SCHEMA_FILE} stands with the frame's bytes, and the same lay asked again reads the edit and completes it"
         );
-        return Err(LifecycleRefusal::SchemaRefused {
-            cause: SchemaInput::Laid,
-            field: None,
-        });
+        return Err(LifecycleRefusal::BoundaryUnverified);
     }
     if let Err(e) = nix::fcntl::renameat(territory, DECLARATION_PARTIAL, territory, DECLARATION) {
         let _ = remove_stale(territory, DECLARATION_PARTIAL);
@@ -349,7 +352,6 @@ pub(crate) fn lay(
         version,
         origin,
     };
-    *laid = Some((frame.sha256.clone(), bytes));
     *wrote = Some(SchemaLogged {
         version: frame.version,
         origin: frame.origin.clone(),
@@ -395,6 +397,14 @@ pub(crate) fn lay(
             "weaver-admin: lay-schema: another schema is laid or named; a changed schema is a new agent, and nothing is replaced"
         );
     })?;
+    // **`laid` names only bytes laid or found laid** (Spec section 8): the
+    // file stands with the frame's bytes where no file is written, and once
+    // step 5 has laid it where one is, so a refusal before either leaves the
+    // outcome's line naming none.
+    let found = || Some((frame.sha256.clone(), bytes));
+    if writes != Writes::Both {
+        *laid = found();
+    }
     let mut record = |what: &'static str| {
         if let Some(logged) = wrote.as_mut() {
             logged.wrote = what;
@@ -403,6 +413,7 @@ pub(crate) fn lay(
     // Steps 5 and 6.
     if writes == Writes::Both {
         lay_file(territory, config.file_owner(), &frame_read.bytes)?;
+        *laid = found();
         record("file");
     }
     if writes != Writes::Neither {
