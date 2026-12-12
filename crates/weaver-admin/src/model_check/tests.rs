@@ -1156,3 +1156,30 @@ fn a_dtype_out_of_its_spelling_refuses_header_unparsed() {
         &artifact,
     );
 }
+
+/// **The deepest root that holds the artifact judges it** (Spec section 4,
+/// step 2): where the agent's `models-root` holds `<prefix>/models` beneath
+/// it, an artifact beneath the stack's root is read relative to that root,
+/// whichever order the roots come in. Perturbation: take the first root that
+/// holds it, and the nested row names the outer root.
+#[test]
+fn the_deepest_root_holding_the_artifact_judges_it() {
+    let outer = PathBuf::from("/opt/weaver");
+    let inner = PathBuf::from("/opt/weaver/models");
+    for roots in [
+        vec![outer.clone(), inner.clone()],
+        vec![inner.clone(), outer.clone()],
+    ] {
+        assert_eq!(
+            beneath_a_root("/opt/weaver/models/base.gguf", &roots),
+            Some((inner.clone(), PathBuf::from("base.gguf"))),
+            "{roots:?}"
+        );
+        assert_eq!(
+            beneath_a_root("/opt/weaver/other/base.gguf", &roots),
+            Some((outer.clone(), PathBuf::from("other/base.gguf"))),
+            "{roots:?}"
+        );
+    }
+    assert_eq!(beneath_a_root("/srv/base.gguf", &[outer, inner]), None);
+}

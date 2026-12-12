@@ -131,6 +131,7 @@ pub(crate) fn fixture_with_member(member: inventory::MemberAccount) -> Fixture {
         library_path: None,
         shell_binary: None,
         load_bound: crate::DEFAULT_LOAD_BOUND,
+        models_root: Ok(None),
         territory: territory.clone(),
         territory_fd: Some(crate::save_points::open_directory(&territory).unwrap()),
         save_points: Some(

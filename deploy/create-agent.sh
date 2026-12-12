@@ -608,6 +608,18 @@ source "$(dirname "${BASH_SOURCE[0]}")/retired-python.sh"
 # ADMIN_UNIT_DIR and admin_systemd: where the stack laid the weaver-admin
 # service's units, and whether systemd manages the box.
 source "$(dirname "${BASH_SOURCE[0]}")/admin-service.sh"
+# **The models root** (weaver-admin-Spec section 9): the stack record's
+# `models-root` where it names one, judged here as bootstrap-stack.sh judges
+# `--models-root`, or the model mount /mnt/weaver/models, written into the
+# agent's root either way, so admin reads the root's value and never the
+# record. `check-model` reads the artifact beneath it or `<prefix>/models`.
+MODELS_ROOT=$(stack_key models-root optional) || exit 1
+if [ -n "$MODELS_ROOT" ]; then
+  refusal=$(models_root_refusal "$MODELS_ROOT" "$ADMIN_BASE" "$AGENT_DIR")
+  [ -z "$refusal" ] || die "the stack record's models-root: $refusal"
+else
+  MODELS_ROOT=$MODELS_ROOT_DEFAULT
+fi
 # The helper's settle reaches systemctl as this script reaches root.
 admin_root() {
   root "$@"
@@ -1193,8 +1205,9 @@ plan "operator key    $OPERATOR_UID ($OPERATOR)"
 if [ "$NO_SCHEMA" -eq 1 ]; then
   plan "schema          none (--no-schema): lay one with lay-schema before a load or install-state"
 else
-  plan "schema          $SCHEMA_FILE, $SCHEMA_BYTES bytes, sha256 $SCHEMA_SHA256, version $SCHEMA_VERSION, origin $SCHEMA_ORIGIN$( [ "$SCHEMA_GIVEN" -eq 3 ] || printf ' (template 1, no --schema given)' ); laid by lay-schema once admitted"
+  plan "schema          $SCHEMA_FILE, $SCHEMA_BYTES bytes, sha256 $SCHEMA_SHA256, version $SCHEMA_VERSION, origin $SCHEMA_ORIGIN$( [ "$SCHEMA_GIVEN" -eq 3 ] || printf ' (template 1, no --schema given)' ); laid by lay-schema as the run's last step"
 fi
+plan "models root     $MODELS_ROOT$( [ -e "$STACK/models-root" ] || printf '  (the default: the stack record names none)' ); check-model reads the artifact beneath it or $PREFIX/models"
 plan "roles.toml      trace-reader = $ADMIN_USER"
 plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
 plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION, artifact $ARTIFACT; edited with sudoedit"
@@ -1650,6 +1663,7 @@ for key in $REQUIRED_KEYS $OPTIONAL_KEYS; do
 done
 printf '%s\n' "$HOME_DIR" | root tee "$STAGE/territory" >/dev/null
 printf '%s\n' "$OPERATOR_UID" | root tee "$STAGE/operator" >/dev/null
+printf '%s\n' "$MODELS_ROOT" | root tee "$STAGE/models-root" >/dev/null
 # **Gate-con's three keys, all or none** (weaver-admin-Spec section 9): the
 # binary copied above with the stack's keys, and the config's and the key's
 # paths in the part.
