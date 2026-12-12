@@ -236,6 +236,7 @@ fn seeding_enter(
             state_election: weaver_types::StateElection::default(),
             turn_context: weaver_types::TurnContext::Continuous,
             wires: None,
+            acts: None,
         }),
     }
 }

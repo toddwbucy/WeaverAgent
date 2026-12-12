@@ -1,5 +1,5 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":7,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 6\",\"versions\":[1,2,3,4,5,6]}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":8,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 7\",\"versions\":[1,2,3,4,5,6,7]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -112,3 +112,19 @@
 {"case":"seed state at version 5","from":"service","line":"{\"open\":{\"version\":5,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"seed state at version 5","from":"connector","line":"{\"seed_state\":{\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"seed state at version 5","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 5's\"}}"}
+{"case":"control at version 7","from":"connector","line":"{\"weaver_admin\":{\"version\":7,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 7","from":"service","line":"{\"open\":{\"version\":7,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"grants at version 7","from":"connector","line":"{\"grants\":{}}"}
+{"case":"grants at version 7","from":"service","line":"{\"grants\":{\"verbs\":[\"load\",\"unload\"]}}"}
+{"case":"verb ran with its time","from":"connector","line":"{\"verb\":{\"verb\":\"load\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"verb ran with its time","from":"service","line":"{\"started\":{\"run\":\"000000000000000d\"}}"}
+{"case":"verb ran with its time","from":"service","line":"{\"ran\":{\"run\":\"000000000000000d\",\"verb\":\"load\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"lifecycle-answer\":{\"agent\":\"a1\",\"state\":\"Serving\"}},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"verb fault with its time","from":"connector","line":"{\"verb\":{\"verb\":\"unload\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"verb fault with its time","from":"service","line":"{\"started\":{\"run\":\"000000000000000e\"}}"}
+{"case":"verb fault with its time","from":"service","line":"{\"fault\":{\"run\":\"000000000000000e\",\"verb\":\"unload\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"detail\":\"its standard output carries no object\"}}"}
+{"case":"run ended at version 7","from":"connector","line":"{\"run\":{}}"}
+{"case":"run ended at version 7","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":{\"fault\":{\"run\":\"000000000000000e\",\"verb\":\"unload\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"detail\":\"its standard output carries no object\"}}}}"}
+{"case":"run ended at version 6","from":"connector","line":"{\"weaver_admin\":{\"version\":6,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"run ended at version 6","from":"service","line":"{\"open\":{\"version\":6,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"run ended at version 6","from":"connector","line":"{\"run\":{}}"}
+{"case":"run ended at version 6","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":{\"fault\":{\"run\":\"000000000000000e\",\"verb\":\"unload\",\"detail\":\"its standard output carries no object\"}}}}"}

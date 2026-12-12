@@ -692,37 +692,12 @@ fn judge_entries_memfd(
     memfd: &OwnedFd,
     named: &weaver_types::SeedEntries,
 ) -> Result<Vec<weaver_types::write_grammar::SeedEntry>, String> {
-    use nix::fcntl::{FcntlArg, SealFlag, fcntl};
     use sha2::{Digest, Sha256};
-    let sealed = SealFlag::F_SEAL_WRITE
-        | SealFlag::F_SEAL_GROW
-        | SealFlag::F_SEAL_SHRINK
-        | SealFlag::F_SEAL_SEAL;
-    let seals = fcntl(memfd, FcntlArg::F_GET_SEALS)
-        .map_err(|e| format!("the entries' descriptor holds no seals: {e}"))?;
-    if !SealFlag::from_bits_truncate(seals).contains(sealed) {
-        return Err("the entries' memfd lacks one of its four seals".into());
-    }
-    let size = nix::sys::stat::fstat(memfd)
-        .map_err(|e| format!("the entries' memfd does not stat: {e}"))?
-        .st_size;
-    let size = usize::try_from(size).map_err(|_| "the entries' memfd has no size".to_string())?;
-    if size > weaver_types::write_grammar::SEED_FRAME_BOUND {
-        return Err(format!(
-            "the entries' memfd holds {size} bytes, past the state form's bound of {}",
-            weaver_types::write_grammar::SEED_FRAME_BOUND
-        ));
-    }
-    let mut bytes = vec![0u8; size];
-    let mut read = 0;
-    while read < size {
-        match nix::sys::uio::pread(memfd, &mut bytes[read..], read as i64) {
-            Ok(0) => return Err("the entries' memfd ended early".into()),
-            Ok(n) => read += n,
-            Err(nix::errno::Errno::EINTR) => {}
-            Err(e) => return Err(format!("the entries' memfd does not read: {e}")),
-        }
-    }
+    let bytes = read_sealed_memfd(
+        memfd,
+        weaver_types::write_grammar::SEED_FRAME_BOUND,
+        "entries",
+    )?;
     if format!("{:x}", Sha256::digest(&bytes)) != named.sha256 {
         return Err("the entries' bytes do not digest to the enter's sha256".into());
     }
@@ -736,6 +711,181 @@ fn judge_entries_memfd(
         ));
     }
     Ok(entries)
+}
+
+/// **A sealed memfd's bytes, read whole** after its four seals and its size
+/// are judged: `what` names it in the refusal, and `bound` is the most bytes
+/// it may hold, judged by `fstat` before anything is read.
+fn read_sealed_memfd(memfd: &OwnedFd, bound: usize, what: &str) -> Result<Vec<u8>, String> {
+    use nix::fcntl::{FcntlArg, SealFlag, fcntl};
+    let sealed = SealFlag::F_SEAL_WRITE
+        | SealFlag::F_SEAL_GROW
+        | SealFlag::F_SEAL_SHRINK
+        | SealFlag::F_SEAL_SEAL;
+    let seals = fcntl(memfd, FcntlArg::F_GET_SEALS)
+        .map_err(|e| format!("the {what}' descriptor holds no seals: {e}"))?;
+    if !SealFlag::from_bits_truncate(seals).contains(sealed) {
+        return Err(format!("the {what}' memfd lacks one of its four seals"));
+    }
+    let size = nix::sys::stat::fstat(memfd)
+        .map_err(|e| format!("the {what}' memfd does not stat: {e}"))?
+        .st_size;
+    let size = usize::try_from(size).map_err(|_| format!("the {what}' memfd has no size"))?;
+    if size > bound {
+        return Err(format!(
+            "the {what}' memfd holds {size} bytes, past its bound of {bound}"
+        ));
+    }
+    let mut bytes = vec![0u8; size];
+    let mut read = 0;
+    while read < size {
+        match nix::sys::uio::pread(memfd, &mut bytes[read..], read as i64) {
+            Ok(0) => return Err(format!("the {what}' memfd ended early")),
+            Ok(n) => read += n,
+            Err(nix::errno::Errno::EINTR) => {}
+            Err(e) => return Err(format!("the {what}' memfd does not read: {e}")),
+        }
+    }
+    Ok(bytes)
+}
+
+/// **The act records' bounds agree on both sides of the crate line**: the
+/// trace links no floor crate, so each holds the 4096 bytes of
+/// `weaver-trace-Spec` section 3, and a drift fails the build here.
+const _: () = assert!(weaver_types::admin_act::ADMIN_ACT_BOUND == weaver_trace::ADMIN_ACT_BOUND);
+
+/// **The act records' drain bound** (`weaver-harness-Spec` section 6.1): the
+/// sink must take them within 10 seconds of the last one's submit.
+pub(crate) const ACTS_DRAIN_BOUND: std::time::Duration = std::time::Duration::from_secs(10);
+
+#[cfg(test)]
+thread_local! {
+    /// A test's shorter drain bound, so the stalled sink's case does not
+    /// wait out the Spec's 10 seconds. Read on the enter's own thread.
+    pub(crate) static ACTS_DRAIN_BOUND_IN_TEST: std::cell::Cell<Option<std::time::Duration>> =
+        const { std::cell::Cell::new(None) };
+}
+
+fn acts_drain_bound() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(bound) = ACTS_DRAIN_BOUND_IN_TEST.with(std::cell::Cell::get) {
+        return bound;
+    }
+    ACTS_DRAIN_BOUND
+}
+
+/// **Which received descriptor is the act records' memfd**
+/// (`weaver-admin-harness-contract` section 3): where the enter names `acts`,
+/// the last one present after the sink, whichever slot arrival order put it
+/// in, and none otherwise, a fourth descriptor no enter names closed unread.
+/// Answers the state channel's end, the entries memfd and the acts memfd.
+fn take_acts_memfd(
+    names_acts: bool,
+    mut state_end: Option<OwnedFd>,
+    mut entries: Option<OwnedFd>,
+    fourth: Option<OwnedFd>,
+) -> (Option<OwnedFd>, Option<OwnedFd>, Option<OwnedFd>) {
+    if !names_acts {
+        return (state_end, entries, None);
+    }
+    let acts = fourth
+        .or_else(|| entries.take())
+        .or_else(|| state_end.take());
+    (state_end, entries, acts)
+}
+
+/// **Admin's handed act records, judged before `load`**
+/// (`weaver-harness-Spec` section 6.1): a count of 1 to 256 and a memfd within
+/// 1,048,832 bytes by `fstat`, both before it is read; then its four seals,
+/// its digest against the enter's `sha256`, and its bytes as the canonical
+/// form, every line one record the floor's judgment passes spelled as the
+/// floor renders it and ended by a line feed, with the enter's count.
+/// Answers the records in the memfd's order, or why it is refused.
+fn judge_acts_memfd(
+    memfd: &OwnedFd,
+    named: &weaver_types::HandedActs,
+) -> Result<Vec<weaver_types::admin_act::AdminActRecord>, String> {
+    use sha2::{Digest, Sha256};
+    use weaver_types::admin_act::{HANDED_ACTS_BYTES, HANDED_ACTS_MAX, judge};
+    if named.count == 0 || named.count > HANDED_ACTS_MAX {
+        return Err(format!(
+            "the enter names {} acts, outside 1 to {HANDED_ACTS_MAX}",
+            named.count
+        ));
+    }
+    let bytes = read_sealed_memfd(memfd, HANDED_ACTS_BYTES as usize, "acts")?;
+    if format!("{:x}", Sha256::digest(&bytes)) != named.sha256 {
+        return Err("the acts' bytes do not digest to the enter's sha256".into());
+    }
+    let Some(body) = bytes.strip_suffix(b"\n") else {
+        return Err("the acts' bytes do not end with a line feed".into());
+    };
+    let mut records = Vec::new();
+    for line in body.split(|byte| *byte == b'\n') {
+        let record =
+            judge(line).map_err(|why| format!("an act record fails its judgment: {why:?}"))?;
+        if record.render().as_bytes() != line {
+            return Err("an act record is not spelled in its canonical form".into());
+        }
+        records.push(record);
+    }
+    if records.len() as u64 != named.count {
+        return Err(format!(
+            "the acts' memfd holds {} records, the enter names {}",
+            records.len(),
+            named.count
+        ));
+    }
+    Ok(records)
+}
+
+/// **One `admin.act` per handed record, directly after `load`**
+/// (`weaver-harness-Spec` section 6.1): turnless, `subsystem` `admin`,
+/// `causal_parent` the `load`'s sequence, each payload the floor type's own
+/// rendering, then the writer's drain bounded at 10 seconds after the last
+/// submit, so `Ready` follows only once the sink took every record. A
+/// recorder's refusal, which the judgment makes a defect, and an expired
+/// drain both refuse the enter after `load` with `DescriptorsUnusable`.
+fn record_admin_acts(
+    author: &Author,
+    recorder: &mut crate::record::Record,
+    load: weaver_trace::Sequence,
+    records: &[weaver_types::admin_act::AdminActRecord],
+) -> Result<(), LifecycleRefusal> {
+    let mut last_submit = None;
+    for record in records {
+        let rendered = serde_json::value::RawValue::from_string(record.render())
+            .expect("a rendered record is JSON");
+        let mut event = author.event(
+            Kind::AdminAct,
+            Subsystem::Admin,
+            None,
+            Some(Payload::AdminAct(rendered)),
+        );
+        event.envelope.causal_parent = Some(load);
+        recorder
+            .submit(event)
+            .map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
+        last_submit = Some(std::time::Instant::now());
+    }
+    let Some(at) = last_submit else {
+        return Ok(());
+    };
+    match recorder.drain_by(at + acts_drain_bound()) {
+        Ok(weaver_trace::Drained::Emptied) => Ok(()),
+        Ok(weaver_trace::Drained::Expired { queued }) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({
+                    "organ": "harness",
+                    "refusal": "admin-acts-undrained",
+                    "queued": queued,
+                })
+            );
+            Err(LifecycleRefusal::DescriptorsUnusable)
+        }
+        Err(_) => Err(LifecycleRefusal::DescriptorsUnusable),
+    }
 }
 
 /// The one `system` message a `Seeding` run enters, the prompt's text
@@ -855,7 +1005,7 @@ impl Harness {
                 Ok(Wake::Connection) => {
                     let connection = pending.take().expect("the wake proved a connection");
                     let received = connection.recv_with_descriptor();
-                    let (envelope, sink, state_end, entries) = match received {
+                    let (envelope, sink, state_end, entries, fourth) = match received {
                         Ok(received) => received,
                         // The verb answered and admin closed. Ordinary, and
                         // not an ending: the run is held across connections,
@@ -890,6 +1040,7 @@ impl Harness {
                         sink,
                         state_end,
                         entries,
+                        fourth,
                     ) {
                         Ok(Some(outcome)) => return Ok(outcome),
                         // The verb answered and the run stands: the same
@@ -1858,14 +2009,16 @@ impl Harness {
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
     ) -> Result<Option<Outcome>, ChannelFault> {
-        self.dispatch_handed(connection, exchange, directive, sink, state_end, None)
+        self.dispatch_handed(connection, exchange, directive, sink, state_end, None, None)
     }
 
-    /// [`Self::dispatch_on`] with the third descriptor the message carried,
-    /// a state-form seed's entries memfd (`weaver-admin-harness-contract`
-    /// section 3), which only a `Seeding` enter reads. Under every other
-    /// directive and binding it is closed unread, as a surplus descriptor
-    /// always was.
+    /// [`Self::dispatch_on`] with the third and fourth descriptors the
+    /// message carried (`weaver-admin-harness-contract` section 3): a
+    /// state-form seed's entries memfd, which only a `Seeding` enter reads,
+    /// and the act records' memfd, the last descriptor present where the enter
+    /// names `acts`. Under every other directive and binding they are closed
+    /// unread, as a surplus descriptor always was.
+    #[allow(clippy::too_many_arguments)]
     fn dispatch_handed(
         &mut self,
         connection: &OrganChannel,
@@ -1874,14 +2027,20 @@ impl Harness {
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
         entries: Option<OwnedFd>,
+        fourth: Option<OwnedFd>,
     ) -> Result<Option<Outcome>, ChannelFault> {
         match (&mut self.state, directive) {
             (ChannelState::BeforeEnter, LifecycleDirective::Enter { payload }) => {
+                // **A diagnostic enter naming `acts` is refused before
+                // anything** (`weaver-harness-Spec` section 6.1), inside the
+                // enter, and its descriptors past the sink are closed unread.
                 if matches!(payload.binding, weaver_types::EnterBinding::Diagnostic) {
                     return self
                         .enter_diagnostic_managed(connection, exchange, *payload, sink, state_end);
                 }
-                match self.enter_handed(*payload, sink, state_end, entries) {
+                let (state_end, entries, acts) =
+                    take_acts_memfd(payload.acts.is_some(), state_end, entries, fourth);
+                match self.enter_handed(*payload, sink, state_end, entries, acts) {
                     Ok(mut run) => {
                         if let Some(seat) = run.diagnostic.as_mut() {
                             seat.admitted = true;
@@ -2083,19 +2242,21 @@ impl Harness {
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
     ) -> Result<Run, EnterFailure> {
-        self.enter_with_setup(payload, sink, state_end, None, None)
+        self.enter_with_setup(payload, sink, state_end, None, None, None)
     }
 
     /// [`Self::enter`] with a state-form seed's entries memfd, the enter's
-    /// third descriptor (`weaver-admin-harness-contract` section 3).
+    /// third descriptor, and the act records' memfd, its last
+    /// (`weaver-admin-harness-contract` section 3).
     fn enter_handed(
         &mut self,
         payload: weaver_types::EnterPayload,
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
         entries: Option<OwnedFd>,
+        acts: Option<OwnedFd>,
     ) -> Result<Run, EnterFailure> {
-        self.enter_with_setup(payload, sink, state_end, entries, None)
+        self.enter_with_setup(payload, sink, state_end, entries, acts, None)
     }
 
     fn enter_with_setup(
@@ -2104,6 +2265,7 @@ impl Harness {
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
         entries_memfd: Option<OwnedFd>,
+        acts_memfd: Option<OwnedFd>,
         mut setup: Option<&mut diagnostic_setup::Setup<'_>>,
     ) -> Result<Run, EnterFailure> {
         let state_member = state_end.is_some();
@@ -2113,6 +2275,36 @@ impl Harness {
         if !payload.well_formed() {
             return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
         }
+        // **Admin's queued act records are judged before anything is
+        // authored** (`weaver-harness-Spec` section 6.1): a diagnostic enter
+        // naming `acts` is refused, and where a serving or `Seeding` enter
+        // names them, the memfd stands, its count and size are within their
+        // bounds before it is read, and its seals, digest, count and every
+        // record hold. Any that fails refuses the enter before `load`. A memfd
+        // no enter names is closed unread.
+        let handed_acts = match &payload.acts {
+            None => None,
+            Some(named) => {
+                let judged = match acts_memfd.as_ref() {
+                    _ if matches!(payload.binding, weaver_types::EnterBinding::Diagnostic) => {
+                        Err("a diagnostic enter names acts".to_string())
+                    }
+                    None => Err("the enter names acts and carries no memfd".to_string()),
+                    Some(memfd) => judge_acts_memfd(memfd, named),
+                };
+                match judged {
+                    Ok(records) => Some(records),
+                    Err(why) => {
+                        eprintln!(
+                            "{}",
+                            serde_json::json!({"organ": "harness", "refusal": "admin-acts", "why": why})
+                        );
+                        return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
+                    }
+                }
+            }
+        };
+        drop(acts_memfd);
         // **A `Seeding` run's prompt is judged before anything is
         // authored**, per `weaver-harness-Spec` section 6.1: the text not
         // empty, holding no control character but tab, line feed and
@@ -2512,8 +2704,9 @@ impl Harness {
         // **The serving arm's alone**: the diagnostic record carries no
         // `load` kind and opens with `replay.opened`, which is the loop's
         // to author at the replay, per `weaver-diagnostic-Spec` section 4.
+        let mut acts_refusal = None;
         if !diagnostic {
-            author
+            let load = author
                 .author(
                     &mut recorder,
                     Kind::Load,
@@ -2522,6 +2715,12 @@ impl Harness {
                     Some(Payload::Elections(Box::new(elections))),
                 )
                 .map_err(|_| EnterFailure::BeforeLoad(LifecycleRefusal::Malformed))?;
+            // **Admin's acts stand directly after `load`**, before anything
+            // else the run authors (`weaver-harness-Spec` section 6.1). Their
+            // refusal is after `load`, so it is carried to the run built below.
+            if let Some(records) = handed_acts.as_deref() {
+                acts_refusal = record_admin_acts(&author, &mut recorder, load, records).err();
+            }
         }
 
         // **The seated prefix reaches the record beside the load**, per
@@ -2661,6 +2860,10 @@ impl Harness {
                 refused.enter_refused = true;
                 return Err(EnterFailure::AfterLoad(Box::new(refused), $refusal));
             }};
+        }
+
+        if let Some(refusal) = acts_refusal {
+            after_load!(run, refusal);
         }
 
         if let Some(setup) = setup.as_deref_mut() {

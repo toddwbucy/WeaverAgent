@@ -1265,6 +1265,25 @@ pub struct EnterPayload {
     /// launcher reads them from the grant file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<WiresElection>,
+    /// **The act records the enter hands** (`weaver-admin-harness-contract`
+    /// section 3, on the operator's word of 2026-12-11): the sha256 and count
+    /// of the records in the sealed memfd the enter carries as its last
+    /// descriptor. Absent where admin's queue is empty and always under the
+    /// diagnostic binding, and absent on the wire where `None`, so an enter
+    /// that hands none keeps its earlier bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acts: Option<HandedActs>,
+}
+
+/// **The act records an enter hands, by digest and count**
+/// (`weaver-types-Spec` section 4.2): the sha256 of their canonical form, each
+/// record's compact spelling followed by one line feed in the queue's order,
+/// and their count, from 1 to [`HANDED_ACTS_MAX`](crate::admin_act::HANDED_ACTS_MAX).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandedActs {
+    pub sha256: String,
+    pub count: u64,
 }
 
 /// The loop admin found standing, per `weaver-types-Spec` section 4: the wire

@@ -62,6 +62,30 @@ pub enum Request {
 }
 
 impl Request {
+    /// The verb as the command line names it, the word `parse` reads and
+    /// an act's record carries (`weaver-admin-Spec` section 8).
+    pub fn verb(&self) -> &'static str {
+        match self {
+            Request::Load(_) => "load",
+            Request::Unload(_) => "unload",
+            Request::Validate(_) => "validate",
+            Request::Stop(_) => "stop",
+            Request::Show(_) => "show",
+            Request::SavePoint(_) => "save-point",
+            Request::Restore(_) => "restore",
+            Request::ForceUnload(_) => "force-unload",
+            Request::InstallLoop(_) => "install-loop",
+            Request::ReadLoop(_) => "read-loop",
+            Request::Seed(_) => "seed",
+            Request::ReadPrompt(_) => "read-prompt",
+            Request::ListSavePoints(_) => "list-save-points",
+            Request::GateKey(_) => "gate-request",
+            Request::GateAdopt(_) => "gate-adopt",
+            Request::PlanUpdate(_) => "plan-update",
+            Request::CheckModel(_) => "check-model",
+        }
+    }
+
     /// The agent the verb names, whose root the invocation reads.
     pub fn agent(&self) -> &AgentName {
         match self {

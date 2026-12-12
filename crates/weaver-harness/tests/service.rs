@@ -387,6 +387,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
                 state_election: weaver_types::StateElection::default(),
                 turn_context: weaver_types::TurnContext::Continuous,
                 wires: Some(wires()),
+                acts: None,
             }),
         },
     );
@@ -677,6 +678,7 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
             },
             turn_context: weaver_types::TurnContext::Continuous,
             wires: Some(wires()),
+            acts: None,
         }),
     }
 }

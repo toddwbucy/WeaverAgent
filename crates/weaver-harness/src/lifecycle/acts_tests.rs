@@ -1,0 +1,395 @@
+//! Test-only: admin's queued act records handed on the enter, per
+//! `weaver-harness-Spec` section 6.1 and `weaver-admin-harness-contract`
+//! section 3 (the operator's word of 2026-12-11): judged before `load`, one
+//! turnless `admin.act` per record directly after it, and `Ready` only once
+//! the sink took them.
+
+use super::seeding::{
+    ADA, ReadBack, every_seal, kinds, memfd_holding, seed_handing, seeding_payload,
+};
+use super::*;
+use weaver_types::admin_act::{AdminActRecord, HANDED_ACTS_BYTES};
+
+/// One act record, its `act` and `verb` the caller's.
+fn record(act: &str, verb: &str) -> AdminActRecord {
+    AdminActRecord {
+        act: act.into(),
+        verb: verb.into(),
+        command: format!("weaver-admin {verb} alpha"),
+        uid: 0,
+        inputs: Vec::new(),
+        answer: Some("ok".into()),
+        refused: None,
+        run: None,
+        save_point: None,
+        started_wall_ms: 1_795_651_200_000,
+        ended_wall_ms: 1_795_651_200_250,
+        started_monotonic_ns: "1000".into(),
+        ended_monotonic_ns: "250001000".into(),
+        boot: "0123abcd-4567-89ab-cdef-0123456789ab".into(),
+    }
+}
+
+/// The canonical form of `records`: each one's rendering and a line feed.
+fn canonical(records: &[AdminActRecord]) -> String {
+    records
+        .iter()
+        .map(|r| format!("{}\n", r.render()))
+        .collect()
+}
+
+fn named(bytes: &[u8], count: u64) -> weaver_types::HandedActs {
+    use sha2::Digest as _;
+    weaver_types::HandedActs {
+        sha256: format!("{:x}", sha2::Sha256::digest(bytes)),
+        count,
+    }
+}
+
+/// A prompt-form seed's payload naming `bytes`' digest and `count` as acts.
+fn handing_payload(bytes: &[u8], count: u64) -> weaver_types::EnterPayload {
+    let mut payload = seeding_payload(ADA);
+    payload.acts = Some(named(bytes, count));
+    payload
+}
+
+fn two() -> Vec<AdminActRecord> {
+    vec![
+        record("0123456789abcdef", "install-loop"),
+        record("fedcba9876543210", "load"),
+    ]
+}
+
+/// **A `Seeding` enter records admin's acts directly after `load`**
+/// (`weaver-harness-Spec` section 6.1): one turnless `admin.act` per record
+/// in the memfd's order, before the prompt's `message.system`, each with
+/// `subsystem` `admin`, `causal_parent` the `load`'s sequence, and the record
+/// as its payload; the run then answers `Ready` and leaves as any seed does.
+///
+/// Perturbations, each watched to fail: author the acts after the prompt and
+/// the order breaks; leave `causal_parent` unset and it is absent; reverse the
+/// records and the first `act` differs.
+#[test]
+fn a_seeding_enter_records_its_acts_directly_after_load() {
+    let records = two();
+    let form = canonical(&records);
+    let seeded = seed_handing(
+        handing_payload(form.as_bytes(), 2),
+        true,
+        None,
+        Some(memfd_holding(form.as_bytes(), every_seal())),
+        ReadBack::Honest,
+    );
+    assert_eq!(seeded.refusal, None, "the enter stood");
+    assert!(seeded.left.is_some(), "the leave answered");
+    let kinds = kinds(&seeded.events);
+    assert_eq!(
+        kinds[..4],
+        ["load", "admin.act", "admin.act", "message.system"],
+        "{kinds:?}"
+    );
+    let load = &seeded.events[0];
+    for (event, expected) in seeded.events[1..3].iter().zip(&records) {
+        assert!(event.get("turn").is_none(), "turnless: {event}");
+        assert_eq!(event["subsystem"], "admin", "{event}");
+        assert_eq!(event["causal_parent"], load["sequence"], "{event}");
+        let carried: AdminActRecord =
+            serde_json::from_value(event["payload"].clone()).expect("the payload is a record");
+        assert_eq!(&carried, expected);
+    }
+    assert!(
+        !seeded.member.iter().any(|line| line.contains("admin.act")),
+        "no act record crossed the tee"
+    );
+}
+
+/// **A handed memfd is judged before `load`** (`weaver-harness-Spec` section
+/// 6.1): no memfd, a count of 0 or 257, bytes that digest otherwise, a count
+/// otherwise, a record the floor's judgment refuses, a record spelled other
+/// than the floor renders it, bytes with no closing line feed, and a memfd
+/// lacking any one of its four seals each refuse `Malformed` with nothing on
+/// the record.
+///
+/// Perturbations, each watched to fail: drop the count bounds, the digest
+/// check, the record judgment, the canonical spelling check, the closing line
+/// feed check or the seal check.
+#[test]
+fn a_handed_acts_memfd_is_judged_before_load() {
+    use nix::fcntl::SealFlag;
+    let form = canonical(&two());
+    let broken = canonical(&[record("not-hex-at-all!!", "load")]);
+    let loose = format!("{}\n", two()[0].render().replacen(':', ": ", 1));
+    let open = form.trim_end_matches('\n').to_string();
+    let sealed = |bytes: &str| Some(memfd_holding(bytes.as_bytes(), every_seal()));
+    let mut cases: Vec<(&str, weaver_types::EnterPayload, Option<OwnedFd>)> = vec![
+        ("no memfd", handing_payload(form.as_bytes(), 2), None),
+        ("a count of 0", handing_payload(b"", 0), sealed("")),
+        (
+            "a count of 257",
+            handing_payload(form.as_bytes(), 257),
+            sealed(&form),
+        ),
+        (
+            "a digest otherwise",
+            handing_payload(b"other", 2),
+            sealed(&form),
+        ),
+        (
+            "a count otherwise",
+            handing_payload(form.as_bytes(), 1),
+            sealed(&form),
+        ),
+        (
+            "a record the judgment refuses",
+            handing_payload(broken.as_bytes(), 1),
+            sealed(&broken),
+        ),
+        (
+            "a record spelled otherwise",
+            handing_payload(loose.as_bytes(), 1),
+            sealed(&loose),
+        ),
+        (
+            "no closing line feed",
+            handing_payload(open.as_bytes(), 2),
+            sealed(&open),
+        ),
+    ];
+    for (name, missing) in [
+        ("no write seal", SealFlag::F_SEAL_WRITE),
+        ("no grow seal", SealFlag::F_SEAL_GROW),
+        ("no shrink seal", SealFlag::F_SEAL_SHRINK),
+        ("no seal seal", SealFlag::F_SEAL_SEAL),
+    ] {
+        cases.push((
+            name,
+            handing_payload(form.as_bytes(), 2),
+            Some(memfd_holding(form.as_bytes(), every_seal() - missing)),
+        ));
+    }
+    for (name, payload, memfd) in cases {
+        let seeded = seed_handing(payload, true, None, memfd, ReadBack::Honest);
+        assert_eq!(seeded.refusal, Some(LifecycleRefusal::Malformed), "{name}");
+        assert!(seeded.events.is_empty(), "{name}: nothing recorded");
+    }
+}
+
+/// **A memfd past 1,048,832 bytes is refused by its size before it is read**
+/// (`weaver-harness-Spec` section 6.1), and a count past 256 before the
+/// memfd is touched at all: the refusal names the bound, not the digest.
+///
+/// Perturbation: drop the size bound and the oversized memfd's refusal names
+/// its digest instead; drop the count bound and the 257's names its digest.
+#[test]
+fn the_acts_memfd_is_bounded_before_it_is_read() {
+    let over = vec![b' '; HANDED_ACTS_BYTES as usize + 1];
+    let why = judge_acts_memfd(&memfd_holding(&over, every_seal()), &named(&over, 2))
+        .expect_err("refused");
+    assert!(why.contains("past its bound of 1048832"), "{why}");
+    let why =
+        judge_acts_memfd(&memfd_holding(b"", every_seal()), &named(b"", 257)).expect_err("refused");
+    assert!(why.contains("outside 1 to 256"), "{why}");
+}
+
+/// **A diagnostic enter naming `acts` is refused before anything**
+/// (`weaver-harness-Spec` section 6.1), even where a memfd that would judge
+/// is handed: a diagnostic run authors no `load`. The same enter naming none
+/// goes past the judgment to its record.
+///
+/// Perturbation: drop the binding check and the diagnostic enter goes on.
+#[test]
+fn a_diagnostic_enter_naming_acts_is_refused() {
+    let form = canonical(&two());
+    for naming in [true, false] {
+        let dir = crate::scratch::dir(format!(
+            "weaver-acts-diagnostic-{}-{naming}",
+            std::process::id()
+        ));
+        let sink_path = dir.join("trace.ndjson");
+        let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+        let mut harness = loop_harness(&dir, None);
+        let mut payload = loop_enter(weaver_types::EnterBinding::Diagnostic, None);
+        assert!(payload.well_formed());
+        let memfd = naming.then(|| {
+            payload.acts = Some(named(form.as_bytes(), 2));
+            memfd_holding(form.as_bytes(), every_seal())
+        });
+        let entered = harness.enter_handed(payload, Some(sink), None, None, memfd);
+        let refused_malformed = matches!(
+            entered,
+            Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed))
+        );
+        assert_eq!(refused_malformed, naming, "naming acts: {naming}");
+        if naming {
+            let held = std::fs::read_to_string(&sink_path).expect("reads");
+            assert!(held.is_empty(), "nothing recorded: {held}");
+        }
+        drop(entered);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// **A serving enter records admin's acts directly after `load`** too
+/// (`weaver-harness-Spec` section 6.1), each payload the floor's rendering
+/// byte for byte, before the enter goes on to the SPU's fork, which refuses
+/// here since no SPU binary stands.
+///
+/// Perturbation: author the acts only under `Seeding` and the serving record
+/// holds none.
+#[test]
+fn a_serving_enter_records_its_acts_directly_after_load() {
+    let records = two();
+    let form = canonical(&records);
+    let dir = crate::scratch::dir(format!("weaver-acts-serving-{}", std::process::id()));
+    let sink_path = dir.join("trace.ndjson");
+    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let mut harness = loop_harness(&dir, some_launch());
+    let mut payload = loop_enter(serving_binding(), Some(election()));
+    payload.acts = Some(named(form.as_bytes(), 2));
+    let entered = harness.enter_handed(
+        payload,
+        Some(sink),
+        None,
+        None,
+        Some(memfd_holding(form.as_bytes(), every_seal())),
+    );
+    assert!(
+        matches!(entered, Err(EnterFailure::AfterLoad(..))),
+        "refused at the SPU's fork, after the load"
+    );
+    drop(entered);
+    let held = std::fs::read_to_string(&sink_path).expect("the sink");
+    let lines: Vec<&str> = held.lines().collect();
+    assert!(lines[0].contains(r#""kind":"load""#), "{}", lines[0]);
+    for (line, record) in lines[1..3].iter().zip(&records) {
+        assert!(line.contains(r#""kind":"admin.act""#), "{line}");
+        assert!(
+            line.contains(&format!(r#""payload":{}}}"#, record.render())),
+            "{line}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **The act records' memfd is the last descriptor present**
+/// (`weaver-admin-harness-contract` section 3): with no member it sits in the
+/// state end's slot, under a serving load with a member in the entries' slot,
+/// under a state-form seed in the fourth; and an enter naming no `acts` takes
+/// none, leaving the earlier slots as they arrived.
+///
+/// Perturbation: take the fourth slot alone, and the serving cases hand no
+/// memfd.
+#[test]
+fn the_acts_memfd_is_the_last_descriptor_present() {
+    use std::os::fd::AsRawFd as _;
+    let fd = || OwnedFd::from(File::open("/dev/null").expect("a descriptor"));
+    let raw = |slot: &Option<OwnedFd>| slot.as_ref().map(|fd| fd.as_raw_fd());
+    let (a, b, c) = (fd(), fd(), fd());
+    let (ra, rb, rc) = (a.as_raw_fd(), b.as_raw_fd(), c.as_raw_fd());
+    let (state, entries, acts) = take_acts_memfd(true, Some(a), None, None);
+    assert_eq!(
+        (raw(&state), raw(&entries), raw(&acts)),
+        (None, None, Some(ra))
+    );
+    let (state, entries, acts) = take_acts_memfd(true, Some(b), Some(c), None);
+    assert_eq!(
+        (raw(&state), raw(&entries), raw(&acts)),
+        (Some(rb), None, Some(rc))
+    );
+    let (d, e, f) = (fd(), fd(), fd());
+    let (rd, re, rf) = (d.as_raw_fd(), e.as_raw_fd(), f.as_raw_fd());
+    let (state, entries, acts) = take_acts_memfd(true, Some(d), Some(e), Some(f));
+    assert_eq!(
+        (raw(&state), raw(&entries), raw(&acts)),
+        (Some(rd), Some(re), Some(rf))
+    );
+    let (g, h) = (fd(), fd());
+    let (rg, rh) = (g.as_raw_fd(), h.as_raw_fd());
+    let (state, entries, acts) = take_acts_memfd(false, Some(g), Some(h), Some(fd()));
+    assert_eq!(
+        (raw(&state), raw(&entries), raw(&acts)),
+        (Some(rg), Some(rh), None)
+    );
+}
+
+/// **A sink that does not take the records refuses after `load`, before
+/// `Ready`** (`weaver-harness-Spec` section 6.1): the drain directly after the
+/// last record is bounded, 10 seconds by the Spec and shortened here, and an
+/// `Expired` refuses `DescriptorsUnusable`, with no prompt authored after it.
+///
+/// Perturbations, each watched to fail: skip the drain, or take `Expired` as
+/// emptied, and the enter answers `Ready` with the records still queued.
+#[test]
+fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
+    assert_eq!(ACTS_DRAIN_BOUND, std::time::Duration::from_secs(10));
+    let form = canonical(&two());
+    let dir = crate::scratch::dir(format!("weaver-acts-stalled-{}", std::process::id()));
+    let harness = Harness {
+        coordination: crate::channel::bind_coordination(&dir.join("coordination.sock"))
+            .expect("bind"),
+        organs: OrganBinaries {
+            loop_launch: None,
+            classify: None,
+            spu: "/nonexistent/weaver-spu".into(),
+            gate: "/nonexistent/weaver-gate".into(),
+        },
+        parameters: OrganParameters::default(),
+        state: ChannelState::BeforeEnter,
+        composer: Some(weaver_trace::LoopIdentity::compiled("test")),
+    };
+    // A pipe filled to its capacity and read by nobody: the writer's first
+    // write blocks, so nothing past it reaches the sink.
+    let (reader, writer) = std::io::pipe().expect("pipe");
+    let writer = OwnedFd::from(writer);
+    nix::fcntl::fcntl(
+        &writer,
+        nix::fcntl::FcntlArg::F_SETFL(nix::fcntl::OFlag::O_NONBLOCK),
+    )
+    .expect("nonblocking");
+    while nix::unistd::write(&writer, &[0u8; 4096]).is_ok() {}
+    nix::fcntl::fcntl(
+        &writer,
+        nix::fcntl::FcntlArg::F_SETFL(nix::fcntl::OFlag::empty()),
+    )
+    .expect("blocking");
+    let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
+    ACTS_DRAIN_BOUND_IN_TEST.with(|bound| bound.set(Some(std::time::Duration::from_millis(200))));
+    let entered = harness.enter_with_setup(
+        handing_payload(form.as_bytes(), 2),
+        Some(writer),
+        Some(OwnedFd::from(near)),
+        None,
+        Some(memfd_holding(form.as_bytes(), every_seal())),
+        None,
+    );
+    ACTS_DRAIN_BOUND_IN_TEST.with(|bound| bound.set(None));
+    // **The pipe's reader goes before the answer is judged**, so the
+    // writer's blocked write fails and its thread can end: a run dropped
+    // while it waits on a full pipe would wait for ever, and a failing
+    // assertion below would hang the suite rather than fail it.
+    drop(reader);
+    let run = match entered {
+        Err(EnterFailure::AfterLoad(run, LifecycleRefusal::DescriptorsUnusable)) => run,
+        Err(EnterFailure::AfterLoad(_, other)) => panic!("refused otherwise: {other:?}"),
+        Err(EnterFailure::BeforeLoad(other)) => panic!("refused before load: {other:?}"),
+        Ok(_) => panic!("the enter answered Ready over a sink that took nothing"),
+    };
+    assert!(
+        run.held_prompt.is_empty(),
+        "no prompt entered after the refusal"
+    );
+    let boundary = run.recorder.serving().expect("a serving record").boundary();
+    assert_eq!(
+        boundary.admitted,
+        Some(weaver_trace::Sequence(2)),
+        "load and two acts admitted"
+    );
+    assert_ne!(
+        boundary.committed,
+        Some(weaver_trace::Sequence(2)),
+        "the last act never reached the sink"
+    );
+    drop(run);
+    drop(far);
+    let _ = std::fs::remove_dir_all(&dir);
+}

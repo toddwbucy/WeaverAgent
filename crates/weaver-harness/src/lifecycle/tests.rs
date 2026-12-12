@@ -581,6 +581,7 @@ fn the_declared_election_reaches_the_tee() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        acts: None,
     };
 
     // The fan-out fails after-load at the SPU exec, which is the point:
@@ -675,6 +676,7 @@ fn loop_enter(
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires,
+        acts: None,
     }
 }
 
@@ -1444,6 +1446,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        acts: None,
     };
     // The fan-out fails after-load at the SPU exec, which is the arm
     // this test exists for: the bracket stands and the refusal is the
@@ -1621,6 +1624,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                 file: "/deployed/loop.py".into(),
                 sha256: "cd".repeat(32),
             }),
+            acts: None,
         };
         // The member's end, where it stands: one half of a pair the test
         // holds, the way admin's spawn hands the harness its half, its
@@ -1752,6 +1756,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        acts: None,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -1975,6 +1980,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        acts: None,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2221,6 +2227,7 @@ fn enter_against_a_member_seating(
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: (!diagnostic).then(election),
+        acts: None,
     };
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     // Every line the member reads and every directive the gate stand-in
@@ -3593,6 +3600,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        acts: None,
     };
     let mut run = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -3706,6 +3714,7 @@ fn the_declared_elections_reach_the_load_record() {
             turn_context: weaver_types::TurnContext::Continuous,
             // Every serving enter names its loop (section 2.5).
             wires: Some(election()),
+            acts: None,
         };
         let mut run = match harness.enter(payload, Some(sink), None) {
             Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -3864,6 +3873,7 @@ fn the_diagnostic_enter_forks_no_gate() {
         state_election: weaver_types::StateElection::default(),
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,
+        acts: None,
     };
 
     let mut run = match harness.enter(payload, Some(sink), None) {
@@ -4016,6 +4026,7 @@ fn the_turn_rehearses_on_the_device() {
         state_election: weaver_types::StateElection::default(),
         turn_context: weaver_types::TurnContext::Continuous,
         wires: Some(election),
+        acts: None,
     };
 
     // The real fan-out: real forks, real admit against real weights,
@@ -10374,6 +10385,9 @@ mod seated;
 
 #[path = "seeding_tests.rs"]
 mod seeding;
+
+#[path = "acts_tests.rs"]
+mod acts;
 
 /// **A full context is said plainly** (the operator's ruling of 2026-12-02,
 /// Loop Page v0.3 amendment 2, ruling 6): the stopped close an `Overflow`

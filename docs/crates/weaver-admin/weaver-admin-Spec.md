@@ -4676,7 +4676,9 @@ hands the record arrives.
   wall reading. **The final line gains `act`, `started_ms` and `elapsed_ms`**: the act's
   identifier, its start's wall reading, and its duration in whole milliseconds rounded
   down, the difference of its two monotonic readings, which a wall-clock step cannot
-  move. So `admin.log` holds the act's start, end and duration at once.
+  move. So `admin.log` holds the act's start, end and duration at once. **A monotonic
+  reading that fails is never read as zero**: the line then carries no `elapsed_ms`, and
+  the record is not composed, the line naming `unqueued` with the reason.
 - **The queue.** The territory holds `acts.ndjson`, opened and judged as `admin.log` is:
   root's, grouped to the access group, mode `0640`, opened with `O_APPEND`, `O_NOFOLLOW`,
   `O_NONBLOCK` and `O_CLOEXEC`, and refused unless it is a regular file with one link,
@@ -4714,17 +4716,22 @@ hands the record arrives.
   it would refuse. **A line that fails the judgment is never handed and never blocks a
   load**: this crate writes one `admin.log` line naming `unhandled` with the line's
   sha256 and length, and drops it at the replacement, **the one way a queued line leaves
-  without a trace record**. **Once the enter answers `Ready`**, beside the marker's
-  write (section 4), and on `Ready` alone, which the harness sends only once every
-  handed record is committed to the sink (`weaver-admin-harness-contract` section 3), it
-  **takes the queue's lock again**, reads the bytes appended past the noted length, and
-  writes a new queue holding the records of the first read it did not hand, then those
-  appended bytes. It syncs the new queue's descriptor, renames it into place within the
-  territory and syncs the territory, as section 4 lays a file (written, synced, renamed
-  into place, the folder synced), then releases the lock. Every append between the two
-  locks lands past the noted length, since only a start step under the run lock replaces
-  the queue. **Every other outcome replaces nothing**: a refusal before or after `load`,
-  a rollback, or a harness gone before `Ready` leaves the handed records queued for the
+  without a trace record**. **Once the enter answers `Ready`**,
+  beside the marker's write (section 4), and on `Ready` alone, which the harness sends
+  only once every handed record is committed to the sink
+  (`weaver-admin-harness-contract` section 3), it **takes the queue's lock again**, reads
+  the bytes appended past the noted length, and writes a new queue holding the records of
+  the first read it did not hand, then those appended bytes. It syncs the new queue's
+  descriptor, renames it into place within the territory and syncs the territory, as
+  section 4 lays a file (written, synced, renamed into place, the folder synced), then
+  releases the lock. A replacement that fails before its rename leaves the old queue, and
+  an `acts` line names `not replaced` with the reason. One renamed into place whose
+  territory sync fails names `replaced, its durability unconfirmed`: the new queue is
+  what the next read finds. Every
+  append between the two locks lands past the noted length, since only a start step
+  under the run lock replaces the queue.
+  **Every other outcome replaces nothing**: a refusal before or after `load`, a
+  rollback, or a harness gone before `Ready` leaves the handed records queued for the
   next enter, as does this crate's death between `Ready` and the rename. **A record that
   passes the judgment is handed at least once and never dropped unwritten**, so a record
   the harness had already written can stand twice on the record, and a reader tells the

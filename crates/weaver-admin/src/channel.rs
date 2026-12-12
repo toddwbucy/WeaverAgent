@@ -350,6 +350,7 @@ impl Coordination {
         sink: BorrowedFd<'_>,
         state_end: Option<BorrowedFd<'_>>,
         entries: Option<BorrowedFd<'_>>,
+        acts: Option<BorrowedFd<'_>>,
     ) -> Result<(), ChannelFault> {
         let body = serde_json::to_vec(envelope).map_err(|_| ChannelFault::Undecodable)?;
         if body.len() > MAX_ENVELOPE_BYTES {
@@ -357,7 +358,7 @@ impl Coordination {
                 bound: MAX_ENVELOPE_BYTES,
             });
         }
-        self.send_descriptor_bytes(&body, sink, state_end, entries)
+        self.send_descriptor_bytes(&body, sink, state_end, entries, acts)
     }
 
     fn send_descriptor_bytes(
@@ -366,6 +367,7 @@ impl Coordination {
         sink: BorrowedFd<'_>,
         state_end: Option<BorrowedFd<'_>>,
         entries: Option<BorrowedFd<'_>>,
+        acts: Option<BorrowedFd<'_>>,
     ) -> Result<(), ChannelFault> {
         if body.len() > MAX_ENVELOPE_BYTES {
             return Err(ChannelFault::Truncated {
@@ -380,6 +382,11 @@ impl Coordination {
         // state channel's end (`weaver-admin-harness-contract` section 3).
         if let Some(entries) = entries {
             fds.push(entries.as_raw_fd());
+        }
+        // The act records' memfd rides last, after every other descriptor
+        // (`weaver-admin-harness-contract` section 3).
+        if let Some(acts) = acts {
+            fds.push(acts.as_raw_fd());
         }
         let control = [ControlMessage::ScmRights(&fds)];
         let slices = [std::io::IoSlice::new(body)];

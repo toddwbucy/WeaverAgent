@@ -46,6 +46,26 @@ pub struct Act {
     /// What failed after a commit and refused nothing, per Spec section 4:
     /// a `gate-adopt`'s unsynced folder, or its kept request left standing.
     pub after: Vec<String>,
+    /// **For an act's final line, its time** (Spec section 8, the two
+    /// clocks): its `act`, its start's wall reading and its duration, and the
+    /// end's wall reading, which stands as the line's `wall_ms`. Absent on an
+    /// intermediate line.
+    pub timed: Option<Timed>,
+    /// **For an act's final line, its record's queuing where it failed**
+    /// (Spec section 8): `unqueued` or `unrestored` with the reasons. Absent
+    /// where the record was queued and on a read's line, which queues none.
+    pub queued: Option<crate::acts::Queuing>,
+}
+
+/// An act's final line's time (Spec section 8).
+#[derive(Debug, Clone)]
+pub struct Timed {
+    /// Absent where the act's identifier was not drawn.
+    pub act: Option<String>,
+    pub started_ms: u64,
+    /// Absent where either monotonic reading failed.
+    pub elapsed_ms: Option<u64>,
+    pub ended_wall_ms: u64,
 }
 
 /// The log's writer: this crate's own file with this crate's own writer, a
@@ -165,7 +185,20 @@ impl OperationsLog {
     /// line never interleaves with another writer's under `O_APPEND`.
     pub fn record(&mut self, act: &Act) -> std::io::Result<()> {
         let mut line = serde_json::Map::new();
-        line.insert("wall_ms".into(), wall_ms().into());
+        let wall = act
+            .timed
+            .as_ref()
+            .map_or_else(wall_ms, |timed| timed.ended_wall_ms);
+        line.insert("wall_ms".into(), wall.into());
+        if let Some(timed) = &act.timed {
+            if let Some(id) = &timed.act {
+                line.insert("act".into(), id.clone().into());
+            }
+            line.insert("started_ms".into(), timed.started_ms.into());
+            if let Some(elapsed) = timed.elapsed_ms {
+                line.insert("elapsed_ms".into(), elapsed.into());
+            }
+        }
         line.insert("command".into(), act.command.clone().into());
         line.insert("uid".into(), act.uid.into());
         line.insert("verb".into(), act.verb.into());
@@ -189,6 +222,18 @@ impl OperationsLog {
         }
         if !act.after.is_empty() {
             line.insert("after".into(), act.after.clone().into());
+        }
+        match &act.queued {
+            None | Some(crate::acts::Queuing::Queued) => {}
+            Some(crate::acts::Queuing::Unqueued(why)) => {
+                line.insert("unqueued".into(), why.clone().into());
+            }
+            Some(crate::acts::Queuing::Unrestored { write, truncate }) => {
+                line.insert(
+                    "unrestored".into(),
+                    serde_json::json!({"write": write, "truncate": truncate}),
+                );
+            }
         }
         let mut rendered = serde_json::to_string(&serde_json::Value::Object(line))
             .map_err(std::io::Error::other)?;

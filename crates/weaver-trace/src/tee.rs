@@ -129,6 +129,13 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
     if event.kind == "save_point" {
         return None;
     }
+    // **An admin act never crosses either**, per `weaver-trace-Spec` sections
+    // 3 and 11 on the operator's word of 2026-12-11: it is admin's record of
+    // the agent, which the agent's loop must never read back through a
+    // holding, so no election reaches it, `all_kinds` included.
+    if event.kind == "admin.act" {
+        return None;
+    }
     let mut pairs: BTreeMap<std::borrow::Cow<'_, str>, &RawValue> = BTreeMap::new();
     // **A turnless `message.system` line distills whole under every
     // election**, per `weaver-trace-Spec` section 11 as of 2026-09-04: the

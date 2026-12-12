@@ -1365,6 +1365,7 @@ fn unread_config() -> ServiceConfig {
         boundary: Ok(BoundaryRead {
             digest: "0".repeat(64),
             reader: "weaver-admin".into(),
+            bytes: 0,
         }),
         root: PathBuf::from("/nonexistent/root"),
     }
@@ -3114,7 +3115,8 @@ fn report() -> weaver_types::SavePointReport {
 /// the escalation ending what still holds the lock. Perturbations: treat
 /// the refusal as silence and the first case escalates, the holder
 /// ending; send `forced: false` from `force_unload` and the second
-/// assertion fails.
+/// assertion fails; note no run before the leave and the refused unload's
+/// act record names none (Spec section 8, the act record's `run`).
 #[test]
 fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
     if crate::test_isolation::isolated!(
@@ -3124,6 +3126,11 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
     }
     let (config, _scratch) = scratch_config("unload-stops");
     let mut holder = stand_in_holder(&config);
+    let open = save_points::Marker::Open {
+        run: "run-directed".into(),
+    };
+    save_points::write_marker(&config.root, Some(&open)).unwrap();
+    let _ = acts::ActStart::draw();
     let worker = recording_worker(
         &config,
         vec![
@@ -3149,6 +3156,11 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
         directed[1],
         weaver_types::Payload::Directive(LifecycleDirective::Leave { forced: false, .. })
     ));
+    assert_eq!(
+        acts::noted_run().as_deref(),
+        Some("run-directed"),
+        "the refused leave's record names the run it was directed at"
+    );
     assert!(
         start::run_lock_held(&config.run_directory()).unwrap(),
         "the run stays open, its lock held"
@@ -3258,6 +3270,52 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
             "the marker stands as it was"
         );
     }
+}
+
+/// **A save point the worker refuses still names its run** (Spec section 8,
+/// the act record's `run`): the open marker's run is noted before the
+/// directive goes, so the refused act's record names the run it was
+/// directed at. Perturbation: drop the note and the record names none.
+#[test]
+fn a_refused_save_point_names_the_run_it_was_directed_at() {
+    if crate::test_isolation::isolated!(a_refused_save_point_names_the_run_it_was_directed_at) {
+        return;
+    }
+    let (config, _scratch) = scratch_config("save-point-refused-run");
+    let agent = AgentName("alpha".into());
+    let mut holder = stand_in_holder(&config);
+    let worker = recording_worker(
+        &config,
+        vec![
+            weaver_types::Payload::Answer(LifecycleAnswer::State {
+                plan: None,
+                state: weaver_types::AgentState::Idle,
+                load: None,
+                constituents: Vec::new(),
+            }),
+            weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
+                missed: weaver_types::SavePointLeg::Finished,
+            }),
+        ],
+    );
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open {
+            run: "run-saved".into(),
+        }),
+    )
+    .unwrap();
+    let _ = acts::ActStart::draw();
+    assert_eq!(
+        save_point(&config, &agent),
+        Err(LifecycleRefusal::SavePointNotTaken {
+            missed: weaver_types::SavePointLeg::Finished,
+        })
+    );
+    let _ = worker.join();
+    assert_eq!(acts::noted_run().as_deref(), Some("run-saved"));
+    let _ = holder.kill();
+    let _ = holder.wait();
 }
 
 /// **The `save-point` verb asks the running worker and answers the
@@ -6737,6 +6795,8 @@ fn record_after(config: &ServiceConfig) -> String {
         None,
         None,
         AFTER.iter().map(|s| s.to_string()).collect(),
+        None,
+        None,
         &mut lost,
     );
     String::from_utf8(lost).unwrap()
@@ -6819,6 +6879,7 @@ fn the_two_reads_take_no_lock_and_make_nothing() {
             surface::Request::ReadPrompt(agent.clone()),
             serving_plan::update,
             std::io::empty(),
+            &acts::ActStart::draw(),
         ),
         Ok(Said::from(LifecycleAnswer::NoPrompt))
     );
@@ -6976,6 +7037,7 @@ fn a_prompt_at_the_escaped_bound_fits_one_enter() {
         &run,
         None,
         stack,
+        None,
     )
     .expect("the enter builds");
     let sent = serde_json::to_vec(&sent).expect("renders").len();
