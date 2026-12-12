@@ -935,9 +935,13 @@ pub enum LifecycleRefusal {
         cause: PromptInput,
     },
     /// **`lay-schema` refused, nothing written**, per `weaver-types-Spec`
-    /// section 4.2: `cause` names which part failed.
+    /// section 4.2: `cause` names which part failed, and `field`, a sibling
+    /// present only beside `grammar`, the member the schema grammar names,
+    /// absent where it names none.
     SchemaRefused {
         cause: SchemaInput,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<crate::FieldName>,
     },
     /// **A `restore` whose standard input names no save point**, or is out of
     /// its one-line shape.
@@ -1046,12 +1050,9 @@ pub enum SchemaInput {
     Digest,
     /// Bytes past the file's bound or that are not UTF-8.
     Encoding,
-    /// Bytes the schema grammar refuses, carrying the member the parse names,
-    /// absent where it names none.
-    Grammar {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        field: Option<crate::FieldName>,
-    },
+    /// Bytes the schema grammar refuses, the member the parse names carried
+    /// beside the cause as `SchemaRefused`'s `field`.
+    Grammar,
     /// The file or the declaration's `[state-schema]` already holding other
     /// values than the frame's, both left as they stood.
     Laid,

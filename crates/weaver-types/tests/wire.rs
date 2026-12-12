@@ -1524,12 +1524,11 @@ fn check_model_answers_keep_their_wire_shapes() {
 
 /// **`lay-schema`'s answer and refusal keep their wire shapes**, byte for
 /// byte, and decode back to themselves. `schema_laid` is the line
-/// `weaver-admin-operator-contract` section 8 writes. `schema_refused`'s
-/// `cause` is the spelling `weaver-types-Spec` section 4.2's `SchemaInput`
-/// derives: a unit cause as its name, `grammar` as an object carrying the
-/// member the parse names, absent where it names none. Perturbation: drop
-/// `skip_serializing_if` from `Grammar`'s `field` and the unnamed line gains
-/// a `null`.
+/// `weaver-admin-operator-contract` section 8 writes. `schema_refused` is
+/// flat (`weaver-types-Spec` section 4.2): `cause` a unit name, and `field` a sibling beside `grammar` alone,
+/// absent where the parse names no member. Perturbation: drop
+/// `skip_serializing_if` from `field` and every line but the first grammar
+/// row gains a `null`.
 #[test]
 fn lay_schema_answers_keep_their_wire_shapes() {
     use weaver_types::{FieldName, LifecycleAnswer, LifecycleRefusal, SchemaInput};
@@ -1552,33 +1551,37 @@ fn lay_schema_answers_keep_their_wire_shapes() {
     let refusals = [
         (
             SchemaInput::Frame,
+            None,
             r#"{"kind":"schema_refused","cause":"frame"}"#,
         ),
         (
             SchemaInput::Digest,
+            None,
             r#"{"kind":"schema_refused","cause":"digest"}"#,
         ),
         (
             SchemaInput::Encoding,
+            None,
             r#"{"kind":"schema_refused","cause":"encoding"}"#,
         ),
         (
             SchemaInput::Laid,
+            None,
             r#"{"kind":"schema_refused","cause":"laid"}"#,
         ),
         (
-            SchemaInput::Grammar {
-                field: Some(FieldName("table.0.column.1.type".to_owned())),
-            },
-            r#"{"kind":"schema_refused","cause":{"grammar":{"field":"table.0.column.1.type"}}}"#,
+            SchemaInput::Grammar,
+            Some(FieldName("table.0.name".to_owned())),
+            r#"{"kind":"schema_refused","cause":"grammar","field":"table.0.name"}"#,
         ),
         (
-            SchemaInput::Grammar { field: None },
-            r#"{"kind":"schema_refused","cause":{"grammar":{}}}"#,
+            SchemaInput::Grammar,
+            None,
+            r#"{"kind":"schema_refused","cause":"grammar"}"#,
         ),
     ];
-    for (cause, expected) in refusals {
-        let refusal = LifecycleRefusal::SchemaRefused { cause };
+    for (cause, field, expected) in refusals {
+        let refusal = LifecycleRefusal::SchemaRefused { cause, field };
         let line = serde_json::to_string(&refusal).unwrap();
         assert_eq!(line, expected);
         assert_eq!(
