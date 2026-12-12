@@ -14149,6 +14149,32 @@ class DeployedCopyTests(unittest.TestCase):
             self.assertEqual(imported_beside(scratch, "a.py"), ["one.py", "two.py"])
 
 
+class PythonBodiesTests(unittest.TestCase):
+    """**Every `python3 -c` body in the deploy scripts compiles as written.**
+    Python 3.14 and later strip the common indent from `-c` code, and older
+    ones raise IndentationError, so a body indented with the shell around it
+    runs on the box that wrote it and dies on an older one. compile() strips
+    nothing, so it judges the body as every Python reads it."""
+
+    def test_every_python_c_body_compiles_as_written(self):
+        """Perturbation: indent a body with its shell block, as the schema's
+        lay once was, and it fails naming the line."""
+        bodies, bad = 0, []
+        for path in sorted(DEPLOY.glob("*.sh")):
+            lines = path.read_text().splitlines()
+            for n, line in enumerate(lines):
+                if not re.search(r"python3\b[^']*\s-c '$", line):
+                    continue
+                end = next(k for k in range(n + 1, len(lines)) if re.match(r"\s*'", lines[k]))
+                bodies += 1
+                try:
+                    compile("\n".join(lines[n + 1:end]) + "\n", f"{path.name}:{n + 1}", "exec")
+                except SyntaxError as e:
+                    bad.append(f"{path.name}:{n + 1}: {e.msg}")
+        self.assertGreaterEqual(bodies, 12)
+        self.assertEqual(bad, [])
+
+
 class ProgramCheckNamesTests(unittest.TestCase):
     """**program_check.py is one module across four files**: its tables, its
     sibling reader and its shell reader stand in program_check_tables.py,

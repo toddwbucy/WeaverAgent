@@ -1788,20 +1788,20 @@ if [ "$NO_SCHEMA" -eq 0 ]; then
   say "schema"
   laying "the schema laid through lay-schema"
   SCHEMA_ANSWER=$(python3 -I -c '
-  import json, sys
-  body = open(sys.argv[1], "rb").read()
-  head = {"length": int(sys.argv[2]), "sha256": sys.argv[3], "form": "schema",
-          "version": int(sys.argv[4]), "origin": sys.argv[5]}
-  sys.stdout.buffer.write((json.dumps(head, separators=(",", ":")) + "\n").encode() + body)
+import json, sys
+body = open(sys.argv[1], "rb").read()
+head = {"length": int(sys.argv[2]), "sha256": sys.argv[3], "form": "schema",
+        "version": int(sys.argv[4]), "origin": sys.argv[5]}
+sys.stdout.buffer.write((json.dumps(head, separators=(",", ":")) + "\n").encode() + body)
   ' "$SCHEMA_FILE" "$SCHEMA_BYTES" "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN" \
     | root env WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" lay-schema "$NAME" 2>&1 | tail -n 1) || true
   python3 -I -c '
-  import json, sys
-  try:
-      d = json.loads(sys.argv[1])
-  except ValueError:
-      sys.exit(1)
-  sys.exit(0 if d.get("kind") == "schema_laid" and d.get("sha256") == sys.argv[2] else 1)
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if d.get("kind") == "schema_laid" and d.get("sha256") == sys.argv[2] else 1)
   ' "$SCHEMA_ANSWER" "$SCHEMA_SHA256" \
     || die "$NAME is admitted, but lay-schema did not lay $SCHEMA_FILE: ${SCHEMA_ANSWER:-no answer}. Lay a schema with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4)"
   laid
