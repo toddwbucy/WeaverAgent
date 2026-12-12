@@ -2173,8 +2173,8 @@ digest, and the count is the array's length. Then, in order:
    the newest write wins). **A row of a declared table is not found by `read`**, which
    answers from `event` and `field` by the write's key, so a `read` of the table's name
    answers the entry's value as written, the rows whole, and a loop finds one row by the
-   named query ask, a later act's (`weaver-state-Spec` section 4). So until that ask
-   lands, an existing agent recreated under template 1 has its entries installed as
+   named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So until that
+   ask lands, an existing agent recreated under template 1 has its entries installed as
    keyed entries, an agent holding an entry keyed `entries` not carried under it until
    then (step 2), and once it lands they may be installed as rows of `entries`
    (`weaver-types-Spec` section 2.1). The harness

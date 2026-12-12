@@ -388,7 +388,18 @@ when the statement steps, so a proof that denied `SQLITE_PRAGMA` and allowed eve
 would pass it. The member refuses the query where it does not prepare as exactly one
 statement, where the authorizer denied an action or a read, where
 `sqlite3_stmt_readonly` reports that it writes, where `sqlite3_stmt_isexplain` is
-non-zero, or where the parameters it names are not exactly the declared ones. **The
+non-zero, or where the parameters it names are not exactly the declared ones, each
+spelled `:name`. **The member reads each parameter by `sqlite3_bind_parameter_name`**,
+its prefix included, and refuses a query holding an anonymous `?`, a numbered `?N`, an
+`@name` or a `$name`, so no parameter is left unbound to read as a null. **The member
+finds each result column's origin at the proof**, by `sqlite3_column_table_name` and
+`sqlite3_column_origin_name`, and marks a result column that is a declared table's
+`json` column read as it is, whose values the `query` ask splices raw (section 4). The
+engine names a compound `SELECT`'s column by its leftmost arm's origin, so the mark is
+not proof that every value came from a `json` column, and section 4 judges each value
+it splices. Both
+need the engine built with column metadata (`SQLITE_ENABLE_COLUMN_METADATA`), which the
+member's code act, C2, turns on. **The
 read-only report alone does not make a statement a `SELECT`**: `sqlite3_stmt_readonly`
 is true for `ATTACH`, `DETACH`, `BEGIN` and `SAVEPOINT`, which
 change the connection without writing a table, and for a `PRAGMA` that only reads. The
@@ -619,7 +630,8 @@ store holds one database for the agent with no boundary of its own between its s
 **So the restriction is each standing ask's definition and not a wall of the store's**:
 the asks that read held events, `shape`, `recall`, `replay`, `identity` and `read`, each
 answer within the declared session because that is what each was elected to answer, and
-a further ask may reach across sessions where its definition says so.
+a further ask may reach across sessions where its definition says so. The `query` ask
+is one: it reads the declared tables, which carry no session, and no event row (below).
 Which sessions an answer reaches is a loop opinion like the typed tables of section 3,
 and it moves with them.
 
@@ -686,20 +698,79 @@ the run's `read` of the key does not find the write and the install refuses
 (`weaver-harness-Spec` section 6.1). **A row of a declared table is not found by
 `read`**, which answers from `event` and `field` by the write's key: a `read` of the
 table's name answers the entry's value as written, the rows whole, and a row's own key
-names no write. A loop finds a row by the named query ask, a later act's. So until that
-ask lands, an existing agent recreated under template 1 has its entries installed as
-keyed entries, keys that name no table, which `read` finds as before, and once it lands
-they may be installed as rows of `entries`, found by the template's named query
-(`weaver-types-Spec` section 2.1). An existing entry whose key is a declared table's
-name, `entries` under template 1, is judged as that table's rows, and admin refuses it
-`PromptRefused` naming `entries`, before any lock, where it is not those rows
-(`weaver-admin-Spec` section 4), a write of it that reached the member landing in the
-table or rolling back. So an agent holding such an entry is not carried under template
-1 until the query ask lands, since a loop that reads that key by `read` would lose it.
-Choosing another template, or another key for the entry, is the operator's and Weaver
-Web's. A turnless write whose key names no table lands as
+names no write. A loop finds a row by the named query ask (`weaver-harness-loop-contract`
+section 2.2, below). So until that ask lands, an existing agent recreated under
+template 1 has its entries installed as keyed entries, keys that name no table, which
+`read` finds as before, and once it lands they may be installed as rows of `entries`,
+found by the template's named query (`weaver-types-Spec` section 2.1). An existing
+entry whose key is a declared table's name, `entries` under template 1, is judged as that
+table's rows, and admin refuses it `PromptRefused` naming `entries`, before any lock,
+where it is not those rows (`weaver-admin-Spec` section 4), a write of it that reached
+the member landing in the table or rolling back. So an agent holding such an entry is
+not carried under template 1 until the query ask lands, since a loop that reads that key
+by `read` would lose it. Choosing another template, or another key for the entry, is
+the operator's and Weaver Web's. A turnless write whose key names no table lands as
 before, and a loop's `write`, which always carries a turn, never lands in a declared
-table, a cut the operator approved on 2026-12-11. A
+table, a cut the operator approved on 2026-12-11.
+
+**The `query` ask runs a named query of the laid schema**, per the contract's ninth ask
+of 2026-12-12 (`weaver-harness-state-contract` section 2). The member finds the query
+the laid schema declares under the ask's `name`, and answers
+`{"answer":{"query":{"refused":"unknown-query"}}}` where none is. It answers the refusal
+`parameters` where `params` does not hold exactly the query's declared parameters, each
+once by name, or where a value is not of its declared type: a `text` parameter a string,
+an `integer` one an integer from -2^63 to 2^63 - 1, and a `boolean` one `true` or
+`false`, bound as 1 or 0 as a `boolean` column holds it (section 3). **It runs the
+statement section 3 proved at open**, prepared on the live connection from the same text
+under the same authorizer, and **binds each parameter by name** to the `:name` the
+statement references, never splicing a value into the statement's text. It maps each
+result value by the engine's type: a null as `null`, an integer as a JSON integer, a
+text in a result column the proof marked a `json` column's (section 3) as that value,
+spliced raw as its stored compact spelling where it parses as a written value
+(`weaver-harness-loop-contract` section 2.2) whose text is its own compact spelling,
+and every other text as a JSON string, so a
+`boolean` column answers 0 or 1 and an expression over a `json` column a string. A
+real number, a blob, a text that is not valid UTF-8, or a marked column's value that is
+not a written value in its own compact spelling (a compound `SELECT`'s later arm,
+section 3)
+refuses the answer `value-type`, since no frame of the seam carries one. It holds no
+write: the proof found the statement read-only and the authorizer holds it to a `SELECT`
+of the declared tables. **Declared tables carry no session**, so the query reads them
+whole, and the session restriction of the standing asks above is not its definition. Row
+order is the statement's, the engine's own where it names no `ORDER BY`.
+
+**The answer is bounded at `QUERY_ANSWER_BOUND`, 65280 bytes of its value's spelling**
+(`weaver-harness-loop-contract` section 2.2). The member renders
+`{"columns":[...],"rows":[...],"more":B}` compactly, in the spelling of a written value,
+`columns` the statement's result column names in order. **The column names count inside
+the bound**: where `{"columns":[...],"rows":[],"more":false}` would pass it, the member
+steps the statement not at all and answers `{"answer":{"query":{"refused":"bound"}}}`.
+**Otherwise it adds a row only where the value spelled with `"more":false` stays inside
+the bound**, as the statement steps, so a statement that ends there answers `more` false
+inside the bound. It stops at the first row that would pass it, stepping the statement
+no further, and answers `more` true, a spelling one byte shorter. A first row past the
+bound answers `rows` empty and `more` true. A statement stepped to its end answers
+`more` false. A value that refuses `value-type` refuses only where the member reached
+it, in a row it rendered or was rendering, so a row after the stop is never judged. The
+answer frame is `{"answer":{"query":V}}`, at most 65,302 octets with its newline, or
+`{"answer":{"query":{"refused":R}}}`.
+
+**The time bound is `QUERY_TIME_BOUND`**, 500 milliseconds, a constant of this crate,
+counted from the moment the member reads the ask's frame, the statement's preparation
+included. The member reads the monotonic clock as it reads the frame and registers the
+engine's progress handler (`sqlite3_progress_handler`) for the query's run alone, called
+every 1000 virtual-machine steps, and removes it after, so no other ask's statement
+meets it. The handler returns non-zero once the bound has passed since that read, which
+interrupts the statement with `SQLITE_INTERRUPT`, and the member resets the statement
+and answers `{"answer":{"query":{"refused":"interrupted"}}}`. So a recursive query that
+does not end never holds the member, and the next ask is answered in its turn. **The
+bound is a time and not a step count**, because a step is not a time. What it does not
+cover, the distillates landed ahead of the ask, the steps between two of the handler's
+calls that run past it, and a late answer, is stated in `weaver-harness-loop-contract` section 2.2. The answer a given
+store gives may therefore differ between machines at the bound, and the record holds
+what was answered.
+
+A
 malformed ask is dropped whole the way a malformed distillate is, and the resulting
 silence is the harness's bound to convert into a missing answer. **The `restored` ask
 answers the load's outcome**, per the contract's `restored` ask of 2026-10-02: the
@@ -743,8 +814,9 @@ order like every ask, so the save point covers exactly the distillates the strea
 carried before it, and a write that failed part way is what the load's check exists to
 catch.
 
-**Three protocol bounds are this crate's elections, each named with what its
-breach means, per the audit of 2026-08-26.** The answer ceiling is one
+**Five protocol bounds are this crate's elections, each named with what its
+breach means, per the audit of 2026-08-26 and, for the last two, the query act of
+2026-12-12.** The answer ceiling is one
 mebibyte: an answer past it is not sent at all, silence the asking side's
 bound converts into the missing answer per `weaver-harness-state-contract`
 section 3, because custody never invents an answer shape for a fault - and
@@ -756,8 +828,18 @@ door that carried it ends as closure, the peer holding a credential and not
 a license to exhaust this process. The answer write deadline is two
 seconds: a peer that takes nothing for that long has stopped reading, and a
 custodian wedged on its behalf would cost the session its custody, so the
-seam retires with the holdings standing. The values are this act's and a
-measurement may move them, the meanings being the elections.
+seam retires with the holdings standing. `QUERY_ANSWER_BOUND` is 65280 bytes of a
+query answer's value: a row past it is left to `more`, and column names past it refuse
+`bound`, so a query answer never nears the ceiling, and the number lets the return cross
+the loop seam as one message while every row Install state can land fits one answer
+(`weaver-harness-loop-contract` section 2.2). `QUERY_TIME_BOUND` is 500 milliseconds of
+a query's time in the member: a run past it is interrupted and answers `interrupted`, so
+the member answers inside the harness's two seconds and a query never holds the serve
+loop, save where the distillates landed ahead of the ask take the time, since the clock
+starts at the member's read of the ask, or where the 1000 steps between two of the
+handler's calls run past the two seconds: the harness then retires the seam as for any
+late answer (`weaver-harness-loop-contract` section 2.2). The values are the acts' and
+a measurement may move them, the meanings being the elections.
 
 **The preload door lands its distillates through the same path the first door does, and
 that is the mechanism of the contract's indistinguishability claim.** A distillate
@@ -950,6 +1032,63 @@ the `preload_door` suite beside the room's own unit tests.
   predicate, which answers another key's value. Its `written` names the chosen row,
   watched by answering the first row's `sequence` or `id` beside the newest row's
   value.
+- The `query` ask refuses by name, by parameters and by value type, per section 4,
+  each watched under template 1 (`weaver-types-Spec` section 2.1), a row keyed `7`
+  among its installed rows, with three more laid queries beside its `entry`. A name the
+  schema does not declare answers `unknown-query`, perturbed by answering an unknown
+  name with `columns` and `rows` empty. `params` missing the declared `key`, carrying a
+  member beside it, or holding the integer 7 for it answers `parameters`, perturbed once
+  by dropping the check for an undeclared member, and the query runs with the extra one
+  ignored, and once by dropping the type check, and the engine's own conversion answers
+  the row keyed `7`. A laid query whose result holds a real number, `SELECT 1.5`, one
+  whose result holds a blob, `SELECT x'00'`, and one whose result holds text that is not
+  valid UTF-8, `SELECT CAST(x'ff' AS TEXT)`, each answer `value-type`, perturbed by
+  rendering a real as a JSON number, a blob as a string and the text with replacement
+  characters, and each answer stands.
+- The `query` answer stays inside `QUERY_ANSWER_BOUND`, per section 4. A query whose
+  rows spell past 65280 bytes in total, a declared table crossed with itself among them,
+  answers the rows that fit, its value's spelling at most 65280 bytes and `more` true,
+  where the next row would have passed the bound, and a query whose first row spells
+  past the bound, a 40,000-byte `text` column selected twice among them, answers `rows`
+  empty and `more` true. A query stepped to its end answers `more` false. The
+  perturbations check the bound after a row is added rather than before, and the answer
+  passes 65280 bytes, and answer `more` false at the stop.
+- A spliced value is judged in the spelling Install state stored, member order kept, per
+  section 4: a `json` column holding `{"b":1,"a":2}`, and one holding `{"z":{"b":[1],"a":
+  null}}`, each answer the stored text unchanged. The perturbation judges by parsing to a
+  map that sorts members and spelling it again, and both answers refuse `value-type`.
+- The fit is judged with `"more":false`, per section 4, at the exact boundary: a query
+  whose rows bring the answer spelled with `false` to exactly 65280 bytes answers them
+  all, `more` false, and one whose rows bring it to 65281 bytes answers all but the last
+  with `more` true. The perturbation judges the fit with `"more":true`, and the second
+  answers every row with `more` false, its spelling passing the bound by one byte.
+- A declared table's `json` column answers its value raw, per sections 3 and 4: a laid
+  query selecting a `json` column holding `{"a":[1,true]}` answers that object in the
+  row, and one selecting `json_extract(<col>, '$')` over the same column answers it as a
+  string. The perturbations mark no column at the proof, and the object answers as a
+  string, and mark every text column, and a `text` column's value is spliced raw. A
+  laid query `SELECT <json col> FROM <t> UNION ALL SELECT 'x'` answers `value-type`
+  for the `'x'` row, and so do later arms of `'1.5'`, `'{"a":1,"a":2}'` and `'[ 1 ]'`.
+  The perturbation judges by `json_valid` alone, and the three later arms are spliced,
+  a double, a member named twice and a spelling the record would not hold.
+- The time bound interrupts a query that does not end, per section 4: a laid query of a
+  recursive common table expression that never ends and answers no row, `WITH RECURSIVE
+  n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT i FROM n WHERE i < 0`, answers
+  `interrupted` within one second of the ask's send, twice the bound, and the member
+  answers the next ask. The test bounds its own wait. The perturbation registers no
+  progress handler, and the answer is late.
+- Column names count inside the answer's bound, per section 4: a laid query `SELECT *`
+  over thirty-one aliases of a declared table of 32 columns with 63-character names,
+  whose 992 names spell 65,508 bytes, past 65280, answers `bound` without stepping the
+  statement. The perturbation drops the check, and the answer's spelling passes 65280
+  bytes with `rows` empty.
+- The `query` ask binds its parameters by name and never into the statement's text,
+  per section 4. A `text` parameter holding `' OR '1'='1` answers only the rows whose
+  key equals that string, none under template 1's rows, perturbed by substituting each
+  value into the text as a quoted literal before the prepare, and it answers every row.
+  A laid query whose two parameters are declared in the order
+  opposite to the statement's references answers the rows its values name, perturbed by
+  binding by declared position, and the values swap.
 - The indexes are built at load, watched by naming them positionally: a later
   load's differing election then falls under the earlier name through
   `CREATE INDEX IF NOT EXISTS` and one index stands where the election asks
@@ -1041,8 +1180,13 @@ the `preload_door` suite beside the room's own unit tests.
 - A named query that does not prove refuses the load, watched by three laid schemas, one
   whose query does not prepare, one whose query writes, and one whose query names a
   parameter it does not declare: each must answer `restored` with
-  `query-refused: <name>`. Two guards each refuse the writing query alone: the
-  authorizer denies its write action (`SQLITE_INSERT`, `SQLITE_UPDATE` or
+  `query-refused: <name>`. A parameter not spelled `:name` refuses, watched by two more,
+  one whose query holds an anonymous `?` and one whose query holds `@key` for its
+  declared `key`, each answering `query-refused: <name>`. The perturbations strip the
+  prefix before comparing the names with the declared ones, and the `@key` query
+  stands, and pass over a parameter that has no name, and the `?` query stands. Two
+  guards each refuse the writing query alone: the authorizer denies its write action
+  (`SQLITE_INSERT`, `SQLITE_UPDATE` or
   `SQLITE_DELETE`), which is none of the actions it allows, and `sqlite3_stmt_readonly`
   reports that it writes, whatever action an authorizer admitted. So the perturbation
   lifts both, an authorizer that also allows the writing query's action with the
