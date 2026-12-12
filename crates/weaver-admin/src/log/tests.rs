@@ -14,6 +14,7 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
         queued: None,
         entries: None,
         after: Vec::new(),
+        schema: None,
     }
 }
 

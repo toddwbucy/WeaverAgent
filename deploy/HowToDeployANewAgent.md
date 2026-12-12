@@ -57,7 +57,7 @@ table.
 | State room (agents with a store) | `<territory>/state/`, where the member writes its save points | member 0700, unreachable by the agent's uid |
 | Trace sink | `<territory>/trace.ndjson` | made by create-agent before the first load, root:weaver-<name>-trace 0640, so the member cannot read it, and admin opens it append-only at load and leaves its owner and mode alone |
 | Declaration | `<territory>/agent.toml` | root:weaver-<name>-admin 0640, written by create-agent as root; you edit it with `sudoedit`, and admin refuses any other owner, group or mode |
-| Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; you read it through the access group and seed it from a root shell with admin's `seed`, while the agent is unloaded (section 4) |
+| Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; you read it through the access group and install it from a root shell with admin's `install-state`, while the agent is unloaded (section 4) |
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
 | Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `territory` (the territory's path), `operator` (the operator's uid, 0 where root is the operator) and `roles.toml` (`trace-reader = "weaver-admincon"`) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
@@ -330,7 +330,7 @@ the context the options above name (`[0]` and 32768 tokens by default), an empty
 set (no tool is offered, #29), surprisal on, the sink in the territory, and the store's
 engine, and its `allowed-uids` names the gate-con account's uid alone. It carries no
 system prompt: the prompt is state, on the operator's ruling of 2026-10-06, and enters
-state through admin's `seed` verb alone (section 4), the gate refusing every `system`
+state through admin's `install-state` verb alone (section 4), the gate refusing every `system`
 line. Beside the declaration the script writes the draft, `<territory>/system-prompt.md`, a plain prompt that is
 yours to edit. To change a value later, edit `agent.toml` before validating. Both files
 are root:weaver-<name>-admin 0640: `sudoedit
@@ -586,8 +586,8 @@ checkout. It reads the agent's root under `/etc/weaver/admin`, dials the gate's 
 `<coordination-root>/weaver.run/<name>/gate/gate.sock` by the gate group, and prints the
 model's answer.
 
-**Seed the prompt through admin, with the agent unloaded** (`weaver-admin-Spec` section
-4, the operator's ruling of 2026-12-02). `seed` reads the prompt on standard input in
+**Install the prompt through admin, with the agent unloaded** (`weaver-admin-Spec` section
+4, the operator's rulings of 2026-12-02 and 2026-12-11). `install-state` reads the prompt on standard input in
 the operator contract's frame (a line naming its `length` and `sha256`, then the bytes),
 stands one run under the `Seeding` binding with no gate, no SPU and no generation, enters
 the prompt into the state member as one turnless `message.system`, and publishes the
@@ -600,8 +600,11 @@ T=$(cat /etc/weaver/admin/$N/territory)
 sudo "$ADMIN" unload $N   # where it is loaded
 sudo cat -- "$T/system-prompt.md" \
 | python3 -c 'import hashlib, sys; b = sys.stdin.buffer.read(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' \
-| sudo "$ADMIN" seed $N
+| sudo "$ADMIN" install-state $N
 ```
+
+`install-state` is `seed` renamed, and `seed` stays its alias while the service speaks
+version 8: the same verb under either word, whose records name the word typed.
 
 It answers `{"kind":"prompt_seeded","sha256":...,"bytes":...,"save_point":...}`: the
 prompt's digest and size and the save point now the manifest's latest. The prompt is at
@@ -616,14 +619,14 @@ declaration whose session name is so long that the enter carrying the prompt wou
 an agent that stands refuses `agent_running`. Admin keeps the prompt's copy as
 `<territory>/prompts/<sha256>`. The prompt is state from here: every later load asks the
 member for it and seats what the member holds, and the draft on disk is only what the
-next `seed` would read. Seeding again replaces the prompt.
+next `install-state` would read. Installing again replaces the prompt.
 
-**A seed replaces all of state.** The `Seeding` run restores no save point, so the next
-load holds that seed's prompt and entries alone: whatever a loop wrote since the last
-seed is gone from the next load, though it stays in the trace. Seed again only to start
-the agent's state over.
+**An install replaces all of state.** The `Seeding` run restores no save point, so the
+next load holds that install's prompt and entries alone: whatever a loop wrote since the
+last install is gone from the next load, though it stays in the trace. Install again
+only to start the agent's state over.
 
-**Seeding named entries beside the prompt** (the operator's ruling of 2026-12-10,
+**Installing named entries beside the prompt** (the operator's ruling of 2026-12-10,
 `weaver-admin-Spec` section 4). The same root line takes the state form: the frame's line
 adds `"form":"state"`, and its bytes are one JSON object, `{"prompt":"...","entries":
 [{"key":"...","value":...},...]}`. Up to 32 entries, each a key of 1 to 255 bytes and a
@@ -631,28 +634,62 @@ JSON value under the loop's write grammar (no fraction or exponent, nesting at m
 deep, not `null` as the whole value), at most 61440 bytes compact. No key twice, and the
 frame at most 262144 bytes. The run writes each entry into state as a `state.write` after
 the prompt, in the order given, and a loop's `read` of the key answers it at every later
-load while that seed's state is the one loaded, until the loop writes the key itself: a
-restore of a save point from before the seed loads that older state, and a later seed
-without the key removes it. From a file holding the object, framed as its bytes stand so
+load while that install's state is the one loaded, until the loop writes the key
+itself: a restore of a save point from before the install loads that older state, and a
+later install without the key removes it. From a file holding the object, framed as its bytes stand so
 admin judges them unchanged (a parse here would drop a member named twice and hide it):
 
 ```sh
 sudo cat -- "$T/state-draft.json" \
 | python3 -c 'import hashlib, sys; b = sys.stdin.buffer.read(); sys.stdout.buffer.write(("{\"length\":%d,\"sha256\":\"%s\",\"form\":\"state\"}\n" % (len(b), hashlib.sha256(b).hexdigest())).encode() + b)' \
-| sudo "$ADMIN" seed $N
+| sudo "$ADMIN" install-state $N
 ```
 
 It answers `{"kind":"state_seeded",...}`, naming the prompt as `prompt_seeded` does, the
 save point, and each entry's key with the sha256 and byte count of its value's compact
 spelling. An entry out of those rules refuses `prompt_refused` naming `entries`, before
-any lock. Admin-con reaches it through the service's version 6, `seed_state`
-(`weaver-admin-operator-contract` section 8.14).
+any lock. Admin-con reaches it through the service's version 8, `install_state`, or its
+alias `seed_state`, which version 6 added (`weaver-admin-operator-contract` sections 8.14
+and 8.16).
+
+**Lay the state schema through admin, with the agent unloaded** (`weaver-admin-Spec`
+section 4, the operator's rulings of 2026-12-11). `lay-schema` reads a `schema.toml`
+on standard input in the frame `{"length":N,"sha256":"<hex>","form":"schema",
+"version":V,"origin":"<string>"}`, then the bytes, at most 65536, under the grammar of
+`weaver-types-Spec` section 2.1. It writes `<territory>/schema.toml` once and never
+replaces it, then appends `[state-schema]` naming its sha256, the version and the origin
+to `agent.toml`, and answers `{"kind":"schema_laid",...,"again":false}`. Laying the same
+bytes again answers `again` true and writes nothing. A file that does not judge refuses
+`schema_refused` naming the cause, and a schema laid already with other bytes refuses
+naming `laid`:
+
+```sh
+V=1; O=<where the schema came from>
+sudo cat -- <schema.toml> \
+| V=$V O=$O python3 -c 'import hashlib, json, os, sys; b = sys.stdin.buffer.read(); sys.stdout.buffer.write((json.dumps({"length": len(b), "sha256": hashlib.sha256(b).hexdigest(), "form": "schema", "version": int(os.environ["V"]), "origin": os.environ["O"]}, separators=(",", ":")) + "\n").encode() + b)' \
+| sudo "$ADMIN" lay-schema $N
+```
+
+Admin-con reaches it through the service's version 8, `lay_schema`
+(`weaver-admin-operator-contract` section 8.16).
+
+**`create-agent.sh` has laid one already** (the operator's word of 2026-12-12): template
+1, `deploy/schema-template-1.toml` at version 1 with origin `weaveragent-template-1`,
+unless `--schema <file> --schema-version <n> --schema-origin <string>` named another.
+Its plan line `schema` names the file, its sha256, the version and the origin, and its
+run step `schema` says what was laid. `--no-schema`, alone, lays none, for an agent
+whose schema Weaver Web lays through `lay_schema`. The line above is for an agent made
+with `--no-schema`, one whose lay was refused at creation, or one made before the
+schema.
 
 Admin-con reaches the same line through the service's version 4
-(`weaver-admin-operator-contract` section 8.12): `install_prompt` runs `seed`, `prompt`
+(`weaver-admin-operator-contract` section 8.12): `install_prompt` runs `seed`, and from
+version 8 `install-state`, `prompt`
 reads back the prompt the next load seats, `save_points` lists what a load can restore,
 and `restore_named` names one. An agent made before version 4 has no `seed`,
-`read-prompt` or `list-save-points` line in its sudo rule, and is recreated. `deploy/prompt-trial.py` drives those four
+`read-prompt` or `list-save-points` line in its sudo rule, and is recreated. One made
+before version 8 has no `install-state` or `lay-schema` line, so on a connection of
+version 8 its `install_prompt` answers `not_granted`, and it is recreated too. `deploy/prompt-trial.py` drives those four
 asks against the standing service as the connector's account, then reads the next
 load's `seated` from the trace; its header gives both command lines.
 
@@ -754,12 +791,13 @@ for the box's weaver-admin account, which `weaver-admin-service` runs as:
 
 ```text
 Defaults:weaver-admin !pam_session
-weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>
+weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>
 ```
 
-That is the operator role's sixteen lines. The observer role's rule grants `show`,
-`read-loop`, `read-prompt` and `list-save-points` alone, and never `seed` or
-`check-model`. Each grant is one fixed command
+That is the operator role's eighteen lines, `seed` staying as `install-state`'s alias
+while the service speaks version 8. The observer role's rule grants `show`,
+`read-loop`, `read-prompt` and `list-save-points` alone, and never `seed`,
+`install-state`, `lay-schema` or `check-model`. Each grant is one fixed command
 line, so the service can pass no argument of its own, and it runs them with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out
 of the service's unit into the agent's own scope (`weaver-admin-Spec` section 6.1), so

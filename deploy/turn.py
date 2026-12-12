@@ -65,7 +65,7 @@ def main() -> int:
     args = sys.argv[1:]
     if "--system" in args:
         print("--system retired: no system prompt passes the gate, and every system line is refused; "
-              "the prompt enters state through admin's seed verb (deploy/HowToDeployANewAgent.md section 4)",
+              "the prompt enters state through admin's install-state verb (deploy/HowToDeployANewAgent.md section 4)",
               file=sys.stderr)
         return 2
     if len(args) < 2:

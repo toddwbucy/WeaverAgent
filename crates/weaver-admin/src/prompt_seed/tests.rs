@@ -1,6 +1,6 @@
 use weaver_types::{AgentName, LifecycleRefusal, PromptInput};
 
-use super::{answer_of, identity_fits, rendered_message, seed, seeding_inventory};
+use super::{InstallWord, answer_of, identity_fits, rendered_message, seed, seeding_inventory};
 use crate::tests::log_config;
 
 fn sha(bytes: &[u8]) -> String {
@@ -55,7 +55,14 @@ fn seeds_input_is_judged_before_any_lock() {
     let refused = |input: Vec<u8>, cause: PromptInput, what: &str| {
         let mut laid = None;
         assert_eq!(
-            seed(&config, &agent, &input[..], &mut laid, &mut None),
+            seed(
+                &config,
+                &agent,
+                InstallWord::Seed,
+                &input[..],
+                &mut laid,
+                &mut None
+            ),
             Err(LifecycleRefusal::PromptRefused { cause }),
             "{what}"
         );
@@ -98,6 +105,7 @@ fn seeds_input_is_judged_before_any_lock() {
         let answered = seed(
             &config,
             &agent,
+            InstallWord::Seed,
             &framed(&passing, &sha(&passing))[..],
             &mut laid,
             &mut None,
@@ -294,12 +302,13 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
     };
     let held = weaver_types::HeldPrompt::One(frame.sha256.clone());
     assert_eq!(
-        answer_of(&config, owner, &frame, None, None),
+        answer_of(&config, InstallWord::Seed, owner, &frame, None, None),
         Err(published.clone())
     );
     assert_eq!(
         answer_of(
             &config,
+            InstallWord::Seed,
             owner,
             &frame,
             None,
@@ -309,13 +318,27 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
     );
     manifest(serde_json::json!(sha(b"other")));
     assert_eq!(
-        answer_of(&config, owner, &frame, None, Some(report(held.clone()))),
+        answer_of(
+            &config,
+            InstallWord::Seed,
+            owner,
+            &frame,
+            None,
+            Some(report(held.clone()))
+        ),
         Err(published.clone()),
         "the manifest holds the name with another prompt"
     );
     manifest(serde_json::json!(frame.sha256));
     assert_eq!(
-        answer_of(&config, owner, &frame, None, Some(report(held))),
+        answer_of(
+            &config,
+            InstallWord::Seed,
+            owner,
+            &frame,
+            None,
+            Some(report(held))
+        ),
         Ok(weaver_types::LifecycleAnswer::PromptSeeded {
             sha256: frame.sha256.clone(),
             bytes: text.len() as u64,
@@ -347,6 +370,7 @@ fn a_state_forms_input_is_judged_before_any_lock() {
             seed(
                 &config,
                 &agent,
+                InstallWord::Seed,
                 &state_framed(bytes, &sha(bytes))[..],
                 &mut laid,
                 &mut entries_laid
@@ -361,6 +385,7 @@ fn a_state_forms_input_is_judged_before_any_lock() {
         let answered = seed(
             &config,
             &agent,
+            InstallWord::Seed,
             &state_framed(bytes, &sha(bytes))[..],
             &mut None,
             &mut None,
@@ -381,7 +406,14 @@ fn a_state_forms_input_is_judged_before_any_lock() {
     .into_bytes();
     other_form.extend_from_slice(b"{}");
     assert_eq!(
-        seed(&config, &agent, &other_form[..], &mut None, &mut None),
+        seed(
+            &config,
+            &agent,
+            InstallWord::Seed,
+            &other_form[..],
+            &mut None,
+            &mut None
+        ),
         Err(LifecycleRefusal::PromptRefused {
             cause: PromptInput::Frame
         }),
@@ -567,7 +599,14 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
         ),
     ] {
         assert_eq!(
-            answer_of(&config, owner, &frame, entries, Some(report(reported))),
+            answer_of(
+                &config,
+                InstallWord::Seed,
+                owner,
+                &frame,
+                entries,
+                Some(report(reported))
+            ),
             Err(LifecycleRefusal::Malformed),
             "{what}"
         );
@@ -578,6 +617,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
     assert_eq!(
         answer_of(
             &config,
+            InstallWord::Seed,
             owner,
             &frame,
             Some(&state),
@@ -594,6 +634,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
     assert_eq!(
         answer_of(
             &config,
+            InstallWord::Seed,
             owner,
             &frame,
             Some(&state),

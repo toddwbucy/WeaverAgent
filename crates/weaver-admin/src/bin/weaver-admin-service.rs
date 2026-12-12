@@ -22,7 +22,13 @@
 //! state form's line, and its grants name the same sixteen. Version 7 adds
 //! the run's time (section 8.15): `ran` and `fault` carry `started_ms` and
 //! `elapsed_ms` after `verb`, `ended` is rendered at the asking connection's
-//! version, and its grants name the same sixteen. It runs the
+//! version, and its grants name the same sixteen. Version 8 adds the schema
+//! laid and Install state (section 8.16): `lay_schema`, framed at its own
+//! bound with the schema's `version` and `origin` and run as the root line
+//! `lay-schema`, and `install_state`, `seed_state` renamed and run as
+//! `install-state`, which `install_prompt` also runs at version 8; its
+//! grants name eighteen, `seed` staying among them as `install-state`'s
+//! alias, which `seed_state` still runs. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -56,7 +62,7 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
-const VERSION: u64 = 7;
+const VERSION: u64 = 8;
 
 /// The first version whose `ran` and `fault` carry the run's time,
 /// `started_ms` and `elapsed_ms` (section 8.15).
@@ -92,6 +98,18 @@ const PROMPT_LINES: [&str; 3] = ["seed", "read-prompt", "list-save-points"];
 /// of the `verb` ask.
 const CHECK_LINES: [&str; 1] = ["check-model"];
 
+/// **Version 8's two lines** (section 8.16), named after `check-model` in a
+/// grants answer of a version 8 connection: `lay-schema`, which `lay_schema`
+/// runs, and `install-state`, which `install_state` and, at version 8,
+/// `install_prompt` run. `seed` stays among version 4's lines as
+/// `install-state`'s alias, which `seed_state` runs. Neither is a verb of the
+/// `verb` ask.
+const SCHEMA_LINES: [&str; 2] = ["lay-schema", "install-state"];
+
+/// The first version that speaks the schema laid and Install state, and
+/// whose `install_prompt` runs `install-state` (section 8.16).
+const INSTALL_STATE: u64 = 8;
+
 /// A `restore_named`'s save point, section 8.12: a published name or a
 /// 64-hex digest, at most 255 bytes, the root program's bound on the name.
 const SAVE_POINT_BOUND: usize = 255;
@@ -113,6 +131,10 @@ const PROMPT_FRAME_BOUND: usize = 32_768;
 /// bound on the state form. The service judges neither the object nor the
 /// digest.
 const STATE_FRAME_BOUND: usize = 262_144;
+
+/// A `lay_schema`'s bytes, section 8.16: 1 to 65536, the schema file's
+/// bound. The service judges neither the digest nor the bytes.
+const SCHEMA_FRAME_BOUND: usize = weaver_types::SCHEMA_FILE_BOUND;
 
 /// The eight verbs, in the order a grants answer names them (section 8.3).
 const VERBS: [&str; 8] = [
@@ -943,15 +965,16 @@ enum Ask {
     },
     Run,
     /// Version 2's `install_loop`, version 3's `gate_adopt`, version 4's
-    /// `install_prompt` or version 6's `seed_state`: the frame's line judged,
-    /// its bytes to come, for the root line `line`, `state` where the root
-    /// program's line names the state form.
+    /// `install_prompt`, version 6's `seed_state` or version 8's
+    /// `install_state` or `lay_schema`: the frame's line judged, its bytes to
+    /// come, for the root line `line`, `form` what else the root program's
+    /// line names.
     Framed {
         line: &'static str,
         length: usize,
         sha256: String,
         principal: String,
-        state: bool,
+        form: FrameForm,
     },
     /// Version 2's `loop`, version 3's `gate_request`, version 4's
     /// `prompt` or `save_points`, or version 5's `check_model`: the root line
@@ -966,6 +989,34 @@ enum Ask {
         save_point: String,
         principal: String,
     },
+}
+
+/// **What the root program's frame line names beside the count and the
+/// digest** (sections 8.9, 8.14 and 8.16).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum FrameForm {
+    /// `{"length":N,"sha256":"<hex>"}` alone.
+    Plain,
+    /// `,"form":"state"`, the state form of sections 8.14 and 8.16.
+    State,
+    /// `,"form":"schema","version":V,"origin":"<string>"`, a `lay_schema`'s.
+    Schema { version: u64, origin: String },
+}
+
+impl FrameForm {
+    /// The members the root program's line carries after the digest.
+    fn members(&self) -> String {
+        match self {
+            FrameForm::Plain => String::new(),
+            FrameForm::State => r#","form":"state""#.into(),
+            FrameForm::Schema { version, origin } => {
+                format!(
+                    r#","form":"schema","version":{version},"origin":{}"#,
+                    js(origin)
+                )
+            }
+        }
+    }
 }
 
 /// An ask judged: one that closes the connection, or one that leaves it standing.
@@ -1006,9 +1057,11 @@ fn hex64(text: &str) -> bool {
 /// **An ask judged at the version its connection opened at**, section 8.2:
 /// an ask whose body names `length` is malformed but an `install_loop` at
 /// version 2 or later, a `gate_adopt` at version 3 or later, an
-/// `install_prompt` at version 4 or later and a `seed_state` at version 6 or
-/// later, and an ask of a later version is unknown, `check_model` among them
-/// below version 5 and `seed_state` below version 6.
+/// `install_prompt` at version 4 or later, a `seed_state` at version 6 or
+/// later and an `install_state` or a `lay_schema` at version 8 or later, and
+/// an ask of a later version is unknown, `check_model` among them below
+/// version 5, `seed_state` below version 6 and the two of version 8 below
+/// it.
 fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let malformed = |detail: &str| Judged::Close(Refusal::new("ask_malformed", detail));
     let value: Value =
@@ -1025,10 +1078,12 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let prompt_asks = version >= 4;
     let check_asks = version >= 5;
     let state_asks = version >= 6;
+    let schema_asks = version >= INSTALL_STATE;
     let framed = (loop_asks && tag == "install_loop")
         || (gate_asks && tag == "gate_adopt")
         || (prompt_asks && tag == "install_prompt")
-        || (state_asks && tag == "seed_state");
+        || (state_asks && tag == "seed_state")
+        || (schema_asks && (tag == "install_state" || tag == "lay_schema"));
     if body.contains_key("length") && !framed {
         return Err(malformed(match version {
             1 => "an ask naming length is not of version 1",
@@ -1037,8 +1092,11 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
             4 | 5 => {
                 "an ask naming length is an install_loop, a gate_adopt or an install_prompt alone"
             }
-            _ => {
+            6 | 7 => {
                 "an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone"
+            }
+            _ => {
+                "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state or a lay_schema alone"
             }
         }));
     }
@@ -1050,27 +1108,44 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         // be told from a line.
         "install_loop" if loop_asks => judge_frame(body, "install-loop", FRAME_BOUND),
         "gate_adopt" if gate_asks => judge_frame(body, "gate-adopt", GATE_FRAME_BOUND),
-        "install_prompt" if prompt_asks => judge_frame(body, "seed", PROMPT_FRAME_BOUND),
+        // **At version 8 `install_prompt` runs `install-state`**, `seed`
+        // renamed (section 8.16), and below it the `seed` line as written.
+        "install_prompt" if prompt_asks => judge_frame(
+            body,
+            if schema_asks { "install-state" } else { "seed" },
+            PROMPT_FRAME_BOUND,
+        ),
         // **`seed_state` is the verb `seed` with the state form's line**
         // (section 8.14): the frame judged alone, the object carried
-        // untouched to the root program, which judges it.
+        // untouched to the root program, which judges it. At version 8 it is
+        // `install_state`'s alias, still on the `seed` line (section 8.16).
         "seed_state" if state_asks => {
-            judge_frame(body, "seed", STATE_FRAME_BOUND).map(|ask| match ask {
-                Ask::Framed {
-                    line,
-                    length,
-                    sha256,
-                    principal,
-                    ..
-                } => Ask::Framed {
-                    line,
-                    length,
-                    sha256,
-                    principal,
-                    state: true,
-                },
-                other => other,
-            })
+            judge_frame(body, "seed", STATE_FRAME_BOUND).map(|ask| with_form(ask, FrameForm::State))
+        }
+        // **`install_state` is `seed_state` renamed** (section 8.16): the same
+        // frame and bound, run on `install-state`.
+        "install_state" if schema_asks => judge_frame(body, "install-state", STATE_FRAME_BOUND)
+            .map(|ask| with_form(ask, FrameForm::State)),
+        // **`lay_schema` frames the schema file** (section 8.16) at its own
+        // bound, with `version` and `origin` under `[state-schema]`'s rules.
+        "lay_schema" if schema_asks => {
+            let version = body
+                .get("version")
+                .and_then(Value::as_u64)
+                .filter(|v| weaver_types::schema_version_admitted(*v))
+                .ok_or_else(|| {
+                    malformed("the frame's version is not an integer from 1 to 2^63 - 1")
+                })?;
+            let origin = body
+                .get("origin")
+                .and_then(Value::as_str)
+                .filter(|o| weaver_types::origin_admitted(o))
+                .ok_or_else(|| {
+                    malformed("the frame's origin is not 1 to 255 printable ASCII bytes")
+                })?
+                .to_string();
+            judge_frame(body, "lay-schema", SCHEMA_FRAME_BOUND)
+                .map(|ask| with_form(ask, FrameForm::Schema { version, origin }))
         }
         "prompt" | "save_points" if prompt_asks => {
             let principal = judge_principal(body.get("principal"))
@@ -1157,6 +1232,26 @@ fn judge_save_point(text: &str) -> bool {
             .any(|c| c == '/' || c == '"' || c == '\\' || c.is_control())
 }
 
+/// A framed ask given the form its root line names.
+fn with_form(ask: Ask, form: FrameForm) -> Ask {
+    match ask {
+        Ask::Framed {
+            line,
+            length,
+            sha256,
+            principal,
+            ..
+        } => Ask::Framed {
+            line,
+            length,
+            sha256,
+            principal,
+            form,
+        },
+        other => other,
+    }
+}
+
 /// **A frame's line judged** (sections 8.9 and 8.11), for the root line
 /// `line` at its own `bound`: **a line that frames nothing closes the
 /// connection**, since what follows it can no longer be told from a line.
@@ -1187,7 +1282,7 @@ fn judge_frame(
         length: length as usize,
         sha256: sha256.to_string(),
         principal,
-        state: false,
+        form: FrameForm::Plain,
     })
 }
 
@@ -1339,7 +1434,7 @@ fn control(
                 length,
                 sha256,
                 principal,
-                state,
+                form,
             } => match read_frame(
                 &mut stream,
                 &mut pending,
@@ -1362,8 +1457,10 @@ fn control(
                 // refused ask runs no `sudo -n -l`.
                 Ok(_) if !pending.is_empty() || byte_waiting(&stream) => Flow::Outstanding,
                 Ok(bytes) => {
-                    let form = if state { r#","form":"state""# } else { "" };
-                    let header = format!("{{\"length\":{length},\"sha256\":\"{sha256}\"{form}}}\n");
+                    let header = format!(
+                        "{{\"length\":{length},\"sha256\":\"{sha256}\"{}}}\n",
+                        form.members()
+                    );
                     let mut input = Vec::with_capacity(header.len() + bytes.len());
                     input.extend_from_slice(header.as_bytes());
                     input.extend_from_slice(&bytes);
@@ -1910,8 +2007,9 @@ impl Service {
     /// **The grants ask**, section 8.3: the reads of the version opened, the
     /// eight, at version 2 the loop's two lines after them, at version 3
     /// gate-con's two after those, at version 4 the prompt's three after
-    /// those, and at version 5 `check-model` after those, all by 10 seconds
-    /// from the ask, or `grants_unread`, never a shorter list.
+    /// those, at version 5 `check-model` after those, and at version 8
+    /// `lay-schema` and `install-state` after it, all by 10 seconds from the
+    /// ask, or `grants_unread`, never a shorter list.
     fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
         let deadline = asked + self.timing.grant;
         let mut granted = Vec::new();
@@ -1919,12 +2017,18 @@ impl Service {
         let gate_lines: &[&str] = if version >= 3 { &GATE_LINES } else { &[] };
         let prompt_lines: &[&str] = if version >= 4 { &PROMPT_LINES } else { &[] };
         let check_lines: &[&str] = if version >= 5 { &CHECK_LINES } else { &[] };
+        let schema_lines: &[&str] = if version >= INSTALL_STATE {
+            &SCHEMA_LINES
+        } else {
+            &[]
+        };
         for verb in VERBS
             .iter()
             .chain(loop_lines)
             .chain(gate_lines)
             .chain(prompt_lines)
             .chain(check_lines)
+            .chain(schema_lines)
         {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
@@ -2030,6 +2134,7 @@ impl Service {
                     || GATE_LINES.contains(&verb)
                     || PROMPT_LINES.contains(&verb)
                     || CHECK_LINES.contains(&verb)
+                    || SCHEMA_LINES.contains(&verb)
                 {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {

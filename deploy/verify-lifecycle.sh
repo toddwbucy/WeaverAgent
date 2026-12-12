@@ -2,9 +2,10 @@
 # Verify one agent's whole lifecycle on a live box, end to end: create it,
 # judge its layout, load it, send it a turn, take save points, reload,
 # restore, measure a moved access rule, force it down, crash it, stage a root
-# of an older form, and take it down again. The agent is not seeded: its
-# prompt would enter through admin's seed verb (weaver-admin-Spec section 4),
-# which this run does not ask, and its turns run unseeded.
+# of an older form, and take it down again. The agent's state is not
+# installed: its prompt would enter through admin's install-state verb
+# (weaver-admin-Spec section 4), which this run does not ask, and its turns
+# run unseeded.
 #
 # **It lays no loop, and create-agent.sh lays none** (the operator's ruling of
 # 2026-12-08), so the first load of the agent step 1 makes refuses
