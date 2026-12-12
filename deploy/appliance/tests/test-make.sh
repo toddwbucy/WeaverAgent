@@ -540,6 +540,7 @@ run_cp() {
     [ "${3:-}" = root ] && path=$P_ROOT
     [ -z "${DROP_PATH:-}" ] || path=$DROP_PATH
     local units=$WEB_UNITS
+    [ ! -d "$w/web-units" ] || units=$w/web-units
     [ ! -e "$w/no-web-units" ] || units=
     env -i HOME="$S" LANG=C.UTF-8 PATH="$path" MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" ${units:+WEAVER_WEB_UNITS="$units"} \
         bash "$MAKE/check-parts" >"$S/out/$2.txt" 2>&1
@@ -859,6 +860,27 @@ mutate I6 "no folder of WeaverWeb's rendered units named is missing" 'touch no-w
 mutate I6 "admin-con's unit running it as another account is missing" 'sed -i "s/^User=weaver-admincon$/User=root/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it as weaver-admincon"
 mutate I6 "admin-con's unit running it in another group is missing" 'sed -i "s/^Group=weaver-admincon$/Group=weaver-pair/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it in the group weaver-admincon"
 mutate I6 "admin-con's unit reading the escaped instance's config is missing" 'sed -i "s|connectors/%I/admin|connectors/%i/admin|" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con\\.toml"
+mutate I6 "a later assignment running admin-con as another account is missing" 'printf "User=root\n" >>"root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it as weaver-admincon"
+mutate I6 "a drop-in running admin-con as another account is missing" 'mkdir -p "root/etc/systemd/system/weaver-web-admin-con@.service.d" && printf "[Service]\nUser=root\n" >"root/etc/systemd/system/weaver-web-admin-con@.service.d/50-x.conf"' "admin-con's unit running it as weaver-admincon"
+mutate I6 "a drop-in resetting admin-con's command is missing" 'mkdir -p "root/usr/lib/systemd/system/weaver-web-.service.d" && printf "[Service]\nExecStart=\nExecStart=/bin/true\n" >"root/usr/lib/systemd/system/weaver-web-.service.d/50-x.conf"' "admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con\\.toml"
+# A render systemd reads as admin-con's, spelled otherwise: an earlier assignment, blanks
+# around the equals sign, a continued command line, and drop-ins that apply in the order
+# of their names, a name in /etc hiding the same name in /usr/lib.
+complete mrg; w=$S/w/mrg; au=root/etc/systemd/system/weaver-web-admin-con@.service
+( cd "$w" && mkdir web-units && cp -p -- "$WEB_UNITS"/* web-units/ \
+    && printf '[Service]\nUser=nobody\nUser = weaver-admincon \nGroup=weaver-admincon\nExecStart=/opt/weaver-web/bin/admin-con \\\n    --config /etc/weaver-web/connectors/%%I/admin/admin-con.toml\n' >web-units/weaver-web-admin-con@.service \
+    && cp -p -- web-units/weaver-web-admin-con@.service "$au" \
+    && mkdir -p "$au.d" root/usr/lib/systemd/system/weaver-web-.service.d root/usr/lib/systemd/system/weaver-web-admin-con@.service.d \
+    && printf '[Service]\nUser=root\n' >"$au.d/20-a.conf" \
+    && printf '[Service]\nUser=weaver-admincon\n' >root/usr/lib/systemd/system/weaver-web-.service.d/50-b.conf \
+    && printf '[Service]\nGroup=root\n' >root/usr/lib/systemd/system/weaver-web-admin-con@.service.d/60-c.conf \
+    && printf '[Service]\nGroup=weaver-admincon\n' >"$au.d/60-c.conf" )
+rc=$(run_cp mrg mrg root)
+if [ "$rc" = 0 ] && [ "$(grep -E '^I6 ' "$S/out/mrg.txt")" = "$(grep -E '^I6 ' "$S/out/complete-root.txt")" ]; then
+    ok "check-parts I6: admin-con's unit read as systemd merges it, spelled otherwise, is ok"
+else
+    bad "check-parts I6: admin-con's unit read as systemd merges it: exit $rc"; grep -E '^I6 ' "$S/out/mrg.txt" | sed 's/^/      | /'
+fi
 mutate I6 "no unit for admin-con is missing" 'rm "root/etc/systemd/system/weaver-web-admin-con@.service"' 'the file /etc/systemd/system/weaver-web-admin-con@\.service'
 mutate I6 "a unit for admin-con that differs from this one is missing" 'echo "# changed" >>"root/etc/systemd/system/weaver-web-admin-con@.service"' "the same as WeaverWeb's render of weaver-web-admin-con@\\.service"
 mutate I6 "a unit for admin-con others may write is missing" 'chmod 0666 "root/etc/systemd/system/weaver-web-admin-con@.service"' 'the file /etc/systemd/system/weaver-web-admin-con@\.service, owned by root, mode 0644'

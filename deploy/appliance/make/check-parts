@@ -199,6 +199,56 @@ unit_state() { systemctl --root="$ROOTED" is-enabled -- "$1" 2>/dev/null | head 
 # the machine names it
 found() { local d=$1; shift; [ -e "$R$d" ] || return 0; find "$R$d" "$@" 2>/dev/null | sed "s|^$R||"; }
 first_of() { head -n 1 <<<"$1"; }
+# unit_files UNIT: the unit's file under $R, then the drop-ins systemd applies to it, from
+# /etc, /run, /usr/local/lib and /usr/lib in that rank: the folders of the unit's name, of
+# its template's for an instance, of each dash prefix of its name, and of its type. A
+# drop-in's name in a higher folder hides the same name below, and the drop-ins are
+# applied in the order of their names, whatever folder holds them.
+unit_files() {
+    local u=$1 base type stem d n f
+    local -A by=()
+    local -a names=()
+    base=${u##*/}; type=${base##*.}; stem=${base%.*}
+    names+=("$type.d")
+    n=$stem
+    while [[ $n == *-* ]]; do n=${n%-*}; names+=("$n-.$type.d"); done
+    [[ $stem == *@?* ]] && names+=("${stem%%@*}@.$type.d")
+    names+=("$base.d")
+    printf '%s\n' "$R$u"
+    for d in /etc/systemd/system /run/systemd/system /usr/local/lib/systemd/system /usr/lib/systemd/system; do
+        for n in "${names[@]}"; do
+            for f in "$R$d/$n"/*.conf; do
+                [ -f "$f" ] || continue
+                [ -n "${by[${f##*/}]+x}" ] || by[${f##*/}]=$f
+            done
+        done
+    done
+    for n in "${!by[@]}"; do printf '%s\n' "$n"; done | LC_ALL=C sort | while IFS= read -r n; do printf '%s\n' "${by[$n]}"; done
+}
+# unit_last KEY FILE...: the last value FILE... assign KEY in [Service], as systemd reads
+# them: lines continued by a final backslash are joined, comments skipped, the blanks
+# around the key and the value dropped, and an empty assignment resets the value.
+unit_last() {
+    local k=$1; shift
+    [ "$#" -gt 0 ] || return 0
+    K=$k awk '
+        FNR == 1 { s = 0; acc = "" }
+        {
+            line = acc $0
+            if (line ~ /\\$/) { acc = substr(line, 1, length(line) - 1) " "; next }
+            acc = ""
+            sub(/^[ \t]+/, "", line)
+            if (line ~ /^[#;]/ || line == "") next
+            if (line ~ /^\[/) { s = (line ~ /^\[Service\][ \t]*$/); next }
+            if (!s) next
+            i = index(line, "="); if (!i) next
+            key = substr(line, 1, i - 1); sub(/[ \t]+$/, "", key)
+            if (key != ENVIRON["K"]) next
+            v = substr(line, i + 1); sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v)
+            val = v
+        }
+        END { print val }' "$@"
+}
 # sys_account NAME: a system account with no login and a primary group of its own with
 # no member. Before the walk lays an agent, it is in no other group either.
 sys_account() {
@@ -518,12 +568,18 @@ done
 # What the walk rests on in admin-con's unit, read in the laid unit whatever the render:
 # admin-con runs as its account, in its group, on the config the walk lays for the
 # agent, the instance unescaped (%I), so an agent's name is the config's folder as given.
-au=$R/etc/systemd/system/weaver-web-admin-con@.service
-if [ -f "$au" ]; then
-    grep -qxF 'User=weaver-admincon' "$au" || M+=("admin-con's unit running it as weaver-admincon")
-    grep -qxF 'Group=weaver-admincon' "$au" || M+=("admin-con's unit running it in the group weaver-admincon")
-    grep -E '^ExecStart=' "$au" | grep -qF -- '--config /etc/weaver-web/connectors/%I/admin/admin-con.toml' \
-        || M+=("admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con.toml, where the walk lays it")
+# It reads the unit as systemd merges it: the unit file, then every drop-in that applies
+# to it in the order systemd applies them, the last assignment of a key winning and an
+# empty one resetting it.
+au=/etc/systemd/system/weaver-web-admin-con@.service
+if [ -f "$R$au" ]; then
+    mapfile -t aufiles < <(unit_files "$au")
+    [ "$(unit_last User "${aufiles[@]}")" = weaver-admincon ] || M+=("admin-con's unit running it as weaver-admincon")
+    [ "$(unit_last Group "${aufiles[@]}")" = weaver-admincon ] || M+=("admin-con's unit running it in the group weaver-admincon")
+    case " $(unit_last ExecStart "${aufiles[@]}") " in
+        *" --config /etc/weaver-web/connectors/%I/admin/admin-con.toml "*) ;;
+        *) M+=("admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con.toml, where the walk lays it") ;;
+    esac
 fi
 while IFS= read -r i; do
     [ -z "$i" ] || M+=("no instance of admin-con's unit enabled before the walk, not $i")
