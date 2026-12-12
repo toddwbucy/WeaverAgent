@@ -10,7 +10,8 @@ to do in Weaver Web. It never runs `create-agent.sh`, so no appliance gets an ag
 2026-12-12 the operator approved the missing step: after the pairing, the walk waits for
 Weaver Web's Confirm, reads the confirmed choices, runs `deploy/create-agent.sh`, and
 reports the outcome to Weaver Web in the form `weaver-laid/1` (WeaverTools,
-`docs/profiles/weaver-laid-format.md`, in draft as WeaverTools #63).
+`docs/profiles/weaver-laid-format.md`, on its `main` since WeaverTools #63, merged at
+`4cf760bf`).
 
 ## Ruled
 
