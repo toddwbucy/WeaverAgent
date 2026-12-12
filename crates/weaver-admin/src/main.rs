@@ -5452,19 +5452,28 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
 }
 
 /// **The root's `models-root`, or the default where none stands** (Spec
-/// section 9): absolute, as every path key is, and holding no `.` or `..`
-/// component, since `check-model` judges an artifact beneath it on the
-/// components as written (section 4, step 2) and a root it could never
-/// admit beneath is the operator's file failing, never an empty root.
+/// section 9), in the shape `deploy/admin-service.sh`'s `models_root_refusal`
+/// judges before the scripts write it: absolute, printable ASCII ending in
+/// no space, spelled one way (no trailing `/`, no empty, `.` or `..`
+/// component), and not `/` itself. `check-model` judges an artifact beneath
+/// it on the components as written (section 4, step 2), so a root written
+/// any other way is the operator's file failing, never a root read two ways.
 fn models_root(named: Option<PathBuf>) -> Result<PathBuf, String> {
     let Some(root) = named else {
         return Ok(PathBuf::from(model_check::MODELS_ROOT_DEFAULT));
     };
     let text = root.to_str().unwrap_or("");
-    if text.split('/').any(|part| part == "." || part == "..") || text.trim_matches('/').is_empty()
-    {
+    let printable = text.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) && !text.ends_with(' ');
+    let one_spelling = text.starts_with('/')
+        && text != "/"
+        && !text.ends_with('/')
+        && !text[1..]
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..");
+    if !(printable && one_spelling) {
         return Err(
-            "the service configuration's models-root holds . or .. or names / itself".to_string(),
+            "the service configuration's models-root is not an absolute path in printable ASCII ending in no space, spelled one way (no trailing /, no empty, . or .. component), other than / itself"
+                .to_string(),
         );
     }
     Ok(root)

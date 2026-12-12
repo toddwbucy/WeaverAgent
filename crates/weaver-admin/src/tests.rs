@@ -1350,11 +1350,12 @@ fn an_optional_value_that_does_not_read_fails_the_read() {
 
 /// **The models root is the root's `models-root`, or `/mnt/weaver/models`
 /// where none stands** (Spec section 9): an empty file reads as none, a
-/// named root reads as written, and one holding `.` or `..`, or naming `/`
-/// itself, fails the read naming the key, since `check-model` could admit no
-/// artifact beneath it as written. Perturbations: keep the singular default,
-/// and the first assertion fails; drop the component judgment, and the `..`
-/// row reads.
+/// named root reads as written, and one out of `models_root_refusal`'s shape
+/// (a `.`, `..` or empty component, a trailing `/`, `/` itself, a byte out
+/// of printable ASCII or a trailing space) fails the read naming the key.
+/// Perturbations: keep the singular default, and the first assertion fails;
+/// drop the component judgment, the trailing-slash rule or the printable
+/// rule, and its row reads.
 #[test]
 fn the_models_root_is_the_roots_or_the_default() {
     let root = crate::scratch::Scratch(
@@ -1381,12 +1382,39 @@ fn the_models_root_is_the_roots_or_the_default() {
         read().unwrap().models_root,
         std::path::PathBuf::from("/srv/weaver-models")
     );
-    for bad in ["/srv/../models", "/srv/./models", "/", "//"] {
+    for bad in [
+        "/srv/../models",
+        "/srv/./models",
+        "/",
+        "//",
+        "/srv/models/",
+        "/srv//models",
+    ] {
         std::fs::write(root.join("models-root"), bad).unwrap();
         let failure = read().err().unwrap_or_default();
         assert!(failure.contains("models-root"), "{bad}: {failure:?}");
     }
     let _ = std::fs::remove_dir_all(&root);
+    // The shape `models_root_refusal` judges in the scripts, byte for byte:
+    // what reaches the file only by hand is judged the same way.
+    for bad in [
+        "/srv/models ",
+        "/srv/caf\u{e9}",
+        "/srv/a\tb",
+        "/srv/models/.",
+        "/srv/models/..",
+    ] {
+        assert!(
+            crate::models_root(Some(PathBuf::from(bad))).is_err(),
+            "{bad:?}"
+        );
+    }
+    for good in ["/mnt/weaver/models", "/srv/weaver-models", "/a"] {
+        assert_eq!(
+            crate::models_root(Some(PathBuf::from(good))),
+            Ok(PathBuf::from(good))
+        );
+    }
 }
 
 /// A configuration whose values are never read by the arm under test.

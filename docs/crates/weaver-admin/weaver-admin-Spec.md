@@ -2286,8 +2286,10 @@ serving binding alone, and a declaration naming no kind is serving.
    `.` or `..` among them: the agent's models root, its root's `models-root` or, where
    none stands, the model mount `/mnt/weaver/models` (section 9,
    `weaver-admin-Spec-vm-environment` section 1), or the stack's own models directory,
-   `<prefix>/models`, where the runbooks and the carry install lay models. Any other
-   path refuses `ModelUnread` with the reason `off-mount`. A descriptor is held on that
+   `<prefix>/models`, where the runbooks and the carry install lay models. Where both
+   roots hold the path, the deeper one is its root, so a `models-root` that holds
+   `<prefix>/models` beneath it leaves the stack's artifacts judged from the stack's root.
+   Any other path refuses `ModelUnread` with the reason `off-mount`. A descriptor is held on that
    root, opened as a directory from `/` by `openat2` with `RESOLVE_NO_SYMLINKS`, which
    triggers an automount where one stands. Every directory above the root must be owned
    by root and writable by neither its group nor others, so no other account can
@@ -4804,9 +4806,11 @@ declaration elects the shell (#29): `shell-binary`, the stack's statically linke
 busybox, its applet list beside it (section 4). Optional: `headroom-bytes`,
 `library-path`, per section 6, `load-bound-seconds`, per section 2, `models-root`, the
 models root `check-model` reads beneath (section 4, the model's check at pairing, step
-2), `/mnt/weaver/models` where none stands, an absolute path with no `.` or `..`
-component that is not `/` itself, which `deploy/create-agent.sh` copies from the stack
-record's `models-root` or writes as that default, and
+2), `/mnt/weaver/models` where none stands, an absolute path in printable ASCII ending in
+no space, spelled one way (no trailing `/`, no empty, `.` or `..` component) and not `/`
+itself, the shape `deploy/admin-service.sh`'s `models_root_refusal` judges before the
+scripts write it, which `deploy/create-agent.sh` copies from the stack record's
+`models-root` or writes as that default, and
 `gate-con-binary`, `gate-con-config` and `gate-con-key`, all three or none, per section 4
 (gate-con's enrollment), read by `gate-request` and `gate-adopt` alone, the
 `state-store-socket` key having retired with the service engine. **A root holding a key

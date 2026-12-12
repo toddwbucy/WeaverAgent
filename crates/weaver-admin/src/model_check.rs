@@ -462,15 +462,25 @@ fn top_identity(walk: &Walk<'_>, relative: &Path) -> Identity {
 /// as written: absolute, no `.` or `..`, and strictly beneath one root.
 fn beneath_a_root(artifact: &str, roots: &[PathBuf]) -> Option<(PathBuf, PathBuf)> {
     let parts = written_components(artifact)?;
-    roots.iter().find_map(|root| {
-        let root_parts = written_components(root.to_str()?)?;
-        (parts.len() > root_parts.len() && parts[..root_parts.len()] == root_parts[..]).then(|| {
-            (
-                root.clone(),
-                parts[root_parts.len()..].iter().collect::<PathBuf>(),
+    // **The deepest root that holds the artifact**: the configured root may
+    // hold `<prefix>/models` beneath it, and an artifact beneath that is
+    // judged from it, the stack's own root.
+    roots
+        .iter()
+        .filter_map(|root| {
+            let root_parts = written_components(root.to_str()?)?;
+            (parts.len() > root_parts.len() && parts[..root_parts.len()] == root_parts[..]).then(
+                || {
+                    (
+                        root_parts.len(),
+                        root.clone(),
+                        parts[root_parts.len()..].iter().collect::<PathBuf>(),
+                    )
+                },
             )
         })
-    })
+        .max_by_key(|(depth, _, _)| *depth)
+        .map(|(_, root, relative)| (root, relative))
 }
 
 /// A path's components as written, or nothing where it is relative or holds
