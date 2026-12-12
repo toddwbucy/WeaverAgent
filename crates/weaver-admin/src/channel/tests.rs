@@ -276,7 +276,7 @@ fn the_enter_carries_its_descriptor_in_one_message() {
     let sink = std::fs::File::create(dir.join("sink")).expect("sink");
     let sink = OwnedFd::from(sink);
     admin
-        .send_with_sink(&directive(7, "alpha"), sink.as_fd(), None, None)
+        .send_with_sink(&directive(7, "alpha"), sink.as_fd(), None, None, None)
         .expect("one message");
 
     // The worker reads one message and finds the descriptor on it.
@@ -578,6 +578,7 @@ fn the_entries_ride_third_after_the_sink_and_the_state_end() {
             handed[0].as_fd(),
             Some(handed[1].as_fd()),
             Some(handed[2].as_fd()),
+            None,
         )
         .expect("one message");
     let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
@@ -611,6 +612,70 @@ fn the_entries_ride_third_after_the_sink_and_the_state_end() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **The act records' memfd rides last** (`weaver-admin-harness-contract`
+/// section 3): after the sink, the state end and a state-form seed's entries,
+/// and directly after the state end where no entries cross, so the harness
+/// takes the last descriptor as the acts. Perturbation: push the acts before
+/// the entries, and the third and fourth trade places.
+#[test]
+fn the_acts_ride_last() {
+    use std::os::fd::AsFd;
+    let dir = scratch("acts-last");
+    let (listener, path) = harness_listener(&dir);
+    let admin = dial(&path, nix::unistd::getuid().as_raw(), &dir.0).expect("dial");
+    let worker_fd = harness_accepts(&listener);
+    let handed: Vec<OwnedFd> = ["sink", "state", "entries", "acts"]
+        .iter()
+        .map(|name| OwnedFd::from(std::fs::File::create(dir.join(name)).expect(name)))
+        .collect();
+    let inode = |fd: &OwnedFd| nix::sys::stat::fstat(fd).expect("fstat").st_ino;
+    for entries in [true, false] {
+        admin
+            .send_with_sink(
+                &directive(7, "alpha"),
+                handed[0].as_fd(),
+                Some(handed[1].as_fd()),
+                entries.then(|| handed[2].as_fd()),
+                Some(handed[3].as_fd()),
+            )
+            .expect("one message");
+        let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
+        let mut control = nix::cmsg_space!([std::os::fd::RawFd; 4]);
+        let mut slices = [std::io::IoSliceMut::new(&mut buffer)];
+        let message = nix::sys::socket::recvmsg::<()>(
+            worker_fd.as_raw_fd(),
+            &mut slices,
+            Some(&mut control),
+            MsgFlags::MSG_CMSG_CLOEXEC,
+        )
+        .expect("one message read");
+        let mut received = Vec::new();
+        for cmsg in message.cmsgs().expect("control data") {
+            if let nix::sys::socket::ControlMessageOwned::ScmRights(fds) = cmsg {
+                for fd in fds {
+                    // SAFETY: adopting the descriptors the kernel installed
+                    // so the test closes them.
+                    received.push(unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) });
+                }
+            }
+        }
+        let expected: Vec<u64> = handed
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| entries || *at != 2)
+            .map(|(_, fd)| inode(fd))
+            .collect();
+        assert_eq!(
+            received.iter().map(inode).collect::<Vec<_>>(),
+            expected,
+            "the acts last, entries: {entries}"
+        );
+    }
+    drop(worker_fd);
+    drop(listener);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **The start step's enter carries a state-form seed's entries third, as
 /// their sealed canonical form** (`weaver-admin-Spec` section 4, step 5,
 /// through `send_enter`, which the start step calls): the third descriptor
@@ -639,6 +704,7 @@ fn the_start_steps_enter_hands_the_sealed_entries_third() {
             sink.as_fd(),
             Some(state_end.as_fd()),
             entries,
+            None,
         )
         .expect("the enter is sent");
         let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];

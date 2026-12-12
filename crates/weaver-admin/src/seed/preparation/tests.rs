@@ -142,6 +142,7 @@ pub(crate) fn fixture_with_member(member: inventory::MemberAccount) -> Fixture {
         boundary: Ok(crate::BoundaryRead {
             digest: "0".repeat(64),
             reader: "synthetic-reader".into(),
+            bytes: 0,
         }),
         root,
     };

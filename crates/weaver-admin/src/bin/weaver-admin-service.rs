@@ -19,7 +19,10 @@
 //! line `check-model`, and its grants name sixteen. Version 6 adds the
 //! agent's state, seeded (section 8.14): `seed_state`, framed as an
 //! `install_prompt` is at its own bound and run as the verb `seed` with the
-//! state form's line, and its grants name the same sixteen. It runs the
+//! state form's line, and its grants name the same sixteen. Version 7 adds
+//! the run's time (section 8.15): `ran` and `fault` carry `started_ms` and
+//! `elapsed_ms` after `verb`, `ended` is rendered at the asking connection's
+//! version, and its grants name the same sixteen. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -53,7 +56,11 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
-const VERSION: u64 = 6;
+const VERSION: u64 = 7;
+
+/// The first version whose `ran` and `fault` carry the run's time,
+/// `started_ms` and `elapsed_ms` (section 8.15).
+const TIMED: u64 = 7;
 
 /// Every version spoken, `[1,...,VERSION]`, a `version_unknown`'s `versions`.
 fn versions() -> String {
@@ -198,14 +205,33 @@ struct Run {
 struct Agent {
     standing: Vec<Run>,
     /// The last final line of a run that ended, a `show` or a `read-loop`
-    /// excepted.
-    ended: Option<String>,
+    /// excepted, kept in both renderings (section 8.15).
+    ended: Option<Ended>,
     control: usize,
     log_generation: u64,
 }
 
+/// **A run's final line as each version renders it** (section 8.15): with
+/// the run's time for a connection of version 7 or later, without it below.
+struct Ended {
+    timed: String,
+    untimed: String,
+}
+
+impl Ended {
+    fn at(&self, version: u64) -> &str {
+        if version >= TIMED {
+            &self.timed
+        } else {
+            &self.untimed
+        }
+    }
+}
+
 type Ids = Box<dyn Fn() -> std::io::Result<String> + Send + Sync>;
 type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
+/// The whole milliseconds since a monotonic reading, rounded down.
+type Elapsed = Box<dyn Fn(Instant) -> u64 + Send + Sync>;
 type Job = Box<dyn FnOnce() + Send>;
 /// Starts a named thread, or answers why the OS would not.
 type Spawn = Box<dyn Fn(&'static str, Job) -> std::io::Result<()> + Send + Sync>;
@@ -245,11 +271,18 @@ struct Service {
     control_send_buffer: Option<usize>,
     ids: Ids,
     clock: Clock,
+    /// How a run's `elapsed_ms` is read from its start (section 8.15): the
+    /// service's own monotonic clock in production, a fixed value in a test.
+    elapsed: Elapsed,
     /// How a drain worker is started, `spawn_thread` in production.
     spawn: Spawn,
     log: Mutex<Box<dyn Write + Send>>,
     agents: Mutex<HashMap<String, Agent>>,
     connections: AtomicUsize,
+}
+
+fn monotonic_ms_since(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 fn wall_ms() -> u64 {
@@ -366,6 +399,7 @@ impl Service {
             control_send_buffer: None,
             ids: Box::new(|| random::random_hex(8)),
             clock: Box::new(wall_ms),
+            elapsed: Box::new(monotonic_ms_since),
             spawn: Box::new(spawn_thread),
             log: Mutex::new(Box::new(std::io::stderr())),
             agents: Mutex::new(HashMap::new()),
@@ -1232,10 +1266,12 @@ fn control(
             }
         };
         let flow = match ask {
-            Ask::Run => match send_within(&mut stream, &service.run_answer(agent), bound) {
-                Ok(()) => Flow::Stands,
-                Err(_) => Flow::Ends,
-            },
+            Ask::Run => {
+                match send_within(&mut stream, &service.run_answer(agent, version), bound) {
+                    Ok(()) => Flow::Stands,
+                    Err(_) => Flow::Ends,
+                }
+            }
             Ask::Grants => {
                 let (tx, rx) = mpsc::channel();
                 let (svc, name) = (Arc::clone(service), agent.to_string());
@@ -1260,6 +1296,7 @@ fn control(
                 principal,
                 asked,
                 None,
+                version,
             ),
             Ask::RootLine { line, principal } => asked_run(
                 service,
@@ -1270,6 +1307,7 @@ fn control(
                 principal,
                 asked,
                 None,
+                version,
             ),
             // **A `restore_named` is the verb `restore`** (section 8.12), its
             // standard input the one line naming the save point, then the
@@ -1286,6 +1324,7 @@ fn control(
                 principal,
                 asked,
                 Some(format!("{}\n", object(&[("save_point", js(&save_point))])).into_bytes()),
+                version,
             ),
             // **The ask arrives with its last byte** (sections 8.9, 8.11,
             // 8.12 and 8.14, K10), an `install_loop`'s, a `gate_adopt`'s, an
@@ -1338,6 +1377,7 @@ fn control(
                         principal,
                         Instant::now(),
                         Some(input),
+                        version,
                     )
                 }
             },
@@ -1374,6 +1414,7 @@ fn asked_run(
     principal: String,
     asked: Instant,
     input: Option<Vec<u8>>,
+    version: u64,
 ) -> Flow {
     let watch = match stream.try_clone() {
         Ok(watch) => watch,
@@ -1392,7 +1433,16 @@ fn asked_run(
     let (tx, rx) = mpsc::channel();
     let (svc, name, flag) = (Arc::clone(service), agent.to_string(), Arc::clone(&closed));
     std::thread::spawn(move || {
-        svc.verb(&name, verb, &principal, asked, (&flag, watch), input, &tx)
+        svc.verb(
+            &name,
+            verb,
+            &principal,
+            asked,
+            (&flag, watch),
+            input,
+            version,
+            &tx,
+        )
     });
     loop {
         match outstanding(stream, pending, &rx) {
@@ -1886,7 +1936,7 @@ impl Service {
     }
 
     /// The `run` ask's answer, machine A read (section 8.4).
-    fn run_answer(&self, agent: &str) -> String {
+    fn run_answer(&self, agent: &str, version: u64) -> String {
         self.with_agent(agent, |a| {
             let standing: Vec<String> = a
                 .standing
@@ -1907,7 +1957,12 @@ impl Service {
                 &[
                     ("instance", js(&self.instance)),
                     ("standing", format!("[{}]", standing.join(","))),
-                    ("ended", a.ended.clone().unwrap_or_else(|| "null".into())),
+                    (
+                        "ended",
+                        a.ended
+                            .as_ref()
+                            .map_or_else(|| "null".into(), |e| e.at(version).to_string()),
+                    ),
                 ],
             )
         })
@@ -1962,6 +2017,7 @@ impl Service {
         asked: Instant,
         (closed, watch): (&AtomicBool, UnixStream),
         input: Option<Vec<u8>>,
+        version: u64,
         tx: &mpsc::Sender<Event>,
     ) {
         let refused = |refusal: Refusal| {
@@ -2058,6 +2114,7 @@ impl Service {
             }
         };
         let started_ms = (self.clock)();
+        let started_at = Instant::now();
         self.with_agent(agent, |a| {
             if let Some(run) = a.standing.iter_mut().find(|r| r.id == id) {
                 run.started_ms = Some(started_ms);
@@ -2077,7 +2134,10 @@ impl Service {
             let _ = err_pipe.send(Box::new(pipe));
         }
         drop((out_pipe, err_pipe));
-        let status = child.wait();
+        let status = child.wait().ok();
+        // **The run's end is read here** (section 8.15): its duration on the
+        // monotonic clock from the moment `started` names.
+        let elapsed_ms = (self.elapsed)(started_at);
         let until = Instant::now() + PIPE_DRAIN;
         for _ in 0..2 {
             let left = until.saturating_duration_since(Instant::now());
@@ -2108,26 +2168,36 @@ impl Service {
         }
         let out = std::mem::take(&mut *out.lock().unwrap_or_else(|p| p.into_inner()));
         let err = std::mem::take(&mut *err.lock().unwrap_or_else(|p| p.into_inner()));
-        let (event, outcome) = if verb == "read-loop" {
-            loop_answer(&id, verb, status.ok(), &out, &err)
-        } else if verb == "read-prompt" {
-            prompt_answer(&id, verb, status.ok(), &out, &err)
-        } else {
-            let (line, outcome) = final_line(&id, verb, status.ok(), &out, &err);
-            (Event::Final(line), outcome)
+        // **Each answer is rendered both ways** (section 8.15): with the
+        // run's time, which `ended` keeps and a connection of version 7 or
+        // later is sent, and without it, for an older connection.
+        let answer = |time: Option<(u64, u64)>| {
+            if verb == "read-loop" {
+                loop_answer(&id, verb, status, &out, &err, time)
+            } else if verb == "read-prompt" {
+                prompt_answer(&id, verb, status, &out, &err, time)
+            } else {
+                let (line, outcome) = final_line(&id, verb, status, &out, &err, time);
+                (Event::Final(line), outcome)
+            }
         };
+        let (timed, outcome) = answer(Some((started_ms, elapsed_ms)));
+        let (untimed, _) = answer(None);
         // A run machine A holds ends in a final line, the frame being a
         // `read-loop`'s or a `read-prompt`'s alone, both held by nothing.
         if !beside(verb)
-            && let Event::Final(line) = &event
+            && let (Event::Final(timed), Event::Final(untimed)) = (&timed, &untimed)
         {
             self.with_agent(agent, |a| {
                 a.standing.retain(|r| r.id != id);
-                a.ended = Some(line.clone());
+                a.ended = Some(Ended {
+                    timed: timed.clone(),
+                    untimed: untimed.clone(),
+                });
             });
         }
         self.record_run(&id, agent, verb, principal, &outcome);
-        let _ = tx.send(event);
+        let _ = tx.send(if version >= TIMED { timed } else { untimed });
     }
 
     /// **A feed reserved before its child starts**, as a drain is: the
@@ -2174,6 +2244,24 @@ impl Service {
     }
 }
 
+/// **The members a `ran` or a `fault` opens with**: the run and the verb,
+/// then, where `time` is given, `started_ms` and `elapsed_ms` (section 8.15).
+fn final_members(id: &str, verb: &str, time: Option<(u64, u64)>) -> Vec<(&'static str, String)> {
+    let mut members = vec![("run", js(id)), ("verb", js(verb))];
+    if let Some((started_ms, elapsed_ms)) = time {
+        members.push(("started_ms", started_ms.to_string()));
+        members.push(("elapsed_ms", elapsed_ms.to_string()));
+    }
+    members
+}
+
+/// **A `fault`**, section 8.4, its run's time where `time` is given.
+fn fault_line(id: &str, verb: &str, time: Option<(u64, u64)>, detail: &str) -> String {
+    let mut members = final_members(id, verb, time);
+    members.push(("detail", js(detail)));
+    message("fault", &members)
+}
+
 /// **The run's final line**, section 8.4: `ran` where the root program
 /// exited 0 or 1 with one JSON object of at most 64 KiB in UTF-8, carried as
 /// it printed it, else `fault`. Returns the line and the outcome for the
@@ -2184,12 +2272,10 @@ fn final_line(
     status: Option<ExitStatus>,
     out: &Kept,
     err: &Kept,
+    time: Option<(u64, u64)>,
 ) -> (String, String) {
     let fault = |detail: String| {
-        let line = message(
-            "fault",
-            &[("run", js(id)), ("verb", js(verb)), ("detail", js(&detail))],
-        );
+        let line = fault_line(id, verb, time, &detail);
         (line, format!("fault: {detail}"))
     };
     let code = match status.map(|s| (s.code(), std::os::unix::process::ExitStatusExt::signal(&s))) {
@@ -2221,17 +2307,14 @@ fn final_line(
         return fault("its standard output carries no object".into());
     }
     let stderr = String::from_utf8_lossy(&err.bytes);
-    let line = message(
-        "ran",
-        &[
-            ("run", js(id)),
-            ("verb", js(verb)),
-            ("exit_code", code.to_string()),
-            ("answer", compact(text)),
-            ("stderr", js(&stderr)),
-            ("stderr_cut", (err.total > STDERR_KEPT).to_string()),
-        ],
-    );
+    let mut members = final_members(id, verb, time);
+    members.extend([
+        ("exit_code", code.to_string()),
+        ("answer", compact(text)),
+        ("stderr", js(&stderr)),
+        ("stderr_cut", (err.total > STDERR_KEPT).to_string()),
+    ]);
+    let line = message("ran", &members);
     (line, format!("ran, exit {code}"))
 }
 
@@ -2246,16 +2329,14 @@ fn loop_answer(
     status: Option<ExitStatus>,
     out: &Kept,
     err: &Kept,
+    time: Option<(u64, u64)>,
 ) -> (Event, String) {
     if status.and_then(|s| s.code()) != Some(0) {
-        let (line, outcome) = final_line(id, verb, status, out, err);
+        let (line, outcome) = final_line(id, verb, status, out, err, time);
         return (Event::Final(line), outcome);
     }
     let fault = |detail: &str| {
-        let line = message(
-            "fault",
-            &[("run", js(id)), ("verb", js(verb)), ("detail", js(detail))],
-        );
+        let line = fault_line(id, verb, time, detail);
         (Event::Final(line), format!("fault: {detail}"))
     };
     if out.total > out.bytes.len() {
@@ -2333,16 +2414,14 @@ fn prompt_answer(
     status: Option<ExitStatus>,
     out: &Kept,
     err: &Kept,
+    time: Option<(u64, u64)>,
 ) -> (Event, String) {
     if status.and_then(|s| s.code()) != Some(0) {
-        let (line, outcome) = final_line(id, verb, status, out, err);
+        let (line, outcome) = final_line(id, verb, status, out, err, time);
         return (Event::Final(line), outcome);
     }
     let fault = |detail: &str| {
-        let line = message(
-            "fault",
-            &[("run", js(id)), ("verb", js(verb)), ("detail", js(detail))],
-        );
+        let line = fault_line(id, verb, time, detail);
         (Event::Final(line), format!("fault: {detail}"))
     };
     if out.total > out.bytes.len() {

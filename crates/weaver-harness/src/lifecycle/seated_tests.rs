@@ -377,6 +377,7 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
         // the context-keeping wires, which the enter never starts, the gate's fork
         // failing first, and the fixture stands below.
         wires: Some(election.clone()),
+        acts: None,
     };
     let state_end = match identity {
         None => None,

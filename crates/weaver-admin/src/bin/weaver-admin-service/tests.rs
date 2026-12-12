@@ -8,6 +8,8 @@ use std::os::unix::fs::PermissionsExt;
 
 const INSTANCE: &str = "0123456789abcdef";
 const CLOCK_MS: u64 = 1_795_651_200_000;
+/// The fake's configured `elapsed_ms` (section 8.15).
+const ELAPSED_MS: u64 = 1840;
 
 /// The service's own log, kept for the test to read.
 #[derive(Clone, Default)]
@@ -61,6 +63,7 @@ impl Service {
             control_send_buffer: None,
             ids: Box::new(move || Ok(format!("{:016x}", next.fetch_add(1, Ordering::SeqCst) + 1))),
             clock: Box::new(|| CLOCK_MS),
+            elapsed: Box::new(|_| ELAPSED_MS),
             spawn: Box::new(spawn_thread),
             log: Mutex::new(Box::new(log)),
             agents: Mutex::new(HashMap::new()),
@@ -405,7 +408,7 @@ fn the_opening_refusals_carry_their_words() {
         ),
         (long, "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":7,"purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":8,"purpose":"control","agent":"a1"}}"#.into(),
             "version_unknown",
         ),
         (
@@ -426,7 +429,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5, 6])
+                    serde_json::json!([1, 2, 3, 4, 5, 6, 7])
                 )
             }
             "purpose_unknown" => {
@@ -622,6 +625,7 @@ fn a_close_the_flag_has_not_seen_starts_nothing() {
         Instant::now(),
         (&closed, watch),
         None,
+        VERSION,
         &tx,
     );
     closer.join().unwrap();
@@ -637,6 +641,7 @@ fn a_close_the_flag_has_not_seen_starts_nothing() {
         Instant::now(),
         (&closed, watch),
         None,
+        VERSION,
         &tx,
     );
     assert!(
@@ -1429,7 +1434,7 @@ fn the_transcript_is_the_services_own() {
     for (case, line) in [
         (
             "opening refused: version",
-            r#"{"weaver_admin":{"version":7,"purpose":"control","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":8,"purpose":"control","agent":"a1"}}"#.to_string(),
         ),
         (
             "opening refused: purpose",
@@ -1658,6 +1663,33 @@ fn the_transcript_is_the_services_own() {
         r#"{"seed_state":{"principal":{"kind":"server"}}}"#,
     );
     r.answer("seed state at version 5", &mut y);
+    // Version 7's run's time, after version 6's: a `ran` and a `fault`
+    // carrying both members, and `ended` rendered at the asking connection's
+    // version, with both at version 7 and neither at version 6.
+    fx.put("granted", "load\nunload\n");
+    fx.put(
+        "run-load",
+        "printf '{\"lifecycle-answer\":{\"agent\":\"a1\",\"state\":\"Serving\"}}\\n'; exit 0\n",
+    );
+    fx.put("run-unload", "exit 0\n");
+    let mut t = fx.client();
+    r.ask("control at version 7", &mut t, &opening_v7("control"));
+    r.answer("control at version 7", &mut t);
+    r.ask("grants at version 7", &mut t, r#"{"grants":{}}"#);
+    r.answer("grants at version 7", &mut t);
+    r.ask("verb ran with its time", &mut t, &verb_ask("load"));
+    r.answer("verb ran with its time", &mut t);
+    r.answer("verb ran with its time", &mut t);
+    r.ask("verb fault with its time", &mut t, &verb_ask("unload"));
+    r.answer("verb fault with its time", &mut t);
+    r.answer("verb fault with its time", &mut t);
+    r.ask("run ended at version 7", &mut t, RUN_ASK);
+    r.answer("run ended at version 7", &mut t);
+    let mut u = fx.client();
+    r.ask("run ended at version 6", &mut u, &opening_v6("control"));
+    r.answer("run ended at version 6", &mut u);
+    r.ask("run ended at version 6", &mut u, RUN_ASK);
+    r.answer("run ended at version 6", &mut u);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
@@ -2499,7 +2531,7 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
     let mut out = serde_json::to_string(&laid).unwrap().into_bytes();
     out.push(b'\n');
     out.extend_from_slice(WIRES);
-    match loop_answer("r", "read-loop", exit0, &kept(out), &none).0 {
+    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None).0 {
         Event::Framed(line, bytes) => {
             assert_eq!(
                 line,
@@ -2517,13 +2549,13 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         .unwrap()
         .into_bytes();
     out.push(b'\n');
-    match loop_answer("r", "read-loop", exit0, &kept(out), &none).0 {
+    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None).0 {
         Event::Final(line) => assert_eq!(line, r#"{"loop":{"none":{}}}"#),
         _ => panic!("NoLoop is none"),
     }
     // A `no_loop` carrying a member past its kind says so.
     let out = b"{\"kind\":\"no_loop\",\"agent\":\"a1\"}\n".to_vec();
-    match loop_answer("r", "read-loop", exit0, &kept(out), &none).0 {
+    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None).0 {
         Event::Final(line) => assert!(line.contains("its no_loop carries a member"), "{line}"),
         _ => panic!("a no_loop with a member is a fault"),
     }
@@ -2543,10 +2575,10 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
     let at = header(4096);
     assert_eq!(at.len() - WIRES.len(), 4096);
     assert!(matches!(
-        loop_answer("r", "read-loop", exit0, &kept(at), &none).0,
+        loop_answer("r", "read-loop", exit0, &kept(at), &none, None).0,
         Event::Framed(..)
     ));
-    match loop_answer("r", "read-loop", exit0, &kept(header(4097)), &none).0 {
+    match loop_answer("r", "read-loop", exit0, &kept(header(4097)), &none, None).0 {
         Event::Final(line) => assert!(line.starts_with(r#"{"fault""#), "{line}"),
         _ => panic!("a header past 4096 bytes is a fault"),
     }
@@ -3003,6 +3035,10 @@ fn send_install_prompt(client: &mut Client, bytes: &[u8]) {
     client.stream.write_all(bytes).unwrap();
 }
 
+fn opening_v7(purpose: &str) -> String {
+    format!(r#"{{"weaver_admin":{{"version":7,"purpose":"{purpose}","agent":"a1"}}}}"#)
+}
+
 fn opening_v6(purpose: &str) -> String {
     format!(r#"{{"weaver_admin":{{"version":6,"purpose":"{purpose}","agent":"a1"}}}}"#)
 }
@@ -3047,7 +3083,99 @@ fn opening_v5(purpose: &str) -> String {
     format!(r#"{{"weaver_admin":{{"version":5,"purpose":"{purpose}","agent":"a1"}}}}"#)
 }
 
+/// **On a connection of version 7 or later, `ran` and `fault` carry the
+/// run's time after `verb`, and `ended` is rendered at the asking
+/// connection's version** (section 8.15): `started_ms` is the moment
+/// `started` names, the value `standing` lists, and `elapsed_ms` the
+/// service's reading of the run's end; a version 6 connection meets neither
+/// member, in its own final line or in `ended`; a `refused` line carries
+/// neither.
+///
+/// Perturbations, each watched to fail: send the timed line at every
+/// version and the version 6 `ran` carries `started_ms`; keep one `ended`
+/// rendering and the version 6 `run` answer carries it; place the members
+/// after `exit_code` and the key order fails.
+#[test]
+fn the_runs_time_rides_at_version_7() {
+    let fx = fixture("run-time");
+    fx.put("granted", "load\nunload\n");
+    fx.put("run-load", "printf '{\"kind\":\"ready\"}\\n'; exit 0\n");
+    fx.put("run-unload", "exit 3\n");
+    let mut t = fx.opened_v7();
+    t.send(&verb_ask("load"));
+    let started = t.value();
+    assert!(started.get("started").is_some(), "{started}");
+    let ran = t.line();
+    assert!(
+        ran.starts_with(&format!(
+            r#"{{"ran":{{"run":"0000000000000001","verb":"load","started_ms":{CLOCK_MS},"elapsed_ms":{ELAPSED_MS},"exit_code":0,"#
+        )),
+        "{ran}"
+    );
+    t.send(&verb_ask("unload"));
+    let _ = t.line();
+    let fault: Value = serde_json::from_str(&t.line()).unwrap();
+    assert_eq!(fault["fault"]["started_ms"], CLOCK_MS, "{fault}");
+    assert_eq!(fault["fault"]["elapsed_ms"], ELAPSED_MS, "{fault}");
+    t.send(&verb_ask("stop"));
+    let refused = t.value();
+    assert_eq!(word(&refused), "not_granted");
+    assert!(refused["refused"].get("started_ms").is_none(), "{refused}");
+    t.send(RUN_ASK);
+    let run = t.value();
+    assert_eq!(
+        run["run"]["ended"]["fault"]["elapsed_ms"], ELAPSED_MS,
+        "{run}"
+    );
+    let mut old = fx.opened_v6();
+    old.send(RUN_ASK);
+    let run = old.value();
+    assert!(run["run"]["ended"]["fault"].is_object(), "{run}");
+    assert!(
+        run["run"]["ended"]["fault"].get("started_ms").is_none(),
+        "{run}"
+    );
+    assert!(
+        run["run"]["ended"]["fault"].get("elapsed_ms").is_none(),
+        "{run}"
+    );
+    old.send(&verb_ask("load"));
+    let _ = old.line();
+    let ran: Value = serde_json::from_str(&old.line()).unwrap();
+    assert_eq!(ran["ran"]["exit_code"], 0, "{ran}");
+    assert!(ran["ran"].get("started_ms").is_none(), "{ran}");
+    assert!(ran["ran"].get("elapsed_ms").is_none(), "{ran}");
+}
+
+/// **`elapsed_ms` is read on the monotonic clock, rounded down** (section
+/// 8.15): a reading 25 milliseconds after its start answers at least 25,
+/// a sleep that overran by scheduling answering more, and a start in the
+/// future answers 0.
+#[test]
+fn elapsed_is_read_on_the_monotonic_clock() {
+    let since = Instant::now();
+    std::thread::sleep(Duration::from_millis(25));
+    let read = monotonic_ms_since(since);
+    assert!(read >= 25, "{read}");
+    assert_eq!(
+        monotonic_ms_since(Instant::now() + Duration::from_secs(5)),
+        0
+    );
+}
+
 impl Fixture {
+    /// A control connection opened at version 7, its `open` read.
+    fn opened_v7(&self) -> Client {
+        let mut client = self.client();
+        client.send(&opening_v7("control"));
+        assert_eq!(
+            client.line(),
+            format!(r#"{{"open":{{"version":7,"instance":"{INSTANCE}"}}}}"#),
+            "a version 7 opening is answered open at version 7"
+        );
+        client
+    }
+
     /// A control connection opened at version 6, its `open` read.
     fn opened_v6(&self) -> Client {
         let mut client = self.client();
@@ -3637,7 +3765,16 @@ fn the_prompt_judge_takes_the_root_programs_own_rendering() {
         bytes: PROMPT.len() as u64,
         save_point: PUBLISHED.into(),
     };
-    match prompt_answer("r", "read-prompt", exit0, &rendered(&held, PROMPT), &none).0 {
+    match prompt_answer(
+        "r",
+        "read-prompt",
+        exit0,
+        &rendered(&held, PROMPT),
+        &none,
+        None,
+    )
+    .0
+    {
         Event::Framed(line, bytes) => {
             assert_eq!(
                 line,
@@ -3673,7 +3810,16 @@ fn the_prompt_judge_takes_the_root_programs_own_rendering() {
             format!(r#"{{"prompt":{{"unknown":{{"save_point":"{PUBLISHED}"}}}}}}"#),
         ),
     ] {
-        match prompt_answer("r", "read-prompt", exit0, &rendered(&answer, b""), &none).0 {
+        match prompt_answer(
+            "r",
+            "read-prompt",
+            exit0,
+            &rendered(&answer, b""),
+            &none,
+            None,
+        )
+        .0
+        {
             Event::Final(line) => assert_eq!(line, want),
             _ => panic!("{answer:?} is a line"),
         }

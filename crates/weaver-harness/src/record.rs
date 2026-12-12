@@ -345,7 +345,10 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         // the serving record's too (version 3), and a diagnostic run
         // composes no loop.
         | Kind::LoopAsk
-        | Kind::StateWrite => {
+        | Kind::StateWrite
+        // Admin's act records stand in a serving or seeding run alone: a
+        // diagnostic enter is handed none (`weaver-harness-Spec` section 6.1).
+        | Kind::AdminAct => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -499,7 +502,8 @@ fn convert_shared(
         | K::StateStoreMeasurement
         | K::Ste100Result
         | K::LoopAsk
-        | K::StateWrite => return Err(RecordFailure::OutsideDiagnosticVocabulary),
+        | K::StateWrite
+        | K::AdminAct => return Err(RecordFailure::OutsideDiagnosticVocabulary),
     };
     let payload = match event.payload {
         None => None,

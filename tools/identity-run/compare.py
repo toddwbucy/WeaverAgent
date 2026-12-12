@@ -18,7 +18,8 @@ writes: `{"arm": "compiled" | "wires" | "negative", "agent": <name>, "loads": <n
 **The comparison** is over each event's canonical line parsed as JSON, event by event,
 after exactly the contract's three steps and no others:
 
-1. every envelope's `wall_ms` and `monotonic_ns` set aside
+1. every envelope's `wall_ms` and `monotonic_ns` set aside, and every `admin.act` event
+   set aside whole, each load's count of them compared instead
 2. each load's `composer` checked against what its arm must hold, then set aside
 3. every distinct value of the minted identifiers (`RENAMED`) replaced by `id-<n>` in the
    order it first appears, one map for the arm.
@@ -58,6 +59,11 @@ VERDICTS = {IDENTICAL: "identical", FAILS: "fails", CONTROL_DIFFERS: "control-di
 # `decoder/session.rs`), elapsed times as the clocks are. These and no others: a timing
 # added later fails the comparison until the contract names it.
 CLOCKS = ("wall_ms", "monotonic_ns")
+# Step 1 sets every `admin.act` event aside whole, envelope and payload: admin's acts
+# around a run, never the run's conduct, whose times, uids and inputs differ between any
+# two arms as the clocks do (`weaver-trace-Spec` section 3). Both arms must hold the same
+# count of them after each load, since each takes a sequence ahead of the run's conduct.
+ADMIN_ACT = "admin.act"
 TIMINGS = {"model.measurement": (("payload", "timings", "prefill_ns"),
                                  ("payload", "timings", "decode_ns"))}
 
@@ -209,6 +215,8 @@ def normalize(events, composer):
 
     out = []
     for index, event in enumerate(events):
+        if event["kind"] == ADMIN_ACT:
+            continue
         event = {k: v for k, v in event.items() if k not in CLOCKS}
         for timing in TIMINGS.get(event["kind"], ()):
             event = _set_aside(event, timing)
@@ -222,6 +230,34 @@ def normalize(events, composer):
         paths = ENVELOPE_RENAMED | RENAMED.get(event["kind"], frozenset())
         out.append(_rename(event, (), paths, name))
     return out
+
+
+def act_counts(events):
+    """Each load's run and the count of `admin.act` events after it, before the next
+    load. An `admin.act` before any load, which the writer never authors, counts under a
+    load named None."""
+    counts = []
+    for event in events:
+        if event["kind"] == "load":
+            counts.append([event.get("run"), 0])
+        elif event["kind"] == ADMIN_ACT:
+            if not counts:
+                counts.append([None, 0])
+            counts[-1][1] += 1
+    return counts
+
+
+def act_counts_differ(a, b):
+    """The first load at which two arms hold different counts of `admin.act` events,
+    naming each arm's run and count, or None (the contract's step 1)."""
+    one, two = act_counts(a), act_counts(b)
+    for index, ((run_a, n_a), (run_b, n_b)) in enumerate(zip(one, two)):
+        if n_a != n_b:
+            return {"load": index, "runs": [run_a, run_b], "admin_acts": [n_a, n_b]}
+    if len(one) != len(two):
+        return {"load": min(len(one), len(two)), "runs": None,
+                "admin_acts": ["%d loads" % len(one), "%d loads" % len(two)]}
+    return None
 
 
 SET_ASIDE = "(set aside)"
@@ -410,10 +446,19 @@ def run(folders):
     c1, c2, wires, negative = normal
     result = {}
 
+    counts = act_counts_differ(arms[0]["events"], arms[1]["events"])
+    if counts:
+        return answer(CONTROL_DIFFERS, difference=counts,
+                      reason="the two compiled arms hold different counts of admin.act events after a "
+                      "load, so the wires are not compared")
     difference = first_difference(c1, c2)
     if difference:
         return answer(CONTROL_DIFFERS, difference=difference,
                       reason="the two compiled arms differ, so the wires are not compared")
+    counts = act_counts_differ(arms[0]["events"], arms[2]["events"])
+    if counts:
+        return answer(FAILS, difference=counts,
+                      reason="the wires arm holds a different count of admin.act events after a load")
     difference = first_difference(c1, wires)
     if difference:
         return answer(FAILS, difference=difference, reason="the wires arm differs from the compiled arms")
@@ -469,6 +514,10 @@ def pair(folders):
         return answer(UNREADABLE, reason=str(why))
     except Mismatch as why:
         return answer(FAILS, reason=str(why))
+    counts = act_counts_differ(arms[0]["events"], arms[1]["events"])
+    if counts:
+        return answer(FAILS, difference=counts,
+                      reason="the arms hold different counts of admin.act events after a load")
     difference = first_difference(*normal)
     if difference:
         return answer(FAILS, difference=difference)

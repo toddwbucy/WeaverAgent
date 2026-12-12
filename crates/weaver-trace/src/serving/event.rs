@@ -169,6 +169,7 @@ fn channel_origin_licensed(envelope: &Envelope) -> bool {
         | K::Flush
         | K::Recall
         | K::SavePoint
+        | K::AdminAct
         | K::MessageRestored
         | K::MessageSystem => (channel, origin) == (C::Internal, O::Runtime),
     }
