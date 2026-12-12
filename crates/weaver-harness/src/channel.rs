@@ -46,10 +46,20 @@ pub(crate) mod managed;
 /// adopted and closed before that fault returns.
 const CONTROL_BYTES: usize = 256;
 
-/// **One received message and its descriptors**, by the contract's supply
-/// order: the sink, the state channel's end, and a state-form seed's entries
-/// memfd (`weaver-admin-harness-contract` section 3).
-pub type Received<T> = (T, Option<OwnedFd>, Option<OwnedFd>, Option<OwnedFd>);
+/// **One received message and its first four descriptors**, by the
+/// contract's supply order: the sink, the state channel's end, a state-form
+/// seed's entries memfd, and the act records' memfd, which is always last
+/// (`weaver-admin-harness-contract` section 3). Positions are taken in
+/// arrival order, so where an earlier one was not sent a later descriptor
+/// sits in its slot: the enter, which knows from its payload whether it names
+/// `acts`, takes the last one present as the act records' memfd.
+pub type Received<T> = (
+    T,
+    Option<OwnedFd>,
+    Option<OwnedFd>,
+    Option<OwnedFd>,
+    Option<OwnedFd>,
+);
 
 /// The operator line an undecodable envelope leaves behind, per
 /// `weaver-harness-Spec` section 7 and issue #404: the decoder's own error
@@ -526,9 +536,10 @@ impl OrganChannel {
     /// once as ancillary data on the enter directive's own message, and the
     /// state channel's end rides beside it where the member stands, per the
     /// ruling of 2026-08-26, and under a state-form seed the sealed memfd of
-    /// its entries third (`weaver-admin-harness-contract` section 3), told
-    /// apart by position per the contract's supply order. A descriptor past
-    /// the third is closed unread. The call asks for `MSG_CMSG_CLOEXEC` in the
+    /// its entries third, and the act records' memfd last where the enter
+    /// names `acts` (`weaver-admin-harness-contract` section 3), told apart by
+    /// position per the contract's supply order. A descriptor past the fourth
+    /// is closed unread. The call asks for `MSG_CMSG_CLOEXEC` in the
     /// receive itself. A descriptor received without the flag arrives clear,
     /// which is the window `weaver-organ-channel` section 2 describes and
     /// the reason the obligation is the receiver's.
@@ -592,6 +603,7 @@ impl OrganChannel {
         let mut sink = None;
         let mut state_end = None;
         let mut entries = None;
+        let mut fourth = None;
         let mut surplus = Vec::new();
         // SAFETY: the walk reads only headers the kernel wrote into this
         // frame's control buffer, bounded by the length it reported, and each
@@ -637,6 +649,8 @@ impl OrganChannel {
                             state_end = Some(owned);
                         } else if entries.is_none() {
                             entries = Some(owned);
+                        } else if fourth.is_none() {
+                            fourth = Some(owned);
                         } else {
                             surplus.push(owned);
                         }
@@ -662,7 +676,7 @@ impl OrganChannel {
             return Err(ChannelFault::Closed);
         }
         let envelope = decode(&buffer[..read])?;
-        Ok((envelope, sink, state_end, entries))
+        Ok((envelope, sink, state_end, entries, fourth))
     }
 
     /// Sends one envelope carrying one descriptor as ancillary data, the
@@ -724,6 +738,19 @@ impl OrganChannel {
             envelope,
             &[sink.as_raw_fd(), state_end.as_raw_fd(), entries.as_raw_fd()],
         )
+    }
+
+    /// Sends one envelope carrying `fds` in order, any supply the contract
+    /// allows: an enter handing act records puts their memfd last
+    /// (`weaver-admin-harness-contract` section 3). Used by the tests that
+    /// stand a coordination peer up.
+    pub fn send_with_fds(
+        &self,
+        envelope: &OrganEnvelope,
+        fds: &[BorrowedFd<'_>],
+    ) -> Result<(), ChannelFault> {
+        let raw: Vec<RawFd> = fds.iter().map(|fd| fd.as_raw_fd()).collect();
+        self.send_rights(envelope, &raw)
     }
 
     fn send_rights(&self, envelope: &OrganEnvelope, fds: &[RawFd]) -> Result<(), ChannelFault> {

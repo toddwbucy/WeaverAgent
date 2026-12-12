@@ -2769,3 +2769,60 @@ fn a_turnless_state_write_is_admitted_in_a_seeding_run_alone() {
         "a recorder received with turnless writes refused refuses one"
     );
 }
+
+/// An `admin.act` payload, spliced: a record whose `command` is padded so the
+/// payload's spelling is `bytes` long.
+fn admin_act(bytes: usize) -> Payload {
+    let base = r#"{"act":"0123456789abcdef","verb":"load","command":"","uid":0,"answer":"loaded","started_wall_ms":1,"ended_wall_ms":2,"started_monotonic_ns":"3","ended_monotonic_ns":"4","boot":"0123abcd-4567-89ab-cdef-0123456789ab"}"#;
+    let padded = base.replacen(
+        r#""command":"""#,
+        &format!(r#""command":"{}""#, "x".repeat(bytes - base.len())),
+        1,
+    );
+    assert_eq!(padded.len(), bytes);
+    Payload::AdminAct(serde_json::value::RawValue::from_string(padded).unwrap())
+}
+
+/// **An `admin.act` is turnless, carries its record, and holds within its
+/// bound**, per `weaver-trace-Spec` section 3: a record of exactly
+/// `ADMIN_ACT_BOUND` bytes is taken directly after `load`, one byte more is
+/// refused, a turned one is refused, one without a payload or under another
+/// payload is refused, and no refusal takes a sequence.
+///
+/// Perturbations, each watched to fail: drop the bound check, or set the
+/// bound at 4097, and the long record is admitted; drop `AdminAct` from
+/// `turn_forbidden` and the turned record is admitted; drop its pairing row
+/// and the record at the bound is refused.
+#[test]
+fn an_admin_act_is_turnless_and_bounded() {
+    let (mut r, _path) = recorder();
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    assert_eq!(weaver_trace::ADMIN_ACT_BOUND, 4096);
+    let at = r
+        .submit(event(Kind::AdminAct, None, Some(admin_act(4096))))
+        .expect("a record at the bound is taken");
+    assert_eq!(at, Sequence(1));
+    for (turn, payload, what) in [
+        (
+            None,
+            Some(admin_act(4097)),
+            "a record one byte past the bound",
+        ),
+        (Some("t-1"), Some(admin_act(300)), "a turned record"),
+        (None, None, "a record with no payload"),
+        (None, started(), "another kind's payload"),
+    ] {
+        assert!(
+            matches!(
+                r.submit(event(Kind::AdminAct, turn, payload)),
+                Err(Failure::RefusedOnSubmit { .. })
+            ),
+            "{what} is refused"
+        );
+    }
+    let next = r
+        .submit(event(Kind::AdminAct, None, Some(admin_act(300))))
+        .unwrap();
+    assert_eq!(next, Sequence(2), "the refused records took no sequence");
+}

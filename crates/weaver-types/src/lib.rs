@@ -122,6 +122,7 @@
 //! }
 //! ```
 
+pub mod admin_act;
 mod config;
 mod identity;
 pub mod state_flow;
@@ -147,15 +148,15 @@ pub use identity::{
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, DECODE_MESSAGE_BOUND,
     DIAGNOSTIC_CANCEL_BOUND_MS, ECHO_BOUND, EnterBinding, EnterPayload, ExchangeId, FaultCase,
-    FaultReport, Finish, GateCause, Generation, HeldPrompt, InputRefusal, InvalidUtf8, KillCause,
-    LEAVE_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS,
-    LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
-    LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck,
-    Opened, Opener, OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload, Position, PromptInput,
-    RefusalRecord, RefusingOrgan, Reset, ResetReason, RunId, SAMPLING_COUNT_CEILING, Sampling,
-    SamplingMember, SavePointHow, SavePointLeg, SavePointLine, SavePointReport, ScoredLabel,
-    SeedEntries, SeededEntry, SegmentPreamble, SessionId, TokenAnswer, TokenAsk, TokenDirective,
-    TokenRefusal, ToolExecution, ToolOutcome, TurnFrame, TurnKey, TurnRequest, UnrecoveredCall,
-    UnrecoveredReason, WiresElection, echoed, field_below_cutoff, is_sha256_hex, prompt_admits,
-    prompt_escaped_length,
+    FaultReport, Finish, GateCause, Generation, HandedActs, HeldPrompt, InputRefusal, InvalidUtf8,
+    KillCause, LEAVE_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOWER_BOUND_MS,
+    LOWER_SETTLE_MARGIN_MS, LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer,
+    LifecycleAsk, LifecycleDirective, LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput,
+    MAX_ENVELOPE_BYTES, ModelCheck, Opened, Opener, OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload,
+    Position, PromptInput, RefusalRecord, RefusingOrgan, Reset, ResetReason, RunId,
+    SAMPLING_COUNT_CEILING, Sampling, SamplingMember, SavePointHow, SavePointLeg, SavePointLine,
+    SavePointReport, ScoredLabel, SeedEntries, SeededEntry, SegmentPreamble, SessionId,
+    TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution, ToolOutcome, TurnFrame,
+    TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason, WiresElection, echoed,
+    field_below_cutoff, is_sha256_hex, prompt_admits, prompt_escaped_length,
 };

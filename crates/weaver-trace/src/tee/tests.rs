@@ -29,6 +29,30 @@ fn a_save_point_never_crosses_the_tee() {
     assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
 }
 
+/// **An `admin.act` line never crosses the tee**, under the default
+/// election, under `all_kinds`, and under an election naming the kind, per
+/// `weaver-trace-Spec` sections 3 and 11: it is admin's record of the agent,
+/// which the agent's loop must never read back. Perturbation: drop the kind
+/// check from `distill` and the `all_kinds` case distills.
+#[test]
+fn an_admin_act_never_crosses_the_tee() {
+    const ADMIN_ACT: &str = concat!(
+        r#"{"session":"alpha-1","run":"r-1","kind":"admin.act","sequence":"1","#,
+        r#""subsystem":"admin","causal_parent":"0","wall_ms":1,"monotonic_ns":"2","#,
+        r#""payload":{"act":"0123456789abcdef","verb":"load","uid":1000}}"#
+    );
+    assert!(distill(ADMIN_ACT, &Election::default()).is_none());
+    let naming = Election {
+        all_kinds: true,
+        keys: vec![ElectedKind {
+            kind: "admin.act".into(),
+            paths: vec!["uid".into()],
+        }],
+    };
+    assert!(distill(ADMIN_ACT, &naming).is_none());
+    assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
+}
+
 /// The default election: the envelope of every kind and nothing more.
 /// The frame carries the five, spelled as the canonical form spelled
 /// them, and an empty pairs object.

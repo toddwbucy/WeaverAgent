@@ -55,6 +55,9 @@ vocabulary!(Kind {
     InputOffered => "input.offered", StateFlow => "state.flow",
     StateStoreMeasurement => "state.store.measurement", Ste100Result => "ste100.result",
     LoopAsk => "loop.ask", StateWrite => "state.write",
+    // The legacy record's twenty-ninth kind, carried by name until the
+    // cutover merges the two vocabularies; no serving payload licenses it yet.
+    AdminAct => "admin.act",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -111,7 +114,8 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::StateStoreMeasurement
         | K::Ste100Result
         | K::LoopAsk
-        | K::StateWrite => S::None,
+        | K::StateWrite
+        | K::AdminAct => S::None,
     }
 }
 
@@ -153,6 +157,7 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::MessageRestored
         | K::Score
         | K::SavePoint
+        | K::AdminAct
         | K::InputOffered => T::Forbidden,
         K::MessageSystem
         | K::Fault
