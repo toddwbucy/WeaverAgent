@@ -1,5 +1,5 @@
-## refused-one-disk
-## Only one disk besides the system's own.
+## state-folder-small
+## State in a folder on a system disk with 5 GiB free: warned, and passed.
 
 
 Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
@@ -13,7 +13,6 @@ This machine's network cards:
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
-  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
 
 Card: NVIDIA RTX A6000
 The driver is loaded and answers.
@@ -38,6 +37,25 @@ The agent reaches the world outside at 198.51.100.10, on enp2s0.
 The two planes are on separate cards and networks, as recommended.
 
 == The disks ==
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+This machine has no disk besides this system's own, so both go in folders on it. To give each a disk, attach two in the hypervisor first.
 
-This machine needs two more disks: one for state and one for the models.
-Attach them in the hypervisor, then type weaver-setup again.
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+Which disk is the state disk? Type its number: 1
+
+State goes in a folder on this system's own disk, /srv/weaver-state. That disk is never erased.
+The agent's home is not capped there, and what state holds can fill this system's own disk, which the machine runs from.
+This system's own disk has 5.0 GiB free, under the 10 GiB setup suggests for state.
+The save points, the state room, the trace, the logs and the agent's home all go there, so it may fill.
+Type go on to use it, or back to choose again: go on
+Type folder to use it, or back to choose again: folder
+State goes in a folder.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+Which disk is the models disk? Type its number: 
+Setup stopped without an answer.
+Type weaver-setup to go on from here.

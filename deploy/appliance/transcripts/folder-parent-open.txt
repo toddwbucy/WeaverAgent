@@ -1,5 +1,5 @@
-## refused-state-small
-## The person picks an 8 GiB disk for state.
+## folder-parent-open
+## The models folder's parent, /srv, is writable by every account.
 
 
 Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
@@ -13,8 +13,7 @@ This machine's network cards:
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
-  2  sdb       8.0 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
-  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
 
 Card: NVIDIA RTX A6000
 The driver is loaded and answers.
@@ -39,22 +38,40 @@ The agent reaches the world outside at 198.51.100.10, on enp2s0.
 The two planes are on separate cards and networks, as recommended.
 
 == The disks ==
-Setup needs two disks besides this system's own.
-The state disk holds what the agent keeps. It must hold at least 10 GiB.
-The models disk holds the model, with 10 GB to spare.
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+This machine has one disk besides this system's own, so one of the two goes in a folder. To give each a disk, attach another in the hypervisor first.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
-  2  sdb       8.0 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
-  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
 Which disk is the state disk? Type its number: 2
-The state disk must hold at least 10 GiB. This one holds 8.0 GiB.
-Choose a larger disk, or add one in the hypervisor.
+
+Disk sdb: 120 GiB QEMU HARDDISK, serial drive-scsi1, empty.
+Formatting prepares this disk for its use.
+To go on, type the disk's name, sdb: sdb
+Formatting sdb as the state disk. This takes a moment.
+The state disk is formatted.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
-  2  sdb       8.0 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
-  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
-Which disk is the state disk? Type its number: 
-Setup stopped without an answer.
-Type weaver-setup to go on from here.
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (the state disk)
+Which disk is the models disk? Type its number: 1
+
+The models go in a folder on this system's own disk, /srv/weaver-models. That disk is never erased.
+Type folder to use it, or back to choose again: folder
+The models go in a folder.
+
+== Where the disks are mounted ==
+Each disk or folder is mounted at its own place, and again at every start of the machine.
+
+The state disk will be mounted at /mnt/weaver/state.
+Press Enter to keep this place, or type another: 
+The state disk is mounted at /mnt/weaver/state.
+
+The models folder will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: 
+
+Setup cannot use the folder /srv/weaver-models: accounts other than root can write in /srv.
+Make each part of /srv/weaver-models root's alone, and no link, then type weaver-setup again.

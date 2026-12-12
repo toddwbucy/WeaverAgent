@@ -1,5 +1,5 @@
-## refused-same-disk
-## The person picks the state disk again for the models.
+## refused-place-open
+## The person types a place inside a folder every account may write in.
 
 
 Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
@@ -39,9 +39,10 @@ The agent reaches the world outside at 198.51.100.10, on enp2s0.
 The two planes are on separate cards and networks, as recommended.
 
 == The disks ==
-Setup needs two disks besides this system's own.
-The state disk holds what the agent keeps. It must hold at least 10 GiB.
-The models disk holds the model, with 10 GB to spare.
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+Setup's default is a disk for each, and this machine has the disks for it.
 
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
@@ -59,14 +60,28 @@ This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
   2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (the state disk)
   3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
-Which disk is the models disk? Type its number: 2
-That disk is already the state disk.
-Choose a different disk for the models.
+Which disk is the models disk? Type its number: 3
 
-This machine has these disks:
-  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
-  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (the state disk)
-  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
-Which disk is the models disk? Type its number: 
+Disk sdc: 500 GiB QEMU HARDDISK, serial drive-scsi2, holds ext4, label old.
+Type erase to erase it, keep to keep what it holds, or back to choose again: erase
+Erasing removes everything on this disk.
+To go on, type the disk's name, sdc: sdc
+Formatting sdc as the models disk. This takes a moment.
+The models disk is formatted.
+
+== Where the disks are mounted ==
+Each disk or folder is mounted at its own place, and again at every start of the machine.
+
+The state disk will be mounted at /mnt/weaver/state.
+Press Enter to keep this place, or type another: 
+The state disk is mounted at /mnt/weaver/state.
+
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: /srv/shared/models
+That place cannot hold the disk: accounts other than root can write in /srv/shared.
+Type another place, or press Enter for /mnt/weaver/models.
+
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: 
 Setup stopped without an answer.
 Type weaver-setup to go on from here.
