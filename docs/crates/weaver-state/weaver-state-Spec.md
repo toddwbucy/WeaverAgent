@@ -835,9 +835,10 @@ the loop seam as one message while every row Install state can land fits one ans
 (`weaver-harness-loop-contract` section 2.2). `QUERY_TIME_BOUND` is 500 milliseconds of
 a query's time in the member: a run past it is interrupted and answers `interrupted`, so
 the member answers inside the harness's two seconds and a query never holds the serve
-loop, save where one engine step runs past the two seconds, since the handler runs
-between steps: the harness then retires the seam as for any late answer
-(`weaver-harness-loop-contract` section 2.2). The values are the acts' and a measurement may move them, the meanings being the
+loop, save where the distillates landed ahead of the ask take the time, since the clock
+starts at the member's read of the ask, or where one engine step runs past the two
+seconds, since the handler runs between steps: the harness then retires the seam as for
+any late answer (`weaver-harness-loop-contract` section 2.2). The values are the acts' and a measurement may move them, the meanings being the
 elections.
 
 **The preload door lands its distillates through the same path the first door does, and
