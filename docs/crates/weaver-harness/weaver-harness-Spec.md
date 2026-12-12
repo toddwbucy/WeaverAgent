@@ -2499,9 +2499,9 @@ answers nothing**, as the read port does and for the same reason: the leg shares
 socket where part of the losing feed may stand. **A halted pass calls it not at all**:
 the relay answers the loop `null` and authors the `loop.ask` with it, as it answers a
 halted `flush` (the loop contract's section 3.2), so a stop or a forced unload waits on
-no query. **The port's time counts toward the pass's bound**, from the ask's line sent
-to the answer read, the one `Ports` call whose time does (the loop contract's section
-5). **The relay judges the shape alone**:
+no query. **The port's time counts toward the pass's bound**: the relay times its
+`query` call from the call to its return, whatever it returned, the one `Ports` call
+whose time does (the loop contract's section 5). **The relay judges the shape alone**:
 `name` a string of 1 to 64 bytes, and `params` an object whose members are strings,
 integers from -2^63 to 2^63 - 1 or booleans, its spelling at most `QUERY_PARAMS_BOUND`,
 4096 bytes, by the loop contract's section 2.2, a shape outside it being a break of its
@@ -2616,8 +2616,9 @@ refusal closes stopped by the loop and leaves the relay idle. Watched to fail wh
 bracket opens after the `pass` frame, when a halted decode generates, when a reply
 reaches the dialer before the close, and when an ask goes unrecorded.
 The query's, in the same file: a halted pass's `query` reaches no seat call and records
-`null`, and a pass whose query seat holds each answer 4 seconds breaks at its next read
-after the third query. Watched to fail when a halted query reaches the seat, and when
+`null`, and a pass whose query seat holds each call 1.9 seconds, under the state seam's
+two-second answer bound, breaks on the `return` send after the sixth query, the sum
+then past 10 seconds. Watched to fail when a halted query reaches the seat, and when
 the query's time is left out of the pass's bound, the pass then standing.
 The ports above are the loop's whole reach into the store and the classifier, so state
 management composes against the same granted surface as every loop and mints nothing.

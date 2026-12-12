@@ -357,9 +357,12 @@ SQL (`weaver-types-Spec` section 2.1).
   finds which result columns are a `json` column's once, when it proves the query at
   open (`weaver-state-Spec` section 3). The engine names the origin of a compound
   `SELECT`'s column by its leftmost arm, so the member splices a marked column's value
-  only where it is valid JSON (`json_valid`), and a value that is not refuses the
-  answer `value-type`: a marked column never makes a malformed answer. `more` is `true` where the member stopped before
-  a row that would take the answer past its bound.
+  only where it is a written value whose text is its own compact spelling (above), and
+  a value that is not refuses the answer `value-type`: a marked column never carries a
+  double, a member named twice, a nesting past 64 or a spelling the record would not
+  hold. A later arm's text that happens to be a written value answers as that value,
+  which ordering the arms is the schema author's to avoid. `more` is `true` where the
+  member stopped before a row that would take the answer past its bound.
 - **The bound** is `QUERY_ANSWER_BOUND`, 65280 bytes of the value's spelling, the
   spelling of a written value above. 65280 bytes is 63.75 KiB, chosen so that the
   return, 81 bytes beside the value, crosses as one message (the table below), and so
@@ -678,9 +681,9 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 one pass, reads and sends together, the slices of a series included, are summed, and the
 pass breaks when the sum passes 10 seconds. The harness's time inside a `Ports` call, a
 decode's generations and tool rounds among them, is not the loop's and is not counted,
-except a query's: its time from the ask's line sent to the state member to the answer
-read is added to the sum once the answer is read, so the queries of one pass share its
-10 seconds, and a pass whose queries took the sum past them breaks at its next read or
+except a query's: the relay adds the time its `query` call took, from the call to its
+return, whatever the call returned, a late or malformed answer's wait included, so the
+queries of one pass share its 10 seconds, and a pass whose queries took the sum past them breaks at its next read or
 send, as a slow loop does. The member's time bound holds each query far inside them
 (section 2.2).
 A loop that stops reading in the middle of a segmented `return`, or a slice that never

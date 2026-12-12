@@ -52,9 +52,9 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
     `null`, an integer, a `json` column's value, or a string, as the engine holds it. A
     `boolean` column's value is the integer 0 or 1. A declared table's `json` column
     read as it is answers its value spliced raw, the member finding those columns once
-    at the proof by each result column's origin, each spliced value judged by
-    `json_valid` since a compound `SELECT` names its leftmost arm's origin (a value that
-    fails refuses `value-type`), and every other text, an expression over a `json`
+    at the proof by each result column's origin, each spliced value judged a written
+    value in its own compact spelling since a compound `SELECT` names its leftmost
+    arm's origin (a value that fails refuses `value-type`), and every other text, an expression over a `json`
     column among them, answers a string. `more` is `true` where the member
     stopped before a row that would take the answer past its bound.
 - **The bound**: `QUERY_ANSWER_BOUND`, the answer's spelling at most 65280 bytes,
@@ -145,8 +145,8 @@ changes documents only, and it cites S1's grammar, so it stacks on S1 and lands 
    spelling past the bound among them, as malformed, and the loop receives `null`.
 7. The bound on the query's run is a time, 500 milliseconds from the member's read of
    the ask's frame, and not a count of steps.
-8. A halted pass answers a query `null` without asking the member, and a query's time in
-   the member counts toward the pass's 10 seconds.
+8. A halted pass answers a query `null` without asking the member, and the time the
+   relay's `query` call takes, whatever it returns, counts toward the pass's 10 seconds.
 
 ## Plan
 

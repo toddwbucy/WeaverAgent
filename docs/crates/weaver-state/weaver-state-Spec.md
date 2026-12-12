@@ -726,11 +726,13 @@ under the same authorizer, and **binds each parameter by name** to the `:name` t
 statement references, never splicing a value into the statement's text. It maps each
 result value by the engine's type: a null as `null`, an integer as a JSON integer, a
 text in a result column the proof marked a `json` column's (section 3) as that value,
-spliced raw as its stored compact spelling where `json_valid` holds for it, and every
-other text as a JSON string, so a
+spliced raw as its stored compact spelling where it parses as a written value
+(`weaver-harness-loop-contract` section 2.2) whose text is its own compact spelling,
+and every other text as a JSON string, so a
 `boolean` column answers 0 or 1 and an expression over a `json` column a string. A
-real number, a blob, a text that is not valid UTF-8, or a marked column's value that
-`json_valid` refuses (a compound `SELECT`'s later arm, section 3)
+real number, a blob, a text that is not valid UTF-8, or a marked column's value that is
+not a written value in its own compact spelling (a compound `SELECT`'s later arm,
+section 3)
 refuses the answer `value-type`, since no frame of the seam carries one. It holds no
 write: the proof found the statement read-only and the authorizer holds it to a `SELECT`
 of the declared tables. **Declared tables carry no session**, so the query reads them
@@ -1059,8 +1061,9 @@ the `preload_door` suite beside the room's own unit tests.
   string. The perturbations mark no column at the proof, and the object answers as a
   string, and mark every text column, and a `text` column's value is spliced raw. A
   laid query `SELECT <json col> FROM <t> UNION ALL SELECT 'x'` answers `value-type`
-  for the `'x'` row. The perturbation drops the `json_valid` judgment, and the answer
-  carries the bare `x`, a malformed line the harness reads as `null`.
+  for the `'x'` row, and so do later arms of `'1.5'`, `'{"a":1,"a":2}'` and `'[ 1 ]'`.
+  The perturbation judges by `json_valid` alone, and the three later arms are spliced,
+  a double, a member named twice and a spelling the record would not hold.
 - The time bound interrupts a query that does not end, per section 4: a laid query of a
   recursive common table expression that never ends and answers no row, `WITH RECURSIVE
   n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT i FROM n WHERE i < 0`, answers
