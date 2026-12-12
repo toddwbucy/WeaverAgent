@@ -3099,6 +3099,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.config / "m1" / "models-root").read_text(), "/mnt/weaver/models\n")
+        # The plans below start clean, so each refusal is the value's and not
+        # the standing agent's.
+        self.reset_made()
         for bad in ("relative/models", "/srv/../models", "/", "/srv/models/"):
             with self.subTest(models_root=bad):
                 (self.stack / "models-root").write_text(bad + "\n")
@@ -3109,6 +3112,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         plan = self.create()
         self.assertEqual(plan.returncode, 0, plan.stderr)
         self.assertIn("models root     /srv/weaver-models; check-model reads", plan.stdout)
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.config / "m1" / "models-root").read_text(), "/srv/weaver-models\n")
 
     def test_gate_cons_instance_waits_for_weaver_webs_template(self):
         # The planning seat's note of 2026-12-01: where Weaver Web's `.path`
