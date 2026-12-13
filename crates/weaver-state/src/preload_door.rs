@@ -602,6 +602,7 @@ impl Member {
                 member.wire.try_clone().unwrap(),
                 destination.into(),
                 election,
+                None,
             )
             .unwrap(),
         );
@@ -862,7 +863,7 @@ impl Member {
     fn preload_lines(&mut self, lines: &[String], rule: &Election, destination: &str) -> usize {
         let mut driver = self.connect_preload();
         driver
-            .write_all(weaver_trace::opener(destination, rule).as_bytes())
+            .write_all(weaver_trace::opener(destination, rule, None).as_bytes())
             .unwrap();
         let mut crossed = 0;
         for line in lines {
@@ -988,7 +989,7 @@ fn dead_driver_retry_replaces_the_prefix() {
     rebuilt.feed(&record.foreign_lines());
     let mut driver = rebuilt.connect_preload();
     driver
-        .write_all(weaver_trace::opener(DESTINATION, &election()).as_bytes())
+        .write_all(weaver_trace::opener(DESTINATION, &election(), None).as_bytes())
         .unwrap();
     for line in &primary[..2] {
         if let Some(frame) = weaver_trace::distill(line, &election()) {
@@ -1226,6 +1227,7 @@ fn malformed_preload_elections_leave_custody_untouched() {
                 all_kinds: true,
                 keys: vec![],
             },
+            None,
         );
         let row = concat!(
             r#"{"envelope":{"session":"target","run":"retry","kind":"load","sequence":"1"},"pairs":{}}"#,
@@ -1868,7 +1870,7 @@ fn a_rebuild_across_a_seed_follows_the_lineage_chain() {
 /// `sha256`, in the spelling of `weaver-trace-Spec` section 11.
 fn laid_opener(rule: &Election, sha256: &str, bytes: &str) -> String {
     let mut opener: Value =
-        serde_json::from_str(weaver_trace::opener(SESSION, rule).trim_end()).unwrap();
+        serde_json::from_str(weaver_trace::opener(SESSION, rule, None).trim_end()).unwrap();
     opener["schema"] = json!({"sha256": sha256, "bytes": bytes});
     format!("{opener}\n")
 }

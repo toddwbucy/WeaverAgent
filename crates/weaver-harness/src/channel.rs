@@ -46,15 +46,17 @@ pub(crate) mod managed;
 /// adopted and closed before that fault returns.
 const CONTROL_BYTES: usize = 256;
 
-/// **One received message and its first four descriptors**, by the
+/// **One received message and its first five descriptors**, by the
 /// contract's supply order: the sink, the state channel's end, a state-form
-/// seed's entries memfd, and the act records' memfd, which is always last
-/// (`weaver-admin-harness-contract` section 3). Positions are taken in
-/// arrival order, so where an earlier one was not sent a later descriptor
-/// sits in its slot: the enter, which knows from its payload whether it names
-/// `acts`, takes the last one present as the act records' memfd.
+/// seed's entries memfd, the laid schema's memfd, and the act records' memfd,
+/// which is always last (`weaver-admin-harness-contract` section 3).
+/// Positions are taken in arrival order, so where an earlier one was not sent
+/// a later descriptor sits in its slot: the enter, which knows from its
+/// payload whether it names `acts` and `schema`, takes the last one present
+/// as the act records' memfd and the one before it as the schema's.
 pub type Received<T> = (
     T,
+    Option<OwnedFd>,
     Option<OwnedFd>,
     Option<OwnedFd>,
     Option<OwnedFd>,
@@ -536,10 +538,11 @@ impl OrganChannel {
     /// once as ancillary data on the enter directive's own message, and the
     /// state channel's end rides beside it where the member stands, per the
     /// ruling of 2026-08-26, and under a state-form seed the sealed memfd of
-    /// its entries third, and the act records' memfd last where the enter
-    /// names `acts` (`weaver-admin-harness-contract` section 3), told apart by
-    /// position per the contract's supply order. A descriptor past the fourth
-    /// is closed unread. The call asks for `MSG_CMSG_CLOEXEC` in the
+    /// its entries third, the laid schema's memfd where the enter names
+    /// `schema`, and the act records' memfd last where the enter names `acts`
+    /// (`weaver-admin-harness-contract` section 3), told apart by position
+    /// per the contract's supply order. A descriptor past the fifth is closed
+    /// unread. The call asks for `MSG_CMSG_CLOEXEC` in the
     /// receive itself. A descriptor received without the flag arrives clear,
     /// which is the window `weaver-organ-channel` section 2 describes and
     /// the reason the obligation is the receiver's.
@@ -604,6 +607,7 @@ impl OrganChannel {
         let mut state_end = None;
         let mut entries = None;
         let mut fourth = None;
+        let mut fifth = None;
         let mut surplus = Vec::new();
         // SAFETY: the walk reads only headers the kernel wrote into this
         // frame's control buffer, bounded by the length it reported, and each
@@ -651,6 +655,8 @@ impl OrganChannel {
                             entries = Some(owned);
                         } else if fourth.is_none() {
                             fourth = Some(owned);
+                        } else if fifth.is_none() {
+                            fifth = Some(owned);
                         } else {
                             surplus.push(owned);
                         }
@@ -676,7 +682,7 @@ impl OrganChannel {
             return Err(ChannelFault::Closed);
         }
         let envelope = decode(&buffer[..read])?;
-        Ok((envelope, sink, state_end, entries, fourth))
+        Ok((envelope, sink, state_end, entries, fourth, fifth))
     }
 
     /// Sends one envelope carrying one descriptor as ancillary data, the

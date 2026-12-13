@@ -96,6 +96,7 @@ fn diagnostic_write_child() {
                     all_kinds: true,
                     keys: Vec::new(),
                 },
+                None,
             );
             assert!(StateSeam::open_diagnostic(ours, frame.as_bytes()).is_none());
             let mut received = Vec::new();
@@ -147,6 +148,7 @@ fn diagnostic_opener_and_identity_ask_preserve_the_same_stream_and_exact_order()
             all_kinds: true,
             keys: Vec::new(),
         },
+        None,
     );
     let mut seam = StateSeam::open_diagnostic(ours, frame.as_bytes()).unwrap();
     peer.write_all(b"{\"answer\":{\"identity\":{\"messages\":[]}}}\n")

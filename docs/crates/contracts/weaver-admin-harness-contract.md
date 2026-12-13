@@ -768,7 +768,8 @@ ask, because admin answers nothing. The cases:
   read back, refused after `load` and before `Ready` (`weaver-harness-Spec` section 6.1)
 - an enter naming `schema` whose `bytes` is 0 or above 65536, or whose memfd is absent,
   is past 65536 bytes, lacks one of its four seals, or holds bytes whose count or sha256
-  is not the enter's, refused before `load`, and one whose member refuses the schema at
+  is not the enter's or that are not UTF-8, or one naming `schema` under the diagnostic
+  binding, refused before `load`, and one whose member refuses the schema at
   its open, a named query it cannot prove among it, refused as the member's refusal
   (`weaver-harness-state-contract` section 2)
 - an enter naming `acts` whose `count` is 0 or above 256, or whose memfd is absent, is

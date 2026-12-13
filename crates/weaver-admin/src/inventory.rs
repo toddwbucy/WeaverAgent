@@ -132,8 +132,13 @@ pub struct Inventory {
     /// under a diagnostic binding, which names no schema. The election the
     /// tee applies is resolved from it ([`Inventory::election`]), and the
     /// declared tables `install-state` judges an entry against. The bytes
-    /// the enter will carry join it with the enter's `schema` member (C2).
+    /// the enter carries are [`Inventory::schema_bytes`].
     pub schema: Option<weaver_types::SchemaFile>,
+    /// **The laid schema's bytes as the inventory read and judged them**, per
+    /// `weaver-admin-Spec` section 4, filled beside [`Inventory::schema`]: the
+    /// enter names their sha256 and count in its `schema` member and hands
+    /// them in a sealed memfd (`weaver-admin-harness-contract` section 3).
+    pub schema_bytes: Option<Vec<u8>>,
 }
 
 impl Inventory {
@@ -545,6 +550,7 @@ fn judge_config(
         member_account,
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
     })
 }
