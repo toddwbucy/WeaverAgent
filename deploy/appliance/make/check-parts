@@ -862,7 +862,7 @@ report 2.23
 # too, which an account taken out without its home leaves, once each, with no trailing /.
 ssh_homes() {
     { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null
-      find "$R/home" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '/home/%f\n' 2>/dev/null; } | sed 's|/*$||' | LC_ALL=C sort -u
+      find "$R/home/" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -not -name $'*\n*' -printf '/home/%f\n' 2>/dev/null; } | sed 's|/*$||' | LC_ALL=C sort -u
 }
 # outside HOME: HOME leads out of the root read, through a link, where MAKE_ROOT names one,
 # so what it holds is not the root's to read
@@ -874,6 +874,9 @@ outside() {
     return 0
 }
 if ! rootonly 2.24 "/root is root's to read."; then
+    # A name in /home holding a line break cannot be read as one home, line by line.
+    k=$(find "$R/home/" -mindepth 1 -maxdepth 1 -name $'*\n*' -printf x 2>/dev/null)
+    [ -z "$k" ] || M+=("no name in /home holding a line break")
     while IFS= read -r h; do
         if outside "$h"; then M+=("nothing in $h/.ssh, but $h leads out of the root")
         elif [ -L "$R$h/.ssh" ]; then M+=("nothing in $h/.ssh, but it is a link")
@@ -894,9 +897,10 @@ fi
 # Each of the five is rootfiles' copy, as rpm -V reads it against the package's record: a
 # token exported from .bashrc is a credential sealed as well. Where rootfiles is not
 # installed, none of the five is its copy.
-# Every other home the job keeps, each under /home that /etc/passwd names, holds nothing
-# but copies of /etc/skel's files, as useradd lays them, each a regular file the same as
-# its /etc/skel copy.
+# Every other home the job keeps, each under /home or /var/home that /etc/passwd names,
+# holds nothing but copies of /etc/skel's entries, as useradd lays them, at any depth: a
+# folder /etc/skel holds, or a regular file with the same bytes as its /etc/skel copy. rpm
+# that cannot answer leaves the skeleton unread, never read as unchanged.
 # The SSH folder (2.24) and the shell histories (2.12) are their own parts' and read there.
 ROOT_SKELETON=(.bash_logout .bash_profile .bashrc .cshrc .tcshrc)
 # same_file A B: A and B, under the root, are regular files with the same bytes
@@ -904,35 +908,57 @@ same_file() {
     [ -f "$R$1" ] && [ ! -L "$R$1" ] && [ -f "$R$2" ] && [ ! -L "$R$2" ] || return 1
     [ "$(sha256sum <"$R$1" 2>/dev/null | cut -c1-64)" = "$(sha256sum <"$R$2" 2>/dev/null | cut -c1-64)" ]
 }
+# skel_extra HOME: the first entry under HOME, at any depth, that is not a copy of
+# /etc/skel's, but its SSH folder (2.24) and the shell histories at its top (2.12). Where
+# find cannot read HOME whole it says so, so a scan that did not finish reads as
+# something found.
+skel_extra() {
+    local h=$1 t rel
+    [ -e "$R$h" ] || return 0
+    find "$R$h/" -mindepth 1 >/dev/null 2>&1 || { printf '%s, which find could not read whole\n' "$h"; return 0; }
+    while IFS= read -r -d '' t && IFS= read -r -d '' rel; do
+        case ${rel%%/*} in .ssh) continue ;; esac
+        case $rel in .*history | .lesshst | .viminfo) continue ;; esac
+        case $t in
+        d) [ -d "$R/etc/skel/$rel" ] && [ ! -L "$R/etc/skel/$rel" ] && continue ;;
+        f) same_file "$h/$rel" "/etc/skel/$rel" && continue ;;
+        esac
+        printf '%s/%s\n' "$h" "$rel"; return 0
+    done < <(find "$R$h/" -mindepth 1 -printf '%y\0%P\0' 2>/dev/null)
+}
 if ! rootonly 2.25 "/root is root's to read."; then
     kept=(); for f in "${ROOT_SKELETON[@]}"; do kept+=(-not -name "$f"); done
     k=$(found /root -mindepth 1 -maxdepth 1 -not -name .ssh -not -name '.*history' -not -name .lesshst -not -name .viminfo \
         \( -not -type f -o \( "${kept[@]}" \) \))
     [ -z "$k" ] || M+=("nothing in /root but the skeleton, but $(first_of "$k") stands")
     if ! no_rpm "root's skeleton as rootfiles laid it"; then
-        if ! rpm_has rootfiles; then
+        rpm --root="$ROOTED" -q --quiet -- rootfiles >/dev/null 2>&1; q=$?
+        case $q in
+        0)
+            v=$(rpm --root="$ROOTED" -V -- rootfiles 2>&1); vr=$?
+            if [ "$vr" != 0 ] && { [ "$vr" != 1 ] || ! grep -qE '^([.SM5DLUGTP?]{9}|missing) ' <<<"$v"; }; then
+                U+=("root's skeleton as rootfiles laid it, since rpm -V could not read its record (exit $vr: $(first_of "$v"))")
+            else
+                while read -r flags rest; do
+                    p=${rest##* }
+                    case $p in /root/.bash_logout | /root/.bash_profile | /root/.bashrc | /root/.cshrc | /root/.tcshrc) ;; *) continue ;; esac
+                    [ -e "$R$p" ] || [ -L "$R$p" ] || continue
+                    case ${flags:0:1}${flags:2:1} in *[S5?]*) M+=("$p as rootfiles laid it, but rpm reads it changed: $flags"); break ;; esac
+                done <<<"$v"
+            fi ;;
+        1)
             for f in "${ROOT_SKELETON[@]}"; do
                 [ -e "$R/root/$f" ] || [ -L "$R/root/$f" ] || continue
                 M+=("/root/$f as rootfiles laid it, but rootfiles is not installed"); break
-            done
-        else
-            while read -r flags rest; do
-                p=${rest##* }
-                case $p in /root/.bash_logout | /root/.bash_profile | /root/.bashrc | /root/.cshrc | /root/.tcshrc) ;; *) continue ;; esac
-                [ -e "$R$p" ] || [ -L "$R$p" ] || continue
-                case ${flags:0:1}${flags:2:1} in *[S5?]*) M+=("$p as rootfiles laid it, but rpm reads it changed: $flags"); break ;; esac
-            done < <(rpm --root="$ROOTED" -V -- rootfiles 2>/dev/null)
-        fi
+            done ;;
+        *) U+=("root's skeleton as rootfiles laid it, since rpm -q could not say whether rootfiles is installed (exit $q)") ;;
+        esac
     fi
     while IFS= read -r h; do
-        case $h in /home/?*) ;; *) continue ;; esac
+        case $h in /home/?* | /var/home/?*) ;; *) continue ;; esac
         outside "$h" && continue
-        k=$(found "$h" -mindepth 1 -maxdepth 1 -not -name .ssh -not -name '.*history' -not -name .lesshst -not -name .viminfo)
-        while IFS= read -r e; do
-            [ -n "$e" ] || continue
-            same_file "$e" "/etc/skel/${e##*/}" && continue
-            M+=("nothing in $h but copies of /etc/skel's files, but $e stands"); break
-        done <<<"$k"
+        e=$(skel_extra "$h")
+        [ -z "$e" ] || M+=("nothing in $h but copies of /etc/skel's entries, but $e stands")
     done < <(ssh_homes)
     report 2.25
 fi

@@ -1336,26 +1336,29 @@ boot_id() {
 # end_children: each session as_fed left running ended, a termination first, then a kill
 # for any still standing a second later. The walk's EXIT trap. A command started in the
 # instant before an interrupt may not yet lead its own session, so no group bears its pid:
-# it is then signalled by its pid alone, which ends it before setsid makes the session.
-# Each record is kept until its pid is gone, so a walk typed again still finds one that
-# outlived the kill.
+# it is then signalled by its pid alone, which ends it before setsid makes the session,
+# and only while its start time is still the one recorded, so a pid the kernel gave to
+# another process after the command ended is never signalled. Each record is kept until
+# its command is gone, so a walk typed again still finds one that outlived the kill.
 end_children() {
     local f p left=() i
     [ -n "$CHILDREN" ] && [ -d "$CHILDREN" ] || return 0
+    # ours PID: PID is still the command its record names, by its start time
+    ours() { local t; t=$(head -n 1 -- "$CHILDREN/$1" 2>/dev/null) && [ -n "$t" ] && [ "$(started "$1")" = "$t" ]; }
     for f in "$CHILDREN"/*; do
         [ -e "$f" ] || continue
         p=${f##*/}
-        if kill -TERM -- "-$p" 2>/dev/null || kill -TERM -- "$p" 2>/dev/null; then left+=("$p")
+        if kill -TERM -- "-$p" 2>/dev/null || { ours "$p" && kill -TERM -- "$p" 2>/dev/null; }; then left+=("$p")
         else rm -f -- "$f"; fi
     done
     for i in 1 2 3 4 5 6 7 8 9 10 11; do
         for p in "${!left[@]}"; do
-            kill -0 -- "-${left[$p]}" 2>/dev/null || kill -0 -- "${left[$p]}" 2>/dev/null && continue
+            kill -0 -- "-${left[$p]}" 2>/dev/null || { ours "${left[$p]}" && kill -0 -- "${left[$p]}" 2>/dev/null; } && continue
             rm -f -- "$CHILDREN/${left[$p]}"; unset "left[$p]"
         done
         [ "${#left[@]}" -gt 0 ] || return 0
         if [ "$i" = 10 ]; then
-            for p in "${left[@]}"; do kill -KILL -- "-$p" 2>/dev/null || kill -KILL -- "$p" 2>/dev/null; done
+            for p in "${left[@]}"; do kill -KILL -- "-$p" 2>/dev/null || { ours "$p" && kill -KILL -- "$p" 2>/dev/null; }; done
         fi
         sleep 0.1
     done

@@ -86,7 +86,8 @@ EOF
 cat >"$B/rpm" <<'EOF'
 #!/bin/bash
 # stand-in rpm --root=R -q --quiet -- PKG, and rpm --root=R -qa: the world's package list.
-# rpm --root=R -V -- PKG: the world's rpm-verify lines, and exit 1 where it stands.
+# rpm --root=R -V -- PKG: the world's rpm-verify lines, and exit 1 where it stands; where
+# the world's rpm-verify-fails stands, rpm's words for a database it cannot open, exit 2.
 # On a root with no database it makes a new and empty one, under which nothing is
 # installed, as rpm 6.1.0 does (measured on 2026-11-27).
 echo "rpm $*" >>"$MAKE_WORLD/calls"
@@ -95,7 +96,9 @@ db=$r/usr/lib/sysimage/rpm/rpmdb.sqlite
 if [ ! -f "$db" ]; then mkdir -p -- "${db%/*}" && : >"$db"; case " $* " in *" -qa "*) exit 0 ;; *) exit 1 ;; esac; fi
 case " $* " in
 *" -qa "*) cat "$MAKE_WORLD/packages" 2>/dev/null; exit 0 ;;
-*" -V "*) [ -f "$MAKE_WORLD/rpm-verify" ] || exit 0; cat "$MAKE_WORLD/rpm-verify"; exit 1 ;;
+*" -V "*)
+    [ ! -f "$MAKE_WORLD/rpm-verify-fails" ] || { echo "error: cannot open Packages database in /var/lib/rpm" >&2; exit 2; }
+    [ -f "$MAKE_WORLD/rpm-verify" ] || exit 0; cat "$MAKE_WORLD/rpm-verify"; exit 1 ;;
 *" -q "*) grep -qx -- "${@: -1}" "$MAKE_WORLD/packages" 2>/dev/null ;;
 *) exit 97 ;;
 esac
@@ -286,6 +289,8 @@ for x in ${g//,/ }; do
     awk -F: -v OFS=: -v x="$x" -v n="$n" '$1 == x { $4 = ($4 == "" ? n : $4 "," n) } 1' "$R/etc/group" >"$R/etc/group.new" && mv "$R/etc/group.new" "$R/etc/group"
 done
 mkdir -p "$R/home/$n"; echo "$R/home/$n $uid" >>"$MAKE_WORLD/owners"
+# A world file at-useradd: run in the world's folder once the home is made.
+[ ! -f "$MAKE_WORLD/at-useradd" ] || (cd "$MAKE_WORLD" && bash at-useradd)
 # A world file useradd-partway: the account is written, and useradd fails after it.
 [ ! -e "$MAKE_WORLD/useradd-partway" ] || { echo "useradd: cannot set SELinux context for home directory /home/$n" >&2; exit 12; }
 EOF
@@ -540,7 +545,8 @@ PY
     printf '%s\n' 'weaver:x:1000:' 'wheel:x:10:weaver' >>"$r/etc/group"
     mkdir -p "$r/home/weaver"; echo "$r/home/weaver 1000" >>"$w/owners"
     # its home holds what useradd copies from /etc/skel, which 2.25 keeps
-    mkdir -p "$r/etc/skel"; echo "# skel .bashrc" >"$r/etc/skel/.bashrc"; cp "$r/etc/skel/.bashrc" "$r/home/weaver/.bashrc"
+    mkdir -p "$r/etc/skel/.config/app"; echo "# skel .bashrc" >"$r/etc/skel/.bashrc"; echo "a=1" >"$r/etc/skel/.config/app/settings"
+    cp -r "$r/etc/skel/." "$r/home/weaver/"
     printf '%s\n' 'root:!:20417:0:99999:7:::' 'weaver:$6$stand-in$hash:0:0:99999:7:::' >"$r/etc/shadow"
     mkdir -p "$r/etc/ssh/sshd_config.d"
     # the resolver's port 5355 off
@@ -790,6 +796,14 @@ unread_row root python3 "A4" "^A4 +unread +Not read: the stack's program check, 
     "with no python3, the stack's program check is unread"
 unread_row root ss "I9" '^I9 +unread +Not read: what listens on port 5355, since ss is not on this machine\.$' \
     "with no ss on the running machine, what listens on 5355 is unread" 'touch running'
+# rpm -V that cannot read rootfiles' record leaves root's skeleton unread, never read as
+# unchanged.
+complete rpmv; touch "$S/w/rpmv/rpm-verify-fails"
+rc=$(run_cp rpmv rpm-verify-fails root)
+[ "$rc" = 3 ] && [ "$(status_of rpm-verify-fails 2.25)" = unread ] \
+    && grep -qE "^2\.25 +unread +Not read: root's skeleton as rootfiles laid it, since rpm -V could not read its record \(exit 2: error: cannot open Packages database in /var/lib/rpm\)\.$" "$S/out/rpm-verify-fails.txt" \
+    && ok "check-parts 2.25: rpm -V that cannot read rootfiles' record leaves the skeleton unread" \
+    || { bad "check-parts 2.25: rpm -V failing: exit $rc"; grep -E '^2\.25 ' "$S/out/rpm-verify-fails.txt" | sed 's/^/      | /'; }
 complete unread-mixed; sed -i s/^VERSION_ID=45/VERSION_ID=44/ "$S/w/unread-mixed/root/etc/os-release"
 rc=$(DROP_PATH=$(path_without root rpm) run_cp unread-mixed unread-mixed root)
 [ "$rc" = 1 ] && grep -qx 'A1    missing  Fedora 45, the release reads 44, and not read: cloud-init removed, since rpm is not on this machine' "$S/out/unread-mixed.txt" \
@@ -988,8 +1002,11 @@ mutate 2.25 "a skeleton name in root's home that is a link is missing" 'rm -f ro
 mutate 2.25 "the installer's kickstart in root's home is missing" 'echo "rootpw --iscrypted x" >root/root/anaconda-ks.cfg' "nothing in /root but the skeleton, but /root/anaconda-ks.cfg stands"
 mutate 2.25 "root's .bashrc changed from rootfiles' copy is missing" 'echo "S.5....T.  c /root/.bashrc" >rpm-verify' "/root/.bashrc as rootfiles laid it, but rpm reads it changed: S\.5\.\.\.\.T\.$"
 mutate 2.25 "root's skeleton with rootfiles not installed is missing" 'sed -i /^rootfiles$/d packages' "/root/\.bash_logout as rootfiles laid it, but rootfiles is not installed"
-mutate 2.25 "a credential in a kept home is missing" 'echo "machine example" >root/home/weaver/.netrc' "nothing in /home/weaver but copies of /etc/skel's files, but /home/weaver/\.netrc stands"
-mutate 2.25 "a skeleton file in a kept home changed from /etc/skel's is missing" 'echo "export GH_TOKEN=x" >>root/home/weaver/.bashrc' "nothing in /home/weaver but copies of /etc/skel's files, but /home/weaver/\.bashrc stands"
+mutate 2.25 "a credential in a kept home is missing" 'echo "machine example" >root/home/weaver/.netrc' "nothing in /home/weaver but copies of /etc/skel's entries, but /home/weaver/\.netrc stands"
+mutate 2.25 "a skeleton file in a kept home changed from /etc/skel's is missing" 'echo "export GH_TOKEN=x" >>root/home/weaver/.bashrc' "nothing in /home/weaver but copies of /etc/skel's entries, but /home/weaver/\.bashrc stands"
+mutate 2.25 "a file in a kept home's skeleton folder that /etc/skel lacks is missing" 'echo token >root/home/weaver/.config/app/token' "nothing in /home/weaver but copies of /etc/skel's entries, but /home/weaver/\.config/app/token stands"
+mutate 2.25 "a credential in a kept home that is a link within the root is missing" 'echo "svc:x:985:985::/home/svc:/sbin/nologin" >>root/etc/passwd && mkdir -p root/srv/svc && echo "machine example" >root/srv/svc/.netrc && ln -s ../srv/svc root/home/svc' "nothing in /home/svc but copies of /etc/skel's entries, but /home/svc/\.netrc stands"
+mutate 2.24 "a name in /home holding a line break is missing" 'mkdir "root/home/$(printf "old\\nuser")"' "no name in /home holding a line break"
 mutate 2.24 "a key in a home no account names is missing" 'mkdir -p root/home/olduser/.ssh && echo key >root/home/olduser/.ssh/id_ed25519' 'nothing in /home/olduser/.ssh, but /home/olduser/.ssh/id_ed25519 stands'
 mutate 2.24 "a key in a hidden home no account names is missing" 'mkdir -p root/home/.olduser/.ssh && echo key >root/home/.olduser/.ssh/id_ed25519' 'nothing in /home/.olduser/.ssh, but /home/.olduser/.ssh/id_ed25519 stands'
 mutate 2.24 "a home that leads out of the root read is missing" 'ln -s /nonexistent-weaver-home root/home/away' 'nothing in /home/away/.ssh, but /home/away leads out of the root'
@@ -1416,6 +1433,18 @@ fc_refuses c4t fc-home-file root 1 '^Not finished\. /home/\.netrc stands, and no
 copy c4j; mkdir -p "$S/w/c4j/root/var"; mv "$S/w/c4j/root/home" "$S/w/c4j/root/var/home"; ln -s var/home "$S/w/c4j/root/home"
 mkdir -p "$S/w/c4j/root/var/home/olduser"
 fc_refuses c4j fc-home-linked root 1 '^Not finished\. /home/olduser stands, and no account names it as its home' "a /home that is a link is read through" plan "${FC_ARGS[@]}"
+# A layout whose /home leads to /var/home, its homes named under /var/home, reads as one:
+# each entry is compared by the folder it stands in, resolved, and its name.
+copy c4v; mkdir -p "$S/w/c4v/root/var"; mv "$S/w/c4v/root/home" "$S/w/c4v/root/var/home"; ln -s var/home "$S/w/c4v/root/home"
+sed -i 's#:/home/maker:#:/var/home/maker:#' "$S/w/c4v/root/etc/passwd"
+rc=$(run_fc c4v fc-var-home root plan "${FC_ARGS[@]}")
+[ "$rc" = 0 ] && grep -q '^Ready\.' "$S/out/fc-var-home.txt" && ok "finish-copy plan: homes named under /var/home, with /home leading there, are named homes" \
+    || { bad "finish-copy plan: the /var/home layout: exit $rc"; sed 's/^/      | /' "$S/out/fc-var-home.txt"; }
+mkdir -p "$S/w/c4v/root/var/home/olduser"
+fc_refuses c4v fc-var-home-stray root 1 '^Not finished\. /home/olduser stands, and no account names it as its home' "and a stray beside them is still refused" plan "${FC_ARGS[@]}"
+# A name holding a line break is one name, never two lines that might each match a home.
+copy c4w; mkdir "$S/w/c4w/root/home/$(printf 'maker\nx')"
+fc_refuses c4w fc-home-break root 1 '^Not finished\. /home/maker$' "a name in /home holding a line break is one name, and refused" plan "${FC_ARGS[@]}"
 copy c4k; mkdir -p "$S/w/c4k/root/root/.ssh"; echo key >"$S/w/c4k/root/root/.ssh/authorized_keys"
 rc=$(run_fc c4k fc-plan-h3 root plan "${FC_ARGS[@]}")
 [ "$rc" = 0 ] && grep -qx "Every part stands but the copy's own: F3 H1 H3 ${COPY_MISSING#F3 H1 }." "$S/out/fc-plan-h3.txt" \
@@ -1496,6 +1525,15 @@ rc=$(run_fc jd fc-job-ssh-off root job "${FC_ARGS[@]}")
     && grep -q '^weaver-finish: The cut is made, so no account can log in over SSH' "$S/w/jd/root/dev/ttyS0" && ! grep -q '^systemctl poweroff$' "$S/w/jd/calls" \
     && ok "finish-copy job: SSH that cannot be turned off after the cut refuses, with systemctl's words, and nothing powers off" \
     || { bad "finish-copy job: a disable that fails: exit $rc"; sed 's/^/      | /' "$S/out/fc-job-ssh-off.txt"; }
+# The starting account's home keeps nothing but copies of /etc/skel's entries: what stands
+# beside them before the cut, here laid just after useradd makes the home, is cut, read
+# before the cut, so seal does not refuse after it.
+copy jk; echo 'echo "machine example" >root/home/weaver/.netrc && mkdir -p root/home/weaver/.cache/x' >"$S/w/jk/at-useradd"
+rc=$(run_fc jk fc-job-kept root job "${FC_ARGS[@]}")
+rm -f "$S/w/jk/running"; rc2=$(run_cp jk fc-job-kept-after root)
+if [ "$rc" = 0 ] && [ "$rc2" = 0 ] && [ ! -e "$S/w/jk/root/home/weaver/.netrc" ] && [ ! -e "$S/w/jk/root/home/weaver/.cache" ] && [ -d "$S/w/jk/root/home/weaver" ]; then
+    ok "finish-copy job: the starting account's home keeps /etc/skel's copies alone, and every part is ok after"
+else bad "finish-copy job: a kept home's extras: job $rc, after $rc2: $(ls -A "$S/w/jk/root/home/weaver" | tr '\n' ' ')"; grep -E ' missing ' "$S/out/fc-job-kept-after.txt" | sed 's/^/      | /'; sed 's/^/      | /' "$S/out/fc-job-kept.txt" | tail -n 5; fi
 copy j1; echo "S.5....T.  c /root/.cshrc" >"$S/w/j1/rpm-verify"
 rc=$(run_fc j1 fc-job root job "${FC_ARGS[@]}")
 r=$S/w/j1/root
@@ -1590,6 +1628,7 @@ while IFS='|' read -r f brk fix rx; do
     else bad "finish-copy job: a second start after $f refusing: start $rc, job $rc2, after $rc3, lines off: $off"; sed 's/^/      | /' "$S/out/fc-again-job-$f.txt" | tail -n 8; fi
 done <<'ROWS'
 session|echo "999 999" >sessions|echo "0 0" >sessions|^Not finished\. maker still has a session after 120 seconds\.$
+rpm-verify|touch rpm-verify-fails|rm rpm-verify-fails|^Not finished\. rpm could not read rootfiles' record: error: cannot open Packages database
 orphan-late|echo "mkdir root/home/olduser" >at-terminate|rm at-terminate && rmdir root/home/olduser|^Not finished\. /home/olduser stands, and no account names it as its home
 ssh-link-late|echo "rm -rf root/root/.ssh && mkdir -p root/srv/keys && ln -s /srv/keys root/root/.ssh" >at-terminate|rm at-terminate root/root/.ssh|^Not finished\. /root/\.ssh is a link to /srv/keys, so the cut would leave what it leads to in the image\.$
 procs|echo 999 >procs|echo 0 >procs|^Not finished\. Processes of maker still run 30 seconds after its last session ended\.$

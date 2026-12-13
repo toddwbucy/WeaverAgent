@@ -1948,14 +1948,22 @@ kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
 # A command the walk starts in the instant before an interrupt does not yet lead its own
 # session, so no group bears its pid. end_children, run alone, ends one: here a child of the
 # shell that runs it, in that shell's own group, stands in for it, and its record goes
-# once it is gone.
+# once it is gone. A record whose start time is not the pid's now, as where the kernel gave
+# the pid to another process, is not signalled by the pid.
 mkdir -p "$S/ec"
-ec_out=$(CHILDREN=$S/ec bash -c "$(awk '/^end_children\(\) \{/,/^}/' "$ROOT/walk/weaver-setup")"'
-sleep 60 </dev/null >/dev/null 2>&1 & p=$!; echo record >"$CHILDREN/$p"
+ec_fns=$(awk '/^started\(\) \{/,/^}/; /^end_children\(\) \{/,/^}/' "$ROOT/walk/weaver-setup")
+ec_out=$(CHILDREN=$S/ec bash -c "$ec_fns"'
+sleep 60 </dev/null >/dev/null 2>&1 & p=$!
+for i in $(seq 30); do [ -n "$(started "$p")" ] && break; sleep 0.1; done
+started "$p" >"$CHILDREN/$p"
 end_children
 if kill -0 "$p" 2>/dev/null; then echo "standing"; kill -KILL "$p"; else echo "gone"; fi
-[ -e "$CHILDREN/$p" ] && echo "kept" || echo "removed"')
-[ "$ec_out" = "$(printf 'gone\nremoved')" ] && ok "W7: a command not yet leading its own session is ended by its pid at the walk's end, and its record goes with it" \
+[ -e "$CHILDREN/$p" ] && echo "kept" || echo "removed"
+sleep 60 </dev/null >/dev/null 2>&1 & q=$!; echo 1 >"$CHILDREN/$q"
+end_children
+if kill -0 "$q" 2>/dev/null; then echo "standing"; kill -KILL "$q"; else echo "gone"; fi')
+[ "$ec_out" = "$(printf 'gone\nremoved\nstanding')" ] \
+    && ok "W7: a command not yet leading its own session is ended by its pid at the walk's end, its record going with it, and a pid whose start time is not the recorded one is left alone" \
     || bad "W7: end_children and a command outside its own session: $(tr '\n' ' ' <<<"$ec_out")"
 world p2; printf 'expired\n' >"$S/w/p2/web/pair-outcomes"
 rc=$(rc_of walk root p2 pair-expired-stop "The code expires, and the person stops." < <(printf %s "$DISKS$PAIR"$'stop\n'))

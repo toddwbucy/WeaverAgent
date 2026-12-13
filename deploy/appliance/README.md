@@ -779,8 +779,10 @@ copy" gives the procedure.
   the cut reads no home but an account's. `lost+found` is the filesystem's own only as a
   real folder of root's with mode 0700, the preparing account's name is no exemption where
   `/etc/passwd` names another home for it, and a `/home` that is a link is read through.
-  The job reads the homes again before the cut, since the account could change them while
-  its sessions ran. **A home that
+  Each entry and each named home is compared by the folder it stands in, resolved, and its
+  name, so a `/home` that leads to `/var/home`, with its homes named there, reads as one,
+  and a name holding a line break is one name. The job reads the homes again before the
+  cut, since the account could change them while its sessions ran. **A home that
   leads out of the copy refuses** where the job runs over a mounted copy, since the cut
   would remove an SSH folder outside it.
 - **Every refusal for a program that failed names it** with the first line the program
@@ -802,8 +804,10 @@ copy" gives the procedure.
   that neither the cut nor `seal` does, after reading the homes again as `plan` does. Then the cut: `userdel` first, without `-r`, then
   the home and the mail spool, the account files' backups and the job's record, the sudo
   rules, step 2's files, every authorized key, every account's SSH folder and every one
-  in a folder of `/home` (2.24), everything in root's home but its skeleton, and a skeleton
-  file `rpm -V` reads as changed from rootfiles' copy (2.25), the
+  in a folder of `/home` (2.24), everything in root's home but its skeleton, a skeleton
+  file `rpm -V` reads as changed from rootfiles' copy, and in every other home the job
+  keeps, under `/home` or `/var/home`, whatever is not a copy of `/etc/skel`'s entries at
+  any depth (2.25), all read before the cut, which refuses where rpm cannot answer, the
   host keys, the machine identity,
   NetworkManager's and chrony's state, and the timers' stamps. Then SSH off:
   `sshd.service` and `sshd.socket`, each disabled where it is enabled (2.23). `dnf clean
