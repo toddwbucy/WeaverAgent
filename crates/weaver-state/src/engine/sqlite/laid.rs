@@ -228,18 +228,30 @@ pub(crate) fn entry_rows<'a>(
     rows.into_iter()
         .enumerate()
         .map(|(index, mut row)| {
-            let values = table
+            let values: Vec<Option<&'a RawValue>> = table
                 .column
                 .iter()
                 .map(|column| row.remove(&column.name))
                 .collect();
-            match row.keys().next() {
-                Some(extra) => Err(format!(
+            if let Some(extra) = row.keys().next() {
+                return Err(format!(
                     "row {index} of {} names {extra}, which is not its column",
                     table.name
-                )),
-                None => Ok(values),
+                ));
             }
+            // An `integer` or `boolean` key is the table's rowid, which the
+            // engine assigns where none is bound, past `NOT NULL`: a row
+            // holding no key is refused here, before the insert.
+            let key = table
+                .column
+                .iter()
+                .zip(&values)
+                .find(|(column, _)| column.name == table.key)
+                .and_then(|(_, raw)| *raw);
+            if key.is_none_or(|raw| raw.get().trim() == "null") {
+                return Err(format!("row {index} of {} holds no key", table.name));
+            }
+            Ok(values)
         })
         .collect()
 }
@@ -248,13 +260,16 @@ pub(crate) fn entry_rows<'a>(
 /// per `weaver-state-Spec` section 3: each value by its JSON type, a `json`
 /// column's as its spelling, so the table's own types and checks are the
 /// floor under admin's judgment. A row the table refuses fails the
-/// statement, and the caller's transaction rolls back whole.
+/// statement, and the caller's transaction rolls back whole. An entry that
+/// is not rows of its table answers its shape's fault, and a statement that
+/// fails answers the engine's error, so the caller tells a refusal from a
+/// store that failed.
 pub(crate) fn land_rows(
     transaction: &rusqlite::Transaction<'_>,
     table: &DeclaredTable,
     value: &str,
-) -> Result<(), String> {
-    let rows = entry_rows(table, value)?;
+) -> Result<(), RowsFault> {
+    let rows = entry_rows(table, value).map_err(RowsFault::Shape)?;
     let names: Vec<String> = table
         .column
         .iter()
@@ -268,19 +283,29 @@ pub(crate) fn land_rows(
             names.join(", "),
             marks.join(", ")
         ))
-        .map_err(|e| e.to_string())?;
+        .map_err(RowsFault::Engine)?;
     for row in rows {
         let values: Vec<rusqlite::types::Value> = table
             .column
             .iter()
             .zip(row)
             .map(|(column, raw)| bound(column.column_type, raw))
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<_, _>>()
+            .map_err(RowsFault::Shape)?;
         insert
             .execute(rusqlite::params_from_iter(values))
-            .map_err(|e| format!("{e}"))?;
+            .map_err(RowsFault::Engine)?;
     }
     Ok(())
+}
+
+/// Why an entry's rows did not land: the entry is not rows of its table,
+/// which is a refusal, or the engine's statement failed, which the caller
+/// sorts into a refusal or a store's failure as it sorts every landing's.
+#[derive(Debug)]
+pub(crate) enum RowsFault {
+    Shape(String),
+    Engine(rusqlite::Error),
 }
 
 /// One value bound by its JSON type: null as `NULL`, a boolean as 1 or 0, an

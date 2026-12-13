@@ -317,7 +317,7 @@ fn member_entry(
     // opener's sha256 and its catalog this store's, is adopted whole, one
     // under another is refused and the member stands empty, and the
     // `restored` ask answers whichever it was, immediately and from here on.
-    let restored = match (schema_refused, handed) {
+    let restored = match (schema_refused.clone(), handed) {
         (Some(reason), _) => Restored::Refused(reason),
         (None, None) => Restored::Empty,
         (None, Some(save_point)) => {
@@ -367,6 +367,7 @@ fn member_entry(
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused,
     };
     let code = serve(lines, preload, preload_socket, &mut custody);
     // **An unacknowledged part does not outlive the member**, per
@@ -460,6 +461,10 @@ struct Custody<'a> {
     /// later `snapshot` answers nothing, so no save point of this member's
     /// is taken over a gap.
     unlanded: Option<String>,
+    /// **The laid schema's refusal, where it did not stand**: every
+    /// `snapshot` answers nothing, so no save point is stamped with a laid
+    /// file whose tables the holdings lack.
+    schema_refused: Option<String>,
 }
 
 /// **Land one distillate, or say it did not land and remember it** (N2):
@@ -784,6 +789,14 @@ fn answer_frame(
         // ruling of 2026-10-08 that both readers enforce it. An empty store has no
         // position and its stamp names no run and sequence zero.
         Ask::Snapshot { ordinal } => {
+            // **No save point under a schema that did not stand**: its
+            // stamp would name a laid file whose tables the holdings lack,
+            // and a `Seeding` run asks no `restored` to learn the refusal.
+            if let Some(reason) = &custody.schema_refused {
+                return Err(weaver_state::CustodyFault::SavePoint(format!(
+                    "the laid schema did not stand ({reason})"
+                )));
+            }
             // **No save point over holdings that missed a landing** (N2).
             if let Some(fault) = &custody.unlanded {
                 return Err(weaver_state::CustodyFault::SavePoint(format!(

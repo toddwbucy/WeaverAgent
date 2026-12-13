@@ -213,6 +213,55 @@ fn a_row_naming_another_column_is_refused_whole() {
     assert_eq!(store.held().expect("counts"), 0);
 }
 
+/// **A row holding no key is refused whole**, an `integer` key among them:
+/// such a key is the table's rowid, which the engine would assign past
+/// `NOT NULL`. Both an absent key and a null one refuse, and the table
+/// holds no row. Perturbation: drop the key's check from `entry_rows` and
+/// the row lands under a key the engine made up.
+#[test]
+fn a_row_holding_no_key_is_refused_whole() {
+    for value in [r#"[{"parent":1}]"#, r#"[{"id":null,"parent":1}]"#] {
+        let mut store = stood("");
+        let refused = store.land(&install_write("r-1", 1, "tree", value));
+        assert!(
+            matches!(refused, Err(CustodyFault::LandingRefused(ref why)) if why.contains("holds no key")),
+            "{value}: {refused:?}"
+        );
+        assert_eq!(count(&store, "tree"), 0, "{value}: no row stands");
+    }
+}
+
+/// **A store that fails under the rows is a failure, not a refusal**: with
+/// the store's pages capped so that the event and field rows fit and the
+/// declared row does not, the landing answers `LandingFailed`, which the
+/// member notes so no later save point is taken over the gap. Perturbation:
+/// answer every engine error from the rows `LandingRefused` and this one
+/// is a refusal.
+#[test]
+fn a_store_that_fails_under_the_rows_answers_landing_failed() {
+    let mut store = stood("");
+    let pages: i64 = store
+        .connection
+        .query_row("PRAGMA page_count", [], |row| row.get(0))
+        .expect("counts");
+    let body = "x".repeat(60_000);
+    let value = format!(r#"[{{"name":"a","body":"{body}"}}]"#);
+    store
+        .connection
+        .query_row(
+            &format!("PRAGMA max_page_count = {}", pages + 24),
+            [],
+            |_| Ok(()),
+        )
+        .expect("caps");
+    let failed = store.land(&install_write("r-1", 1, "things", &value));
+    assert!(
+        matches!(failed, Err(CustodyFault::LandingFailed(ref why)) if why.contains("full")),
+        "{failed:?}"
+    );
+    assert_eq!(store.held().expect("counts"), 0, "the landing rolled back");
+}
+
 /// **A loop's write never lands in a declared table**, a cut the operator
 /// approved on 2026-12-11: a `state.write` carrying its turn lands in
 /// `event` and `field` alone, whatever its key names. Perturbation: drop

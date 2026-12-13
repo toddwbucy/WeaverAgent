@@ -188,7 +188,10 @@ impl Store for Sqlite {
                 .find(|(key, _)| key == "value")
                 .map(|(_, value)| value.as_str())
                 .unwrap_or("null");
-            laid::land_rows(&transaction, table, value).map_err(CustodyFault::LandingRefused)?;
+            laid::land_rows(&transaction, table, value).map_err(|fault| match fault {
+                laid::RowsFault::Shape(why) => CustodyFault::LandingRefused(why),
+                laid::RowsFault::Engine(e) => landing_fault(e),
+            })?;
         }
         transaction.commit().map_err(landing_fault)
     }

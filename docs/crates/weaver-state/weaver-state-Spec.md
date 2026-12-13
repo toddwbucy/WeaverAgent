@@ -358,7 +358,10 @@ itself**, so a value its column cannot hold is refused by the store and not only
 admin's judgment at Install state (`weaver-admin-Spec` section 4): `STRICT` refuses a
 value the column's type cannot hold without loss, the first check refuses a `boolean`
 other than 0 and 1, and the second refuses text that is not well-formed JSON. A null
-passes both checks, and `NOT NULL` alone refuses it where the column is required.
+passes both checks, and `NOT NULL` alone refuses it where the column is required. An
+`integer` or `boolean` key is the table's rowid, which the engine assigns where none is
+bound, past `NOT NULL`, so the member refuses a row holding no key, absent or null,
+before the insert.
 `STRICT` converts a value it can hold without loss, the text `7` in an `integer` column
 among them, so admin's judgment of each value's JSON type stays the exact rule and the
 table is the floor under it. The two checks are the store's spelling of the file's
@@ -413,7 +416,9 @@ fault on its standard error and answers the `restored` ask with the refusal
 `query-refused: <name>` (section 4), so the load refuses before the harness authors
 `load`. A schema whose bytes do not digest to the opener's sha256, or that the floor's
 schema grammar refuses, answers `schema-refused: file`, and one with a table the engine
-will not stand answers `schema-refused: <table>`. **What a declared table does not admit has nowhere to land**: the rows a
+will not stand answers `schema-refused: <table>`. A member whose laid schema did not
+stand answers no `snapshot`, since a `Seeding` run asks no `restored`, so no save point
+is stamped with a laid file whose tables the holdings lack. **What a declared table does not admit has nowhere to land**: the rows a
 `Seeding` run's turnless `state.write` carries land in the same transaction as its event
 and field rows (section 4), so a row the table refuses rolls the landing back whole, by
 the transaction rule of section 4, and answers `LandingRefused`: the trace keeps the

@@ -1064,8 +1064,9 @@ fn scan_room_file(
     };
     // **A save-point format this crate does not read refuses** (K2): a
     // stamp line naming another version is a member newer than this admin,
-    // after a rollback of the install, and its file may be the newest
-    // state; left in place silently, an older save point would load.
+    // after a rollback of the install, or one older, written before an
+    // update. Either file may be the newest state; left in place silently,
+    // an older save point would load.
     if let Some(version) = serde_json::from_slice::<serde_json::Value>(&head[..end])
         .ok()
         .and_then(|stamp| stamp.get("weaver-save-point").and_then(|v| v.as_u64()))

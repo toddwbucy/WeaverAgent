@@ -304,6 +304,7 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let finished = |dir: &std::path::Path| {
         std::fs::read_dir(dir)
@@ -445,6 +446,7 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -494,6 +496,7 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("before any failed landing the snapshot answers");
@@ -545,6 +548,7 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let answered = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("at the standing bound the snapshot answers");
@@ -555,6 +559,48 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         .expect_err("past the bound the snapshot answers nothing");
     assert!(
         format!("{refused:?}").contains("past the bound of 16"),
+        "{refused:?}"
+    );
+    assert!(custody.pending.is_none(), "no part is pending");
+    let left: Vec<_> = std::fs::read_dir(&scratch.0)
+        .expect("lists")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert!(left.is_empty(), "the room holds no file: {left:?}");
+}
+
+/// **No save point is taken under a laid schema that did not stand**: its
+/// stamp would name a laid file whose tables the holdings lack, and a
+/// `Seeding` run asks no `restored` to learn the refusal. With the custody
+/// holding the schema's refusal, the `snapshot` ask is an `Err` naming it,
+/// no part is pending and the room holds no file. Perturbation: drop the
+/// refusal's check from the snapshot and it answers.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_snapshot_under_a_refused_schema_answers_nothing() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-snapshot-refused-schema-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: &"a".repeat(64),
+        restored: weaver_state::Restored::Refused("query-refused: wipe".into()),
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: Some("query-refused: wipe".into()),
+    };
+    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
+        .expect_err("under a refused schema the snapshot answers nothing");
+    assert!(
+        format!("{refused:?}").contains("the laid schema did not stand (query-refused: wipe)"),
         "{refused:?}"
     );
     assert!(custody.pending.is_none(), "no part is pending");
@@ -601,6 +647,7 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect_err("a run past 128 bytes answers nothing");
@@ -841,6 +888,7 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let read = |custody: &mut Custody<'_>, key: &str| {
         answer_frame(&Ask::Read { key: key.into() }, custody).expect("answers")
