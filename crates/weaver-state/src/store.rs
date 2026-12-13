@@ -85,21 +85,28 @@ pub struct ProvenQuery {
 /// **Why the laid schema did not stand**: a table the engine refused, or a
 /// named query that did not prove, with the query's name. The member says
 /// the fault on its standard error and answers the `restored` ask with the
-/// refusal, so the load refuses before `load` is authored.
+/// refusal, so the load refuses before `load` is authored. A store that
+/// failed while the schema stood, no fault of the schema's, is `Store`: the
+/// member exits as it does for every store fault at open, and answers no
+/// `restored` that would blame the schema.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SchemaRefusal {
     Table { name: String, fault: String },
     Query { name: String, fault: String },
+    Store { fault: String },
 }
 
 impl SchemaRefusal {
     /// The reason the `restored` ask answers: `query-refused: <name>` for a
     /// query, per `weaver-harness-state-contract` section 2, and
     /// `schema-refused: <name>` for a table the engine would not stand.
+    /// A store's failure is no refusal and the member answers none for it, so
+    /// its reason names the store and never the schema.
     pub fn reason(&self) -> String {
         match self {
             SchemaRefusal::Table { name, .. } => format!("schema-refused: {name}"),
             SchemaRefusal::Query { name, .. } => format!("query-refused: {name}"),
+            SchemaRefusal::Store { .. } => "store-failed".into(),
         }
     }
 }

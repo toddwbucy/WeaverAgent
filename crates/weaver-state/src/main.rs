@@ -297,9 +297,20 @@ fn member_entry(
         .as_ref()
         .map(|laid| laid.sha256.clone())
         .unwrap_or_else(|| weaver_state::save_point::NO_SCHEMA_FILE.to_string());
-    let schema_refused = laid
+    let schema_refused = match laid
         .as_ref()
-        .and_then(|laid| stand_laid_schema(store.as_mut(), laid).err());
+        .map(|laid| stand_laid_schema(store.as_mut(), laid))
+    {
+        None | Some(Ok(())) => None,
+        Some(Err(LaidFault::Refused(reason))) => Some(reason),
+        Some(Err(LaidFault::Store(fault))) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"state_fault": format!("the store failed while the laid schema stood: {fault}")})
+            );
+            return std::process::ExitCode::FAILURE;
+        }
+    };
     // **The election's indexes are schema**, on the operator's ruling of
     // 2026-12-11 that the tee's filter is part of the schema: they stand
     // before a save point is judged, so the catalog a save point is compared
@@ -1192,18 +1203,27 @@ fn parse_laid_schema(line: &str) -> Result<Option<LaidSchema>, &'static str> {
     }))
 }
 
+/// Why the laid schema did not stand: the `restored` refusal it answers, or
+/// a store that failed, on which the member exits.
+#[derive(Debug, PartialEq, Eq)]
+enum LaidFault {
+    Refused(String),
+    Store(String),
+}
+
 /// **Stand the laid schema the opener carried**, per `weaver-state-Spec`
 /// section 3: its bytes digest to its sha256 and parse by the floor's schema
 /// grammar, then the store proves its queries and stands its tables. Answers
-/// the `restored` refusal where it does not stand, said on standard error.
-fn stand_laid_schema(store: &mut dyn Store, laid: &LaidSchema) -> Result<(), String> {
+/// the `restored` refusal where it does not stand, said on standard error,
+/// and the store's fault where the store failed under it.
+fn stand_laid_schema(store: &mut dyn Store, laid: &LaidSchema) -> Result<(), LaidFault> {
     use sha2::Digest;
     let refuse = |reason: String, fault: String| {
         eprintln!(
             "{}",
             serde_json::json!({"state_fault": format!("the laid schema does not stand: {fault}")})
         );
-        Err(reason)
+        Err(LaidFault::Refused(reason))
     };
     let digest = sha2::Sha256::digest(laid.bytes.as_bytes());
     let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -1224,6 +1244,7 @@ fn stand_laid_schema(store: &mut dyn Store, laid: &LaidSchema) -> Result<(), Str
     };
     match store.stand_schema(&schema) {
         Ok(()) => Ok(()),
+        Err(weaver_state::SchemaRefusal::Store { fault }) => Err(LaidFault::Store(fault)),
         Err(refusal) => {
             let fault = match &refusal {
                 weaver_state::SchemaRefusal::Table { name, fault } => {
@@ -1232,6 +1253,7 @@ fn stand_laid_schema(store: &mut dyn Store, laid: &LaidSchema) -> Result<(), Str
                 weaver_state::SchemaRefusal::Query { name, fault } => {
                     format!("query {name}: {fault}")
                 }
+                weaver_state::SchemaRefusal::Store { fault } => fault.clone(),
             };
             refuse(refusal.reason(), fault)
         }

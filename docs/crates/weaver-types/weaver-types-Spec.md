@@ -1125,7 +1125,10 @@ store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event` and
 `sqlite_`, the engine's, or `field_elected_`, the election's indexes
 (`weaver-state-Spec` section 3). **Nor `json_each` or `json_tree`**: a declared table of
 either name shadows the table-valued function a named query may read, so a query that
-calls it no longer prepares and the agent could not open. **Nor a name the cutover
+calls it no longer prepares and the agent could not open. **Nor `file`**: the member
+answers `schema-refused: file` where the file itself does not stand and
+`schema-refused: <table>` where a table does not (`weaver-state-Spec` section 3), so
+a table named `file` would give the first two meanings. **Nor a name the cutover
 engine's catalog creates**:
 state-content/1's tables `store_meta`, `content_block`, `statement_binding`,
 `binding_noun`, `pair_event`, `tool_pair`, `span`, `span_prefix`, `span_member`,
@@ -3578,8 +3581,8 @@ holds its `UnknownField` refusal by a perturbation-verified test as `[restore]`'
 lands section 2.1, each perturbation-verified. Template 1 parses whole, and the file
 with no `[election]` parses to no election. Each bound parses at its limit and refuses
 one past it: 32 tables, 32 columns, 32 queries, 65536 bytes and the statement's 8192.
-Each name the store holds refuses, each the cutover engine's catalog creates, and
-`json_each` and `json_tree`, as do a name outside the identifier rule, a second use of
+Each name the store holds refuses, each the cutover engine's catalog creates,
+`json_each`, `json_tree` and `file`, as do a name outside the identifier rule, a second use of
 a name, a key naming no column, a key on a column not required, a list as the key, a
 column type outside the four, an absent `required`, an unknown key in each
 table, and bytes that are not UTF-8. In the declaration, `[state-election]` refuses

@@ -231,6 +231,37 @@ fn a_row_holding_no_key_is_refused_whole() {
     }
 }
 
+/// **A key the rowid cannot take is refused, not failed**: an `integer` or
+/// `boolean` key is the rowid, which takes an integer alone, and the engine
+/// answers any other value with a type mismatch, which would read as a store
+/// that failed. A string, a real or an array in an `integer` key, and a
+/// string in a `boolean` key, are each refused whole before the insert, and
+/// a boolean in a `boolean` key lands. Perturbation: drop the key's type
+/// check and each answers `LandingFailed`.
+#[test]
+fn a_key_of_another_type_is_refused_whole() {
+    let flags = "[[table]]\nname = \"flags\"\nkey = \"on\"\n\n[[table.column]]\nname = \"on\"\ntype = \"boolean\"\nrequired = true\n";
+    for (table, value) in [
+        ("tree", r#"[{"id":"a"}]"#),
+        ("tree", r#"[{"id":1.5}]"#),
+        ("tree", r#"[{"id":[1]}]"#),
+        ("flags", r#"[{"on":"x"}]"#),
+    ] {
+        let mut store = stood(flags);
+        let refused = store.land(&install_write("r-1", 1, table, value));
+        assert!(
+            matches!(refused, Err(CustodyFault::LandingRefused(ref why)) if why.contains("not its column's type")),
+            "{value}: {refused:?}"
+        );
+        assert_eq!(count(&store, table), 0, "{value}: no row stands");
+    }
+    let mut store = stood(flags);
+    store
+        .land(&install_write("r-1", 1, "flags", r#"[{"on":true}]"#))
+        .expect("a boolean key lands");
+    assert_eq!(count(&store, "flags"), 1);
+}
+
 /// **A store that fails under the rows is a failure, not a refusal**: with
 /// the store's pages capped so that the event and field rows fit and the
 /// declared row does not, the landing answers `LandingFailed`, which the
@@ -426,4 +457,53 @@ fn a_schema_whose_query_does_not_prove_stands_nothing() {
         "{refused:?}"
     );
     assert!(!store.schema().expect("reads").contains("table things"));
+}
+
+/// **A transaction that does not open is the store's fault**: with the live
+/// connection already inside a transaction, the tables' transaction cannot
+/// open, and `stand_schema` answers `SchemaRefusal::Store`, never a table or
+/// a query refusal with no name. Perturbation: answer it as
+/// `SchemaRefusal::Table` and this fails.
+#[test]
+fn a_transaction_that_does_not_open_is_the_stores_fault() {
+    let mut store = Sqlite::stand().expect("stands");
+    store.connection.execute_batch("BEGIN").expect("begins");
+    let refused = store.stand_schema(&schema_with(""));
+    assert!(
+        matches!(refused, Err(crate::store::SchemaRefusal::Store { ref fault }) if fault.contains("does not open")),
+        "{refused:?}"
+    );
+}
+
+/// **A store that fails while a table stands is the store's fault**: with the
+/// live store's pages capped at what it holds, the proof on the scratch
+/// passes and the first declared table cannot take a page on the live
+/// connection, and `stand_schema` answers `SchemaRefusal::Store`, not the
+/// table's refusal, and stands nothing. Perturbation: answer every error
+/// from `CREATE TABLE` as the table's refusal and this fails.
+#[test]
+fn a_store_that_fails_under_a_table_is_the_stores_fault() {
+    let mut store = Sqlite::stand().expect("stands");
+    let pages: i64 = store
+        .connection
+        .query_row("PRAGMA page_count", [], |row| row.get(0))
+        .expect("counts");
+    store
+        .connection
+        .query_row(&format!("PRAGMA max_page_count = {pages}"), [], |_| Ok(()))
+        .expect("caps");
+    let refused = store.stand_schema(&schema_with(""));
+    assert!(
+        matches!(refused, Err(crate::store::SchemaRefusal::Store { ref fault }) if fault.contains("full")),
+        "{refused:?}"
+    );
+    let tables: i64 = store
+        .connection
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE name IN ('things', 'tree')",
+            [],
+            |row| row.get(0),
+        )
+        .expect("counts");
+    assert_eq!(tables, 0, "nothing stands");
 }

@@ -361,7 +361,11 @@ other than 0 and 1, and the second refuses text that is not well-formed JSON. A 
 passes both checks, and `NOT NULL` alone refuses it where the column is required. An
 `integer` or `boolean` key is the table's rowid, which the engine assigns where none is
 bound, past `NOT NULL`, so the member refuses a row holding no key, absent or null,
-before the insert.
+before the insert. The rowid takes an integer alone and the engine answers any other
+value with a type mismatch, no constraint's refusal, so the member also refuses, before
+the insert, an `integer` key that is not a JSON integer and a `boolean` key that is
+neither a JSON boolean nor an integer: each answers `LandingRefused`, never a store's
+failure.
 `STRICT` converts a value it can hold without loss, the text `7` in an `integer` column
 among them, so admin's judgment of each value's JSON type stays the exact rule and the
 table is the floor under it. The two checks are the store's spelling of the file's
@@ -416,7 +420,12 @@ fault on its standard error and answers the `restored` ask with the refusal
 `query-refused: <name>` (section 4), so the load refuses before the harness authors
 `load`. A schema whose bytes do not digest to the opener's sha256, or that the floor's
 schema grammar refuses, answers `schema-refused: file`, and one with a table the engine
-will not stand answers `schema-refused: <table>`. A member whose laid schema did not
+will not stand answers `schema-refused: <table>`. No table takes the name `file`
+(`weaver-types-Spec` section 2.1). A store that fails while the schema stands, a
+scratch store that does not stand, a transaction that does not open or commit, or a
+store full, out of memory, failing its I/O, corrupt, busy, locked or read-only under a
+table's creation or a query's preparation, is no refusal of the schema's: the member exits as it does for every store fault at open,
+says the fault on its standard error and answers no `restored`. A member whose laid schema did not
 stand answers no `snapshot`, since a `Seeding` run asks no `restored`, so no save point
 is stamped with a laid file whose tables the holdings lack. **What a declared table does not admit has nowhere to land**: the rows a
 `Seeding` run's turnless `state.write` carries land in the same transaction as its event

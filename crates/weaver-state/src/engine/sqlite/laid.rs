@@ -57,7 +57,35 @@ pub(crate) fn table_statement(table: &DeclaredTable) -> String {
     )
 }
 
-/// Stand every declared table on the connection, in the file's order.
+/// **Whether an engine error is the store's failure and not a refusal of what
+/// it was given**: a full store, memory or I/O that failed, a store corrupt,
+/// busy, locked, read-only or not opened, or the engine's own malfunction.
+/// Every other error is the engine refusing the statement.
+pub(crate) fn store_failed(e: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode;
+    matches!(
+        e.sqlite_error_code(),
+        Some(
+            ErrorCode::DiskFull
+                | ErrorCode::OutOfMemory
+                | ErrorCode::SystemIoFailure
+                | ErrorCode::DatabaseCorrupt
+                | ErrorCode::NotADatabase
+                | ErrorCode::DatabaseBusy
+                | ErrorCode::DatabaseLocked
+                | ErrorCode::ReadOnly
+                | ErrorCode::CannotOpen
+                | ErrorCode::PermissionDenied
+                | ErrorCode::FileLockingProtocolFailed
+                | ErrorCode::InternalMalfunction
+                | ErrorCode::OperationInterrupted
+        )
+    )
+}
+
+/// Stand every declared table on the connection, in the file's order. A
+/// table the engine refuses is the schema's refusal, and a store that fails
+/// under it is the store's fault.
 pub(crate) fn stand_tables(
     connection: &Connection,
     schema: &SchemaFile,
@@ -65,9 +93,17 @@ pub(crate) fn stand_tables(
     for table in &schema.table {
         connection
             .execute_batch(&table_statement(table))
-            .map_err(|e| SchemaRefusal::Table {
-                name: table.name.clone(),
-                fault: e.to_string(),
+            .map_err(|e| {
+                if store_failed(&e) {
+                    SchemaRefusal::Store {
+                        fault: format!("the store failed under table {}: {e}", table.name),
+                    }
+                } else {
+                    SchemaRefusal::Table {
+                        name: table.name.clone(),
+                        fault: e.to_string(),
+                    }
+                }
             })?;
     }
     Ok(())
@@ -121,6 +157,11 @@ pub(crate) fn prove_queries(
         };
         let statement = match scratch.prepare(&query.sql) {
             Ok(statement) => statement,
+            Err(e) if store_failed(&e) => {
+                return Err(SchemaRefusal::Store {
+                    fault: format!("the store failed under query {}: {e}", query.name),
+                });
+            }
             Err(e) => {
                 let held = denied.lock().map(|held| held.clone()).unwrap_or_default();
                 return Err(refused(if held.is_empty() {
@@ -241,15 +282,32 @@ pub(crate) fn entry_rows<'a>(
             }
             // An `integer` or `boolean` key is the table's rowid, which the
             // engine assigns where none is bound, past `NOT NULL`: a row
-            // holding no key is refused here, before the insert.
+            // holding no key is refused here, before the insert. The rowid
+            // takes an integer alone, and the engine answers any other value
+            // with a type mismatch, no constraint's refusal: a key that is
+            // not a JSON integer, or for a `boolean` key not a JSON boolean
+            // or integer, is refused here too.
             let key = table
                 .column
                 .iter()
                 .zip(&values)
                 .find(|(column, _)| column.name == table.key)
-                .and_then(|(_, raw)| *raw);
-            if key.is_none_or(|raw| raw.get().trim() == "null") {
+                .and_then(|(column, raw)| raw.map(|raw| (column.column_type, raw)));
+            let Some((key_type, raw)) = key.filter(|(_, raw)| raw.get().trim() != "null") else {
                 return Err(format!("row {index} of {} holds no key", table.name));
+            };
+            let key_value: serde_json::Value =
+                serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
+            let fits = match key_type {
+                ColumnType::Integer => key_value.as_i64().is_some(),
+                ColumnType::Boolean => key_value.is_boolean() || key_value.as_i64().is_some(),
+                ColumnType::Text | ColumnType::Json => true,
+            };
+            if !fits {
+                return Err(format!(
+                    "row {index} of {} holds a key that is not its column's type",
+                    table.name
+                ));
             }
             Ok(values)
         })

@@ -100,24 +100,23 @@ impl Store for Sqlite {
     /// **Stand the laid schema**, per `weaver-state-Spec` section 3: prove
     /// every named query on a scratch connection first, then stand each
     /// declared table on the live one in one transaction, so a schema that
-    /// does not stand whole stands nothing.
+    /// does not stand whole stands nothing. A scratch store that does not
+    /// stand, or a transaction that does not open or commit, is the store's
+    /// fault and never the schema's.
     fn stand_schema(&mut self, schema: &weaver_types::SchemaFile) -> Result<(), SchemaRefusal> {
-        let scratch = Sqlite::stand().map_err(|e| SchemaRefusal::Query {
-            name: String::new(),
+        let scratch = Sqlite::stand().map_err(|e| SchemaRefusal::Store {
             fault: format!("the proof's scratch store does not stand: {e:?}"),
         })?;
         let proven = laid::prove_queries(&scratch.connection, schema)?;
         let transaction = self
             .connection
             .transaction()
-            .map_err(|e| SchemaRefusal::Table {
-                name: String::new(),
-                fault: e.to_string(),
+            .map_err(|e| SchemaRefusal::Store {
+                fault: format!("the tables' transaction does not open: {e}"),
             })?;
         laid::stand_tables(&transaction, schema)?;
-        transaction.commit().map_err(|e| SchemaRefusal::Table {
-            name: String::new(),
-            fault: e.to_string(),
+        transaction.commit().map_err(|e| SchemaRefusal::Store {
+            fault: format!("the tables' transaction does not commit: {e}"),
         })?;
         self.declared = schema
             .table

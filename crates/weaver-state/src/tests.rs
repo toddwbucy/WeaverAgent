@@ -335,11 +335,13 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
 }
 
 /// A store whose landings all fail, the rest delegated to the embedded
-/// engine, for the watch on a landing that does not land.
+/// engine, for the watch on a landing that does not land, and whose
+/// `stand_schema` answers the third field where it holds one.
 #[cfg(feature = "sqlite")]
 struct RefusingLand(
     weaver_state::engine::sqlite::Sqlite,
     fn() -> weaver_state::CustodyFault,
+    Option<weaver_state::SchemaRefusal>,
 );
 
 #[cfg(feature = "sqlite")]
@@ -348,7 +350,10 @@ impl weaver_state::Store for RefusingLand {
         &mut self,
         schema: &weaver_types::SchemaFile,
     ) -> Result<(), weaver_state::SchemaRefusal> {
-        self.0.stand_schema(schema)
+        match &self.2 {
+            Some(refusal) => Err(refusal.clone()),
+            None => self.0.stand_schema(schema),
+        }
     }
     fn index_election(&mut self, e: &Election) -> Result<(), weaver_state::CustodyFault> {
         self.0.index_election(e)
@@ -436,6 +441,7 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
     let mut store = RefusingLand(
         weaver_state::engine::sqlite::Sqlite::stand().expect("stands"),
         || weaver_state::CustodyFault::LandingRefused("CHECK constraint failed".into()),
+        None,
     );
     let mut custody = Custody {
         store: &mut store,
@@ -486,6 +492,7 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
     let mut store = RefusingLand(
         weaver_state::engine::sqlite::Sqlite::stand().expect("stands"),
         || weaver_state::CustodyFault::LandingFailed("database or disk is full".into()),
+        None,
     );
     let mut custody = Custody {
         store: &mut store,
@@ -910,4 +917,47 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         "{\"answer\":{\"read\":{\"found\":false}}}\n",
         "another session's member does not see the write"
     );
+}
+
+/// **A store that fails while the laid schema stands is the store's fault,
+/// not the schema's**: `stand_laid_schema` answers it as a fault, on which
+/// the member exits as it does for every store fault at open, and never as a
+/// `restored` refusal blaming the schema; a table the engine refuses is still
+/// a refusal. Perturbation: answer the store's fault as a refusal and the
+/// first assertion fails.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_store_that_fails_under_the_laid_schema_is_no_refusal() {
+    use sha2::Digest;
+    let bytes = "[[table]]\nname = \"t\"\nkey = \"k\"\n\n[[table.column]]\nname = \"k\"\ntype = \"text\"\nrequired = true\n";
+    let sha256: String = sha2::Sha256::digest(bytes.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let laid = LaidSchema {
+        sha256,
+        bytes: bytes.to_string(),
+    };
+    let stood = |refusal| {
+        let mut store = RefusingLand(
+            weaver_state::engine::sqlite::Sqlite::stand().expect("stands"),
+            || weaver_state::CustodyFault::LandingFailed("unused".into()),
+            refusal,
+        );
+        stand_laid_schema(&mut store, &laid)
+    };
+    assert_eq!(
+        stood(Some(weaver_state::SchemaRefusal::Store {
+            fault: "disk I/O error".into()
+        })),
+        Err(LaidFault::Store("disk I/O error".into()))
+    );
+    assert_eq!(
+        stood(Some(weaver_state::SchemaRefusal::Table {
+            name: "t".into(),
+            fault: "refused".into()
+        })),
+        Err(LaidFault::Refused("schema-refused: t".into()))
+    );
+    assert_eq!(stood(None), Ok(()));
 }
