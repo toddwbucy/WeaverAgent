@@ -12,8 +12,11 @@
 use rusqlite::Connection;
 
 use crate::store::{
-    CustodyFault, Distillate, Election, HeldWrite, ImageFacts, RecalledEvent, RunShape, Store,
+    CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ProvenQuery, RecalledEvent,
+    RunShape, SchemaRefusal, Store,
 };
+
+mod laid;
 use crate::typed::{MeasurementRow, MessageRow, PartRow, SeriesRow, Typed, served, split};
 
 /// The embedded engine: one sqlite database in memory, per
@@ -21,6 +24,13 @@ use crate::typed::{MeasurementRow, MessageRow, PartRow, SeriesRow, Typed, served
 /// the rulings of 2026-10-02 took off the disk.
 pub struct Sqlite {
     connection: Connection,
+    /// The laid schema's declared tables by name, stood at open, where a
+    /// `Seeding` run's rows land (`weaver-state-Spec` section 3). Empty where
+    /// the opener carried no schema.
+    declared: std::collections::BTreeMap<String, weaver_types::DeclaredTable>,
+    /// The laid schema's named queries as proved at open, held for the
+    /// `query` ask.
+    proven: Vec<ProvenQuery>,
 }
 
 impl Sqlite {
@@ -58,11 +68,66 @@ impl Sqlite {
         connection
             .execute_batch(TYPED_SCHEMA)
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
-        Ok(Sqlite { connection })
+        Ok(Sqlite {
+            connection,
+            declared: std::collections::BTreeMap::new(),
+            proven: Vec::new(),
+        })
+    }
+}
+
+impl Sqlite {
+    /// The declared table a distillate's rows land in: a turnless
+    /// `state.write` whose `key` pair is a declared table's name, spelled as
+    /// the canonical JSON spells a string.
+    fn rows_table(&self, distillate: &Distillate) -> Option<&weaver_types::DeclaredTable> {
+        if distillate.kind != "state.write" || distillate.turn.is_some() || self.declared.is_empty()
+        {
+            return None;
+        }
+        let (_, key) = distillate.pairs.iter().find(|(key, _)| key == "key")?;
+        let key: String = serde_json::from_str(key).ok()?;
+        self.declared.get(&key)
+    }
+
+    /// The named queries the laid schema declared, as proved at open.
+    pub fn proven(&self) -> &[ProvenQuery] {
+        &self.proven
     }
 }
 
 impl Store for Sqlite {
+    /// **Stand the laid schema**, per `weaver-state-Spec` section 3: prove
+    /// every named query on a scratch connection first, then stand each
+    /// declared table on the live one in one transaction, so a schema that
+    /// does not stand whole stands nothing.
+    fn stand_schema(&mut self, schema: &weaver_types::SchemaFile) -> Result<(), SchemaRefusal> {
+        let scratch = Sqlite::stand().map_err(|e| SchemaRefusal::Query {
+            name: String::new(),
+            fault: format!("the proof's scratch store does not stand: {e:?}"),
+        })?;
+        let proven = laid::prove_queries(&scratch.connection, schema)?;
+        let transaction = self
+            .connection
+            .transaction()
+            .map_err(|e| SchemaRefusal::Table {
+                name: String::new(),
+                fault: e.to_string(),
+            })?;
+        laid::stand_tables(&transaction, schema)?;
+        transaction.commit().map_err(|e| SchemaRefusal::Table {
+            name: String::new(),
+            fault: e.to_string(),
+        })?;
+        self.declared = schema
+            .table
+            .iter()
+            .map(|t| (t.name.clone(), t.clone()))
+            .collect();
+        self.proven = proven;
+        Ok(())
+    }
+
     /// Build the election's indexes, at load and never mid-serve, per the
     /// Spec: one partial index per elected key path, so extension within a
     /// session is rows accumulating under standing indexes.
@@ -75,6 +140,7 @@ impl Store for Sqlite {
     /// any failure, because a distillate held in part would be an
     /// attributable envelope over missing pairs.
     fn land(&mut self, distillate: &Distillate) -> Result<(), CustodyFault> {
+        let rows_table = self.rows_table(distillate).cloned();
         let transaction = self.connection.transaction().map_err(landing_fault)?;
         // The two inserts ride cached statements: one prepare per schema
         // for the store's life rather than one per event, with the
@@ -111,6 +177,19 @@ impl Store for Sqlite {
             }
         }
         land_typed(&transaction, event_id, &typed).map_err(landing_fault)?;
+        // **A `Seeding` run's rows land in their declared table in the same
+        // transaction**, per `weaver-state-Spec` section 3: a turnless
+        // `state.write` whose key names a declared table. A loop's write
+        // carries its turn and never lands in one.
+        if let Some(table) = rows_table.as_ref() {
+            let value = distillate
+                .pairs
+                .iter()
+                .find(|(key, _)| key == "value")
+                .map(|(_, value)| value.as_str())
+                .unwrap_or("null");
+            laid::land_rows(&transaction, table, value).map_err(CustodyFault::LandingRefused)?;
+        }
         transaction.commit().map_err(landing_fault)
     }
 
@@ -488,12 +567,12 @@ impl Store for Sqlite {
 }
 
 /// The schema as text: every object the catalog holds with its statement, in
-/// a fixed order, **exempting only an index whose statement is exactly the
-/// election's generated form**, per the operator's ruling of 2026-10-05 on
-/// #1, because a load's election is the load's and never the schema's, and
-/// anything else under the elected prefix, a table, a trigger or an index of
-/// another shape, is schema and must match. Read on the live connection and
-/// on a scratch copy of an image alike, so the two compare.
+/// a fixed order, **the declared tables and the election's generated indexes
+/// among them**, per `weaver-state-Spec` section 3 on the operator's ruling of
+/// 2026-10-05 on #1 and the operator's ruling of 2026-12-11 that the tee's
+/// filter is part of the schema, so a save point taken under another election
+/// is a save point that disagrees. Read on the live connection and on a
+/// scratch copy of an image alike, so the two compare.
 fn schema_of(connection: &Connection) -> Result<String, CustodyFault> {
     let fault = |e: rusqlite::Error| CustodyFault::StoreUnavailable(e.to_string());
     let mut query = connection
@@ -510,9 +589,6 @@ fn schema_of(connection: &Connection) -> Result<String, CustodyFault> {
         .map_err(fault)?;
     let mut text = String::new();
     for (kind, name, sql) in rows {
-        if kind == "index" && elected_index_form(&name).as_deref() == Some(sql.as_str()) {
-            continue;
-        }
         text.push_str(&kind);
         text.push(' ');
         text.push_str(&name);

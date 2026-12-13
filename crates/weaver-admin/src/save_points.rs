@@ -35,6 +35,13 @@ pub const SUFFIX: &str = ".save-point";
 /// read into root's memory, since the room is the member's to write.
 pub const SAVE_POINT_BOUND: u64 = 1024 * 1024 * 1024;
 
+/// **The save-point format this crate reads**, version 2 since the operator's
+/// rulings of 2026-12-11 brought `schema-file` into the stamp, per
+/// `weaver-state-Spec` section 3. The member's `SAVE_POINT_VERSION` holds the
+/// same number, the two crates seeing neither's constant, and the corpus holds
+/// the two readers equal.
+pub const SAVE_POINT_VERSION: u64 = 2;
+
 /// **Open a directory once, to be held as a descriptor**, per
 /// `weaver-admin-Spec` section 9: the path is used here and nowhere after,
 /// a link at it refused, so every step that follows reaches the directory
@@ -334,7 +341,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// **Judge a save point's bytes**, per `weaver-state-Spec` section 3: the
-/// stamp line's seven members, the check line, the check over the stamp, its
+/// stamp line's eight members, the check line, the check over the stamp, its
 /// newline and the image, and the image's length as the stamp states it.
 /// Answers the stamp and the digest, or why the bytes are not a save point.
 pub fn judge(bytes: &[u8]) -> Result<Judged, String> {
@@ -378,22 +385,24 @@ pub fn judge(bytes: &[u8]) -> Result<Judged, String> {
 }
 
 /// **Judge a stamp line alone**, per `weaver-state-Spec` section 3: the
-/// seven members, the version, the run and schema bounds, the nonce, and the
-/// image length the stamp states. Answers the stamp, that length and the
+/// eight members, the version, the run, schema and `schema-file` bounds, the
+/// nonce, and the image length the stamp states. Answers the stamp, that length and the
 /// nonce's process and count; the check and the digest are the whole file's
 /// and `judge`'s.
 fn judge_stamp(header: &[u8]) -> Result<(Stamp, u64, Taken), String> {
     let stamp: serde_json::Value = serde_json::from_slice(header)
         .map_err(|e| format!("the stamp line does not parse: {e}"))?;
     let object = stamp.as_object().ok_or("the stamp line is not an object")?;
-    if object.len() != 7 {
+    if object.len() != 8 {
         return Err(format!(
-            "the stamp line carries {} members and the format has seven",
+            "the stamp line carries {} members and the format has eight",
             object.len()
         ));
     }
-    if object.get("weaver-save-point").and_then(|v| v.as_u64()) != Some(1) {
-        return Err("the stamp line is not version 1 of the format".into());
+    if object.get("weaver-save-point").and_then(|v| v.as_u64()) != Some(SAVE_POINT_VERSION) {
+        return Err(format!(
+            "the stamp line is not version {SAVE_POINT_VERSION} of the format"
+        ));
     }
     let run = object
         .get("run")
@@ -423,6 +432,17 @@ fn judge_stamp(header: &[u8]) -> Result<(Stamp, u64, Taken), String> {
     }
     if !schema_sound(&schema) {
         return Err("the stamp's schema is not 64 lowercase hex".into());
+    }
+    // **`schema-file`, the laid schema file's sha256**, joins the stamp at the
+    // format's version 2 on the operator's rulings of 2026-12-11, bounded as
+    // the schema digest is: the member judges it against the opener's laid
+    // schema, and this crate holds it to its shape.
+    let schema_file = object
+        .get("schema-file")
+        .and_then(|v| v.as_str())
+        .ok_or("the stamp names no schema-file")?;
+    if !schema_sound(schema_file) {
+        return Err("the stamp's schema-file is not 64 lowercase hex".into());
     }
     let length = object
         .get("image")
@@ -964,8 +984,8 @@ thread_local! {
     static WHOLE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// The bound on a stamp line the scan reads: the seven members with the run
-/// and schema bounded, far under a KiB, and room to spare.
+/// The bound on a stamp line the scan reads: the eight members with the run,
+/// schema and `schema-file` bounded, far under a KiB, and room to spare.
 const STAMP_LINE_BOUND: u64 = 4096;
 
 /// **One room file's stamp, read at the scan**: opened as the copy opens it,
@@ -1049,7 +1069,7 @@ fn scan_room_file(
     if let Some(version) = serde_json::from_slice::<serde_json::Value>(&head[..end])
         .ok()
         .and_then(|stamp| stamp.get("weaver-save-point").and_then(|v| v.as_u64()))
-        && version != 1
+        && version != SAVE_POINT_VERSION
     {
         return Err(refuse(format!(
             "is save-point format {version}, which this admin does not read"

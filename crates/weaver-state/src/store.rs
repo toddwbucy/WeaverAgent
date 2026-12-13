@@ -69,11 +69,50 @@ pub enum CustodyFault {
     SavePoint(String),
 }
 
+/// **A named query the member proved at open**: its statement, its
+/// parameters by name with their `:` prefix, and, per result column, whether
+/// the column is a declared table's `json` column read as it is, whose values
+/// the `query` ask splices raw (`weaver-state-Spec` section 4). Held for the
+/// ask, which C3 brings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenQuery {
+    pub name: String,
+    pub sql: String,
+    pub parameters: Vec<String>,
+    pub json_columns: Vec<bool>,
+}
+
+/// **Why the laid schema did not stand**: a table the engine refused, or a
+/// named query that did not prove, with the query's name. The member says
+/// the fault on its standard error and answers the `restored` ask with the
+/// refusal, so the load refuses before `load` is authored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SchemaRefusal {
+    Table { name: String, fault: String },
+    Query { name: String, fault: String },
+}
+
+impl SchemaRefusal {
+    /// The reason the `restored` ask answers: `query-refused: <name>` for a
+    /// query, per `weaver-harness-state-contract` section 2, and
+    /// `schema-refused: <name>` for a table the engine would not stand.
+    pub fn reason(&self) -> String {
+        match self {
+            SchemaRefusal::Table { name, .. } => format!("schema-refused: {name}"),
+            SchemaRefusal::Query { name, .. } => format!("query-refused: {name}"),
+        }
+    }
+}
+
 /// **The store is a port**, per `weaver-state-Spec` section 3 and the ruling of
 /// 2026-09-04: every engine implements the whole of it, the ingest and the
 /// serve speak to this and never to an engine, and this is the one place a
 /// query language is spelled, each engine in its own dialect.
 pub trait Store {
+    /// Stand the agent's laid schema at open, before any distillate and any
+    /// adoption: every named query proved, then every declared table stood,
+    /// whole or not at all.
+    fn stand_schema(&mut self, schema: &weaver_types::SchemaFile) -> Result<(), SchemaRefusal>;
     /// Build the elected keys' indexes, read from the seam's opener.
     fn index_election(&mut self, election: &Election) -> Result<(), CustodyFault>;
     /// Land one distillate whole or not at all.
@@ -423,7 +462,7 @@ pub enum Restored {
     /// No save point was handed to the member and it stood empty.
     Empty,
     /// A save point was handed and refused, for the reason named.
-    Refused(&'static str),
+    Refused(String),
 }
 
 /// The restored answer: `{"answer":{"restored":{"lineage":{...}}}}`,

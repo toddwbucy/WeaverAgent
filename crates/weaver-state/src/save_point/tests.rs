@@ -8,6 +8,7 @@ fn taken(run: &str, sequence: u64, image: &[u8]) -> SavePoint {
             turn: 2,
         },
         "CREATE TABLE event (id INTEGER PRIMARY KEY)",
+        NO_SCHEMA_FILE,
         image.to_vec(),
     )
 }

@@ -411,7 +411,8 @@ same four members of the enter's lineage and never with the members admin alone
 resolves, or nothing where it stood empty with
 no save point handed to it, or `refused` with a reason string, among them `schema-mismatch`
 where the save point's schema is not the opener's, `query-refused: <name>` where a named
-query of the laid schema does not prove (`weaver-state-Spec` section 3), and `stamp
+query of the laid schema does not prove (`weaver-state-Spec` section 3), `schema-refused:
+file` or `schema-refused: <table>` where the laid schema itself does not stand, and `stamp
 disagrees with the image`
 where the image's own last landing is not the stamp's; the harness refuses the enter on
 any reason. The member judges the save point at the opener,

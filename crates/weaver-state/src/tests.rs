@@ -299,6 +299,7 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
@@ -342,6 +343,12 @@ struct RefusingLand(
 
 #[cfg(feature = "sqlite")]
 impl weaver_state::Store for RefusingLand {
+    fn stand_schema(
+        &mut self,
+        schema: &weaver_types::SchemaFile,
+    ) -> Result<(), weaver_state::SchemaRefusal> {
+        self.0.stand_schema(schema)
+    }
     fn index_election(&mut self, e: &Election) -> Result<(), weaver_state::CustodyFault> {
         self.0.index_election(e)
     }
@@ -433,6 +440,7 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
@@ -481,6 +489,7 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
@@ -531,6 +540,7 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
@@ -586,6 +596,7 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
@@ -825,6 +836,7 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,

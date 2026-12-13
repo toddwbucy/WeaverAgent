@@ -1,0 +1,380 @@
+use super::*;
+use crate::store::{CustodyFault, Distillate, Store};
+
+use crate::engine::sqlite::Sqlite;
+
+/// A laid schema of one table holding each of the four types, a required
+/// key and an optional column of each other type.
+const FOUR_TYPES: &str = r#"
+[[table]]
+name = "things"
+key = "name"
+
+[[table.column]]
+name = "name"
+type = "text"
+required = true
+
+[[table.column]]
+name = "count"
+type = "integer"
+required = false
+
+[[table.column]]
+name = "done"
+type = "boolean"
+required = false
+
+[[table.column]]
+name = "body"
+type = "json"
+required = false
+
+[[table]]
+name = "tree"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "parent"
+type = "integer"
+required = false
+"#;
+
+fn schema_with(queries: &str) -> SchemaFile {
+    weaver_types::parse_schema(format!("{FOUR_TYPES}\n{queries}").as_bytes())
+        .expect("the schema parses")
+}
+
+fn stood(queries: &str) -> Sqlite {
+    let mut store = Sqlite::stand().expect("stands");
+    store
+        .stand_schema(&schema_with(queries))
+        .expect("the schema stands");
+    store
+}
+
+fn install_write(run: &str, sequence: i64, key: &str, value: &str) -> Distillate {
+    Distillate {
+        session: "s-1".into(),
+        run: run.into(),
+        turn: None,
+        kind: "state.write".into(),
+        sequence,
+        pairs: vec![
+            ("key".into(), serde_json::to_string(key).unwrap()),
+            ("value".into(), value.into()),
+        ],
+    }
+}
+
+fn count(store: &Sqlite, table: &str) -> i64 {
+    store
+        .connection
+        .query_row(&format!("SELECT count(*) FROM \"{table}\""), [], |row| {
+            row.get(0)
+        })
+        .expect("counts")
+}
+
+/// **Each declared table stands as the Spec spells it**, per
+/// `weaver-state-Spec` section 3: `STRICT`, the key the `PRIMARY KEY`, the
+/// two checks, `required` as `NOT NULL`. Perturbation: drop `STRICT`, a
+/// check or the `PRIMARY KEY` from `table_statement` and the text differs.
+#[test]
+fn each_declared_table_stands_strict_with_its_key_and_its_checks() {
+    let store = stood("");
+    let sql: String = store
+        .connection
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE name = 'things'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("the table stands");
+    assert_eq!(
+        sql,
+        "CREATE TABLE \"things\" (\"name\" TEXT PRIMARY KEY NOT NULL, \"count\" INTEGER, \
+         \"done\" INTEGER CHECK (\"done\" IN (0, 1)), \"body\" TEXT CHECK (json_valid(\"body\"))) STRICT"
+    );
+    assert!(store.schema().expect("reads").contains("table things"));
+}
+
+/// **A declared table enforces its column types**, per `weaver-state-Spec`
+/// section 5's watch: the text `seven` bound to an `integer` column and 7
+/// bound to a `boolean` column, each by a turnless `state.write`, and
+/// malformed text bound to a `json` column below the member's rendering.
+/// Each is refused by the table, the landing rolled back whole with its
+/// event row, and the table holds no row of it. Perturbations: stand the
+/// table without `STRICT` and the string lands; drop either check and the 7
+/// or the malformed text lands.
+#[test]
+fn a_declared_table_enforces_its_column_types() {
+    let mut store = stood("");
+    for (label, value) in [
+        (
+            "a string in an integer column",
+            r#"[{"name":"a","count":"seven"}]"#,
+        ),
+        ("7 in a boolean column", r#"[{"name":"a","done":7}]"#),
+    ] {
+        let refused = store.land(&install_write("r-1", 1, "things", value));
+        assert!(
+            matches!(refused, Err(CustodyFault::LandingRefused(_))),
+            "{label}: {refused:?}"
+        );
+        assert_eq!(count(&store, "things"), 0, "{label}: no row stands");
+        assert_eq!(
+            store.held().expect("counts"),
+            0,
+            "{label}: nor its event row"
+        );
+    }
+    let malformed = store.connection.execute(
+        "INSERT INTO things (name, body) VALUES ('a', '{not json')",
+        [],
+    );
+    assert!(
+        malformed.is_err(),
+        "malformed text in a json column is refused"
+    );
+    assert_eq!(count(&store, "things"), 0);
+}
+
+/// **Install state's rows land with their write or not at all**, per
+/// `weaver-state-Spec` section 5: a turnless `state.write` of a declared
+/// table lands its rows, and one whose second row repeats the first's key
+/// leaves the table holding no row of it, and a `read` of the key finds no
+/// write. Perturbation: insert the rows outside the landing's transaction
+/// and the first row stands.
+#[test]
+fn install_states_rows_land_with_their_write_or_not_at_all() {
+    let mut store = stood("");
+    store
+        .land(&install_write(
+            "r-1",
+            1,
+            "things",
+            r#"[{"name":"a","count":3,"done":true,"body":{"x":[1,2]}},{"name":"b"}]"#,
+        ))
+        .expect("the rows land");
+    let row: (i64, i64, String) = store
+        .connection
+        .query_row(
+            "SELECT count, done, body FROM things WHERE name = 'a'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .expect("the row stands");
+    assert_eq!(
+        row,
+        (3, 1, r#"{"x":[1,2]}"#.to_string()),
+        "each value as the Spec holds it"
+    );
+    assert_eq!(count(&store, "things"), 2);
+
+    let mut store = stood("");
+    let refused = store.land(&install_write(
+        "r-1",
+        1,
+        "tree",
+        r#"[{"id":1},{"id":1,"parent":1}]"#,
+    ));
+    assert!(
+        matches!(refused, Err(CustodyFault::LandingRefused(_))),
+        "{refused:?}"
+    );
+    assert_eq!(count(&store, "tree"), 0, "the first row does not stand");
+    assert!(
+        store.read("s-1", "\"tree\"").expect("reads").is_none(),
+        "nor is the write found"
+    );
+}
+
+/// **A row naming a column its table does not hold is refused**, the
+/// landing rolled back whole: an entry is exactly its table's columns.
+#[test]
+fn a_row_naming_another_column_is_refused_whole() {
+    let mut store = stood("");
+    let refused = store.land(&install_write(
+        "r-1",
+        1,
+        "things",
+        r#"[{"name":"a","colour":"red"}]"#,
+    ));
+    assert!(
+        matches!(refused, Err(CustodyFault::LandingRefused(_))),
+        "{refused:?}"
+    );
+    assert_eq!(store.held().expect("counts"), 0);
+}
+
+/// **A loop's write never lands in a declared table**, a cut the operator
+/// approved on 2026-12-11: a `state.write` carrying its turn lands in
+/// `event` and `field` alone, whatever its key names. Perturbation: drop
+/// the turn's test from `rows_table` and the rows land.
+#[test]
+fn a_loops_write_never_lands_in_a_declared_table() {
+    let mut store = stood("");
+    let mut write = install_write("r-1", 1, "things", r#"[{"name":"a"}]"#);
+    write.turn = Some("t-1".into());
+    store.land(&write).expect("the write lands");
+    assert_eq!(count(&store, "things"), 0);
+    assert_eq!(store.held().expect("counts"), 1);
+}
+
+/// The proof on a fresh store's scratch, as `stand_schema` makes it.
+fn prove(schema: &SchemaFile) -> Result<Vec<ProvenQuery>, SchemaRefusal> {
+    let scratch = Sqlite::stand().expect("stands");
+    prove_queries(&scratch.connection, schema)
+}
+
+fn refusal(queries: &str) -> SchemaRefusal {
+    prove(&schema_with(queries)).expect_err("the query does not prove")
+}
+
+fn refused_named(queries: &str, name: &str) {
+    match refusal(queries) {
+        SchemaRefusal::Query {
+            name: refused,
+            fault,
+        } => {
+            assert_eq!(refused, name, "{fault}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// **A named query that does not prove refuses**, per `weaver-state-Spec`
+/// section 5: one that does not prepare, one holding no statement, one that
+/// writes and answers columns, one naming a
+/// parameter it does not declare, one holding an anonymous `?`, and one
+/// holding `@key` for its declared `key`, each answering `query-refused:
+/// <name>`. Perturbations: strip the prefix before comparing the names and
+/// the `@key` query stands; pass over a parameter that has no name and the
+/// `?` query stands; allow `SQLITE_DELETE` and drop the readonly check and
+/// the writing query stands, either lifted alone leaving it refused; drop
+/// the check for no statement and the comment stands.
+#[test]
+fn a_named_query_that_does_not_prove_refuses() {
+    refused_named(
+        "[[query]]\nname = \"broken\"\nsql = \"SELECT nothing FROM nowhere\"",
+        "broken",
+    );
+    refused_named(
+        "[[query]]\nname = \"writes\"\nsql = \"DELETE FROM things RETURNING name\"",
+        "writes",
+    );
+    refused_named("[[query]]\nname = \"none\"\nsql = \"-- nothing\"", "none");
+    refused_named(
+        "[[query]]\nname = \"undeclared\"\nsql = \"SELECT name FROM things WHERE name = :who\"",
+        "undeclared",
+    );
+    refused_named(
+        "[[query]]\nname = \"anonymous\"\nsql = \"SELECT name FROM things WHERE name = ?\"",
+        "anonymous",
+    );
+    refused_named(
+        "[[query]]\nname = \"at\"\nsql = \"SELECT name FROM things WHERE name = @key\"\n\
+         parameters = [{ name = \"key\", type = \"text\" }]",
+        "at",
+    );
+    assert_eq!(
+        refusal("[[query]]\nname = \"writes\"\nsql = \"DELETE FROM things\"").reason(),
+        "query-refused: writes"
+    );
+}
+
+/// **The proof admits only a `SELECT`**: an `ATTACH`, a `BEGIN`, an
+/// `EXPLAIN` of a `SELECT` that proves alone and a `PRAGMA` that only reads,
+/// each of which the engine reports read-only, are each refused.
+/// Perturbations: an authorizer that also allows `SQLITE_ATTACH`,
+/// `SQLITE_TRANSACTION` or `SQLITE_PRAGMA` and that query alone stands; drop
+/// the `EXPLAIN` check and the `EXPLAIN` stands.
+#[test]
+fn the_proof_admits_only_a_select() {
+    for (name, sql) in [
+        ("attach", "ATTACH ':memory:' AS other"),
+        ("begin", "BEGIN"),
+        ("explain", "EXPLAIN SELECT name FROM things"),
+        ("pragma", "PRAGMA user_version"),
+    ] {
+        refused_named(
+            &format!("[[query]]\nname = \"{name}\"\nsql = \"{sql}\""),
+            name,
+        );
+    }
+    prove(&schema_with(
+        "[[query]]\nname = \"alone\"\nsql = \"SELECT name FROM things\"",
+    ))
+    .expect("the SELECT the EXPLAIN wraps proves alone");
+}
+
+/// **The proof admits what a `SELECT` may hold**: a recursive common table
+/// expression over a declared table, and a declared `json` column read
+/// through `json_each`. Perturbations: deny `SQLITE_RECURSIVE` and the
+/// recursive query is refused while the `json_each` one proves; allow reads
+/// of the declared tables alone and the `json_each` query is refused.
+#[test]
+fn the_proof_admits_what_a_select_may_hold() {
+    let proven = prove(&schema_with(
+        "[[query]]\nname = \"walk\"\nsql = \"WITH RECURSIVE up(id) AS (SELECT :start UNION SELECT tree.parent FROM tree JOIN up ON tree.id = up.id WHERE tree.parent IS NOT NULL) SELECT id FROM up\"\n\
+         parameters = [{ name = \"start\", type = \"integer\" }]\n\
+         [[query]]\nname = \"each\"\nsql = \"SELECT j.value FROM things, json_each(things.body) AS j WHERE things.name = :name\"\n\
+         parameters = [{ name = \"name\", type = \"text\" }]",
+    ))
+    .expect("both prove");
+    assert_eq!(proven.len(), 2);
+    assert_eq!(proven[0].parameters, vec![":start".to_string()]);
+}
+
+/// **The read allowed by name closes the `pragma_*` tables and the store's
+/// own**: `SELECT name FROM pragma_table_info('event')` and, apart, `SELECT
+/// key FROM field` are each refused. Perturbations: allow a read of any
+/// table and both stand; also allow the store's own tables and `SELECT key
+/// FROM field` stands while the `pragma_*` query is still refused.
+#[test]
+fn the_read_allowed_by_name_closes_the_pragma_tables_and_the_stores_own() {
+    refused_named(
+        "[[query]]\nname = \"pragma\"\nsql = \"SELECT name FROM pragma_table_info('event')\"",
+        "pragma",
+    );
+    refused_named(
+        "[[query]]\nname = \"field\"\nsql = \"SELECT key FROM field\"",
+        "field",
+    );
+}
+
+/// **Each result column's origin is found at the proof**, and a declared
+/// table's `json` column read as it is is marked, so the `query` ask splices
+/// its values raw. Perturbation: mark no column and the `body` column is
+/// not marked.
+#[test]
+fn a_json_columns_origin_is_marked_at_the_proof() {
+    let proven = prove(&schema_with(
+        "[[query]]\nname = \"both\"\nsql = \"SELECT name, body FROM things WHERE name = :name\"\n\
+         parameters = [{ name = \"name\", type = \"text\" }]",
+    ))
+    .expect("proves");
+    assert_eq!(proven[0].json_columns, vec![false, true]);
+}
+
+/// **A schema whose query does not prove stands nothing**: the store proves
+/// before it stands a table, so the refused schema's tables are absent.
+/// Perturbation: stand the tables before the proof and `things` stands.
+#[test]
+fn a_schema_whose_query_does_not_prove_stands_nothing() {
+    let mut store = Sqlite::stand().expect("stands");
+    let refused = store.stand_schema(&schema_with(
+        "[[query]]\nname = \"writes\"\nsql = \"DELETE FROM things\"",
+    ));
+    assert!(
+        matches!(refused, Err(SchemaRefusal::Query { .. })),
+        "{refused:?}"
+    );
+    assert!(!store.schema().expect("reads").contains("table things"));
+}

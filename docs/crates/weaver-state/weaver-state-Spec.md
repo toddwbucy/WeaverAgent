@@ -399,17 +399,21 @@ engine names a compound `SELECT`'s column by its leftmost arm's origin, so the m
 not proof that every value came from a `json` column, and section 4 judges each value
 it splices. Both
 need the engine built with column metadata (`SQLITE_ENABLE_COLUMN_METADATA`), which the
-member's code act, C2, turns on. **The
+member's build turns on. A result column whose origin is no table's, a table-valued
+function's column among them, is no declared `json` column and is not marked. **The
 read-only report alone does not make a statement a `SELECT`**: `sqlite3_stmt_readonly`
 is true for `ATTACH`, `DETACH`, `BEGIN` and `SAVEPOINT`, which
 change the connection without writing a table, and for a `PRAGMA` that only reads. The
 authorizer refuses each of them by its action, and an `EXPLAIN` of a `SELECT`, whose
 actions are the `SELECT`'s own, is refused by `sqlite3_stmt_isexplain`. A refused
 query, like a schema the member cannot stand whole,
-refuses the opener and never stands in part: the member says the query's name and its
+refuses the opener and never stands in part: the member proves every query before it
+stands a table, says the query's name and its
 fault on its standard error and answers the `restored` ask with the refusal
 `query-refused: <name>` (section 4), so the load refuses before the harness authors
-`load`. **What a declared table does not admit has nowhere to land**: the rows a
+`load`. A schema whose bytes do not digest to the opener's sha256, or that the floor's
+schema grammar refuses, answers `schema-refused: file`, and one with a table the engine
+will not stand answers `schema-refused: <table>`. **What a declared table does not admit has nowhere to land**: the rows a
 `Seeding` run's turnless `state.write` carries land in the same transaction as its event
 and field rows (section 4), so a row the table refuses rolls the landing back whole, by
 the transaction rule of section 4, and answers `LandingRefused`: the trace keeps the
@@ -440,7 +444,9 @@ save-point act's elections of 2026-10-05**, closing section 6's cell. A save poi
 three parts in one file: a stamp line, a check line, and the engine's image. The stamp
 line is one JSON object carrying exactly eight members, the format's version, the run,
 sequence and turn, the digest of the schema text the image stands under, `schema-file`,
-the sha256 of the laid schema file the image was taken under, which joins the stamp at
+the sha256 of the laid schema file the image was taken under, the sha256 of no bytes
+where the member stands under no schema, a diagnostic member's and the preload door's
+alike, since an empty schema file declares what no schema stands, which joins the stamp at
 the format's version 2 on the operator's rulings of 2026-12-11, the image's length, and
 `taken`, which carries exactly three, the writing process, that process's
 own count of save points taken, which it never repeats, and the wall clock, a string of
