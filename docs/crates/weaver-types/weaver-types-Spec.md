@@ -1170,7 +1170,12 @@ own spelling of the four types and not a check expression of the file's
 `keys` entry a `kind` and its `paths`, both members required where the table stands, and
 its absence the default election (section 2). A declaration's former `[state-election]`
 moves into the file without translation and reads the same there (Weaver Web's fifth
-ask).
+ask). **Its rendering is at most `SCHEMA_ELECTION_BOUND`, 8192 bytes** of the compact
+JSON the enter carries (`weaver-admin-harness-contract` section 3), refusing `BadValue`
+naming `election` past it: the election rides every serving and `Seeding` enter under
+the 64 KiB envelope, whose widest form without it measured 34003 bytes, and a laid
+schema is never replaced, so the bound is judged at the lay and keeps every enter
+inside the envelope with room.
 
 **A query is a name, an `about`, one statement and its parameters**, from 0 to 32
 queries a file. `sql` is one `SELECT` statement, which the member proves below, its text
@@ -1222,7 +1227,8 @@ table's Install state entry of at most 61440 bytes spelled, which is admin's
 value's bound, since the `Seeding` run writes the entry as one `state.write`
 (`weaver-trace-Spec` section 3). Admin judges the first four at the lay and at every
 serving and `Seeding` inventory, by this parse, and the fifth at Install state. The
-statement's 8192 bytes is a sixth bound, held by the same parse.
+statement's 8192 bytes is a sixth bound, and the election's rendering of 8192 bytes a
+seventh, both held by the same parse.
 
 **Template 1 is the one entries table**, on the operator's ruling of 2026-12-11 that
 existing agents' entries carry into a schema with one entries table: one table,

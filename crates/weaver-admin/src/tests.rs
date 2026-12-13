@@ -7411,6 +7411,7 @@ fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame
             &agent,
             &seeding_over(&long, prompt),
             prompt,
+            None,
             prompt_seed::InstallWord::InstallState
         ),
         Err(LifecycleRefusal::PromptRefused {
@@ -7423,10 +7424,118 @@ fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame
             &agent,
             &seeding_over("fixture-session", prompt),
             prompt,
+            None,
             prompt_seed::InstallWord::Seed
         ),
         Ok(())
     );
+    let after = std::fs::read_dir(config.run_directory())
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(before, after, "no lock file is made");
+    assert!(
+        !config.territory.join("prompts").exists(),
+        "nothing is laid"
+    );
+}
+
+/// **The enter carries the laid schema's election** (the planning seat's
+/// review of #795, Spec section 4, the inventory): an inventory holding
+/// template 1, whose `[election]` names payload paths, builds an enter whose
+/// `state-election` is that election and not the default, and one holding no
+/// schema carries the default. Perturbation: build the enter's election as
+/// the default, and template 1's paths are lost.
+#[test]
+fn the_enter_carries_the_laid_schemas_election() {
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let carried = |inventory: &inventory::Inventory| {
+        let envelope = enter_envelope(
+            &config,
+            inventory,
+            1,
+            &run,
+            None,
+            std::collections::BTreeMap::new(),
+            None,
+        )
+        .expect("the enter builds");
+        fn find(value: &serde_json::Value) -> Option<serde_json::Value> {
+            match value {
+                serde_json::Value::Object(map) => map
+                    .get("state-election")
+                    .cloned()
+                    .or_else(|| map.values().find_map(find)),
+                serde_json::Value::Array(list) => list.iter().find_map(find),
+                _ => None,
+            }
+        }
+        find(&serde_json::to_value(&envelope).expect("renders"))
+            .expect("the enter names an election")
+    };
+    let mut inventory = seeding_over("fixture-session", "You are Ada.");
+    assert_eq!(
+        carried(&inventory),
+        serde_json::to_value(weaver_types::StateElection::default()).unwrap(),
+        "no schema carries the default"
+    );
+    let template = weaver_types::parse_schema(include_bytes!(
+        "../../weaver-types/tests/fixtures/schema-template-1.toml"
+    ))
+    .expect("template 1 parses");
+    let elected = template.election.clone().expect("template 1 elects");
+    assert_ne!(elected, weaver_types::StateElection::default());
+    inventory.schema = Some(template);
+    assert_eq!(carried(&inventory), serde_json::to_value(&elected).unwrap());
+}
+
+/// **The seed's judgment makes the rows judgment** (the planning seat's
+/// review of #795, Spec section 4, step 2): `judge_seeding`, which `seed`
+/// calls before the invocation lock and the load again on the inventory
+/// taken under the run lock, refuses `PromptRefused` naming `entries` for an
+/// entry keyed by template 1's table that is not its rows, with no lock file
+/// made and nothing laid, and passes rows that are. Perturbation: drop the
+/// rows judgment from `judge_seeding`, and the string passes.
+#[test]
+fn the_seeds_judgment_judges_a_declared_tables_rows() {
+    let (mut config, _base) = log_config("seed-rows");
+    config.worker = installed_config().worker;
+    let agent = AgentName("alpha".into());
+    let prompt = "You are Ada.";
+    let mut inventory = seeding_over("fixture-session", prompt);
+    inventory.schema = Some(
+        weaver_types::parse_schema(include_bytes!(
+            "../../weaver-types/tests/fixtures/schema-template-1.toml"
+        ))
+        .expect("template 1 parses"),
+    );
+    let entries = |spelling: &str| {
+        prompt_seed::StateEntries::of(vec![weaver_types::write_grammar::SeedEntry {
+            key: "entries".into(),
+            spelling: spelling.into(),
+        }])
+    };
+    let before = std::fs::read_dir(config.run_directory())
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    let judge = |spelling: &str| {
+        prompt_seed::judge_seeding(
+            &config,
+            &agent,
+            &inventory,
+            prompt,
+            Some(&entries(spelling)),
+            prompt_seed::InstallWord::InstallState,
+        )
+    };
+    assert_eq!(
+        judge(r#""a note""#),
+        Err(LifecycleRefusal::PromptRefused {
+            cause: weaver_types::PromptInput::Entries
+        })
+    );
+    assert_eq!(judge("[]"), Ok(()), "the table with no row");
     let after = std::fs::read_dir(config.run_directory())
         .map(|entries| entries.count())
         .unwrap_or(0);

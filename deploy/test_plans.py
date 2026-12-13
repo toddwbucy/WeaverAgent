@@ -10069,6 +10069,50 @@ esac
         self.assertIn("validate -", verbs)
         self.assertFalse([v for v in verbs if v.startswith("load ")], verbs)
 
+    def test_an_update_over_a_loopless_agent_judges_its_schema_on_its_own(self):
+        """**A loopless agent's schema is judged by this build alone** (the
+        planning seat's review of #795): admin answers `loop` before it
+        judges the schema, so where the declaration names a schema the same
+        lay is asked again, the laid file's bytes under the declaration's
+        three members. Laid `again` with the declared digest, the agent waits
+        on its loop as before. A refusal rolls the install back naming it.
+        Perturbations: drop the re-judgment, and the refused case stands;
+        read any answer as laid, and it stands; frame another file, and the
+        frame's bytes are not the laid file's."""
+        schema = b"[[table]]\nname = \"entries\"\n"
+        digest = hashlib.sha256(schema).hexdigest()
+        laid = json.dumps({"kind": "schema_laid", "sha256": digest, "bytes": len(schema),
+                           "version": 3, "origin": "sv-a", "again": True})
+        refused = '{"kind":"schema_refused","cause":"grammar","field":"table"}'
+        for answer, stands in ((laid, True), (refused, False)):
+            with self.subTest(stands=stands):
+                frame = self.root / "lay-frame"
+                frame.unlink(missing_ok=True)
+                self.window_admin(extra='if [ "$1" = validate ]; then echo "validate -" >> "$ADMIN_CALLS"; '
+                                        "echo '{\"kind\":\"config_invalid\",\"field\":\"loop\"}'; exit 0; fi\n"
+                                        f'if [ "$1" = lay-schema ]; then echo "lay-schema $2" >> "$ADMIN_CALLS"; '
+                                        f"cat > '{frame}'; echo '{answer}'; exit 0; fi\n")
+                territory = self.existing_territory.resolve()
+                (territory / "schema.toml").write_bytes(schema)
+                declaration = territory / "agent.toml"
+                declaration.write_text(declaration.read_text() + f'\n[state-schema]\nsha256 = "{digest}"\n'
+                                       'version = 3\norigin = "sv-a"\n')
+                result = self.run_script("update-stack.sh", "--install")
+                said = result.stdout + result.stderr
+                head, _, body = frame.read_bytes().partition(b"\n")
+                self.assertEqual(json.loads(head), {"length": len(schema), "sha256": digest, "form": "schema",
+                                                    "version": 3, "origin": "sv-a"})
+                self.assertEqual(body, schema)
+                self.assertIn("lay-schema existing", self.admin_calls.read_text().split("\n"))
+                if stands:
+                    self.assertEqual(result.returncode, 0, said)
+                    self.assertIn("  existing     no loop laid: every judgment before the loop's passed\n",
+                                  result.stdout)
+                else:
+                    self.assertNotEqual(result.returncode, 0, said)
+                    self.assertIn("existing holds no loop, and its laid schema does not judge under this build: "
+                                  + refused, said)
+
     def test_an_update_over_an_agent_with_no_schema_names_it_and_loads_nothing(self):
         """**An agent with no schema laid is reconciled and not loaded** (the
         planning seat's ruling of 2026-12-12 on C1's point 1): its validate

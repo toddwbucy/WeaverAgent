@@ -83,12 +83,14 @@ pub(crate) fn seeding_inventory(
 /// that carries it, beside the declaration, within one coordination envelope
 /// (#743), the backstop for a declaration large enough to carry the enter
 /// past it. Where the escaped bound holds, the identity bound cannot be
-/// reached; it stays as the seam's own.
+/// reached; it stays as the seam's own. Then each entry naming a declared
+/// table is judged as its rows ([`judge_table_entries`]).
 pub(crate) fn judge_seeding(
     config: &ServiceConfig,
     agent: &AgentName,
     judged: &inventory::Inventory,
     text: &str,
+    entries: Option<&StateEntries>,
     word: InstallWord,
 ) -> Result<(), LifecycleRefusal> {
     let verb = word.spelled();
@@ -112,7 +114,10 @@ pub(crate) fn judge_seeding(
             cause: PromptInput::Frame,
         });
     }
-    Ok(())
+    // **Then each entry naming a declared table, as its rows** (Spec section
+    // 4, step 2), here so both judgments of the seed, before the invocation
+    // lock and on the inventory taken under the run lock, make it.
+    judge_table_entries(judged, entries, word)
 }
 
 /// **Each entry whose key names a table of the laid schema, judged as that
@@ -353,8 +358,7 @@ pub(crate) fn seed(
     // declaration's session, so it is judged here, after the agent and before
     // the locks.
     let judged = crate::take_inventory_seeding(config, agent, Some((&text, named)))?;
-    judge_seeding(config, agent, &judged, &text, word)?;
-    judge_table_entries(&judged, entries.as_ref(), word)?;
+    judge_seeding(config, agent, &judged, &text, entries.as_ref(), word)?;
     // Step 3: the invocation lock; the run lock and the recovery are the
     // load's, taken inside the start step below, which lays the copy (step
     // 4) once the room is recovered.

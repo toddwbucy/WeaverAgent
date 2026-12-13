@@ -24,9 +24,10 @@ mod schema;
 pub use schema::parse_schema;
 pub use schema::{
     ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, QueryParameter,
-    RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND, SCHEMA_FILE_BOUND,
-    SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile, StateSchema,
-    is_identifier, origin_admitted, schema_version_admitted, sha256_admitted, table_name_admitted,
+    RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
+    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile,
+    StateSchema, is_identifier, origin_admitted, schema_version_admitted, sha256_admitted,
+    table_name_admitted,
 };
 
 #[cfg(feature = "config")]

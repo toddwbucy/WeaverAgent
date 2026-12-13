@@ -1907,6 +1907,39 @@ validate() {
   admin_answer validate "$1"
 }
 
+# **schema_rejudged AGENT DECL: the laid schema judged by this build alone**
+# (the planning seat's review of #795): admin judges the loop before the
+# schema, so an agent with no loop answers `loop` whatever its schema's
+# state. Where its declaration names a schema, the same lay is asked again:
+# the frame is the laid file's bytes under the declaration's three members,
+# admin's lay parses them with this build's grammar, and with the key
+# standing it can only answer laid `again`, writing nothing, or refuse
+# (weaver-admin-Spec section 4, the schema laid, step 4). Prints admin's
+# answer, and answers 0 only for laid again with the declared digest.
+schema_rejudged() {
+  local said
+  said=$(python3 -I -c '
+import hashlib, json, sys, tomllib
+key = tomllib.load(open(sys.argv[1], "rb"))["state-schema"]
+body = open(sys.argv[2], "rb").read()
+head = {"length": len(body), "sha256": key["sha256"], "form": "schema",
+        "version": key["version"], "origin": key["origin"]}
+sys.stdout.buffer.write((json.dumps(head, separators=(",", ":")) + "\n").encode() + body)
+  ' "$2" "$(dirname -- "$2")/schema.toml" \
+    | sudo -n WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$BIN_DIR/weaver-admin" lay-schema "$1" 2>&1 | tail -n 1) || true
+  printf '%s\n' "${said:-no answer}"
+  python3 -I -c '
+import json, sys, tomllib
+try:
+    said = json.loads(sys.argv[1])
+    want = tomllib.load(open(sys.argv[2], "rb"))["state-schema"]["sha256"]
+except (ValueError, OSError, KeyError, TypeError):
+    sys.exit(1)
+sys.exit(0 if isinstance(said, dict) and said.get("kind") == "schema_laid"
+         and said.get("again") is True and said.get("sha256") == want else 1)
+  ' "$said" "$2"
+}
+
 # -------------------------------------------------------- 8. reconcile agents
 # **The stack record names the shell** (#29, weaver-admin-Spec section 9): a
 # box bootstrapped before it gains `shell-binary`, which create-agent.sh copies
@@ -1954,7 +1987,8 @@ say "reconcile declarations"
 # laid schema the new build's grammar refuses, a file whose digest is not
 # the declared one, and a `[state-schema]` out of its rules, and each of
 # those is a fault the update may have made, so it rolls back as any other
-# refusal does.
+# refusal does. An agent with no loop is judged for its schema on its own
+# (schema_rejudged), since admin's loop answer stands before the schema's.
 NO_LOOP=""
 NO_SCHEMA=""
 for agent in $AGENTS; do
@@ -1969,6 +2003,18 @@ for agent in $AGENTS; do
     continue
   fi
   if [ "$verdict" = '{"kind":"config_invalid","field":"loop"}' ]; then
+    # **Its schema is judged on its own** where its declaration names one,
+    # so a laid schema this build refuses rolls back here too, and never
+    # waits for the first load after install-loop (a laid schema is never
+    # replaced).
+    named=0
+    declared_in "$decl" state-schema any >/dev/null 2>&1 || named=$?
+    if [ "$named" -eq 0 ]; then
+      said=$(schema_rejudged "$agent" "$decl") \
+        || rollback "$agent holds no loop, and its laid schema does not judge under this build: $said"
+    elif [ "$named" -ne 3 ]; then
+      rollback "$agent holds no loop, and its declaration could not be read for its schema"
+    fi
     printf '  %-12s no loop laid: every judgment before the loop'"'"'s passed\n' "$agent"
     printf '%s holds no loop: a serving load refuses it until a loop is installed through install-loop\n' "$agent" >&2
     NO_LOOP="$NO_LOOP $agent"

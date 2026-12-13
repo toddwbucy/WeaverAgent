@@ -1999,7 +1999,14 @@ fn run_load(
     // the copy laid: a declaration saved larger since step 2 would carry the
     // enter past one envelope.
     if let Some(seeding) = seeding {
-        prompt_seed::judge_seeding(config, agent, &inventory, seeding.text, seeding.word)?;
+        prompt_seed::judge_seeding(
+            config,
+            agent,
+            &inventory,
+            seeding.text,
+            seeding.entries,
+            seeding.word,
+        )?;
     }
     // **The publication opens the validate step, under the run lock**, per
     // Spec sections 3 and 6: what an unclean stop left in the room is

@@ -114,6 +114,11 @@ pub const SCHEMA_COLUMN_BOUND: usize = 32;
 pub const SCHEMA_QUERY_BOUND: usize = 32;
 /// **A query's statement, 1 to 8192 bytes.**
 pub const SCHEMA_SQL_BOUND: usize = 8_192;
+/// **`[election]` renders in at most 8192 bytes**, its compact JSON as the
+/// enter carries it (`weaver-types-Spec` section 2.1): the election rides
+/// every serving and `Seeding` enter under the 64 KiB envelope, and a laid
+/// schema is never replaced, so the bound is judged at the lay.
+pub const SCHEMA_ELECTION_BOUND: usize = 8_192;
 
 /// **The names a declared table never takes**, per `weaver-types-Spec`
 /// section 2.1: the store's own tables and indexes, the engine's table-valued
