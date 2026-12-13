@@ -774,7 +774,11 @@ copy" gives the procedure.
   removes a link at its name alone, so what it leads to would be sealed into the image.
   **Other homes are read for their SSH folder alone**: the preparing account's home goes
   whole, the starting account's is made new by the job, and no system account's home is
-  read beyond its SSH folder.
+  read beyond its SSH folder. **A folder in `/home` that no account names refuses**,
+  hidden ones too, since an account taken out without its home leaves one and the cut
+  reads no home but an account's (`lost+found` is the filesystem's own). **A home that
+  leads out of the copy refuses** where the job runs over a mounted copy, since the cut
+  would remove an SSH folder outside it.
 - **Every refusal for a program that failed names it** with the first line the program
   said, or its exit status where it said nothing: `useradd`, `chpasswd`, `chage`,
   `usermod`, `userdel`, `dnf`, each `systemctl stop`, `systemd-run`, the reading and

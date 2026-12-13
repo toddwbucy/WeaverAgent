@@ -965,6 +965,7 @@ disk() {
 # address, and the default route on the second
 world() {
     local w=$S/w/$1; rm -rf "$w"; mkdir -p "$w/root/etc" "$w/root/sys/module/nvidia" "$w/root/sys/bus/pci/devices/0000:01:00.0"
+    mkdir -p "$w/root/proc/sys/kernel/random"; echo 6f1c2a3e-0000-4000-8000-000000000001 >"$w/root/proc/sys/kernel/random/boot_id"
     echo 0x10de >"$w/root/sys/bus/pci/devices/0000:01:00.0/vendor"; echo 0x030000 >"$w/root/sys/bus/pci/devices/0000:01:00.0/class"
     printf '# the system\nUUID=1111 / xfs defaults 0 0\n' >"$w/root/etc/fstab"
     mkdir -p "$w/root/etc/weaver-setup"; printf '8.6\n8.9\n12.0\n12.1\n' >"$w/root/etc/weaver-setup/card-capabilities"
@@ -1931,6 +1932,19 @@ if [ -n "$pp" ] && ! kill -0 "$pp" 2>/dev/null && grep -q "^A command an earlier
     ok "  and the walk typed again ends it, and logs so"
 else bad "  the walk typed again left the call an earlier walk left (${pp:-no pid})"; fi
 [ -z "$pp" ] || kill "$pp" 2>/dev/null
+# The record outlives a reboot, and a start time counts from the boot: a pid and start
+# time recorded in an earlier boot may name another process now. Here a session stands
+# whose pid and start time are the ones recorded, and the boot recorded is another.
+world pb; mkdir -p "$S/w/pb/root/var/lib/weaver-setup/children"
+setsid sleep 60 </dev/null >/dev/null 2>&1 & sp=$!
+for i in $(seq 30); do [ "$(awk '{ print $6 }' "/proc/$sp/stat" 2>/dev/null)" = "$sp" ] && break; sleep 0.1; done
+st=$(cat "/proc/$sp/stat" 2>/dev/null); read -ra sf <<<"${st##*) }"
+printf '%s\n%s\n' "${sf[19]:-}" 6f1c2a3e-0000-4000-8000-0000000000ff >"$S/w/pb/root/var/lib/weaver-setup/children/$sp"
+rc=$(rc_of walk root pb pair-other-boot "The walk typed after a reboot, where a pid an earlier walk recorded names another process now; stopped at its first question." </dev/null)
+if kill -0 "$sp" 2>/dev/null && ! grep -q '^A command an earlier walk left running' "$S/w/pb/root/var/lib/weaver-setup/start.log" 2>/dev/null; then
+    ok "W7: a pid recorded in another boot is not signalled, though its start time matches"
+else bad "W7: the walk typed after a reboot signalled pid $sp, recorded in another boot"; fi
+kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
 world p2; printf 'expired\n' >"$S/w/p2/web/pair-outcomes"
 rc=$(rc_of walk root p2 pair-expired-stop "The code expires, and the person stops." < <(printf %s "$DISKS$PAIR"$'stop\n'))
 want "W7: after an expired code the person may stop" pair-expired-stop 1 "$rc" 'Setup stopped before pairing' 'Type weaver-setup to pair later'

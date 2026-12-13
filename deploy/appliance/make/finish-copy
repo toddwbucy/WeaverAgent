@@ -227,19 +227,47 @@ parts_read() {
     else say "Before the cut, every part stands but the cut's own and seal's: ${inside:-none is missing}."; fi
 }
 
-# ssh_homes: /root, each home /etc/passwd names, and each folder in /home, once each,
-# with no trailing /, as check-parts's 2.24 reads them
+# ssh_homes: /root and each home /etc/passwd names, once each, with no trailing /. A
+# folder in /home that no account names is refused before (orphan_homes).
 ssh_homes() {
-    local d
-    { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null
-      for d in "$R"/home/*/; do [ -d "$d" ] && printf '%s\n' "${d#"$R"}"; done; } | sed 's|/*$||' | LC_ALL=C sort -u
+    { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null; } | sed 's|/*$||' | LC_ALL=C sort -u
+}
+# orphan_homes: a folder in /home, hidden ones too, that no account names as its home
+# refuses. An account taken out without its home leaves one, and what it holds, a key,
+# .netrc or a token among it, would be sealed into the image, where the cut reads no
+# home but an account's. lost+found is the filesystem's own, not a home, and the
+# preparing account's folder is the job's: the cut takes it whole, and refuses where
+# /etc/passwd names another home for that account.
+orphan_homes() {
+    local d named
+    named=$(awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null | sed 's|/*$||')
+    while IFS= read -r d; do
+        [ "$d" != lost+found ] && [ "$d" != "$ACCOUNT" ] || continue
+        grep -qxF -- "/home/$d" <<<"$named" && continue
+        refuse "/home/$d stands, and no account names it as its home, so what it holds would be sealed into the image." \
+            "Take it out on the build target, then make a new copy."
+    done < <(find "$R/home" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
+}
+# outside HOME: HOME leads out of the copy, through a link, where MAKE_ROOT names one.
+# The cut would then remove its SSH folder on the machine running the job.
+outside() {
+    local r p
+    [ -n "$R" ] || return 1
+    r=$(realpath -m -- "$R") && p=$(realpath -m -- "$R$1") || return 0
+    case $p in "$r" | "$r"/*) return 1 ;; esac
+    return 0
 }
 # ssh_links: an account's SSH folder that is a link refuses, naming where it leads. The cut
 # removes a link at its name alone, so what it leads to would be sealed into the image,
-# and 2.24 would then read the folder as absent. The person takes it out by hand.
+# and 2.24 would then read the folder as absent. A home that leads out of the copy
+# refuses too. The person takes it out by hand.
 ssh_links() {
     local h
     while IFS= read -r h; do
+        if outside "$h"; then
+            refuse "$h leads out of the copy, to $(realpath -m -- "$R$h"), so the cut would remove an SSH folder outside it." \
+                "Make the home a folder, or a link that stays in the copy, on the build target, then make a new copy."
+        fi
         [ -L "$R$h/.ssh" ] || continue
         refuse "$h/.ssh is a link to $(readlink -- "$R$h/.ssh"), so the cut would leave what it leads to in the image." \
             "Take the link and what it leads to out on the build target, then make a new copy."
@@ -247,6 +275,7 @@ ssh_links() {
 }
 
 accounts
+orphan_homes
 ssh_links
 case $VERB in
 plan)

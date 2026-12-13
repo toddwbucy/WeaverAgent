@@ -411,6 +411,8 @@ finish@@the model step's place"
  "a twin below a disk is not seen@@walk/read-disks.py@@    everything = list(every(data.get(\"blockdevices\") or []))@@    everything = [d for d in data.get(\"blockdevices\") or [] if d.get(\"type\") == \"disk\"]@@W4: a kept disk whose UUID a partition elsewhere shares is refused"
  "a refusal of a number offers no stop@@$F@@\"Type one of the numbers shown, or type stop.\"@@\"Type one of the numbers shown.\"@@W4: refused-bad-number does not offer stop"
  "a refusal of a typed name offers no stop@@$F@@\"Choose the disk again, or type stop.\"@@\"Choose the disk again.\"@@W4: refused-wrong-name does not offer stop"
+ "a pid recorded in another boot is signalled@@$F@@[ \"\$b\" = \"\$now\" ] && @@true && @@W7: the walk typed after a reboot signalled"
+ "the record of a session carries no boot@@$F@@{ started \"\$p\"; boot_id; }@@{ started \"\$p\"; }@@the walk typed again left the call an earlier walk left"
  "a session a killed walk left is not ended@@$F@@            kill -KILL -- \"-\$p\" 2>/dev/null && printf@@            false && printf@@the walk typed again left the call an earlier walk left"
  "a config past 64 KiB is read@@$F@@if len(b) > 65536:@@if False:@@W7: a config in the exchange past 64 KiB is not laid"
 )

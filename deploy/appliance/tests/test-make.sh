@@ -982,6 +982,8 @@ mutate 2.25 "root's .netrc is missing" 'echo "machine example login x" >root/roo
 mutate 2.25 "a skeleton name in root's home that is a link is missing" 'rm -f root/root/.bashrc && ln -s ../srv/rc root/root/.bashrc' "nothing in /root but the skeleton, but /root/.bashrc stands"
 mutate 2.25 "the installer's kickstart in root's home is missing" 'echo "rootpw --iscrypted x" >root/root/anaconda-ks.cfg' "nothing in /root but the skeleton, but /root/anaconda-ks.cfg stands"
 mutate 2.24 "a key in a home no account names is missing" 'mkdir -p root/home/olduser/.ssh && echo key >root/home/olduser/.ssh/id_ed25519' 'nothing in /home/olduser/.ssh, but /home/olduser/.ssh/id_ed25519 stands'
+mutate 2.24 "a key in a hidden home no account names is missing" 'mkdir -p root/home/.olduser/.ssh && echo key >root/home/.olduser/.ssh/id_ed25519' 'nothing in /home/.olduser/.ssh, but /home/.olduser/.ssh/id_ed25519 stands'
+mutate 2.24 "a home that leads out of the root read is missing" 'ln -s /nonexistent-weaver-home root/home/away' 'nothing in /home/away/.ssh, but /home/away leads out of the root'
 mutate 2.12 "a shell history is missing" 'touch root/root/.bash_history' 'shell histories, /root/.bash_history'
 mutate 2.13 "a log with lines is missing" 'echo line >root/var/log/lastlog' 'empty logs, but /var/log/lastlog holds lines'
 mutate 2.13 "wtmp standing, even empty, is missing" 'touch root/var/log/wtmp' '/var/log/wtmp still stands'
@@ -1296,9 +1298,9 @@ copy() {
     # the accounts whose home is / (2.24 and 2.25)
     mkdir -p "$r/root/.config/gh" "$r/.ssh"; echo token >"$r/root/.config/gh/hosts.yml"; echo "machine example" >"$r/root/.netrc"
     echo "build.example ssh-ed25519 AAAA" >"$r/.ssh/known_hosts"
-    # the installer's kickstart, and a key in a home an account taken out without -r left
+    # the installer's kickstart, and the filesystem's own folder in /home, no account's home
     echo "rootpw --iscrypted x" >"$r/root/anaconda-ks.cfg"
-    mkdir -p "$r/home/olduser/.ssh"; echo private >"$r/home/olduser/.ssh/id_ed25519"
+    mkdir -p "$r/home/lost+found"
     : >"$r/dev/ttyS0"
     echo "2 5" >"$w/sessions"; echo 1 >"$w/procs"; touch "$w/nm-active" "$w/chronyd-active" "$w/timers-armed"
 }
@@ -1378,6 +1380,16 @@ ln -s /srv/keys "$S/w/c4l/root/root/.ssh"
 fc_refuses c4l fc-ssh-link root 1 '^Not finished\. /root/\.ssh is a link to /srv/keys, so the cut would leave what it leads to in the image\.$' "root's SSH folder as a link is refused at plan, naming where it leads" plan "${FC_ARGS[@]}"
 copy c4m; rm -rf "$S/w/c4m/root/.ssh"; mkdir -p "$S/w/c4m/root/srv/keys"; ln -s /srv/keys "$S/w/c4m/root/.ssh"
 fc_refuses c4m fc-ssh-link-other root 1 '^Not finished\. /\.ssh is a link to /srv/keys, so the cut would leave what it leads to in the image\.$' "another account's SSH folder as a link is refused at start" start "${FC_ARGS[@]}"
+# A folder in /home that no account names, hidden or not, a link among them, is refused:
+# an account taken out without its home left it, and the cut reads no home but an
+# account's, so a key, .netrc or token in it would be sealed. A home that leads out of the
+# copy is refused too: the cut would remove an SSH folder on the machine running the job.
+copy c4o; mkdir -p "$S/w/c4o/root/home/olduser/.config/gh"; echo token >"$S/w/c4o/root/home/olduser/.config/gh/hosts.yml"
+fc_refuses c4o fc-orphan root 1 '^Not finished\. /home/olduser stands, and no account names it as its home, so what it holds would be sealed into the image\.$' "a home no account names is refused at plan" plan "${FC_ARGS[@]}"
+copy c4d; mkdir -p "$S/w/c4d/root/home/.olduser/.ssh"; echo private >"$S/w/c4d/root/home/.olduser/.ssh/id_ed25519"
+fc_refuses c4d fc-orphan-hidden root 1 '^Not finished\. /home/\.olduser stands, and no account names it as its home' "a hidden home no account names is refused at start" start "${FC_ARGS[@]}"
+copy c4a; echo "svc:x:990:990::/home/svc:/sbin/nologin" >>"$S/w/c4a/root/etc/passwd"; ln -s /nonexistent-weaver-svc "$S/w/c4a/root/home/svc"
+fc_refuses c4a fc-home-out root 1 '^Not finished\. /home/svc leads out of the copy, to /nonexistent-weaver-svc, so the cut would remove an SSH folder outside it\.$' "a home that leads out of the copy is refused at plan" plan "${FC_ARGS[@]}"
 copy c4k; mkdir -p "$S/w/c4k/root/root/.ssh"; echo key >"$S/w/c4k/root/root/.ssh/authorized_keys"
 rc=$(run_fc c4k fc-plan-h3 root plan "${FC_ARGS[@]}")
 [ "$rc" = 0 ] && grep -qx "Every part stands but the copy's own: F3 H1 H3 ${COPY_MISSING#F3 H1 }." "$S/out/fc-plan-h3.txt" \
@@ -1499,7 +1511,7 @@ off=$(awk '$2 != "ok" && $2 != "waits" { print $1 "=" $2 }' "$S/out/fc-after.txt
     && [ -z "$(ls -A "$r/etc/sudoers.d")" ] && [ ! -e "$r/home/maker" ] && [ -d "$r/home/weaver" ] \
     && [ ! -e "$r/root/.ssh/authorized_keys2" ] && [ ! -e "$r/var/spool/mail/maker" ] && ! grep -qE '(:|,)maker(,|$)' "$r/etc/group" \
     && ok "  every connection file, cloud-init's drop-in, the sudo rule, maker's home, mail spool and groups, and root's other key file are gone, and weaver's home stands" || bad "finish-copy job: a file the job takes out stands"
-[ ! -e "$r/root/.ssh" ] && [ ! -e "$r/.ssh" ] && [ ! -e "$r/home/olduser/.ssh" ] && [ ! -e "$r/root/.config" ] && [ ! -e "$r/root/.netrc" ] \
+[ ! -e "$r/root/.ssh" ] && [ ! -e "$r/.ssh" ] && [ ! -e "$r/root/.config" ] && [ ! -e "$r/root/.netrc" ] \
     && [ "$(ls -A "$r/root" | LC_ALL=C sort | tr '\n' ' ')" = ".bash_logout .bash_profile .bashrc .cshrc .tcshrc " ] \
     && ok "  every account's SSH folder and root's credentials are gone, and root's home keeps its skeleton alone" || bad "finish-copy job: root's home holds: $(ls -A "$r/root" | tr '\n' ' '), / holds .ssh: $([ -e "$r/.ssh" ] && echo yes || echo no)"
 gone=1; for f in passwd shadow group gshadow subuid subgid; do [ ! -e "$r/etc/$f-" ] || gone=0; done
@@ -1684,7 +1696,7 @@ if unshare --map-root-user --mount true 2>/dev/null; then
             && ok "check-parts 2.4: a key under /$fs alone, its own filesystem, is missing, by its path" \
             || { bad "check-parts 2.4: a key under /$fs on its own filesystem: exit $rc"; grep -E '^2\.4 ' "$S/out/ns-parts-$fs.txt" | sed 's/^/      | /'; }
     done
-    copy m2
+    copy m2; echo "stray:x:991:991::/home/stray:/sbin/nologin" >>"$S/w/m2/root/etc/passwd"
     mkdir -p "$S/w/m2/root/var/lib/stray/.ssh" "$S/w/m2/root/home/stray/.ssh"
     echo key >"$S/w/m2/root/var/lib/stray/.ssh/authorized_keys"; echo key >"$S/w/m2/root/home/stray/.ssh/authorized_keys2"
     rc=$(ns_run m2 ns-job finish-copy job "${FC_ARGS[@]}")

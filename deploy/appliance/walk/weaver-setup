@@ -277,6 +277,7 @@ check_terminal() {
 # goes on. Taken after the lock, so two walks never save each other's level. A walk
 # killed outright leaves the level at 1 until the next start.
 PRINTK=$R/proc/sys/kernel/printk
+BOOT_ID=$R/proc/sys/kernel/random/boot_id
 CONSOLE_LEVEL= TERMINAL= CHILDREN=
 quiet_kernel() {
     local level rest
@@ -297,14 +298,17 @@ take_lock() {
     exec 9>>"$STATE/lock"
     flock -n 9 || refuse "Setup is already running on this machine." "Finish it or close it in the other session first."
     # A walk killed outright runs no EXIT trap, and leaves its names here. A session one
-    # names still runs where its pid's start time is the one recorded, and its walk is
-    # gone, since this walk holds the lock: it is ended, as that walk's end would have ended
-    # it. A pid whose start time differs names another process now, and is not signalled.
-    local f p t
+    # names still runs where its pid's start time is the one recorded, in the boot it was
+    # recorded in, and its walk is gone, since this walk holds the lock: it is ended, as
+    # that walk's end would have ended it. The record outlives a reboot, and a start time
+    # counts from the boot, so a pid whose boot or start time differs names another process
+    # now, and is not signalled. Nor is any where the boot cannot be read.
+    local f p t b now
+    now=$(boot_id)
     for f in "$STATE/children"/*; do
         [ -f "$f" ] || continue
-        p=${f##*/}; t=$(head -n 1 -- "$f" 2>/dev/null)
-        if [[ $p =~ ^[0-9]+$ ]] && [ -n "$t" ] && [ "$(started "$p")" = "$t" ]; then
+        p=${f##*/}; t=$(sed -n 1p -- "$f" 2>/dev/null); b=$(sed -n 2p -- "$f" 2>/dev/null)
+        if [[ $p =~ ^[0-9]+$ ]] && [ -n "$t" ] && [ -n "$now" ] && [ "$b" = "$now" ] && [ "$(started "$p")" = "$t" ]; then
             kill -KILL -- "-$p" 2>/dev/null && printf 'A command an earlier walk left running, pid %s, was ended.\n' "$p" >>"$LOGS/start.log"
         fi
     done
@@ -1310,7 +1314,7 @@ as_fed() {
     if [ -t 0 ]; then as_fed "$a" "$@" </dev/null; return; fi
     setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@" <&0 9>&- &
     p=$!
-    [ -z "$CHILDREN" ] || started "$p" >"$CHILDREN/$p"
+    [ -z "$CHILDREN" ] || { started "$p"; boot_id; } >"$CHILDREN/$p"
     wait "$p"; rc=$?
     [ -z "$CHILDREN" ] || rm -f -- "$CHILDREN/$p"
     return "$rc"
@@ -1322,6 +1326,12 @@ started() {
     st=$(cat -- "/proc/$1/stat" 2>/dev/null) || return 0
     read -ra f <<<"${st##*) }"
     printf '%s\n' "${f[19]:-}"
+}
+# boot_id: this boot's identity, which the kernel draws anew at each boot, or nothing
+boot_id() {
+    local b
+    b=$(head -n 1 -- "$BOOT_ID" 2>/dev/null) || return 0
+    printf '%s\n' "$b"
 }
 # end_children: each session as_fed left running ended, a termination first, then a kill
 # for any still standing a second later. The walk's EXIT trap.

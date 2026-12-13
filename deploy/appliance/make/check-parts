@@ -858,16 +858,25 @@ report 2.23
 # 2.24: no account's SSH folder holds anything, or stands: root's, and that of each home
 # /etc/passwd names. No key made on the build target to reach other machines, and no
 # known_hosts naming the machines it reached. 2.4 and H3 read authorized keys alone.
-# ssh_homes: /root, each home /etc/passwd names, and each folder in /home, which an
-# account taken out without its home leaves, once each, with no trailing /.
+# ssh_homes: /root, each home /etc/passwd names, and each folder in /home, hidden ones
+# too, which an account taken out without its home leaves, once each, with no trailing /.
 ssh_homes() {
-    local d
     { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null
-      for d in "$R"/home/*/; do [ -d "$d" ] && printf '%s\n' "${d#"$R"}"; done; } | sed 's|/*$||' | LC_ALL=C sort -u
+      find "$R/home" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '/home/%f\n' 2>/dev/null; } | sed 's|/*$||' | LC_ALL=C sort -u
+}
+# outside HOME: HOME leads out of the root read, through a link, where MAKE_ROOT names one,
+# so what it holds is not the root's to read
+outside() {
+    local r p
+    [ -n "$R" ] || return 1
+    r=$(realpath -m -- "$R") && p=$(realpath -m -- "$R$1") || return 0
+    case $p in "$r" | "$r"/*) return 1 ;; esac
+    return 0
 }
 if ! rootonly 2.24 "/root is root's to read."; then
     while IFS= read -r h; do
-        if [ -L "$R$h/.ssh" ]; then M+=("nothing in $h/.ssh, but it is a link")
+        if outside "$h"; then M+=("nothing in $h/.ssh, but $h leads out of the root")
+        elif [ -L "$R$h/.ssh" ]; then M+=("nothing in $h/.ssh, but it is a link")
         else
             k=$(found "$h/.ssh" -mindepth 1 -maxdepth 1)
             [ -z "$k" ] || M+=("nothing in $h/.ssh, but $(first_of "$k") stands")
