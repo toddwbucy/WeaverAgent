@@ -58,6 +58,7 @@ fn existing_config(root: &Path, agent: String) -> ServiceConfig {
         library_path: None,
         shell_binary: None,
         load_bound: Duration::from_secs(30),
+        models_root: Ok(None),
         territory_fd: Some(save_points::open_directory(&territory).unwrap()),
         save_points: Some(save_points::open_directory(&territory.join("save-points")).unwrap()),
         territory,
@@ -169,7 +170,6 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
             path: config.territory.join("trace.jsonl"),
             create: true,
         },
-        state_election: None,
         state_schema: None,
         state_store: Some(payload.state_store.clone()),
         lifecycle: Some(weaver_types::Lifecycle {

@@ -55,7 +55,9 @@ ROOT_STEPS = ("useradd", "groupadd", "usermod", "install", "chown", "chgrp", "ch
 # `lay-schema` the same way (the declared schema's C1b): `schema_laid` naming
 # the frame's sha256, bytes, version and origin where the header matches the
 # bytes, each call recorded in lay-schema.ndjson, and LAY_SCHEMA_ANSWER
-# replaces the line. Every other verb answers nothing and exits 0.
+# replaces the line. LAY_SCHEMA_BUSY=N answers its first N lays as admin does
+# beside another verb, `{"kind":"invocation_in_flight"}`. Every other verb
+# answers nothing and exits 0.
 ADMIN_STAND_IN = r'''#!/usr/bin/env python3
 import hashlib, json, os, pathlib, sys
 if sys.argv[1:2] == ['install-loop']:
@@ -73,11 +75,15 @@ if sys.argv[1:2] == ['install-loop']:
 elif sys.argv[1:2] == ['lay-schema']:
     head, _, body = sys.stdin.buffer.read().partition(b'\n')
     frame = json.loads(head)
-    with open(pathlib.Path(sys.argv[0]).resolve().parents[2] / 'lay-schema.ndjson', 'a') as record:
+    calls = pathlib.Path(sys.argv[0]).resolve().parents[2] / 'lay-schema.ndjson'
+    before = len(calls.read_text().splitlines()) if calls.exists() else 0
+    with open(calls, 'a') as record:
         record.write(json.dumps({'args': sys.argv[1:], 'base': os.environ.get('WEAVER_ADMIN_CONFIG'),
                                  'frame': frame, 'sha256': hashlib.sha256(body).hexdigest(),
                                  'bytes': len(body)}) + '\n')
-    if os.environ.get('LAY_SCHEMA_ANSWER'):
+    if before < int(os.environ.get('LAY_SCHEMA_BUSY', '0')):
+        print(json.dumps({'kind': 'invocation_in_flight'}))
+    elif os.environ.get('LAY_SCHEMA_ANSWER'):
         print(os.environ['LAY_SCHEMA_ANSWER'])
     elif frame.get('length') == len(body) and frame.get('sha256') == hashlib.sha256(body).hexdigest():
         print(json.dumps({'kind': 'schema_laid', 'sha256': frame['sha256'], 'bytes': len(body),
@@ -1806,7 +1812,7 @@ class PlanTests(unittest.TestCase):
         for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "TRACE_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "RELAY_GROUPS", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
-                     "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER",
+                     "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
                      "KEEP_CGROUP", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
                      "LDD_MISSING", "CUDA_LIB_DIR", "DECOY_ENGINE", "LDD_ELSEWHERE", "LDD_STATIC",
                      "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE",
@@ -2914,6 +2920,11 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual((root / "territory").read_text(), str(self.decl) + "\n")
         self.assertEqual((root / "operator").read_text(), "12345\n")
         self.assertEqual((root / "roles.toml").read_text(), 'trace-reader = "weaver-admin"\n')
+        # **The models root, the record's or the default** (weaver-admin-Spec
+        # section 9): written into every root, so admin reads the root's.
+        models = self.stack / "models-root"
+        self.assertEqual((root / "models-root").read_text(),
+                         models.read_text() if models.exists() else "/mnt/weaver/models\n")
         # A stack naming no gate-con-binary lays no part, no gate-con key and
         # enables no gate-con unit (weaver-admin-Spec section 9: all three or
         # none).
@@ -2946,6 +2957,11 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         decoder = declaration["spu-instruction"]["decoder"]
         self.assertNotIn("identity", decoder)
         self.assertNotIn("identity-file", decoder)
+        # The election is the laid schema's `[election]`, and the
+        # declaration's `[state-election]` is retired (weaver-types-Spec
+        # section 2): the parse refuses it by name, so a made agent carries
+        # none. Perturbation: write the table again, and this fails.
+        self.assertNotIn("state-election", declaration)
         # The six sampling defaults the harness reads at every load
         # (weaver-harness-Spec section 6.1), the five at the constants of the
         # build before the carrier and the seed as it always was.
@@ -3120,6 +3136,40 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         result = self.create()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"the stack record's gate-con-binary: {own} is not root's alone", result.stderr)
+
+    def test_the_models_root_is_the_records_or_the_default(self):
+        # weaver-admin-Spec section 9: a record naming no models-root gives
+        # each new root /mnt/weaver/models, said in the plan, and a record
+        # naming one has it copied as written; a value out of
+        # models_root_refusal's shape, or over a guarded tree, the admin base
+        # or the agents' directory, is refused at the plan, before anything
+        # is made. Perturbations: write no key, keep the singular default,
+        # drop the judgment or the bases, and a case fails.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        plan = self.create()
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertIn("models root     /mnt/weaver/models  (the default: the stack record names none)",
+                      plan.stdout)
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.config / "m1" / "models-root").read_text(), "/mnt/weaver/models\n")
+        # The plans below start clean, so each refusal is the value's and not
+        # the standing agent's.
+        self.reset_made()
+        for bad in ("relative/models", "/srv/../models", "/", "/srv/models/", "/etc/models",
+                    str(self.config / "models"), str(self.root)):
+            with self.subTest(models_root=bad):
+                (self.stack / "models-root").write_text(bad + "\n")
+                refused = self.create()
+                self.assertNotEqual(refused.returncode, 0, refused.stdout)
+                self.assertIn("the stack record's models-root: the models root", refused.stderr)
+        (self.stack / "models-root").write_text("/srv/weaver-models\n")
+        plan = self.create()
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertIn("models root     /srv/weaver-models; check-model reads", plan.stdout)
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.config / "m1" / "models-root").read_text(), "/srv/weaver-models\n")
 
     def test_gate_cons_instance_waits_for_weaver_webs_template(self):
         # The planning seat's note of 2026-12-01: where Weaver Web's `.path`
@@ -3296,7 +3346,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual(plan.returncode, 0, plan.stderr)
         self.assertIn(f"schema          {(self.repo / 'deploy' / 'schema-template-1.toml').resolve()}, {len(template)} bytes, "
                       f"sha256 {digest}, version 1, origin weaveragent-template-1 (template 1, no --schema "
-                      "given); laid by lay-schema once admitted", plan.stdout)
+                      "given); laid by lay-schema as the run's last step", plan.stdout)
         self.assertEqual(self.lay_schema_calls(), [])
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         for root_mode in (False, True):
@@ -3350,7 +3400,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--schema", str(named), "--schema-version", "7", "--schema-origin", "sv-a b", "--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"sha256 {digest}, version 7, origin sv-a b; laid by lay-schema once admitted", result.stdout)
+        self.assertIn(f"sha256 {digest}, version 7, origin sv-a b; laid by lay-schema as the run's last step", result.stdout)
         self.assertEqual([c["frame"] for c in self.lay_schema_calls()],
                          [{"length": named.stat().st_size, "sha256": digest, "form": "schema", "version": 7,
                            "origin": "sv-a b"}])
@@ -3412,7 +3462,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         and `made` follows the refusal or never comes; leave the exit trap
         armed, and the take-down note prints."""
         self.env.update(ALLOW_APPLY_CHECKS="1",
-                        LAY_SCHEMA_ANSWER='{"kind":"refused","reason":"schema_refused","cause":"grammar"}')
+                        LAY_SCHEMA_ANSWER='{"kind":"schema_refused","cause":"grammar"}')
         result = self.create("--apply")
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn("m1 is admitted and stands made, but lay-schema did not lay", result.stderr)
@@ -3423,6 +3473,48 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertLess(result.stdout.index("== made"), result.stdout.index("== schema"),
                         "every made step stands before the lay")
         self.assertNotIn("STANDS MADE", result.stderr, "the exit trap's take-down note")
+
+    def test_a_lay_beside_another_verb_is_asked_again(self):
+        """**Another admin verb in flight is waited out** (the planning seat's
+        note of 2026-12-12): the weaver-admin service stands before the lay,
+        so a Weaver Web verb may hold the agent's invocation lock. The lay is
+        asked again at most 3 times, 2 seconds apart, and laid once admin
+        lays it. Held through every ask, the run refuses naming the verb in
+        flight, with the agent made and no take-down note. A lay answered
+        laid again with the frame's sha256 is laid. Perturbations: ask once,
+        and the busy case refuses; ask without bound, and the held case
+        never refuses."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        record = self.root / "lay-schema.ndjson"
+        with self.subTest(case="busy twice"):
+            self.env["LAY_SCHEMA_BUSY"] = "2"
+            result = self.create("--apply")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(record.read_text().splitlines()), 3)
+            self.assertIn("schema laid:", result.stdout)
+        with self.subTest(case="held through every ask"):
+            record.unlink()
+            self.reset_made()
+            self.env["LAY_SCHEMA_BUSY"] = "99"
+            result = self.create("--apply")
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(len(record.read_text().splitlines()), 4, "one ask and 3 more")
+            self.assertIn("m1 is admitted and stands made, but another weaver-admin verb held it "
+                          "(invocation_in_flight) through 4 lay-schema asks 2 seconds apart", result.stderr)
+            self.assertIn("== made", result.stdout)
+            self.assertNotIn("STANDS MADE", result.stderr)
+        self.env.pop("LAY_SCHEMA_BUSY")
+        with self.subTest(case="laid again"):
+            record.unlink()
+            self.reset_made()
+            body = (self.repo / "deploy" / "schema-template-1.toml").read_bytes()
+            self.env["LAY_SCHEMA_ANSWER"] = json.dumps({
+                "kind": "schema_laid", "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body),
+                "version": 1, "origin": "weaveragent-template-1", "again": True})
+            result = self.create("--apply")
+            self.env.pop("LAY_SCHEMA_ANSWER")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(record.read_text().splitlines()), 1)
 
     def test_no_deploy_script_lays_a_loop(self):
         """**No deploy script lays a loop** (the operator's ruling of
@@ -6804,6 +6896,84 @@ esac
         self.assertLess(text.index(write), text.index('GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")'))
         self.assertIn('"$LOOP_DIR" "$GATE_CON_RECORDED")', text)
 
+    def test_bootstrap_writes_the_models_root_from_its_option(self):
+        """**bootstrap-stack.sh writes models-root from --models-root**,
+        judged by models_root_refusal before anything is built, an empty one
+        refused rather than read as no option, and the key written after
+        `agent-directory` (weaver-admin-Spec section 9). The shape: absolute,
+        printable ASCII, one spelling, not `/`, and neither is, lies inside
+        nor holds a guarded tree or a base the caller names. **The record is
+        written as the script writes it**: the fixture's run stops before the
+        install, so the script's own stack-record step, from `say "stack
+        record"` to the admin base, runs with sudo standing in, and the file
+        it leaves is read. Perturbations: drop the judgment, a spelling rule,
+        a guarded tree, the holding direction, or the write, misname its key,
+        or put it under a branch, and a case fails."""
+        judge = lambda value, *trees: subprocess.run(
+            ["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
+                           f"models_root_refusal {' '.join(shlex.quote(v) for v in (value, *trees))}"],
+            text=True, capture_output=True, timeout=20).stdout
+        for good in ("/mnt/weaver/models", "/srv/weaver-models", "/a", "/var/lib/weaver-models"):
+            self.assertEqual(judge(good), "", good)
+        for bad in ("", "relative", "/", "//", "/a/", "/a//b", "/a/./b", "/a/../b", "/a/..", "/a/.",
+                    "/a b ", "/a\tb", "/caf\u00e9"):
+            self.assertIn("the models root", judge(bad), repr(bad))
+        for guarded in ("/etc", "/etc/weaver/admin/m", "/usr/share/m", "/boot/m", "/proc/m", "/sys/m", "/dev/m",
+                        "/run/m", "/root/m", "/var/lib/weaver/m", "/var/lib/weaver-agent/a", "/var/lib", "/var",
+                        "/mnt/weaver/state/m", "/mnt/weaver", "/mnt"):
+            self.assertIn("lies inside or holds", judge(guarded), guarded)
+        for value, said in (("/srv/agents/a", "lies inside or holds /srv/agents"),
+                            ("/srv", "lies inside or holds /srv/admin"), ("/srv/models", "")):
+            self.assertEqual(judge(value, "/srv/admin", "/srv/agents").startswith("the models root") ,
+                             bool(said), value)
+            self.assertIn(said, judge(value, "/srv/admin", "/srv/agents"), value)
+        self.assertEqual(judge("/srv/models", "/"), "")
+        # A caller's tree is compared as it resolves: a trailing / or a link
+        # in a base names the folder it leads to.
+        self.assertIn("lies inside or holds /srv/agents", judge("/srv/agents/m", "/srv/agents/"))
+        link = self.root / "agents-link"
+        (self.root / "agents-real").mkdir()
+        link.symlink_to(self.root / "agents-real")
+        self.assertIn(f"lies inside or holds {self.root / 'agents-real'}",
+                      judge(str(self.root / "agents-real" / "m"), str(link)))
+        result = self.bootstrap("--models-root", "relative/models")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
+        result = self.bootstrap("--models-root", "")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
+        result = self.bootstrap("--models-root", "/etc/models")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--models-root: the models root /etc/models is, lies inside or holds /etc", result.stderr)
+        result = self.bootstrap("--models-root", str(self.root / "new-agents" / "m"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"lies inside or holds {self.root / 'new-agents'}", result.stderr)
+        text = (DEPLOY / "bootstrap-stack.sh").read_text()
+        self.assertLess(text.index('refusal=$(models_root_refusal "$MODELS_ROOT" "$ADMIN_BASE" "$AGENT_DIR")'),
+                        text.index('say "plan"'))
+        lines = text.splitlines()
+        step = "\n".join(lines[lines.index('say "stack record"'):
+                                lines.index('sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"')])
+        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\n'
+                    'sudo() { if [ "$1" = install ]; then shift; local a=(); while [ $# -gt 0 ]; do '
+                    'case $1 in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; install "${a[@]}"; '
+                    'else "$@"; fi; }\n')
+        for models_root in ("/srv/weaver-models", ""):
+            with self.subTest(models_root=models_root):
+                stack = self.root / f"stack-step-{bool(models_root)}"
+                ran = subprocess.run(["bash", "-c", stand_in + step],
+                                     env={**self.env, "STACK": str(stack), "PREFIX": "/opt/weaver",
+                                          "AGENT_DIR": "/var/lib/weaver-agent", "GATE_CON": "",
+                                          "MODELS_ROOT": models_root},
+                                     text=True, capture_output=True, timeout=20)
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                self.assertEqual((stack / "agent-directory").read_text(), "/var/lib/weaver-agent\n")
+                if models_root:
+                    self.assertEqual((stack / "models-root").read_text(), models_root + "\n")
+                    self.assertEqual((stack / "models-root").stat().st_mode & 0o777, 0o644)
+                else:
+                    self.assertFalse((stack / "models-root").exists())
+
     def test_a_rollback_puts_back_the_gate_con_key_its_run_wrote(self):
         """**A rolled-back run leaves the stack record's gate-con-binary as
         it found it**: restore() writes back the value it replaced, removes
@@ -8472,6 +8642,39 @@ esac
         self.assertEqual(self.ldso_conf.read_text(), loader)
         self.assertEqual([p.name for p in self.run_prefix.iterdir() if p.name.startswith(".carry-")], [])
 
+    def test_install_carry_names_the_models_root_as_bootstrap_does(self):
+        """**A carried box gets the models root --models-root names**
+        (weaver-admin-Spec section 9): install-carry.sh judges it by
+        models_root_refusal, with the admin base and the agents' directory,
+        before anything is placed, refusing a relative one or one over a
+        guarded tree with no sudo and nothing placed; the plan names the key, or says
+        none is written and the default stands; the install writes it into
+        the record. Perturbations: drop the judgment or the write, and a
+        case fails."""
+        carried, sha = self.carried()
+        result = self.install_carry(carried, sha, "--install", "--models-root", "relative/models")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("--models-root: the models root takes an absolute path", result.stderr)
+        self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+        self.assertFalse(self.run_prefix.exists())
+        for value, tree in (("/var/lib/weaver-agent", "/var/lib/weaver-agent"),
+                            (str(self.root / "run-admin" / "m"), str(self.root / "run-admin")),
+                            (str(self.root / "run-agents" / "m"), str(self.root / "run-agents"))):
+            with self.subTest(models_root=value):
+                result = self.install_carry(carried, sha, "--install", "--models-root", value)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"is, lies inside or holds {tree}", result.stderr)
+                self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+                self.assertFalse(self.run_prefix.exists())
+        result = self.install_carry(carried, sha)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("no models-root written: no --models-root, so agents made now read beneath "
+                      "/mnt/weaver/models", result.stdout)
+        result = self.install_carry(carried, sha, "--install", "--models-root", "/srv/weaver-models")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"write {self.run_stack}/models-root = /srv/weaver-models  (--models-root)", result.stdout)
+        self.assertEqual((self.run_stack / "models-root").read_text(), "/srv/weaver-models\n")
+
     def test_install_carry_names_gate_con_as_bootstrap_does(self):
         """**A carried box gets gate-con where --gate-con names it** (weaver-
         admin-Spec section 4): install-carry.sh judges the path by
@@ -9858,13 +10061,103 @@ esac
                       "install-loop\n", result.stderr)
         self.assertIn("  existing     no loop laid, not verified: a serving load refuses it until its first loop "
                       "is installed\n", result.stdout)
-        self.assertIn("  no agent holds a loop (existing), so no load verified this install, as on a box with "
-                      "no agent\n", result.stdout)
+        self.assertIn("  no agent holds both a loop and a schema (existing), so no load verified this install, "
+                      "as on a box with no agent\n", result.stdout)
         self.assertNotIn("could be verified", said)
         self.assertNotIn("refuses and this script will not guess the fix", said)
         verbs = self.admin_calls.read_text().split("\n")
         self.assertIn("validate -", verbs)
         self.assertFalse([v for v in verbs if v.startswith("load ")], verbs)
+
+    def test_an_update_over_a_loopless_agent_judges_its_schema_on_its_own(self):
+        """**A loopless agent's schema is judged by this build alone** (the
+        planning seat's review of #795): admin answers `loop` before it
+        judges the schema, so where the declaration names a schema the same
+        lay is asked again, the laid file's bytes under the declaration's
+        three members. Laid `again` with the declared digest, the agent waits
+        on its loop as before. A refusal rolls the install back naming it.
+        Perturbations: drop the re-judgment, and the refused case stands;
+        read any answer as laid, and it stands; frame another file, and the
+        frame's bytes are not the laid file's."""
+        schema = b"[[table]]\nname = \"entries\"\n"
+        digest = hashlib.sha256(schema).hexdigest()
+        laid = json.dumps({"kind": "schema_laid", "sha256": digest, "bytes": len(schema),
+                           "version": 3, "origin": "sv-a", "again": True})
+        refused = '{"kind":"schema_refused","cause":"grammar","field":"table"}'
+        for answer, stands in ((laid, True), (refused, False)):
+            with self.subTest(stands=stands):
+                frame = self.root / "lay-frame"
+                frame.unlink(missing_ok=True)
+                self.window_admin(extra='if [ "$1" = validate ]; then echo "validate -" >> "$ADMIN_CALLS"; '
+                                        "echo '{\"kind\":\"config_invalid\",\"field\":\"loop\"}'; exit 0; fi\n"
+                                        f'if [ "$1" = lay-schema ]; then echo "lay-schema $2" >> "$ADMIN_CALLS"; '
+                                        f"cat > '{frame}'; echo '{answer}'; exit 0; fi\n")
+                territory = self.existing_territory.resolve()
+                (territory / "schema.toml").write_bytes(schema)
+                declaration = territory / "agent.toml"
+                declaration.write_text(declaration.read_text() + f'\n[state-schema]\nsha256 = "{digest}"\n'
+                                       'version = 3\norigin = "sv-a"\n')
+                result = self.run_script("update-stack.sh", "--install")
+                said = result.stdout + result.stderr
+                head, _, body = frame.read_bytes().partition(b"\n")
+                self.assertEqual(json.loads(head), {"length": len(schema), "sha256": digest, "form": "schema",
+                                                    "version": 3, "origin": "sv-a"})
+                self.assertEqual(body, schema)
+                self.assertIn("lay-schema existing", self.admin_calls.read_text().split("\n"))
+                if stands:
+                    self.assertEqual(result.returncode, 0, said)
+                    self.assertIn("  existing     no loop laid: every judgment before the loop's passed\n",
+                                  result.stdout)
+                else:
+                    self.assertNotEqual(result.returncode, 0, said)
+                    self.assertIn("existing holds no loop, and its laid schema does not judge under this build: "
+                                  + refused, said)
+
+    def test_an_update_over_an_agent_with_no_schema_names_it_and_loads_nothing(self):
+        """**An agent with no schema laid is reconciled and not loaded** (the
+        planning seat's ruling of 2026-12-12 on C1's point 1): its validate
+        answers config_invalid naming state-schema, which admin judges last,
+        after the loop, so the reconcile names it, on standard error as well,
+        never rolls it back, and the verify asks it no load. Where every
+        agent waits so, the install stands, saying so. Perturbations: drop
+        the reconcile's schema branch, and the run rolls back naming the
+        refusal; drop the verify's skip, and a load is asked; count only the
+        loopless in the exemption, and the run rolls back."""
+        self.window_admin(extra='if [ "$1" = validate ]; then echo "validate -" >> "$ADMIN_CALLS"; '
+                                "echo '{\"kind\":\"config_invalid\",\"field\":\"state-schema\"}'; exit 0; fi\n")
+        result = self.run_script("update-stack.sh", "--install")
+        said = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, said)
+        self.assertIn("  existing     no schema laid: every judgment before the schema's passed\n", result.stdout)
+        self.assertIn("existing holds no schema: a serving load refuses it until a schema is laid through "
+                      "lay-schema\n", result.stderr)
+        self.assertIn("  existing     no schema laid, not verified: a serving load refuses it until its schema "
+                      "is laid\n", result.stdout)
+        self.assertIn("  no agent holds both a loop and a schema (existing), so no load verified this install, "
+                      "as on a box with no agent\n", result.stdout)
+        self.assertNotIn("could be verified", said)
+        self.assertNotIn("refuses and this script will not guess the fix", said)
+        verbs = self.admin_calls.read_text().split("\n")
+        self.assertIn("validate -", verbs)
+        self.assertFalse([v for v in verbs if v.startswith("load ")], verbs)
+
+    def test_an_update_over_a_declared_schema_that_does_not_judge_rolls_back(self):
+        """**Only a declaration naming no schema is waiting on one**: the
+        same answer, config_invalid naming state-schema, from an agent whose
+        declaration names a schema is a laid file the new build refuses or
+        one off its digest, a fault the update may have made, so the run
+        rolls back naming it. Perturbation: drop the declaration's check, and
+        the run stands calling it no schema laid."""
+        self.window_admin(extra='if [ "$1" = validate ]; then echo "validate -" >> "$ADMIN_CALLS"; '
+                                "echo '{\"kind\":\"config_invalid\",\"field\":\"state-schema\"}'; exit 0; fi\n")
+        declaration = self.existing_territory.resolve() / "agent.toml"
+        declaration.write_text(declaration.read_text() + '\n[state-schema]\nsha256 = "' + "a" * 64
+                               + '"\nversion = 1\norigin = "sv-1"\n')
+        result = self.run_script("update-stack.sh", "--install")
+        said = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, said)
+        self.assertIn("refuses and this script will not guess the fix", said)
+        self.assertNotIn("no schema laid", said)
 
     def test_the_install_window_holds_the_rules_and_unloads_every_agent_first(self):
         """**--install holds each connector rule and unloads every agent before

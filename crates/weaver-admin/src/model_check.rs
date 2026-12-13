@@ -9,7 +9,8 @@
 //! beneath one models root alone. It is a function of its roots, the owner
 //! standing for root, the directory the ancestors are judged from, and the
 //! agent account's ids, so its instruments run with a scratch root: the verb
-//! passes the two fixed roots, uid 0, `/` and the agent account, and no
+//! passes the agent's models root and `<prefix>/models`, uid 0, `/` and the
+//! agent account, and no
 //! environment variable reaches the root program (the Spec election of
 //! 2026-12-10, point 5).
 //!
@@ -42,13 +43,21 @@ use weaver_types::{
 
 /// **`check-model`, steps 1 to 5 of Spec section 4**: under the invocation
 /// lock, with the agent down, the declaration read and parsed alone, then the
-/// check over the serving decode binding, reading beneath the model mount or
-/// the stack's own `<prefix>/models`, `<prefix>` the worker's (the
+/// check over the serving decode binding, reading beneath the agent's models
+/// root (its root's `models-root`, judged here alone) or the stack's own
+/// `<prefix>/models`, `<prefix>` the worker's (the
 /// election's point 6), judged against the agent's own account.
 pub(crate) fn run(
     config: &crate::ServiceConfig,
     agent: &weaver_types::AgentName,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    // **The models root is judged here alone** (Spec section 9): a file out
+    // of shape refuses this verb before any lock, and no other verb reads it.
+    let models_root = crate::models_root(&config.models_root, &config.models_root_guarded())
+        .map_err(|failure| {
+            diag!("weaver-admin: check-model: {failure}");
+            LifecycleRefusal::ConfigInvalid { field: None }
+        })?;
     let run_directory = config.run_directory();
     let _invocation = crate::start::take_invocation_lock(
         &run_directory,
@@ -79,7 +88,7 @@ pub(crate) fn run(
     }
     let binding = &declaration.spu_instruction.decoder.model_binding;
     let roots = Roots {
-        roots: models_roots(&config.worker),
+        roots: models_roots(&models_root, &config.worker),
         root_owner: 0,
         ancestors_from: PathBuf::from("/"),
     };
@@ -90,10 +99,11 @@ pub(crate) fn run(
     check(binding, &roots, &account)
 }
 
-/// The two models roots: the mount, and `<prefix>/models` where the worker is
-/// `<prefix>/bin/worker`, as the start step finds the loop's grant beside it.
-fn models_roots(worker: &Path) -> Vec<PathBuf> {
-    let mut roots = vec![PathBuf::from(MODEL_MOUNT)];
+/// The two models roots: the agent's root's `models-root` (Spec section 9),
+/// and `<prefix>/models` where the worker is `<prefix>/bin/worker`, as the
+/// start step finds the loop's grant beside it.
+fn models_roots(models_root: &Path, worker: &Path) -> Vec<PathBuf> {
+    let mut roots = vec![models_root.to_path_buf()];
     if let Some(prefix) = worker.parent().and_then(Path::parent) {
         roots.push(prefix.join("models"));
     }
@@ -139,8 +149,9 @@ fn account_gids(primary: u32, named: u32, held: &[u32]) -> Vec<u32> {
     gids
 }
 
-/// The model mount, `weaver-admin-Spec-vm-environment` section 1.
-pub(crate) const MODEL_MOUNT: &str = "/mnt/weaver/model";
+/// **The models root where the agent's root names none**, the model mount
+/// of `weaver-admin-Spec-vm-environment` section 1 (Spec section 9).
+pub(crate) const MODELS_ROOT_DEFAULT: &str = "/mnt/weaver/models";
 
 /// **The header read's bound**, the safetensors format's own header bound,
 /// held on either format (Spec section 4, step 3).
@@ -234,7 +245,7 @@ impl Reason {
 }
 
 /// **Where the check may read, and whose custody it judges.** The verb passes
-/// [`MODEL_MOUNT`] and the stack's `<prefix>/models`, uid 0 and `/`.
+/// the root's `models-root` and the stack's `<prefix>/models`, uid 0 and `/`.
 #[derive(Debug, Clone)]
 pub(crate) struct Roots {
     /// The models roots, absolute.
@@ -460,15 +471,25 @@ fn top_identity(walk: &Walk<'_>, relative: &Path) -> Identity {
 /// as written: absolute, no `.` or `..`, and strictly beneath one root.
 fn beneath_a_root(artifact: &str, roots: &[PathBuf]) -> Option<(PathBuf, PathBuf)> {
     let parts = written_components(artifact)?;
-    roots.iter().find_map(|root| {
-        let root_parts = written_components(root.to_str()?)?;
-        (parts.len() > root_parts.len() && parts[..root_parts.len()] == root_parts[..]).then(|| {
-            (
-                root.clone(),
-                parts[root_parts.len()..].iter().collect::<PathBuf>(),
+    // **The deepest root that holds the artifact**: the configured root may
+    // hold `<prefix>/models` beneath it, and an artifact beneath that is
+    // judged from it, the stack's own root.
+    roots
+        .iter()
+        .filter_map(|root| {
+            let root_parts = written_components(root.to_str()?)?;
+            (parts.len() > root_parts.len() && parts[..root_parts.len()] == root_parts[..]).then(
+                || {
+                    (
+                        root_parts.len(),
+                        root.clone(),
+                        parts[root_parts.len()..].iter().collect::<PathBuf>(),
+                    )
+                },
             )
         })
-    })
+        .max_by_key(|(depth, _, _)| *depth)
+        .map(|(_, root, relative)| (root, relative))
 }
 
 /// A path's components as written, or nothing where it is relative or holds

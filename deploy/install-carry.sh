@@ -7,6 +7,8 @@
 #   <set>/deploy/install-carry.sh <set> <manifest sha256> --install  then install under sudo
 #   --gate-con <path>    Weaver Web's installed gate-con, written to the stack
 #                        record as gate-con-binary, as bootstrap-stack.sh does
+#   --models-root <path> the models root, written to the stack record as
+#                        models-root, as bootstrap-stack.sh does
 #
 # **The manifest's sha256 is the set's identity** (weaver-admin-PRD section
 # 7.2), and the operator names it as the build box printed it: a set whose
@@ -126,12 +128,16 @@ source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/loop-grant.sh"
 
 [ "$(id -u)" -ne 0 ] || die "run as the operator, not under sudo; the install step asks for sudo itself"
 
-USAGE="usage: install-carry.sh <set> <manifest sha256> [--install] [--gate-con <path>]"
+USAGE="usage: install-carry.sh <set> <manifest sha256> [--install] [--gate-con <path>] [--models-root <path>]"
 [ $# -ge 2 ] || die "$USAGE"
 INSTALL=0
 GATE_CON=""
 # Given, even empty: an empty value is refused, never read as no option.
 GATE_CON_GIVEN=0
+# The models root, as bootstrap-stack.sh's --models-root (weaver-admin-Spec
+# section 9).
+MODELS_ROOT=""
+MODELS_ROOT_GIVEN=0
 SHA=$2
 SET_ARG=$1
 shift 2
@@ -139,6 +145,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --install) INSTALL=1; shift ;;
     --gate-con) [ $# -ge 2 ] || die "--gate-con takes the path of an installed gate-con"; GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;
+    --models-root) [ $# -ge 2 ] || die "--models-root takes the path of the models root"; MODELS_ROOT=$2; MODELS_ROOT_GIVEN=1; shift 2 ;;
     *) die "unknown argument $1. $USAGE" ;;
   esac
 done
@@ -158,6 +165,10 @@ ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
 STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 OPERATOR=${WEAVER_OPERATOR:-${SUDO_USER:-$USER}}
 AGENT_DIR=${WEAVER_AGENT_DIR:-/var/lib/weaver-agent}
+if [ "$MODELS_ROOT_GIVEN" = 1 ]; then
+  refusal=$(models_root_refusal "$MODELS_ROOT" "$ADMIN_BASE" "$AGENT_DIR")
+  [ -z "$refusal" ] || die "--models-root: $refusal"
+fi
 PROGRAM_DIRS=${WEAVER_PROGRAM_DIRS:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
 [[ "$PREFIX" == /?* ]] || die "WEAVER_PREFIX $PREFIX is not an absolute path below /"
 LOOP_PYTHON=${WEAVER_LOOP_PYTHON:-/usr/bin/python3}
@@ -324,6 +335,11 @@ if [ -n "$GATE_CON" ]; then
   plan "write $STACK/gate-con-binary = $GATE_CON  (--gate-con), and the install tuple's gate-con line"
 else
   plan "no gate-con-binary written: no --gate-con, so agents made now get no gate-con part"
+fi
+if [ -n "$MODELS_ROOT" ]; then
+  plan "write $STACK/models-root = $MODELS_ROOT  (--models-root)"
+else
+  plan "no models-root written: no --models-root, so agents made now read beneath $MODELS_ROOT_DEFAULT"
 fi
 plan "install -d $ADMIN_BASE and $AGENT_DIR (root:root 0755)"
 for unit in $ADMIN_UNITS; do
@@ -534,6 +550,7 @@ w library-path "$PREFIX/lib"
 w prefix "$PREFIX"
 w agent-directory "$AGENT_DIR"
 [ -z "$GATE_CON" ] || w gate-con-binary "$GATE_CON"
+[ -z "$MODELS_ROOT" ] || w models-root "$MODELS_ROOT"
 
 say "tuple"
 printf '%s\n' "$TUPLE" | sed 's/^/   /'

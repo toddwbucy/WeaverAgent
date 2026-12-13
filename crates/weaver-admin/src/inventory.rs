@@ -126,6 +126,27 @@ pub struct Inventory {
     /// `weaver-admin-Spec` section 4: filled by `validate`'s and `load`'s
     /// inventory under a serving binding, carried on the enter.
     pub wires: Option<weaver_types::WiresElection>,
+    /// The laid schema's parse as the inventory judged it, per
+    /// `weaver-admin-Spec` section 4 (the inventory): filled under a serving
+    /// or `Seeding` binding, its judgment the inventory's last, and `None`
+    /// under a diagnostic binding, which names no schema. The election the
+    /// tee applies is resolved from it ([`Inventory::election`]), and the
+    /// declared tables `install-state` judges an entry against. The bytes
+    /// the enter will carry join it with the enter's `schema` member (C2).
+    pub schema: Option<weaver_types::SchemaFile>,
+}
+
+impl Inventory {
+    /// **The election the tee applies**, per `weaver-admin-Spec` section 4:
+    /// the laid schema's `[election]`, and where the schema has none, or
+    /// the binding names no schema, the default, every kind with no payload
+    /// path.
+    pub fn election(&self) -> weaver_types::StateElection {
+        self.schema
+            .as_ref()
+            .and_then(|schema| schema.election.clone())
+            .unwrap_or_default()
+    }
 }
 
 /// The one inventory function.
@@ -524,6 +545,7 @@ fn judge_config(
         member_account,
         shell: None,
         wires: None,
+        schema: None,
     })
 }
 

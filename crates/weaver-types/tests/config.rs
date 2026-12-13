@@ -426,20 +426,17 @@ fn the_kind_gate_disagreement_is_the_inventorys_not_the_parses() {
     assert!(config.gate_instruction.is_some());
 }
 
-/// The one optional field: absent means None, which admin resolves to the
-/// ruled default, and the standing fixtures above never mention it, which
-/// is the absence path exercised by every test in this file.
+/// **The default election's spelling is the Spec's**: every kind, no
+/// payload path, which a schema with no `[election]` and a diagnostic
+/// binding resolve to (`weaver-admin-Spec` section 4).
 #[test]
-fn an_absent_state_election_is_none() {
-    let config = parse(&full_config()).expect("parses");
-    assert_eq!(config.state_election, None);
+fn the_default_election_is_every_kind_and_no_path() {
     assert_eq!(
         weaver_types::StateElection::default(),
         weaver_types::StateElection {
             all_kinds: true,
             keys: Vec::new(),
         },
-        "the resolved default's spelling is the Spec's"
     );
 }
 
@@ -478,40 +475,30 @@ fn a_declaration_carrying_restore_refuses_by_name() {
     }
 }
 
-/// A present election parses whole, keys meaningful beside all-kinds true.
+/// **`[state-election]` retires from the declaration**, per
+/// `weaver-types-Spec` section 2 (#775): the election is the laid schema's
+/// `[election]`, so a declaration carrying the table, whole, partial or
+/// empty, refuses `UnknownField` naming `state-election`, as `[restore]`
+/// does, and the same declaration without it parses. Perturbation: put the
+/// field back on `AgentConfig` and the whole table parses.
 #[test]
-fn a_present_state_election_parses() {
-    let source = format!(
+fn a_declaration_carrying_state_election_refuses_by_name() {
+    parse(&full_config()).expect("parses");
+    for table in [
         concat!(
-            "{}\n[state-election]\n",
-            "all-kinds = true\n",
-            "keys = [\n",
-            "  {{ kind = \"turn.closed\", paths = [\"close\"] }},\n",
-            "  {{ kind = \"message.user\", paths = [\"content\"] }},\n",
-            "]\n",
+            "[state-election]\nall-kinds = true\nkeys = [\n",
+            "  { kind = \"message.user\", paths = [\"content\"] },\n]\n",
         ),
-        full_config()
-    );
-    let config = parse(&source).expect("parses");
-    let election = config.state_election.expect("present");
-    assert!(election.all_kinds);
-    assert_eq!(election.keys.len(), 2);
-    assert_eq!(election.keys[0].kind, "turn.closed");
-    assert_eq!(election.keys[1].paths, vec!["content".to_string()]);
-}
-
-/// Inside a present block the required-field discipline resumes: a block
-/// missing a member refuses, and an unknown member refuses.
-#[test]
-fn a_partial_state_election_refuses() {
-    for tail in [
-        "\n[state-election]\nkeys = []\n",
-        "\n[state-election]\nall-kinds = true\n",
-        "\n[state-election]\nall-kinds = true\nkeys = []\nextra = 1\n",
-        "\n[state-election]\nall-kinds = true\nkeys = [{ kind = \"load\" }]\n",
+        "[state-election]\nall-kinds = true\n",
+        "[state-election]\n",
     ] {
-        let source = format!("{}{}", full_config(), tail);
-        assert!(parse(&source).is_err(), "{tail} must refuse");
+        let err = parse(&format!("{}\n{table}", full_config())).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{table:?}");
+        assert_eq!(
+            err.field,
+            Some(FieldName("state-election".into())),
+            "{table:?}"
+        );
     }
 }
 

@@ -1808,7 +1808,9 @@ sections 2 and 4).
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.
 - **The console asks it at the pairing's confirm**, once the model's pull has landed
-  under the model mount and the agent's declaration names it, and before the agent's
+  beneath the agent's models root (its root's `models-root`, by default the model mount
+  `/mnt/weaver/models`, which a configured root replaces) and the agent's declaration
+  names it, and before the agent's
   first load, and **changes nothing along any path the check resolves from the end of
   its pull until that load**: no file, no directory entry and no link on the way, every
   shard of a split and every link's target included, by writing, renaming, linking or
@@ -1832,9 +1834,9 @@ binds any writer, the console included. The custody rule still narrows who can w
 and each load's BLAKE3 weights hash names only what that load hashed. The console's half
 is its duty above. The BLAKE3 weights hash a load records identifies the bytes the SPU
 read when it hashed, and does not by itself show that a change happened. The read stays
-beneath one models root, the model mount `/mnt/weaver/model` or the stack's
-`<prefix>/models`: an artifact off both refuses `ModelUnread` with the reason
-`off-mount`, and every file opens beneath a descriptor held on the root, so no link and
+beneath one models root, the agent's root's `models-root`, by default the model mount
+`/mnt/weaver/models`, or the stack's `<prefix>/models`, the deeper where both hold it: an
+artifact off both refuses `ModelUnread` with the reason `off-mount`, and every file opens beneath a descriptor held on the root, so no link and
 no account that writes beneath it leads the read off it, with its header read bounded
 (`weaver-admin-Spec` section 4), so the ruling widens no other root read.
 

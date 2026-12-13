@@ -408,6 +408,40 @@ fn the_election_takes_the_declarations_grammar() {
     assert_eq!(election.keys[0].paths, vec!["a.b".to_string()]);
 }
 
+/// **`[election]` renders in at most `SCHEMA_ELECTION_BOUND` bytes**
+/// (section 2.1): the enter carries it under the 64 KiB envelope and a laid
+/// schema is never replaced, so an election rendering at the bound parses
+/// and one a byte past it refuses `BadValue` naming `election`, though the
+/// file is far inside its own bound. Perturbation: drop the bound, and the
+/// wide one parses.
+#[test]
+fn the_election_is_bounded_by_its_rendering() {
+    let with_path = |path: &str| {
+        format!(
+            "{BASE}\n[election]\nall-kinds = false\nkeys = [{{ kind = \"load\", paths = [\"{path}\"] }}]\n"
+        )
+    };
+    let frame = serde_json::to_vec(&crate::config::StateElection {
+        all_kinds: false,
+        keys: vec![crate::config::ElectedKindConfig {
+            kind: "load".into(),
+            paths: vec![String::new()],
+        }],
+    })
+    .unwrap()
+    .len();
+    let at_bound = "a".repeat(SCHEMA_ELECTION_BOUND - frame);
+    let file =
+        parse_schema(with_path(&at_bound).as_bytes()).expect("an election at the bound parses");
+    assert_eq!(
+        serde_json::to_vec(&file.election.unwrap()).unwrap().len(),
+        SCHEMA_ELECTION_BOUND
+    );
+    let past = "a".repeat(SCHEMA_ELECTION_BOUND - frame + 1);
+    assert!(with_path(&past).len() < SCHEMA_FILE_BOUND);
+    bad(&with_path(&past), "election");
+}
+
 /// **Every `about` is a string and nothing more**, and kept.
 #[test]
 fn an_about_is_a_string() {

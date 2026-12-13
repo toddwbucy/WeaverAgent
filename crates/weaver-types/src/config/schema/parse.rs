@@ -10,9 +10,9 @@ use toml::{Table, Value};
 
 use super::{
     ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, QueryParameter,
-    SCHEMA_COLUMN_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND,
-    SCHEMA_TABLE_BOUND, SchemaFile, is_identifier, origin_admitted, schema_version_admitted,
-    sha256_admitted, table_name_admitted,
+    SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND,
+    SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile, is_identifier, origin_admitted,
+    schema_version_admitted, sha256_admitted, table_name_admitted,
 };
 use crate::config::{ConfigError, ConfigErrorKind, ElectedKindConfig, FieldName, StateElection};
 
@@ -253,7 +253,14 @@ fn election(entry: &Table) -> Result<StateElection, ConfigError> {
         };
         keys.push(ElectedKindConfig { kind, paths });
     }
-    Ok(StateElection { all_kinds, keys })
+    let election = StateElection { all_kinds, keys };
+    // **The rendering the enter carries is bounded** (section 2.1), so a
+    // laid election always fits the envelope with room.
+    let rendered = serde_json::to_vec(&election).map_err(|_| bad(at))?;
+    if rendered.len() > SCHEMA_ELECTION_BOUND {
+        return Err(bad(at));
+    }
+    Ok(election)
 }
 
 /// A query's statement holds no control character but tab, line feed and

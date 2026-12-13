@@ -1244,7 +1244,6 @@ fn a_malformed_name_refuses_before_the_base_is_read() {
     }
 }
 
-/// **An optional value is absent only where nothing stands at its path**,
 /// **Every path a key names is absolute, and the enter's bound forms a
 /// deadline**, per Spec sections 9 and 2: a relative value at each path key
 /// fails the read naming the key, as does a `load-bound-seconds` too large
@@ -1296,11 +1295,14 @@ fn a_relative_path_or_an_unreachable_bound_fails_the_read() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// **An optional value is absent only where nothing stands at its path**,
 /// per Spec section 9: at each optional path a directory and bytes that are
 /// not UTF-8 and a dangling link fail the read, naming the value, and an
 /// absent file leaves the read standing. Perturbations: read every error as
 /// absent, as the first form of this loader did, or decide presence by
 /// following the link, as the second did, and the failing cases are accepted.
+/// `models-root` is read the same way and its failure held for `check-model`
+/// alone (`the_models_root_is_the_roots_or_the_default`).
 #[test]
 fn an_optional_value_that_does_not_read_fails_the_read() {
     // Held by the guard, so its territory sibling goes with it (#113).
@@ -1342,6 +1344,148 @@ fn an_optional_value_that_does_not_read_fails_the_read() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// **The root's `models-root` is read raw, and judged by `check-model`
+/// alone** (Spec section 9, on the planning seat's ruling of 2026-12-12):
+/// the configuration's read keeps what it found, absent, the trimmed text
+/// or why it did not read, and fails no verb, so an unload stands whatever
+/// the file holds. [`crate::models_root`] then reads absent as
+/// `/mnt/weaver/models`, refuses an empty file (as the scripts refuse an
+/// empty value) and one that did not read, takes the text in
+/// `models_root_refusal`'s shape (no `.`, `..` or empty component, no
+/// trailing `/`, not `/`, printable ASCII ending in no space), and refuses
+/// a root that is, lies inside or holds a guarded tree, fixed or the
+/// configuration's own. Perturbations: keep the singular default, read an
+/// empty file as absent, drop the shape's rules or the guard's either
+/// direction, or judge at the configuration's read, and a row fails.
+#[test]
+fn the_models_root_is_the_roots_or_the_default() {
+    let root = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-models-root-{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    write_root(&root);
+    let read = || load_service_config_from(&root, "alpha").map(|config| config.models_root);
+    assert_eq!(read(), Ok(Ok(None)));
+    std::fs::write(root.join("models-root"), "\n").unwrap();
+    assert_eq!(read(), Ok(Ok(Some(String::new()))));
+    std::fs::write(root.join("models-root"), "/srv/../models\n").unwrap();
+    assert_eq!(read(), Ok(Ok(Some("/srv/../models".into()))));
+    // A file that does not read, as `an_optional_value_that_does_not_read_fails_the_read`
+    // judges every optional value: a directory, bytes not UTF-8, a dangling
+    // link. The read stands and holds the failure, and the judgment refuses.
+    let unread = |make: &dyn Fn(&std::path::Path)| {
+        let _ = std::fs::remove_file(root.join("models-root"));
+        let _ = std::fs::remove_dir(root.join("models-root"));
+        make(&root.join("models-root"));
+        let held = read().unwrap();
+        assert!(
+            matches!(&held, Err(failure) if failure.contains("models-root")),
+            "{held:?}"
+        );
+        assert!(crate::models_root(&held, &[]).is_err());
+    };
+    unread(&|path| std::fs::create_dir(path).unwrap());
+    unread(&|path| std::fs::write(path, [0xff, 0xfe, 0x00]).unwrap());
+    unread(&|path| std::os::unix::fs::symlink(root.join("gone"), path).unwrap());
+    let _ = std::fs::remove_dir(root.join("models-root"));
+    let _ = std::fs::remove_file(root.join("models-root"));
+    let _ = std::fs::remove_dir_all(&root);
+
+    let judge = |text: Option<&str>| crate::models_root(&Ok(text.map(String::from)), &[]);
+    assert_eq!(judge(None), Ok(PathBuf::from("/mnt/weaver/models")));
+    assert!(crate::models_root(&Err("models-root does not read".into()), &[]).is_err());
+    assert!(
+        judge(Some(""))
+            .unwrap_err()
+            .contains("models-root is empty")
+    );
+    for bad in [
+        "",
+        "/srv/../models",
+        "/srv/./models",
+        "/",
+        "//",
+        "/srv/models/",
+        "/srv//models",
+        "/srv/models ",
+        "/srv/caf\u{e9}",
+        "/srv/a\tb",
+        "/srv/models/.",
+        "/srv/models/..",
+        "srv/models",
+    ] {
+        let failure = judge(Some(bad)).err().unwrap_or_default();
+        assert!(failure.contains("models-root"), "{bad:?}: {failure:?}");
+    }
+    for guarded in [
+        "/etc",
+        "/etc/weaver/admin/models",
+        "/usr/share/models",
+        "/boot/m",
+        "/proc/self",
+        "/sys/m",
+        "/dev/shm/m",
+        "/run/m",
+        "/root/models",
+        "/var/lib/weaver/m",
+        "/var/lib/weaver-agent/alpha",
+        "/var/lib",
+        "/var",
+        "/mnt/weaver/state/models",
+        "/mnt/weaver",
+        "/mnt",
+    ] {
+        let failure = judge(Some(guarded)).err().unwrap_or_default();
+        assert!(
+            failure.contains("lies inside or holds"),
+            "{guarded:?}: {failure:?}"
+        );
+    }
+    let configured = [PathBuf::from("/srv/agents")];
+    for (text, refused) in [
+        ("/srv/agents/a", true),
+        ("/srv", true),
+        ("/srv/agents", true),
+        ("/srv/models", false),
+    ] {
+        assert_eq!(
+            crate::models_root(&Ok(Some(text.into())), &configured).is_err(),
+            refused,
+            "{text}"
+        );
+    }
+    for good in [
+        "/mnt/weaver/models",
+        "/srv/weaver-models",
+        "/a",
+        "/var/lib/weaver-models",
+    ] {
+        assert_eq!(judge(Some(good)), Ok(PathBuf::from(good)));
+    }
+}
+
+/// **The guarded trees a configuration adds** are its admin base, its
+/// agents' directory and its coordination root, and one that is `/` guards
+/// nothing. Perturbation: keep `/`, and every root refuses.
+#[test]
+fn the_configured_guarded_trees_are_the_bases() {
+    let mut config = unread_config();
+    config.root = PathBuf::from("/srv/admin/alpha");
+    config.territory = PathBuf::from("/srv/agents/alpha/weaver-alpha");
+    config.coordination_root = PathBuf::from("/srv/run");
+    assert_eq!(
+        config.models_root_guarded(),
+        ["/srv/admin", "/srv/agents", "/srv/run"]
+            .map(PathBuf::from)
+            .to_vec()
+    );
+    config.root = PathBuf::from("/alpha");
+    config.territory = PathBuf::from("/alpha/weaver-alpha");
+    config.coordination_root = PathBuf::from("/");
+    assert_eq!(config.models_root_guarded(), Vec::<PathBuf>::new());
+}
+
 /// A configuration whose values are never read by the arm under test.
 /// `dispatch`'s observation arm touches no field, which is what lets this
 /// stand without a filesystem.
@@ -1356,6 +1500,7 @@ fn unread_config() -> ServiceConfig {
         library_path: None,
         shell_binary: None,
         load_bound: DEFAULT_LOAD_BOUND,
+        models_root: Ok(None),
         territory: PathBuf::from("/nonexistent/territory"),
         territory_fd: None,
         save_points: None,
@@ -5135,6 +5280,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         member_account: member,
         shell: None,
         wires: None,
+        schema: None,
     };
     let mut service = unread_config();
     // The territory's access group as judged, which no longer rides the
@@ -6181,6 +6327,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema: None,
     };
     let mut diagnostic = inventory_with(weaver_types::EnterBinding::Diagnostic);
     assert_eq!(
@@ -6274,6 +6421,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema: None,
     };
     // The control: every ancestor closed, the folder holding no loop/.
     assert_eq!(
@@ -6365,6 +6513,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema: None,
     };
     let refused = LifecycleRefusal::ConfigInvalid {
         field: Some(weaver_types::FieldName("loop".into())),
@@ -6444,29 +6593,45 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         .ok()
         .flatten()
         .expect("this uid's group resolves");
-    let declaration = weaver_types::parse(concat!(
-        "session = \"s-1\"\n",
-        "tool-set = []\n",
-        "\n",
-        "[spu-instruction.decoder]\n",
-        "residual-readout-election = false\n",
-        "tunable-values = {}\n",
-        "\n",
-        "[spu-instruction.decoder.model-binding]\n",
-        "artifact = \"qwen3-4b-instruct\"\n",
-        "devices = [0]\n",
-        "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
-        "file-type = \"bf16\"\n",
-        "\n",
-        "[gate-instruction.access-rule]\n",
-        "allowed-uids = [0]\n",
-        "allowed-gids = []\n",
-        "denied-uids = [1701]\n",
-        "\n",
-        "[trace-sink]\n",
-        "kind = \"file\"\n",
-        "path = \"/nonexistent/territory/trace.ndjson\"\n",
-        "create = true\n",
+    // **The laid schema is the inventory's last judgment** (Spec section 4,
+    // the inventory): template 1 laid in the territory and declared, so the
+    // seed's inventory passes past it.
+    let template = include_bytes!("../../weaver-types/tests/fixtures/schema-template-1.toml");
+    let territory = scratch.0.join("territory");
+    std::fs::create_dir_all(&territory).unwrap();
+    std::fs::write(territory.join("schema.toml"), template).unwrap();
+    std::fs::set_permissions(
+        territory.join("schema.toml"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let declaration = weaver_types::parse(&format!(
+        "{}\n[state-schema]\nsha256 = \"{}\"\nversion = 1\norigin = \"sv-1\"\n",
+        concat!(
+            "session = \"s-1\"\n",
+            "tool-set = []\n",
+            "\n",
+            "[spu-instruction.decoder]\n",
+            "residual-readout-election = false\n",
+            "tunable-values = {}\n",
+            "\n",
+            "[spu-instruction.decoder.model-binding]\n",
+            "artifact = \"qwen3-4b-instruct\"\n",
+            "devices = [0]\n",
+            "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+            "file-type = \"bf16\"\n",
+            "\n",
+            "[gate-instruction.access-rule]\n",
+            "allowed-uids = [0]\n",
+            "allowed-gids = []\n",
+            "denied-uids = [1701]\n",
+            "\n",
+            "[trace-sink]\n",
+            "kind = \"file\"\n",
+            "path = \"/nonexistent/territory/trace.ndjson\"\n",
+            "create = true\n",
+        ),
+        loop_folder::hex_digest(template),
     ))
     .expect("the declaration parses");
     let gate_instruction = declaration
@@ -6475,6 +6640,8 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         .expect("a serving declaration");
     let mut config = unread_config();
     config.root = base.join("admin/alpha");
+    config.access_gid = group.gid.as_raw();
+    config.territory_fd = Some(save_points::open_directory(&territory).unwrap());
     let fresh = || inventory::Inventory {
         config: declaration.clone(),
         identity: group.name.clone(),
@@ -6490,6 +6657,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         },
         shell: None,
         wires: None,
+        schema: None,
     };
     let agent = AgentName("alpha".into());
     assert_eq!(
@@ -6498,6 +6666,18 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             field: Some(weaver_types::FieldName("loop".into())),
         }),
         "the load's inventory refuses naming loop"
+    );
+    // **The loop's judgment comes before the schema's**: an agent holding
+    // neither, as a new agent does, refuses naming `loop`, the answer
+    // create-agent.sh's closing probe owes.
+    let mut neither = fresh();
+    neither.config.state_schema = None;
+    assert_eq!(
+        judged_inventory(&config, &agent, neither, None).err(),
+        Some(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        }),
+        "no loop and no schema refuses naming loop"
     );
     let seeded = judged_inventory(&config, &agent, fresh(), Some(("You are Ada.", None)))
         .expect("seed's inventory passes with no loop laid");
@@ -6509,6 +6689,129 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         }
     );
     assert_eq!(seeded.wires, None);
+    let schema = seeded.schema.as_ref().expect("the laid schema is judged");
+    assert_eq!(schema.table[0].name, "entries");
+    assert_eq!(
+        Some(seeded.election()),
+        schema.election.clone(),
+        "the election is the laid schema's"
+    );
+}
+
+/// **The laid schema is judged under a serving or `Seeding` binding and
+/// never under a diagnostic one** (Spec section 4, the inventory): a
+/// diagnostic inventory opens nothing, even with no territory open, and
+/// resolves the default election; a serving or `Seeding` inventory whose
+/// declaration names no schema, or names one not laid, refuses
+/// `ConfigInvalid` naming `state-schema`; one laid and declared fills the
+/// inventory's schema, and the election is the file's `[election]`, or the
+/// default where the file has none. Perturbation: return early for every
+/// binding, and the refusals pass; judge a diagnostic binding, and it
+/// refuses `BoundaryUnverified` with no territory open.
+#[test]
+fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-schema-judged-{}", std::process::id())),
+    );
+    std::fs::create_dir_all(&scratch.0).unwrap();
+    let template = include_bytes!("../../weaver-types/tests/fixtures/schema-template-1.toml");
+    let declaration = |schema: &str| {
+        weaver_types::parse(&format!(
+            concat!(
+                "session = \"s-1\"\ntool-set = []\n\n",
+                "[spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {{}}\n\n",
+                "[spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n",
+                "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+                "file-type = \"bf16\"\n\n",
+                "[gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n\n",
+                "[trace-sink]\nkind = \"file\"\npath = \"/nonexistent/t.ndjson\"\ncreate = true\n{}",
+            ),
+            schema
+        ))
+        .expect("the declaration parses")
+    };
+    let key = |bytes: &[u8]| {
+        format!(
+            "\n[state-schema]\nsha256 = \"{}\"\nversion = 1\norigin = \"sv-1\"\n",
+            loop_folder::hex_digest(bytes)
+        )
+    };
+    let inventory_of = |config: weaver_types::AgentConfig, binding| inventory::Inventory {
+        config,
+        identity: "weaver-alpha".into(),
+        declaration: String::new(),
+        binding,
+        lineage: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
+        shell: None,
+        wires: None,
+        schema: None,
+    };
+    let serving = || weaver_types::EnterBinding::Serving {
+        gate_instruction: declaration("")
+            .gate_instruction
+            .expect("a serving declaration"),
+        shell: None,
+    };
+    let seeding = || weaver_types::EnterBinding::Seeding {
+        prompt: "You are Ada.".into(),
+        entries: None,
+    };
+    let state_schema = Some(LifecycleRefusal::ConfigInvalid {
+        field: Some(weaver_types::FieldName("state-schema".into())),
+    });
+
+    // A diagnostic binding opens nothing: no territory is open here.
+    let mut config = unread_config();
+    let mut diagnostic = inventory_of(declaration(""), weaver_types::EnterBinding::Diagnostic);
+    judge_laid_schema(&config, &mut diagnostic).expect("a diagnostic binding names no schema");
+    assert_eq!(diagnostic.schema, None);
+    assert_eq!(
+        diagnostic.election(),
+        weaver_types::StateElection::default()
+    );
+
+    config.access_gid = nix::unistd::getegid().as_raw();
+    config.territory_fd = Some(save_points::open_directory(&scratch.0).unwrap());
+    for binding in [serving(), seeding()] {
+        let mut unnamed = inventory_of(declaration(""), binding.clone());
+        assert_eq!(
+            judge_laid_schema(&config, &mut unnamed).err(),
+            state_schema,
+            "no schema named"
+        );
+        let mut unlaid = inventory_of(declaration(&key(template)), binding.clone());
+        assert_eq!(
+            judge_laid_schema(&config, &mut unlaid).err(),
+            state_schema,
+            "named and not laid"
+        );
+    }
+    let put = |bytes: &[u8]| {
+        std::fs::write(scratch.0.join("schema.toml"), bytes).unwrap();
+        std::fs::set_permissions(
+            scratch.0.join("schema.toml"),
+            std::fs::Permissions::from_mode(0o640),
+        )
+        .unwrap();
+    };
+    put(template);
+    for binding in [serving(), seeding()] {
+        let mut laid = inventory_of(declaration(&key(template)), binding);
+        judge_laid_schema(&config, &mut laid).expect("laid and declared");
+        let file = laid.schema.clone().expect("the schema is filled");
+        assert_eq!(file.table[0].name, "entries");
+        assert_eq!(Some(laid.election()), file.election, "the file's election");
+        assert_ne!(laid.election(), weaver_types::StateElection::default());
+    }
+    // A schema with no `[election]` resolves the default.
+    let bare = b"[[table]]\nname = \"notes\"\nkey = \"id\"\n\n[[table.column]]\nname = \"id\"\ntype = \"text\"\nrequired = true\n";
+    weaver_types::parse_schema(bare).expect("the bare schema parses");
+    put(bare);
+    let mut laid = inventory_of(declaration(&key(bare)), seeding());
+    judge_laid_schema(&config, &mut laid).expect("laid and declared");
+    assert_eq!(laid.election(), weaver_types::StateElection::default());
 }
 
 /// A scratch configuration whose agent's folder, `<base>/alpha`, sits beside
@@ -6978,6 +7281,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema: None,
     };
     prompt_seed::seeding_inventory(&mut inventory, prompt, None);
     inventory
@@ -7107,6 +7411,7 @@ fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame
             &agent,
             &seeding_over(&long, prompt),
             prompt,
+            None,
             prompt_seed::InstallWord::InstallState
         ),
         Err(LifecycleRefusal::PromptRefused {
@@ -7119,10 +7424,118 @@ fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame
             &agent,
             &seeding_over("fixture-session", prompt),
             prompt,
+            None,
             prompt_seed::InstallWord::Seed
         ),
         Ok(())
     );
+    let after = std::fs::read_dir(config.run_directory())
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(before, after, "no lock file is made");
+    assert!(
+        !config.territory.join("prompts").exists(),
+        "nothing is laid"
+    );
+}
+
+/// **The enter carries the laid schema's election** (the planning seat's
+/// review of #795, Spec section 4, the inventory): an inventory holding
+/// template 1, whose `[election]` names payload paths, builds an enter whose
+/// `state-election` is that election and not the default, and one holding no
+/// schema carries the default. Perturbation: build the enter's election as
+/// the default, and template 1's paths are lost.
+#[test]
+fn the_enter_carries_the_laid_schemas_election() {
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let carried = |inventory: &inventory::Inventory| {
+        let envelope = enter_envelope(
+            &config,
+            inventory,
+            1,
+            &run,
+            None,
+            std::collections::BTreeMap::new(),
+            None,
+        )
+        .expect("the enter builds");
+        fn find(value: &serde_json::Value) -> Option<serde_json::Value> {
+            match value {
+                serde_json::Value::Object(map) => map
+                    .get("state-election")
+                    .cloned()
+                    .or_else(|| map.values().find_map(find)),
+                serde_json::Value::Array(list) => list.iter().find_map(find),
+                _ => None,
+            }
+        }
+        find(&serde_json::to_value(&envelope).expect("renders"))
+            .expect("the enter names an election")
+    };
+    let mut inventory = seeding_over("fixture-session", "You are Ada.");
+    assert_eq!(
+        carried(&inventory),
+        serde_json::to_value(weaver_types::StateElection::default()).unwrap(),
+        "no schema carries the default"
+    );
+    let template = weaver_types::parse_schema(include_bytes!(
+        "../../weaver-types/tests/fixtures/schema-template-1.toml"
+    ))
+    .expect("template 1 parses");
+    let elected = template.election.clone().expect("template 1 elects");
+    assert_ne!(elected, weaver_types::StateElection::default());
+    inventory.schema = Some(template);
+    assert_eq!(carried(&inventory), serde_json::to_value(&elected).unwrap());
+}
+
+/// **The seed's judgment makes the rows judgment** (the planning seat's
+/// review of #795, Spec section 4, step 2): `judge_seeding`, which `seed`
+/// calls before the invocation lock and the load again on the inventory
+/// taken under the run lock, refuses `PromptRefused` naming `entries` for an
+/// entry keyed by template 1's table that is not its rows, with no lock file
+/// made and nothing laid, and passes rows that are. Perturbation: drop the
+/// rows judgment from `judge_seeding`, and the string passes.
+#[test]
+fn the_seeds_judgment_judges_a_declared_tables_rows() {
+    let (mut config, _base) = log_config("seed-rows");
+    config.worker = installed_config().worker;
+    let agent = AgentName("alpha".into());
+    let prompt = "You are Ada.";
+    let mut inventory = seeding_over("fixture-session", prompt);
+    inventory.schema = Some(
+        weaver_types::parse_schema(include_bytes!(
+            "../../weaver-types/tests/fixtures/schema-template-1.toml"
+        ))
+        .expect("template 1 parses"),
+    );
+    let entries = |spelling: &str| {
+        prompt_seed::StateEntries::of(vec![weaver_types::write_grammar::SeedEntry {
+            key: "entries".into(),
+            spelling: spelling.into(),
+        }])
+    };
+    let before = std::fs::read_dir(config.run_directory())
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    let judge = |spelling: &str| {
+        prompt_seed::judge_seeding(
+            &config,
+            &agent,
+            &inventory,
+            prompt,
+            Some(&entries(spelling)),
+            prompt_seed::InstallWord::InstallState,
+        )
+    };
+    assert_eq!(
+        judge(r#""a note""#),
+        Err(LifecycleRefusal::PromptRefused {
+            cause: weaver_types::PromptInput::Entries
+        })
+    );
+    assert_eq!(judge("[]"), Ok(()), "the table with no row");
     let after = std::fs::read_dir(config.run_directory())
         .map(|entries| entries.count())
         .unwrap_or(0);
@@ -7234,6 +7647,79 @@ fn check_model_judges_the_declaration_before_anything_is_read() {
             reason: "off-mount".into(),
         })
     );
+}
+
+/// **The artifact is read beneath the root's models root or the stack's
+/// `<prefix>/models`** (step 2): with no `models-root` the plural mount
+/// admits an artifact and the singular one is off-mount, and a named root
+/// admits beneath itself alone, the default then off-mount. An admitted
+/// artifact reads on to the account's lookup, which this box's absent
+/// account refuses `BoundaryUnverified`. Perturbations: keep the singular
+/// mount, and the first row is off-mount; read the default whatever the
+/// root names, and the named row is off-mount; judge no root at
+/// check-model, and the last rows read on.
+#[test]
+fn check_model_reads_beneath_the_configured_models_root() {
+    let agent = AgentName("alpha".into());
+    let off = |path: &str| {
+        Err(LifecycleRefusal::ModelUnread {
+            path: path.into(),
+            reason: "off-mount".into(),
+        })
+    };
+    let (config, _base) = check_model_config(
+        "plural",
+        &check_model_declaration("/mnt/weaver/models/base.gguf"),
+    );
+    assert_eq!(
+        model_check::run(&config, &agent),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    let (config, _base) = check_model_config(
+        "singular",
+        &check_model_declaration("/mnt/weaver/model/base.gguf"),
+    );
+    assert_eq!(
+        model_check::run(&config, &agent),
+        off("/mnt/weaver/model/base.gguf")
+    );
+    let (mut config, _base) = check_model_config(
+        "named",
+        &check_model_declaration("/srv/weaver-models/base.gguf"),
+    );
+    assert_eq!(
+        model_check::run(&config, &agent),
+        off("/srv/weaver-models/base.gguf")
+    );
+    config.models_root = Ok(Some("/srv/weaver-models".into()));
+    assert_eq!(
+        model_check::run(&config, &agent),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    let (mut config, _base) = check_model_config(
+        "named-default",
+        &check_model_declaration("/mnt/weaver/models/base.gguf"),
+    );
+    config.models_root = Ok(Some("/srv/weaver-models".into()));
+    assert_eq!(
+        model_check::run(&config, &agent),
+        off("/mnt/weaver/models/base.gguf")
+    );
+    // A root out of shape, empty, unread or over a guarded tree refuses
+    // check-model `ConfigInvalid` naming no field, before any lock.
+    for read in [
+        Ok(Some(String::new())),
+        Ok(Some("/srv/weaver-models/".into())),
+        Ok(Some("/etc".into())),
+        Err("the service configuration's models-root does not read".into()),
+    ] {
+        config.models_root = read.clone();
+        assert_eq!(
+            model_check::run(&config, &agent),
+            Err(LifecycleRefusal::ConfigInvalid { field: None }),
+            "{read:?}"
+        );
+    }
 }
 
 /// **A diagnostic declaration refuses `ConfigInvalid` naming

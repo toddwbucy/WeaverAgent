@@ -1465,7 +1465,7 @@ fn an_enter_names_the_act_records_it_hands() {
 #[test]
 fn check_model_answers_keep_their_wire_shapes() {
     use weaver_types::{FileType, LifecycleAnswer, LifecycleRefusal, ModelCheck};
-    let path = "/mnt/weaver/model/base.gguf";
+    let path = "/mnt/weaver/models/base.gguf";
     let checked = LifecycleAnswer::ModelChecked {
         file_type: FileType::Bf16,
         files: 1,
@@ -1474,7 +1474,7 @@ fn check_model_answers_keep_their_wire_shapes() {
     let line = serde_json::to_string(&checked).unwrap();
     assert_eq!(
         line,
-        r#"{"kind":"model_checked","file_type":"bf16","files":1,"artifact":"/mnt/weaver/model/base.gguf"}"#
+        r#"{"kind":"model_checked","file_type":"bf16","files":1,"artifact":"/mnt/weaver/models/base.gguf"}"#
     );
     assert_eq!(
         serde_json::from_str::<LifecycleAnswer>(&line).unwrap(),
@@ -1488,7 +1488,7 @@ fn check_model_answers_keep_their_wire_shapes() {
                 found: "1".to_owned(),
                 path: path.to_owned(),
             },
-            r#"{"kind":"model_mismatch","check":"file-type","declared":"bf16","found":"1","path":"/mnt/weaver/model/base.gguf"}"#,
+            r#"{"kind":"model_mismatch","check":"file-type","declared":"bf16","found":"1","path":"/mnt/weaver/models/base.gguf"}"#,
         ),
         (
             LifecycleRefusal::ModelMismatch {
@@ -1501,7 +1501,7 @@ fn check_model_answers_keep_their_wire_shapes() {
                 r#"{"kind":"model_mismatch","check":"base-sha256","declared":"#,
                 r#""aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","#,
                 r#""found":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","#,
-                r#""path":"/mnt/weaver/model/base.gguf"}"#
+                r#""path":"/mnt/weaver/models/base.gguf"}"#
             ),
         ),
         (
@@ -1509,7 +1509,7 @@ fn check_model_answers_keep_their_wire_shapes() {
                 path: path.to_owned(),
                 reason: "off-mount".to_owned(),
             },
-            r#"{"kind":"model_unread","path":"/mnt/weaver/model/base.gguf","reason":"off-mount"}"#,
+            r#"{"kind":"model_unread","path":"/mnt/weaver/models/base.gguf","reason":"off-mount"}"#,
         ),
     ];
     for (refusal, expected) in refusals {

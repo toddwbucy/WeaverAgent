@@ -24,9 +24,10 @@ mod schema;
 pub use schema::parse_schema;
 pub use schema::{
     ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, QueryParameter,
-    RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND, SCHEMA_FILE_BOUND,
-    SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile, StateSchema,
-    is_identifier, origin_admitted, schema_version_admitted, sha256_admitted, table_name_admitted,
+    RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
+    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile,
+    StateSchema, is_identifier, origin_admitted, schema_version_admitted, sha256_admitted,
+    table_name_admitted,
 };
 
 #[cfg(feature = "config")]
@@ -75,13 +76,6 @@ pub struct AgentConfig {
     #[serde(default)]
     pub gate_instruction: Option<GateInstruction>,
     pub trace_sink: TraceSink,
-    /// The tee's election, per `weaver-types-Spec` section 2: the one
-    /// optional field, optional by the required-field rule's own exception
-    /// because `weaver-state-PRD` section 4 rules what absence means - the
-    /// default election, the envelope of every kind. Admin resolves the
-    /// absence at inventory, so the worker never re-derives it.
-    #[serde(default)]
-    pub state_election: Option<StateElection>,
     /// The laid schema file's binding, per `weaver-types-Spec` section 2.1:
     /// absent until admin's `lay-schema` writes it, which a new agent's
     /// declaration is. A diagnostic declaration carrying it refuses at the

@@ -1598,15 +1598,15 @@ fn the_transcript_is_the_services_own() {
     for (case, script) in [
         (
             "model checked",
-            r#"printf '%s\n' '{"kind":"model_checked","file_type":"bf16","files":1,"artifact":"/mnt/weaver/model/base.gguf"}'; exit 0"#,
+            r#"printf '%s\n' '{"kind":"model_checked","file_type":"bf16","files":1,"artifact":"/mnt/weaver/models/base.gguf"}'; exit 0"#,
         ),
         (
             "model mismatch",
-            r#"printf '%s\n' '{"kind":"model_mismatch","check":"file-type","declared":"bf16","found":"1","path":"/mnt/weaver/model/base.gguf"}'; exit 1"#,
+            r#"printf '%s\n' '{"kind":"model_mismatch","check":"file-type","declared":"bf16","found":"1","path":"/mnt/weaver/models/base.gguf"}'; exit 1"#,
         ),
         (
             "model unread",
-            r#"printf '%s\n' '{"kind":"model_unread","path":"/mnt/weaver/model/base.gguf","reason":"custody"}'; exit 1"#,
+            r#"printf '%s\n' '{"kind":"model_unread","path":"/mnt/weaver/models/base.gguf","reason":"custody"}'; exit 1"#,
         ),
     ] {
         fx.put("run-check-model", &format!("{script}\n"));
@@ -3366,7 +3366,7 @@ fn a_check_model_runs_its_one_fixed_line() {
     fx.put("granted", "check-model\n");
     fx.put(
         "run-check-model",
-        "test -t 0 || [ \"$(cat)\" = \"\" ] || exit 9; printf '%s\\n' '{\"kind\":\"model_checked\",\"file_type\":\"bf16\",\"files\":2,\"artifact\":\"/mnt/weaver/model/split\"}'; exit 0\n",
+        "test -t 0 || [ \"$(cat)\" = \"\" ] || exit 9; printf '%s\\n' '{\"kind\":\"model_checked\",\"file_type\":\"bf16\",\"files\":2,\"artifact\":\"/mnt/weaver/models/split\"}'; exit 0\n",
     );
     let mut c = fx.opened_v5();
     c.send(CHECK_MODEL_ASK);
