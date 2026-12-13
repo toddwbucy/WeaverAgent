@@ -1307,14 +1307,33 @@ agent_programs() {
 # what is typed there or pushes keys into it. So the terminal's interrupt and hangup never
 # reach it: its pid, which is its session's, is left in CHILDREN while it runs, and the
 # walk's end, by any exit, ends that session (end_children). Nor does it hold the walk's
-# lock (fd 9), so a walk typed again is never held out by a command a walk left.
+# lock (fd 9), so a walk typed again is never held out by a command a walk left. Where
+# CHILDREN is kept, the command does not start until its record stands: the child waits
+# for it, and gives up where the walk is gone first, so an interrupt between the fork and
+# the record leaves no command running without one. A record that cannot be written ends
+# the child before its command starts, and the call fails.
 as() { as_fed "$@" </dev/null; }
 as_fed() {
-    local a=$1 p rc; shift
+    local a=$1 p rc w=$$; shift
     if [ -t 0 ]; then as_fed "$a" "$@" </dev/null; return; fi
-    setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@" <&0 9>&- &
-    p=$!
-    [ -z "$CHILDREN" ] || { started "$p"; boot_id; } >"$CHILDREN/$p"
+    if [ -z "$CHILDREN" ]; then
+        setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@" <&0 9>&- &
+        p=$!
+    else
+        {
+            until [ -s "$CHILDREN/$BASHPID" ]; do
+                kill -0 "$w" 2>/dev/null || exit 1
+                sleep 0.01
+            done
+            exec setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@"
+        } <&0 9>&- &
+        p=$!
+        if ! printf '%s\n%s\n' "$(started "$p")" "$(boot_id)" 2>/dev/null >"$CHILDREN/$p"; then
+            kill -TERM -- "$p" 2>/dev/null; wait "$p" 2>/dev/null
+            say "The record of a command the walk started could not be written in $CHILDREN, so the command was not run."
+            return 1
+        fi
+    fi
     wait "$p"; rc=$?
     [ -z "$CHILDREN" ] || rm -f -- "$CHILDREN/$p"
     return "$rc"

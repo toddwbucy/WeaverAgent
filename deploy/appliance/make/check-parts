@@ -908,6 +908,28 @@ same_file() {
     [ -f "$R$1" ] && [ ! -L "$R$1" ] && [ -f "$R$2" ] && [ ! -L "$R$2" ] || return 1
     [ "$(sha256sum <"$R$1" 2>/dev/null | cut -c1-64)" = "$(sha256sum <"$R$2" 2>/dev/null | cut -c1-64)" ]
 }
+# home_sound HOME: HOME, as /etc/passwd spells it, is a real folder, no link, directly
+# inside the root's /home or /var/home, both resolved: its name is no . or .., and the
+# folder it stands in resolves to one of them, so it stands at one place.
+home_sound() {
+    local h n p
+    h=$(sed 's|/*$||' <<<"$1"); n=${h##*/}
+    case $n in "" | . | ..) return 1 ;; esac
+    [ -d "$R$h" ] && [ ! -L "$R$h" ] || return 1
+    p=$(realpath -e -- "$R${h%/*}" 2>/dev/null) || return 1
+    [ "$p" = "$(realpath -e -- "$R/home" 2>/dev/null)" ] || [ "$p" = "$(realpath -e -- "$R/var/home" 2>/dev/null)" ]
+}
+# under_homes HOME: HOME is spelled under /home or /var/home, or resolves inside either
+under_homes() {
+    local h=$1 r p
+    case $h in /home/?* | /var/home/?*) return 0 ;; esac
+    r=$(realpath -m -- "$R$h" 2>/dev/null) || return 1
+    for p in "$R/home" "$R/var/home"; do
+        p=$(realpath -m -- "$p" 2>/dev/null) || continue
+        case $r in "$p"/?*) return 0 ;; esac
+    done
+    return 1
+}
 # skel_extra HOME: the first entry under HOME, at any depth, that is not a copy of
 # /etc/skel's, but its SSH folder (2.24) and the shell histories at its top (2.12). Where
 # find cannot read HOME whole it says so, so a scan that did not finish reads as
@@ -918,7 +940,7 @@ skel_extra() {
     find "$R$h/" -mindepth 1 >/dev/null 2>&1 || { printf '%s, which find could not read whole\n' "$h"; return 0; }
     while IFS= read -r -d '' t && IFS= read -r -d '' rel; do
         case ${rel%%/*} in .ssh) continue ;; esac
-        case $rel in .*history | .lesshst | .viminfo) continue ;; esac
+        case $rel in */*) ;; .*history | .lesshst | .viminfo) continue ;; esac
         case $t in
         d) [ -d "$R/etc/skel/$rel" ] && [ ! -L "$R/etc/skel/$rel" ] && continue ;;
         f) same_file "$h/$rel" "/etc/skel/$rel" && continue ;;
@@ -953,10 +975,33 @@ if ! rootonly 2.25 "/root is root's to read."; then
             done ;;
         *) U+=("root's skeleton as rootfiles laid it, since rpm -q could not say whether rootfiles is installed (exit $q)") ;;
         esac
+        # /etc/skel, the reference, against its packages' record: each entry a folder or
+        # a regular file, each file one a package owns and rpm reads unchanged.
+        while IFS= read -r -d '' rel; do
+            [ -d "$R/etc/skel/$rel" ] && [ ! -L "$R/etc/skel/$rel" ] && continue
+            [ -f "$R/etc/skel/$rel" ] && [ ! -L "$R/etc/skel/$rel" ] || { M+=("/etc/skel/$rel a folder or a file, but it is neither"); break; }
+            v=$(rpm --root="$ROOTED" -V -f -- "/etc/skel/$rel" 2>&1); vr=$?
+            if grep -qF -- "is not owned by any package" <<<"$v"; then M+=("/etc/skel/$rel as a package laid it, but no package owns it"); break; fi
+            [ "$vr" = 0 ] && continue
+            if [ "$vr" != 1 ] || ! grep -qE '^([.SM5DLUGTP?]{9}|missing) ' <<<"$v"; then
+                U+=("/etc/skel/$rel against its package, since rpm -V could not read it (exit $vr: $(first_of "$v"))"); break
+            fi
+            c=
+            while read -r flags rest; do
+                [ "${rest##* }" = "/etc/skel/$rel" ] || continue
+                case ${flags:0:1}${flags:2:1} in *[S5?]*) c=$flags ;; esac
+            done <<<"$v"
+            [ -z "$c" ] || { M+=("/etc/skel/$rel as its package laid it, but rpm reads it changed: $c"); break; }
+        done < <(find "$R/etc/skel/" -mindepth 1 -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z)
     fi
+    # Every home under /home or /var/home, each /etc/passwd names there, spelled or
+    # resolved, and each folder or link /home holds, is a real folder directly inside one
+    # of them, as the cut reads it, and holds nothing but copies of /etc/skel's entries.
     while IFS= read -r h; do
-        case $h in /home/?* | /var/home/?*) ;; *) continue ;; esac
+        under_homes "$h" || continue
+        [ -e "$R$h" ] || [ -L "$R$h" ] || continue
         outside "$h" && continue
+        home_sound "$h" || { M+=("$h a real folder directly inside /home or /var/home, but it is not"); break; }
         e=$(skel_extra "$h")
         [ -z "$e" ] || M+=("nothing in $h but copies of /etc/skel's entries, but $e stands")
     done < <(ssh_homes)

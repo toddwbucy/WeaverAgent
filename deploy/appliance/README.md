@@ -781,7 +781,13 @@ copy" gives the procedure.
   `/etc/passwd` names another home for it, and a `/home` that is a link is read through.
   Each entry and each named home is compared by the folder it stands in, resolved, and its
   name, so a `/home` that leads to `/var/home`, with its homes named there, reads as one,
-  and a name holding a line break is one name. The job reads the homes again before the
+  and a name holding a line break is one name. **Every home `/etc/passwd` names under
+  `/home` or `/var/home` is a real folder directly inside one of them**, its name no `.`
+  or `..` and no link, the preparing account's included, whose home the cut removes whole:
+  a home that is not refuses, naming it. **A kept home holds nothing but copies of
+  `/etc/skel`'s entries** at any depth, its SSH folder and the histories at its top
+  aside: one that holds more refuses, naming what stands, and the job removes nothing
+  from it, as for a folder no account names. The job reads the homes again before the
   cut, since the account could change them while its sessions ran. **A home that
   leads out of the copy refuses** where the job runs over a mounted copy, since the cut
   would remove an SSH folder outside it.
@@ -805,11 +811,12 @@ copy" gives the procedure.
   the home and the mail spool, the account files' backups and the job's record, the sudo
   rules, step 2's files, every authorized key, every account's SSH folder and every one
   in a folder of `/home` (2.24), everything in root's home but its skeleton, a skeleton
-  file `rpm -V` reads as changed from rootfiles' copy, and in every other home the job
-  keeps, under `/home` or `/var/home`, whatever is not a copy of `/etc/skel`'s entries at
-  any depth (2.25), all read before the cut, which refuses where rpm cannot answer, the
+  file `rpm -V` reads as changed from rootfiles' copy (2.25), read before the cut, which
+  refuses where rpm cannot answer and where `/etc/skel` itself is not its packages' copy
+  (a file no package owns, or one `rpm -V` reads changed), the
   host keys, the machine identity,
-  NetworkManager's and chrony's state, and the timers' stamps. Then SSH off:
+  NetworkManager's and chrony's state, and the timers' stamps. A removal of an SSH folder,
+  an entry in root's home or a skeleton file that fails refuses, naming what still stands. Then SSH off:
   `sshd.service` and `sshd.socket`, each disabled where it is enabled (2.23). `dnf clean
   all`, each `systemctl stop` and each disable run under `timeout 120`, killed 10 seconds
   after where one does not end at the TERM. Then `seal` and

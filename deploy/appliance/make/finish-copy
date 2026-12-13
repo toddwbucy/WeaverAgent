@@ -291,37 +291,65 @@ same_file() {
     [ -f "$R$1" ] && [ ! -L "$R$1" ] && [ -f "$R$2" ] && [ ! -L "$R$2" ] || return 1
     [ "$(sha256sum <"$R$1" 2>/dev/null | cut -c1-64)" = "$(sha256sum <"$R$2" 2>/dev/null | cut -c1-64)" ]
 }
-# skel_extras HOME: each entry under HOME, at any depth, that is not a copy of /etc/skel's
-# (a folder that /etc/skel holds, or a regular file with the same bytes), each ending in NUL,
-# but its SSH folder (2.24) and the shell histories at its top (2.12). Fails where find
-# cannot read HOME whole.
-skel_extras() {
-    local h=$1 t rel top
+# home_sound HOME: HOME, as /etc/passwd spells it, is a real folder, no link, directly
+# inside the copy's /home or /var/home, both resolved: its name is no . or .., and the
+# folder it stands in resolves to one of them. A home that passes stands at one place, so
+# what the job reads in it and what it removes are that home's alone.
+home_sound() {
+    local h n p
+    h=$(sed 's|/*$||' <<<"$1"); n=${h##*/}
+    case $n in "" | . | ..) return 1 ;; esac
+    [ -d "$R$h" ] && [ ! -L "$R$h" ] || return 1
+    p=$(realpath -e -- "$R${h%/*}" 2>/dev/null) || return 1
+    [ "$p" = "$(realpath -e -- "$R/home" 2>/dev/null)" ] || [ "$p" = "$(realpath -e -- "$R/var/home" 2>/dev/null)" ]
+}
+# under_homes HOME: HOME is spelled under /home or /var/home, or resolves inside either
+under_homes() {
+    local h=$1 r p
+    case $h in /home/?* | /var/home/?*) return 0 ;; esac
+    r=$(realpath -m -- "$R$h" 2>/dev/null) || return 1
+    for p in "$R/home" "$R/var/home"; do
+        p=$(realpath -m -- "$p" 2>/dev/null) || continue
+        case $r in "$p"/?*) return 0 ;; esac
+    done
+    return 1
+}
+# skel_extra HOME: the first entry under HOME, at any depth, that is not a copy of
+# /etc/skel's (a folder that /etc/skel holds, or a regular file with the same bytes), but
+# its SSH folder (2.24, which the cut removes) and the shell histories at its top (2.12).
+# Prints nothing where HOME holds no other, and fails where find cannot read HOME whole.
+skel_extra() {
+    local h=$1 t rel
     find "$R$h/" -mindepth 1 >/dev/null 2>&1 || return 1
     while IFS= read -r -d '' t && IFS= read -r -d '' rel; do
-        top=${rel%%/*}
-        case $top in .ssh) continue ;; esac
-        case $rel in .*history | .lesshst | .viminfo) continue ;; esac
+        case ${rel%%/*} in .ssh) continue ;; esac
+        case $rel in */*) ;; .*history | .lesshst | .viminfo) continue ;; esac
         case $t in
         d) [ -d "$R/etc/skel/$rel" ] && [ ! -L "$R/etc/skel/$rel" ] && continue ;;
         f) same_file "$h/$rel" "/etc/skel/$rel" && continue ;;
         esac
-        printf '%s/%s\0' "$h" "$rel"
+        printf '%s/%s\n' "$h" "$rel"; return 0
     done < <(find "$R$h/" -mindepth 1 -printf '%y\0%P\0' 2>/dev/null)
 }
-# kept_read: what every other home the job keeps, under /home or /var/home, holds beyond
-# copies of /etc/skel's entries, read before the cut into KEEP_DROP, which the cut
-# removes (2.25), so seal does not refuse after it. The preparing account's home goes
-# whole. A home find cannot read whole refuses, before the cut.
-KEEP_DROP=()
-kept_read() {
+# kept_homes: every home /etc/passwd names under /home or /var/home, spelled or resolved
+# there, is a real folder directly inside one of them (home_sound), and every one the job
+# keeps holds nothing but copies of /etc/skel's entries (2.25). A home that is not, or that
+# holds anything else, refuses at every verb, before the cut, naming it, and the person
+# sees to it on the build target, as for a folder in /home no account names. The job
+# removes nothing from a kept home: what it holds is the person's to take out. The
+# preparing account's home is read for soundness alone, since the cut removes it whole.
+kept_homes() {
     local h e
     while IFS= read -r h; do
         h=$(sed 's|/*$||' <<<"$h")
-        case $h in /home/?* | /var/home/?*) ;; *) continue ;; esac
-        [ "$h" != "$HOME_OF" ] && [ -d "$R$h" ] || continue
-        skel_extras "$h" >/dev/null || refuse "$h could not be read whole, so what it holds beyond /etc/skel's copies could not be cut." "Read it on the copy, then run start again."
-        while IFS= read -r -d '' e; do KEEP_DROP+=("$e"); done < <(skel_extras "$h")
+        under_homes "$h" || continue
+        [ -e "$R$h" ] || [ -L "$R$h" ] || continue
+        home_sound "$h" || refuse "$h, a home /etc/passwd names, is not a real folder directly inside /home or /var/home, so what the job reads and removes there would not be that home's." \
+            "See to the account's home on the build target, then make a new copy."
+        [ "$h" != "$HOME_OF" ] || continue
+        e=$(skel_extra "$h") || refuse "$h could not be read whole, so what it holds could not be read against /etc/skel." "Read it on the copy, then run start again."
+        [ -z "$e" ] || refuse "$e stands, and it is no copy of /etc/skel's, so it would be sealed into the image with $h." \
+            "Take it out on the build target, then make a new copy."
     done < <(awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null)
 }
 # skeleton_read: root's skeleton files that are not rootfiles' copy, read before the cut
@@ -330,9 +358,13 @@ kept_read() {
 # root (A1, A5, 2.6 and 2.7 unread), so that refusal is a second wall. The reading
 # refuses where rpm cannot answer.
 SKEL_DROP=()
+# rpm_db: the copy holds an rpm database, so rpm reads it and makes none
+rpm_db() {
+    [ -f "$R/usr/lib/sysimage/rpm/rpmdb.sqlite" ] || { [ ! -L "$R/var/lib/rpm" ] && [ -f "$R/var/lib/rpm/rpmdb.sqlite" ]; }
+}
 skeleton_read() {
     local q v vr flags rest p f
-    [ -f "$R/usr/lib/sysimage/rpm/rpmdb.sqlite" ] || { [ ! -L "$R/var/lib/rpm" ] && [ -f "$R/var/lib/rpm/rpmdb.sqlite" ]; } \
+    rpm_db \
         || refuse "The copy holds no rpm database, so root's skeleton cannot be read against rootfiles' record." "See to it on the build target, then make a new copy."
     rpm --root="$ROOTED" -q --quiet -- rootfiles >/dev/null 2>&1; q=$?
     case $q in
@@ -348,10 +380,48 @@ skeleton_read() {
         case ${flags:0:1}${flags:2:1} in *[S5?]*) SKEL_DROP+=("$p") ;; esac
     done <<<"$v"
 }
+# skel_verify: /etc/skel, the reference every kept home is read against, is read against
+# its packages' record (2.25): each entry a folder or a regular file, each file one a
+# package owns and that rpm reads unchanged in size and digest. A token added to
+# /etc/skel/.bashrc would otherwise pass as a copy in every home made from it. Run where
+# skeleton_read has found the rpm database. Refuses before the cut otherwise.
+skel_verify() {
+    local rel v vr flags rest e
+    while IFS= read -r -d '' rel; do
+        e=$R/etc/skel/$rel
+        [ -d "$e" ] && [ ! -L "$e" ] && continue
+        [ -f "$e" ] && [ ! -L "$e" ] \
+            || refuse "/etc/skel/$rel is not a folder or a file, so /etc/skel cannot be read against its packages." "See to it on the build target, then make a new copy."
+        v=$(rpm --root="$ROOTED" -V -f -- "/etc/skel/$rel" 2>&1); vr=$?
+        if grep -qF -- "is not owned by any package" <<<"$v"; then
+            refuse "/etc/skel/$rel stands, and no package owns it, so it would be sealed into the image and copied into every home made from it." "Take it out on the build target, then make a new copy."
+        fi
+        [ "$vr" = 0 ] && continue
+        { [ "$vr" = 1 ] && grep -qE '^([.SM5DLUGTP?]{9}|missing) ' <<<"$v"; } \
+            || refuse "rpm could not read /etc/skel/$rel against its package: $(said "$v" "$vr")" "Run rpm -Vf /etc/skel/$rel and read what it says, then run start again."
+        while read -r flags rest; do
+            [ "${rest##* }" = "/etc/skel/$rel" ] || continue
+            case ${flags:0:1}${flags:2:1} in *[S5?]*)
+                refuse "/etc/skel/$rel is not its package's copy (rpm reads $flags), so what was added to it would be sealed into the image and copied into every home made from it." "Put the package's copy back on the build target, then make a new copy." ;;
+            esac
+        done <<<"$v"
+    done < <(find "$R/etc/skel/" -mindepth 1 -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z)
+}
 
 accounts
+# The preparing account's home, which the cut removes whole as a step of its own, is a
+# real folder directly inside /home or /var/home, so that removal takes that home alone.
+HOME_OF=$(awk -F: -v n="$ACCOUNT" '$1 == n { print $6; exit }' "$R/etc/passwd")
+HOME_OF=$(sed 's|/*$||' <<<"$HOME_OF")
+case $HOME_OF in /home/?* | /var/home/?*) home_sound "$HOME_OF" ;; *) false ;; esac \
+    || refuse "$ACCOUNT's home is ${HOME_OF:-not named}, not a real folder directly inside /home or /var/home, so the cut could not remove it as that home alone." "See to it, then run start again."
 orphan_homes
 ssh_links
+# /etc/skel is read against its packages before the kept homes are read against it, at
+# every verb where rpm and the copy's rpm database stand, so plan refuses what the job
+# would. The job refuses where either is missing (skeleton_read).
+! rpm_db || ! command -v rpm >/dev/null || skel_verify
+kept_homes
 case $VERB in
 plan)
     parts_read "$COPY_PARTS"
@@ -452,20 +522,15 @@ done
 # finish's reading, while seal hashes.
 say "Every timer stops, so none writes its stamp again before the copy powers off."
 bounded systemctl stop '*.timer' || refuse "The timers did not stop, so one could write its stamp again after the cut: $(said "$out" "$?")"
-# The preparing account's home, which the cut removes as a step of its own.
-HOME_OF=$(awk -F: -v n="$ACCOUNT" '$1 == n { print $6; exit }' "$R/etc/passwd")
-case $HOME_OF in
-/home/?* | /var/home/?*) ;;
-*) refuse "$ACCOUNT's home is ${HOME_OF:-not named}, not a folder under /home, so the cut would not remove it." "See to it, then run start again." ;;
-esac
 
 # 4. The reading before the cut: every part stands but what the cut and seal do, so that
 #    seal does not refuse after the cut. The homes are read again first: the preparing
 #    account could make one, or an SSH folder that is a link, while its sessions ran.
 orphan_homes
 ssh_links
+kept_homes
 skeleton_read
-kept_read
+skel_verify
 parts_read "$CUT_PARTS"
 
 # ------------------------------------------------------------------ the cut
@@ -510,22 +575,25 @@ for d in $KEY_ROOTS; do
     find "$R$d" -xdev -name 'authorized_keys*' -exec rm -f -- {} + 2>/dev/null
 done
 # Every account's SSH folder goes whole: a key made on the build target and the
-# known_hosts it wrote go with it. plan and start refused one that is a link.
-while IFS= read -r h; do rm -rf -- "$R$h/.ssh"; done < <(ssh_homes)
+# known_hosts it wrote go with it. plan and start refused one that is a link. This removal
+# and the two after it each refuse where what they remove still stands, naming it, so
+# seal is not left to find it after the cut.
+while IFS= read -r h; do
+    out=$(rm -rf -- "$R$h/.ssh" 2>&1) || refuse "$h/.ssh could not be removed: $(said "$out" "$?")"
+done < <(ssh_homes)
 # Root's home keeps nothing but the skeleton's five, each a regular file (2.25, which names
 # them): a credential root kept, or the installer's kickstart, goes with the rest.
 for f in "$R"/root/* "$R"/root/.[!.]* "$R"/root/..?*; do
     [ -e "$f" ] || [ -L "$f" ] || continue
     case ${f##*/} in .bash_logout | .bash_profile | .bashrc | .cshrc | .tcshrc) [ -f "$f" ] && [ ! -L "$f" ] && continue ;; esac
-    rm -rf -- "$f"
+    out=$(rm -rf -- "$f" 2>&1) || refuse "${f#"$R"} could not be removed: $(said "$out" "$?")"
 done
 # A skeleton file that is not rootfiles' copy goes too (2.25), as read before the cut:
 # what was added to it, a token it exports among it, would be sealed. Where rootfiles is
 # not installed, none of the five is its copy.
-for f in "${SKEL_DROP[@]}"; do rm -f -- "$R$f"; done
-# Every other home the job keeps keeps nothing but copies of /etc/skel's entries (2.25),
-# as read before the cut.
-for e in "${KEEP_DROP[@]}"; do rm -rf -- "$R$e"; done
+for f in "${SKEL_DROP[@]}"; do
+    out=$(rm -f -- "$R$f" 2>&1) || refuse "$f could not be removed: $(said "$out" "$?")"
+done
 rm -f -- "$R"/etc/ssh/ssh_host_*
 # The machine identity is left an empty file, mode 0444 (part H5). An empty
 # /etc/machine-id is no first boot (machine-id(5), rule 4), so the copy's first start

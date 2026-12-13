@@ -1965,6 +1965,26 @@ if kill -0 "$q" 2>/dev/null; then echo "standing"; kill -KILL "$q"; else echo "g
 [ "$ec_out" = "$(printf 'gone\nremoved\nstanding')" ] \
     && ok "W7: a command not yet leading its own session is ended by its pid at the walk's end, its record going with it, and a pid whose start time is not the recorded one is left alone" \
     || bad "W7: end_children and a command outside its own session: $(tr '\n' ' ' <<<"$ec_out")"
+# A command as_fed starts does not run until its record stands. Where the record cannot be
+# written the command never runs and the call fails, and where the walk is killed between
+# the fork and the record the child gives up, so no command runs without a record. A
+# stand-in setpriv runs the command as it is.
+mkdir -p "$S/af/bin" "$S/af/ro" "$S/af/rw"
+printf '%s\n' '#!/bin/bash' 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"' >"$S/af/bin/setpriv"; chmod 0755 "$S/af/bin/setpriv"
+chmod 0555 "$S/af/ro"
+af_fns=$(awk '/^say\(\) \{/; /^started\(\) \{/,/^}/; /^boot_id\(\) \{/,/^}/; /^as_fed\(\) \{/,/^}/' "$ROOT/walk/weaver-setup")
+af_out=$(PATH=$S/af/bin:$PATH CHILDREN=$S/af/ro M=$S/af/ran BOOT_ID=/proc/sys/kernel/random/boot_id bash -c "$af_fns"'
+as_fed "$(id -un)" touch "$M" </dev/null >/dev/null; echo "rc=$?"; sleep 0.3; [ -e "$M" ] && echo ran || echo "not run"')
+[ "$af_out" = "$(printf 'rc=1\nnot run')" ] && ok "W7: a command whose record cannot be written is never run, and the call fails" \
+    || bad "W7: as_fed with no record: $(tr '\n' ' ' <<<"$af_out")"
+PATH=$S/af/bin:$PATH CHILDREN=$S/af/rw M=$S/af/ran2 BOOT_ID=/proc/sys/kernel/random/boot_id bash -c "$af_fns"'
+started() { sleep 1; }; echo $$ >"$CHILDREN/walk"; as_fed "$(id -un)" touch "$M" </dev/null' >/dev/null 2>&1 &
+af_bg=$!
+for i in $(seq 50); do [ -s "$S/af/rw/walk" ] && break; sleep 0.05; done; sleep 0.3
+kill -KILL "$(cat "$S/af/rw/walk")" 2>/dev/null; wait "$af_bg" 2>/dev/null; sleep 1.2
+[ ! -e "$S/af/ran2" ] && ok "W7: a walk killed between the fork and the record leaves no command running" \
+    || bad "W7: a walk killed before the record: the command ran"
+chmod 0755 "$S/af/ro"
 world p2; printf 'expired\n' >"$S/w/p2/web/pair-outcomes"
 rc=$(rc_of walk root p2 pair-expired-stop "The code expires, and the person stops." < <(printf %s "$DISKS$PAIR"$'stop\n'))
 want "W7: after an expired code the person may stop" pair-expired-stop 1 "$rc" 'Setup stopped before pairing' 'Type weaver-setup to pair later'
