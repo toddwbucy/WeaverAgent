@@ -224,13 +224,15 @@ fn the_identity_ask_serves_the_seated_prefix_alone() {
 /// **The position is the last landing and its run's last turn**, per
 /// `weaver-state-Spec` section 3's stamp: by landing order and never by
 /// the sequence's size, zero where the run holds no turn, and none where
-/// nothing has landed. **The schema leaves the elected indexes out**, so
-/// a later load's differing election is not a schema that disagrees.
-/// Perturbation: order the position query by `sequence` and the second
-/// run's lower sequence stops being the position; include the elected
-/// indexes in the schema text and the two digests differ.
+/// nothing has landed. **The schema holds the elected indexes**, on the
+/// operator's ruling of 2026-12-11 that the tee's filter is part of the
+/// schema, so a save point taken under another election is a save point
+/// that disagrees (`weaver-state-Spec` section 3). Perturbation: order the
+/// position query by `sequence` and the second run's lower sequence stops
+/// being the position; exempt the elected indexes from the schema text and
+/// the two texts are equal.
 #[test]
-fn the_position_is_the_last_landing_and_the_schema_omits_elections() {
+fn the_position_is_the_last_landing_and_the_schema_holds_the_election() {
     let mut store = Sqlite::stand().expect("stands");
     assert_eq!(store.position().expect("reads"), None, "nothing landed");
     let before = store.schema().expect("reads");
@@ -240,11 +242,9 @@ fn the_position_is_the_last_landing_and_the_schema_omits_elections() {
             keys: vec![("turn.closed".into(), vec!["close".into()])],
         })
         .expect("indexes");
-    assert_eq!(
-        store.schema().expect("reads"),
-        before,
-        "an elected index is a load's and not the schema's"
-    );
+    let elected = store.schema().expect("reads");
+    assert_ne!(elected, before, "an elected index is the schema's");
+    assert!(elected.contains("index field_elected_"), "{elected}");
     assert!(before.contains("table event"), "{before}");
     assert!(before.contains("index part_event"), "{before}");
     let mut turned = landed("s", "r-1", "message.user", 7);

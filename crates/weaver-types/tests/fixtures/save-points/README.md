@@ -17,8 +17,12 @@ each malformed file sound but for that one rule, so both readers refuse it for t
 rule alone. `run-at-bound` is the edge they meet at, a run of exactly 128 bytes;
 `run-control-1f` and `run-control-7f` are the control bytes either side of the printable
 range, and `stamp-not-utf8` a stamp line holding a byte no UTF-8 reading admits.
-`stamp-eight-members`, `stamp-member-missing`, `sequence-wrong-type` and
-`turn-wrong-type` hold the stamp line to exactly the format's seven members, each of
-its type. `nonce-extra-member` holds the nonce to exactly its three members (#99,
+`stamp-nine-members`, `stamp-member-missing`, `sequence-wrong-type` and
+`turn-wrong-type` hold the stamp line to exactly the format's eight members, each of
+its type. The format is at version 2 since the operator's rulings of 2026-12-11 brought
+`schema-file` into the stamp: `schema-file-short`, `schema-file-long` and
+`schema-file-uppercase` hold it to exactly 64 lowercase hex as the schema digest is
+held, `version-one` is a sound file of version 1, which both readers refuse as another
+format, and `version-wrong` names version 3. `nonce-extra-member` holds the nonce to exactly its three members (#99,
 area 1 review): a fourth refuses in both readers. Every case's check line is the check over its own bytes, so each refuses
 for its named rule and never for its check.

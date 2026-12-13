@@ -206,10 +206,12 @@ fn a_second_use_of_a_name_refuses_naming_the_second() {
 }
 
 /// **A table never takes a reserved name**: the store's, the engine's, the
-/// election's indexes', the table-valued functions' and the cutover's.
+/// election's indexes', the table-valued functions', the cutover's, and
+/// `file`, which the member's refusal of the file names.
 #[test]
 fn a_reserved_table_name_refuses() {
     for name in [
+        "file",
         "event",
         "field",
         "series_event",

@@ -358,7 +358,14 @@ itself**, so a value its column cannot hold is refused by the store and not only
 admin's judgment at Install state (`weaver-admin-Spec` section 4): `STRICT` refuses a
 value the column's type cannot hold without loss, the first check refuses a `boolean`
 other than 0 and 1, and the second refuses text that is not well-formed JSON. A null
-passes both checks, and `NOT NULL` alone refuses it where the column is required.
+passes both checks, and `NOT NULL` alone refuses it where the column is required. An
+`integer` or `boolean` key is the table's rowid, which the engine assigns where none is
+bound, past `NOT NULL`, so the member refuses a row holding no key, absent or null,
+before the insert. The rowid takes an integer alone and the engine answers any other
+value with a type mismatch, no constraint's refusal, so the member also refuses, before
+the insert, an `integer` key that is not a JSON integer and a `boolean` key that is
+neither a JSON boolean nor an integer: each answers `LandingRefused`, never a store's
+failure.
 `STRICT` converts a value it can hold without loss, the text `7` in an `integer` column
 among them, so admin's judgment of each value's JSON type stays the exact rule and the
 table is the floor under it. The two checks are the store's spelling of the file's
@@ -399,17 +406,28 @@ engine names a compound `SELECT`'s column by its leftmost arm's origin, so the m
 not proof that every value came from a `json` column, and section 4 judges each value
 it splices. Both
 need the engine built with column metadata (`SQLITE_ENABLE_COLUMN_METADATA`), which the
-member's code act, C2, turns on. **The
+member's build turns on. A result column whose origin is no table's, a table-valued
+function's column among them, is no declared `json` column and is not marked. **The
 read-only report alone does not make a statement a `SELECT`**: `sqlite3_stmt_readonly`
 is true for `ATTACH`, `DETACH`, `BEGIN` and `SAVEPOINT`, which
 change the connection without writing a table, and for a `PRAGMA` that only reads. The
 authorizer refuses each of them by its action, and an `EXPLAIN` of a `SELECT`, whose
 actions are the `SELECT`'s own, is refused by `sqlite3_stmt_isexplain`. A refused
 query, like a schema the member cannot stand whole,
-refuses the opener and never stands in part: the member says the query's name and its
+refuses the opener and never stands in part: the member proves every query before it
+stands a table, says the query's name and its
 fault on its standard error and answers the `restored` ask with the refusal
 `query-refused: <name>` (section 4), so the load refuses before the harness authors
-`load`. **What a declared table does not admit has nowhere to land**: the rows a
+`load`. A schema whose bytes do not digest to the opener's sha256, or that the floor's
+schema grammar refuses, answers `schema-refused: file`, and one with a table the engine
+will not stand answers `schema-refused: <table>`. No table takes the name `file`
+(`weaver-types-Spec` section 2.1). A store that fails while the schema stands, a
+scratch store that does not stand, a transaction that does not open or commit, or a
+store full, out of memory, failing its I/O, corrupt, busy, locked or read-only under a
+table's creation or a query's preparation, is no refusal of the schema's: the member exits as it does for every store fault at open,
+says the fault on its standard error and answers no `restored`. A member whose laid schema did not
+stand answers no `snapshot`, since a `Seeding` run asks no `restored`, so no save point
+is stamped with a laid file whose tables the holdings lack. **What a declared table does not admit has nowhere to land**: the rows a
 `Seeding` run's turnless `state.write` carries land in the same transaction as its event
 and field rows (section 4), so a row the table refuses rolls the landing back whole, by
 the transaction rule of section 4, and answers `LandingRefused`: the trace keeps the
@@ -440,7 +458,9 @@ save-point act's elections of 2026-10-05**, closing section 6's cell. A save poi
 three parts in one file: a stamp line, a check line, and the engine's image. The stamp
 line is one JSON object carrying exactly eight members, the format's version, the run,
 sequence and turn, the digest of the schema text the image stands under, `schema-file`,
-the sha256 of the laid schema file the image was taken under, which joins the stamp at
+the sha256 of the laid schema file the image was taken under, the sha256 of no bytes
+where the member stands under no schema, a diagnostic member's and the preload door's
+alike, since an empty schema file declares what no schema stands, which joins the stamp at
 the format's version 2 on the operator's rulings of 2026-12-11, the image's length, and
 `taken`, which carries exactly three, the writing process, that process's
 own count of save points taken, which it never repeats, and the wall clock, a string of

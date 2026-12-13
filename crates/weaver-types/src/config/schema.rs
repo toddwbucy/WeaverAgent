@@ -124,8 +124,9 @@ pub const SCHEMA_ELECTION_BOUND: usize = 8_192;
 /// section 2.1: the store's own tables and indexes, the engine's table-valued
 /// functions a named query may read, and the cutover engine's catalog
 /// (state-content/1 and state-content/2), reserved before the cutover lands
-/// because nothing migrates. The prefixes `sqlite_` and `field_elected_` are
-/// [`RESERVED_TABLE_PREFIXES`].
+/// because nothing migrates, and `file`, which the member's
+/// `schema-refused: file` names, so that refusal names the file alone. The
+/// prefixes `sqlite_` and `field_elected_` are [`RESERVED_TABLE_PREFIXES`].
 pub const RESERVED_TABLE_NAMES: &[&str] = &[
     // the store's tables
     "event",
@@ -142,6 +143,8 @@ pub const RESERVED_TABLE_NAMES: &[&str] = &[
     // the table-valued functions a query may read
     "json_each",
     "json_tree",
+    // the name the member's refusal of the file itself takes
+    "file",
     // state-content/1's tables
     "store_meta",
     "content_block",

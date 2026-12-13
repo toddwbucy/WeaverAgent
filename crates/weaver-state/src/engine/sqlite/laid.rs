@@ -1,0 +1,400 @@
+//! **The agent's laid schema in the embedded engine**, per `weaver-state-Spec`
+//! section 3: each declared table stood beside `event` and `field` as a
+//! `STRICT` table, each named query proved on a scratch connection under an
+//! authorizer that allows reading alone, and a `Seeding` run's rows landed in
+//! their table. The schema is Weaver Web's and laid by admin, so nothing here
+//! writes, repairs or extends one: a schema this engine cannot stand refuses
+//! whole.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
+
+use rusqlite::Connection;
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+use serde_json::value::RawValue;
+use weaver_types::{ColumnType, DeclaredTable, NamedQuery, SchemaFile};
+
+use crate::store::{ProvenQuery, SchemaRefusal};
+
+/// **One declared table's statement**: the table under its name, its key the
+/// `PRIMARY KEY`, `text` as `TEXT`, `integer` as `INTEGER`, `boolean` as
+/// `INTEGER` held to 0 and 1, `json` as `TEXT` held to well-formed JSON, and a
+/// `required` column `NOT NULL`, the whole `STRICT`. The two checks are the
+/// store's spelling of the file's types and not check expressions of the
+/// file's. The floor's parse holds every name to the identifier rule, and each
+/// is quoted besides.
+pub(crate) fn table_statement(table: &DeclaredTable) -> String {
+    let columns: Vec<String> = table
+        .column
+        .iter()
+        .map(|column| {
+            let name = &column.name;
+            let mut spelled = format!(
+                "\"{name}\" {}",
+                match column.column_type {
+                    ColumnType::Text | ColumnType::Json => "TEXT",
+                    ColumnType::Integer | ColumnType::Boolean => "INTEGER",
+                }
+            );
+            if *name == table.key {
+                spelled.push_str(" PRIMARY KEY");
+            }
+            if column.required {
+                spelled.push_str(" NOT NULL");
+            }
+            match column.column_type {
+                ColumnType::Boolean => spelled.push_str(&format!(" CHECK (\"{name}\" IN (0, 1))")),
+                ColumnType::Json => spelled.push_str(&format!(" CHECK (json_valid(\"{name}\"))")),
+                ColumnType::Text | ColumnType::Integer => {}
+            }
+            spelled
+        })
+        .collect();
+    format!(
+        "CREATE TABLE \"{}\" ({}) STRICT",
+        table.name,
+        columns.join(", ")
+    )
+}
+
+/// **Whether an engine error is the store's failure and not a refusal of what
+/// it was given**: a full store, memory or I/O that failed, a store corrupt,
+/// busy, locked, read-only or not opened, or the engine's own malfunction.
+/// Every other error is the engine refusing the statement.
+pub(crate) fn store_failed(e: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode;
+    matches!(
+        e.sqlite_error_code(),
+        Some(
+            ErrorCode::DiskFull
+                | ErrorCode::OutOfMemory
+                | ErrorCode::SystemIoFailure
+                | ErrorCode::DatabaseCorrupt
+                | ErrorCode::NotADatabase
+                | ErrorCode::DatabaseBusy
+                | ErrorCode::DatabaseLocked
+                | ErrorCode::ReadOnly
+                | ErrorCode::CannotOpen
+                | ErrorCode::PermissionDenied
+                | ErrorCode::FileLockingProtocolFailed
+                | ErrorCode::InternalMalfunction
+                | ErrorCode::OperationInterrupted
+        )
+    )
+}
+
+/// Stand every declared table on the connection, in the file's order. A
+/// table the engine refuses is the schema's refusal, and a store that fails
+/// under it is the store's fault.
+pub(crate) fn stand_tables(
+    connection: &Connection,
+    schema: &SchemaFile,
+) -> Result<(), SchemaRefusal> {
+    for table in &schema.table {
+        connection
+            .execute_batch(&table_statement(table))
+            .map_err(|e| {
+                if store_failed(&e) {
+                    SchemaRefusal::Store {
+                        fault: format!("the store failed under table {}: {e}", table.name),
+                    }
+                } else {
+                    SchemaRefusal::Table {
+                        name: table.name.clone(),
+                        fault: e.to_string(),
+                    }
+                }
+            })?;
+    }
+    Ok(())
+}
+
+/// **Prove every named query**, per `weaver-state-Spec` section 3, on a
+/// scratch connection standing the schema and never the live one, so a proof
+/// touches no holdings. The scratch is a fresh store's, holding the store's
+/// own tables beside the declared ones as the live connection does, so the
+/// authorizer, and not a missing table, is what refuses a read of `event`
+/// or `field`. Answers the proven queries in the file's order, or the first
+/// that does not prove.
+pub(crate) fn prove_queries(
+    scratch: &Connection,
+    schema: &SchemaFile,
+) -> Result<Vec<ProvenQuery>, SchemaRefusal> {
+    stand_tables(scratch, schema)?;
+    let declared: BTreeSet<String> = schema.table.iter().map(|t| t.name.clone()).collect();
+    // What the authorizer denied while a statement prepared, cleared before
+    // each query: the hook outlives no proof, and only this function reads it.
+    let denied: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let hook_denied = Arc::clone(&denied);
+    let hook_declared = declared.clone();
+    scratch.authorizer(Some(move |context: AuthContext<'_>| {
+        let allowed = match context.action {
+            AuthAction::Select | AuthAction::Function { .. } | AuthAction::Recursive => true,
+            AuthAction::Read { table_name, .. } => {
+                hook_declared.contains(table_name)
+                    || table_name == "json_each"
+                    || table_name == "json_tree"
+            }
+            _ => false,
+        };
+        if allowed {
+            Authorization::Allow
+        } else {
+            if let Ok(mut held) = hook_denied.lock() {
+                held.push(format!("{:?}", context.action));
+            }
+            Authorization::Deny
+        }
+    }));
+    let mut proven = Vec::with_capacity(schema.query.len());
+    for query in &schema.query {
+        if let Ok(mut held) = denied.lock() {
+            held.clear();
+        }
+        let refused = |fault: String| SchemaRefusal::Query {
+            name: query.name.clone(),
+            fault,
+        };
+        let statement = match scratch.prepare(&query.sql) {
+            Ok(statement) => statement,
+            Err(e) if store_failed(&e) => {
+                return Err(SchemaRefusal::Store {
+                    fault: format!("the store failed under query {}: {e}", query.name),
+                });
+            }
+            Err(e) => {
+                let held = denied.lock().map(|held| held.clone()).unwrap_or_default();
+                return Err(refused(if held.is_empty() {
+                    format!("it does not prepare as one statement: {e}")
+                } else {
+                    format!(
+                        "it takes an action or a read the proof denies: {}",
+                        held.join(", ")
+                    )
+                }));
+            }
+        };
+        proven.push(judge_statement(schema, query, &statement).map_err(refused)?);
+    }
+    Ok(proven)
+}
+
+/// The proof's judgments of one prepared statement past the authorizer: it
+/// answers columns, it writes nothing, it is no `EXPLAIN`, its parameters are
+/// exactly the declared ones, each spelled `:name`, and each result column's
+/// origin is read for the `json` mark.
+fn judge_statement(
+    schema: &SchemaFile,
+    query: &NamedQuery,
+    statement: &rusqlite::Statement<'_>,
+) -> Result<ProvenQuery, String> {
+    // A text holding no statement, only a comment or a semicolon, prepares
+    // to no statement at all, whose SQL text the engine answers as none; it
+    // is not exactly one statement. A statement that answers no column is
+    // left to the guards below, so the authorizer alone refuses an `ATTACH`
+    // or a `BEGIN`, as `weaver-state-Spec` section 3 holds.
+    if statement.expanded_sql().is_none() {
+        return Err("it does not prepare as exactly one statement: it holds none".into());
+    }
+    if !statement.readonly() {
+        return Err("it writes".into());
+    }
+    if statement.is_explain() != 0 {
+        return Err("it is an EXPLAIN".into());
+    }
+    let declared: BTreeSet<String> = query
+        .parameters
+        .iter()
+        .map(|parameter| format!(":{}", parameter.name))
+        .collect();
+    let mut named = BTreeSet::new();
+    for index in 1..=statement.parameter_count() {
+        match statement.parameter_name(index) {
+            Some(name) if name.starts_with(':') => {
+                named.insert(name.to_string());
+            }
+            Some(name) => return Err(format!("its parameter {name} is not spelled :name")),
+            None => return Err(format!("its parameter {index} is anonymous")),
+        }
+    }
+    if named != declared {
+        let undeclared: Vec<&String> = named.difference(&declared).collect();
+        let unused: Vec<&String> = declared.difference(&named).collect();
+        return Err(format!(
+            "its parameters are not the declared ones: {undeclared:?} not declared, {unused:?} not named"
+        ));
+    }
+    let mut json_columns = Vec::with_capacity(statement.column_count());
+    for index in 0..statement.column_count() {
+        // The driver reads the origin's metadata as a real table's column,
+        // which a table-valued function's column, `json_each.value` among
+        // them, is not: its error names a column no declared table holds,
+        // so it is no declared `json` column, and is left unmarked.
+        let origin = statement.column_metadata(index).ok().flatten();
+        let is_json = origin.is_some_and(|(_, table, column, ..)| {
+            schema.table.iter().any(|declared| {
+                declared.name.as_bytes() == table.to_bytes()
+                    && declared.column.iter().any(|c| {
+                        c.name.as_bytes() == column.to_bytes() && c.column_type == ColumnType::Json
+                    })
+            })
+        });
+        json_columns.push(is_json);
+    }
+    Ok(ProvenQuery {
+        name: query.name.clone(),
+        sql: query.sql.clone(),
+        parameters: declared.into_iter().collect(),
+        json_columns,
+    })
+}
+
+/// **How a table's rows are spelled in one Install state entry**: an array of
+/// objects, each holding exactly the table's columns by name, a column absent
+/// read as null. The operator's ruling of 2026-12-11 sends each table as one
+/// entry. Whether a table's rows may instead cross as several entries is the
+/// operator's open pick, and this function and admin's `judge_table_entries`
+/// are the two places that answer slots into. Answers each row's values in
+/// the table's column order, or why the entry is not rows of the table.
+pub(crate) fn entry_rows<'a>(
+    table: &DeclaredTable,
+    value: &'a str,
+) -> Result<Vec<Vec<Option<&'a RawValue>>>, String> {
+    let rows: Vec<BTreeMap<String, &'a RawValue>> = serde_json::from_str(value).map_err(|e| {
+        format!(
+            "the entry for {} is not an array of objects: {e}",
+            table.name
+        )
+    })?;
+    rows.into_iter()
+        .enumerate()
+        .map(|(index, mut row)| {
+            let values: Vec<Option<&'a RawValue>> = table
+                .column
+                .iter()
+                .map(|column| row.remove(&column.name))
+                .collect();
+            if let Some(extra) = row.keys().next() {
+                return Err(format!(
+                    "row {index} of {} names {extra}, which is not its column",
+                    table.name
+                ));
+            }
+            // An `integer` or `boolean` key is the table's rowid, which the
+            // engine assigns where none is bound, past `NOT NULL`: a row
+            // holding no key is refused here, before the insert. The rowid
+            // takes an integer alone, and the engine answers any other value
+            // with a type mismatch, no constraint's refusal: a key that is
+            // not a JSON integer, or for a `boolean` key not a JSON boolean
+            // or integer, is refused here too.
+            let key = table
+                .column
+                .iter()
+                .zip(&values)
+                .find(|(column, _)| column.name == table.key)
+                .and_then(|(column, raw)| raw.map(|raw| (column.column_type, raw)));
+            let Some((key_type, raw)) = key.filter(|(_, raw)| raw.get().trim() != "null") else {
+                return Err(format!("row {index} of {} holds no key", table.name));
+            };
+            let key_value: serde_json::Value =
+                serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
+            let fits = match key_type {
+                ColumnType::Integer => key_value.as_i64().is_some(),
+                ColumnType::Boolean => key_value.is_boolean() || key_value.as_i64().is_some(),
+                ColumnType::Text | ColumnType::Json => true,
+            };
+            if !fits {
+                return Err(format!(
+                    "row {index} of {} holds a key that is not its column's type",
+                    table.name
+                ));
+            }
+            Ok(values)
+        })
+        .collect()
+}
+
+/// **Land one entry's rows in its table, inside the caller's transaction**,
+/// per `weaver-state-Spec` section 3: each value by its JSON type, a `json`
+/// column's as its spelling, so the table's own types and checks are the
+/// floor under admin's judgment. A row the table refuses fails the
+/// statement, and the caller's transaction rolls back whole. An entry that
+/// is not rows of its table answers its shape's fault, and a statement that
+/// fails answers the engine's error, so the caller tells a refusal from a
+/// store that failed.
+pub(crate) fn land_rows(
+    transaction: &rusqlite::Transaction<'_>,
+    table: &DeclaredTable,
+    value: &str,
+) -> Result<(), RowsFault> {
+    let rows = entry_rows(table, value).map_err(RowsFault::Shape)?;
+    let names: Vec<String> = table
+        .column
+        .iter()
+        .map(|c| format!("\"{}\"", c.name))
+        .collect();
+    let marks: Vec<String> = (1..=table.column.len()).map(|n| format!("?{n}")).collect();
+    let mut insert = transaction
+        .prepare(&format!(
+            "INSERT INTO \"{}\" ({}) VALUES ({})",
+            table.name,
+            names.join(", "),
+            marks.join(", ")
+        ))
+        .map_err(RowsFault::Engine)?;
+    for row in rows {
+        let values: Vec<rusqlite::types::Value> = table
+            .column
+            .iter()
+            .zip(row)
+            .map(|(column, raw)| bound(column.column_type, raw))
+            .collect::<Result<_, _>>()
+            .map_err(RowsFault::Shape)?;
+        insert
+            .execute(rusqlite::params_from_iter(values))
+            .map_err(RowsFault::Engine)?;
+    }
+    Ok(())
+}
+
+/// Why an entry's rows did not land: the entry is not rows of its table,
+/// which is a refusal, or the engine's statement failed, which the caller
+/// sorts into a refusal or a store's failure as it sorts every landing's.
+#[derive(Debug)]
+pub(crate) enum RowsFault {
+    Shape(String),
+    Engine(rusqlite::Error),
+}
+
+/// One value bound by its JSON type: null as `NULL`, a boolean as 1 or 0, an
+/// integer as an integer, another number as a real, a string as text, and an
+/// array or object as its spelling; a `json` column's value always as its
+/// spelling, null excepted.
+fn bound(
+    column_type: ColumnType,
+    raw: Option<&RawValue>,
+) -> Result<rusqlite::types::Value, String> {
+    use rusqlite::types::Value;
+    let Some(raw) = raw else {
+        return Ok(Value::Null);
+    };
+    let value: serde_json::Value = serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
+    if value.is_null() {
+        return Ok(Value::Null);
+    }
+    if column_type == ColumnType::Json {
+        return Ok(Value::Text(raw.get().to_string()));
+    }
+    Ok(match value {
+        serde_json::Value::Bool(b) => Value::Integer(i64::from(b)),
+        serde_json::Value::Number(n) => match n.as_i64() {
+            Some(i) => Value::Integer(i),
+            None => Value::Real(n.as_f64().unwrap_or(f64::NAN)),
+        },
+        serde_json::Value::String(s) => Value::Text(s),
+        other => Value::Text(other.to_string()),
+    })
+}
+
+#[cfg(test)]
+mod tests;

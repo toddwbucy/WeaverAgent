@@ -2647,7 +2647,8 @@ type is the opener's wire form and the custodian parses it by these names.
 **`opener` renders the seam's first frame.** One function, over the session, the
 election and, where the enter carried one, the laid schema, its bytes and their sha256
 as the enter named it, rendering an object holding them and the newline that
-terminates it. The schema's bytes ride as one JSON string, the file being UTF-8
+terminates it: `session`, `election` and, where a schema rides, `schema`, an object
+holding exactly `sha256` and `bytes`. The schema's bytes ride as one JSON string, the file being UTF-8
 (`weaver-types-Spec` section 2.1), escaped as the canonical form escapes a string, so
 the opener grows by up to 65536 bytes plus their escapes. It is the first traffic on
 every standing of the channel, sent whole and never per event, per the contract's
