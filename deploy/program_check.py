@@ -9,6 +9,8 @@ usage: program_check.py --programs LIST [--dynamic] (--copy LIST | FILE...)
                  lines are skipped): deploy/image-programs.txt, or the names a
                  sealed image's MANIFEST holds under its bin directories.
 --copy LIST      check every file deploy/deployed-copy.txt names, beside it.
+                 A listed data file (DATA_SUFFIXES: the schema template, TOML)
+                 runs nothing and is not read as a program.
 --dynamic        also print each command named through a variable or by a
                  path outside the bin directories, for a reader to review.
 
@@ -340,6 +342,12 @@ def main(argv=None):
     return bound_refusal(limit)
 
 
+# A listed file with one of these suffixes is data a script reads, never a
+# program: the copy lists it so a deployed copy carries it, and it is not
+# checked as a script.
+DATA_SUFFIXES = (".toml",)
+
+
 def run(ap, args):
     """The checker's run, as main() bounds it. READING names the file each
     step works on: the lists, each file read for its sourced functions,
@@ -353,6 +361,8 @@ def run(ap, args):
             READING = args.copy
             here = os.path.dirname(os.path.abspath(args.copy))
             files += [os.path.join(here, n) for n in read_names(args.copy)]
+        listed = files
+        files = [p for p in files if not p.endswith(DATA_SUFFIXES)]
         if not files:
             ap.error("name the files to check, or --copy")
         bad = 0
@@ -374,7 +384,7 @@ def run(ap, args):
                         print(f"{path}:{line}: {kind}: {word}")
         if args.copy:
             READING = args.copy
-            for line, word, why in unheld_rows({os.path.basename(p) for p in files}):
+            for line, word, why in unheld_rows({os.path.basename(p) for p in listed}):
                 print(f"{args.copy}:{line}: {word}: {why} (to pass: {remedy(why)})")
                 bad += 1
     except OSError as e:

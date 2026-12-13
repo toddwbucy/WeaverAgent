@@ -200,6 +200,49 @@ pub(crate) fn read_seed_frame(
     })
 }
 
+/// **`lay-schema`'s frame's line, read byte for byte**, per
+/// `weaver-admin-Spec` section 4, the schema, laid: exactly
+/// `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}`,
+/// `N` from 1 to the schema file's bound, `V` a decimal integer with no
+/// leading zero under `[state-schema]`'s `version` rule, and `<string>` a JSON
+/// string under its `origin` rule, spelled as the service spells it, its one
+/// escape for each `"` and `\`, so the one form the service writes is the one
+/// form admitted.
+fn schema_frame_line(line: &[u8]) -> Option<(u64, String, (u64, String))> {
+    const FORM: &[u8] = br#"","form":"schema","version":"#;
+    let at = line.windows(FORM.len()).position(|window| window == FORM)?;
+    let mut head = line[..at].to_vec();
+    head.extend_from_slice(br#""}"#);
+    let (length, sha256) = frame_line(&head, weaver_types::SCHEMA_FILE_BOUND as u64)?;
+    let rest = &line[at + FORM.len()..];
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    let (number, rest) = rest.split_at(digits);
+    if number.is_empty() || number[0] == b'0' || number.len() > 19 {
+        return None;
+    }
+    let version: u64 = std::str::from_utf8(number).ok()?.parse().ok()?;
+    if !weaver_types::schema_version_admitted(version) {
+        return None;
+    }
+    let quoted = rest.strip_prefix(br#","origin":"#)?.strip_suffix(b"}")?;
+    let origin: String = serde_json::from_slice(quoted).ok()?;
+    if !weaver_types::origin_admitted(&origin)
+        || serde_json::to_vec(&origin).ok()?.as_slice() != quoted
+    {
+        return None;
+    }
+    Some((length, sha256, (version, origin)))
+}
+
+/// **`lay-schema`'s frame**, read as [`read_frame_within`] reads one, with
+/// the `version` and `origin` its line names (`weaver-admin-Spec` section 4,
+/// the schema, laid, step 1).
+pub(crate) fn read_schema_frame(
+    input: impl std::io::Read,
+) -> Result<(Frame, (u64, String)), LoopInput> {
+    read_frame_judged(input, schema_frame_line)
+}
+
 /// The frame read with its line judged by `judge`, which names the count,
 /// the digest and what else the line said.
 fn read_frame_judged<T>(

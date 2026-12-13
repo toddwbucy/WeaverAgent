@@ -83,18 +83,22 @@ pub(crate) fn seeding_inventory(
 /// that carries it, beside the declaration, within one coordination envelope
 /// (#743), the backstop for a declaration large enough to carry the enter
 /// past it. Where the escaped bound holds, the identity bound cannot be
-/// reached; it stays as the seam's own.
+/// reached; it stays as the seam's own. Then each entry naming a declared
+/// table is judged as its rows ([`judge_table_entries`]).
 pub(crate) fn judge_seeding(
     config: &ServiceConfig,
     agent: &AgentName,
     judged: &inventory::Inventory,
     text: &str,
+    entries: Option<&StateEntries>,
+    word: InstallWord,
 ) -> Result<(), LifecycleRefusal> {
+    let verb = word.spelled();
     let probe =
         crate::channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
     if !identity_fits(text, &judged.config.session.0, &probe.0) {
         diag!(
-            "weaver-admin: seed: the prompt's identity answer would pass the state seam's bound of {ANSWER_BOUND_BYTES} octets"
+            "weaver-admin: {verb}: the prompt's identity answer would pass the state seam's bound of {ANSWER_BOUND_BYTES} octets"
         );
         return Err(LifecycleRefusal::PromptRefused {
             cause: PromptInput::Identity,
@@ -103,12 +107,109 @@ pub(crate) fn judge_seeding(
     let (size, fits) = crate::seeding_enter_fits(config, agent, judged)?;
     if !fits {
         diag!(
-            "weaver-admin: seed: the enter carrying this prompt and the declaration would be {size} bytes, past one envelope's {}",
+            "weaver-admin: {verb}: the enter carrying this prompt and the declaration would be {size} bytes, past one envelope's {}",
             weaver_types::MAX_ENVELOPE_BYTES
         );
         return Err(LifecycleRefusal::PromptRefused {
             cause: PromptInput::Frame,
         });
+    }
+    // **Then each entry naming a declared table, as its rows** (Spec section
+    // 4, step 2), here so both judgments of the seed, before the invocation
+    // lock and on the inventory taken under the run lock, make it.
+    judge_table_entries(judged, entries, word)
+}
+
+/// **Each entry whose key names a table of the laid schema, judged as that
+/// table's rows** (Spec section 4, step 2), after the agent and the prompt's
+/// identity and before any lock, on the operator's ruling of 2026-12-11 that
+/// Install state sends each table as one entry. **The key alone decides**:
+/// an entry whose key names no table was judged by step 1 alone and lands as
+/// before. One out of its table's rules refuses `PromptRefused` naming
+/// `entries`, as step 1's entries refuse, saying why on standard error.
+pub(crate) fn judge_table_entries(
+    judged: &inventory::Inventory,
+    entries: Option<&StateEntries>,
+    word: InstallWord,
+) -> Result<(), LifecycleRefusal> {
+    let (Some(schema), Some(entries)) = (judged.schema.as_ref(), entries) else {
+        return Ok(());
+    };
+    for entry in &entries.entries {
+        let Some(table) = schema.table.iter().find(|table| table.name == entry.key) else {
+            continue;
+        };
+        if let Err(why) = table_rows(table, &entry.spelling) {
+            diag!(
+                "weaver-admin: {}: the entry {} is not the rows of the table it names: {why}",
+                word.spelled(),
+                weaver_types::write_grammar::quoted(&entry.key)
+            );
+            return Err(LifecycleRefusal::PromptRefused {
+                cause: PromptInput::Entries,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// **A declared table's rows** (Spec section 4, step 2): a JSON array of
+/// objects, one per row, an empty array the table with no row. Each object
+/// holds only the table's columns, each at most once (the write grammar
+/// refused a member named twice), with every `required` column, the key
+/// column among them by the schema grammar, present and not `null`; a value present is of its column's type,
+/// an `integer` within the engine's range, -2^63 to 2^63 - 1, a `boolean`
+/// `true` or `false`, a `text` a string and a `json` any value; a column not
+/// required may be absent or `null`; no two rows hold the same key value.
+pub(crate) fn table_rows(
+    table: &weaver_types::DeclaredTable,
+    spelling: &str,
+) -> Result<(), String> {
+    use weaver_types::ColumnType;
+    let value: serde_json::Value =
+        serde_json::from_str(spelling).map_err(|_| "it does not read as JSON".to_string())?;
+    let serde_json::Value::Array(rows) = value else {
+        return Err("it is not an array of rows".into());
+    };
+    let mut keys: Vec<&serde_json::Value> = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        let serde_json::Value::Object(row) = row else {
+            return Err(format!("row {index} is not an object"));
+        };
+        if let Some(name) = row
+            .keys()
+            .find(|name| !table.column.iter().any(|column| &column.name == *name))
+        {
+            return Err(format!("row {index} holds {name:?}, which is no column"));
+        }
+        for column in &table.column {
+            let held = row.get(&column.name).filter(|value| !value.is_null());
+            let Some(held) = held else {
+                // The grammar holds the key column required, so the key is
+                // judged here with every required column.
+                if column.required {
+                    return Err(format!("row {index} holds no value for {:?}", column.name));
+                }
+                continue;
+            };
+            let typed = match column.column_type {
+                ColumnType::Integer => held.as_i64().is_some(),
+                ColumnType::Boolean => held.is_boolean(),
+                ColumnType::Text => held.is_string(),
+                ColumnType::Json => true,
+            };
+            if !typed {
+                return Err(format!(
+                    "row {index}'s {:?} is not of its column's type",
+                    column.name
+                ));
+            }
+        }
+        let key = &row[&table.key];
+        if keys.contains(&key) {
+            return Err(format!("row {index} repeats a key value"));
+        }
+        keys.push(key);
     }
     Ok(())
 }
@@ -151,6 +252,34 @@ impl StateEntries {
     }
 }
 
+/// **The word an install was asked by**: `install-state`, or `seed`, its
+/// alias while the service speaks version 8 (`weaver-admin-Spec` section 4).
+/// The verb is one: the word names the line in the records, the lock's
+/// holder and the diagnostics, so each says which line ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InstallWord {
+    InstallState,
+    Seed,
+}
+
+impl InstallWord {
+    /// The word as the command line spells it.
+    pub(crate) fn spelled(self) -> &'static str {
+        match self {
+            InstallWord::InstallState => "install-state",
+            InstallWord::Seed => "seed",
+        }
+    }
+
+    /// The verb the invocation lock's holder records.
+    pub(crate) fn holder(self) -> crate::verb_table::HolderVerb {
+        match self {
+            InstallWord::InstallState => crate::verb_table::HolderVerb::InstallState,
+            InstallWord::Seed => crate::verb_table::HolderVerb::Seed,
+        }
+    }
+}
+
 /// The frame's causes as `seed` names them.
 fn prompt_input(cause: weaver_types::LoopInput) -> PromptInput {
     match cause {
@@ -166,10 +295,12 @@ fn prompt_input(cause: weaver_types::LoopInput) -> PromptInput {
 pub(crate) fn seed(
     config: &ServiceConfig,
     agent: &AgentName,
+    word: InstallWord,
     input: impl std::io::Read,
     laid: &mut Option<(String, u64)>,
     entries_laid: &mut Option<weaver_types::SeedEntries>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let verb = word.spelled();
     let refused = |cause: PromptInput| LifecycleRefusal::PromptRefused { cause };
     // Step 1: the frame, before any lock, in either form.
     let (frame, form) = loop_folder::read_seed_frame(input, prompts::PROMPT_BOUND)
@@ -182,7 +313,7 @@ pub(crate) fn seed(
         loop_folder::SeedForm::State => {
             let (prompt, entries) = weaver_types::write_grammar::read_state_form(&frame.bytes)
                 .map_err(|why| {
-                    diag!("weaver-admin: seed: the state form's object: {why}");
+                    diag!("weaver-admin: {verb}: the state form's object: {why}");
                     refused(PromptInput::Frame)
                 })?;
             let copy = loop_folder::Frame {
@@ -200,7 +331,7 @@ pub(crate) fn seed(
     // the bound counts the prompt as the enter carries it.
     if let Some(c) = text.chars().find(|c| !weaver_types::prompt_admits(*c)) {
         diag!(
-            "weaver-admin: seed: the prompt holds the control character U+{:04X}; only tab, line feed and carriage return are admitted",
+            "weaver-admin: {verb}: the prompt holds the control character U+{:04X}; only tab, line feed and carriage return are admitted",
             c as u32
         );
         return Err(refused(PromptInput::Encoding));
@@ -208,7 +339,7 @@ pub(crate) fn seed(
     let escaped = weaver_types::prompt_escaped_length(&text);
     if escaped > weaver_types::PROMPT_ESCAPED_BOUND {
         diag!(
-            "weaver-admin: seed: the prompt is {escaped} bytes escaped, past {}",
+            "weaver-admin: {verb}: the prompt is {escaped} bytes escaped, past {}",
             weaver_types::PROMPT_ESCAPED_BOUND
         );
         return Err(refused(PromptInput::Frame));
@@ -216,7 +347,7 @@ pub(crate) fn seed(
     let entries = entries
         .map(|judged| {
             judged.map(StateEntries::of).map_err(|why| {
-                diag!("weaver-admin: seed: the state form's entries: {why}");
+                diag!("weaver-admin: {verb}: the state form's entries: {why}");
                 refused(PromptInput::Entries)
             })
         })
@@ -227,35 +358,40 @@ pub(crate) fn seed(
     // declaration's session, so it is judged here, after the agent and before
     // the locks.
     let judged = crate::take_inventory_seeding(config, agent, Some((&text, named)))?;
-    judge_seeding(config, agent, &judged, &text)?;
+    judge_seeding(config, agent, &judged, &text, entries.as_ref(), word)?;
     // Step 3: the invocation lock; the run lock and the recovery are the
     // load's, taken inside the start step below, which lays the copy (step
     // 4) once the room is recovered.
-    let _invocation = crate::start::take_invocation_lock(
-        &config.run_directory(),
-        crate::verb_table::HolderVerb::Seed,
-    )?;
+    let _invocation = crate::start::take_invocation_lock(&config.run_directory(), word.holder())?;
     let mut standing = Standing::default();
     let seeding = crate::Seeding {
         frame: &copy,
         text: &text,
         entries: entries.as_ref(),
+        word,
     };
     let loaded = crate::run_load(config, agent, &mut standing, Some(&seeding), laid);
     if laid.is_some() {
         *entries_laid = named.cloned();
     }
     if let Err(refusal) = loaded {
-        let (account, contained) = crate::roll_back_as(config, "seed", &mut standing);
+        let (account, contained) = crate::roll_back_as(config, verb, &mut standing);
         if !account.is_empty() {
-            crate::record(config, "seed", &format!("rolled back: {account}"));
+            crate::record(config, verb, &format!("rolled back: {account}"));
         }
         return Err(contained.err().unwrap_or(refusal));
     }
     // Steps 6 and 7: this invocation's copy of the run lock let go, the
     // clean leave, published, and the answer.
-    let report = crate::leave_letting_go(config, standing, crate::UNLOAD_BOUNDS)?;
-    answer_of(config, save_points::ROOT, &copy, entries.as_ref(), report)
+    let report = crate::leave_letting_go(config, standing, crate::UNLOAD_BOUNDS, word)?;
+    answer_of(
+        config,
+        word,
+        save_points::ROOT,
+        &copy,
+        entries.as_ref(),
+        report,
+    )
 }
 
 /// **The answer once the leave concluded**: the `Seeding` run's save point
@@ -267,32 +403,34 @@ pub(crate) fn seed(
 /// production.
 fn answer_of(
     config: &ServiceConfig,
+    word: InstallWord,
     owner: save_points::Owner,
     frame: &loop_folder::Frame,
     entries: Option<&StateEntries>,
     report: Option<weaver_types::SavePointReport>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let verb = word.spelled();
     let named = entries.map(|entries| entries.named.clone());
     let not_published = LifecycleRefusal::SavePointNotTaken {
         missed: weaver_types::SavePointLeg::Published,
     };
     let Some(report) = report else {
         diag!(
-            "weaver-admin: seed: the Seeding run left with no save point, so nothing new is published"
+            "weaver-admin: {verb}: the Seeding run left with no save point, so nothing new is published"
         );
-        crate::record(config, "seed", "refused: the run left with no save point");
+        crate::record(config, verb, "refused: the run left with no save point");
         return Err(not_published);
     };
     if report.prompt != weaver_types::HeldPrompt::One(frame.sha256.clone()) {
         diag!(
-            "weaver-admin: seed: the Seeding run's save point {} reports the prompt {:?}, not {}; it is published and is now the latest, so the next load seats what it holds",
+            "weaver-admin: {verb}: the Seeding run's save point {} reports the prompt {:?}, not {}; it is published and is now the latest, so the next load seats what it holds",
             report.name,
             report.prompt,
             frame.sha256
         );
         crate::record(
             config,
-            "seed",
+            verb,
             &format!(
                 "refused: the save point {} does not hold the seeded prompt, and is published as the latest",
                 report.name
@@ -302,14 +440,14 @@ fn answer_of(
     }
     if report.entries != named {
         diag!(
-            "weaver-admin: seed: the Seeding run's save point {} reports the entries {:?}, not {:?}; it is published and is now the latest, so the next load holds what it holds",
+            "weaver-admin: {verb}: the Seeding run's save point {} reports the entries {:?}, not {:?}; it is published and is now the latest, so the next load holds what it holds",
             report.name,
             report.entries,
             named
         );
         crate::record(
             config,
-            "seed",
+            verb,
             &format!(
                 "refused: the save point {} does not hold the seeded entries, and is published as the latest",
                 report.name
@@ -324,12 +462,12 @@ fn answer_of(
             && line.entries == named
     }) {
         diag!(
-            "weaver-admin: seed: the save point {} is not on the manifest holding the prompt",
+            "weaver-admin: {verb}: the save point {} is not on the manifest holding the prompt",
             report.name
         );
         crate::record(
             config,
-            "seed",
+            verb,
             &format!("refused: the save point {} is not published", report.name),
         );
         return Err(not_published);

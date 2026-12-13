@@ -81,6 +81,7 @@
 //!         LifecycleAnswer::PromptUnknown { .. } => "prompt_unknown",
 //!         LifecycleAnswer::SavePoints { .. } => "save_points",
 //!         LifecycleAnswer::ModelChecked { .. } => "model_checked",
+//!         LifecycleAnswer::SchemaLaid { .. } => "schema_laid",
 //!     }
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
@@ -112,6 +113,7 @@
 //!         LifecycleRefusal::Unloading => "unloading",
 //!         LifecycleRefusal::LoopRefused { .. } => "loop_refused",
 //!         LifecycleRefusal::PromptRefused { .. } => "prompt_refused",
+//!         LifecycleRefusal::SchemaRefused { .. } => "schema_refused",
 //!         LifecycleRefusal::RestoreUnnamed => "restore_unnamed",
 //!         LifecycleRefusal::GateEnrolled => "gate_enrolled",
 //!         LifecycleRefusal::GateNotRequested => "gate_not_requested",
@@ -136,10 +138,17 @@ pub use config::{
     SAMPLING_DEFAULT_NAMES, SHELL_TOOL, ShellGrant, SpuInstruction, StateElection, StateStore,
     StoreEngine, ToolName, TraceSink, TurnContext,
 };
+pub use config::{
+    ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, QueryParameter,
+    RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
+    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile,
+    StateSchema, is_identifier, origin_admitted, schema_version_admitted, sha256_admitted,
+    table_name_admitted,
+};
 #[cfg(feature = "config")]
 pub use config::{
     DraftStateManagement, ServingDeclaration, ServingDraft, check_identity_roles, parse,
-    parse_boundary, parse_serving_declaration, parse_serving_draft,
+    parse_boundary, parse_schema, parse_serving_declaration, parse_serving_draft,
 };
 pub use identity::{
     AccessRule, BoundaryFile, Cause, PeerIdentity, TraceControl, TraceHeader, TraceLine,
@@ -155,8 +164,8 @@ pub use wire::{
     MAX_ENVELOPE_BYTES, ModelCheck, Opened, Opener, OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload,
     Position, PromptInput, RefusalRecord, RefusingOrgan, Reset, ResetReason, RunId,
     SAMPLING_COUNT_CEILING, Sampling, SamplingMember, SavePointHow, SavePointLeg, SavePointLine,
-    SavePointReport, ScoredLabel, SeedEntries, SeededEntry, SegmentPreamble, SessionId,
-    TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution, ToolOutcome, TurnFrame,
-    TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason, WiresElection, echoed,
+    SavePointReport, SchemaInput, ScoredLabel, SeedEntries, SeededEntry, SegmentPreamble,
+    SessionId, TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution, ToolOutcome,
+    TurnFrame, TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason, WiresElection, echoed,
     field_below_cutoff, is_sha256_hex, prompt_admits, prompt_escaped_length,
 };

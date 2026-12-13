@@ -211,7 +211,6 @@ fn complete_serving_grammar_retains_every_common_and_new_setting() {
     assert_eq!(state.placement.c_head, 21);
     assert_eq!(state.placement.c_tail, 22);
     state.validate(&["sh".into()]).unwrap();
-    assert!(parsed.agent().state_election.is_none());
 }
 
 #[test]
@@ -392,6 +391,7 @@ fn ste100_manifest_locator_has_exact_field_attribution_and_preserves_legacy_bind
 fn retired_and_root_only_fields_never_enter_the_operational_copy() {
     for key in [
         "state-election",
+        "state-schema",
         "state-flow",
         "restore",
         "restore-artifact",

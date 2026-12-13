@@ -1885,10 +1885,22 @@ laid (`weaver-types-Spec` section 2).
 
 **`lay-schema` lays the file and writes the key.** Admin-con reaches it through the
 operator contract's `lay_schema` (section 8.16), and an operator at the box runs the
-same line from a root shell. **`deploy/create-agent.sh` may lay a schema at creation**,
-where the operator names a schema file with its version and origin, by running
-`weaver-admin lay-schema <agent>` itself with that frame, so this crate stays the one
-writer of the file and the key. Its standard input is the operator contract's frame, as
+same line from a root shell. **`deploy/create-agent.sh` lays a schema at creation,
+template 1 where the operator names none** (the operator's word of 2026-12-12): its
+`--schema`, `--schema-version` and `--schema-origin`, given together, name the file,
+the version and the origin, and without them it lays `deploy/schema-template-1.toml`
+at version 1 with origin `weaveragent-template-1`. It runs `weaver-admin lay-schema
+<agent>` itself with that frame as its last step, after the connector's probe, the
+weaver-admin service and gate-con's path unit, so this crate stays the one writer of the
+file and the key, and a lay refused there leaves the agent whole with no schema, the run
+saying it stands made. A lay answered `InvocationInFlight`, another verb holding the agent
+once the service stands, is asked again at most 3 times, 2 seconds apart, and then
+refuses naming the verb in flight (the planning seat's note of 2026-12-12). A lay
+answered `SchemaLaid` with the frame's digest is laid, `again` true included. **`--no-schema` lays none** (the planning seat's note of 2026-12-12): given
+alone, with none of the three, it makes the agent with no schema and asks admin
+nothing, for the move that puts an agent, its state and its loop on an appliance
+together, which lays the producer's staged schema through `lay_schema`, since a laid
+schema is never replaced. Its standard input is the operator contract's frame, as
 `install-loop`'s: one line of at most 4096 bytes with its newline, exactly
 `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}` and no
 other member, `N` an integer from 1 to 65536, `<hex>` 64 lowercase hex characters, `V`
@@ -1956,9 +1968,12 @@ read as `install-loop` reads it, within 30 seconds of its start. Then, in order:
    load would not read is never put in place. It is synced, and **directly before the
    rename `agent.toml` is read again and compared byte for byte with what the parse
    read**: an operator's edit of the declaration while the lay held its locks, which
-   admin's locks do not cover, refuses `SchemaRefused` naming `laid` with the temporary
-   removed and nothing renamed, so an edit is never lost under the appended key. A
-   rerun of the lay reads the edited declaration. Otherwise it is renamed over
+   admin's locks do not cover, refuses `BoundaryUnverified` with the temporary removed
+   and the declaration not renamed, so an edit is never lost under the appended key. It
+   says on standard error that the declaration changed and that `schema.toml` stands with
+   the frame's bytes, and never `laid`, which answers another schema: step 5 may have
+   laid the file in this same lay. The same lay asked again reads the edited declaration
+   and completes it, step 4 finding the file and no key. Otherwise it is renamed over
    `agent.toml`, and the territory is synced. This rename is the one write of a lay that
    replaces a file, and what it replaces is the same declaration with the table
    appended. An edit that lands between that second read and the rename is the one

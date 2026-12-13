@@ -426,20 +426,17 @@ fn the_kind_gate_disagreement_is_the_inventorys_not_the_parses() {
     assert!(config.gate_instruction.is_some());
 }
 
-/// The one optional field: absent means None, which admin resolves to the
-/// ruled default, and the standing fixtures above never mention it, which
-/// is the absence path exercised by every test in this file.
+/// **The default election's spelling is the Spec's**: every kind, no
+/// payload path, which a schema with no `[election]` and a diagnostic
+/// binding resolve to (`weaver-admin-Spec` section 4).
 #[test]
-fn an_absent_state_election_is_none() {
-    let config = parse(&full_config()).expect("parses");
-    assert_eq!(config.state_election, None);
+fn the_default_election_is_every_kind_and_no_path() {
     assert_eq!(
         weaver_types::StateElection::default(),
         weaver_types::StateElection {
             all_kinds: true,
             keys: Vec::new(),
         },
-        "the resolved default's spelling is the Spec's"
     );
 }
 
@@ -478,40 +475,30 @@ fn a_declaration_carrying_restore_refuses_by_name() {
     }
 }
 
-/// A present election parses whole, keys meaningful beside all-kinds true.
+/// **`[state-election]` retires from the declaration**, per
+/// `weaver-types-Spec` section 2 (#775): the election is the laid schema's
+/// `[election]`, so a declaration carrying the table, whole, partial or
+/// empty, refuses `UnknownField` naming `state-election`, as `[restore]`
+/// does, and the same declaration without it parses. Perturbation: put the
+/// field back on `AgentConfig` and the whole table parses.
 #[test]
-fn a_present_state_election_parses() {
-    let source = format!(
+fn a_declaration_carrying_state_election_refuses_by_name() {
+    parse(&full_config()).expect("parses");
+    for table in [
         concat!(
-            "{}\n[state-election]\n",
-            "all-kinds = true\n",
-            "keys = [\n",
-            "  {{ kind = \"turn.closed\", paths = [\"close\"] }},\n",
-            "  {{ kind = \"message.user\", paths = [\"content\"] }},\n",
-            "]\n",
+            "[state-election]\nall-kinds = true\nkeys = [\n",
+            "  { kind = \"message.user\", paths = [\"content\"] },\n]\n",
         ),
-        full_config()
-    );
-    let config = parse(&source).expect("parses");
-    let election = config.state_election.expect("present");
-    assert!(election.all_kinds);
-    assert_eq!(election.keys.len(), 2);
-    assert_eq!(election.keys[0].kind, "turn.closed");
-    assert_eq!(election.keys[1].paths, vec!["content".to_string()]);
-}
-
-/// Inside a present block the required-field discipline resumes: a block
-/// missing a member refuses, and an unknown member refuses.
-#[test]
-fn a_partial_state_election_refuses() {
-    for tail in [
-        "\n[state-election]\nkeys = []\n",
-        "\n[state-election]\nall-kinds = true\n",
-        "\n[state-election]\nall-kinds = true\nkeys = []\nextra = 1\n",
-        "\n[state-election]\nall-kinds = true\nkeys = [{ kind = \"load\" }]\n",
+        "[state-election]\nall-kinds = true\n",
+        "[state-election]\n",
     ] {
-        let source = format!("{}{}", full_config(), tail);
-        assert!(parse(&source).is_err(), "{tail} must refuse");
+        let err = parse(&format!("{}\n{table}", full_config())).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{table:?}");
+        assert_eq!(
+            err.field,
+            Some(FieldName("state-election".into())),
+            "{table:?}"
+        );
     }
 }
 
@@ -1200,4 +1187,89 @@ fn a_base_member_on_the_classify_binding_refuses() {
             "{member}"
         );
     }
+}
+
+const SCHEMA_SHA: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+
+fn with_schema(table: &str) -> String {
+    format!("{}\n[state-schema]\n{table}", full_config())
+}
+
+/// **`[state-schema]` may be absent and parses whole where present**, per
+/// `weaver-types-Spec` section 2: a new agent's declaration names no schema
+/// until admin lays one. Its version runs to the largest integer TOML holds.
+#[test]
+fn a_state_schema_is_absent_or_whole() {
+    assert_eq!(parse(&full_config()).expect("parses").state_schema, None);
+    let source = with_schema(&format!(
+        "sha256 = \"{SCHEMA_SHA}\"\nversion = 9223372036854775807\norigin = \"sv-0123456789abcdef\"\n"
+    ));
+    let schema = parse(&source)
+        .expect("parses")
+        .state_schema
+        .expect("present");
+    assert_eq!(schema.sha256, SCHEMA_SHA);
+    assert_eq!(schema.version, i64::MAX as u64);
+    assert_eq!(schema.origin, "sv-0123456789abcdef");
+}
+
+/// **A diagnostic declaration carrying `[state-schema]` refuses `BadValue`
+/// naming it**: a diagnostic enter names no schema. The same table on a
+/// serving declaration parses. Perturbation: drop the kind's rule from
+/// `check_state_schema` and the diagnostic source parses.
+#[test]
+fn a_diagnostic_declaration_carrying_a_state_schema_refuses() {
+    let table = format!("sha256 = \"{SCHEMA_SHA}\"\nversion = 1\norigin = \"o\"\n");
+    parse(&with_schema(&table)).expect("a serving declaration takes it");
+    let source = format!("binding-kind = \"diagnostic\"\n{}", with_schema(&table));
+    let error = parse(&source).expect_err("refuses");
+    assert_eq!(error.kind, ConfigErrorKind::BadValue);
+    assert_eq!(error.field, Some(FieldName("state-schema".into())));
+}
+
+/// **Each member refuses by its own name**, `state-schema.<member>`, outside
+/// its rule, missing or unknown, so admin's `ConfigInvalid` names the member.
+/// Perturbation: drop `check_state_schema` from `parse` and the out-of-rule
+/// values parse, the deserializer refusing only the type mismatches and
+/// those naming no field.
+#[test]
+fn a_state_schema_member_refuses_by_its_name() {
+    let member = |sha: &str, version: &str, origin: &str| {
+        with_schema(&format!(
+            "sha256 = {sha}\nversion = {version}\norigin = {origin}\n"
+        ))
+    };
+    let sha = format!("\"{SCHEMA_SHA}\"");
+    let upper = format!("\"{}\"", SCHEMA_SHA.to_uppercase());
+    let short = format!("\"{}\"", &SCHEMA_SHA[1..]);
+    let long_origin = format!("\"{}\"", "o".repeat(256));
+    for (source, field) in [
+        (member(&upper, "1", "\"o\""), "state-schema.sha256"),
+        (member(&short, "1", "\"o\""), "state-schema.sha256"),
+        (member("1", "1", "\"o\""), "state-schema.sha256"),
+        (member(&sha, "0", "\"o\""), "state-schema.version"),
+        (member(&sha, "-1", "\"o\""), "state-schema.version"),
+        (member(&sha, "\"1\"", "\"o\""), "state-schema.version"),
+        (member(&sha, "1", "\"\""), "state-schema.origin"),
+        (member(&sha, "1", &long_origin), "state-schema.origin"),
+        (member(&sha, "1", "\"a\\tb\""), "state-schema.origin"),
+        (member(&sha, "1", "\"\u{e9}\""), "state-schema.origin"),
+    ] {
+        let error = parse(&source).expect_err("refuses");
+        assert_eq!(error.kind, ConfigErrorKind::BadValue, "{source}");
+        assert_eq!(error.field, Some(FieldName(field.into())), "{source}");
+    }
+    let error =
+        parse(&with_schema(&format!("sha256 = {sha}\nversion = 1\n"))).expect_err("refuses");
+    assert_eq!(error.kind, ConfigErrorKind::MissingField);
+    assert_eq!(error.field, Some(FieldName("state-schema.origin".into())));
+    let error = parse(&with_schema(&format!(
+        "sha256 = {sha}\nversion = 1\norigin = \"o\"\nname = \"x\"\n"
+    )))
+    .expect_err("refuses");
+    assert_eq!(error.kind, ConfigErrorKind::UnknownField);
+    assert_eq!(error.field, Some(FieldName("state-schema.name".into())));
+    let error = parse(&format!("state-schema = 1\n{}", full_config())).expect_err("refuses");
+    assert_eq!(error.kind, ConfigErrorKind::BadValue);
+    assert_eq!(error.field, Some(FieldName("state-schema".into())));
 }

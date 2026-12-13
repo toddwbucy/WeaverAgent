@@ -18,3 +18,4 @@ program_check_tables.py
 program_check_siblings.py
 program_check_reader.py
 loop-grant.sh
+schema-template-1.toml

@@ -1,6 +1,9 @@
 use weaver_types::{AgentName, LifecycleRefusal, PromptInput};
 
-use super::{answer_of, identity_fits, rendered_message, seed, seeding_inventory};
+use super::{
+    InstallWord, StateEntries, answer_of, identity_fits, judge_table_entries, rendered_message,
+    seed, seeding_inventory, table_rows,
+};
 use crate::tests::log_config;
 
 fn sha(bytes: &[u8]) -> String {
@@ -55,7 +58,14 @@ fn seeds_input_is_judged_before_any_lock() {
     let refused = |input: Vec<u8>, cause: PromptInput, what: &str| {
         let mut laid = None;
         assert_eq!(
-            seed(&config, &agent, &input[..], &mut laid, &mut None),
+            seed(
+                &config,
+                &agent,
+                InstallWord::Seed,
+                &input[..],
+                &mut laid,
+                &mut None
+            ),
             Err(LifecycleRefusal::PromptRefused { cause }),
             "{what}"
         );
@@ -98,6 +108,7 @@ fn seeds_input_is_judged_before_any_lock() {
         let answered = seed(
             &config,
             &agent,
+            InstallWord::Seed,
             &framed(&passing, &sha(&passing))[..],
             &mut laid,
             &mut None,
@@ -223,6 +234,7 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
             file: "loop.py".into(),
             sha256: "a".repeat(64),
         }),
+        schema: None,
     };
     seeding_inventory(&mut inventory, "You are Ada.", None);
     assert_eq!(
@@ -294,12 +306,13 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
     };
     let held = weaver_types::HeldPrompt::One(frame.sha256.clone());
     assert_eq!(
-        answer_of(&config, owner, &frame, None, None),
+        answer_of(&config, InstallWord::Seed, owner, &frame, None, None),
         Err(published.clone())
     );
     assert_eq!(
         answer_of(
             &config,
+            InstallWord::Seed,
             owner,
             &frame,
             None,
@@ -309,13 +322,27 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
     );
     manifest(serde_json::json!(sha(b"other")));
     assert_eq!(
-        answer_of(&config, owner, &frame, None, Some(report(held.clone()))),
+        answer_of(
+            &config,
+            InstallWord::Seed,
+            owner,
+            &frame,
+            None,
+            Some(report(held.clone()))
+        ),
         Err(published.clone()),
         "the manifest holds the name with another prompt"
     );
     manifest(serde_json::json!(frame.sha256));
     assert_eq!(
-        answer_of(&config, owner, &frame, None, Some(report(held))),
+        answer_of(
+            &config,
+            InstallWord::Seed,
+            owner,
+            &frame,
+            None,
+            Some(report(held))
+        ),
         Ok(weaver_types::LifecycleAnswer::PromptSeeded {
             sha256: frame.sha256.clone(),
             bytes: text.len() as u64,
@@ -347,6 +374,7 @@ fn a_state_forms_input_is_judged_before_any_lock() {
             seed(
                 &config,
                 &agent,
+                InstallWord::Seed,
                 &state_framed(bytes, &sha(bytes))[..],
                 &mut laid,
                 &mut entries_laid
@@ -361,6 +389,7 @@ fn a_state_forms_input_is_judged_before_any_lock() {
         let answered = seed(
             &config,
             &agent,
+            InstallWord::Seed,
             &state_framed(bytes, &sha(bytes))[..],
             &mut None,
             &mut None,
@@ -381,7 +410,14 @@ fn a_state_forms_input_is_judged_before_any_lock() {
     .into_bytes();
     other_form.extend_from_slice(b"{}");
     assert_eq!(
-        seed(&config, &agent, &other_form[..], &mut None, &mut None),
+        seed(
+            &config,
+            &agent,
+            InstallWord::Seed,
+            &other_form[..],
+            &mut None,
+            &mut None
+        ),
         Err(LifecycleRefusal::PromptRefused {
             cause: PromptInput::Frame
         }),
@@ -567,7 +603,14 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
         ),
     ] {
         assert_eq!(
-            answer_of(&config, owner, &frame, entries, Some(report(reported))),
+            answer_of(
+                &config,
+                InstallWord::Seed,
+                owner,
+                &frame,
+                entries,
+                Some(report(reported))
+            ),
             Err(LifecycleRefusal::Malformed),
             "{what}"
         );
@@ -578,6 +621,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
     assert_eq!(
         answer_of(
             &config,
+            InstallWord::Seed,
             owner,
             &frame,
             Some(&state),
@@ -594,6 +638,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
     assert_eq!(
         answer_of(
             &config,
+            InstallWord::Seed,
             owner,
             &frame,
             Some(&state),
@@ -652,4 +697,154 @@ fn the_entries_memfd_holds_the_form_under_every_seal() {
         );
         let _ = memfd.as_raw_fd();
     }
+}
+
+/// Template 1's `entries` table, the floor's fixture.
+fn template_entries() -> weaver_types::DeclaredTable {
+    let file = weaver_types::parse_schema(include_bytes!(
+        "../../../weaver-types/tests/fixtures/schema-template-1.toml"
+    ))
+    .expect("template 1 parses");
+    file.table[0].clone()
+}
+
+/// A table of every column type, the key `id` an integer and `note` alone
+/// not required.
+fn typed_table() -> weaver_types::DeclaredTable {
+    let file = weaver_types::parse_schema(
+        concat!(
+            "[[table]]\nname = \"t\"\nkey = \"id\"\n",
+            "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+            "[[table.column]]\nname = \"on\"\ntype = \"boolean\"\nrequired = true\n",
+            "[[table.column]]\nname = \"body\"\ntype = \"json\"\nrequired = true\n",
+            "[[table.column]]\nname = \"note\"\ntype = \"text\"\nrequired = false\n",
+        )
+        .as_bytes(),
+    )
+    .expect("the typed table parses");
+    file.table[0].clone()
+}
+
+/// **A declared table's rows** (Spec section 4, step 2): an array of
+/// objects, the table's columns alone, every required column and the key
+/// present and not `null`, each value of its column's type, an integer
+/// within the engine's range, a column not required absent or `null`, and
+/// no key twice. Each row below refuses alone, and the passing rows pass.
+/// Perturbation: drop any one rule, and its row passes.
+#[test]
+fn a_tables_rows_are_judged_by_its_columns() {
+    let table = typed_table();
+    for passes in [
+        "[]",
+        r#"[{"id":1,"on":true,"body":{"a":[1]},"note":"n"}]"#,
+        r#"[{"id":1,"on":false,"body":false}]"#,
+        r#"[{"id":1,"on":true,"body":0,"note":null},{"id":2,"on":true,"body":"x"}]"#,
+        r#"[{"id":-9223372036854775808,"on":true,"body":1},{"id":9223372036854775807,"on":true,"body":1}]"#,
+    ] {
+        assert_eq!(table_rows(&table, passes), Ok(()), "{passes}");
+    }
+    for refused in [
+        r#"{"id":1}"#,
+        r#""rows""#,
+        r#"[1]"#,
+        r#"[{"id":1,"on":true,"body":1,"extra":1}]"#,
+        r#"[{"on":true,"body":1}]"#,
+        r#"[{"id":null,"on":true,"body":1}]"#,
+        r#"[{"id":1,"body":1}]"#,
+        r#"[{"id":1,"on":null,"body":1}]"#,
+        r#"[{"id":"1","on":true,"body":1}]"#,
+        r#"[{"id":9223372036854775808,"on":true,"body":1}]"#,
+        r#"[{"id":1,"on":1,"body":1}]"#,
+        r#"[{"id":1,"on":true,"body":1,"note":2}]"#,
+        r#"[{"id":1,"on":true,"body":1},{"id":1,"on":false,"body":2}]"#,
+    ] {
+        assert!(
+            table_rows(&table, refused).is_err(),
+            "{refused} must refuse"
+        );
+    }
+    // A required json column holding `null` holds no value, and one absent
+    // the same.
+    assert!(table_rows(&table, r#"[{"id":1,"on":true,"body":null}]"#).is_err());
+    assert!(table_rows(&table, r#"[{"id":1,"on":true}]"#).is_err());
+    // Template 1's `entries`, by its own columns: a text key and a json
+    // value, both required.
+    let entries = template_entries();
+    assert_eq!(
+        table_rows(
+            &entries,
+            r#"[{"key":"a","value":{"b":1}},{"key":"c","value":[1]}]"#
+        ),
+        Ok(())
+    );
+    assert!(table_rows(&entries, r#"[{"key":"a"}]"#).is_err());
+    assert!(table_rows(&entries, r#"[{"key":"a","value":1},{"key":"a","value":2}]"#).is_err());
+}
+
+/// **The key alone decides which entries are rows** (Spec section 4, step
+/// 2): an entry whose key names a table of the laid schema is judged as that
+/// table's rows and refuses `PromptRefused` naming `entries` where it is not
+/// them, an entry naming no table passes, and an inventory with no schema
+/// judges nothing. Perturbation: skip the judgment, and the string under
+/// `entries` passes.
+#[test]
+fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
+    let mut inventory = crate::inventory::Inventory {
+        config: weaver_types::parse(concat!(
+            "session = \"s-1\"\n",
+            "[spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {}\n",
+            "[spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n",
+            "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+            "file-type = \"bf16\"\n",
+            "[gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n",
+            "[trace-sink]\nkind = \"file\"\npath = \"/nonexistent/t.ndjson\"\ncreate = true\n",
+        ))
+        .expect("the declaration parses"),
+        identity: "weaver-alpha".into(),
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Diagnostic,
+        lineage: None,
+        member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
+        shell: None,
+        wires: None,
+        schema: None,
+    };
+    let entries = |key: &str, spelling: &str| {
+        StateEntries::of(vec![weaver_types::write_grammar::SeedEntry {
+            key: key.into(),
+            spelling: spelling.into(),
+        }])
+    };
+    let refused = Some(LifecycleRefusal::PromptRefused {
+        cause: PromptInput::Entries,
+    });
+    let word = InstallWord::InstallState;
+    let string = entries("entries", r#""a note""#);
+    assert_eq!(
+        judge_table_entries(&inventory, Some(&string), word),
+        Ok(()),
+        "no schema judges nothing"
+    );
+    inventory.schema = Some(
+        weaver_types::parse_schema(include_bytes!(
+            "../../../weaver-types/tests/fixtures/schema-template-1.toml"
+        ))
+        .expect("template 1 parses"),
+    );
+    assert_eq!(
+        judge_table_entries(&inventory, Some(&string), word).err(),
+        refused,
+        "a string under a declared table's name"
+    );
+    assert_eq!(
+        judge_table_entries(&inventory, Some(&entries("entries", "[]")), word),
+        Ok(()),
+        "the table with no row"
+    );
+    assert_eq!(
+        judge_table_entries(&inventory, Some(&entries("notes", r#""a note""#)), word),
+        Ok(()),
+        "a key naming no table lands as before"
+    );
+    assert_eq!(judge_table_entries(&inventory, None, word), Ok(()));
 }

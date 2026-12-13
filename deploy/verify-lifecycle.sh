@@ -2,15 +2,18 @@
 # Verify one agent's whole lifecycle on a live box, end to end: create it,
 # judge its layout, load it, send it a turn, take save points, reload,
 # restore, measure a moved access rule, force it down, crash it, stage a root
-# of an older form, and take it down again. The agent is not seeded: its
-# prompt would enter through admin's seed verb (weaver-admin-Spec section 4),
-# which this run does not ask, and its turns run unseeded.
+# of an older form, and take it down again. The agent's state is not
+# installed: its prompt would enter through admin's install-state verb
+# (weaver-admin-Spec section 4), which this run does not ask, and its turns
+# run unseeded.
 #
 # **It lays no loop, and create-agent.sh lays none** (the operator's ruling of
 # 2026-12-08), so the first load of the agent step 1 makes refuses
 # `ConfigInvalid` naming `loop` (weaver-admin-Spec section 4) until the script
 # lays a loop of its own, which it does not yet do. Its turn checks also read
-# a loop that leads the first turn with a prompt of its own.
+# a loop that leads the first turn with a prompt of its own. create-agent.sh
+# lays template 1 as the agent's schema by default, so the schema's judgment,
+# the inventory's last, after the loop's, passes.
 #
 #   ./deploy/verify-lifecycle.sh --agent vtest1                          plan only
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --artifact <gguf> \

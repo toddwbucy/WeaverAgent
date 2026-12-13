@@ -35,7 +35,19 @@
 # <size> (a cap on the agent's home as an ext4 project quota, such as 512M,
 # 64G or 2T in binary units, #585; without it the home is not capped), and
 # --root-operator (root runs it, on a single-purpose appliance where root is
-# the operator).
+# the operator), and --schema <file> --schema-version <n> --schema-origin
+# <string>, all three or none: the agent's schema, laid once it is admitted,
+# or --no-schema in their place: no schema laid.
+#
+# **Every agent gets a schema** (the operator's word of 2026-12-12): without
+# --schema the script lays template 1, deploy/schema-template-1.toml, at
+# version 1 with origin `weaveragent-template-1`. It lays it through
+# `weaver-admin lay-schema <name>` as root once the root is admitted, so admin
+# stays the one writer of `schema.toml` and the declaration's `[state-schema]`
+# (weaver-admin-Spec section 4, the schema, laid). The script judges the
+# file's size and the two values' shape before anything is made, and admin
+# judges the grammar at the lay; a lay refused there leaves the agent made,
+# without a schema, and says how to lay one.
 #
 # **The adapter's digests are the operator's declared claims**, taken from the
 # conversion record and the fixture report, and this script computes nothing:
@@ -83,11 +95,12 @@
 #
 # **The system prompt is state and not a field** (operator's ruling of
 # 2026-10-06): the declaration carries no identity, and the prompt enters
-# state through admin's `seed` verb alone, read on its standard input while
-# the agent is unloaded (the operator's ruling of 2026-12-02,
+# state through admin's `install-state` verb alone (`seed` its alias while
+# the service speaks version 8), read on its standard input while the agent
+# is unloaded (the operator's rulings of 2026-12-02 and 2026-12-11,
 # weaver-admin-Spec section 4); the gate refuses every `system` line. This
 # script writes the draft, `system-prompt.md` beside the declaration, which
-# the operator seeds from a root shell (deploy/HowToDeployANewAgent.md section
+# the operator installs from a root shell (deploy/HowToDeployANewAgent.md section
 # 4), and never opens the gate.
 #
 # **Two accounts and two groups beyond the agent's own**, per
@@ -130,9 +143,10 @@
 # observer role grants `show`, `read-loop`, `read-prompt` and
 # `list-save-points`, and the operator role adds `validate`, `load`,
 # `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
-# `gate-request`, `gate-adopt`, `seed` and `check-model`, the sixteen lines
-# `VERBS` below names (the operator contract sections 2, 8.11, 8.12 and
-# 8.13). The rule is checked with
+# `gate-request`, `gate-adopt`, `seed`, `check-model`, `lay-schema` and
+# `install-state`, the eighteen lines `VERBS` below names, `seed` staying as
+# `install-state`'s alias while the service speaks version 8 (the operator
+# contract sections 2, 8.11, 8.12, 8.13 and 8.16). The rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
@@ -195,6 +209,8 @@ unset TURN_CONTEXT
 MAX_TOKENS_PER_TURN=4096
 # **The home's cap is unset until the flag gives it** (#585).
 unset HOME_QUOTA
+# **The schema: template 1 unless all three options name another.**
+SCHEMA_FILE='' SCHEMA_VERSION='' SCHEMA_ORIGIN='' SCHEMA_GIVEN=0 NO_SCHEMA=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --apply)    APPLY=1 ;;
@@ -225,6 +241,10 @@ while [ $# -gt 0 ]; do
     --context-capacity) [ $# -ge 2 ] || die "--context-capacity needs a count of tokens"; CONTEXT_CAPACITY=$2; shift ;;
     --turn-context)     [ $# -ge 2 ] || die "--turn-context needs continuous or independent"; TURN_CONTEXT=$2; shift ;;
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
+    --schema)           [ $# -ge 2 ] || die "--schema needs a path"; SCHEMA_FILE=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
+    --schema-version)   [ $# -ge 2 ] || die "--schema-version needs a count"; SCHEMA_VERSION=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
+    --schema-origin)    [ $# -ge 2 ] || die "--schema-origin needs a string"; SCHEMA_ORIGIN=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
+    --no-schema)        NO_SCHEMA=$((NO_SCHEMA + 1)) ;;
     *) printf 'unknown argument: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift
@@ -259,6 +279,39 @@ SESSION=${SESSION:-$NAME-001}
 # reader in the suite, admin's parser, this script's shell and the harness,
 # must agree on what a path is, and admin refuses a declared path carrying
 # one by name.
+# **The schema is named whole or not at all**, each of the three options
+# once, and template 1 where none is given (the operator's word of
+# 2026-12-12). The values take `[state-schema]`'s rules (weaver-types-Spec
+# section 2.1): a version from 1 to 2^63 - 1 with no leading zero, an origin
+# of 1 to 255 printable ASCII bytes, and a file of 1 to 65536 bytes read
+# here, before anything is made. The grammar is admin's to judge at the lay.
+# **--no-schema lays none** (the planning seat's note of 2026-12-12, on the
+# one move): the move that puts the agent, its state and its loop on an
+# appliance lays Weaver Web's staged schema through admin-con's lay_schema,
+# and a laid schema is never replaced, so the agent it makes carries none
+# until then. It stands alone, once, with none of the three.
+if [ "$NO_SCHEMA" -gt 0 ]; then
+  [ "$NO_SCHEMA" -eq 1 ] && [ "$SCHEMA_GIVEN" -eq 0 ] \
+    || die "--no-schema is given once, and with none of --schema, --schema-version and --schema-origin"
+elif [ "$SCHEMA_GIVEN" -eq 0 ]; then
+  SCHEMA_FILE="$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/schema-template-1.toml"
+  SCHEMA_VERSION=1 SCHEMA_ORIGIN=weaveragent-template-1
+elif [ "$SCHEMA_GIVEN" -ne 3 ] || [ -z "$SCHEMA_FILE" ] || [ -z "$SCHEMA_VERSION" ] || [ -z "$SCHEMA_ORIGIN" ]; then
+  die "--schema, --schema-version and --schema-origin are given together, each once, none of them for template 1, or --no-schema alone"
+fi
+if [ "$NO_SCHEMA" -eq 0 ]; then
+  [[ "$SCHEMA_VERSION" =~ ^[1-9][0-9]{0,18}$ ]] && python3 -c 'import sys; sys.exit(0 if int(sys.argv[1]) < 2**63 else 1)' "$SCHEMA_VERSION" \
+    || die "--schema-version is an integer from 1 to 2^63 - 1 with no leading zero: '$SCHEMA_VERSION'"
+  [ "${#SCHEMA_ORIGIN}" -le 255 ] && [[ "$(printf '%s' "$SCHEMA_ORIGIN" | LC_ALL=C tr -cd '\40-\176')" == "$SCHEMA_ORIGIN" ]] \
+    || die "--schema-origin is 1 to 255 printable ASCII bytes: '$SCHEMA_ORIGIN'"
+  [ -f "$SCHEMA_FILE" ] && [ -r "$SCHEMA_FILE" ] || die "the schema file $SCHEMA_FILE is not a regular file this account reads"
+  SCHEMA_BYTES=$(stat -L -c '%s' -- "$SCHEMA_FILE") || die "the schema file $SCHEMA_FILE cannot be read"
+  [ "$SCHEMA_BYTES" -ge 1 ] && [ "$SCHEMA_BYTES" -le 65536 ] \
+    || die "the schema file $SCHEMA_FILE is $SCHEMA_BYTES bytes, and a schema is 1 to 65536"
+  # From standard input: GNU sha256sum escapes a file name holding a backslash or
+  # a line feed, and prefixes its line with one (install-tuple.sh says the same).
+  SCHEMA_SHA256=$(sha256sum < "$SCHEMA_FILE" | cut -d' ' -f1)
+fi
 # **An adapter is declared whole or not at all**, per ADP-1: the table is
 # closed and every member required, so a partial set is refused here, naming
 # what is missing, rather than by the parse after every account is made.
@@ -329,7 +382,7 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state" ;;
   observer) VERBS="show read-loop read-prompt list-save-points" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac
@@ -863,7 +916,7 @@ tool-set = []
 binding-kind = "serving"$TURN_CONTEXT_LINE
 
 # **No identity here**, per weaver-types-Spec section 2 on the ruling of
-# 2026-10-06: the system prompt is state, entered through admin's seed verb
+# 2026-10-06: the system prompt is state, entered through admin's install-state verb
 # from the draft beside this file.
 [spu-instruction.decoder]
 residual-readout-election = false
@@ -886,13 +939,6 @@ kind = "file"
 path = "$HOME_DIR/trace.ndjson"
 create = true
 
-[state-election]
-all-kinds = true
-keys = [
-  { kind = "message.user", paths = ["content"] },
-  { kind = "message.assistant", paths = ["content"] },
-]
-
 # **The engine is a member of the binding**, per weaver-state-PRD section 4:
 # declared here, changing only across the load boundary, and named on the load
 # event like every fact that decides a record.
@@ -901,7 +947,7 @@ engine = "$ENGINE"
 TOML
 }
 DECLARATION_TEXT=$(render_declaration)
-# **The draft's bytes are what `seed` enters**, so the file ends in
+# **The draft's bytes are what `install-state` enters**, so the file ends in
 # the newline an editor would write, and the text is the one this script wrote
 # into every declaration before 2026-10-06.
 PROMPT_TEXT='You are a careful assistant. Answer from what you know, say
@@ -1156,6 +1202,11 @@ elif [ -n "$GATE_CON_BINARY" ]; then
 fi
 plan "spu-binary      $SPU_BINARY$( [ -n "$SPU_OVERRIDE" ] && printf '  (--spu, in place of the stack record'"'"'s)' )"
 plan "operator key    $OPERATOR_UID ($OPERATOR)"
+if [ "$NO_SCHEMA" -eq 1 ]; then
+  plan "schema          none (--no-schema): lay one with lay-schema before a load or install-state"
+else
+  plan "schema          $SCHEMA_FILE, $SCHEMA_BYTES bytes, sha256 $SCHEMA_SHA256, version $SCHEMA_VERSION, origin $SCHEMA_ORIGIN$( [ "$SCHEMA_GIVEN" -eq 3 ] || printf ' (template 1, no --schema given)' ); laid by lay-schema as the run's last step"
+fi
 plan "models root     $MODELS_ROOT$( [ -e "$STACK/models-root" ] || printf '  (the default: the stack record names none)' ); check-model reads the artifact beneath it or $PREFIX/models"
 plan "roles.toml      trace-reader = $ADMIN_USER"
 plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
@@ -1163,7 +1214,7 @@ plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION
 plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, turn-context $TURN_CONTEXT_SHOWN"
 plan "base            file-type $FILE_TYPE, ${#BASE_DIGESTS[@]} declared sha256; confirmed against the files by check-model as root"
 [ "$ADAPTER_GIVEN" -eq 0 ] || plan "adapter         $ADAPTER at scale $ADAPTER_SCALE, declared sha256 $ADAPTER_SHA256 over base blake3 $BASE_BLAKE3; checked by the SPU at admission"
-plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft, entered by admin's seed verb while the agent is unloaded (weaver-admin-Spec section 4)"
+plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft, entered by admin's install-state verb while the agent is unloaded (weaver-admin-Spec section 4)"
 plan "logs            $HOME_DIR/admin.log and worker.log, made by admin at the first verb"
 plan "sudo rule       $SUDO_RULE      $ADMIN_USER, $CONNECTOR_ROLE: $VERBS, !pam_session"
 plan "store engine    $ENGINE         which the deployed member must carry"
@@ -1361,6 +1412,11 @@ admitted_on_disk() {
     && [ -d "$AGENT_ROOT" ] && [ ! -L "$AGENT_ROOT" ]
 }
 laid() { STANDING+=("${1:-$LAYING}"); LAYING=''; }
+# **The schema is laid last** (below), so from the admission until that step
+# every stop leaves the agent with none, and says so: SCHEMA_PENDING is 1
+# from the admission where a schema is to be laid, and 0 once it is.
+SCHEMA_PENDING=0
+SCHEMA_RECOVERY=""
 standing_note() {
   local said how=''
   trap '' HUP INT TERM PIPE
@@ -1373,6 +1429,7 @@ standing_note() {
   if [ "$ADMITTED" -eq 1 ]; then
     printf 'STANDS MADE: %s was admitted at %s before this run stopped%s, and needs no take-down.\n' "$NAME" "$AGENT_ROOT" "$how" >&2
     [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
+    [ "$SCHEMA_PENDING" -eq 0 ] || printf 'NO SCHEMA: this run stopped before its last step laid %s, so every validate, load, restore and install-state refuses naming state-schema until it is laid with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4).\n' "$SCHEMA_FILE" >&2
     if service_step_applies; then
       printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl enable weaver-admin.socket weaver-admin.service, then systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' >&2
     fi
@@ -1710,6 +1767,12 @@ sudo -n -l -U "$ADMIN_USER" | sed -n '/may run the following/,$p' | sed 's/^/   
 say "admission"
 # **Moving the root into place is the admission**: before it every admin verb
 # answers no_such_agent for this name, and after it the agent is admitted.
+# From the admission on, a stop before the last step leaves no schema laid,
+# and its note and refusals say so (the exit trap reads it only once admitted).
+if [ "$NO_SCHEMA" -eq 0 ]; then
+  SCHEMA_PENDING=1
+  SCHEMA_RECOVERY=". No schema is laid yet, since the lay is this run's last step: then lay $SCHEMA_FILE with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4)"
+fi
 laying "the agent root $AGENT_ROOT, admitted from its stage"
 ADMITTING=1
 root mv -T -- "$STAGE" "$AGENT_ROOT"
@@ -1815,11 +1878,11 @@ elif service_step_applies; then
   if ! { root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
     && root systemctl start weaver-admin.socket weaver-admin.service; }; then
     trap - EXIT
-    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY"
+    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
   fi
   if ! admin_settled weaver-admin.socket weaver-admin.service; then
     trap - EXIT
-    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY"
+    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
   fi
   printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
 fi
@@ -1830,15 +1893,72 @@ fi
 if gate_path_step_applies; then
   if ! root systemctl enable --now "$GATE_PATH_UNIT"; then
     trap - EXIT
-    die "$NAME stands made, but systemctl refused to enable $GATE_PATH_UNIT. Read why with systemctl status $GATE_PATH_UNIT, then run as root systemctl enable --now $GATE_PATH_UNIT"
+    die "$NAME stands made, but systemctl refused to enable $GATE_PATH_UNIT. Read why with systemctl status $GATE_PATH_UNIT, then run as root systemctl enable --now $GATE_PATH_UNIT$SCHEMA_RECOVERY"
   fi
   printf '   enabled and started %s, which waits for %s\n' "$GATE_PATH_UNIT" "$GATE_CONFIG"
 elif [ -n "$GATE_CON_BINARY" ]; then
   printf '   %s is not enabled: systemd lists no %s, does not manage this box, or this is not the base the service serves\n' "$GATE_PATH_UNIT" "$GATE_PATH_TEMPLATE"
 fi
+# **The schema, laid through admin** (weaver-admin-Spec section 4, the
+# schema, laid): the file's bytes, read again here and framed with the digest
+# judged at the plan, go to `weaver-admin lay-schema` as root on standard
+# input, so admin writes the file and the key. Bytes changed since the plan
+# refuse `digest` at admin. **It is the run's last step**, after the
+# connector's probe, the weaver-admin service and gate-con's path unit, so a
+# refused lay finds the agent whole and stops the run saying it stands made
+# with no schema, as the service's refusals do. A refusal of a step before it
+# stops the run before the lay, and says no schema is laid (SCHEMA_RECOVERY,
+# and the exit trap's NO SCHEMA line). Under --no-schema nothing is laid and
+# admin is not asked.
+if [ "$NO_SCHEMA" -eq 0 ]; then
+  say "schema"
+  laying "the schema laid through lay-schema"
+  # **Another admin verb in flight is waited out** (the planning seat's note of
+  # 2026-12-12): the weaver-admin service stands before the lay, so a Weaver Web
+  # verb may hold the agent's invocation lock when it lands. The lay is asked
+  # again at most 3 times, 2 seconds apart, then refuses naming the verb in
+  # flight. A lay that answers laid with the frame's sha256, again included,
+  # is laid.
+  SCHEMA_TRIES=0
+  while :; do
+    SCHEMA_TRIES=$((SCHEMA_TRIES + 1))
+    SCHEMA_ANSWER=$(python3 -I -c '
+import json, sys
+body = open(sys.argv[1], "rb").read()
+head = {"length": int(sys.argv[2]), "sha256": sys.argv[3], "form": "schema",
+        "version": int(sys.argv[4]), "origin": sys.argv[5]}
+sys.stdout.buffer.write((json.dumps(head, separators=(",", ":")) + "\n").encode() + body)
+    ' "$SCHEMA_FILE" "$SCHEMA_BYTES" "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN" \
+      | root env WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_BINARY" lay-schema "$NAME" 2>&1 | tail -n 1) || true
+    SCHEMA_KIND=$(python3 -I -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    d = None
+print(d.get("kind", "") if isinstance(d, dict) else "")
+    ' "$SCHEMA_ANSWER")
+    [ "$SCHEMA_KIND" = invocation_in_flight ] && [ "$SCHEMA_TRIES" -le 3 ] || break
+    sleep 2
+  done
+  [ "$SCHEMA_KIND" != invocation_in_flight ] \
+    || { trap - EXIT; die "$NAME is admitted and stands made, but another weaver-admin verb held it (invocation_in_flight) through $SCHEMA_TRIES lay-schema asks 2 seconds apart, so $SCHEMA_FILE is not laid. Lay it with the lay-schema verb as root once that verb has answered (deploy/HowToDeployANewAgent.md section 4)"; }
+  python3 -I -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if d.get("kind") == "schema_laid" and d.get("sha256") == sys.argv[2] else 1)
+  ' "$SCHEMA_ANSWER" "$SCHEMA_SHA256" \
+    || { trap - EXIT; die "$NAME is admitted and stands made, but lay-schema did not lay $SCHEMA_FILE: ${SCHEMA_ANSWER:-no answer}. Lay a schema with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4)"; }
+  laid
+  SCHEMA_PENDING=0
+  printf '   schema laid: %s, version %s, origin %s\n' "$SCHEMA_SHA256" "$SCHEMA_VERSION" "$SCHEMA_ORIGIN"
+fi
 printf '   no loop is installed: build the first one in Weaver Web, which lays it through the\n'
 printf '   install-loop verb of %q for %s; a serving load refuses the agent until then,\n' "$ADMIN_BINARY" "$NAME"
-printf '   seed its prompt while it is unloaded, from the draft %s, with the seed verb of\n' "$PROMPT"
+printf '   install its prompt while it is unloaded, from the draft %s, with the install-state verb of\n' "$PROMPT"
 printf '   that binary as root, which needs no loop; the gate refuses every system line (deploy/HowToDeployANewAgent.md section 4),\n'
 printf '   then, once a loop is laid, validate it with the validate verb of that binary as root,\n'
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'

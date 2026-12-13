@@ -694,6 +694,18 @@ pub enum LifecycleAnswer {
         files: u64,
         artifact: String,
     },
+    /// **`lay-schema`'s answer**, per `weaver-types-Spec` section 4.2: the
+    /// `sha256` and byte count of the file as laid, the `version` and `origin`
+    /// the frame named, which the declaration's `[state-schema]` names beside
+    /// the `sha256`, and `again`, true where the file and the table both stood
+    /// already with these values and nothing was written.
+    SchemaLaid {
+        sha256: String,
+        bytes: u64,
+        version: u64,
+        origin: String,
+        again: bool,
+    },
 }
 
 /// **One line of `list-save-points`**, per `weaver-types-Spec` section 4.
@@ -922,6 +934,15 @@ pub enum LifecycleRefusal {
     PromptRefused {
         cause: PromptInput,
     },
+    /// **`lay-schema` refused, nothing written**, per `weaver-types-Spec`
+    /// section 4.2: `cause` names which part failed, and `field`, a sibling
+    /// present only beside `grammar`, the member the schema grammar names,
+    /// absent where it names none.
+    SchemaRefused {
+        cause: SchemaInput,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<crate::FieldName>,
+    },
     /// **A `restore` whose standard input names no save point**, or is out of
     /// its one-line shape.
     RestoreUnnamed,
@@ -1013,6 +1034,28 @@ pub enum LoopInput {
     Digest,
     /// Bytes that are not UTF-8, or that hold a NUL.
     Encoding,
+}
+
+/// **What in a lay of the schema failed**, per `weaver-types-Spec` section
+/// 4.2. A changed schema is a new agent, so no verb replaces a laid one, and
+/// `Laid` names a schema already laid or named with other values than the
+/// frame's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SchemaInput {
+    /// The frame's line, the count of the bytes after it, or a `version` or
+    /// an `origin` outside `weaver-types-Spec` section 2.1's rules.
+    Frame,
+    /// The bytes' sha256 against the line's.
+    Digest,
+    /// Bytes past the file's bound or that are not UTF-8.
+    Encoding,
+    /// Bytes the schema grammar refuses, the member the parse names carried
+    /// beside the cause as `SchemaRefused`'s `field`.
+    Grammar,
+    /// The file or the declaration's `[state-schema]` already holding other
+    /// values than the frame's, both left as they stood.
+    Laid,
 }
 
 /// **The prompt's bound, on the form the enter carries it in**, per

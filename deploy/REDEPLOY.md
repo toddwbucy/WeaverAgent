@@ -799,7 +799,7 @@ territory and `weaver-<name>-admin` to read the declaration, the draft, the logs
 save points. They need a fresh login before they apply (`newgrp` selects one group in
 one shell). The gate's caller is the box's gate-con account alone, and the gate refuses
 every `system` line: on the operator's ruling of 2026-12-02 the prompt is entered by
-admin's `seed` verb with the agent unloaded, through admin-con or from a root shell
+admin's `install-state` verb (`seed` its alias) with the agent unloaded, through admin-con or from a root shell
 reading the draft `system-prompt.md` (`HowToDeployANewAgent.md` section 4).
 
 Every agent has a store (the operator's ruling of 2026-12-02): its system prompt is
@@ -807,7 +807,23 @@ state, and the store engine `none` is retired, refused at the parse. Karl, made 
 one by hand, is taken down and made again with `create-agent.sh`
 (`HowToDeployANewAgent.md` section 3). The determinism runs that compare against it
 move to an agent made with the default store, its prompt entered through admin's
-`seed`; their scripts change in their own act.
+`install-state`; their scripts change in their own act.
+
+Every agent has a schema (the operator's word of 2026-12-12): as its last step, once the
+agent stands whole, `create-agent.sh` lays template 1 through admin's `lay-schema`, or the schema
+`--schema`, `--schema-version` and `--schema-origin` name together, or none under
+`--no-schema`, for an agent whose schema Weaver Web lays (`HowToDeployANewAgent.md`
+section 4). **An agent made before the schema holds none,
+and is taken down and made again under template 1** rather than laid by hand, so every
+agent's store is made under the same schema. A declared schema is never rolled back:
+`lay-schema` lays one once and refuses other bytes. Until its schema is laid, an agent's
+`validate`, `load`, `restore` and `install-state` refuse `config_invalid` naming
+`state-schema`, and `update-stack.sh` names it and asks it no load. **The election is
+the laid schema's `[election]`**, and the declaration's `[state-election]` is retired:
+an agent made before the schema carries the one `create-agent.sh` wrote, so its
+`validate` refuses `config_invalid` naming `state-election` at the parse, and
+`update-stack.sh` rolls back over it as over any refusal it does not name. Take such an
+agent down before the update, and make it again after.
 
 Then, for each, once its first loop is installed (`HowToDeployANewAgent.md` section 4),
 since a new agent holds none:
