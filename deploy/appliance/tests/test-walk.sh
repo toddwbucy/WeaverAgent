@@ -1697,11 +1697,6 @@ want "W4: a disk holding partitions is shown first, and erasing is asked" shown-
 world w4l
 rc=$(rc_of walk root w4l refused-bad-number "The person types a number no disk has." < <(printf %s "$NETY"$'9\n'))
 want "W4: a number no disk has is refused" refused-bad-number 1 "$rc" '^There is no disk with that number\.$'
-# Every refusal of a disk offers stop, so an operator who meets only these is told the way out.
-for c in refused-bad-number refused-keep-vfat refused-keep-twin refused-keep-no-folder refused-wrong-name; do
-    a=$(grep -A1 -E "^(There is no disk with that number|Only a disk that holds ext4|sdc and sdd hold|This disk holds no agent|That is not this disk)" "$T/$c.txt" | sed -n 2p)
-    case $a in *", or type stop.") ok "W4: $c offers stop: $a" ;; *) bad "W4: $c does not offer stop: ${a:-no hint}" ;; esac
-done
 world w4p; mkdir -p "$S/w/w4p/disks/sdc/content/first/weaver-first"
 rc=$(rc_of walk root w4p erase-agent-state "The person erases, as the state disk, a disk that holds an agent's folder, then types another name." < <(printf %s "$NETY"$'3\nerase\nsdb\n'))
 want "W4: erasing a disk that holds an agent's folder says whose, for the state disk" erase-agent-state 1 "$rc" \
@@ -1720,15 +1715,20 @@ lacks "  and a name outside the grammar is not shown" erase-agents-models 'bad n
 world w4t; echo "2 sdb drive-scsi9" >"$S/w/w4t/serial-at"
 rc=$(rc_of walk root w4t refused-disk-swapped "The disk chosen is swapped for another of the same name before its name is typed." < <(printf %s "$NETY"$'2\nsdb\n'))
 want "W4: a disk not as it was shown is not erased, and is chosen again" refused-disk-swapped 1 "$rc" \
-    '^The disk sdb is not as it was shown, so nothing was changed\.$' '^Choose the disk again\.$' 'serial drive-scsi9'
+    '^The disk sdb is not as it was shown, so nothing was changed\.$' '^Choose the disk again, or type stop\.$' 'serial drive-scsi9'
 [ "$(calls w4t mkfs)" = 0 ] && [ "$(calls w4t wipefs)" = 0 ] && ok "  and nothing is erased" || bad "a swapped disk was erased"
 # A partition made on the chosen disk between the choice and the erase: its name, size,
 # serial and filesystem are as shown, its contents are not, so it is not erased.
 world w4u; echo "2 sdb ext4" >"$S/w/w4u/parts-at"
 rc=$(rc_of walk root w4u refused-disk-parted "A partition is made on the disk chosen before its name is typed." < <(printf %s "$NETY"$'2\nsdb\n'))
 want "W4: a disk whose partitions changed since it was shown is not erased" refused-disk-parted 1 "$rc" \
-    '^The disk sdb is not as it was shown, so nothing was changed\.$' '^Choose the disk again\.$' 'holds partitions: ext4'
+    '^The disk sdb is not as it was shown, so nothing was changed\.$' '^Choose the disk again, or type stop\.$' 'holds partitions: ext4'
 [ "$(calls w4u mkfs)" = 0 ] && [ "$(calls w4u wipefs)" = 0 ] && ok "  and nothing is erased" || bad "a disk whose partitions changed was erased"
+# Every refusal of a disk offers stop, so an operator who meets only these is told the way out.
+for c in refused-bad-number refused-keep-vfat refused-keep-twin refused-keep-no-folder refused-wrong-name refused-disk-swapped refused-disk-parted; do
+    a=$(grep -A1 -E "^(There is no disk with that number|Only a disk that holds ext4|sdc and sdd hold|This disk holds no agent|That is not this disk|The disk [a-z0-9]+ is not as it was shown)" "$T/$c.txt" | sed -n 2p)
+    case $a in *", or type stop.") ok "W4: $c offers stop: $a" ;; *) bad "W4: $c does not offer stop: ${a:-no hint}" ;; esac
+done
 # The look into a disk replays no journal: ext4 and XFS are mounted read-only with norecovery.
 grep -q '^mount -o ro,norecovery -- ' "$S/w/w4p/calls" && ! grep -q '^mount -o ro -- ' "$S/w/w4p/calls" \
     && ok "W4: a disk is looked into read-only, with no journal replayed" || bad "W4: the look's mount: $(grep '^mount -o' "$S/w/w4p/calls")"
@@ -1945,6 +1945,18 @@ if kill -0 "$sp" 2>/dev/null && ! grep -q '^A command an earlier walk left runni
     ok "W7: a pid recorded in another boot is not signalled, though its start time matches"
 else bad "W7: the walk typed after a reboot signalled pid $sp, recorded in another boot"; fi
 kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
+# A command the walk starts in the instant before an interrupt does not yet lead its own
+# session, so no group bears its pid. end_children, run alone, ends one: here a child of the
+# shell that runs it, in that shell's own group, stands in for it, and its record goes
+# once it is gone.
+mkdir -p "$S/ec"
+ec_out=$(CHILDREN=$S/ec bash -c "$(awk '/^end_children\(\) \{/,/^}/' "$ROOT/walk/weaver-setup")"'
+sleep 60 </dev/null >/dev/null 2>&1 & p=$!; echo record >"$CHILDREN/$p"
+end_children
+if kill -0 "$p" 2>/dev/null; then echo "standing"; kill -KILL "$p"; else echo "gone"; fi
+[ -e "$CHILDREN/$p" ] && echo "kept" || echo "removed"')
+[ "$ec_out" = "$(printf 'gone\nremoved')" ] && ok "W7: a command not yet leading its own session is ended by its pid at the walk's end, and its record goes with it" \
+    || bad "W7: end_children and a command outside its own session: $(tr '\n' ' ' <<<"$ec_out")"
 world p2; printf 'expired\n' >"$S/w/p2/web/pair-outcomes"
 rc=$(rc_of walk root p2 pair-expired-stop "The code expires, and the person stops." < <(printf %s "$DISKS$PAIR"$'stop\n'))
 want "W7: after an expired code the person may stop" pair-expired-stop 1 "$rc" 'Setup stopped before pairing' 'Type weaver-setup to pair later'

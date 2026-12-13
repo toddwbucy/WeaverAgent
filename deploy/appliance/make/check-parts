@@ -891,13 +891,49 @@ fi
 # build target, gh's hosts.yml under .config, .git-credentials, .netrc, .gnupg or
 # .docker's config, or the installer's kickstart with root's password hash
 # (anaconda-ks.cfg), is not sealed into the image. finish-copy's cut keeps the same five.
+# Each of the five is rootfiles' copy, as rpm -V reads it against the package's record: a
+# token exported from .bashrc is a credential sealed as well. Where rootfiles is not
+# installed, none of the five is its copy.
+# Every other home the job keeps, each under /home that /etc/passwd names, holds nothing
+# but copies of /etc/skel's files, as useradd lays them, each a regular file the same as
+# its /etc/skel copy.
 # The SSH folder (2.24) and the shell histories (2.12) are their own parts' and read there.
 ROOT_SKELETON=(.bash_logout .bash_profile .bashrc .cshrc .tcshrc)
+# same_file A B: A and B, under the root, are regular files with the same bytes
+same_file() {
+    [ -f "$R$1" ] && [ ! -L "$R$1" ] && [ -f "$R$2" ] && [ ! -L "$R$2" ] || return 1
+    [ "$(sha256sum <"$R$1" 2>/dev/null | cut -c1-64)" = "$(sha256sum <"$R$2" 2>/dev/null | cut -c1-64)" ]
+}
 if ! rootonly 2.25 "/root is root's to read."; then
     kept=(); for f in "${ROOT_SKELETON[@]}"; do kept+=(-not -name "$f"); done
     k=$(found /root -mindepth 1 -maxdepth 1 -not -name .ssh -not -name '.*history' -not -name .lesshst -not -name .viminfo \
         \( -not -type f -o \( "${kept[@]}" \) \))
     [ -z "$k" ] || M+=("nothing in /root but the skeleton, but $(first_of "$k") stands")
+    if ! no_rpm "root's skeleton as rootfiles laid it"; then
+        if ! rpm_has rootfiles; then
+            for f in "${ROOT_SKELETON[@]}"; do
+                [ -e "$R/root/$f" ] || [ -L "$R/root/$f" ] || continue
+                M+=("/root/$f as rootfiles laid it, but rootfiles is not installed"); break
+            done
+        else
+            while read -r flags rest; do
+                p=${rest##* }
+                case $p in /root/.bash_logout | /root/.bash_profile | /root/.bashrc | /root/.cshrc | /root/.tcshrc) ;; *) continue ;; esac
+                [ -e "$R$p" ] || [ -L "$R$p" ] || continue
+                case ${flags:0:1}${flags:2:1} in *[S5?]*) M+=("$p as rootfiles laid it, but rpm reads it changed: $flags"); break ;; esac
+            done < <(rpm --root="$ROOTED" -V -- rootfiles 2>/dev/null)
+        fi
+    fi
+    while IFS= read -r h; do
+        case $h in /home/?*) ;; *) continue ;; esac
+        outside "$h" && continue
+        k=$(found "$h" -mindepth 1 -maxdepth 1 -not -name .ssh -not -name '.*history' -not -name .lesshst -not -name .viminfo)
+        while IFS= read -r e; do
+            [ -n "$e" ] || continue
+            same_file "$e" "/etc/skel/${e##*/}" && continue
+            M+=("nothing in $h but copies of /etc/skel's files, but $e stands"); break
+        done <<<"$k"
+    done < <(ssh_homes)
     report 2.25
 fi
 

@@ -1091,7 +1091,7 @@ lay_disk() {
     if [ -z "$j" ] || [ "${D_PATH[$j]}" != "$path" ] || [ "${D_SIZE[$j]}" != "$size" ] || [ "${D_SERIAL[$j]}" != "$serial" ] \
         || [ "${D_UUID[$j]}" != "$uuid" ] || [ "${D_FS[$j]}" != "$fs" ] || [ "${D_DETAIL[$j]}" != "$detail" ] \
         || [ "${D_STATUS[$j]}" != "$status" ] || [ "${D_STATUS[$j]}" = system ] || [ "${D_STATUS[$j]}" = inuse ]; then
-        again "The disk $name is not as it was shown, so nothing was changed." "Choose the disk again."; return 1
+        again "The disk $name is not as it was shown, so nothing was changed." "Choose the disk again, or type stop."; return 1
     fi
     i=$j
     say "Formatting ${D_NAME[$i]} as the $words disk. This takes a moment."
@@ -1334,21 +1334,31 @@ boot_id() {
     printf '%s\n' "$b"
 }
 # end_children: each session as_fed left running ended, a termination first, then a kill
-# for any still standing a second later. The walk's EXIT trap.
+# for any still standing a second later. The walk's EXIT trap. A command started in the
+# instant before an interrupt may not yet lead its own session, so no group bears its pid:
+# it is then signalled by its pid alone, which ends it before setsid makes the session.
+# Each record is kept until its pid is gone, so a walk typed again still finds one that
+# outlived the kill.
 end_children() {
     local f p left=() i
     [ -n "$CHILDREN" ] && [ -d "$CHILDREN" ] || return 0
     for f in "$CHILDREN"/*; do
         [ -e "$f" ] || continue
-        p=${f##*/}; rm -f -- "$f"
-        kill -TERM -- "-$p" 2>/dev/null && left+=("$p")
+        p=${f##*/}
+        if kill -TERM -- "-$p" 2>/dev/null || kill -TERM -- "$p" 2>/dev/null; then left+=("$p")
+        else rm -f -- "$f"; fi
     done
-    for i in 1 2 3 4 5 6 7 8 9 10; do
+    for i in 1 2 3 4 5 6 7 8 9 10 11; do
+        for p in "${!left[@]}"; do
+            kill -0 -- "-${left[$p]}" 2>/dev/null || kill -0 -- "${left[$p]}" 2>/dev/null && continue
+            rm -f -- "$CHILDREN/${left[$p]}"; unset "left[$p]"
+        done
         [ "${#left[@]}" -gt 0 ] || return 0
-        for p in "${!left[@]}"; do kill -0 -- "-${left[$p]}" 2>/dev/null || unset "left[$p]"; done
-        [ "${#left[@]}" -gt 0 ] && sleep 0.1
+        if [ "$i" = 10 ]; then
+            for p in "${left[@]}"; do kill -KILL -- "-$p" 2>/dev/null || kill -KILL -- "$p" 2>/dev/null; done
+        fi
+        sleep 0.1
     done
-    for p in "${left[@]}"; do kill -KILL -- "-$p" 2>/dev/null; done
     return 0
 }
 walk_end() { end_children; restore_kernel; }

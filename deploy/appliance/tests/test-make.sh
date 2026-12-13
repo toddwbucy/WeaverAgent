@@ -86,6 +86,7 @@ EOF
 cat >"$B/rpm" <<'EOF'
 #!/bin/bash
 # stand-in rpm --root=R -q --quiet -- PKG, and rpm --root=R -qa: the world's package list.
+# rpm --root=R -V -- PKG: the world's rpm-verify lines, and exit 1 where it stands.
 # On a root with no database it makes a new and empty one, under which nothing is
 # installed, as rpm 6.1.0 does (measured on 2026-11-27).
 echo "rpm $*" >>"$MAKE_WORLD/calls"
@@ -94,6 +95,7 @@ db=$r/usr/lib/sysimage/rpm/rpmdb.sqlite
 if [ ! -f "$db" ]; then mkdir -p -- "${db%/*}" && : >"$db"; case " $* " in *" -qa "*) exit 0 ;; *) exit 1 ;; esac; fi
 case " $* " in
 *" -qa "*) cat "$MAKE_WORLD/packages" 2>/dev/null; exit 0 ;;
+*" -V "*) [ -f "$MAKE_WORLD/rpm-verify" ] || exit 0; cat "$MAKE_WORLD/rpm-verify"; exit 1 ;;
 *" -q "*) grep -qx -- "${@: -1}" "$MAKE_WORLD/packages" 2>/dev/null ;;
 *) exit 97 ;;
 esac
@@ -342,7 +344,8 @@ cat >"$B/loginctl" <<'EOF'
 # stand-in loginctl show-user NAME --property=Sessions --value: two sessions, as systemd 262
 # lists for one SSH login (one of class user, one of class manager). The world's file holds
 # the polls each has left, each call taking one off each that stands, then the real words
-# for no session. terminate-user NAME: recorded.
+# for no session. terminate-user NAME: recorded, and the world's at-terminate run in the
+# world's folder, as what the account did before its last session ended.
 echo "loginctl $*" >>"$MAKE_WORLD/calls"
 case $1 in
 show-user)
@@ -353,7 +356,7 @@ show-user)
         echo "$a $b" >"$MAKE_WORLD/sessions"; echo "$l"; exit 0
     fi
     echo "Failed to get user: User ID 1000 is not logged in or lingering" >&2; exit 1 ;;
-terminate-user) exit 0 ;;
+terminate-user) [ ! -f "$MAKE_WORLD/at-terminate" ] || (cd "$MAKE_WORLD" && bash at-terminate); exit 0 ;;
 *) exit 97 ;;
 esac
 EOF
@@ -465,7 +468,7 @@ complete() {
     done
     printf 'NAME="Fedora Linux"\nVERSION_ID=45\nVARIANT_ID=cloud\n' >"$r/etc/os-release"
     printf '/bin/sh\n/bin/bash\n/usr/bin/bash\n' >"$r/etc/shells"
-    printf 'sudo\ncoreutils\n' >"$w/packages"
+    printf 'sudo\ncoreutils\nrootfiles\n' >"$w/packages"
     # part C, as the install drafts lay it
     mkdir -p "$r/opt/weaver/bin" "$r/opt/weaver/lib" "$r/opt/weaver/deploy" "$r/etc/weaver/stack" "$r/etc/weaver/admin"
     for p in worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state busybox weaver-admin-service; do
@@ -536,6 +539,8 @@ PY
     echo "weaver:x:1000:1000:Weaver appliance:/home/weaver:/bin/bash" >>"$r/etc/passwd"
     printf '%s\n' 'weaver:x:1000:' 'wheel:x:10:weaver' >>"$r/etc/group"
     mkdir -p "$r/home/weaver"; echo "$r/home/weaver 1000" >>"$w/owners"
+    # its home holds what useradd copies from /etc/skel, which 2.25 keeps
+    mkdir -p "$r/etc/skel"; echo "# skel .bashrc" >"$r/etc/skel/.bashrc"; cp "$r/etc/skel/.bashrc" "$r/home/weaver/.bashrc"
     printf '%s\n' 'root:!:20417:0:99999:7:::' 'weaver:$6$stand-in$hash:0:0:99999:7:::' >"$r/etc/shadow"
     mkdir -p "$r/etc/ssh/sshd_config.d"
     # the resolver's port 5355 off
@@ -762,14 +767,14 @@ unread_row() {
 # A root with no rpm database: rpm would make one there, so it is not run.
 complete nodb; rm -rf "$S/w/nodb/root/usr/lib/sysimage/rpm"
 rc=$(run_cp nodb no-rpmdb root)
-st=; for i in A1 A5 2.6 2.7; do st="$st$(status_of no-rpmdb "$i") "; done
-[ "$rc" = 3 ] && [ "$st" = "unread unread unread unread " ] && ! grep -q '^rpm ' "$S/w/nodb/calls" && [ ! -e "$S/w/nodb/root/usr/lib/sysimage/rpm" ] \
+st=; for i in A1 A5 2.6 2.7 2.25; do st="$st$(status_of no-rpmdb "$i") "; done
+[ "$rc" = 3 ] && [ "$st" = "unread unread unread unread unread " ] && ! grep -q '^rpm ' "$S/w/nodb/calls" && [ ! -e "$S/w/nodb/root/usr/lib/sysimage/rpm" ] \
     && grep -qE '^A1 +unread +Not read: cloud-init removed, since the root holds no rpm database\.$' "$S/out/no-rpmdb.txt" \
-    && tail -n 1 "$S/out/no-rpmdb.txt" | grep -qxE '0 missing, [0-9]+ not run, 4 unread, [0-9]+ last\.' \
-    && ok "check-parts: on a root with no rpm database the four package lines are unread, in words of their own, and rpm is not run, so it makes none" \
-    || { bad "check-parts: a root with no rpm database: exit $rc, $st"; grep -E '^(A1|A5|2\.6|2\.7) ' "$S/out/no-rpmdb.txt" | sed 's/^/      | /'; ls -R "$S/w/nodb/root/usr/lib/sysimage" 2>/dev/null | sed 's/^/      | /'; }
-unread_row root rpm "A1 A5 2.6 2.7" '^A1 +unread +Not read: cloud-init removed, since rpm is not on this machine\.$' \
-    "with no rpm on the machine reading, the four package lines are unread, not ok or missing"
+    && tail -n 1 "$S/out/no-rpmdb.txt" | grep -qxE '0 missing, [0-9]+ not run, 5 unread, [0-9]+ last\.' \
+    && ok "check-parts: on a root with no rpm database the five package lines are unread, in words of their own, and rpm is not run, so it makes none" \
+    || { bad "check-parts: a root with no rpm database: exit $rc, $st"; grep -E '^(A1|A5|2\.6|2\.7|2\.25) ' "$S/out/no-rpmdb.txt" | sed 's/^/      | /'; ls -R "$S/w/nodb/root/usr/lib/sysimage" 2>/dev/null | sed 's/^/      | /'; }
+unread_row root rpm "A1 A5 2.6 2.7 2.25" '^A1 +unread +Not read: cloud-init removed, since rpm is not on this machine\.$' \
+    "with no rpm on the machine reading, the five package lines are unread, not ok or missing"
 unread_row user rpm "A1 A5 2.6 2.7" '^A1 +unread ' "with no rpm, not as root too, the four package lines are unread"
 unread_row root systemctl "I1 I7 I8 I11 2.23" '^I1 +unread +Not read: NetworkManager\.service, enabled, since systemctl is not on this machine\.$' \
     "with no systemctl, every line that reads a unit's state is unread, I7's masks among them"
@@ -788,7 +793,7 @@ unread_row root ss "I9" '^I9 +unread +Not read: what listens on port 5355, since
 complete unread-mixed; sed -i s/^VERSION_ID=45/VERSION_ID=44/ "$S/w/unread-mixed/root/etc/os-release"
 rc=$(DROP_PATH=$(path_without root rpm) run_cp unread-mixed unread-mixed root)
 [ "$rc" = 1 ] && grep -qx 'A1    missing  Fedora 45, the release reads 44, and not read: cloud-init removed, since rpm is not on this machine' "$S/out/unread-mixed.txt" \
-    && grep -qx '1 missing, 0 not run, 3 unread, 0 last\.' "$S/out/unread-mixed.txt" \
+    && grep -qx '1 missing, 0 not run, 4 unread, 0 last\.' "$S/out/unread-mixed.txt" \
     && ok "check-parts A1: a line with something missing says missing, naming what it could not read beside, and the exit is 1" \
     || { bad "check-parts A1: missing beside unread: exit $rc"; grep -E '^A1 ' "$S/out/unread-mixed.txt" | sed 's/^/      | /'; tail -n 1 "$S/out/unread-mixed.txt" | sed 's/^/      | /'; }
 
@@ -819,7 +824,7 @@ mutate A2 "a program the walk calls is missing" 'rm root/usr/bin/mkfs.ext4' 'the
 mutate A2 "mokutil, which the walk leaves to W3, is still a part" 'rm root/usr/bin/mokutil' 'the program mokutil'
 mutate A3 "a program the survey calls is missing" 'rm root/usr/bin/modinfo' 'the program modinfo'
 mutate A4 "the stack's program check refusing is missing" 'touch program-check-fails' 'the program check refuses: decommission.sh:1160'
-mutate A5 "sudo not installed is missing" 'printf "coreutils\n" >packages' 'the package sudo'
+mutate A5 "sudo not installed is missing" 'printf "coreutils\nrootfiles\n" >packages' 'the package sudo'
 mutate A6 "/etc/shells naming nologin is missing" 'echo /usr/sbin/nologin >>root/etc/shells' '/etc/shells naming no nologin'
 mutate A7 "a quota tool is missing" 'rm root/usr/bin/setquota' 'the program setquota'
 mutate A8 "no nmtui is missing" 'rm root/usr/bin/nmtui' 'the program nmtui'
@@ -962,7 +967,7 @@ mutate H1 "a starting account outside wheel is missing" 'sed -i "s/^wheel:x:10:w
 mutate H1 "a first password not expired is missing" 'sed -i "s/^weaver:\([^:]*\):0:/weaver:\1:20417:/" root/etc/shadow' "the starting account's password expired"
 mutate H1 "an empty first password is missing" 'sed -i "s/^weaver:[^:]*:/weaver::/" root/etc/shadow' "the starting account's first password, set and not empty"
 mutate H1 "root's password not locked is missing" 'sed -i "s/^root:!:/root:\$6\$x\$y:/" root/etc/shadow' "root's password locked"
-mutate H1 "a starting account with no home is missing" 'rmdir root/home/weaver' "the starting account's home, /home/weaver, its own"
+mutate H1 "a starting account with no home is missing" 'rm -rf root/home/weaver' "the starting account's home, /home/weaver, its own"
 mutate H1 "no starting account is missing" 'sed -i "/^weaver:/d" root/etc/passwd' 'the starting account weaver'
 mutate H2 "the starting account with a password login over SSH is missing" 'sed "s/^passwordauthentication no/passwordauthentication yes/" sshd-T >sshd-T.weaver' 'sshd reading passwordauthentication no for weaver'
 mutate 2.5 "a second account beside the starting account is missing" 'echo "maker:x:1001:1001::/home/maker:/bin/bash" >>root/etc/passwd' 'the preparing account maker'
@@ -981,6 +986,10 @@ mutate 2.25 "gh's token in root's home is missing" 'mkdir -p root/root/.config/g
 mutate 2.25 "root's .netrc is missing" 'echo "machine example login x" >root/root/.netrc' "nothing in /root but the skeleton, but /root/.netrc stands"
 mutate 2.25 "a skeleton name in root's home that is a link is missing" 'rm -f root/root/.bashrc && ln -s ../srv/rc root/root/.bashrc' "nothing in /root but the skeleton, but /root/.bashrc stands"
 mutate 2.25 "the installer's kickstart in root's home is missing" 'echo "rootpw --iscrypted x" >root/root/anaconda-ks.cfg' "nothing in /root but the skeleton, but /root/anaconda-ks.cfg stands"
+mutate 2.25 "root's .bashrc changed from rootfiles' copy is missing" 'echo "S.5....T.  c /root/.bashrc" >rpm-verify' "/root/.bashrc as rootfiles laid it, but rpm reads it changed: S\.5\.\.\.\.T\.$"
+mutate 2.25 "root's skeleton with rootfiles not installed is missing" 'sed -i /^rootfiles$/d packages' "/root/\.bash_logout as rootfiles laid it, but rootfiles is not installed"
+mutate 2.25 "a credential in a kept home is missing" 'echo "machine example" >root/home/weaver/.netrc' "nothing in /home/weaver but copies of /etc/skel's files, but /home/weaver/\.netrc stands"
+mutate 2.25 "a skeleton file in a kept home changed from /etc/skel's is missing" 'echo "export GH_TOKEN=x" >>root/home/weaver/.bashrc' "nothing in /home/weaver but copies of /etc/skel's files, but /home/weaver/\.bashrc stands"
 mutate 2.24 "a key in a home no account names is missing" 'mkdir -p root/home/olduser/.ssh && echo key >root/home/olduser/.ssh/id_ed25519' 'nothing in /home/olduser/.ssh, but /home/olduser/.ssh/id_ed25519 stands'
 mutate 2.24 "a key in a hidden home no account names is missing" 'mkdir -p root/home/.olduser/.ssh && echo key >root/home/.olduser/.ssh/id_ed25519' 'nothing in /home/.olduser/.ssh, but /home/.olduser/.ssh/id_ed25519 stands'
 mutate 2.24 "a home that leads out of the root read is missing" 'ln -s /nonexistent-weaver-home root/home/away' 'nothing in /home/away/.ssh, but /home/away leads out of the root'
@@ -1298,9 +1307,10 @@ copy() {
     # the accounts whose home is / (2.24 and 2.25)
     mkdir -p "$r/root/.config/gh" "$r/.ssh"; echo token >"$r/root/.config/gh/hosts.yml"; echo "machine example" >"$r/root/.netrc"
     echo "build.example ssh-ed25519 AAAA" >"$r/.ssh/known_hosts"
-    # the installer's kickstart, and the filesystem's own folder in /home, no account's home
+    # the installer's kickstart, and the filesystem's own folder in /home, no account's home,
+    # root's with mode 0700 as mkfs makes it
     echo "rootpw --iscrypted x" >"$r/root/anaconda-ks.cfg"
-    mkdir -p "$r/home/lost+found"
+    mkdir -p "$r/home"; mkdir -m 0700 "$r/home/lost+found"
     : >"$r/dev/ttyS0"
     echo "2 5" >"$w/sessions"; echo 1 >"$w/procs"; touch "$w/nm-active" "$w/chronyd-active" "$w/timers-armed"
 }
@@ -1390,6 +1400,22 @@ copy c4d; mkdir -p "$S/w/c4d/root/home/.olduser/.ssh"; echo private >"$S/w/c4d/r
 fc_refuses c4d fc-orphan-hidden root 1 '^Not finished\. /home/\.olduser stands, and no account names it as its home' "a hidden home no account names is refused at start" start "${FC_ARGS[@]}"
 copy c4a; echo "svc:x:990:990::/home/svc:/sbin/nologin" >>"$S/w/c4a/root/etc/passwd"; ln -s /nonexistent-weaver-svc "$S/w/c4a/root/home/svc"
 fc_refuses c4a fc-home-out root 1 '^Not finished\. /home/svc leads out of the copy, to /nonexistent-weaver-svc, so the cut would remove an SSH folder outside it\.$' "a home that leads out of the copy is refused at plan" plan "${FC_ARGS[@]}"
+# The preparing account's folder stands only where /etc/passwd names it as that account's
+# home: with maker's home /home/maker2, /home/maker is a home no account names.
+copy c4p; sed -i 's#:/home/maker:#:/home/maker2:#' "$S/w/c4p/root/etc/passwd"; mkdir -p "$S/w/c4p/root/home/maker2"
+fc_refuses c4p fc-orphan-own root 1 '^Not finished\. /home/maker stands, and no account names it as its home' "the preparing account's name is no exemption where its home is another" plan "${FC_ARGS[@]}"
+# lost+found is the filesystem's own only as a real folder of root's with mode 0700. Any
+# other entry in /home, a file among them, is refused, and a /home that is a link is read
+# through.
+copy c4f; chmod 0755 "$S/w/c4f/root/home/lost+found"
+fc_refuses c4f fc-lost-open root 1 '^Not finished\. /home/lost\+found stands, and no account names it as its home' "a lost+found open to others is no exemption" plan "${FC_ARGS[@]}"
+copy c4e; echo "$S/w/c4e/root/home/lost+found 1000" >>"$S/w/c4e/owners"
+fc_refuses c4e fc-lost-owner root 1 '^Not finished\. /home/lost\+found stands, and no account names it as its home' "a lost+found not root's is no exemption" plan "${FC_ARGS[@]}"
+copy c4t; echo "machine example" >"$S/w/c4t/root/home/.netrc"
+fc_refuses c4t fc-home-file root 1 '^Not finished\. /home/\.netrc stands, and no account names it as its home' "a file in /home is refused" plan "${FC_ARGS[@]}"
+copy c4j; mkdir -p "$S/w/c4j/root/var"; mv "$S/w/c4j/root/home" "$S/w/c4j/root/var/home"; ln -s var/home "$S/w/c4j/root/home"
+mkdir -p "$S/w/c4j/root/var/home/olduser"
+fc_refuses c4j fc-home-linked root 1 '^Not finished\. /home/olduser stands, and no account names it as its home' "a /home that is a link is read through" plan "${FC_ARGS[@]}"
 copy c4k; mkdir -p "$S/w/c4k/root/root/.ssh"; echo key >"$S/w/c4k/root/root/.ssh/authorized_keys"
 rc=$(run_fc c4k fc-plan-h3 root plan "${FC_ARGS[@]}")
 [ "$rc" = 0 ] && grep -qx "Every part stands but the copy's own: F3 H1 H3 ${COPY_MISSING#F3 H1 }." "$S/out/fc-plan-h3.txt" \
@@ -1470,7 +1496,7 @@ rc=$(run_fc jd fc-job-ssh-off root job "${FC_ARGS[@]}")
     && grep -q '^weaver-finish: The cut is made, so no account can log in over SSH' "$S/w/jd/root/dev/ttyS0" && ! grep -q '^systemctl poweroff$' "$S/w/jd/calls" \
     && ok "finish-copy job: SSH that cannot be turned off after the cut refuses, with systemctl's words, and nothing powers off" \
     || { bad "finish-copy job: a disable that fails: exit $rc"; sed 's/^/      | /' "$S/out/fc-job-ssh-off.txt"; }
-copy j1
+copy j1; echo "S.5....T.  c /root/.cshrc" >"$S/w/j1/rpm-verify"
 rc=$(run_fc j1 fc-job root job "${FC_ARGS[@]}")
 r=$S/w/j1/root
 if [ "$rc" = 0 ] && [ "$(grep -c '^systemctl poweroff$' "$S/w/j1/calls")" = 1 ] && grep -q '^weaver-finish: .*Powering off\.$' "$r/dev/ttyS0"; then
@@ -1512,8 +1538,8 @@ off=$(awk '$2 != "ok" && $2 != "waits" { print $1 "=" $2 }' "$S/out/fc-after.txt
     && [ ! -e "$r/root/.ssh/authorized_keys2" ] && [ ! -e "$r/var/spool/mail/maker" ] && ! grep -qE '(:|,)maker(,|$)' "$r/etc/group" \
     && ok "  every connection file, cloud-init's drop-in, the sudo rule, maker's home, mail spool and groups, and root's other key file are gone, and weaver's home stands" || bad "finish-copy job: a file the job takes out stands"
 [ ! -e "$r/root/.ssh" ] && [ ! -e "$r/.ssh" ] && [ ! -e "$r/root/.config" ] && [ ! -e "$r/root/.netrc" ] \
-    && [ "$(ls -A "$r/root" | LC_ALL=C sort | tr '\n' ' ')" = ".bash_logout .bash_profile .bashrc .cshrc .tcshrc " ] \
-    && ok "  every account's SSH folder and root's credentials are gone, and root's home keeps its skeleton alone" || bad "finish-copy job: root's home holds: $(ls -A "$r/root" | tr '\n' ' '), / holds .ssh: $([ -e "$r/.ssh" ] && echo yes || echo no)"
+    && [ "$(ls -A "$r/root" | LC_ALL=C sort | tr '\n' ' ')" = ".bash_logout .bash_profile .bashrc .tcshrc " ] \
+    && ok "  every account's SSH folder and root's credentials are gone, and root's home keeps its skeleton alone, a skeleton file rpm reads changed gone too" || bad "finish-copy job: root's home holds: $(ls -A "$r/root" | tr '\n' ' '), / holds .ssh: $([ -e "$r/.ssh" ] && echo yes || echo no)"
 gone=1; for f in passwd shadow group gshadow subuid subgid; do [ ! -e "$r/etc/$f-" ] || gone=0; done
 [ "$gone" = 1 ] && [ ! -e "$r/var/lib/weaver-finish" ] && [ "$(awk -F: '$1 == "weaver" { print $3 }' "$r/etc/passwd")" = 1001 ] \
     && ok "  the account files' backups and the job's record are gone, and weaver took the next uid, 1001" || bad "finish-copy job: a backup, the record, or weaver's uid"
@@ -1542,7 +1568,7 @@ job_refuses j4 fc-job-userdel '^Not finished\. userdel did not take out maker: u
 # name, how the step is made to refuse, how it is put right, and the refusal's words.
 way_in() {
     local r=$S/w/$1/root
-    grep -q '^maker:' "$r/etc/passwd" && [ -f "$r/home/maker/.ssh/authorized_keys" ] && [ -f "$r/etc/sudoers.d/90-cloud-init-users" ] \
+    grep -q '^maker:' "$r/etc/passwd" && [ -f "$r$(awk -F: '$1 == "maker" { print $6 }' "$r/etc/passwd")/.ssh/authorized_keys" ] && [ -f "$r/etc/sudoers.d/90-cloud-init-users" ] \
         && [ -f "$r/etc/ssh/ssh_host_ed25519_key" ] && [ -f "$r/etc/NetworkManager/system-connections/cloud-init-eth0.nmconnection" ] \
         && [ -f "$r/etc/NetworkManager/system-connections/eth1.nmconnection" ]
 }
@@ -1564,6 +1590,8 @@ while IFS='|' read -r f brk fix rx; do
     else bad "finish-copy job: a second start after $f refusing: start $rc, job $rc2, after $rc3, lines off: $off"; sed 's/^/      | /' "$S/out/fc-again-job-$f.txt" | tail -n 8; fi
 done <<'ROWS'
 session|echo "999 999" >sessions|echo "0 0" >sessions|^Not finished\. maker still has a session after 120 seconds\.$
+orphan-late|echo "mkdir root/home/olduser" >at-terminate|rm at-terminate && rmdir root/home/olduser|^Not finished\. /home/olduser stands, and no account names it as its home
+ssh-link-late|echo "rm -rf root/root/.ssh && mkdir -p root/srv/keys && ln -s /srv/keys root/root/.ssh" >at-terminate|rm at-terminate root/root/.ssh|^Not finished\. /root/\.ssh is a link to /srv/keys, so the cut would leave what it leads to in the image\.$
 procs|echo 999 >procs|echo 0 >procs|^Not finished\. Processes of maker still run 30 seconds after its last session ended\.$
 useradd|touch useradd-fails|rm useradd-fails|^Not finished\. useradd did not make weaver: useradd: cannot lock
 useradd-partway|touch useradd-partway|rm useradd-partway|^Not finished\. useradd did not make weaver: useradd: cannot set SELinux context
@@ -1578,7 +1606,7 @@ hosts-read|chmod 0000 root/etc/hosts|chmod 0644 root/etc/hosts|^Not finished\. /
 hosts|chmod 0444 root/etc/hosts|chmod 0644 root/etc/hosts|^Not finished\. /etc/hosts could not be written: .+$
 timers|touch timers-stop-fails|rm timers-stop-fails|^Not finished\. The timers did not stop, so one could write its stamp again after the cut: Failed to stop logrotate\.timer: Transaction is destructive\.$
 timers-hang|echo "systemctl stop *.timer" >hangs|rm hangs|^Not finished\. systemctl stop \*\.timer did not end within 120 seconds\.$
-home|sed -i 's#:/home/maker:#:/srv/maker:#' root/etc/passwd|sed -i 's#:/srv/maker:#:/home/maker:#' root/etc/passwd|^Not finished\. maker's home is /srv/maker, not a folder under /home, so the cut would not remove it\.$
+home|sed -i 's#:/home/maker:#:/srv/maker:#' root/etc/passwd && mkdir -p root/srv && mv root/home/maker root/srv/maker|mv root/srv/maker root/home/maker && sed -i 's#:/srv/maker:#:/home/maker:#' root/etc/passwd|^Not finished\. maker's home is /srv/maker, not a folder under /home, so the cut would not remove it\.$
 reading|mkdir root/root/held && touch root/root/held/.bash_history && chmod 0555 root/root/held|chmod 0755 root/root/held|^  2\.12 
 userdel|touch userdel-fails|rm userdel-fails|^Not finished\. userdel did not take out maker: userdel: user maker is currently used by process 4242$
 ROWS

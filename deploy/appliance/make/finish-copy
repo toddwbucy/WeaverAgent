@@ -232,21 +232,26 @@ parts_read() {
 ssh_homes() {
     { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null; } | sed 's|/*$||' | LC_ALL=C sort -u
 }
-# orphan_homes: a folder in /home, hidden ones too, that no account names as its home
-# refuses. An account taken out without its home leaves one, and what it holds, a key,
-# .netrc or a token among it, would be sealed into the image, where the cut reads no
-# home but an account's. lost+found is the filesystem's own, not a home, and the
-# preparing account's folder is the job's: the cut takes it whole, and refuses where
-# /etc/passwd names another home for that account.
+# orphan_homes: an entry in /home, hidden ones too and of any type, that no account names
+# as its home refuses. An account taken out without its home leaves one, and what it holds,
+# a key, .netrc or a token among it, would be sealed into the image, where the cut reads no
+# home but an account's. lost+found is the filesystem's own, not a home, where it is a real
+# folder of root's with mode 0700, and only then. The preparing account's folder stands
+# only where /etc/passwd names it as that account's home. /home itself is read through
+# where it is a link, by its trailing slash.
 orphan_homes() {
-    local d named
+    local p d named
     named=$(awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null | sed 's|/*$||')
-    while IFS= read -r d; do
-        [ "$d" != lost+found ] && [ "$d" != "$ACCOUNT" ] || continue
+    while IFS= read -r -d '' p; do
+        d=${p##*/}
+        if [ "$d" = lost+found ] && [ -d "$p" ] && [ ! -L "$p" ] \
+            && [ "$(stat -c %u -- "$p" 2>/dev/null)" = 0 ] && [ "$(stat -c %a -- "$p" 2>/dev/null)" = 700 ]; then
+            continue
+        fi
         grep -qxF -- "/home/$d" <<<"$named" && continue
         refuse "/home/$d stands, and no account names it as its home, so what it holds would be sealed into the image." \
             "Take it out on the build target, then make a new copy."
-    done < <(find "$R/home" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
+    done < <(find "$R/home/" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | LC_ALL=C sort -z)
 }
 # outside HOME: HOME leads out of the copy, through a link, where MAKE_ROOT names one.
 # The cut would then remove its SSH folder on the machine running the job.
@@ -385,7 +390,10 @@ case $HOME_OF in
 esac
 
 # 4. The reading before the cut: every part stands but what the cut and seal do, so that
-#    seal does not refuse after the cut.
+#    seal does not refuse after the cut. The homes are read again first: the preparing
+#    account could make one, or an SSH folder that is a link, while its sessions ran.
+orphan_homes
+ssh_links
 parts_read "$CUT_PARTS"
 
 # ------------------------------------------------------------------ the cut
@@ -439,6 +447,18 @@ for f in "$R"/root/* "$R"/root/.[!.]* "$R"/root/..?*; do
     case ${f##*/} in .bash_logout | .bash_profile | .bashrc | .cshrc | .tcshrc) [ -f "$f" ] && [ ! -L "$f" ] && continue ;; esac
     rm -rf -- "$f"
 done
+# A skeleton file that is not rootfiles' copy goes too (2.25): what was added to it, a
+# token it exports among it, would be sealed. Where rootfiles is not installed, none of
+# the five is its copy.
+if rpm --root="$ROOTED" -q --quiet -- rootfiles >/dev/null 2>&1; then
+    while read -r flags rest; do
+        p=${rest##* }
+        case $p in /root/.bash_logout | /root/.bash_profile | /root/.bashrc | /root/.cshrc | /root/.tcshrc) ;; *) continue ;; esac
+        case ${flags:0:1}${flags:2:1} in *[S5?]*) rm -f -- "$R$p" ;; esac
+    done < <(rpm --root="$ROOTED" -V -- rootfiles 2>/dev/null)
+else
+    rm -f -- "$R"/root/.bash_logout "$R"/root/.bash_profile "$R"/root/.bashrc "$R"/root/.cshrc "$R"/root/.tcshrc
+fi
 rm -f -- "$R"/etc/ssh/ssh_host_*
 # The machine identity is left an empty file, mode 0444 (part H5). An empty
 # /etc/machine-id is no first boot (machine-id(5), rule 4), so the copy's first start

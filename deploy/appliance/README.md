@@ -619,8 +619,8 @@ data:
 - `unread`, the check needs a program the machine reading lacks (`rpm`, `systemctl`,
   `systemd-analyze`, `sshd`, `ssh-keygen`, `python3`, and `ss` on the running machine),
   so nothing it names was read, and the line names the program. A line with something
-  missing beside says `missing`, naming what it could not read. The four package lines
-  (A1, A5, 2.6 and 2.7) are `unread` too on a root that holds no rpm database, "since the
+  missing beside says `missing`, naming what it could not read. The five package lines
+  (A1, A5, 2.6, 2.7 and 2.25, which reads root's skeleton against rootfiles' record) are `unread` too on a root that holds no rpm database, "since the
   root holds no rpm database", and rpm is not run there;
 - `last`, on the running machine alone: 2.2's random seed, 2.13 and 2.16, which
   `make/finish` does at the power-off. 2.2's credential secret is still checked. Where
@@ -774,9 +774,13 @@ copy" gives the procedure.
   removes a link at its name alone, so what it leads to would be sealed into the image.
   **Other homes are read for their SSH folder alone**: the preparing account's home goes
   whole, the starting account's is made new by the job, and no system account's home is
-  read beyond its SSH folder. **A folder in `/home` that no account names refuses**,
-  hidden ones too, since an account taken out without its home leaves one and the cut
-  reads no home but an account's (`lost+found` is the filesystem's own). **A home that
+  read beyond its SSH folder. **An entry in `/home` that no account names refuses**,
+  hidden ones and files too, since an account taken out without its home leaves one and
+  the cut reads no home but an account's. `lost+found` is the filesystem's own only as a
+  real folder of root's with mode 0700, the preparing account's name is no exemption where
+  `/etc/passwd` names another home for it, and a `/home` that is a link is read through.
+  The job reads the homes again before the cut, since the account could change them while
+  its sessions ran. **A home that
   leads out of the copy refuses** where the job runs over a mounted copy, since the cut
   would remove an SSH folder outside it.
 - **Every refusal for a program that failed names it** with the first line the program
@@ -795,10 +799,11 @@ copy" gives the procedure.
   rule, the host keys and the connection files stand: step 18, the package caches,
   `/etc/hosts`, `lastlog2`'s record, cloud-init's sshd drop-in, every shell history, and
   every timer stopped. It reads `check-parts` again and refuses where a part is missing
-  that neither the cut nor `seal` does. Then the cut: `userdel` first, without `-r`, then
+  that neither the cut nor `seal` does, after reading the homes again as `plan` does. Then the cut: `userdel` first, without `-r`, then
   the home and the mail spool, the account files' backups and the job's record, the sudo
   rules, step 2's files, every authorized key, every account's SSH folder and every one
-  in a folder of `/home` (2.24), everything in root's home but its skeleton (2.25), the
+  in a folder of `/home` (2.24), everything in root's home but its skeleton, and a skeleton
+  file `rpm -V` reads as changed from rootfiles' copy (2.25), the
   host keys, the machine identity,
   NetworkManager's and chrony's state, and the timers' stamps. Then SSH off:
   `sshd.service` and `sshd.socket`, each disabled where it is enabled (2.23). `dnf clean
@@ -886,8 +891,11 @@ name, and runs that row alone. Before any row runs, each driver refuses every ro
 text to change does not stand exactly once in the file it perturbs, naming the row and
 the count, and runs none. `PERTURB_ANCHORS_ONLY=1` runs that check alone. **One check has
 no test**: the walk's read of adopt's config refuses a file another account owns than the
-exchange's owner, and a suite run without privilege cannot make a file another account
-owns, so neither `test-walk.sh` nor a perturbation row reaches that branch. `test-make.sh`
+exchange's owner (`weaver-setup`'s `s.st_uid != x.st_uid`, read by `fstat` of the open file
+and the open exchange), and a suite run without privilege cannot make a file another
+account owns: it cannot change a file's owner, and a second name for a file of another
+account's is refused first by the one-name check. So neither `test-walk.sh` nor a
+perturbation row reaches that branch. `test-make.sh`
 also needs `unshare --map-root-user --mount`, which takes no privilege where the kernel
 allows unprivileged user namespaces, as Fedora does, and fails a row where it cannot run.
 They touch no disk, no fstab and no mount of the machine they run on: the two tmpfs
