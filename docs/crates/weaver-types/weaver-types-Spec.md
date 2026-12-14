@@ -1146,6 +1146,14 @@ it. Each refuses `BadValue` naming `table.<n>.name`. A
 name that is an SQL keyword is not refused here, and the member stands every declared
 name quoted.
 
+**A key read as a table's part** is the floor's, so admin and the member read it alike
+(`weaver-admin-Spec` section 4, step 2, the operator's ruling of 2026-12-14). A key that
+is a declared table's name is that table's first part. One that is a declared table's
+name, a `.` and a number from `2`, in decimal with no leading zero and within 2^32 - 1, is
+a further part. One that is a declared table's name, a `.` and any other digits is
+malformed, which admin refuses. Every other key is no part. A name holds no `.`, so no
+key is both a table's name and a part.
+
 **A table is a name, an `about`, one key and its columns**, from 0 to 32 tables a file.
 Each table has 1 to 32 columns. A column has a `name`, a `type`, a `required` flag and
 an `about`. `type` is one of four, any other value refusing `BadValue` naming
