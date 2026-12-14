@@ -724,13 +724,15 @@ h2_row "the nested include's file, behind a link, read under the root" \
     ': >root/usr/share/crypto-policies/DEFAULT/opensshserver.txt' missing 'sshd reading kbdinteractiveauthentication no'
 h2_row "a Match block that gives the starting account a password, in a drop-in of any name, reads missing" \
     'printf "Match User weaver\n    PasswordAuthentication yes\n" >root/etc/ssh/sshd_config.d/95-other.conf' missing 'sshd reading passwordauthentication no for weaver$'
-# A program that does not run is named with the first line it said.
+# A program that does not run is named with the first line it said. The line is read up
+# to the scratch path it names: check-parts keeps 200 characters of it, and a suite run
+# from a deeper folder, as in a perturbation driver's copy, puts its end past them.
 h2_row "an ssh-keygen that cannot make the throwaway key is missing, with its words" \
-    'touch ssh-keygen-fails' missing 'a throwaway key for sshd, which ssh-keygen did not make: Saving key ".*/k" failed: Permission denied$' noread
+    'touch ssh-keygen-fails' missing 'a throwaway key for sshd, which ssh-keygen did not make: Saving key "/' noread
 h2_row "an sshd -T that does not run is missing, with its words" \
-    'touch sshd-fails' missing 'sshd -T, which did not run: Unable to load host key: .*/k: Permission denied$'
+    'touch sshd-fails' missing 'sshd -T, which did not run: Unable to load host key: /'
 h2_row "an sshd -T that does not run for the starting account is missing, with its words" \
-    'touch sshd-fails.weaver' missing 'sshd -T for weaver, which did not run: Unable to load host key: .*/k: Permission denied$'
+    'touch sshd-fails.weaver' missing 'sshd -T for weaver, which did not run: Unable to load host key: /'
 h2_row "an sshd -T that fails with no words is missing, with its status" \
     'touch sshd-silent' missing 'sshd -T, which did not run: it exited 255 and said nothing$'
 h2_row "a relative Include is read under the root's /etc/ssh" \
@@ -1526,7 +1528,7 @@ rc=$(run_fc u1 fc-unit-context root plan "${FC_ARGS[@]}")
 copy u2; touch "$S/w/u2/unit-denies-keygen-always"
 rc=$(run_fc u2 fc-unit-denied root plan "${FC_ARGS[@]}")
 [ "$rc" = 1 ] && grep -q '^Not finished\. check-parts reads these parts as missing, and the job does not do them:$' "$S/out/fc-unit-denied.txt" \
-    && grep -qE '^  H2 +missing +a throwaway key for sshd, which ssh-keygen did not make: Saving key ".*/k" failed: Permission denied$' "$S/out/fc-unit-denied.txt" \
+    && grep -qE '^  H2 +missing +a throwaway key for sshd, which ssh-keygen did not make: Saving key "/' "$S/out/fc-unit-denied.txt" \
     && ! grep -q '^systemd-run --unit=weaver-finish ' "$S/w/u2/calls" \
     && ok "finish-copy plan: a check the unit refuses refuses at plan, while the account is logged in, with ssh-keygen's words" \
     || { bad "finish-copy plan: a refusal in the unit alone: exit $rc"; sed 's/^/      | /' "$S/out/fc-unit-denied.txt"; }

@@ -162,7 +162,7 @@ main=@@check-parts I9: no LLMNR drop-in"
  "fc job goes on when chronyd does not stop@@$FC_@@systemctl stop chronyd.service || refuse@@systemctl stop chronyd.service || true@@finish-copy job: chronyd-stop failing"
  "fc job keeps NetworkManager's state@@$FC_@@find \"\$R/var/lib/NetworkManager\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
  "fc job keeps the drift and the timer stamps@@$FC_@@rm -f -- \"\$R/var/lib/chrony/drift\" \"\$R\"/var/lib/systemd/timers/stamp-*@@:@@finish-copy job: a whole copy"
- "fc job keeps the keys@@$FC_@@find \"\$R\$d\" -xdev -name 'authorized_keys*' -exec rm -f -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
+ "fc job keeps the keys@@$FC_@@find \"\$R\$d\" -xdev -name 'authorized_keys*' -exec rm -f -- {} + 2>/dev/null@@:@@finish-copy job: keys under /home and /var on their own filesystems"
  # The job's key scan under /home has no row: no key there reaches it. An entry in /home
  # that no account names refuses at every verb, and a named home loses its SSH folder and
  # everything beyond /etc/skel's copies at the cut, so dropping /home from KEY_ROOTS fails
@@ -230,15 +230,15 @@ parts_read \"\$CUT_PARTS\"
  "I8 takes any tmpfiles line@@$C_@@if [ -f \"\$R\$t\" ] && ! cmp -s -- \"\$R\$t\"@@if false && ! cmp -s -- \"\$R\$t\"@@check-parts I8: a tmpfiles line that differs"
  "lacking finds every program@@$C_@@    command -v -- \"\$1\" >/dev/null 2>&1 && return 1
 @@    return 1
-@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
- "an unread line reads ok@@$C_@@    elif [ -n \"\$unread\" ]; then@@    elif false; then@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+@@check-parts A1 A5 2.6 2.7 2.25: with no rpm on the machine reading"
+ "an unread line reads ok@@$C_@@    elif [ -n \"\$unread\" ]; then@@    elif false; then@@check-parts A1 A5 2.6 2.7 2.25: with no rpm on the machine reading"
  "a missing line hides what it could not read@@$C_@@\"\$joined\${unread:+, and not read: \$unread}\"@@\"\$joined\"@@check-parts A1: missing beside unread"
- "an unread reading exits 0@@$C_@@[ \"\$COUNT_UNREAD\" = 0 ] || exit 3@@true@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+ "an unread reading exits 0@@$C_@@[ \"\$COUNT_UNREAD\" = 0 ] || exit 3@@true@@check-parts A1 A5 2.6 2.7 2.25: with no rpm on the machine reading"
  "the last line counts no unread@@$C_@@\$COUNT_NOTRUN not run, \$COUNT_UNREAD unread, @@\$COUNT_NOTRUN not run, @@a complete root's last line"
- "A1 reads cloud-init with no rpm@@$C_@@no_rpm \"cloud-init removed\" || @@@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
- "A5 reads the packages with no rpm@@$C_@@no_rpm \"the packages sudo and coreutils\" || @@@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
- "2.6 reads cloud-init with no rpm@@$C_@@no_rpm \"the package cloud-init\" || @@@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
- "2.7 reads a guest agent with no rpm@@$C_@@if ! no_rpm \"a guest agent's package\"; then@@if true; then@@check-parts A1 A5 2.6 2.7: with no rpm on the machine reading"
+ "A1 reads cloud-init with no rpm@@$C_@@no_rpm \"cloud-init removed\" || @@@@check-parts A1 A5 2.6 2.7 2.25: with no rpm on the machine reading"
+ "A5 reads the packages with no rpm@@$C_@@no_rpm \"the packages sudo and coreutils\" || @@@@check-parts A1 A5 2.6 2.7 2.25: with no rpm on the machine reading"
+ "2.6 reads cloud-init with no rpm@@$C_@@no_rpm \"the package cloud-init\" || @@@@check-parts A1 A5 2.6 2.7 2.25: with no rpm on the machine reading"
+ "2.7 reads a guest agent with no rpm@@$C_@@if ! no_rpm \"a guest agent's package\"; then@@if true; then@@check-parts A1 A5 2.6 2.7 2.25: with no rpm on the machine reading"
  "2.23 reads sshd's units with no systemctl@@$C_@@if ! lacking systemctl \"sshd.service and sshd.socket, off\"; then@@if true; then@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
  "I1 reads NetworkManager with no systemctl@@$C_@@lacking systemctl \"NetworkManager.service, enabled\" || @@@@check-parts I1 I7 I8 I11 2.23: with no systemctl"
  "I7 reads the masks with no systemctl@@$C_@@lacking systemctl \"every unit masked\" ||

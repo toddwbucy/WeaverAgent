@@ -1316,23 +1316,18 @@ as() { as_fed "$@" </dev/null; }
 as_fed() {
     local a=$1 p rc w=$$; shift
     if [ -t 0 ]; then as_fed "$a" "$@" </dev/null; return; fi
-    if [ -z "$CHILDREN" ]; then
-        setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@" <&0 9>&- &
-        p=$!
-    else
-        {
-            until [ -s "$CHILDREN/$BASHPID" ]; do
-                kill -0 "$w" 2>/dev/null || exit 1
-                sleep 0.01
-            done
-            exec setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@"
-        } <&0 9>&- &
-        p=$!
-        if ! printf '%s\n%s\n' "$(started "$p")" "$(boot_id)" 2>/dev/null >"$CHILDREN/$p"; then
-            kill -TERM -- "$p" 2>/dev/null; wait "$p" 2>/dev/null
-            say "The record of a command the walk started could not be written in $CHILDREN, so the command was not run."
-            return 1
-        fi
+    {
+        [ -z "$CHILDREN" ] || until [ -s "$CHILDREN/$BASHPID" ]; do
+            kill -0 "$w" 2>/dev/null || exit 1
+            sleep 0.01
+        done
+        exec setsid --wait setpriv --reuid="$a" --regid="$a" --init-groups --reset-env --no-new-privs -- "$@"
+    } <&0 9>&- &
+    p=$!
+    if [ -n "$CHILDREN" ] && ! printf '%s\n%s\n' "$(started "$p")" "$(boot_id)" 2>/dev/null >"$CHILDREN/$p"; then
+        kill -TERM -- "$p" 2>/dev/null; wait "$p" 2>/dev/null
+        say "The record of a command the walk started could not be written in $CHILDREN, so the command was not run."
+        return 1
     fi
     wait "$p"; rc=$?
     [ -z "$CHILDREN" ] || rm -f -- "$CHILDREN/$p"
