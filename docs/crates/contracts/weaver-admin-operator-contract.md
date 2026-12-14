@@ -1998,7 +1998,8 @@ record on the trace (`weaver-admin-Spec` section 11).
 **Version 8 adds two control asks**, on the operator's rulings of 2026-12-11. The agent
 owns its schema, which Weaver Web creates and keeps as a numbered version and nothing on
 the agent's side changes. A changed schema is a new agent, and the tee's filter is part
-of the schema. Install state is `seed` renamed, and sends each table as one entry.
+of the schema. Install state is `seed` renamed, and sends each table as one entry or,
+on the operator's ruling of 2026-12-14, as parts that land together in its one run.
 **What an older connection meets changes, though no ask of versions 1 to 7 changes its
 shape.** On a connection of any version that carries them, the verbs `validate`, `load`
 and `restore` and the asks `install_prompt` and `seed_state` refuse `ConfigInvalid`
@@ -2119,9 +2120,27 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   `json` column's any value of the write grammar. A column that is not required may be
   absent or `null`. No two rows hold the same key value, and the
   entry's compact spelling is at most 61440 bytes, as every entry's is. An empty array
-  installs the table with no row. **A row is not found by a loop's `read`**, which
-  answers from `event` and `field` by the write's key, so a `read` of the table's name
-  answers the entry's value as written, the rows whole, and a loop finds one row by the
+  installs the table with no row.
+- **A table too large for one entry crosses as parts**, on the operator's ruling of
+  2026-12-14. Its first part is the entry keyed by the table's name, and each further
+  part an entry keyed by that name, a `.` and its number, `2` and up, in decimal with no
+  leading zero: `notes`, then `notes.2`, then `notes.3`. Part N stands only where part
+  N - 1 stands earlier in `entries`, other entries between them or not. Each part is the
+  table's rows by the rule above, at most 61440 bytes, and no key value stands in two
+  parts. A key that is a declared table's name, a `.` and digits is a part and is judged
+  as one, so `notes.1`, `notes.02` and a `notes.3` with no `notes.2` before it refuse.
+  A key of that shape whose name is no declared table's, or that holds anything after
+  the `.` but digits, is no part and lands as section 8.14 states. The frame's 262144
+  bytes and its 32 entries bound a table's parts, about four parts of 61440 bytes. The
+  root program judges the parts together, and refuses a part out of these rules
+  `PromptRefused` naming `entries` before any lock. The member lands each part's rows in
+  the table after the parts before it, and the run stands whole or not at all: a part
+  the table refuses refuses the install, which publishes no save point, so state is as
+  it was.
+- **A row is not found by a loop's `read`**, which
+  answers from `event` and `field` by the write's key, so a `read` of the table's name,
+  or of a part's key, answers that entry's value as written, its rows whole, and a loop
+  finds one row by the
   named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So under the one
   entries table of template 1, a table `entries` keyed by `key` with a required `json`
   column `value`, an existing agent recreated under it has its entries installed as

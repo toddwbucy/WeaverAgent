@@ -2034,7 +2034,8 @@ with seed widened to carry named entries", whose design reads "Admin's seed writ
 entry as a write event in its one run and publishes the save point" (hub choice
 c-mxhwirb2-2). **An entry whose key names a table of the laid schema carries that
 table's rows**, on the operator's ruling of 2026-12-11 that Install state sends each
-table as one entry (step 2, below). Admin-con reaches it through the operator contract's
+table as one entry, and of 2026-12-14 that a table too large for one crosses as parts
+that land together in the one run (step 2, below). Admin-con reaches it through the operator contract's
 `install_state` (section 8.16), on the same root line, and through its `seed_state`
 (section 8.14) on the alias's. **An install replaces all of state**: its `Seeding` run restores no save point,
 so the next load holds the install's prompt and entries alone, and whatever a loop wrote
@@ -2107,7 +2108,7 @@ digest, and the count is the array's length. Then, in order:
    escaped bound of step 1 no prompt reaches the 1 MiB, and the check stands as the
    seam's own. **Then each entry whose key names a table of the laid schema is judged as
    that table's rows**, still before any lock, on the operator's ruling of 2026-12-11
-   that Install state sends each table as one entry. Its `value` is a JSON array of
+   that Install state sends each table as one entry, or as parts (below). Its `value` is a JSON array of
    objects, one per row, an empty array installing the table with no row. Each object
    holds only the table's columns, each at most once, and every `required` column and
    the key column present and not `null`. A value present is of its column's type: an
@@ -2116,10 +2117,19 @@ digest, and the count is the array's length. Then, in order:
    string, and a `json` column's any value of the write grammar, held as its compact
    spelling. A column that is not required may be absent or
    `null`, and absent reads as `null`. No two rows hold the same key value. The entry's
-   spelling is held to the 61440 bytes every entry's is (step 1), so a table's rows are
-   at most one entry's bound. An entry out of these rules refuses `PromptRefused` naming
-   `entries`, as step 1's entries refuse, and an entry whose key names no table is
-   judged by step 1 alone and lands as before. **The key alone decides**: an existing
+   spelling is held to the 61440 bytes every entry's is (step 1). **A table too large
+   for one entry crosses as parts**, on the operator's ruling of 2026-12-14: the entry
+   keyed by the table's name is its first part, and an entry keyed by that name, a `.`
+   and a number from `2`, in decimal with no leading zero, is a further part. Part N
+   stands only where part N - 1 stands earlier in the entries, other entries between
+   them or not. Each part is the table's rows by the rules above, and no key value
+   stands in two parts of one table. A key that is a declared table's name, a `.` and
+   digits is judged as a part, so `notes.1`, `notes.02`, or `notes.3` with no `notes.2`
+   before it, refuses. One of that shape whose name is no declared table's, or holding
+   anything but digits after the `.`, is no part. Step 1's bounds of 32 entries and
+   262144 bytes bound a table's parts. An entry out of these rules refuses
+   `PromptRefused` naming `entries`, as step 1's entries refuse, and an entry whose key
+   names no table and is no part is judged by step 1 alone and lands as before. **The key alone decides**: an existing
    agent's entry carried into a schema whose table bears its key's name, `entries` under
    template 1 (`weaver-types-Spec` section 2.1), is judged as that table's rows, and one
    holding a string, or any value that is not those rows, refuses `PromptRefused` naming

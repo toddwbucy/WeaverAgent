@@ -3393,7 +3393,9 @@ seeding run publishing no save point. An install's writes open no turn, and none
 them reaches a loop: the run forks none. **An entry whose key names a declared table is written the same way**,
 on the operator's rulings of 2026-12-11 that Install state sends each table as one
 entry: one turnless `state.write` whose value is that table's rows, then its read,
-unchanged in shape. The member lands the rows in that table in the write's own
+unchanged in shape. A table that crosses as parts, on the operator's ruling of
+2026-12-14, is one such write and read per part, in the entries' order, and the
+harness tells no part from any other entry. The member lands the rows in that table in the write's own
 transaction (`weaver-state-Spec` section 4), so a row the table refuses leaves the read
 without the write, which refuses the enter after `load` as any read that answers
 otherwise does.
