@@ -183,7 +183,7 @@ impl ResidentModel {
         // admission pinned. One path takes the single-file door it always
         // took.
         let paths = admission.paths();
-        let model = if paths.len() > 1 {
+        let mut model = if paths.len() > 1 {
             LlamaModel::load_from_splits(backend, paths, &params).map_err(|error| {
                 AdmitRefusal::LoadFailed {
                     detail: format!("load_from_splits: {error}"),
@@ -385,6 +385,9 @@ pub struct GgufEngine<'a> {
     /// at each draw. Held so a draw after the first allocates nothing: the
     /// chain's filters shorten the array and leave its capacity standing.
     candidates: LlamaTokenDataArray,
+    /// The vocabulary width, which the engine's penalty sampler takes at
+    /// construction since llama.cpp v1.1.1 (`llama_sampler_init_penalties`).
+    n_vocab: i32,
     /// The batch index whose logits the last decode left standing, which is the
     /// only position `distribution` and `sample` may read. `None` before the
     /// first decode, so a sample before any decode refuses rather than reading
@@ -485,6 +488,7 @@ impl<'a> GgufEngine<'a> {
             },
             None => params,
         };
+        let n_vocab = model.model().n_vocab();
         let context_result =
             model
                 .model()
@@ -533,6 +537,7 @@ impl<'a> GgufEngine<'a> {
             candidates: LlamaTokenDataArray::new(Vec::new(), false),
             logits_at: None,
             closed: false,
+            n_vocab,
             tap,
             set,
         })
@@ -550,9 +555,10 @@ impl<'a> GgufEngine<'a> {
     /// counts convert without loss because the carried set's range keeps
     /// them below 2^31 (`weaver-types`' `Sampling::out_of_range`), judged
     /// before any generation reaches this.
-    fn chain(sampling: &Sampling, seed: u64) -> LlamaSampler {
+    fn chain(sampling: &Sampling, seed: u64, n_vocab: i32) -> LlamaSampler {
         LlamaSampler::chain_simple([
             LlamaSampler::penalties(
+                n_vocab,
                 sampling.repetition_window as i32,
                 sampling.repetition_penalty,
                 0.0,
@@ -587,7 +593,7 @@ impl<'a> GgufEngine<'a> {
     /// before answering, which in a re-feed put the draw in the window
     /// where the recorded token is what became resident.
     fn draw(
-        sampler: &LlamaSampler,
+        sampler: &mut LlamaSampler,
         candidates: &mut LlamaTokenDataArray,
         logits: &[f32],
     ) -> Result<TokenId, DecodeFault> {
@@ -683,7 +689,7 @@ impl Backend for GgufEngine<'_> {
             return Err(Self::engine_fault("the engine is closed"));
         }
         let ids = Self::engine_ids(window)?;
-        let mut sampler = Self::chain(sampling, seed);
+        let mut sampler = Self::chain(sampling, seed, self.n_vocab);
         Self::enter_window(&mut sampler, &ids)?;
         self.sampler = Some(sampler);
         Ok(())
@@ -780,7 +786,7 @@ impl Backend for GgufEngine<'_> {
         let logits = self.context.get_logits_ith(at);
         let sampler = self
             .sampler
-            .as_ref()
+            .as_mut()
             .ok_or_else(|| Self::engine_fault("no generation has built a sampler to draw from"))?;
         Self::draw(sampler, &mut self.candidates, logits)
     }

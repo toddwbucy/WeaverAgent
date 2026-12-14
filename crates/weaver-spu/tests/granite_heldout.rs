@@ -16,8 +16,8 @@
 use std::path::{Path, PathBuf};
 
 use llama_cpp_2::llama_backend::LlamaBackend;
+use llama_cpp_2::model::LlamaModel;
 use llama_cpp_2::model::params::LlamaModelParams;
-use llama_cpp_2::model::{AddBos, LlamaModel};
 use sha2::{Digest as _, Sha256};
 use weaver_traits::{ContentBlock, Message, Role};
 
@@ -59,9 +59,11 @@ fn text(role: Role, text: String) -> Message {
 }
 
 fn ids(model: &LlamaModel, rendered: &str) -> Vec<i64> {
+    // No leading special token, specials parsed, as `str_to_token(..,
+    // AddBos::Never)` called the engine before v1.1.1. The call cannot fail.
     model
-        .str_to_token(rendered, AddBos::Never)
-        .expect("the rendering tokenizes")
+        .vocab()
+        .tokenize(rendered.as_bytes(), false, true)
         .iter()
         .map(|token| i64::from(token.0))
         .collect()

@@ -497,13 +497,16 @@ impl Resident {
         let _ = text;
         match &self.model {
             #[cfg(feature = "gguf")]
-            LoadedModel::Gguf(model) => model
+            // The engine's vocabulary at v1.1.1: no leading special token,
+            // specials parsed, as `str_to_token(.., AddBos::Never)` called
+            // `llama_tokenize` before. The call cannot fail any more.
+            LoadedModel::Gguf(model) => Ok(model
                 .model()
-                .str_to_token(text, llama_cpp_2::model::AddBos::Never)
-                .map(|tokens| tokens.into_iter().map(|t| TokenId(t.0 as u32)).collect())
-                .map_err(|error| DecodeFault::Engine {
-                    detail: error.to_string(),
-                }),
+                .vocab()
+                .tokenize(text.as_bytes(), false, true)
+                .into_iter()
+                .map(|t| TokenId(t.0 as u32))
+                .collect()),
             #[cfg(feature = "cuda")]
             LoadedModel::Native(model) => model.tokenize(text),
             #[allow(unreachable_patterns)]
@@ -564,21 +567,12 @@ impl Resident {
                 let mut bytes = Vec::new();
                 for token in tokens {
                     let token = llama_cpp_2::token::LlamaToken(token.0 as i32);
-                    let piece = match model.model().token_to_piece_bytes(token, 8, true, None) {
-                        Err(llama_cpp_2::TokenToStringError::InsufficientBufferSpace(needed)) => {
-                            model.model().token_to_piece_bytes(
-                                token,
-                                (-needed) as usize,
-                                true,
-                                None,
-                            )
-                        }
-                        other => other,
-                    }
-                    .map_err(|error| DecodeFault::Engine {
-                        detail: error.to_string(),
-                    })?;
-                    bytes.extend_from_slice(&piece);
+                    // The vocabulary's own call resizes and retries at the
+                    // size the engine reports, so the retry above it is gone.
+                    model
+                        .model()
+                        .vocab()
+                        .token_to_piece_into(token, &mut bytes, true, None);
                 }
                 Ok(bytes)
             }
@@ -604,7 +598,7 @@ impl Resident {
     pub fn declared_eos(&self) -> Result<TokenId, DecodeFault> {
         match &self.model {
             #[cfg(feature = "gguf")]
-            LoadedModel::Gguf(model) => Ok(TokenId(model.model().token_eos().0 as u32)),
+            LoadedModel::Gguf(model) => Ok(TokenId(model.model().vocab().eos().0 as u32)),
             #[cfg(feature = "cuda")]
             LoadedModel::Native(model) => Ok(model.declared_eos()),
             #[allow(unreachable_patterns)]

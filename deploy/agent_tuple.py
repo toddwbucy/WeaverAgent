@@ -61,15 +61,15 @@ UNSIGNED = {0: "<B", 2: "<H", 4: "<I", 10: "<Q"}
 SIGNED = {1: "<b", 3: "<h", 5: "<i", 11: "<q"}
 STRING, ARRAY = 8, 9
 
-# ggml.h's `ggml_type`, at the vendored llama.cpp of both fork pins (ecce255
-# and bebe55d carry the same list).
+# ggml.h's `ggml_type`, at the vendored llama.cpp v1.1.1 (1579b0254) of the
+# engine pin.
 GGML_TYPES = {
     0: "F32", 1: "F16", 2: "Q4_0", 3: "Q4_1", 6: "Q5_0", 7: "Q5_1", 8: "Q8_0",
     9: "Q8_1", 10: "Q2_K", 11: "Q3_K", 12: "Q4_K", 13: "Q5_K", 14: "Q6_K",
     15: "Q8_K", 16: "IQ2_XXS", 17: "IQ2_XS", 18: "IQ3_XXS", 19: "IQ1_S",
     20: "IQ4_NL", 21: "IQ3_S", 22: "IQ2_S", 23: "IQ4_XS", 24: "I8", 25: "I16",
     26: "I32", 27: "I64", 28: "F64", 29: "IQ1_M", 30: "BF16", 34: "TQ1_0",
-    35: "TQ2_0", 39: "MXFP4", 40: "NVFP4", 41: "Q1_0",
+    35: "TQ2_0", 39: "MXFP4", 40: "NVFP4", 41: "Q1_0", 42: "Q2_0", 43: "F8_E4M3",
 }
 
 # llama.h's `llama_ftype`, the value `general.file_type` carries.
@@ -85,6 +85,7 @@ LLAMA_FTYPES = {
     29: "MOSTLY_IQ2_M", 30: "MOSTLY_IQ4_XS", 31: "MOSTLY_IQ1_M",
     32: "MOSTLY_BF16", 36: "MOSTLY_TQ1_0", 37: "MOSTLY_TQ2_0",
     38: "MOSTLY_MXFP4_MOE", 39: "MOSTLY_NVFP4", 40: "MOSTLY_Q1_0",
+    41: "MOSTLY_Q2_0", 42: "MOSTLY_F8_E4M3",
     1024: "GUESSED",
 }
 

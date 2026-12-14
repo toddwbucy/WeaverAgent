@@ -169,6 +169,7 @@ pub(crate) fn gather(
             RopeType::NeoX => "neox",
             RopeType::MRope => "mrope",
             RopeType::Vision => "vision",
+            RopeType::IMRope => "imrope",
         }),
         file_type,
         n_gpu_layers: unsigned(params.n_gpu_layers(), "n_gpu_layers")?,
