@@ -41,9 +41,9 @@ use crate::division::Division;
 
 /// The architectures the pinned engine classifies as recurrent or hybrid, by
 /// their GGUF names: `llm_arch_is_recurrent` and `llm_arch_is_hybrid` in
-/// `llama-arch.cpp` at the vendored `e21cdc11`. A change of the engine pin
-/// re-reads this list.
-pub const RECURRENT_OR_HYBRID: [&str; 18] = [
+/// `llama-arch.cpp` at the vendored `1579b0254` (v1.1.1), in its order. A
+/// change of the engine pin re-reads this list.
+pub const RECURRENT_OR_HYBRID: [&str; 34] = [
     "mamba",
     "mamba2",
     "rwkv6",
@@ -56,12 +56,28 @@ pub const RECURRENT_OR_HYBRID: [&str; 18] = [
     "granitehybrid",
     "lfm2",
     "lfm2moe",
+    "lfm3",
+    "zaya1",
     "nemotron_h",
     "nemotron_h_moe",
+    "metis16",
     "qwen3next",
     "kimi-linear",
+    "bailingmoe3",
+    "kimi-k3",
+    "kimi-k31",
+    "raon1",
+    "glm5-next",
     "qwen35",
     "qwen35moe",
+    "clover_moe",
+    "qwen4exp",
+    "deepseek4",
+    "deepseek41",
+    "minimax-01",
+    "zonos3",
+    "inkling2",
+    "inkling2_loop",
 ];
 
 /// Input-class tensors (`LLM_TENSOR_LAYER_INPUT`), which the engine keeps in
