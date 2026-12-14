@@ -204,6 +204,45 @@ pub fn table_name_admitted(name: &str) -> bool {
             .any(|prefix| name.starts_with(prefix))
 }
 
+/// **What an Install state entry's key is to a laid schema**, on the
+/// operator's ruling of 2026-12-14 that a table too large for one entry
+/// crosses as parts (`weaver-admin-Spec` section 4, step 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TablePart<'a> {
+    /// The key names no declared table and is no part of one: it lands as
+    /// any keyed entry does.
+    None,
+    /// Part `number` of the declared table `table`: 1 for the key that is
+    /// the table's name, N for its name, a `.` and N.
+    Part { table: &'a str, number: u32 },
+    /// A declared table's name, a `.` and digits that are no part's number:
+    /// `0`, `1`, one with a leading zero, or one past `u32`. Admin refuses it.
+    Malformed { table: &'a str },
+}
+
+/// **Read `key` against the declared tables `declared` names**: the table's
+/// own name is its first part, and its name, a `.` and a number from `2`, in
+/// decimal with no leading zero, a further part. A table's name is an
+/// identifier and holds no `.`, so no key is both a table's name and a part.
+pub fn table_part<'a>(key: &'a str, declared: impl Fn(&str) -> bool) -> TablePart<'a> {
+    if declared(key) {
+        return TablePart::Part {
+            table: key,
+            number: 1,
+        };
+    }
+    let Some((table, digits)) = key.rsplit_once('.') else {
+        return TablePart::None;
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || !declared(table) {
+        return TablePart::None;
+    }
+    match digits.parse::<u32>() {
+        Ok(number) if number >= 2 && !digits.starts_with('0') => TablePart::Part { table, number },
+        _ => TablePart::Malformed { table },
+    }
+}
+
 /// **`[state-schema]`'s three rules**, per `weaver-types-Spec` section 2.1:
 /// `sha256` 64 lowercase hex, `version` 1 to 2^63 - 1, `origin` 1 to 255
 /// printable ASCII bytes. The lay's frame holds the same three.

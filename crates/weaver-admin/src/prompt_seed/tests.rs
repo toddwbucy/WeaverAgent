@@ -741,7 +741,7 @@ fn a_tables_rows_are_judged_by_its_columns() {
         r#"[{"id":1,"on":true,"body":0,"note":null},{"id":2,"on":true,"body":"x"}]"#,
         r#"[{"id":-9223372036854775808,"on":true,"body":1},{"id":9223372036854775807,"on":true,"body":1}]"#,
     ] {
-        assert_eq!(table_rows(&table, passes), Ok(()), "{passes}");
+        assert!(table_rows(&table, passes).is_ok(), "{passes}");
     }
     for refused in [
         r#"{"id":1}"#,
@@ -775,21 +775,16 @@ fn a_tables_rows_are_judged_by_its_columns() {
             &entries,
             r#"[{"key":"a","value":{"b":1}},{"key":"c","value":[1]}]"#
         ),
-        Ok(())
+        Ok(vec![serde_json::json!("a"), serde_json::json!("c")])
     );
     assert!(table_rows(&entries, r#"[{"key":"a"}]"#).is_err());
     assert!(table_rows(&entries, r#"[{"key":"a","value":1},{"key":"a","value":2}]"#).is_err());
 }
 
-/// **The key alone decides which entries are rows** (Spec section 4, step
-/// 2): an entry whose key names a table of the laid schema is judged as that
-/// table's rows and refuses `PromptRefused` naming `entries` where it is not
-/// them, an entry naming no table passes, and an inventory with no schema
-/// judges nothing. Perturbation: skip the judgment, and the string under
-/// `entries` passes.
-#[test]
-fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
-    let mut inventory = crate::inventory::Inventory {
+/// An inventory of a diagnostic declaration that judges no schema until a
+/// test lays one.
+fn schema_inventory() -> crate::inventory::Inventory {
+    crate::inventory::Inventory {
         config: weaver_types::parse(concat!(
             "session = \"s-1\"\n",
             "[spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {}\n",
@@ -808,7 +803,18 @@ fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
         shell: None,
         wires: None,
         schema: None,
-    };
+    }
+}
+
+/// **The key alone decides which entries are rows** (Spec section 4, step
+/// 2): an entry whose key names a table of the laid schema is judged as that
+/// table's rows and refuses `PromptRefused` naming `entries` where it is not
+/// them, an entry naming no table passes, and an inventory with no schema
+/// judges nothing. Perturbation: skip the judgment, and the string under
+/// `entries` passes.
+#[test]
+fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
+    let mut inventory = schema_inventory();
     let entries = |key: &str, spelling: &str| {
         StateEntries::of(vec![weaver_types::write_grammar::SeedEntry {
             key: key.into(),
@@ -847,4 +853,100 @@ fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
         "a key naming no table lands as before"
     );
     assert_eq!(judge_table_entries(&inventory, None, word), Ok(()));
+}
+
+/// **A table crosses as parts** (Spec section 4, step 2, the operator's
+/// ruling of 2026-12-14): the table's name is its first part and its name,
+/// a `.` and a number from 2 a further part, each after the one before it,
+/// other entries between them or not. Each part is the table's rows, and no
+/// key value stands in two parts. A part out of order, a number that is no
+/// part's, and a key two parts hold each refuse `PromptRefused` naming
+/// `entries`. A key of a part's shape on no declared table, or with more
+/// than digits after the `.`, is no part. Perturbation: drop the order
+/// check, the number check or the keys across parts, and its row passes.
+#[test]
+fn a_table_crosses_as_parts_in_order_with_no_key_twice() {
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(
+        weaver_types::parse_schema(include_bytes!(
+            "../../../weaver-types/tests/fixtures/schema-template-1.toml"
+        ))
+        .expect("template 1 parses"),
+    );
+    let seed = |entries: &[(&str, &str)]| {
+        StateEntries::of(
+            entries
+                .iter()
+                .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                    key: (*key).into(),
+                    spelling: (*spelling).into(),
+                })
+                .collect(),
+        )
+    };
+    let judge = |entries: &[(&str, &str)]| {
+        judge_table_entries(&inventory, Some(&seed(entries)), InstallWord::InstallState)
+    };
+    let refused = Err(LifecycleRefusal::PromptRefused {
+        cause: PromptInput::Entries,
+    });
+    let a = r#"[{"key":"a","value":1}]"#;
+    let b = r#"[{"key":"b","value":2}]"#;
+    let c = r#"[{"key":"c","value":3}]"#;
+    for (passes, why) in [
+        (vec![("entries", a), ("entries.2", b)], "two parts"),
+        (
+            vec![("entries", a), ("entries.2", b), ("entries.3", c)],
+            "three parts",
+        ),
+        (
+            vec![("entries", a), ("rules", r#""x""#), ("entries.2", b)],
+            "another entry between",
+        ),
+        (
+            vec![("entries", a), ("entries.2", "[]")],
+            "a part with no row",
+        ),
+        (
+            vec![("notes.2", r#""a note""#)],
+            "a part's shape on no declared table",
+        ),
+        (
+            vec![("entries.x", r#""a note""#)],
+            "more than digits after the dot",
+        ),
+    ] {
+        assert_eq!(judge(&passes), Ok(()), "{why}");
+    }
+    for (refuses, why) in [
+        (vec![("entries.2", b)], "part 2 with no part 1"),
+        (
+            vec![("entries.2", b), ("entries", a)],
+            "part 2 before part 1",
+        ),
+        (
+            vec![("entries", a), ("entries.3", c)],
+            "part 3 with no part 2",
+        ),
+        (vec![("entries", a), ("entries.1", b)], "a part numbered 1"),
+        (vec![("entries", a), ("entries.02", b)], "a leading zero"),
+        (
+            vec![("entries", a), ("entries.2", a)],
+            "a key two parts hold",
+        ),
+        (
+            vec![
+                ("entries", a),
+                ("entries.2", b),
+                ("entries.3", r#"[{"key":"a","value":9}]"#),
+            ],
+            "a key the first and third parts hold",
+        ),
+        (
+            vec![("entries", a), ("entries.2", r#""a note""#)],
+            "a part that is not rows",
+        ),
+    ] {
+        assert_eq!(judge(&refuses), refused, "{why}");
+    }
 }

@@ -78,8 +78,11 @@ impl Sqlite {
 
 impl Sqlite {
     /// The declared table a distillate's rows land in: a turnless
-    /// `state.write` whose `key` pair is a declared table's name, spelled as
-    /// the canonical JSON spells a string.
+    /// `state.write` whose `key` pair, spelled as the canonical JSON spells a
+    /// string, is a declared table's name or one of its parts, that name, a
+    /// `.` and a number from 2 (`weaver-state-Spec` section 3, the operator's
+    /// ruling of 2026-12-14). A part's rows join the rows the parts before it
+    /// landed. A key admin refuses as no part's number lands in no table.
     fn rows_table(&self, distillate: &Distillate) -> Option<&weaver_types::DeclaredTable> {
         if distillate.kind != "state.write" || distillate.turn.is_some() || self.declared.is_empty()
         {
@@ -87,7 +90,10 @@ impl Sqlite {
         }
         let (_, key) = distillate.pairs.iter().find(|(key, _)| key == "key")?;
         let key: String = serde_json::from_str(key).ok()?;
-        self.declared.get(&key)
+        match weaver_types::table_part(&key, |name| self.declared.contains_key(name)) {
+            weaver_types::TablePart::Part { table, .. } => self.declared.get(table),
+            weaver_types::TablePart::None | weaver_types::TablePart::Malformed { .. } => None,
+        }
     }
 
     /// The named queries the laid schema declared, as proved at open.

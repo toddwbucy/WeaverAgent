@@ -483,3 +483,35 @@ fn the_bindings_rules() {
         assert!(!origin_admitted(&origin), "{origin:?}");
     }
 }
+
+/// **A key read as a declared table's part** (`weaver-admin-Spec` section 4,
+/// step 2, the operator's ruling of 2026-12-14): the table's name is part 1,
+/// its name, a `.` and a number from 2 with no leading zero a further part,
+/// any other number on a declared name malformed, and every other key none.
+#[test]
+fn a_key_reads_as_a_declared_tables_part() {
+    let declared = |name: &str| matches!(name, "notes" | "rules");
+    let part = |table, number| TablePart::Part { table, number };
+    for (key, read) in [
+        ("notes", part("notes", 1)),
+        ("notes.2", part("notes", 2)),
+        ("notes.32", part("notes", 32)),
+        ("rules.4294967295", part("rules", u32::MAX)),
+        ("notes.1", TablePart::Malformed { table: "notes" }),
+        ("notes.0", TablePart::Malformed { table: "notes" }),
+        ("notes.02", TablePart::Malformed { table: "notes" }),
+        ("notes.4294967296", TablePart::Malformed { table: "notes" }),
+        ("notes.", TablePart::None),
+        ("notes.x", TablePart::None),
+        ("notes.2x", TablePart::None),
+        ("notes.-2", TablePart::None),
+        ("notes.+2", TablePart::None),
+        ("notes.2.3", TablePart::None),
+        ("other.2", TablePart::None),
+        ("other", TablePart::None),
+        (".2", TablePart::None),
+        ("Notes.2", TablePart::None),
+    ] {
+        assert_eq!(table_part(key, declared), read, "{key:?}");
+    }
+}

@@ -190,9 +190,61 @@ fn install_states_rows_land_with_their_write_or_not_at_all() {
     );
     assert_eq!(count(&store, "tree"), 0, "the first row does not stand");
     assert!(
-        store.read("s-1", "\"tree\"").expect("reads").is_none(),
+        store.read("s-1", "tree").expect("reads").is_none(),
         "nor is the write found"
     );
+}
+
+/// **A part's rows join the rows the parts before it landed**, per
+/// `weaver-state-Spec` section 3 and the operator's ruling of 2026-12-14: a
+/// turnless `state.write` keyed by a declared table's name, a `.` and a
+/// number from 2 lands in that table, and a `read` of the part's key finds
+/// its write. A part holding a key an earlier part landed is refused whole,
+/// leaving the earlier parts' rows, and the install's refusal is the run's.
+/// A key admin refuses as no part's number, or a part's shape on no declared
+/// table, lands in no table. Perturbation: read the key as a table's name
+/// alone, and the second part lands nothing.
+#[test]
+fn a_tables_parts_land_after_the_parts_before_them() {
+    let mut store = stood("");
+    store
+        .land(&install_write(
+            "r-1",
+            1,
+            "things",
+            r#"[{"name":"a"},{"name":"b"}]"#,
+        ))
+        .expect("the first part lands");
+    store
+        .land(&install_write(
+            "r-1",
+            2,
+            "things.2",
+            r#"[{"name":"c","count":1}]"#,
+        ))
+        .expect("the second part lands");
+    assert_eq!(count(&store, "things"), 3, "the parts' rows together");
+    assert!(
+        store.read("s-1", "things.2").expect("reads").is_some(),
+        "a read of the part's key finds its write"
+    );
+    let refused = store.land(&install_write(
+        "r-1",
+        3,
+        "things.3",
+        r#"[{"name":"d"},{"name":"a"}]"#,
+    ));
+    assert!(
+        matches!(refused, Err(CustodyFault::LandingRefused(_))),
+        "{refused:?}"
+    );
+    assert_eq!(count(&store, "things"), 3, "the refused part stands no row");
+    for key in ["things.1", "things.02", "nothing.2"] {
+        store
+            .land(&install_write("r-1", 4, key, r#"[{"name":"e"}]"#))
+            .expect("lands as a keyed entry");
+    }
+    assert_eq!(count(&store, "things"), 3, "no part, no row");
 }
 
 /// **A row naming a column its table does not hold is refused**, the

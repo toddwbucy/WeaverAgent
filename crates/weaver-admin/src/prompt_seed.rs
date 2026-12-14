@@ -12,6 +12,8 @@
 //! `weaver-admin-Spec-amendment`) is a different verb and is not reached from
 //! here (the planning seat's decision of 2026-12-04, #734).
 
+use std::collections::HashMap;
+
 use weaver_types::{AgentName, LifecycleAnswer, LifecycleRefusal, PromptInput};
 
 use crate::loop_folder;
@@ -120,13 +122,17 @@ pub(crate) fn judge_seeding(
     judge_table_entries(judged, entries, word)
 }
 
-/// **Each entry whose key names a table of the laid schema, judged as that
-/// table's rows** (Spec section 4, step 2), after the agent and the prompt's
-/// identity and before any lock, on the operator's ruling of 2026-12-11 that
-/// Install state sends each table as one entry. **The key alone decides**:
-/// an entry whose key names no table was judged by step 1 alone and lands as
-/// before. One out of its table's rules refuses `PromptRefused` naming
-/// `entries`, as step 1's entries refuse, saying why on standard error.
+/// **Each entry whose key names a table of the laid schema, or one of its
+/// parts, judged as that table's rows** (Spec section 4, step 2), after the
+/// agent and the prompt's identity and before any lock, on the operator's
+/// rulings of 2026-12-11 that Install state sends each table as one entry and
+/// of 2026-12-14 that a table too large for one crosses as parts. **The key
+/// alone decides**: an entry whose key names no table and is no part was
+/// judged by step 1 alone and lands as before. A part's number is judged, part
+/// N standing only where part N - 1 stands earlier in the entries, and no key
+/// value stands in two parts of one table. One out of these rules refuses
+/// `PromptRefused` naming `entries`, as step 1's entries refuse, saying why on
+/// standard error.
 pub(crate) fn judge_table_entries(
     judged: &inventory::Inventory,
     entries: Option<&StateEntries>,
@@ -135,11 +141,22 @@ pub(crate) fn judge_table_entries(
     let (Some(schema), Some(entries)) = (judged.schema.as_ref(), entries) else {
         return Ok(());
     };
+    // Each table met so far: the number of its last part, and every key
+    // value its parts hold.
+    let mut met: HashMap<&str, (u32, Vec<serde_json::Value>)> = HashMap::new();
     for entry in &entries.entries {
-        let Some(table) = schema.table.iter().find(|table| table.name == entry.key) else {
-            continue;
+        let declared = |name: &str| schema.table.iter().any(|table| table.name == name);
+        let judged_entry = match weaver_types::table_part(&entry.key, declared) {
+            weaver_types::TablePart::None => continue,
+            weaver_types::TablePart::Malformed { table } => Err(format!(
+                "it is no part of {}: a part's number is 2 or more, in decimal with no leading zero",
+                weaver_types::write_grammar::quoted(table)
+            )),
+            weaver_types::TablePart::Part { table, number } => {
+                part_rows(schema, &mut met, table, number, &entry.spelling)
+            }
         };
-        if let Err(why) = table_rows(table, &entry.spelling) {
+        if let Err(why) = judged_entry {
             diag!(
                 "weaver-admin: {}: the entry {} is not the rows of the table it names: {why}",
                 word.spelled(),
@@ -153,6 +170,37 @@ pub(crate) fn judge_table_entries(
     Ok(())
 }
 
+/// **One part of a declared table, judged against the parts before it**:
+/// part `number` follows part `number - 1`, its rows are the table's, and
+/// none holds a key value an earlier part of the table holds.
+fn part_rows<'s>(
+    schema: &weaver_types::SchemaFile,
+    met: &mut HashMap<&'s str, (u32, Vec<serde_json::Value>)>,
+    table: &'s str,
+    number: u32,
+    spelling: &str,
+) -> Result<(), String> {
+    let Some(declared) = schema.table.iter().find(|declared| declared.name == table) else {
+        return Err(format!("{table:?} is no declared table"));
+    };
+    let (last, held) = met.entry(table).or_default();
+    if number != *last + 1 {
+        return Err(format!(
+            "it is part {number} of {table:?}, and part {} stands nowhere before it",
+            number - 1
+        ));
+    }
+    let keys = table_rows(declared, spelling)?;
+    if let Some(index) = keys.iter().position(|key| held.contains(key)) {
+        return Err(format!(
+            "row {index} holds a key value an earlier part of {table:?} holds"
+        ));
+    }
+    held.extend(keys);
+    *last = number;
+    Ok(())
+}
+
 /// **A declared table's rows** (Spec section 4, step 2): a JSON array of
 /// objects, one per row, an empty array the table with no row. Each object
 /// holds only the table's columns, each at most once (the write grammar
@@ -161,10 +209,11 @@ pub(crate) fn judge_table_entries(
 /// an `integer` within the engine's range, -2^63 to 2^63 - 1, a `boolean`
 /// `true` or `false`, a `text` a string and a `json` any value; a column not
 /// required may be absent or `null`; no two rows hold the same key value.
+/// Answers the rows' key values, in the rows' order.
 pub(crate) fn table_rows(
     table: &weaver_types::DeclaredTable,
     spelling: &str,
-) -> Result<(), String> {
+) -> Result<Vec<serde_json::Value>, String> {
     use weaver_types::ColumnType;
     let value: serde_json::Value =
         serde_json::from_str(spelling).map_err(|_| "it does not read as JSON".to_string())?;
@@ -211,7 +260,7 @@ pub(crate) fn table_rows(
         }
         keys.push(key);
     }
-    Ok(())
+    Ok(keys.into_iter().cloned().collect())
 }
 
 /// **A state-form seed's entries, judged** (Spec section 4, step 1): the

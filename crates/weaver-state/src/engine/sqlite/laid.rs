@@ -252,10 +252,11 @@ fn judge_statement(
 /// **How a table's rows are spelled in one Install state entry**: an array of
 /// objects, each holding exactly the table's columns by name, a column absent
 /// read as null. The operator's ruling of 2026-12-11 sends each table as one
-/// entry. Whether a table's rows may instead cross as several entries is the
-/// operator's open pick, and this function and admin's `judge_table_entries`
-/// are the two places that answer slots into. Answers each row's values in
-/// the table's column order, or why the entry is not rows of the table.
+/// entry, and that of 2026-12-14 a table too large for one as parts, each
+/// part an entry spelled the same way, whose rows join the rows the parts
+/// before it landed (`weaver-state-Spec` section 3). Answers each row's
+/// values in the table's column order, or why the entry is not rows of the
+/// table.
 pub(crate) fn entry_rows<'a>(
     table: &DeclaredTable,
     value: &'a str,
