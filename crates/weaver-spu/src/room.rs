@@ -15,7 +15,10 @@
 //! The headroom term stays the admission's own parameter and is added there.
 //!
 //! **The table is the pinned engine's, read from its source at the vendored
-//! `e21cdc11`.** A tensor's device follows its class in `llama-arch.cpp`:
+//! `1579b0254` (v1.1.1).** Every name below holds the class it held at
+//! `e21cdc11`. The input- and output-class names v1.1.1 adds are not listed,
+//! so they fall to the every-device charge below. A tensor's device follows
+//! its class in `llama-arch.cpp`:
 //! input-class tensors stay in host memory, output-class tensors go to the
 //! output layer's device, and repeating-class tensors go to their layer's
 //! device. A name this module does not classify is charged to every device,

@@ -499,7 +499,9 @@ impl Resident {
             #[cfg(feature = "gguf")]
             // The engine's vocabulary at v1.1.1: no leading special token,
             // specials parsed, as `str_to_token(.., AddBos::Never)` called
-            // `llama_tokenize` before. The call cannot fail any more.
+            // `llama_tokenize` before. The call cannot fail any more: the
+            // old one refused a text with an interior NUL, and this one
+            // hands the engine the text's bytes as they are.
             LoadedModel::Gguf(model) => Ok(model
                 .model()
                 .vocab()
@@ -519,9 +521,10 @@ impl Resident {
     /// The emission verbatim, as the record's `model.output` carries it: the
     /// sampled tokens' bytes as the replaced decode, with a mark for each
     /// sequence that was not UTF-8, per `weaver-spu-Spec` section 6 (#493).
-    /// Only the engine's failure to render a piece faults. On the Native
-    /// container the bytes are the tokenizer's already-replaced text, so the
-    /// marks are empty there: the model's bytes were never seen.
+    /// On the GGUF container no piece faults: the vocabulary renders every
+    /// piece whole. On the Native container the bytes are the tokenizer's
+    /// already-replaced text, so the marks are empty there: the model's bytes
+    /// were never seen.
     pub fn emission(
         &self,
         tokens: &[TokenId],
@@ -559,16 +562,14 @@ impl Resident {
                 // the conversion takes the concatenation in one pass, so a
                 // split character is joined there rather than rendering
                 // wrong, and the stream's pending buffer holds the bytes of
-                // one until the token that completes it. The engine reports a too-small buffer as
-                // the negative of the size it needed, so one retry at that
-                // size is exact - the wrapper's whole-sequence call caps the
-                // buffer at eight bytes and never retries, which faults any
-                // piece longer than that.
+                // one until the token that completes it. Each piece is
+                // appended by the vocabulary's own call, which grows the
+                // buffer to the size the engine reports for a piece that
+                // does not fit and renders it again, so a piece of any length
+                // lands whole and none faults.
                 let mut bytes = Vec::new();
                 for token in tokens {
                     let token = llama_cpp_2::token::LlamaToken(token.0 as i32);
-                    // The vocabulary's own call resizes and retries at the
-                    // size the engine reports, so the retry above it is gone.
                     model
                         .model()
                         .vocab()

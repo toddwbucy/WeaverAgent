@@ -1104,6 +1104,7 @@ fn the_host_residency_renders_both_theta_blocks_from_the_engine() {
             "n_batch",
             "n_ubatch",
             "n_layer",
+            "block_count",
             "n_ctx_train",
             "rope_type",
             "file_type",
@@ -1187,6 +1188,18 @@ fn the_host_residency_renders_both_theta_blocks_from_the_engine() {
     assert_eq!(read_back["n_batch"], u64::from(engine.context.n_batch()));
     assert_eq!(read_back["n_ubatch"], 512);
     assert_eq!(read_back["n_layer"], u64::from(model.model.n_layer()));
+    let arch = model
+        .model
+        .meta_val_str("general.architecture")
+        .expect("an architecture");
+    assert_eq!(
+        read_back["block_count"].to_string(),
+        model
+            .model
+            .meta_val_str(&format!("{arch}.block_count"))
+            .expect("a block count"),
+        "the block count is the model's own"
+    );
     assert_eq!(
         read_back["n_ctx_train"],
         u64::from(model.model.n_ctx_train())

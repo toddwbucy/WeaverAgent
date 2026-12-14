@@ -339,7 +339,8 @@ fn handed_split(division: &Division) -> Vec<f32> {
 /// - `n_ubatch` 512, `type_k` and `type_v` f16, `offload_kqv`, `op_offload`
 ///   and `swa_full` on, `kv_unified` off, and `n_threads` and
 ///   `n_threads_batch` 4 (section 3.1.2): the engine's defaults at the pinned
-///   engine, `e21cdc11` (`llama_context_default_params`). A watch holds each
+///   engine, `1579b0254`, unchanged from `e21cdc11`
+///   (`llama_context_default_params`). A watch holds each
 ///   to the engine's default, so an engine whose default moves fails it.
 /// - **Flash attention enabled, never auto.** AUTO resolves during the
 ///   graph reserve and reports its choice only in the log, as `Flash

@@ -259,12 +259,15 @@ whose build script accepts the CUDA 13.4 toolkit.
 **The pins, recorded here because no document of this corpus carried them
 until 2026-08-06.** `llama-cpp-2` and `llama-cpp-sys-2` both resolve to
 `https://github.com/toddwbucy/llama-cpp-rs` at revision
-`bebe55d6a90069e13bc6c38eefc707a700014550`, the fork's branch
-`weaver/tensor-split-on-ecce255`, moved 2026-11-08 from `ecce255b` by the
-device pair amendment (PAIR-3). It adds two upstream cherry-picks on
-`params.rs` alone: `with_tensor_split` (`e7af607`) and override appends that
-no longer overwrite slot 0 (`ef551b0`). The vendored llama.cpp stays at
-`e21cdc11`, so an engine citation at `ecce255` still names this engine.
+`4389729fdb0bff3d6d98279ad1fbdad64cda8321`, the fork's branch
+`weaver/v1.1.1-on-8057364`, moved 2026-12-14 from `bebe55d6` (branch
+`weaver/tensor-split-on-ecce255`). It is utilityai main `8057364`, which vendors
+llama.cpp v1.1.1 (`1579b02545274244eb159d204218d8dfab37baf0`) unpatched, with the
+fork's own commits replayed on it: the scheduler eval callback, `load_from_splits`
+and the idempotent relink. The two upstream cherry-picks `bebe55d6` carried on
+`params.rs`, `with_tensor_split` (`e7af607`) and override appends that no longer
+overwrite slot 0 (`ef551b0`), are in `8057364`. An engine citation at `e21cdc11`,
+`ecce255` or `bebe55d6` names the previous engine, llama.cpp b8783.
 `ecce255bcb14dd6d88f184cc8776c23a85afafeb` had moved 2026-08-17 from `277e4100`
 by the split-artifact ruling: the fork gains `load_from_splits`, the
 explicit-set door llama.cpp holds for callers whose paths carry no sibling
@@ -311,7 +314,9 @@ under it alike. The rule was forced that day, when the box's OpenSSL moved to 4.
 the cpp-httplib 0.40.0 in the vendored llama.cpp at `e21cdc11` stopped compiling against
 it (a `const X509_NAME*` passed where `X509_NAME*` is taken). It is revisited at the next
 engine move, and an httplib that compiles again does not by itself lift it, since the
-agent still downloads nothing. **The fork's build script does not rerun when the variable
+agent still downloads nothing. At v1.1.1 (`1579b0254`) the vendored httplib compiles
+against OpenSSL 4.1.1 again (measured 2026-12-09), so the rule now stands only because
+the agent downloads nothing. **The fork's build script does not rerun when the variable
 changes**: it declares no `rerun-if-env-changed` for `CMAKE_*`, so a target whose engine
 was configured before the rule keeps HTTPS on. Each stack script reads the engine's
 configure cache after its build and refuses an engine that does not record the lookup
@@ -1118,14 +1123,14 @@ The `engine` block is one object. Its members are in this order.
 | `build.libraries` | read back | One entry for each libllama and libggml file this process mapped, in path order: `path`, the path as mapped, and `sha256`, the hex digest of the file's bytes. The SPU reads the mapped paths from its own `/proc/self/maps`. It does not read admin's `library-path` key, which names a directory and not the files the loader chose. The digests are what carry the engine's build options: an option that changes the engine's bytes changes a digest. Two options are known today. The OpenSSL lookup is turned off (section 1.1, #538, merged at `61d99dcea6af3867d3437abecd09c609b5897db5` on 2026-11-11). The build's parallelism reaches the engine's configure line, an input not known to change a byte. A mapping the kernel marks ` (deleted)` refuses the load, since its path names other bytes than the ones mapped. So does a process that maps no engine library: the crate links the engine dynamically (the wrapper's `dynamic-link` feature). |
 | `read_back.n_ctx` | read back | The context capacity as the engine padded it. |
 | `read_back.n_batch`, `read_back.n_ubatch` | read back | The batch sizes the context holds. |
-| `read_back.n_layer`, `read_back.n_ctx_train` | read back | The model's layer count and training context length. |
-| `read_back.rope_type` | read back | The RoPE type as the wrapper reports it: `"norm"`, `"neox"`, `"mrope"` or `"vision"`. `null` means none or a type the wrapper does not recognise (3.1.4). |
+| `read_back.n_layer`, `read_back.block_count`, `read_back.n_ctx_train` | read back | The model's layer count, its block count and its training context length. `n_layer` is the engine's `llama_model_n_layer`, which at v1.1.1 leaves out the next-token-prediction layers (`<arch>.nextn_predict_layers`). `block_count` is the model's `<arch>.block_count` metadata, which counts every block the engine places. The two differ only on a model with next-token-prediction layers. |
+| `read_back.rope_type` | read back | The RoPE type as the wrapper reports it: `"norm"`, `"neox"`, `"mrope"`, `"vision"` or `"imrope"`. `null` means none or a type the wrapper does not recognise (3.1.4). |
 | `read_back.file_type` | read back | The model's `general.file_type` metadata value, the quantization. The weights hash (section 3) already covers the tensors' bytes. A model without the key refuses the load. |
 | `set.n_ubatch` | set | 512, the engine's default before the set. |
 | `set.type_k`, `set.type_v` | set | `"f16"`, the KV element types. |
 | `set.flash_attn` | set | `"enabled"` or `"disabled"`. Never auto. AUTO resolves during graph reserve and reports its choice only in the log. So the crate sets the value AUTO resolved to on the lane, measured from that log line per placement. A context whose value is auto renders no blocks, and its session does not open. |
-| `set.offload_kqv`, `set.op_offload`, `set.swa_full`, `set.kv_unified` | set | `true`, `true`, `true`, `false`: the engine's defaults at `e21cdc11`. |
-| `set.n_gpu_layers`, `set.split_mode`, `set.main_gpu`, `set.tensor_split` | set | The placement this crate already sets (`decoder::gguf::placement_params`): every layer offloaded, `"none"` on one device and `"layer"` across several, main device 0, and the division's split values. `n_gpu_layers` is the value the engine received, 2147483647: the wrapper narrows the crate's `u32::MAX` to `i32::MAX`. The split is the empty list on one device, from `decoder::gguf::handed_split`, the one function that hands the split to the loader. The engine offloads min(`n_gpu_layers`, `n_layer` + 1) layers. The record carries the set value and `n_layer`, and a reader derives the count. The engine reports the actual count only in its log. |
+| `set.offload_kqv`, `set.op_offload`, `set.swa_full`, `set.kv_unified` | set | `true`, `true`, `true`, `false`: the engine's defaults at `1579b0254`, unchanged from `e21cdc11`. |
+| `set.n_gpu_layers`, `set.split_mode`, `set.main_gpu`, `set.tensor_split` | set | The placement this crate already sets (`decoder::gguf::placement_params`): every layer offloaded, `"none"` on one device and `"layer"` across several, main device 0, and the division's split values. `n_gpu_layers` is the value the engine received, 2147483647: the wrapper narrows the crate's `u32::MAX` to `i32::MAX`. The split is the empty list on one device, from `decoder::gguf::handed_split`, the one function that hands the split to the loader. The engine offloads min(`n_gpu_layers`, `block_count` + 1) layers. It counts by blocks, not by `n_layer`, so next-token-prediction layers are placed and offloaded too. The record carries the set value and `block_count`, and a reader derives the count. The engine reports the actual count only in its log. |
 | `metadata` | known by metadata and digest | One `{key, value}` pair for every key of the model's metadata that names RoPE or its scaling (`<arch>.rope.*`), and for `<arch>.context_length`, in key order. `value` is the string the engine's metadata reader returns. The crate passes no RoPE value and no key override, so these keys are the values in use. It is a list and not an object keyed by name: the model names the keys, so an object keyed by them could not be closed. |
 
 The engine's `defrag_thold` is not recorded: this engine ignores it.
@@ -1177,8 +1182,9 @@ engine = {
         libraries: [{path: String, sha256: String}]
     },
     read_back: {
-        n_ctx: u64, n_batch: u64, n_ubatch: u64, n_layer: u64, n_ctx_train: u64,
-        rope_type: null | "norm" | "neox" | "mrope" | "vision",
+        n_ctx: u64, n_batch: u64, n_ubatch: u64, n_layer: u64, block_count: u64,
+        n_ctx_train: u64,
+        rope_type: null | "norm" | "neox" | "mrope" | "vision" | "imrope",
         file_type: String
     },
     set: {
@@ -3253,6 +3259,23 @@ window's length being a knob and the tail being where the tokens are: the
 native path already read the tail directly and the GGUF chain accumulated
 its own copy, so reading one source makes the two agree by construction
 rather than by two implementations staying in step.
+
+**A seed's stream is the engine's, so one seed draws one path only under
+one engine.**
+- At llama.cpp v1.1.1 (`1579b0254`), the GGUF chain's `dist` sampler takes
+  one value from its generator when a single candidate is left. `top_p`
+  often leaves one. At `e21cdc11` it took none.
+- From the first such position on, every later draw takes a different
+  value. So one seed under one chain answers different tokens on the two
+  engines.
+- The record names the engine. The `engine` block carries
+  `build.ggml_version` and `build.ggml_commit` (section 3.1.1).
+- The replay's input identity (`diagnostic-replay-loop` section 3, step 1)
+  does not judge them yet. A record drawn under one engine and re-fed under
+  another fails its null replay at the first moved draw, and the failure
+  names the run, not the engine.
+- **Until input identity judges the engine block, a re-feed certifies only
+  under the engine its record names.**
 
 **Each token that becomes resident enters the window once, in every
 drive.** A window of `repetition_window` tokens holds that many resident
