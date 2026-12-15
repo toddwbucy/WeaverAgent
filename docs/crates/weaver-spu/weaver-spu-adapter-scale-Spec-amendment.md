@@ -28,7 +28,7 @@ amendment ADP-0 to ADP-3.
 
 | Clause | Destination | Change |
 | --- | --- | --- |
-| SCL-1 | `weaver-harness-loop-contract` 2.2 (rows 3, 4 and 7) and its version, `weaver-types-Spec` 4.4, the board client | The `scale` of the loop's `decode`, `flush` and `fullness` asks |
+| SCL-1 | `weaver-harness-loop-contract` 2.2 (rows 3, 4 and 7) and its version, `weaver-types-Spec` 2 and 4.4, ADP-5's script check, the board client | The `scale` of the loop's `decode`, `flush` and `fullness` asks |
 | SCL-2 | `weaver-harness-spu-decode-contract` 2 and 5, `weaver-types-Spec` 4.4, SPU Spec 8 and 9 | The scale on every exchange that reaches a context, and two directives the replay alone sends |
 | SCL-3 | SPU Spec 3, 4.2 to 4.5, 7 and 7.5, LORA-3, LORA-4, ADP-2's capture window, `weaver-harness-Spec` 6 (the context ports) | One context per scale |
 | SCL-4 | SPU Spec 6, `weaver-trace-Spec` 3 (a new `model.context` kind, `model.request`, `model.measurement`, `flush`, `elision`), ADP-3 and its consumer table (the harness replay, `weaver-diagnostic`'s `ReplayIdentity`) | The record of what ran, and what a replay compares |
@@ -61,6 +61,11 @@ vendored (SCL-7).
 - LORA-4's "An attachment failure is a decode-engine failure" holds for the context the
   load opens. A later context's failure is SCL-3's typed refusal, and the session
   stands.
+- `weaver-types-Spec` section 2's "`scale` is a finite number" and ADP-5's check of
+  `--adapter-scale` become: a finite number at least 0, so the declared scale obeys the
+  rule a per-call scale does (SCL-1), and `null` never decodes at a scale the loop may
+  not name. A declared negative scale is `BadValue` naming
+  `model-binding.adapter.scale`.
 - ADP-0's "selects nothing per request" stays true of the adapter and stops being true
   of its scale.
 - ADP-2's row "`scale` | Passed to the backend as declared (LORA-4)" becomes "Passed to
@@ -127,10 +132,11 @@ context management is the loop's.
   resolves `null`.
 - On `AppendAndGenerate`, `scale` is the decode ask's argument unchanged.
 - On `ReFeed`, `scale` is the number the generation's record names (SCL-4), or `null`
-  where the record's `adapter` is `null`, a base-only load's generation. A
-  `model.request` with no `adapter` member predates this amendment, and the replay
-  refuses it by name before any re-feed, as ADP-3 refuses a measurement without the
-  member.
+  where the record's `adapter` is `null`, a base-only load's generation. Once the
+  replay rows land with the election (SCL-4's interim), a `model.request` with no
+  `adapter` member predates this amendment, and the replay refuses it by name before
+  any re-feed, as ADP-3 refuses a measurement without the member. Until then the
+  replay refuses nothing for it.
 - `MeasureDelta` at a scale with no context answers as that context would stand once
   made, the identity prefix resident and the session's capacity, and makes no context.
   At a scale the bound would refuse, it refuses `ScaleCacheBound`, as the generation
@@ -144,9 +150,12 @@ declared one and opens that scale's context as a generation would (SCL-3), answe
 opening. `CloseScale` carries one and closes that scale's context, answering the scale
 closed. The replay sends `OpenScale` where the record holds a `model.context` event of
 a scale other than the declared one, and `CloseScale` where it holds a cut refused
-`ScaleCacheFailed`, which closed a context (SCL-3). So the replay opens and closes
-contexts at the points the run did, whatever its own engine would do there, and the
-bound counts as the run's did. In the replay, a `ReFeed` at a scale with no context
+`ScaleCacheFailed`, which closed a context (SCL-3). A cut the record shows refused `ScaleCacheFailed` is not sent again:
+`CloseScale` stands in its place. So the replay opens and closes contexts at the points
+the run did, whatever its own engine would do there, and the bound counts as the run's
+did. A cut the record shows answered that the replay's own engine refuses
+`ScaleCacheFailed` disagrees with the record, and closes the pass abandoned at
+identity, as counts that disagree do. In the replay, a `ReFeed` at a scale with no context
 refuses `NoScaleContext`, since only `OpenScale` opens one there. `OpenScale` at a scale
 that has a context, and either directive at the declared scale, refuses out of order.
 `CloseScale` at a scale with no context refuses `NoScaleContext`. Neither is the
@@ -155,7 +164,7 @@ residency's `LifecycleDirective::Release`, which ends the residency.
 **The refusals, typed, before any append:**
 
 - a number with no adapter resident, `0` included: a new refusal,
-  `ScaleWithoutAdapter`, in SPU Spec section 9 and the decode contract's section 5.
+  `ScaleWithoutAdapter`.
 - a number below 0, or one that is not finite on the SPU's read: `SamplingOutOfRange`,
   whose `SamplingMember` gains a `Scale` arm (`weaver-types-Spec` section 4.4), so the
   record names the value refused. JSON spells no infinity and no NaN, and `serde_json`
@@ -167,6 +176,12 @@ residency's `LifecycleDirective::Release`, which ends the residency.
   `ScaleCacheBound`.
 - a context the engine cannot make (SCL-3): a new refusal, `ScaleCacheFailed`, naming
   the stage.
+- a `Flush` or `Elide`, a `ReFeed` in the replay, or a `CloseScale`, at a scale with no
+  context: a new refusal, `NoScaleContext`.
+
+The four new refusals, `ScaleWithoutAdapter`, `ScaleCacheBound`, `ScaleCacheFailed` and
+`NoScaleContext`, join SPU Spec section 9 and the decode contract's section 5.
+`OpenScale` and `CloseScale` out of order answer the existing out-of-order refusal.
 
 **Every answer names the scale it ran at.** The SPU answers the resolved number, or
 `null` for a base-only load, on each generation's answer and refusal and on `Flushed`,
@@ -204,7 +219,11 @@ whose weights load once (LORA-3).
   adapter need not be used. Every record of that context and its generations carries
   the adapter's identity with `scale` `0`, which this rule reads as nothing attached.
   llama.cpp also drops an adapter at scale 0 or -0 at both pins (SCL-7), and the SPU
-  does not rely on that: it makes no attach call at 0.
+  does not rely on that: it makes no attach call at 0. The loop contract reserves the
+  adapter name `"base"` for the base model, refused until ADP-7. When ADP-7 lands,
+  `"base"` decodes as scale 0 does, in the same context, with the same record
+  spelling, so the base model is one context and one spelling however it is asked
+  for.
 - **A generation at a scale with a context** appends at that context's resident end.
   Each context has its own resident tokens, so each side of an STE translation keeps
   its own history, as the operator asked.
@@ -261,7 +280,9 @@ fails closes the session.
   a new context with its own `model.context`.
 - Where a later cache operation recreates a context, as LORA-4 allows, the new context
   is attached at the scale the old one had, and the old one is closed first, so the
-  bound is never exceeded.
+  bound is never exceeded. A recreation is the same scale's context carried on, not a
+  new one: it writes no `model.context`, and the replay drives the cut that caused it
+  as it drives any cut. No operation at either pin recreates a context.
 
 **Cuts and fullness, by scale.** Flush, elision, measurement and fullness act on one
 context.
@@ -314,15 +335,18 @@ context the session makes, the load's included, carrying:
   the base model, `null` for a base-only load.
 - `adapter`, the adapter identity, `artifact` and `sha256`, or `null` for a base-only
   load.
-- `prefix`, the identity prefix's token identifiers.
-- `placement`, the capture window's records for the context (SCL-3).
+- For a context other than the load's only: `prefix`, the identity prefix's token
+  identifiers, and `placement`, the capture window's records for the context (SCL-3).
 
 For a context a generation makes, the harness writes it before that generation's
 events or its refusal's (SCL-3). The load's context opens before any recorder stands,
 so the harness keeps the Open answer it validated and writes that context's
-`model.context` as the first event it records once the recorder stands. This records
-the declared scale without waiting on the tuple survey's Flag C, the operator's ruling
-on whether the Open measurement reaches the record (ADP-5), and rules nothing of it.
+`model.context` right after the run's opening event: after `load` in a serving run,
+which stays the run's first event and starts its clock, and after `replay.opened` in a
+diagnostic run, whose Open context is its own (`weaver-harness-Spec`). The load's event
+carries the scale and the adapter's identity alone, not the prefix or the placement.
+So it records the declared scale without carrying the Open measurement's evidence into
+the record, which stays the tuple survey's Flag C, the operator's ruling (ADP-5).
 
 **`model.request`** carries `adapter` in its splice: `null` for a base-only load, or
 `artifact`, `sha256` and `scale`, where `scale` is the scale that generation ran at.
@@ -400,6 +424,7 @@ which change they would catch.
 | --- | --- | --- | --- |
 | SCL-1 | A decode ask with `scale` 0.5 reaches `AppendAndGenerate` with 0.5, and `null` reaches it as `null`, through the fake SPU | `weaver-harness` engine tests | the relay drops or rewrites the scale |
 | SCL-1 | `scale` absent, the string `"0.5"`, `-0.5` and `1e39` are each a break, and `loop.ask` records the argument | `weaver-harness` loop relay tests | the presence check, the sign check or the narrowing is removed |
+| SCL-1 | A declaration whose adapter `scale` is `-0.5` refuses `BadValue` naming `model-binding.adapter.scale`, and `--adapter-scale -0.5` refuses | `weaver-types` config tests, `deploy/test_plans.py` | the declaration takes a negative scale |
 | SCL-1 | A decode at 0.5 that runs two tool rounds sends 0.5 on all three generations | `weaver-harness` engine tests | a tool round's generation falls back to the declared scale |
 | SCL-1 | A turn line naming `scale` refuses | `weaver-types` wire tests | `TurnRequest` stops denying unknown members |
 | SCL-1 | The earlier version's `hello` refuses. A `decode`, `flush` or `fullness` without `scale` is a break. The board client's `decode()`, `turn()`, `flush()` and `fullness()` send it | `weaver-harness` loop relay tests, the board client's tests | the version or a presence check is not moved, or a helper omits it |
@@ -423,10 +448,10 @@ which change they would catch.
 | SCL-3 | The harness answers `fullness` per scale, `None` before a context's first generation, and decodes at `null` and at the declared number written out share one pair | `weaver-harness` engine tests | one pair stands for every context, or the pairs key the loop's argument |
 | SCL-3 | Release with two contexts closes both before the adapter and the model | `weaver-spu` lora tests, with a recording context | a second context outlives the adapter |
 | SCL-3 | On the Granite binding, greedy output at 0.5 after a generation at the declared scale is bitwise the output of a fresh session at 0.5, per-token entropy and surprisal f32 bits included | `weaver-spu` `#[ignore]` device test | the KV of one scale reaches the other |
-| SCL-4 | Every context writes one `model.context`, the load's as the first recorded event, with its scale, adapter, prefix and placement | `weaver-harness` engine tests | a context goes unrecorded, or the load's carries no scale |
+| SCL-4 | Every context writes one `model.context`: the load's right after `load`, or after `replay.opened` in a diagnostic run, with its scale and adapter alone, and every other with its prefix and placement too. A recreation writes none | `weaver-harness` engine tests | a context goes unrecorded, the load's precedes the run's opening event or carries the Open's evidence, or a recreation writes one |
 | SCL-4 | `model.request` and `model.measurement` carry the generation's scale, and scale 0 is written `0` | `weaver-spu` render tests, `weaver-harness` engine tests | the request omits it, the measurement keeps the load's, or `-0` is written |
 | SCL-4 | A record declaring 1.0 replays under a binding declaring 1.0, refuses under one declaring 0.5 at the check before the walk, breaks identity where a re-feed runs at another scale, re-feeds a base-only record with `null`, and refuses a request without `adapter` by name | `weaver-harness` replay tests | the load's scale goes uncompared, a generation's scale is compared with the binding's, or the member check is removed |
-| SCL-4 | A recorded `model.context` at 0.5 replays as `OpenScale` and compares scale, sha256 and prefix but not placement. A recorded refill failure at 0.5 replays as `CloseScale`, and a later context at 0.25 then opens within the bound | `weaver-harness` replay tests, `weaver-spu` session tests | the replay compares placement, or keeps a closed context and refuses `ScaleCacheBound` |
+| SCL-4 | A recorded `model.context` at 0.5 replays as `OpenScale` and compares scale, sha256 and prefix but not placement. A recorded refill failure at 0.5 replays as `CloseScale` in place of the cut, and a later context at 0.25 then opens within the bound. A cut the record shows answered that the replay's engine refuses closes the pass at identity | `weaver-harness` replay tests, `weaver-spu` session tests | the replay compares placement, re-sends the failed cut, or keeps a closed context and refuses `ScaleCacheBound` |
 | SCL-4 | A recorded flush of the 0.5 context replays on the 0.5 context, and a `flush` event without `scale` refuses by name | `weaver-harness` replay tests | the replay's flush names no scale |
 | SCL-4 | The interim replay of a record with a second scale sends `scale` `null` on every re-feed and cut, sends no `OpenScale` or `CloseScale`, and refuses nothing for the adapter | `weaver-harness` replay tests | the interim refuses adapted records, or sends a scale the recall cannot hold |
 | SCL-4 | A re-feed at the recorded scale reproduces the generation bitwise | `weaver-spu` `#[ignore]` device test | `ReFeed` sends the declared scale |
@@ -464,7 +489,7 @@ which change they would catch.
 | The bound | Two contexts per session, fixed in code, none dropped | SCL-3 |
 | Room | Admission charges both caches and their compute and output buffers on an adapted load. A second context costs those buffers as well as a KV cache | SCL-3 |
 | The declared scale | Opens at load and is one side. Two undeclared scales at once need a different declaration | SCL-3 |
-| Zero and negative scales | 0, either sign, is allowed and means the base model, a context with no adapter attached: loaded does not mean used. A negative scale is refused | SCL-1, SCL-2, SCL-3 |
+| Zero and negative scales | 0, either sign, is allowed and means the base model, a context with no adapter attached: loaded does not mean used. A negative scale is refused, per call and, by this amendment's reading, in the declaration | SCL-0, SCL-1, SCL-2, SCL-3 |
 | Cuts and fullness | By scale | SCL-1, SCL-3 |
 | A new context | Holds the identity prefix alone | SCL-3 |
 | The loop's choice and the turn's text | The loop contract says nothing of it. Context management is the loop's | SCL-1 |
