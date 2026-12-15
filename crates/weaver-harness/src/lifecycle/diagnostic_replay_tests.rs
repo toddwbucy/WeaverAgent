@@ -783,3 +783,60 @@ fn diagnostic_replay_output_carries_the_emission_mark() {
         );
     });
 }
+
+/// **SCL-4's interim row on the managed replay: its re-fed cuts name no
+/// scale**, the recall carrying none for the election act to send, and the
+/// events keep the answer's.
+///
+/// Perturbation: send a number on the managed flush or elide, and the
+/// directive read here names it and this fails.
+#[test]
+fn diagnostic_replay_interim_cuts_send_a_null_scale() {
+    use std::os::unix::net::UnixStream;
+    fixture("interim-cuts", |owner, _far| {
+        let (decode, spu) = DecodeChannel::pair().unwrap();
+        let spu = spu.into_channel();
+        let (sink, _reader) = UnixStream::pair().unwrap();
+        let mut recorder = recorder(sink);
+        let author = Author::new(&SessionId("s".into()), &weaver_types::RunId("r".into()));
+        for answer in [
+            TokenAnswer::Flushed {
+                resident_before: 40,
+                resident_after: 30,
+                scale: None,
+            },
+            TokenAnswer::Elided {
+                resident_before: 30,
+                resident_after: 28,
+                scale: None,
+            },
+        ] {
+            spu_sends(&spu, serde_json::to_vec(&answer).unwrap());
+        }
+        let mut ports = ReplayPorts {
+            management: owner,
+            decode: &decode,
+            author: &author,
+            recorder: &mut recorder,
+            state: None,
+            failed: false,
+        };
+        assert_eq!(ReplaySeat::flush(&mut ports, 30).unwrap(), Some((40, 30)));
+        assert_eq!(ReplaySeat::elide(&mut ports, 2, 4).unwrap(), Some((30, 28)));
+        assert_eq!(
+            take_directive(&spu),
+            TokenDirective::Flush {
+                keep: 30,
+                scale: None
+            }
+        );
+        assert_eq!(
+            take_directive(&spu),
+            TokenDirective::Elide {
+                from: 2,
+                to: 4,
+                scale: None
+            }
+        );
+    });
+}

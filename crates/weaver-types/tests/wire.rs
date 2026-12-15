@@ -1595,3 +1595,21 @@ fn lay_schema_answers_keep_their_wire_shapes() {
         );
     }
 }
+
+/// **The gate does not choose the scale** (the adapter scale amendment,
+/// SCL-1): a turn line naming `scale` refuses as any unknown member does,
+/// whatever its value, and the same line without it parses.
+///
+/// Perturbation: drop `deny_unknown_fields` from `TurnRequest`, and the
+/// lines naming a scale parse and this fails.
+#[test]
+fn a_turn_line_naming_a_scale_refuses() {
+    for scale in ["0.5", "null", "0", "\"1\""] {
+        let line = format!(r#"{{"text":"hi","scale":{scale}}}"#);
+        assert!(
+            weaver_types::TurnRequest::parse(line.as_bytes()).is_err(),
+            "{line}"
+        );
+    }
+    assert!(weaver_types::TurnRequest::parse(br#"{"text":"hi"}"#).is_ok());
+}

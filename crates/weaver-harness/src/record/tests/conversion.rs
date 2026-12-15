@@ -771,28 +771,29 @@ fn diagnostic_shared_door_cannot_submit_to_the_legacy_serving_arm() {
     }
 }
 
-/// **A cut at a scale stays out of the diagnostic record** until
-/// `weaver-diagnostic-Spec` section 3.2 names a scale (SCL-4): a `flush` or
-/// an `elision` at the declared scale crosses in the diagnostic spelling, and
-/// one carrying a number refuses rather than crossing without it.
+/// **A cut crosses into the diagnostic record in its own shape, the scale
+/// dropped** until `weaver-diagnostic-Spec` section 3.2 names one (SCL-4):
+/// an adapted load's cut answers the declared number, and the interim
+/// replay's record takes it as it takes a base-only load's.
 ///
-/// Perturbation: let the converter take the numbered cut as the null one,
-/// and this fails.
+/// Perturbation: let the converter refuse a cut whose scale is a number,
+/// or splice the legacy payload whole, and this fails.
 #[test]
-fn a_cut_at_a_scale_is_outside_the_diagnostic_vocabulary() {
+fn an_adapted_loads_cut_crosses_without_its_scale() {
     let flush = legacy(
         Kind::Flush,
         Some(t::Payload::Flush(t::FlushCounts {
             keep: 0,
             resident_before: 9,
             resident_after: 3,
-            scale: Some(0.5),
+            scale: Some(1.0),
         })),
     );
-    assert!(matches!(
-        convert(flush),
-        Err(RecordFailure::OutsideDiagnosticVocabulary)
-    ));
+    let crossed = serde_json::to_value(convert(flush).expect("the flush crosses")).unwrap();
+    assert_eq!(
+        crossed["payload"],
+        serde_json::json!({"resident_before": 9, "resident_after": 3})
+    );
     let elision = legacy(
         Kind::Elision,
         Some(t::Payload::Elision(t::ElisionSpan {
@@ -800,11 +801,12 @@ fn a_cut_at_a_scale_is_outside_the_diagnostic_vocabulary() {
             to: 2,
             resident_before: 9,
             resident_after: 8,
-            scale: Some(0.0),
+            scale: Some(0.5),
         })),
     );
-    assert!(matches!(
-        convert(elision),
-        Err(RecordFailure::OutsideDiagnosticVocabulary)
-    ));
+    let crossed = serde_json::to_value(convert(elision).expect("the elision crosses")).unwrap();
+    assert_eq!(
+        crossed["payload"],
+        serde_json::json!({"from": 1, "to": 2, "resident_before": 9, "resident_after": 8})
+    );
 }

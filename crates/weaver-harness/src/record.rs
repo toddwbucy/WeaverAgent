@@ -390,23 +390,22 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
                 P::TurnClosed(TurnClose::Clean { .. }) => diagnostic_raw(&serde_json::json!({
                     "close": "clean"
                 }))?,
-                // **A cut at a scale is outside the diagnostic vocabulary**
-                // until `weaver-diagnostic-Spec` section 3.2 names a scale
-                // (SCL-4): the interim replay cuts at the declared scale, and
-                // a numbered scale refuses rather than crossing without it.
-                P::Flush(counts) if counts.scale.is_none() => diagnostic_raw(&serde_json::json!({
+                // **The diagnostic cuts keep their own shapes, with no scale**,
+                // until `weaver-diagnostic-Spec` section 3.2 names one
+                // (SCL-4): the interim replay cuts the load's context alone,
+                // so the answer's scale is the declared one, the number on an
+                // adapted load, and the diagnostic record says no more of it
+                // than its `load` does.
+                P::Flush(counts) => diagnostic_raw(&serde_json::json!({
                     "resident_before": counts.resident_before,
                     "resident_after": counts.resident_after,
                 }))?,
-                P::Elision(span) if span.scale.is_none() => diagnostic_raw(&serde_json::json!({
+                P::Elision(span) => diagnostic_raw(&serde_json::json!({
                     "from": span.from,
                     "to": span.to,
                     "resident_before": span.resident_before,
                     "resident_after": span.resident_after,
                 }))?,
-                P::Flush(_) | P::Elision(_) => {
-                    return Err(RecordFailure::OutsideDiagnosticVocabulary);
-                }
                 P::Message(raw)
                 | P::Fault(raw)
                 | P::ModelRequest(raw)
