@@ -428,8 +428,11 @@ context refuses, since only `OpenScale` opens one there. Neither directive is th
 residency seam's release, which ends the residency.
 
 **Every answer names the scale it ran at.** The SPU answers the resolved number, or
-`null` for a base-only load, on each generation's answer and refusal, and on the flush
-confirmation, the elision confirmation and the delta measurement's answer. The harness
+`null` for a base-only load, on each generation's answer, the flush confirmation, the
+elision confirmation and the delta measurement's answer. A refusal carries a scale only
+where its case is the scale's own, `ScaleCacheBound`, `ScaleCacheFailed` and
+`NoScaleContext`, and the record names any refused ask's scale from the ask the harness
+sent (below). The harness
 authors the record's `flush` and `elision` events from the answer's number and not from
 the loop's argument. It learns the declared scale from the open's answer, whose
 `adapter` member it already validates, and resolves a loop's `null` to that number

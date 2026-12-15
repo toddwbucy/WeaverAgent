@@ -2534,8 +2534,10 @@ answer. The harness writes it as the record's
 `model.context` event before that answer's own events. The load's context is reported
 by the Open answer it already validates, and its event carries the scale and the
 adapter's identity alone. **Every answer names the scale it ran at**: each generation's
-answer and refusal, and the flush, elision and delta-measurement answers, carry the
-resolved number, or `null` for a base-only load. A scale is written `0`, never `-0`.
+answer, and the flush, elision and delta-measurement answers, carry the resolved
+number, or `null` for a base-only load. A refusal carries a scale only where its case
+is the scale's own (`ScaleCacheBound`, `ScaleCacheFailed`, `NoScaleContext`), and the
+record names a refused ask's scale from the ask. A scale is written `0`, never `-0`.
 
 **The engine and device blocks travel in the measurement, and the Open answer carries
 them too**, per section 3.1 on the operator's ruling of 2026-11-11. They are the

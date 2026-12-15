@@ -1823,10 +1823,9 @@ placement records are the SPU's own account, spliced on `refusal`'s.
 
 - **The load's context** opens before any recorder stands, so the harness keeps the
   Open answer it validated and writes that context's `model.context` once the open
-  stands, after the run's opening event: after `load` and admin's acts in a serving
-  run, `load` staying the run's first event and starting its clock and the acts
-  following it directly, and after `replay.opened` in a diagnostic run, whose Open
-  context is its own (`weaver-harness-Spec` section 6.1). It carries the scale and the
+  stands, after the run's opening event: after `load` and admin's acts, `load` staying
+  the run's first event and starting its clock and the acts following it directly
+  (`weaver-harness-Spec` section 6.1). It carries the scale and the
   adapter's identity alone, not the prefix or the placement, so it records the declared
   scale without carrying the Open measurement's evidence into the record, which stays
   the tuple survey's Flag C, the operator's ruling (ADP-5).
@@ -1835,6 +1834,10 @@ placement records are the SPU's own account, spliced on `refusal`'s.
   that generation's own events or its refusal's.
 - **A recreation writes none.** Where a later cache operation recreates a context, it is
   the same scale's context carried on, not a new one.
+- **A diagnostic run writes none yet**, for the load's context or any other: the
+  diagnostic record's vocabulary holds no `model.context` until `weaver-diagnostic-Spec`
+  section 3.2 names it, which is owed, and the conversion refuses the kind
+  (`OutsideDiagnosticVocabulary`), so the harness does not author it there.
 
 `loop.ask` records what the loop asked. `model.context`, `model.request`,
 `model.measurement` and the cuts record what ran.
