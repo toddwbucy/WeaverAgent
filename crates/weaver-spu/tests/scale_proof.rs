@@ -10,7 +10,9 @@
 //!   bitwise.
 //! - SCL-5: the two-card run of the same binding passes the SCL-3 row.
 //! - SCL-3: each context is made with its own scale attached, `0` and `-0`
-//!   attaching nothing on one context, and with the load's readout election.
+//!   attaching nothing on one context, and with the load's readout election:
+//!   elected where the binding's family declares a tap, and not elected where
+//!   it does not, as on Granite, whose admission refuses the election.
 //!
 //! Explicit accelerator instruments, run with `--ignored --exact`, one test
 //! per process, since the LORA-3 observer installs once per process. They
@@ -26,14 +28,17 @@ mod common;
 mod fixture;
 
 use fixture::{CAPACITY, HEADROOM_BYTES, Inputs, SAMPLING, Trace, first_numerical_difference};
+use weaver_spu::artifact;
 use weaver_spu::decoder::backend::TokenId;
 use weaver_spu::decoder::scales::{Lanes, Resolved, attached_at};
 use weaver_spu::decoder::session::{
     Generated, NeverCancels, PositionedSinks, SamplerBuild, Session, StopCondition,
 };
+use weaver_spu::devices::DeviceRefusal;
+use weaver_spu::family;
 use weaver_spu::lora::Fixture;
 use weaver_spu::readout::ReadoutElection;
-use weaver_spu::residency::{Headroom, Resident};
+use weaver_spu::residency::{AdmitRefusal, Headroom, Resident};
 
 /// The scale the rows generate at beside the declared one.
 const OTHER: f32 = 0.5;
@@ -100,9 +105,9 @@ fn at(lanes: &Lanes<'_>, scale: f32) -> Resolved {
     lanes.resolve(Some(scale)).expect("the scale resolves")
 }
 
-/// **The adapted admission**, its refusal named as the room judgment's
-/// where it refuses: SCL-3 charges a second KV cache and the headroom a
-/// second time, and a two-context load the device holds must admit.
+/// **The adapted admission**, its refusal named as what refused: SCL-3
+/// charges a second KV cache and the headroom a second time, and a
+/// two-context load the device holds must admit.
 fn admit(fixture: &mut Fixture, inputs: &Inputs, readout: bool) {
     fixture
         .admit(
@@ -112,12 +117,33 @@ fn admit(fixture: &mut Fixture, inputs: &Inputs, readout: bool) {
             ReadoutElection(readout),
             true,
         )
-        .unwrap_or_else(|refusal| {
-            panic!(
-                "the adapted binding does not admit, so the room judgment refused a \
-                 two-context load (a second KV cache and the headroom twice): {refusal:?}"
-            )
-        });
+        .unwrap_or_else(|refusal| panic!("{}", refused(&refusal)));
+}
+
+/// **What an admission refusal says**, named by what refused. Only a device's
+/// room refusal is the room judgment's, which on these rows means the device
+/// does not hold a two-context load. Every other refusal is named as itself,
+/// so a readout the family cannot tap does not read as a room fault.
+fn refused(refusal: &AdmitRefusal) -> String {
+    match refusal {
+        AdmitRefusal::DeviceRefused(DeviceRefusal::NoRoom { .. }) => format!(
+            "the adapted binding does not admit: the room judgment refused a two-context \
+             load (a second KV cache and the headroom twice): {refusal:?}"
+        ),
+        other => format!("the adapted binding does not admit, refused before room: {other:?}"),
+    }
+}
+
+/// **Whether the base's family declares a readout tap**, read from the
+/// artifact's header and selected as admission selects it. A row elects the
+/// readout only where this holds, since admission refuses an election the
+/// family cannot tap (`readout::judge`).
+fn family_taps_readout(inputs: &Inputs) -> bool {
+    let mut pinned = artifact::pin(&inputs.base).expect("the base pins");
+    let header = artifact::read_header(&mut pinned).expect("the base's header reads");
+    family::select(&header.family, header.chat_template.as_deref())
+        .expect("the base's family is in the registry")
+        .taps_readout
 }
 
 /// The declared scale, which must be neither the other scale the rows use
@@ -271,11 +297,15 @@ fn a_refeed_at_the_recorded_scale_reproduces_the_generation() {
 }
 
 /// **SCL-3: each context is made at its own scale and with the load's
-/// elections.** On the Granite binding with readout elected, the load's
-/// context is attached at the declared scale, the 0.5 context at 0.5, and a
-/// context at `-0` attaches nothing and is the one context `0` names. Each
-/// carries the readout tap the load elected, and a new context's opening
-/// carries the lines its making logged.
+/// elections.** The load's context is attached at the declared scale, the 0.5
+/// context at 0.5, and a context at `-0` attaches nothing and is the one
+/// context `0` names. Each carries the readout tap exactly as the load
+/// elected it, and a new context's opening carries the lines its making
+/// logged.
+///
+/// The readout is elected where the base's family declares a tap. Granite
+/// declares none, so on the Granite binding nothing is elected, and the row
+/// holds that no new context installs a tap the load did not elect.
 #[test]
 #[ignore = "needs the Granite base, its adapter and one leased device"]
 fn a_new_context_is_made_with_its_scale_and_the_loads_elections() {
@@ -285,15 +315,19 @@ fn a_new_context_is_made_with_its_scale_and_the_loads_elections() {
         panic!("the binding's devices are not leased, so the instrument did not run: {why}");
     }
     let prefix = ids("WEAVER_SCALE_PROMPT_IDS");
+    let elected = family_taps_readout(&inputs);
     let mut fixture = Fixture::new().expect("the LORA-3 observer installs first");
-    admit(&mut fixture, &inputs, true);
+    admit(&mut fixture, &inputs, elected);
     let resident = fixture.resident().expect("the admission stands");
     let make = |scale| resident.open_scaled_session(CAPACITY, scale);
 
     let mut adapted = lanes(resident, declared, &prefix);
     let load = adapted.load().made_with();
     assert_eq!(load.attached, attached_at(Some(declared)));
-    assert!(load.readout, "the load's context carries the elected tap");
+    assert_eq!(
+        load.readout, elected,
+        "the load's context carries the tap exactly as elected"
+    );
     let other = at(&adapted, OTHER);
     let opened = adapted
         .ensure(other, make)
@@ -315,11 +349,32 @@ fn a_new_context_is_made_with_its_scale_and_the_loads_elections() {
         .expect("a new context");
     let made = base.session(zero).expect("the 0 context").made_with();
     assert_eq!(made.attached, None, "scale 0 attaches nothing");
-    assert!(made.readout);
+    assert_eq!(made.readout, elected);
     assert_eq!(
         base.ensure(at(&base, 0.0), make)
             .expect("the 0 context stands"),
         None,
         "0 and -0 name one context"
     );
+}
+
+/// **An admission refusal is named as what refused.** A readout the family
+/// cannot tap is not the room judgment's, and a device's room refusal is.
+///
+/// Perturbation: name every refusal as the room judgment's, as the row did
+/// before, and this fails.
+#[test]
+fn an_admission_refusal_is_named_as_what_refused() {
+    let readout = refused(&AdmitRefusal::Readout(
+        weaver_spu::readout::ReadoutRefusal::NotTappable { family: "granite" },
+    ));
+    assert!(!readout.contains("room judgment"), "{readout}");
+    assert!(readout.contains("NotTappable"), "{readout}");
+    let room = refused(&AdmitRefusal::DeviceRefused(DeviceRefusal::NoRoom {
+        ordinal: 0,
+        free: 1,
+        needed: 2,
+        total: 4,
+    }));
+    assert!(room.contains("room judgment"), "{room}");
 }
