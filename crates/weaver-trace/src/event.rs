@@ -965,6 +965,23 @@ pub struct Elections {
     /// even where it is the default**, for the surprisal's three-state reason:
     /// a record written before the election is absent, not `continuous`.
     pub turn_context: TurnContext,
+    /// **The agent's schema**, per `weaver-trace-Spec` section 3 on the
+    /// operator's rulings of 2026-12-11: the laid file's sha256, Weaver Web's
+    /// `version` and the producer's `origin`, as the declaration names them
+    /// and admin judged them, copied from the enter. Absent where the enter
+    /// carried none, never null, which a reader takes as the schema being
+    /// unrecoverable from the record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema: Option<SchemaIdentity>,
+}
+
+/// **The agent's schema as the load event names it** (`weaver-trace-Spec`
+/// section 3): this crate's spelling, the floor's own being `weaver-types`'.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SchemaIdentity {
+    pub sha256: String,
+    pub version: u64,
+    pub origin: String,
 }
 
 /// The turn-context election as the load event names it, per

@@ -92,6 +92,7 @@ fn unlicensed_message_is_refused_before_submit() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -243,6 +244,7 @@ fn timestamps_are_stamped_at_authoring() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -314,6 +316,7 @@ fn assembly_sees_only_message_kinds() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -434,6 +437,7 @@ fn assembly_is_deterministic() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -517,6 +521,7 @@ fn prompt_part_order_is_fixed() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -585,6 +590,7 @@ fn fault_payload_is_carried_unchanged() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -650,6 +656,7 @@ fn undecodable_message_records_are_counted() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -732,6 +739,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
                     library_path: None,
                     state_store: Default::default(),
                     composer: weaver_trace::LoopIdentity::compiled("test"),
+                    schema: None,
                     turn_context: weaver_trace::TurnContext::Continuous,
                 }))),
             )

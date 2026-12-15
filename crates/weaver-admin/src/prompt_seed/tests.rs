@@ -234,6 +234,7 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
             file: "loop.py".into(),
             sha256: "a".repeat(64),
         }),
+        schema_bytes: None,
         schema: None,
     };
     seeding_inventory(&mut inventory, "You are Ada.", None);
@@ -807,6 +808,7 @@ fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
     };
     let entries = |key: &str, spelling: &str| {

@@ -41,6 +41,7 @@ pub(super) fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,
+        schema: None,
         acts: None,
     }
 }
@@ -65,6 +66,9 @@ pub(super) enum ReadBack {
     OtherSequence,
     /// Nothing at all.
     Silent,
+    /// Every read honestly, and `restored` refused as a member answers a
+    /// laid schema whose named query does not prove.
+    RestoredRefused,
 }
 
 /// Enters `payload` against a member double where `member` holds, and, where
@@ -92,6 +96,19 @@ pub(super) fn seed_handing(
     payload: weaver_types::EnterPayload,
     member: bool,
     memfd: Option<OwnedFd>,
+    acts: Option<OwnedFd>,
+    read_back: ReadBack,
+) -> Seeded {
+    seed_carrying(payload, member, memfd, None, acts, read_back)
+}
+
+/// [`seed_handing`], handing `schema` as the laid schema's memfd, before the
+/// act records'.
+pub(super) fn seed_carrying(
+    payload: weaver_types::EnterPayload,
+    member: bool,
+    memfd: Option<OwnedFd>,
+    schema: Option<OwnedFd>,
     acts: Option<OwnedFd>,
     read_back: ReadBack,
 ) -> Seeded {
@@ -204,10 +221,18 @@ pub(super) fn seed_handing(
                         ordinal
                     );
                     echoed.as_str()
+                } else if line.starts_with(r#"{"ask":{"restored""#) {
+                    // **`restored` is answered empty**: a `Seeding` run
+                    // restores no save point, so the member names none, or
+                    // refused, as a member whose laid schema did not stand.
+                    if read_back == ReadBack::RestoredRefused {
+                        r#"{"answer":{"restored":{"refused":"query-refused: notes"}}}"#
+                    } else {
+                        r#"{"answer":{"restored":{}}}"#
+                    }
                 } else {
-                    // `restored` and `identity` are never answered: a
-                    // `Seeding` run that asked either would wait out its
-                    // bound and refuse.
+                    // `identity` is never answered: a `Seeding` run that
+                    // asked it would wait out its bound and refuse.
                     continue;
                 };
                 if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
@@ -220,7 +245,13 @@ pub(super) fn seed_handing(
         (None, None)
     };
     let mut left = None;
-    let refusal = match harness.enter_handed(payload, Some(sink), state_end, memfd, acts) {
+    let handed = Handed {
+        state_end,
+        entries: memfd,
+        schema,
+        acts,
+    };
+    let refusal = match harness.enter_handed(payload, Some(sink), handed) {
         Ok(run) => {
             harness.state = ChannelState::Entered(Box::new(run));
             let (connection, admin_peer) = OrganChannel::pair().expect("leave pair");
@@ -276,27 +307,37 @@ pub(super) fn kinds(events: &[serde_json::Value]) -> Vec<String> {
 }
 
 /// **A `Seeding` run enters its prompt and leaves with it**, per
-/// `weaver-harness-Spec` section 6.1: the member is asked neither `restored`
-/// nor `identity`; the run authors `load`, then one turnless `message.system`
+/// `weaver-harness-Spec` section 6.1: the member is asked `restored` once,
+/// on the rulings of 2026-12-11, and never `identity`; the run authors
+/// `load`, then one turnless `message.system`
 /// of the text verbatim, and answers the enter with no SPU, gate or loop
 /// forked (their binaries do not exist); its graceful leave stays graceful,
 /// takes the save point, and reports the text's sha256 as its `prompt`.
 ///
-/// Perturbations: leave the `restored` ask unskipped, and the enter waits it
-/// out and refuses; return before the prompt is authored, and the record has
+/// Perturbations: skip the `restored` ask under `Seeding`, and the member is
+/// asked nothing; return before the prompt is authored, and the record has
 /// no `message.system` and the report's prompt is `null`; drop the seeding
 /// flag from the dead check, and the `Left` reads `forced: true`.
 #[test]
 fn a_seeding_run_enters_the_prompt_and_leaves_with_it() {
     let seeded = seed(seeding_payload(ADA), true);
     assert_eq!(seeded.refusal, None, "the enter stands");
+    assert_eq!(
+        seeded
+            .member
+            .iter()
+            .filter(|line| line.starts_with(r#"{"ask":{"restored""#))
+            .count(),
+        1,
+        "the member is asked restored once: {:?}",
+        seeded.member
+    );
     assert!(
         !seeded
             .member
             .iter()
-            .any(|line| line.starts_with(r#"{"ask":{"restored""#)
-                || line.starts_with(r#"{"ask":{"identity""#)),
-        "the member is asked neither restored nor identity: {:?}",
+            .any(|line| line.starts_with(r#"{"ask":{"identity""#)),
+        "the member is never asked identity: {:?}",
         seeded.member
     );
     let kinds = kinds(&seeded.events);

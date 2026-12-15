@@ -696,7 +696,7 @@ fn judge_entries_memfd(
     let bytes = read_sealed_memfd(
         memfd,
         weaver_types::write_grammar::SEED_FRAME_BOUND,
-        "entries",
+        "entries'",
     )?;
     if format!("{:x}", Sha256::digest(&bytes)) != named.sha256 {
         return Err("the entries' bytes do not digest to the enter's sha256".into());
@@ -714,8 +714,9 @@ fn judge_entries_memfd(
 }
 
 /// **A sealed memfd's bytes, read whole** after its four seals and its size
-/// are judged: `what` names it in the refusal, and `bound` is the most bytes
-/// it may hold, judged by `fstat` before anything is read.
+/// are judged: `what` names it in the refusal, in its possessive (`acts'`,
+/// `laid schema's`), and `bound` is the most bytes it may hold, judged by
+/// `fstat` before anything is read.
 fn read_sealed_memfd(memfd: &OwnedFd, bound: usize, what: &str) -> Result<Vec<u8>, String> {
     use nix::fcntl::{FcntlArg, SealFlag, fcntl};
     let sealed = SealFlag::F_SEAL_WRITE
@@ -723,30 +724,64 @@ fn read_sealed_memfd(memfd: &OwnedFd, bound: usize, what: &str) -> Result<Vec<u8
         | SealFlag::F_SEAL_SHRINK
         | SealFlag::F_SEAL_SEAL;
     let seals = fcntl(memfd, FcntlArg::F_GET_SEALS)
-        .map_err(|e| format!("the {what}' descriptor holds no seals: {e}"))?;
+        .map_err(|e| format!("the {what} descriptor holds no seals: {e}"))?;
     if !SealFlag::from_bits_truncate(seals).contains(sealed) {
-        return Err(format!("the {what}' memfd lacks one of its four seals"));
+        return Err(format!("the {what} memfd lacks one of its four seals"));
     }
     let size = nix::sys::stat::fstat(memfd)
-        .map_err(|e| format!("the {what}' memfd does not stat: {e}"))?
+        .map_err(|e| format!("the {what} memfd does not stat: {e}"))?
         .st_size;
-    let size = usize::try_from(size).map_err(|_| format!("the {what}' memfd has no size"))?;
+    let size = usize::try_from(size).map_err(|_| format!("the {what} memfd has no size"))?;
     if size > bound {
         return Err(format!(
-            "the {what}' memfd holds {size} bytes, past its bound of {bound}"
+            "the {what} memfd holds {size} bytes, past its bound of {bound}"
         ));
     }
     let mut bytes = vec![0u8; size];
     let mut read = 0;
     while read < size {
         match nix::sys::uio::pread(memfd, &mut bytes[read..], read as i64) {
-            Ok(0) => return Err(format!("the {what}' memfd ended early")),
+            Ok(0) => return Err(format!("the {what} memfd ended early")),
             Ok(n) => read += n,
             Err(nix::errno::Errno::EINTR) => {}
-            Err(e) => return Err(format!("the {what}' memfd does not read: {e}")),
+            Err(e) => return Err(format!("the {what} memfd does not read: {e}")),
         }
     }
     Ok(bytes)
+}
+
+/// **The laid schema's memfd, judged before `load`**
+/// (`weaver-admin-harness-contract` section 3, `weaver-harness-Spec` section
+/// 6.1): a named byte count of 1 to 65536 and a memfd within 65536 bytes by
+/// `fstat`, both before it is read; then its four seals, its count and its
+/// digest against the enter's. Its bytes ride the opener as one JSON string,
+/// so bytes that are not UTF-8 refuse too, which the schema grammar admin
+/// judged them by never passes. Nothing else in them is parsed. Answers the
+/// bytes, or why the enter is refused.
+fn judge_schema_memfd(
+    memfd: &OwnedFd,
+    named: &weaver_types::EnterSchema,
+) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let bound = weaver_types::SCHEMA_FILE_BOUND;
+    if named.bytes == 0 || named.bytes > bound as u64 {
+        return Err(format!(
+            "the enter names a schema of {} bytes, outside 1 to {bound}",
+            named.bytes
+        ));
+    }
+    let bytes = read_sealed_memfd(memfd, bound, "laid schema's")?;
+    if bytes.len() as u64 != named.bytes {
+        return Err(format!(
+            "the laid schema's memfd holds {} bytes, the enter names {}",
+            bytes.len(),
+            named.bytes
+        ));
+    }
+    if format!("{:x}", Sha256::digest(&bytes)) != named.sha256 {
+        return Err("the laid schema's bytes do not digest to the enter's sha256".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "the laid schema's bytes are not UTF-8".into())
 }
 
 /// **The act records' bounds agree on both sides of the crate line**: the
@@ -774,24 +809,46 @@ fn acts_drain_bound() -> std::time::Duration {
     ACTS_DRAIN_BOUND
 }
 
-/// **Which received descriptor is the act records' memfd**
-/// (`weaver-admin-harness-contract` section 3): where the enter names `acts`,
-/// the last one present after the sink, whichever slot arrival order put it
-/// in, and none otherwise, a fourth descriptor no enter names closed unread.
-/// Answers the state channel's end, the entries memfd and the acts memfd.
-fn take_acts_memfd(
+/// **The descriptors an enter was handed past the sink**, each told apart
+/// by what the enter names (`weaver-admin-harness-contract` section 3).
+#[derive(Default)]
+pub(crate) struct Handed {
+    pub(crate) state_end: Option<OwnedFd>,
+    pub(crate) entries: Option<OwnedFd>,
+    pub(crate) schema: Option<OwnedFd>,
+    pub(crate) acts: Option<OwnedFd>,
+}
+
+/// **Which received descriptor is which** (`weaver-admin-harness-contract`
+/// section 3): the supply order is the sink, the state channel's end, a
+/// state-form install's entries, the laid schema's and the act records', each
+/// closing up where an earlier one was not sent. So where the enter names
+/// `acts` the last one present after the sink is theirs, where it names
+/// `schema` the last one left is the schema's, and the state channel's end
+/// and the entries take what stands before them in that order. A descriptor
+/// no enter names stays in its slot and is closed unread where nothing reads
+/// it.
+fn take_named_memfds(
+    names_schema: bool,
     names_acts: bool,
-    mut state_end: Option<OwnedFd>,
-    mut entries: Option<OwnedFd>,
-    fourth: Option<OwnedFd>,
-) -> (Option<OwnedFd>, Option<OwnedFd>, Option<OwnedFd>) {
-    if !names_acts {
-        return (state_end, entries, None);
+    state_end: Option<OwnedFd>,
+    entries: Option<OwnedFd>,
+    later: [Option<OwnedFd>; 2],
+) -> Handed {
+    let mut present: Vec<OwnedFd> = [state_end, entries]
+        .into_iter()
+        .chain(later)
+        .flatten()
+        .collect();
+    let acts = if names_acts { present.pop() } else { None };
+    let schema = if names_schema { present.pop() } else { None };
+    let mut rest = present.into_iter();
+    Handed {
+        state_end: rest.next(),
+        entries: rest.next(),
+        schema,
+        acts,
     }
-    let acts = fourth
-        .or_else(|| entries.take())
-        .or_else(|| state_end.take());
-    (state_end, entries, acts)
 }
 
 /// **Admin's handed act records, judged before `load`**
@@ -813,7 +870,7 @@ fn judge_acts_memfd(
             named.count
         ));
     }
-    let bytes = read_sealed_memfd(memfd, HANDED_ACTS_BYTES as usize, "acts")?;
+    let bytes = read_sealed_memfd(memfd, HANDED_ACTS_BYTES as usize, "acts'")?;
     if format!("{:x}", Sha256::digest(&bytes)) != named.sha256 {
         return Err("the acts' bytes do not digest to the enter's sha256".into());
     }
@@ -1005,7 +1062,7 @@ impl Harness {
                 Ok(Wake::Connection) => {
                     let connection = pending.take().expect("the wake proved a connection");
                     let received = connection.recv_with_descriptor();
-                    let (envelope, sink, state_end, entries, fourth) = match received {
+                    let (envelope, sink, state_end, entries, fourth, fifth) = match received {
                         Ok(received) => received,
                         // The verb answered and admin closed. Ordinary, and
                         // not an ending: the run is held across connections,
@@ -1040,7 +1097,7 @@ impl Harness {
                         sink,
                         state_end,
                         entries,
-                        fourth,
+                        [fourth, fifth],
                     ) {
                         Ok(Some(outcome)) => return Ok(outcome),
                         // The verb answered and the run stands: the same
@@ -2009,15 +2066,24 @@ impl Harness {
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
     ) -> Result<Option<Outcome>, ChannelFault> {
-        self.dispatch_handed(connection, exchange, directive, sink, state_end, None, None)
+        self.dispatch_handed(
+            connection,
+            exchange,
+            directive,
+            sink,
+            state_end,
+            None,
+            [None, None],
+        )
     }
 
-    /// [`Self::dispatch_on`] with the third and fourth descriptors the
-    /// message carried (`weaver-admin-harness-contract` section 3): a
-    /// state-form seed's entries memfd, which only a `Seeding` enter reads,
-    /// and the act records' memfd, the last descriptor present where the enter
-    /// names `acts`. Under every other directive and binding they are closed
-    /// unread, as a surplus descriptor always was.
+    /// [`Self::dispatch_on`] with the third to fifth descriptors the message
+    /// carried (`weaver-admin-harness-contract` section 3): a state-form
+    /// seed's entries memfd, which only a `Seeding` enter reads, the laid
+    /// schema's memfd where the enter names `schema`, and the act records'
+    /// memfd, the last descriptor present where the enter names `acts`. Under
+    /// every other directive and binding they are closed unread, as a surplus
+    /// descriptor always was.
     #[allow(clippy::too_many_arguments)]
     fn dispatch_handed(
         &mut self,
@@ -2027,7 +2093,7 @@ impl Harness {
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
         entries: Option<OwnedFd>,
-        fourth: Option<OwnedFd>,
+        later: [Option<OwnedFd>; 2],
     ) -> Result<Option<Outcome>, ChannelFault> {
         match (&mut self.state, directive) {
             (ChannelState::BeforeEnter, LifecycleDirective::Enter { payload }) => {
@@ -2038,9 +2104,14 @@ impl Harness {
                     return self
                         .enter_diagnostic_managed(connection, exchange, *payload, sink, state_end);
                 }
-                let (state_end, entries, acts) =
-                    take_acts_memfd(payload.acts.is_some(), state_end, entries, fourth);
-                match self.enter_handed(*payload, sink, state_end, entries, acts) {
+                let handed = take_named_memfds(
+                    payload.schema.is_some(),
+                    payload.acts.is_some(),
+                    state_end,
+                    entries,
+                    later,
+                );
+                match self.enter_handed(*payload, sink, handed) {
                     Ok(mut run) => {
                         if let Some(seat) = run.diagnostic.as_mut() {
                             seat.admitted = true;
@@ -2242,32 +2313,38 @@ impl Harness {
         sink: Option<OwnedFd>,
         state_end: Option<OwnedFd>,
     ) -> Result<Run, EnterFailure> {
-        self.enter_with_setup(payload, sink, state_end, None, None, None)
+        let handed = Handed {
+            state_end,
+            ..Handed::default()
+        };
+        self.enter_with_setup(payload, sink, handed, None)
     }
 
-    /// [`Self::enter`] with a state-form seed's entries memfd, the enter's
-    /// third descriptor, and the act records' memfd, its last
-    /// (`weaver-admin-harness-contract` section 3).
+    /// [`Self::enter`] with every descriptor past the sink, a state-form
+    /// seed's entries memfd, the laid schema's and the act records' among
+    /// them (`weaver-admin-harness-contract` section 3).
     fn enter_handed(
         &mut self,
         payload: weaver_types::EnterPayload,
         sink: Option<OwnedFd>,
-        state_end: Option<OwnedFd>,
-        entries: Option<OwnedFd>,
-        acts: Option<OwnedFd>,
+        handed: Handed,
     ) -> Result<Run, EnterFailure> {
-        self.enter_with_setup(payload, sink, state_end, entries, acts, None)
+        self.enter_with_setup(payload, sink, handed, None)
     }
 
     fn enter_with_setup(
         &self,
         payload: weaver_types::EnterPayload,
         sink: Option<OwnedFd>,
-        state_end: Option<OwnedFd>,
-        entries_memfd: Option<OwnedFd>,
-        acts_memfd: Option<OwnedFd>,
+        handed: Handed,
         mut setup: Option<&mut diagnostic_setup::Setup<'_>>,
     ) -> Result<Run, EnterFailure> {
+        let Handed {
+            state_end,
+            entries: entries_memfd,
+            schema: schema_memfd,
+            acts: acts_memfd,
+        } = handed;
         let state_member = state_end.is_some();
         // **The SPU instruction agrees with the binding**, per
         // `weaver-types-Spec` section 4.2: absent under `Seeding` alone, and
@@ -2305,6 +2382,39 @@ impl Harness {
             }
         };
         drop(acts_memfd);
+        // **The laid schema is judged before anything is authored**
+        // (`weaver-harness-Spec` section 6.1): a diagnostic enter naming
+        // `schema` is refused, and where a serving or `Seeding` enter names
+        // it, the memfd stands, its named count and size are within 65536
+        // bytes before it is read, and its seals, count and digest hold. Any
+        // that fails refuses the enter before `load`. A memfd no enter names
+        // is closed unread.
+        let laid_schema = match &payload.schema {
+            None => None,
+            Some(named) => {
+                let judged = match schema_memfd.as_ref() {
+                    _ if matches!(payload.binding, weaver_types::EnterBinding::Diagnostic) => {
+                        Err("a diagnostic enter names a schema".to_string())
+                    }
+                    None => Err("the enter names a schema and carries no memfd".to_string()),
+                    Some(memfd) => judge_schema_memfd(memfd, named),
+                };
+                match judged {
+                    Ok(bytes) => Some(weaver_trace::LaidSchema {
+                        sha256: named.sha256.clone(),
+                        bytes,
+                    }),
+                    Err(why) => {
+                        eprintln!(
+                            "{}",
+                            serde_json::json!({"organ": "harness", "refusal": "laid-schema", "why": why})
+                        );
+                        return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
+                    }
+                }
+            }
+        };
+        drop(schema_memfd);
         // **A `Seeding` run's prompt is judged before anything is
         // authored**, per `weaver-harness-Spec` section 6.1: the text not
         // empty, holding no control character but tab, line feed and
@@ -2514,7 +2624,19 @@ impl Harness {
                     // amended term: the custodian bounds its answers to it,
                     // so a store holding an earlier session answers within
                     // the running one.
-                    if let Ok(tee) = weaver_trace::Tee::open(channel, session.0.clone(), election) {
+                    // **The laid schema rides the opener** where the enter
+                    // carried one (`weaver-harness-state-contract` section
+                    // 2), sent blocking under its timeout. An opener that
+                    // does not cross whole shuts the channel down and stands
+                    // no state seam, so no `restored` ask goes out: a member
+                    // with no seam refuses the enter `DescriptorsUnusable`
+                    // before `load` below, a `Seeding` enter included.
+                    if let Ok(tee) = weaver_trace::Tee::open(
+                        channel,
+                        session.0.clone(),
+                        election,
+                        laid_schema.clone(),
+                    ) {
                         recorder.attach_tee(tee);
                         state_seam = ask_end.ok().map(crate::state::StateSeam::new);
                     }
@@ -2531,7 +2653,7 @@ impl Harness {
                 // eaten as an opener naming no session. The harness sends
                 // it here, the same rendering the tee would have sent.
                 None => {
-                    let frame = weaver_trace::opener(&session.0, &election);
+                    let frame = weaver_trace::opener(&session.0, &election, None);
                     state_seam =
                         crate::state::StateSeam::open_diagnostic(channel, frame.as_bytes());
                 }
@@ -2645,6 +2767,18 @@ impl Harness {
                 weaver_types::TurnContext::Continuous => weaver_trace::TurnContext::Continuous,
                 weaver_types::TurnContext::Independent => weaver_trace::TurnContext::Independent,
             },
+            // **The agent's schema is the enter's** (`weaver-trace-Spec`
+            // section 3): the laid file's sha256 and the declaration's
+            // version and origin, copied from what admin judged and read
+            // from no deployment.
+            schema: payload
+                .schema
+                .as_ref()
+                .map(|named| weaver_trace::SchemaIdentity {
+                    sha256: named.sha256.clone(),
+                    version: named.version,
+                    origin: named.origin.clone(),
+                }),
         };
         // **Every serving enter where the member stands asks `restored`
         // before it authors `load`**, per `weaver-harness-Spec` section 6.1
@@ -2661,16 +2795,18 @@ impl Harness {
         // (#99, K8; survey S19): no member stands to have restored it, so
         // the `load` would name state nothing restored, and the arm that
         // skips the ask is the one where nothing is named.
-        // **A `Seeding` run asks the member nothing before `load`**, per
-        // `weaver-harness-Spec` section 6.1: no save point is restored, so
-        // there is no `restored` to agree with. Its member must stand, since
-        // a prompt held nowhere is seated nowhere.
+        // **A `Seeding` run asks it too**, per `weaver-harness-Spec` section
+        // 6.1 on the rulings of 2026-12-11, so a laid schema that does not
+        // stand, a named query it cannot prove among it, refuses an install
+        // as it refuses a load. It names no lineage, so the answer must carry
+        // no stamp. Its member must stand, since a prompt held nowhere is
+        // seated nowhere.
         if seeding.is_some() && state_seam.is_none() {
             return Err(EnterFailure::BeforeLoad(
                 LifecycleRefusal::DescriptorsUnusable,
             ));
         }
-        if !diagnostic && seeding.is_none() {
+        if !diagnostic {
             let answered = match (state_member, state_seam.as_mut()) {
                 (false, None) if payload.restore.is_some() => {
                     return Err(EnterFailure::BeforeLoad(

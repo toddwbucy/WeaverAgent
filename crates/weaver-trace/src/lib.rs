@@ -160,13 +160,13 @@ pub use event::{
     Envelope, Event, Finish, FlushCounts, GrantSurface, InvalidUtf8, Kind, LOOP_ASK_LINE_BOUND,
     Line, Lineage, LoopAsk, LoopIdentity, MemberRelease, ModelField, ModelOutput, Payload,
     RecallAccount, RecallAsk, RecallVerb, RecalledIdentity, Release, ReleaseOutcome, Reply, Reset,
-    RunRef, STATE_WRITE_VALUE_BOUND, SavePointTaken, ScoreRatio, SessionRef, StateWrite,
-    StopReason, StoreIdentity, Subsystem, TaskScore, TurnClose, TurnContext, TurnRef, TurnStarted,
-    UnloadClose, Written, raw_payload,
+    RunRef, STATE_WRITE_VALUE_BOUND, SavePointTaken, SchemaIdentity, ScoreRatio, SessionRef,
+    StateWrite, StopReason, StoreIdentity, Subsystem, TaskScore, TurnClose, TurnContext, TurnRef,
+    TurnStarted, UnloadClose, Written, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};
-pub use tee::{ElectedKind, Election, Tee, distill, opener};
+pub use tee::{ElectedKind, Election, LaidSchema, OPENER_SEND_TIMEOUT, Tee, distill, opener};
 pub use writer::{
     Boundary, Drained, HIGH_WATER_MARK, Pressure, QUEUE_DEPTH, Recorder, TurnlessWrites,
     UNLOAD_RESERVE, payload_pairing_licensed,

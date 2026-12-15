@@ -3025,10 +3025,11 @@ and "a new prompt replaces the old". Admin's `install-state` verb stands the run
 (`weaver-admin-Spec` sections 4 and 6), and its enter, `EnterBinding::Seeding`, carries
 the prompt's text and neither a gate instruction nor an SPU instruction
 (`weaver-types-Spec` section 4). This crate then, in order: forks no gate, no SPU and no
-loop, and opens no decode session; asks the member nothing before `load`, neither
-`restored`, since no save point is restored, nor `identity`, since the run seats
-nothing; attaches the state tee, as a serving enter attaches it, before it authors
-anything, so the prompt reaches state and not the record alone; authors `load`; authors
+loop, and opens no decode session; attaches the state tee, as a serving enter attaches
+it, before it authors anything, so the prompt reaches state and not the record alone;
+asks the member `restored`, as every serving enter where the member stands asks it
+(below), the answer naming no lineage since no save point is restored, and never
+`identity`, since the run seats nothing; authors `load`; authors
 the prompt, one `system` message of the text verbatim, turnless through the identity
 door, so the record and the tee carry it, the tee carrying it whole under every election
 by the turnless `message.system` floor (`weaver-trace-Spec` section 11); where the
@@ -3070,8 +3071,13 @@ the agent owns its schema and nothing on the agent's side changes it: admin read
 schema file at the inventory and carries it on the enter in its own sealed memfd, after
 the sink, the state channel's end and a state-form install's entries memfd and before
 the act records' memfd (`weaver-admin-Spec` section 4, `weaver-admin-harness-contract`
-section 3), and this crate carries its bytes and their sha256 unchanged in the state
-channel's opener (`weaver-harness-state-contract` section 2), under the serving and the
+section 3). Before `load` this crate judges the enter's byte count, from 1 to 65536, and the
+memfd's size by `fstat` before reading it, then its four seals, its count and its sha256
+against the enter's, and bytes that are not UTF-8, since they ride the opener as one
+JSON string and the schema grammar admin judged them by never passes such bytes; any
+that fails refuses the enter `Malformed` before `load`, as a diagnostic enter naming
+`schema` does. It parses nothing else in them, and carries the bytes and their sha256
+unchanged in the state channel's opener (`weaver-harness-state-contract` section 2), under the serving and the
 `Seeding` binding alike, holding no opinion about what it says. `Tee::open` sends that
 opener blocking, under a send timeout of ten seconds, before the channel turns
 nonblocking

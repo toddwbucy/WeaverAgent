@@ -206,9 +206,10 @@ fn received_descriptors_are_close_on_exec() {
     let state_end = OwnedFd::from(state_end);
     peer.send_with_descriptors(&directive(7, "alpha"), sink.as_fd(), state_end.as_fd())
         .expect("send with descriptors");
-    let (envelope, received_sink, received_end, received_entries, received_fourth) =
+    let (envelope, received_sink, received_end, received_entries, received_fourth, received_fifth) =
         near.recv_with_descriptor().expect("receive");
     assert!(received_fourth.is_none());
+    assert!(received_fifth.is_none());
     assert!(
         received_entries.is_none(),
         "two descriptors sent, two received"
@@ -240,7 +241,7 @@ fn received_descriptors_are_close_on_exec() {
         memfd.as_fd(),
     )
     .expect("send with entries");
-    let (envelope, _, _, received_entries, _) = near.recv_with_descriptor().expect("receive");
+    let (envelope, _, _, received_entries, _, _) = near.recv_with_descriptor().expect("receive");
     assert_eq!(envelope.exchange.ordinal, 8);
     let received_entries = received_entries.expect("the memfd crossed third");
     assert!(cloexec_set(received_entries.as_fd()));
@@ -264,10 +265,38 @@ fn received_descriptors_are_close_on_exec() {
         ],
     )
     .expect("send with acts");
-    let (envelope, _, _, _, received_fourth) = near.recv_with_descriptor().expect("receive");
+    let (envelope, _, _, _, received_fourth, received_fifth) =
+        near.recv_with_descriptor().expect("receive");
     assert_eq!(envelope.exchange.ordinal, 9);
     let received_fourth = received_fourth.expect("the fourth crossed");
     assert!(cloexec_set(received_fourth.as_fd()));
+    assert!(received_fifth.is_none());
+
+    // **The laid schema's memfd crosses before the act records'**
+    // (`weaver-admin-harness-contract` section 3): with a state-form seed's
+    // entries both cross, the fifth last, close-on-exec as the others.
+    // Perturbation: drop the fifth slot, and the acts' memfd is closed as
+    // surplus.
+    peer.send_with_fds(
+        &directive(10, "alpha"),
+        &[
+            sink.as_fd(),
+            state_end.as_fd(),
+            memfd.as_fd(),
+            memfd.as_fd(),
+            memfd.as_fd(),
+        ],
+    )
+    .expect("send with the schema and acts");
+    let (envelope, _, _, _, received_fourth, received_fifth) =
+        near.recv_with_descriptor().expect("receive");
+    assert_eq!(envelope.exchange.ordinal, 10);
+    assert!(cloexec_set(
+        received_fourth.expect("the fourth crossed").as_fd()
+    ));
+    assert!(cloexec_set(
+        received_fifth.expect("the fifth crossed").as_fd()
+    ));
 }
 
 /// Relocate a descriptor above the range `place_child_ends` overwrites.
