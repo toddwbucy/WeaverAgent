@@ -1809,6 +1809,12 @@ the generation's**, not the load's. The Open answer's `adapter` keeps the declar
 scale. Both are inside the SPU's splices, so this crate names no member for them. The
 scale is written as the f32 itself, `0` for the base model, never `-0`.
 
+**Two names in the request's splice are reserved for batching, `sequence` and
+`batch`** (SCL-4). Neither is rendered today, and a request without them records a
+generation decoded alone on sequence 0, as every forward pass is today
+(`weaver-spu-Spec` section 4.1, SCL-5). They are the SPU's, inside its splice, so this
+crate names no member for them either.
+
 **`model.context` records each context the session makes**, the load's included, on
 the same approval (SCL-3 and SCL-4). A KV cache holds tokens computed at one scale, so
 the SPU holds one context for each scale the session uses, and the record says which

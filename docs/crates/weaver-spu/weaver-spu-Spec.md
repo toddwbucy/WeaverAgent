@@ -1166,6 +1166,13 @@ The `engine` block is one object. Its members are in this order.
 
 The engine's `defrag_thold` is not recorded: this engine ignores it.
 
+**The engine's `n_seq_max` is set and not recorded.** It is 1 in every session, set
+explicitly (section 4.1, the adapter scale amendment SCL-5), so no two records can
+differ by it. In a split cache the engine divides a context's cells among its
+sequences, `n_ctx` divided by `n_seq_max` and padded to 256 (`llama-context.cpp` at
+`e21cdc11`). So a value above 1 changes each sequence's capacity as well as what a
+forward pass may hold. The amendment that lifts SCL-5 adds it to `set` as `n_seq_max`.
+
 **Each `set` value is read from the parameters the engine was handed**, the context's
 (`theta::ContextSet::of`) and the model's, and not from the constants that built them.
 So the record states what the engine received.
@@ -1345,9 +1352,15 @@ scale amendment, SCL-5). No batch holds two requests, two contexts or two scales
 device pair splits one context's layers across the pair (the device pair amendment,
 PAIR-3) and runs the same `decode_at`, so the same rule holds. The native pair carries
 no adapter and runs a batch of one, and a scale refuses there. A context's sequence
-count is 1, the engine's default at both pins, and the engine sets it explicitly so
-that a later default does not change it. Its tests are guards (section 10): nothing at
-either pin batches today, so they hold the rule against a later change.
+count, `n_seq_max`, is 1, the engine's default at both pins, and the engine sets it
+explicitly so that a later default does not change it (section 3.1.1). Its tests are
+guards (section 10): nothing at either pin batches today, so they hold the rule against
+a later change. **The rule is the operator's for now, not a measured limit.** A later
+amendment may lift it on the operator's ruling, when WeaverTrain's measurement at the
+current pin and its repeat at llama.cpp v1.1.1, still owed, show run to run bitwise and
+a batch repeating as a batch at the pin that will serve (SCL-5, which states the
+figures). The adapter scale amendment's SCL-5 also proposes, not adopted, that a
+batched generation replays as its batch on the same device class, build and precision.
 
 ```graph
 node: spu-backend-from-artifact
@@ -1440,8 +1453,12 @@ reduces it at all, the close over a backend fault clearing the account with the 
 per charter sections 13.3 and 13.13.
 
 **One context per scale**, on the operator's approval of 2026-12-15 (the adapter scale
-amendment, SCL-3). A KV cache holds tokens computed at one scale, and no cache is
-extended, re-fed, read or measured at another. The pinned engine attaches an adapter
+amendment, SCL-3). The rule it meets holds for every generation however the engine
+schedules it: each is computed at the one scale it names, and attends only to its own
+sequence's resident tokens, computed at that scale. So a KV cache holds tokens computed
+at one scale, and no cache is extended, re-fed, read or measured at another. Today one
+context per scale meets it together with one request per forward pass (section 4.1).
+The pinned engine attaches an adapter
 per context, and its set call does not touch the KV cache (section 3.1). So the GGUF
 engine holds one context for each scale the session uses. Each context is made, attached
 once at its scale before its first token, and never set again, so the LoRA amendment's
@@ -2524,6 +2541,13 @@ identifier set in force, and `terminator`, the turn ender of the renderer the re
 entry names. The box is the request's rather than the measurement's on the rule the
 template identity settles just above: a bound is an input-side fact, what the generation
 was told, and the `finish` it explains is what was read off the answer.
+
+**Two names in the request's box are reserved for batching, `sequence` and `batch`**
+(the adapter scale amendment SCL-4). Neither is rendered today, and no other member
+takes either name. `sequence` will name the sequence a generation decoded on, and
+`batch` the generations that shared its forward passes and how those passes were formed.
+Their absence means what section 4.1 holds: sequence 0, alone in every forward pass.
+The amendment that lifts that rule settles their shapes.
 
 **Each context's opening travels as the `context` intermediate**, sent before the
 stream of the generation that made it, per the adapter scale amendment SCL-3 and SCL-4:
