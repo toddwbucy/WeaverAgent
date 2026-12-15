@@ -1670,6 +1670,9 @@ job_refuses j4 fc-job-userdel '^Not finished\. userdel did not take out maker: u
 # The cut. A refusal at each step before it leaves the preparing account, its key, its sudo
 # rule and the host keys standing, and a second start then finishes. Fields: the world's
 # name, how the step is made to refuse, how it is put right, and the refusal's words.
+# Words a program said that name a path in the scratch folder are read up to that path,
+# since the job keeps 200 characters of them (said), and a deeper folder, as in a
+# perturbation driver's copy, puts their end past the cut.
 way_in() {
     local r=$S/w/$1/root
     grep -q '^maker:' "$r/etc/passwd" && [ -f "$r$(awk -F: '$1 == "maker" { print $6 }' "$r/etc/passwd")/.ssh/authorized_keys" ] && [ -f "$r/etc/sudoers.d/90-cloud-init-users" ] \
@@ -1705,14 +1708,14 @@ ssh-link-late|echo "rm -rf root/root/.ssh && mkdir -p root/srv/keys && ln -s /sr
 procs|echo 999 >procs|echo 0 >procs|^Not finished\. Processes of maker still run 30 seconds after its last session ended\.$
 useradd|touch useradd-fails|rm useradd-fails|^Not finished\. useradd did not make weaver: useradd: cannot lock
 useradd-partway|touch useradd-partway|rm useradd-partway|^Not finished\. useradd did not make weaver: useradd: cannot set SELinux context
-record|chmod 0555 root/var/lib|chmod 0755 root/var/lib|^Not finished\. The job's record of weaver could not be written in /var/lib/weaver-finish: mkdir: cannot create directory .*Permission denied$
+record|chmod 0555 root/var/lib|chmod 0755 root/var/lib|^Not finished\. The job's record of weaver could not be written in /var/lib/weaver-finish: mkdir: cannot create directory 
 chpasswd|touch chpasswd-fails|rm chpasswd-fails|^Not finished\. chpasswd did not set weaver's first password: chpasswd: cannot open
 chage|touch chage-fails|rm chage-fails|^Not finished\. chage did not expire weaver's first password: chage: cannot lock
 usermod|touch usermod-fails|rm usermod-fails|^Not finished\. usermod did not lock root's password: usermod: cannot lock
 dnf|touch dnf-fails|rm dnf-fails|^Not finished\. dnf did not empty the package caches: Failed to clean cache
 dnf-hang|echo "dnf clean all" >hangs|rm hangs|^Not finished\. dnf clean all did not end within 120 seconds\.$
 dnf-killed|echo "dnf clean all" >killed|rm killed|^Not finished\. dnf clean all did not end within 120 seconds\.$
-hosts-read|chmod 0000 root/etc/hosts|chmod 0644 root/etc/hosts|^Not finished\. /etc/hosts could not be read: cat: .*/etc/hosts: Permission denied$
+hosts-read|chmod 0000 root/etc/hosts|chmod 0644 root/etc/hosts|^Not finished\. /etc/hosts could not be read: cat: /
 hosts|chmod 0444 root/etc/hosts|chmod 0644 root/etc/hosts|^Not finished\. /etc/hosts could not be written: .+$
 timers|touch timers-stop-fails|rm timers-stop-fails|^Not finished\. The timers did not stop, so one could write its stamp again after the cut: Failed to stop logrotate\.timer: Transaction is destructive\.$
 timers-hang|echo "systemctl stop *.timer" >hangs|rm hangs|^Not finished\. systemctl stop \*\.timer did not end within 120 seconds\.$
@@ -1741,7 +1744,7 @@ grep -q '^weaver does not stand\. See to it, then run start again\.$' "$S/out/fc
     && ok "  a useradd that fails before writing the account says weaver does not stand" || bad "finish-copy job: useradd failing did not say weaver's state"
 # The clean-up of a starting account that fails says the copy holds it half made.
 copy j-halfmade; w=$S/w/j-halfmade; chmod 0555 "$w/root/var/lib"; touch "$w/userdel-fails"
-job_refuses j-halfmade fc-job-halfmade "^Not finished\. The job's record of weaver could not be written in /var/lib/weaver-finish: mkdir: cannot create directory .*Permission denied$" "a record that cannot be written, and a clean-up that fails, refuse"
+job_refuses j-halfmade fc-job-halfmade "^Not finished\. The job's record of weaver could not be written in /var/lib/weaver-finish: mkdir: cannot create directory " "a record that cannot be written, and a clean-up that fails, refuse"
 chmod 0755 "$w/root/var/lib"
 grep -q '^weaver stands half made, and userdel could not take it out: userdel: user weaver is currently used by process 4242\. Take it out with userdel -r weaver, then run start again\.$' "$S/out/fc-job-halfmade.txt" \
     && grep -q '^weaver:' "$w/root/etc/passwd" && way_in j-halfmade \

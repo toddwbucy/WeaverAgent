@@ -1034,7 +1034,9 @@ walk() {
     local k=$S/kit-$1 w=$S/w/$2 c=$3 f=$T/$3.txt d=$4
     seal "$2"; shift 4
     { printf '## %s\n## %s\n\n' "$c" "$d"; } >"$f"
-    env -i HOME="$S" LANG=C.UTF-8 PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" "$@" \
+    # The interrupt at its default, as a login shell starts the walk: a script that runs
+    # this test with & starts it with the interrupt ignored, which no shell can undo.
+    env -i --default-signal=INT HOME="$S" LANG=C.UTF-8 PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" "$@" \
         bash "$k/weaver-setup" >>"$f" 2>&1
 }
 # prompt WORLD: W0, the login snippet, sourced by an interactive shell
@@ -1907,10 +1909,15 @@ world pi; echo hang >"$S/w/pi/web/pair-outcomes"
   walk root pi pair-interrupted "Ctrl-C at the pairing code, while the call waits for it to be entered." < <(printf %s "$DISKS$PAIR") &
   j=$!
   for i in $(seq 100); do grep -q '^This screen goes on by itself once the pairing is finalized\.$' "$T/pair-interrupted.txt" 2>/dev/null && [ -s "$S/w/pi/pair-pid" ] && break; sleep 0.1; done
-  kill -INT -- "-$j"; wait "$j" )
+  kill -INT -- "-$j"; wait "$j"; echo "$?" >"$S/w/pi/walk-rc" )
+# A walk that outlived the interrupt waits out the call, which ends by itself, so the
+# call's end below is read only where the interrupt ended the walk at the code.
+if [ "$(cat "$S/w/pi/walk-rc" 2>/dev/null)" = 130 ] && ! grep -q '^The code expired before it was entered\.$' "$T/pair-interrupted.txt"; then
+    ok "W7: Ctrl-C at the pairing code ends the walk there"
+else bad "W7: the walk outlived Ctrl-C at the pairing code (exit $(cat "$S/w/pi/walk-rc" 2>/dev/null)), so the call's end proves nothing"; fi
 pp=$(cat "$S/w/pi/pair-pid" 2>/dev/null)
 for i in $(seq 30); do [ -n "$pp" ] && kill -0 "$pp" 2>/dev/null || break; sleep 0.1; done
-if [ -n "$pp" ] && ! kill -0 "$pp" 2>/dev/null; then ok "W7: Ctrl-C at the pairing code ends the call waiting for it"
+if [ -n "$pp" ] && ! kill -0 "$pp" 2>/dev/null; then ok "  and ends the call waiting for it"
 else bad "W7: the call waiting for the code outlived the walk (${pp:-no pid})"; fi
 rc=$(rc_of walk root pi pair-interrupted-again "The walk typed again after Ctrl-C at the pairing code; stopped at its first question." </dev/null)
 lacks "  and the walk typed again is not held out" pair-interrupted-again 'already running'
