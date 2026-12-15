@@ -348,7 +348,10 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::StateWrite
         // Admin's act records stand in a serving or seeding run alone: a
         // diagnostic enter is handed none (`weaver-harness-Spec` section 6.1).
-        | Kind::AdminAct => {
+        | Kind::AdminAct
+        // The diagnostic vocabulary holds no `model.context` until
+        // `weaver-diagnostic-Spec` section 3.2 names one (SCL-4).
+        | Kind::ModelContext => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -387,10 +390,23 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
                 P::TurnClosed(TurnClose::Clean { .. }) => diagnostic_raw(&serde_json::json!({
                     "close": "clean"
                 }))?,
-                P::Flush(counts) => diagnostic_raw(&serde_json::json!({
+                // **A cut at a scale is outside the diagnostic vocabulary**
+                // until `weaver-diagnostic-Spec` section 3.2 names a scale
+                // (SCL-4): the interim replay cuts at the declared scale, and
+                // a numbered scale refuses rather than crossing without it.
+                P::Flush(counts) if counts.scale.is_none() => diagnostic_raw(&serde_json::json!({
                     "resident_before": counts.resident_before,
                     "resident_after": counts.resident_after,
                 }))?,
+                P::Elision(span) if span.scale.is_none() => diagnostic_raw(&serde_json::json!({
+                    "from": span.from,
+                    "to": span.to,
+                    "resident_before": span.resident_before,
+                    "resident_after": span.resident_after,
+                }))?,
+                P::Flush(_) | P::Elision(_) => {
+                    return Err(RecordFailure::OutsideDiagnosticVocabulary);
+                }
                 P::Message(raw)
                 | P::Fault(raw)
                 | P::ModelRequest(raw)
@@ -484,6 +500,7 @@ fn convert_shared(
         | K::ToolCallCompleted
         | K::ClassifyRequest
         | K::ClassifyOutput
+        | K::ModelContext
         // Serving recall has no legacy RecallAccount payload variant.
         | K::Recall
         | K::ToolReturnRejected

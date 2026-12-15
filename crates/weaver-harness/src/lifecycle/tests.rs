@@ -43,7 +43,7 @@ fn diagnostic_open_retains_each_evidence_cause_and_the_original_refusal() {
             diagnostic,
         );
         peer.join().unwrap();
-        result
+        result.map(|(limit, _)| limit)
     }
     let raw = |value: serde_json::Value| {
         serde_json::value::RawValue::from_string(value.to_string()).unwrap()
@@ -362,7 +362,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
                 drain_bound: None,
                 wind_down_bound: None,
             },
-            fullness: None,
+            contexts: crate::contexts::Contexts::default(),
             pressure_reported: false,
             turn_in_flight: turn.map(|t| TurnKey(t.to_string())),
             spu_ordinal: 0,
@@ -4111,6 +4111,7 @@ fn the_turn_rehearses_on_the_device() {
         kinds,
         vec![
             "load",
+            "model.context",
             "turn.started",
             "message.user",
             "model.request",
@@ -10286,7 +10287,8 @@ fn opening_requires_the_complete_paired_answer_and_not_a_measurement() {
             send(peer.as_fd().as_raw_fd(), body.as_bytes(), MsgFlags::empty()).unwrap();
         });
         assert_eq!(
-            open_session(&decode, SessionId("paired-open".into()), vec![], false),
+            open_session(&decode, SessionId("paired-open".into()), vec![], false)
+                .map(|(limit, _)| limit),
             expected
         );
         task.join().unwrap();
@@ -10717,4 +10719,42 @@ fn each_end_a_loop_chooses_reaches_the_dialer() {
         matches!(harness.state, ChannelState::Entered(_)),
         "service goes on"
     );
+}
+
+/// **The load's context is recorded after `load`, with its declared scale
+/// and the adapter's identity alone** (`weaver-trace-Spec` section 3,
+/// SCL-4): no prefix and no placement, so the Open's evidence stays out of
+/// the record.
+///
+/// Perturbation: write the Open measurement's prefix into the load's
+/// context, or drop its adapter, and this fails.
+#[test]
+fn the_loads_context_follows_load_with_its_scale_and_adapter_alone() {
+    let (mut run, _admin, scratch) = entered_run(None);
+    run.contexts = crate::contexts::Contexts::load(
+        Some(0.5),
+        Some(weaver_trace::ContextAdapter {
+            artifact: "/models/a.gguf".into(),
+            sha256: "d".repeat(64),
+        }),
+    );
+    run.record_load_context().expect("the context is recorded");
+    let _ = run
+        .recorder
+        .drain_by(std::time::Instant::now() + std::time::Duration::from_secs(5));
+    let held = std::fs::read_to_string(&scratch.0).expect("the sink reads back");
+    let events: Vec<serde_json::Value> = held
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line parses"))
+        .collect();
+    let kinds: Vec<&str> = events.iter().filter_map(|e| e["kind"].as_str()).collect();
+    assert_eq!(kinds, ["load", "model.context"], "{kinds:?}");
+    assert_eq!(
+        events[1]["payload"],
+        serde_json::json!({
+            "scale": 0.5,
+            "adapter": {"artifact": "/models/a.gguf", "sha256": "d".repeat(64)},
+        })
+    );
+    assert!(events[1].get("turn").is_none(), "turnless");
 }

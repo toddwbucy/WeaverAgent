@@ -475,10 +475,10 @@ struct Run {
     /// the declaration carried no binding, which the port serves as the
     /// missing leg's absence.
     classify: Option<ClassifyArm>,
-    /// The session's fullness as the last generation carried it, granted to
-    /// the seat as the fullness read, per the context ports of the Spec's
-    /// section 6.
-    fullness: Option<(u64, u64)>,
+    /// The session's contexts, each with its fullness pair as its last
+    /// answer carried it, granted to the seat as the fullness read, per the
+    /// context ports of the Spec's section 6 (SCL-3).
+    contexts: crate::contexts::Contexts,
     /// Whether the recorder's pressure has been reported since it last
     /// crossed the high-water mark, per `weaver-harness-Spec` section 4.
     ///
@@ -847,6 +847,31 @@ fn judge_acts_memfd(
         ));
     }
     Ok(records)
+}
+
+impl Run {
+    /// **The load's `model.context`** (`weaver-trace-Spec` section 3,
+    /// SCL-4): the declared scale and the adapter's identity alone, written
+    /// turnless once the open stands. A diagnostic run writes none until
+    /// `weaver-diagnostic-Spec` section 3.2 names the kind. A write the
+    /// record did not take refuses the enter after `load`.
+    fn record_load_context(&mut self) -> Result<(), ()> {
+        if self.diagnostic.is_some() {
+            return Ok(());
+        }
+        let context = self.contexts.load_context();
+        let written = self.author.author(
+            &mut self.recorder,
+            Kind::ModelContext,
+            Subsystem::SpuDecoder,
+            None,
+            Some(Payload::ModelContext(context)),
+        );
+        if written.is_err() || self.recorder.failed() {
+            return Err(());
+        }
+        Ok(())
+    }
 }
 
 /// **One `admin.act` per handed record, directly after `load`**
@@ -1355,7 +1380,7 @@ impl Harness {
                     gate_port,
                     run.state.as_mut(),
                     run.classify.as_ref().map(|arm| &arm.channel),
-                    &mut run.fullness,
+                    &mut run.contexts,
                     &mut run.pressure_reported,
                     run.seated,
                     run.turn_context,
@@ -1695,7 +1720,7 @@ impl Harness {
             gate_port,
             run.state.as_mut(),
             run.classify.as_ref().map(|arm| &arm.channel),
-            &mut run.fullness,
+            &mut run.contexts,
             &mut run.pressure_reported,
             run.seated,
             run.turn_context,
@@ -2834,7 +2859,7 @@ impl Harness {
                 drain_bound: payload.drain_bound,
                 wind_down_bound: payload.wind_down_bound,
             },
-            fullness: None,
+            contexts: crate::contexts::Contexts::default(),
             pressure_reported: false,
             turn_in_flight: None,
             spu_ordinal: 0,
@@ -3201,9 +3226,20 @@ impl Harness {
             )
         };
         let generation_limit = match opened {
-            Ok(limit) => limit,
+            Ok((limit, contexts)) => {
+                run.contexts = contexts;
+                limit
+            }
             Err(refusal) => after_load!(run, refusal),
         };
+        // **The load's context reaches the record once the open stands**
+        // (`weaver-trace-Spec` section 3, SCL-4): its declared scale and the
+        // adapter's identity, after `load` and admin's acts. A diagnostic
+        // run's, after `replay.opened`, waits on a diagnostic kind
+        // (`weaver-diagnostic-Spec` section 3.2 names none).
+        if run.record_load_context().is_err() {
+            after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+        }
         // **The carried set stands once the session does**: the defaults read
         // at the enter and the ceiling the Open answer stated, one value for
         // every generation of the residency (`weaver-harness-Spec` section
@@ -3477,7 +3513,7 @@ impl Harness {
                     None,
                     run.state.as_mut(),
                     run.classify.as_ref().map(|arm| &arm.channel),
-                    &mut run.fullness,
+                    &mut run.contexts,
                     &mut run.pressure_reported,
                     run.seated,
                     run.turn_context,
@@ -4186,7 +4222,7 @@ fn open_session(
     session: SessionId,
     identity: Vec<weaver_traits::Message>,
     column_ask: bool,
-) -> Result<u64, LifecycleRefusal> {
+) -> Result<(u64, crate::contexts::Contexts), LifecycleRefusal> {
     open_session_with_diagnostic(
         decode,
         session,
@@ -4202,7 +4238,7 @@ fn open_session_with_diagnostic(
     identity: Vec<weaver_traits::Message>,
     column_ask: bool,
     diagnostic: &mut impl std::io::Write,
-) -> Result<u64, LifecycleRefusal> {
+) -> Result<(u64, crate::contexts::Contexts), LifecycleRefusal> {
     decode
         .send_directive(&TokenDirective::Open {
             session: session.clone(),
@@ -4217,14 +4253,19 @@ fn judge_open_reply(
     reply: Result<crate::channel::DecodeReply, ChannelFault>,
     session: &SessionId,
     diagnostic: &mut impl std::io::Write,
-) -> Result<u64, LifecycleRefusal> {
+) -> Result<(u64, crate::contexts::Contexts), LifecycleRefusal> {
     match reply {
         // Diagnostic and serving callers consume the paired wire too.
         // They validate its exact echo and evidence without authoring a new
         // diagnostic event.
         Ok(crate::channel::DecodeReply::Answer(TokenAnswer::Opened(opened))) => {
             crate::open_evidence::validate(&opened, session)
-                .map(|()| opened.generation_limit)
+                .map(|()| {
+                    (
+                        opened.generation_limit,
+                        crate::contexts::Contexts::from_open(&opened),
+                    )
+                })
                 .map_err(|cause| open_evidence_refusal(cause, diagnostic))
         }
         // The emission, matched by name: a fault at open is the residency

@@ -844,7 +844,9 @@ from the SPU's answer and never from the loop's argument, on the operator's appr
 of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-4). A cut refused
 `ScaleCacheFailed` records the refusal with its scale, so the record holds the close of
 that context. A `flush` or `elision` event without `scale` predates that amendment, and
-the replay refuses it by name. The two
+the replay refuses it by name once the election lands its replay rows. Until then the
+interim replay reads a recall that carries no scale and refuses neither (SCL-4's
+interim). The two
 were one shape in the first draft of the act that added elision and have not been since.
 The six model kinds carry their six own shapes, one each, `model.unrecovered_call`'s
 `UnrecoveredCall` spliced and `model.context`'s `ModelContext` shaped. The classify pair

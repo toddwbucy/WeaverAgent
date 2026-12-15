@@ -106,7 +106,7 @@ impl Far {
     fn decode(&self, pass: u64, tag: u64, text: &str) {
         let delta = json!([{"role": "user", "content": [{"type": "text", "text": text}]}]);
         self.send(&format!(
-            r#"{{"kind":"ask","pass":{pass},"tag":{tag},"ask":"decode","delta":{delta},"sampling":null,"adapter":null}}"#
+            r#"{{"kind":"ask","pass":{pass},"tag":{tag},"ask":"decode","delta":{delta},"sampling":null,"adapter":null,"scale":null}}"#
         ));
     }
     /// `end` under `tag` with `reply` as written.
@@ -137,7 +137,7 @@ impl Far {
 }
 
 fn hello_text() -> String {
-    format!(r#"{{"kind":"hello","version":"weaver-loop/3","wires_sha256":"{DIGEST}"}}"#)
+    format!(r#"{{"kind":"hello","version":"weaver-loop/4","wires_sha256":"{DIGEST}"}}"#)
 }
 
 fn quick() -> Bounds {
@@ -278,10 +278,14 @@ struct Stand {
     refuse_write: bool,
     /// Whether a `read` finds the member silent.
     silent_member: bool,
+    /// The scale each `fullness`, `flush` and `decode` reached the seat with,
+    /// by ask, in order.
+    scales: RefCell<Vec<(&'static str, Option<f32>)>>,
 }
 
 fn stand() -> Stand {
     Stand {
+        scales: RefCell::new(Vec::new()),
         calls: Vec::new(),
         reads: RefCell::new(Vec::new()),
         asked: Vec::new(),
@@ -372,12 +376,14 @@ impl Seat for Stand {
         thread::sleep(self.slow);
         self.seated
     }
-    fn fullness(&self) -> Option<(u64, u64)> {
+    fn fullness(&self, scale: Option<f32>) -> Option<(u64, u64)> {
         self.reads.borrow_mut().push("fullness");
+        self.scales.borrow_mut().push(("fullness", scale));
         self.fullness
     }
-    fn flush(&mut self, keep: u64) -> Option<(u64, u64)> {
+    fn flush(&mut self, keep: u64, scale: Option<f32>) -> Option<(u64, u64)> {
         self.calls.push(Call::Flush(keep));
+        self.scales.borrow_mut().push(("flush", scale));
         self.flush
     }
     fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<Recalled>> {
@@ -431,7 +437,9 @@ impl Seat for Stand {
         delta: Vec<Message>,
         sampling: Option<StepSampling>,
         adapter: Option<&str>,
+        scale: Option<f32>,
     ) -> Decoded {
+        self.scales.borrow_mut().push(("decode", scale));
         self.calls.push(Call::Decode(
             messages_of(&delta),
             sampling,
@@ -706,14 +714,14 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
     let script = [
         ("seated", ""),
         ("first_turn", ""),
-        ("fullness", ""),
-        ("flush", r#","keep":1"#),
+        ("fullness", r#","scale":0.5"#),
+        ("flush", r#","keep":1,"scale":null"#),
         ("recall", r#","last_turns":null"#),
         ("recall", r#","last_turns":4"#),
         ("shape", ""),
         (
             "decode",
-            r#","delta":[{"role":"system","content":[{"type":"text","text":"s"}]},{"role":"user","content":[{"type":"text","text":"the request"}]}],"sampling":{"temperature":0.7,"seed":9},"adapter":null"#,
+            r#","delta":[{"role":"system","content":[{"type":"text","text":"s"}]},{"role":"user","content":[{"type":"text","text":"the request"}]}],"sampling":{"temperature":0.7,"seed":9},"adapter":null,"scale":0.25"#,
         ),
     ];
     let (result, (opened, values)) = drive(&mut relay, &far, &mut seat, "the turn's text", |far| {
@@ -776,15 +784,15 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
     let arguments = [
         json!({}),
         json!({}),
-        json!({}),
-        json!({"keep": 1}),
+        json!({"scale": 0.5}),
+        json!({"keep": 1, "scale": null}),
         json!({"last_turns": null}),
         json!({"last_turns": 4}),
         json!({}),
         json!({"delta": [
             {"role": "system", "content": [{"type": "text", "text": "s"}]},
             {"role": "user", "content": [{"type": "text", "text": "the request"}]}],
-            "sampling": {"temperature": 0.7, "seed": 9}, "adapter": null}),
+            "sampling": {"temperature": 0.7, "seed": 9}, "adapter": null, "scale": 0.25}),
     ];
     let recorded: Vec<Asked> = script
         .iter()
@@ -809,12 +817,59 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
     assert_eq!(
         seat.asked[2].rendered,
         (
-            "{}".to_string(),
+            r#"{"scale":0.5}"#.to_string(),
             r#"{"capacity":100,"resident":7}"#.to_string()
         )
     );
+    // **Each scale reaches its seat call as the wire's `f32`**, `null` as
+    // the declared scale (SCL-1).
+    assert_eq!(
+        *seat.scales.borrow(),
+        vec![
+            ("fullness", Some(0.5)),
+            ("flush", None),
+            ("decode", Some(0.25))
+        ]
+    );
     assert!(matches!(&result, Ok(outcome) if outcome.delivered == Delivered::Answer));
     assert_eq!(lines.text(), "");
+}
+
+/// **A scale is read as a double and carried as the `f32`, `-0` as `0`**,
+/// and the `loop.ask` records the number as the relay parsed it (the
+/// contract's section 2, SCL-1).
+///
+/// Perturbation: carry `-0` unnormalized, or drop the scale between the
+/// relay and the seat, and this fails.
+#[test]
+fn a_scale_reaches_the_seat_as_the_wires_f32_and_negative_zero_as_zero() {
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    let script = [
+        ("fullness", r#","scale":-0"#),
+        ("flush", r#","keep":0,"scale":1e0"#),
+        ("fullness", r#","scale":0.7"#),
+    ];
+    let _ = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        for (tag, (name, extra)) in script.iter().enumerate() {
+            far.ask(1, tag as u64, name, extra);
+            far.frame().expect("a return");
+        }
+        far.refuse(1);
+    });
+    let scales = seat.scales.borrow();
+    assert_eq!(
+        *scales,
+        vec![
+            ("fullness", Some(0.0)),
+            ("flush", Some(1.0)),
+            ("fullness", Some(0.7_f32))
+        ]
+    );
+    assert!(scales[0].1.unwrap().is_sign_positive(), "-0 is 0");
+    assert_eq!(seat.asked[1].arguments, json!({"keep": 0, "scale": 1.0}));
+    assert_eq!(seat.asked[2].arguments, json!({"scale": 0.7}));
 }
 
 #[test]
@@ -833,8 +888,8 @@ fn a_seat_that_answers_nothing_returns_null() {
         for (tag, (name, extra)) in [
             ("seated", ""),
             ("first_turn", ""),
-            ("fullness", ""),
-            ("flush", r#","keep":0"#),
+            ("fullness", r#","scale":null"#),
+            ("flush", r#","keep":0,"scale":null"#),
             ("recall", r#","last_turns":4"#),
             ("shape", ""),
         ]
@@ -892,7 +947,7 @@ fn a_halted_pass_closes_with_its_halt_whatever_the_loop_ends_it_with() {
             values.push(far.frame().expect("the halt")["value"].clone());
             far.decode(1, 1, "two");
             values.push(far.frame().expect("the halt again")["value"].clone());
-            far.ask(1, 2, "flush", r#","keep":0"#);
+            far.ask(1, 2, "flush", r#","keep":0,"scale":null"#);
             values.push(far.frame().expect("the flush's return")["value"].clone());
             far.end(1, 3, r#"{"text":"not delivered"}"#);
             values
@@ -1128,7 +1183,7 @@ fn a_halt_heard_while_the_relay_waits_on_the_loop_halts_the_pass() {
     seat.halt_on_wait = Some(Halt::Directive);
     let (result, values) = drive(&mut relay, &far, &mut seat, "x", |far| {
         far.frame().expect("the pass");
-        far.ask(1, 0, "flush", r#","keep":2"#);
+        far.ask(1, 0, "flush", r#","keep":2,"scale":null"#);
         let flushed = far.frame().expect("the flush's return")["value"].clone();
         far.decode(1, 1, "one");
         let decoded = far.frame().expect("the halt")["value"].clone();
@@ -1494,7 +1549,7 @@ fn a_decode_past_the_envelope_crosses_from_the_loop_as_a_series() {
         far.frame().expect("the pass");
         let delta = json!([{"role": "user", "content": [{"type": "text", "text": text}]}]);
         let body = format!(
-            r#"{{"kind":"ask","pass":1,"tag":0,"ask":"decode","delta":{delta},"sampling":null,"adapter":null}}"#
+            r#"{{"kind":"ask","pass":1,"tag":0,"ask":"decode","delta":{delta},"sampling":null,"adapter":null,"scale":null}}"#
         )
         .into_bytes();
         send_segmented(&body, |slice| {

@@ -1031,7 +1031,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             DecodeReply::Answer(TokenAnswer::Flushed {
                 resident_before,
                 resident_after,
-                scale: _,
+                scale,
             }) => {
                 self.event(
                     Kind::Flush,
@@ -1041,6 +1041,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
                         keep,
                         resident_before,
                         resident_after,
+                        scale,
                     })),
                 )?;
                 Ok(Some((resident_before, resident_after)))
@@ -1073,7 +1074,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             DecodeReply::Answer(TokenAnswer::Elided {
                 resident_before,
                 resident_after,
-                scale: _,
+                scale,
             }) => {
                 self.event(
                     Kind::Elision,
@@ -1084,6 +1085,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
                         to,
                         resident_before,
                         resident_after,
+                        scale,
                     })),
                 )?;
                 Ok(Some((resident_before, resident_after)))

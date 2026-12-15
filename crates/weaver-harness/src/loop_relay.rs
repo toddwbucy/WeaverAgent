@@ -41,7 +41,7 @@ use crate::seat::{Seat, wait_alone};
 use crate::state::{ReadAnswer, Recalled, SessionShape};
 
 /// The `hello`'s `version`, the contract's section 2.1.
-pub const LOOP_VERSION: &str = "weaver-loop/3";
+pub const LOOP_VERSION: &str = "weaver-loop/4";
 
 /// The longest adapter name a decode may carry, in bytes (the contract's
 /// section 2.2).
@@ -274,10 +274,10 @@ impl<W: Write> LoopRelay<W> {
                             rendered(&json!({})),
                             rendered(&json!(seat.first_turn())),
                         ),
-                        Ask::Fullness => (
+                        Ask::Fullness(scale) => (
                             "fullness",
-                            rendered(&json!({})),
-                            rendered(&match seat.fullness() {
+                            rendered(&json!({"scale": scale.parsed})),
+                            rendered(&match seat.fullness(scale.carried) {
                                 Some((resident, capacity)) => {
                                     json!({"resident": resident, "capacity": capacity})
                                 }
@@ -285,12 +285,12 @@ impl<W: Write> LoopRelay<W> {
                             }),
                         ),
                         // A halted pass's flush asks the seat nothing.
-                        Ask::Flush(keep) => (
+                        Ask::Flush(keep, scale) => (
                             "flush",
-                            rendered(&json!({"keep": keep})),
+                            rendered(&json!({"keep": keep, "scale": scale.parsed})),
                             rendered(&match seat.halted() {
                                 true => Value::Null,
-                                false => match seat.flush(keep) {
+                                false => match seat.flush(keep, scale.carried) {
                                     Some((before, after)) => {
                                         json!({"resident_before": before, "resident_after": after})
                                     }
@@ -359,13 +359,16 @@ impl<W: Write> LoopRelay<W> {
                             sampling,
                             parsed,
                             adapter,
+                            scale,
                         } => {
                             let arguments = json!({
                                 "delta": rendered_delta(&delta),
                                 "sampling": parsed,
                                 "adapter": adapter,
+                                "scale": scale.parsed,
                             });
-                            let decoded = seat.decode(delta, sampling, adapter.as_deref());
+                            let decoded =
+                                seat.decode(delta, sampling, adapter.as_deref(), scale.carried);
                             generated.push(matches!(decoded, Decoded::Generated(_)));
                             (
                                 "decode",
@@ -765,8 +768,10 @@ fn hello(raw: &[u8], wires_sha256: &str) -> Result<(), Break> {
 enum Ask {
     Seated,
     FirstTurn,
-    Fullness,
-    Flush(u64),
+    /// The context's scale, and the argument as the relay parsed it, which
+    /// the `loop.ask` records (SCL-1).
+    Fullness(Scale),
+    Flush(u64, Scale),
     Recall(Option<u64>),
     Shape,
     Decode {
@@ -776,6 +781,7 @@ enum Ask {
         /// carried as an `f32`, which the `loop.ask` records.
         parsed: Value,
         adapter: Option<String>,
+        scale: Scale,
     },
     /// A key and the written value in its spelling (the contract's row 8).
     Write {
@@ -786,6 +792,15 @@ enum Ask {
         key: String,
     },
     End(Reply),
+}
+
+/// **A step's scale** (the contract's section 2, SCL-1): `None` for the
+/// declared scale or the number carried as the wire's `f32`, and the
+/// argument as the relay parsed it, which the `loop.ask` records.
+#[derive(Debug)]
+struct Scale {
+    carried: Option<f32>,
+    parsed: Value,
 }
 
 /// An `end`'s reply (the contract's section 2.2).
@@ -837,10 +852,11 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                 }
             };
             let arguments: &[&str] = match name.as_str() {
-                "seated" | "first_turn" | "fullness" | "shape" => &[],
-                "flush" => &["keep"],
+                "seated" | "first_turn" | "shape" => &[],
+                "fullness" => &["scale"],
+                "flush" => &["keep", "scale"],
                 "recall" => &["last_turns"],
-                "decode" => &["delta", "sampling", "adapter"],
+                "decode" => &["delta", "sampling", "adapter", "scale"],
                 "write" => &["key", "value"],
                 "read" => &["key"],
                 "end" => &["reply"],
@@ -854,9 +870,9 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
             let ask = match name.as_str() {
                 "seated" => Ask::Seated,
                 "first_turn" => Ask::FirstTurn,
-                "fullness" => Ask::Fullness,
+                "fullness" => Ask::Fullness(scale(frame.get("scale"))?),
                 "shape" => Ask::Shape,
-                "flush" => Ask::Flush(frame.int("keep")?),
+                "flush" => Ask::Flush(frame.int("keep")?, scale(frame.get("scale"))?),
                 // Present either way (`exactly` above), null or an integer.
                 "recall" => match frame.get("last_turns") {
                     Strict::Null => Ask::Recall(None),
@@ -875,6 +891,7 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                     sampling: sampling(frame.get("sampling"))?,
                     parsed: parsed(frame.get("sampling")),
                     adapter: adapter(frame.get("adapter"))?,
+                    scale: scale(frame.get("scale"))?,
                 },
             };
             Ok(LoopFrame::Ask { pass, tag, ask })
@@ -959,6 +976,31 @@ fn parsed(value: &Strict) -> Value {
                 .collect(),
         ),
     }
+}
+
+/// **A scale** (the contract's section 2, SCL-1): `null`, or a JSON number
+/// read as a double and narrowed to `f32` rounded to nearest. Below 0 is a
+/// break, and so is a number not finite once narrowed. `-0` is `0`.
+fn scale(value: &Strict) -> Result<Scale, Break> {
+    let double = match value {
+        Strict::Null => {
+            return Ok(Scale {
+                carried: None,
+                parsed: Value::Null,
+            });
+        }
+        Strict::Int(n) => *n as f64,
+        Strict::Number(v) if *v >= 0.0 => *v,
+        _ => return Err(Break::ScaleForm),
+    };
+    let carried = double as f32;
+    if !carried.is_finite() {
+        return Err(Break::ScaleForm);
+    }
+    Ok(Scale {
+        carried: Some(weaver_types::normalized_scale(carried)),
+        parsed: parsed(value),
+    })
 }
 
 /// A step's adapter: `null`, or a string of 1 to 255 bytes.
@@ -1133,6 +1175,7 @@ enum Break {
     SamplingForm,
     Temperature,
     AdapterForm,
+    ScaleForm,
     ReplyForm,
     ReplyNamesNoGeneration(u64),
     KeyForm,
@@ -1198,6 +1241,9 @@ impl fmt::Display for Break {
             Break::AdapterForm => {
                 f.write_str("an adapter that is neither null nor a string of 1 to 255 bytes")
             }
+            Break::ScaleForm => f.write_str(
+                "a scale that is neither null nor a number of at least 0, finite as an f32",
+            ),
             Break::ReplyForm => {
                 f.write_str("a reply that is not null, exactly a text string, or exactly a decode")
             }

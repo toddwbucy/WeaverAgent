@@ -132,7 +132,7 @@ fn run_drive_at(
     let (coordination, _coordination_dir) = listener();
     let mut turn_ordinal = 0u64;
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
-    let mut fullness = None;
+    let mut fullness = crate::contexts::Contexts::default();
     let mut pressure_reported = false;
     let outcome = {
         let load_facts = crate::engine::test_load_facts();
@@ -1306,4 +1306,79 @@ fn a_disagreeing_pass_flush_closes_its_bracket_before_the_pass_abandons() {
         serde_json::json!({"close": "clean"}),
         "{lines:?}"
     );
+}
+
+/// Every directive the interim double heard, in order.
+static INTERIM_HEARD: std::sync::Mutex<Vec<serde_json::Value>> = std::sync::Mutex::new(Vec::new());
+
+/// [`resident_spu`] that keeps each directive it hears.
+fn interim_spu(far: std::os::fd::OwnedFd) {
+    let (near, inner) = nix::sys::socket::socketpair(
+        nix::sys::socket::AddressFamily::Unix,
+        nix::sys::socket::SockType::SeqPacket,
+        None,
+        nix::sys::socket::SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    let relay = std::thread::spawn(move || resident_spu(inner, 100, &[100, 30]));
+    let mut buf = vec![0u8; 65536];
+    while let Ok(n) = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()) {
+        if n == 0 {
+            break;
+        }
+        INTERIM_HEARD
+            .lock()
+            .unwrap()
+            .push(serde_json::from_slice(&buf[..n]).expect("the directive parses"));
+        send(near.as_raw_fd(), &buf[..n], MsgFlags::empty()).expect("relay the directive");
+        let m = recv(near.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("the answer");
+        if send(far.as_raw_fd(), &buf[..m], MsgFlags::empty()).is_err() {
+            break;
+        }
+    }
+    drop(near);
+    relay.join().expect("the double ends");
+}
+
+/// **SCL-4's interim row: the replay of a record with a second scale sends
+/// `scale` `null` on every re-feed and cut**, sends no `OpenScale` or
+/// `CloseScale`, and refuses nothing for the adapter. The recorded
+/// `model.context`, the request's `adapter` and the flush's scale ride the
+/// holdings unread until the election act sends the recorded scale.
+///
+/// Perturbation: refuse a request carrying an `adapter`, or a holdings
+/// event the walk does not know, and the pass abandons and this fails.
+#[test]
+fn the_interim_replay_sends_null_on_every_refeed_and_cut() {
+    INTERIM_HEARD.lock().unwrap().clear();
+    let adapted = |turn: &str, request: u64, measurement: u64| {
+        generation(turn, request, measurement).replacen(
+            r#""template":"tmpl","#,
+            r#""template":"tmpl","adapter":{"artifact":"a.gguf","sha256":"ab","scale":0.5},"#,
+            1,
+        )
+    };
+    let context = r#"{"envelope":{"kind":"model.context","run":"r-1","sequence":"3"},"pairs":{"scale":0.5,"adapter":{"artifact":"a.gguf","sha256":"ab"},"prefix":[1],"placement":[]}}"#;
+    let flush = r#"{"envelope":{"kind":"flush","run":"r-1","sequence":"8"},"pairs":{"resident_before":104,"resident_after":30,"scale":0.5}}"#;
+    let answer = holdings(&[
+        context.to_string(),
+        adapted("t-1", 4, 6),
+        flush.to_string(),
+        adapted("t-2", 9, 11),
+    ]);
+    let (outcome, lines) = run_drive(Some(answer), interim_spu);
+    assert!(outcome.is_ok(), "{outcome:?}");
+    let close = lines.last().expect("the close stands");
+    assert_eq!(close["payload"]["outcome"]["kind"], "certified", "{close}");
+    let heard = INTERIM_HEARD.lock().unwrap().clone();
+    let kinds: Vec<&str> = heard.iter().filter_map(|d| d["kind"].as_str()).collect();
+    assert_eq!(kinds, vec!["re_feed", "flush", "re_feed"], "{heard:?}");
+    for directive in &heard {
+        assert!(
+            directive
+                .get("scale")
+                .is_some_and(serde_json::Value::is_null),
+            "{directive}"
+        );
+    }
 }

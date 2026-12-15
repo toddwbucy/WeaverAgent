@@ -162,7 +162,8 @@ fn compatible() -> Vec<(Event, s::Event)> {
         t::FlushCounts {
             keep: 7,
             resident_before: 31,
-            resident_after: 7
+            resident_after: 7,
+            scale: None,
         }
     );
     case!(Refusal, Refusal, raw());
@@ -174,7 +175,8 @@ fn compatible() -> Vec<(Event, s::Event)> {
             from: 3,
             to: 8,
             resident_before: 31,
-            resident_after: 26
+            resident_after: 26,
+            scale: None,
         }
     );
     case!(ModelUnrecoveredCall, UnrecoveredCall, raw());
@@ -233,7 +235,12 @@ fn diagnostic_spelling(event: &mut serde_json::Value) {
             event["payload"].as_object_mut().unwrap().remove("reply");
         }
         Some("flush") => {
-            event["payload"].as_object_mut().unwrap().remove("keep");
+            let payload = event["payload"].as_object_mut().unwrap();
+            payload.remove("keep");
+            payload.remove("scale");
+        }
+        Some("elision") => {
+            event["payload"].as_object_mut().unwrap().remove("scale");
         }
         _ => {}
     }
@@ -270,6 +277,7 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
             keep: 7,
             resident_before: 31,
             resident_after: 7,
+            scale: None,
         })),
     );
     flushed.envelope.turn = None;
@@ -761,4 +769,42 @@ fn diagnostic_shared_door_cannot_submit_to_the_legacy_serving_arm() {
         assert_eq!(record.structure().unwrap().by_kind(Kind::Fault).count(), 1);
         assert!(record.failed());
     }
+}
+
+/// **A cut at a scale stays out of the diagnostic record** until
+/// `weaver-diagnostic-Spec` section 3.2 names a scale (SCL-4): a `flush` or
+/// an `elision` at the declared scale crosses in the diagnostic spelling, and
+/// one carrying a number refuses rather than crossing without it.
+///
+/// Perturbation: let the converter take the numbered cut as the null one,
+/// and this fails.
+#[test]
+fn a_cut_at_a_scale_is_outside_the_diagnostic_vocabulary() {
+    let flush = legacy(
+        Kind::Flush,
+        Some(t::Payload::Flush(t::FlushCounts {
+            keep: 0,
+            resident_before: 9,
+            resident_after: 3,
+            scale: Some(0.5),
+        })),
+    );
+    assert!(matches!(
+        convert(flush),
+        Err(RecordFailure::OutsideDiagnosticVocabulary)
+    ));
+    let elision = legacy(
+        Kind::Elision,
+        Some(t::Payload::Elision(t::ElisionSpan {
+            from: 1,
+            to: 2,
+            resident_before: 9,
+            resident_after: 8,
+            scale: Some(0.0),
+        })),
+    );
+    assert!(matches!(
+        convert(elision),
+        Err(RecordFailure::OutsideDiagnosticVocabulary)
+    ));
 }

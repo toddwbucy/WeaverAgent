@@ -97,10 +97,12 @@ impl ReplaySeat for crate::engine::Ports<'_> {
         self.refeed(turn, rendered, path, sampling).map(Some)
     }
     fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError> {
-        Ok(self.flush(keep))
+        // The interim replay re-feeds and cuts at the declared scale
+        // (SCL-4's interim row): the election act sends the recorded one.
+        Ok(self.flush(keep, None))
     }
     fn elide(&mut self, from: u64, to: u64) -> Result<Option<(u64, u64)>, TurnError> {
-        Ok(self.elide(from, to))
+        Ok(self.elide(from, to, None))
     }
 }
 

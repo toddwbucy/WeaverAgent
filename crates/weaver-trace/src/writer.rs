@@ -689,6 +689,10 @@ fn turn_required(kind: Kind) -> bool {
         // An admin act ran outside every run's turns, and its record stands
         // directly after `load`, ahead of every turn.
         | Kind::AdminAct
+        // **A context is turn-optional** (SCL-4): the load's is written right
+        // after `load`, ahead of every turn, and a context a generation makes
+        // falls inside that generation's turn.
+        | Kind::ModelContext
         | Kind::ClassifyRequest
         | Kind::ClassifyOutput
         // **`message.system` serves two cases and so is turn-optional**, per
@@ -786,6 +790,7 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
                 Kind::ModelUnrecoveredCall,
                 Some(Payload::UnrecoveredCall(_))
             )
+            | (Kind::ModelContext, Some(Payload::ModelContext(_)))
             | (
                 Kind::ToolCallStarted | Kind::ToolCallCompleted,
                 Some(Payload::Deferred(_))

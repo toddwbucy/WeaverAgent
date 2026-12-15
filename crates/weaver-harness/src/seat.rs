@@ -24,8 +24,12 @@ pub trait Seat {
     /// message history is empty.
     fn first_turn(&self) -> bool;
     fn seated(&self) -> bool;
-    fn fullness(&self) -> Option<(u64, u64)>;
-    fn flush(&mut self, keep: u64) -> Option<(u64, u64)>;
+    /// The fullness read of the context at `scale`, `None` naming the
+    /// declared scale's (SCL-3).
+    fn fullness(&self, scale: Option<f32>) -> Option<(u64, u64)>;
+    /// The flush of the context at `scale`, `None` naming the declared
+    /// scale's (SCL-3).
+    fn flush(&mut self, keep: u64, scale: Option<f32>) -> Option<(u64, u64)>;
     fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<Recalled>>;
     fn session_shape(&mut self) -> Option<SessionShape>;
     /// The write port: authors the `state.write` inside the pass's turn and
@@ -43,6 +47,7 @@ pub trait Seat {
         delta: Vec<Message>,
         sampling: Option<StepSampling>,
         adapter: Option<&str>,
+        scale: Option<f32>,
     ) -> Decoded;
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError>;
     /// Whether the open pass has halted.
@@ -95,11 +100,11 @@ impl Seat for Ports<'_> {
     fn seated(&self) -> bool {
         Ports::seated(self)
     }
-    fn fullness(&self) -> Option<(u64, u64)> {
-        Ports::fullness(self)
+    fn fullness(&self, scale: Option<f32>) -> Option<(u64, u64)> {
+        Ports::fullness(self, scale)
     }
-    fn flush(&mut self, keep: u64) -> Option<(u64, u64)> {
-        Ports::flush(self, keep)
+    fn flush(&mut self, keep: u64, scale: Option<f32>) -> Option<(u64, u64)> {
+        Ports::flush(self, keep, scale)
     }
     fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<Recalled>> {
         Ports::recall(self, last_turns)
@@ -121,8 +126,9 @@ impl Seat for Ports<'_> {
         delta: Vec<Message>,
         sampling: Option<StepSampling>,
         adapter: Option<&str>,
+        scale: Option<f32>,
     ) -> Decoded {
-        Ports::decode(self, delta, sampling, adapter)
+        Ports::decode(self, delta, sampling, adapter, scale)
     }
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError> {
         Ports::close_pass(self, end)

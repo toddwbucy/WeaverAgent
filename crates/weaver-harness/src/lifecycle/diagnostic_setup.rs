@@ -541,7 +541,7 @@ impl<'a> Setup<'a> {
         session: SessionId,
         identity: Vec<weaver_traits::Message>,
         column_ask: bool,
-    ) -> Result<u64, LifecycleRefusal> {
+    ) -> Result<(u64, crate::contexts::Contexts), LifecycleRefusal> {
         decode
             .send_managed(
                 &TokenDirective::Open {

@@ -4,14 +4,14 @@
   {
    "name": "a hello",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/3\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/4\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "a hello with white space",
    "phase": "hello",
-   "text": " { \"kind\" : \"hello\" , \"wires_sha256\" : \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" , \"version\" : \"weaver-loop/3\" } ",
+   "text": " { \"kind\" : \"hello\" , \"wires_sha256\" : \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" , \"version\" : \"weaver-loop/4\" } ",
    "verdict": "valid",
    "ends": false
   },
@@ -19,34 +19,41 @@
    "name": "a hello of another version",
    "phase": "hello",
    "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/1\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
-   "verdict": "a hello whose version is not \"weaver-loop/3\"",
+   "verdict": "a hello whose version is not \"weaver-loop/4\"",
    "ends": false
   },
   {
    "name": "a hello of version 2, out of step with this relay",
    "phase": "hello",
    "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/2\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
-   "verdict": "a hello whose version is not \"weaver-loop/3\"",
+   "verdict": "a hello whose version is not \"weaver-loop/4\"",
+   "ends": false
+  },
+  {
+   "name": "a hello of version 3, out of step with this relay",
+   "phase": "hello",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/3\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "verdict": "a hello whose version is not \"weaver-loop/4\"",
    "ends": false
   },
   {
    "name": "a hello of another digest",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/3\",\"wires_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/4\",\"wires_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
    "verdict": "a hello whose digest is not the wire file's",
    "ends": false
   },
   {
    "name": "a hello with a member more",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/3\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"x\":1}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/4\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"x\":1}",
    "verdict": "a member outside the hello frame's: \"x\"",
    "ends": false
   },
   {
    "name": "a hello missing its digest",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/3\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/4\"}",
    "verdict": "the hello frame lacks its member \"wires_sha256\"",
    "ends": false
   },
@@ -74,7 +81,7 @@
   {
    "name": "a hello with a member named twice",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/3\",\"version\":\"weaver-loop/3\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/4\",\"version\":\"weaver-loop/4\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
    "verdict": "a member named twice in one object",
    "ends": false
   },
@@ -109,7 +116,7 @@
   {
    "name": "the ask fullness",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"fullness\"}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"fullness\",\"scale\":null}",
    "verdict": "valid",
    "ends": false
   },
@@ -123,7 +130,7 @@
   {
    "name": "the ask flush, keep 0",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"keep\":0}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"scale\":null,\"keep\":0}",
    "verdict": "valid",
    "ends": false
   },
@@ -158,28 +165,28 @@
   {
    "name": "the ask decode",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"framing\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"framing\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}]}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "the ask decode with an empty text",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\"}]}]}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "the ask decode with two blocks",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"b\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"b\"}]}]}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "a text holding a surrogate pair",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\ud83d\\ude00\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\ud83d\\ude00\"}]}]}",
    "verdict": "valid",
    "ends": false
   },
@@ -229,35 +236,35 @@
   {
    "name": "a member named twice inside a block",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"text\":\"b\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"text\":\"b\"}]}]}",
    "verdict": "a member named twice in one object",
    "ends": false
   },
   {
    "name": "a lone leading surrogate",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\"}]}]}",
    "verdict": "a string holding a lone surrogate",
    "ends": false
   },
   {
    "name": "a leading surrogate before another escape",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\\n\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\\n\"}]}]}",
    "verdict": "a string holding a lone surrogate",
    "ends": false
   },
   {
    "name": "a leading surrogate before a character that is no surrogate",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\\u0041\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\\u0041\"}]}]}",
    "verdict": "a string holding a lone surrogate",
    "ends": false
   },
   {
    "name": "a lone trailing surrogate",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\udc00\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\udc00\"}]}]}",
    "verdict": "a string holding a lone surrogate",
    "ends": false
   },
@@ -299,7 +306,7 @@
   {
    "name": "a second hello",
    "phase": "pass",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/3\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/4\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
    "verdict": "a second hello",
    "ends": false
   },
@@ -376,14 +383,14 @@
   {
    "name": "flush with no keep",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\"}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"scale\":null}",
    "verdict": "the ask frame lacks its member \"keep\"",
    "ends": false
   },
   {
    "name": "flush with keep null",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"keep\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"scale\":null,\"keep\":null}",
    "verdict": "the ask frame's \"keep\" is not an integer",
    "ends": false
   },
@@ -439,7 +446,7 @@
   {
    "name": "keep of -0",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"keep\":-0}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"scale\":null,\"keep\":-0}",
    "verdict": "the ask frame's \"keep\" is no integer of 0 to 2^64 - 1 written as digits",
    "ends": false
   },
@@ -544,119 +551,119 @@
   {
    "name": "a delta that is an object",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":{}}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":{}}",
    "verdict": "a delta that is not a list of at least one message",
    "ends": false
   },
   {
    "name": "an empty delta",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[]}",
    "verdict": "a delta that is not a list of at least one message",
    "ends": false
   },
   {
    "name": "a delta of null",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":null}",
    "verdict": "a delta that is not a list of at least one message",
    "ends": false
   },
   {
    "name": "a delta message with a member more",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}],\"name\":\"x\"}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}],\"name\":\"x\"}]}",
    "verdict": "a delta message that is not exactly role and content",
    "ends": false
   },
   {
    "name": "a delta message missing its content",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\"}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\"}]}",
    "verdict": "a delta message that is not exactly role and content",
    "ends": false
   },
   {
    "name": "a delta message that is a string",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[\"hello\"]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[\"hello\"]}",
    "verdict": "a delta message that is not exactly role and content",
    "ends": false
   },
   {
    "name": "the role assistant",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]}",
    "verdict": "a delta role other than system or user: \"assistant\"",
    "ends": false
   },
   {
    "name": "the role tool_result",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"tool_result\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"tool_result\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]}",
    "verdict": "a delta role other than system or user: \"tool_result\"",
    "ends": false
   },
   {
    "name": "the role System",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"System\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"System\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]}",
    "verdict": "a delta role other than system or user: \"System\"",
    "ends": false
   },
   {
    "name": "a role that is no string",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":1,\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":1,\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]}",
    "verdict": "a delta role other than system or user: \"(not a string)\"",
    "ends": false
   },
   {
    "name": "an empty content",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[]}]}",
    "verdict": "a delta message whose content is not a list of at least one block",
    "ends": false
   },
   {
    "name": "a content that is a string",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":\"a\"}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":\"a\"}]}",
    "verdict": "a delta message whose content is not a list of at least one block",
    "ends": false
   },
   {
    "name": "a tool call block",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"tool_call\",\"id\":\"c\",\"name\":\"n\",\"arguments\":{}}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"tool_call\",\"id\":\"c\",\"name\":\"n\",\"arguments\":{}}]}]}",
    "verdict": "a delta block that is not exactly the type text and a string text",
    "ends": false
   },
   {
    "name": "a text block with a member more",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"x\":1}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"x\":1}]}]}",
    "verdict": "a delta block that is not exactly the type text and a string text",
    "ends": false
   },
   {
    "name": "a text block with no text",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\"}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\"}]}]}",
    "verdict": "a delta block that is not exactly the type text and a string text",
    "ends": false
   },
   {
    "name": "a text that is no string",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":1}]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":1}]}]}",
    "verdict": "a delta block that is not exactly the type text and a string text",
    "ends": false
   },
   {
    "name": "a block that is a string",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[\"a\"]}]}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null,\"delta\":[{\"role\":\"user\",\"content\":[\"a\"]}]}",
    "verdict": "a delta block that is not exactly the type text and a string text",
    "ends": false
   },
@@ -670,168 +677,168 @@
   {
    "name": "a decode with a temperature",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":0.7},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":0.7},\"adapter\":null}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "a decode with a seed",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":3},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":3},\"adapter\":null}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "a decode with both, the temperature an integer",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":18446744073709551615,\"temperature\":0},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":18446744073709551615,\"temperature\":0},\"adapter\":null}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "a temperature with an exponent",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":1e2},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":1e2},\"adapter\":null}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "a temperature at the largest f32",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":3.4028234663852886e38},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":3.4028234663852886e38},\"adapter\":null}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "a decode naming an adapter",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":\"base\"}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":\"base\"}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "an adapter of 255 bytes",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "a decode with no sampling",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"adapter\":null}",
    "verdict": "the ask frame lacks its member \"sampling\"",
    "ends": false
   },
   {
    "name": "a decode with no adapter",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null}",
    "verdict": "the ask frame lacks its member \"adapter\"",
    "ends": false
   },
   {
    "name": "a decode with no delta",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"sampling\":null,\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"sampling\":null,\"adapter\":null}",
    "verdict": "the ask frame lacks its member \"delta\"",
    "ends": false
   },
   {
    "name": "an empty sampling",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{},\"adapter\":null}",
    "verdict": "a sampling that is neither null nor an object of one or both of temperature and seed",
    "ends": false
   },
   {
    "name": "a sampling naming top_k",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"top_k\":1},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"top_k\":1},\"adapter\":null}",
    "verdict": "a sampling that is neither null nor an object of one or both of temperature and seed",
    "ends": false
   },
   {
    "name": "a sampling that is a list",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":[],\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":[],\"adapter\":null}",
    "verdict": "a sampling that is neither null nor an object of one or both of temperature and seed",
    "ends": false
   },
   {
    "name": "a temperature below 0",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":-0.5},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":-0.5},\"adapter\":null}",
    "verdict": "a temperature that is no unsigned number, or that is outside the range once carried",
    "ends": false
   },
   {
    "name": "a temperature of -0",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":-0},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":-0},\"adapter\":null}",
    "verdict": "a temperature that is no unsigned number, or that is outside the range once carried",
    "ends": false
   },
   {
    "name": "a temperature of true",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":true},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":true},\"adapter\":null}",
    "verdict": "a temperature that is no unsigned number, or that is outside the range once carried",
    "ends": false
   },
   {
    "name": "a temperature that is a string",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":\"1\"},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":\"1\"},\"adapter\":null}",
    "verdict": "a temperature that is no unsigned number, or that is outside the range once carried",
    "ends": false
   },
   {
    "name": "a temperature that rounds to infinity",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":1e39},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":1e39},\"adapter\":null}",
    "verdict": "a temperature that is no unsigned number, or that is outside the range once carried",
    "ends": false
   },
   {
    "name": "a seed of -1",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":-1},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":-1},\"adapter\":null}",
    "verdict": "the ask frame's \"seed\" is no integer of 0 to 2^64 - 1 written as digits",
    "ends": false
   },
   {
    "name": "a seed of 1.0",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":1.0},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":1.0},\"adapter\":null}",
    "verdict": "the ask frame's \"seed\" is no integer of 0 to 2^64 - 1 written as digits",
    "ends": false
   },
   {
    "name": "a seed that is a string",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":\"1\"},\"adapter\":null}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"seed\":\"1\"},\"adapter\":null}",
    "verdict": "the ask frame's \"seed\" is not an integer",
    "ends": false
   },
   {
    "name": "an empty adapter",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":\"\"}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":\"\"}",
    "verdict": "an adapter that is neither null nor a string of 1 to 255 bytes",
    "ends": false
   },
   {
    "name": "an adapter of 256 bytes",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
    "verdict": "an adapter that is neither null nor a string of 1 to 255 bytes",
    "ends": false
   },
   {
    "name": "an adapter that is no string",
    "phase": "pass",
-   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":1}",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"scale\":null,\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":1}",
    "verdict": "an adapter that is neither null nor a string of 1 to 255 bytes",
    "ends": false
   },
@@ -1106,6 +1113,118 @@
    "phase": "pass",
    "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"write\",\"key\":\"k\",\"value\":[\"\\ud800\"]}",
    "verdict": "a string holding a lone surrogate",
+   "ends": false
+  },
+  {
+   "name": "the ask fullness at a scale",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"fullness\",\"scale\":0.5}",
+   "verdict": "valid",
+   "ends": false
+  },
+  {
+   "name": "the ask flush at a scale",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"keep\":0,\"scale\":1}",
+   "verdict": "valid",
+   "ends": false
+  },
+  {
+   "name": "a decode at a scale",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null,\"scale\":0.5}",
+   "verdict": "valid",
+   "ends": false
+  },
+  {
+   "name": "a decode at scale 0",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null,\"scale\":0}",
+   "verdict": "valid",
+   "ends": false
+  },
+  {
+   "name": "a decode at scale -0, which is 0",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null,\"scale\":-0}",
+   "verdict": "valid",
+   "ends": false
+  },
+  {
+   "name": "a decode at a scale written with an exponent",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null,\"scale\":1e0}",
+   "verdict": "valid",
+   "ends": false
+  },
+  {
+   "name": "fullness with no scale",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"fullness\"}",
+   "verdict": "the ask frame lacks its member \"scale\"",
+   "ends": false
+  },
+  {
+   "name": "flush with no scale",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"keep\":0}",
+   "verdict": "the ask frame lacks its member \"scale\"",
+   "ends": false
+  },
+  {
+   "name": "a decode with no scale",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null}",
+   "verdict": "the ask frame lacks its member \"scale\"",
+   "ends": false
+  },
+  {
+   "name": "a decode at a scale below 0",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null,\"scale\":-0.5}",
+   "verdict": "a scale that is neither null nor a number of at least 0, finite as an f32",
+   "ends": false
+  },
+  {
+   "name": "a decode at a negative integer scale",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null,\"scale\":-1}",
+   "verdict": "a scale that is neither null nor a number of at least 0, finite as an f32",
+   "ends": false
+  },
+  {
+   "name": "a decode at a scale not finite as an f32",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null,\"scale\":1e39}",
+   "verdict": "a scale that is neither null nor a number of at least 0, finite as an f32",
+   "ends": false
+  },
+  {
+   "name": "a decode at a scale of true",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null,\"scale\":true}",
+   "verdict": "a scale that is neither null nor a number of at least 0, finite as an f32",
+   "ends": false
+  },
+  {
+   "name": "a decode at a scale written as a string",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"decode\",\"delta\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null,\"scale\":\"1\"}",
+   "verdict": "a scale that is neither null nor a number of at least 0, finite as an f32",
+   "ends": false
+  },
+  {
+   "name": "flush at a scale below 0",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"flush\",\"keep\":0,\"scale\":-1}",
+   "verdict": "a scale that is neither null nor a number of at least 0, finite as an f32",
+   "ends": false
+  },
+  {
+   "name": "fullness at a scale written as an object",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"fullness\",\"scale\":{}}",
+   "verdict": "a scale that is neither null nor a number of at least 0, finite as an f32",
    "ends": false
   }
  ]
