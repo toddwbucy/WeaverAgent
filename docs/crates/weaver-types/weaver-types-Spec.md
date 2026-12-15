@@ -1129,7 +1129,10 @@ store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event` and
 `sqlite_`, the engine's, or `field_elected_`, the election's indexes
 (`weaver-state-Spec` section 3). **Nor `json_each` or `json_tree`**: a declared table of
 either name shadows the table-valued function a named query may read, so a query that
-calls it no longer prepares and the agent could not open. **Nor a name the cutover
+calls it no longer prepares and the agent could not open. **Nor `file`**: the member
+answers `schema-refused: file` where the file itself does not stand and
+`schema-refused: <table>` where a table does not (`weaver-state-Spec` section 3), so
+a table named `file` would give the first two meanings. **Nor a name the cutover
 engine's catalog creates**:
 state-content/1's tables `store_meta`, `content_block`, `statement_binding`,
 `binding_noun`, `pair_event`, `tool_pair`, `span`, `span_prefix`, `span_member`,
@@ -1146,6 +1149,19 @@ template must not collide with the cutover's catalog, where no rename could ever
 it. Each refuses `BadValue` naming `table.<n>.name`. A
 name that is an SQL keyword is not refused here, and the member stands every declared
 name quoted.
+
+**A key read as a table's part** is the floor's, so admin and the member read it alike
+(`weaver-admin-Spec` section 4, step 2, the operator's ruling of 2026-12-14). A key that
+is a declared table's name is that table's first part. One that is a declared table's
+name, a `.` and a number from `2`, in decimal with no leading zero and within 2^32 - 1, is
+a further part. One that is a declared table's name, a `.` and any other digits is
+malformed, which admin refuses. Every other key is no part. A name holds no `.`, so no
+key is both a table's name and a part.
+**A part's value read for its count** is the floor's too, on the operator's pick of
+2026-12-15. A value that is an object is exactly `parts`, a non-negative integer, and
+`rows`, the rows as written, and an object of any other members is refused. Any other
+value is the part's rows, stating no count. Admin judges whether a count may stand and
+what it must be, and the member takes a count on a table's first part alone.
 
 **A table is a name, an `about`, one key and its columns**, from 0 to 32 tables a file.
 Each table has 1 to 32 columns. A column has a `name`, a `type`, a `required` flag and
@@ -3666,8 +3682,8 @@ holds its `UnknownField` refusal by a perturbation-verified test as `[restore]`'
 lands section 2.1, each perturbation-verified. Template 1 parses whole, and the file
 with no `[election]` parses to no election. Each bound parses at its limit and refuses
 one past it: 32 tables, 32 columns, 32 queries, 65536 bytes and the statement's 8192.
-Each name the store holds refuses, each the cutover engine's catalog creates, and
-`json_each` and `json_tree`, as do a name outside the identifier rule, a second use of
+Each name the store holds refuses, each the cutover engine's catalog creates,
+`json_each`, `json_tree` and `file`, as do a name outside the identifier rule, a second use of
 a name, a key naming no column, a key on a column not required, a list as the key, a
 column type outside the four, an absent `required`, an unknown key in each
 table, and bytes that are not UTF-8. In the declaration, `[state-election]` refuses

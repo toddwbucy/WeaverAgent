@@ -876,6 +876,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,
+        schema: None,
         acts: None,
     }
 }
@@ -1458,6 +1459,38 @@ fn an_enter_names_the_act_records_it_hands() {
     );
     let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
     assert_eq!(back, handing);
+}
+
+/// **An enter names the laid schema it carries** (`weaver-types-Spec` section
+/// 4.2, on the operator's rulings of 2026-12-11): the member reads back as
+/// written, an enter that carries none has no `schema` member, and an
+/// unknown member of it refuses.
+///
+/// Perturbations: drop `skip_serializing_if` from `EnterPayload`'s `schema`,
+/// and the enter that carries none carries `"schema":null`; drop
+/// `deny_unknown_fields` from `EnterSchema`, and the extra member reads.
+#[test]
+fn an_enter_names_the_laid_schema_it_carries() {
+    let none = serde_json::to_value(sample_enter_payload()).unwrap();
+    assert!(none.get("schema").is_none(), "{none}");
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let mut carrying = sample_enter_payload();
+    carrying.schema = Some(weaver_types::EnterSchema {
+        sha256: digest.into(),
+        bytes: 412,
+        version: 3,
+        origin: "template-1".into(),
+    });
+    let json = serde_json::to_value(&carrying).unwrap();
+    assert_eq!(
+        json["schema"],
+        serde_json::json!({"sha256": digest, "bytes": 412, "version": 3, "origin": "template-1"})
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(back, carrying);
+    let mut extra = json;
+    extra["schema"]["file"] = serde_json::json!("schema.toml");
+    assert!(serde_json::from_value::<weaver_types::EnterPayload>(extra).is_err());
 }
 
 /// **`check-model`'s answer and refusals keep the shapes the operator

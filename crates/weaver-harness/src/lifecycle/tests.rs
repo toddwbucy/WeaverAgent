@@ -294,6 +294,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -581,6 +582,7 @@ fn the_declared_election_reaches_the_tee() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        schema: None,
         acts: None,
     };
 
@@ -676,6 +678,7 @@ fn loop_enter(
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires,
+        schema: None,
         acts: None,
     }
 }
@@ -1446,6 +1449,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        schema: None,
         acts: None,
     };
     // The fan-out fails after-load at the SPU exec, which is the arm
@@ -1624,6 +1628,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                 file: "/deployed/loop.py".into(),
                 sha256: "cd".repeat(32),
             }),
+            schema: None,
             acts: None,
         };
         // The member's end, where it stands: one half of a pair the test
@@ -1756,6 +1761,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        schema: None,
         acts: None,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
@@ -1980,6 +1986,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        schema: None,
         acts: None,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
@@ -2227,6 +2234,7 @@ fn enter_against_a_member_seating(
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: (!diagnostic).then(election),
+        schema: None,
         acts: None,
     };
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
@@ -3083,6 +3091,7 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
                 all_kinds: true,
                 keys: Vec::new(),
             },
+            None,
         )
         .expect("the tee opens"),
     );
@@ -3600,6 +3609,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: Some(election()),
+        schema: None,
         acts: None,
     };
     let mut run = match harness.enter(payload, Some(sink), None) {
@@ -3714,6 +3724,7 @@ fn the_declared_elections_reach_the_load_record() {
             turn_context: weaver_types::TurnContext::Continuous,
             // Every serving enter names its loop (section 2.5).
             wires: Some(election()),
+            schema: None,
             acts: None,
         };
         let mut run = match harness.enter(payload, Some(sink), None) {
@@ -3873,6 +3884,7 @@ fn the_diagnostic_enter_forks_no_gate() {
         state_election: weaver_types::StateElection::default(),
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,
+        schema: None,
         acts: None,
     };
 
@@ -4026,6 +4038,7 @@ fn the_turn_rehearses_on_the_device() {
         state_election: weaver_types::StateElection::default(),
         turn_context: weaver_types::TurnContext::Continuous,
         wires: Some(election),
+        schema: None,
         acts: None,
     };
 
@@ -10401,6 +10414,9 @@ mod seeding;
 
 #[path = "acts_tests.rs"]
 mod acts;
+
+#[path = "schema_tests.rs"]
+mod schema;
 
 /// **A full context is said plainly** (the operator's ruling of 2026-12-02,
 /// Loop Page v0.3 amendment 2, ruling 6): the stopped close an `Overflow`

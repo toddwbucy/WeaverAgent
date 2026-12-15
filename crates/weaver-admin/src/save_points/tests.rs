@@ -444,11 +444,12 @@ pub(crate) fn save_point_taken(
     ordinal: u64,
 ) -> Vec<u8> {
     let header = serde_json::json!({
-        "weaver-save-point": 1,
+        "weaver-save-point": 2,
         "run": run,
         "sequence": sequence,
         "turn": turn,
         "schema": "0".repeat(64),
+        "schema-file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "image": image.len(),
         "taken": {"pid": pid, "ordinal": ordinal, "wall_ns": wall_ns.to_string()},
     })
@@ -504,7 +505,7 @@ fn the_judgment_reads_the_format_and_refuses_damage() {
     header.as_object_mut().unwrap().remove("turn");
     let mut rebuilt = header.to_string().into_bytes();
     rebuilt.extend_from_slice(&short_stamp[header_end..]);
-    assert!(judge(&rebuilt).unwrap_err().contains("seven"));
+    assert!(judge(&rebuilt).unwrap_err().contains("eight"));
     // The nonce is judged as the member judges it: three members of the
     // wrong names, or a pid that is not a number, refuse (Codex on #94,
     // round 1). Perturbation: drop the pid and ordinal checks and both
@@ -1254,11 +1255,11 @@ fn the_scan_ignores_no_finished_name_and_refuses_what_may_be_newer() {
     );
     // A format this admin does not read: refuses.
     let newer = String::from_utf8(bytes.clone()).unwrap().replacen(
-        "\"weaver-save-point\":1",
         "\"weaver-save-point\":2",
+        "\"weaver-save-point\":3",
         1,
     );
-    assert!(newer.contains("\"weaver-save-point\":2"));
+    assert!(newer.contains("\"weaver-save-point\":3"));
     let (room, dir) = room_with("newer-format", &lower, newer.as_bytes());
     assert_eq!(
         publish_as(&room, &dir, me).err(),

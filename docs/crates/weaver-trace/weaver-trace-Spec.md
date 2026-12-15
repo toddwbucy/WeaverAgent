@@ -2719,7 +2719,8 @@ type is the opener's wire form and the custodian parses it by these names.
 **`opener` renders the seam's first frame.** One function, over the session, the
 election and, where the enter carried one, the laid schema, its bytes and their sha256
 as the enter named it, rendering an object holding them and the newline that
-terminates it. The schema's bytes ride as one JSON string, the file being UTF-8
+terminates it: `session`, `election` and, where a schema rides, `schema`, an object
+holding exactly `sha256` and `bytes`. The schema's bytes ride as one JSON string, the file being UTF-8
 (`weaver-types-Spec` section 2.1), escaped as the canonical form escapes a string, so
 the opener grows by up to 65536 bytes plus their escapes. It is the first traffic on
 every standing of the channel, sent whole and never per event, per the contract's
@@ -2813,13 +2814,18 @@ an opener grown by the schema to up to 65536 bytes plus their escapes is never a
 nonblocking write, which a socket buffer smaller than the opener would answer in part
 and the tee would read as a broken peer before the member had read a byte. `open` runs
 at the attach, before any turn, so the wait costs no turn, and a timeout that passes
-fails `open` as a refusal does. **A send that fails, times out or returns short shuts the
+fails `open` as a refusal does. **The timeout bounds each wait for room in the member's
+buffer, not the whole send**: a member that reads nothing fails the send ten seconds
+after its buffer fills. Room frees only as the member reads whole a buffer the send
+queued, since the socket keeps a partly read buffer until it is read whole, so a member
+that reads in small pieces can also meet the timeout while it is still reading, and the
+send fails as any other. **A send that fails, times out or returns short shuts the
 channel down for both directions** (`shutdown(2)`) before `open` fails, so every clone
 of the descriptor, the state seam's included, meets the end: the member never waits on
-half an opener, and refuses what reached it as a malformed opener. The ten seconds are
+half an opener, and refuses what reached it as a malformed opener. The whole send is
 spent inside the load bound admin holds for `Ready` (`weaver-admin-Spec` section 2,
-`load-bound-seconds`, 900 by default), and a load bound below the opener's timeout is
-the operator's to avoid. `feed` takes one canonical line
+`load-bound-seconds`, 900 by default), which bounds a slow member's send, and a load
+bound below the opener's timeout is the operator's to avoid. `feed` takes one canonical line
 and answers `false` where the seam is broken and the tee is done. The holder is
 the recorder: section 6's writer carries the applied tee beside the stream,
 feeds it each admitted line at the fan-out, and detaches it on `false`, so the

@@ -117,6 +117,25 @@ fn election() -> Election {
     }
 }
 
+/// A store stood with `rule`'s indexes, as the member stands under that
+/// election, so a save point taken of it differs from the member's catalog
+/// only by what a case changes: the election's indexes are schema
+/// (`weaver-state-Spec` section 3).
+fn elected_store(rule: &Election) -> Sqlite {
+    let mut store = Sqlite::stand().expect("stands");
+    store
+        .index_election(&weaver_state::Election {
+            all_kinds: rule.all_kinds,
+            keys: rule
+                .keys
+                .iter()
+                .map(|entry| (entry.kind.clone(), entry.paths.clone()))
+                .collect(),
+        })
+        .expect("indexes");
+    store
+}
+
 fn object(raw: &str) -> BTreeMap<String, Box<RawValue>> {
     serde_json::from_str(raw).expect("canonical JSON object")
 }
@@ -583,6 +602,7 @@ impl Member {
                 member.wire.try_clone().unwrap(),
                 destination.into(),
                 election,
+                None,
             )
             .unwrap(),
         );
@@ -843,7 +863,7 @@ impl Member {
     fn preload_lines(&mut self, lines: &[String], rule: &Election, destination: &str) -> usize {
         let mut driver = self.connect_preload();
         driver
-            .write_all(weaver_trace::opener(destination, rule).as_bytes())
+            .write_all(weaver_trace::opener(destination, rule, None).as_bytes())
             .unwrap();
         let mut crossed = 0;
         for line in lines {
@@ -969,7 +989,7 @@ fn dead_driver_retry_replaces_the_prefix() {
     rebuilt.feed(&record.foreign_lines());
     let mut driver = rebuilt.connect_preload();
     driver
-        .write_all(weaver_trace::opener(DESTINATION, &election()).as_bytes())
+        .write_all(weaver_trace::opener(DESTINATION, &election(), None).as_bytes())
         .unwrap();
     for line in &primary[..2] {
         if let Some(frame) = weaver_trace::distill(line, &election()) {
@@ -1063,6 +1083,7 @@ fn seed_save_point(directory: &std::path::Path) -> PathBuf {
     let save_point = SavePoint::take(
         store.position().unwrap().expect("a position"),
         &store.schema().unwrap(),
+        weaver_state::save_point::NO_SCHEMA_FILE,
         store.image().unwrap(),
     );
     let path = directory.join("seed.save-point");
@@ -1206,6 +1227,7 @@ fn malformed_preload_elections_leave_custody_untouched() {
                 all_kinds: true,
                 keys: vec![],
             },
+            None,
         );
         let row = concat!(
             r#"{"envelope":{"session":"target","run":"retry","kind":"load","sequence":"1"},"pairs":{}}"#,
@@ -1833,16 +1855,109 @@ fn a_rebuild_across_a_seed_follows_the_lineage_chain() {
 /// member stands empty. A save point truncated part way and one with a byte
 /// flipped, each handed at the spawn, refuse the member's start, the bytes
 /// being admin's to judge at the inventory and a disagreement here a load
-/// that did not finish standing. A save point taken under another election
-/// restores at the load with this load's election standing on it. The live
+/// that did not finish standing. A save point taken under another election,
+/// or naming another laid schema file, is refused as one under another
+/// schema, and one under this load's election restores with it standing. The live
 /// `restore` ask that once read the room by name is retired (the operator's
 /// ruling of 2026-10-08 on #99): a restore is a reload, made only here.
 ///
 /// Perturbations: skip the schema comparison in `judge_save_point` and the
 /// foreign save point restores, the first assertion failing; skip the check
-/// in `SavePoint::parse` and the flipped file starts the member; drop the
-/// election from both `Store::adopt` and the opener's `index_election` and
-/// the elected index is gone from the restored holdings.
+/// in `SavePoint::parse` and the flipped file starts the member; exempt the
+/// election's indexes in `schema_of` and the unelected save point restores;
+/// skip the `schema-file` comparison and the other file's restores.
+/// The first door's opener carrying `bytes` as the laid schema under
+/// `sha256`, in the spelling of `weaver-trace-Spec` section 11.
+fn laid_opener(rule: &Election, sha256: &str, bytes: &str) -> String {
+    let mut opener: Value =
+        serde_json::from_str(weaver_trace::opener(SESSION, rule, None).trim_end()).unwrap();
+    opener["schema"] = json!({"sha256": sha256, "bytes": bytes});
+    format!("{opener}\n")
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// **The laid schema the opener carries stands, and names every save point
+/// taken under it**, per `weaver-state-Spec` section 3: the declared table
+/// stands beside `event` and `field`, the `restored` ask answers empty, and
+/// a snapshot's stamp names the schema's sha256 as `schema-file`. **A schema
+/// that does not stand refuses the opener**: a query that writes answers
+/// `query-refused: <name>` and bytes that do not digest to their sha256
+/// answer `schema-refused: file`, the member standing no declared table.
+/// Perturbations: stamp `NO_SCHEMA_FILE` whatever the opener carried and the
+/// `schema-file` differs; skip the digest's comparison and the second
+/// schema stands.
+#[test]
+#[ignore = "needs the preload credential; run inside a user namespace by the watch below"]
+fn a_laid_schema_stands_at_the_opener_and_names_its_save_points() {
+    child_entry();
+    let rule = election();
+    let template = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../weaver-types/tests/fixtures/schema-template-1.toml"),
+    )
+    .expect("template 1");
+    let sha256 = sha256_hex(template.as_bytes());
+    let mut member = Member::spawn_with(false, None);
+    member.send(&laid_opener(&rule, &sha256, &template));
+    let answered: Value = serde_json::from_str(&member.ask("restored", None)).unwrap();
+    assert_eq!(answered["answer"]["restored"], json!({}), "{answered}");
+    let taken = stamp_of(&member.snapshot(), "snapshot");
+    let bytes = std::fs::read(member.directory.0.join(&taken.name)).unwrap();
+    let save_point = SavePoint::parse(&bytes).expect("a sound save point");
+    assert_eq!(
+        save_point.schema_file, sha256,
+        "the stamp names the laid file"
+    );
+    let mut image = rusqlite::Connection::open_in_memory().unwrap();
+    image
+        .deserialize_read_exact(
+            rusqlite::MAIN_DB,
+            &save_point.image[..],
+            save_point.image.len(),
+            false,
+        )
+        .unwrap();
+    let declared: String = image
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE name = 'entries'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("the declared table stands in the image");
+    assert!(declared.ends_with(") STRICT"), "{declared}");
+
+    let writing =
+        format!("{template}\n[[query]]\nname = \"wipe\"\nsql = \"DELETE FROM entries\"\n");
+    let mut member = Member::spawn_with(false, None);
+    member.send(&laid_opener(
+        &rule,
+        &sha256_hex(writing.as_bytes()),
+        &writing,
+    ));
+    let answered: Value = serde_json::from_str(&member.ask("restored", None)).unwrap();
+    assert_eq!(
+        answered["answer"]["restored"],
+        json!({"refused": "query-refused: wipe"}),
+        "a query that writes refuses the opener"
+    );
+
+    let mut member = Member::spawn_with(false, None);
+    member.send(&laid_opener(&rule, &"0".repeat(64), &template));
+    let answered: Value = serde_json::from_str(&member.ask("restored", None)).unwrap();
+    assert_eq!(
+        answered["answer"]["restored"],
+        json!({"refused": "schema-refused: file"}),
+        "bytes that do not digest to their sha256 refuse the opener"
+    );
+}
+
 #[test]
 #[ignore = "needs the preload credential; run inside a user namespace by the watch below"]
 fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
@@ -1854,7 +1969,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
     // A save point taken under another schema.
     let foreign_dir = Directory::new();
     let foreign = {
-        let mut store = Sqlite::stand().expect("stands");
+        let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
                 session: SESSION.into(),
@@ -1872,6 +1987,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let save_point = SavePoint::take(
             store.position().unwrap().unwrap(),
             &schema,
+            weaver_state::save_point::NO_SCHEMA_FILE,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("foreign.save-point");
@@ -1894,7 +2010,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
     // Perturbation: drop the image's schema comparison in `judge_save_point`
     // and this restores.
     let lying = {
-        let mut store = Sqlite::stand().expect("stands");
+        let mut store = elected_store(&rule);
         let standing = store.schema().unwrap();
         store
             .land(&weaver_state::Distillate {
@@ -1913,7 +2029,12 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .unwrap();
         connection.execute_batch("CREATE TABLE extra (x)").unwrap();
         let extra = connection.serialize(rusqlite::MAIN_DB).unwrap().to_vec();
-        let save_point = SavePoint::take(store.position().unwrap().unwrap(), &standing, extra);
+        let save_point = SavePoint::take(
+            store.position().unwrap().unwrap(),
+            &standing,
+            weaver_state::save_point::NO_SCHEMA_FILE,
+            extra,
+        );
         let path = foreign_dir.0.join("lying.save-point");
         std::fs::write(&path, save_point.bytes()).unwrap();
         path
@@ -1936,7 +2057,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             "CREATE TRIGGER field_elected_7b BEFORE INSERT ON field BEGIN SELECT 1; END",
         ),
     ] {
-        let mut store = Sqlite::stand().expect("stands");
+        let mut store = elected_store(&rule);
         let standing = store.schema().unwrap();
         store
             .land(&weaver_state::Distillate {
@@ -1955,7 +2076,12 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .unwrap();
         connection.execute_batch(hidden).unwrap();
         let hiding = connection.serialize(rusqlite::MAIN_DB).unwrap().to_vec();
-        let save_point = SavePoint::take(store.position().unwrap().unwrap(), &standing, hiding);
+        let save_point = SavePoint::take(
+            store.position().unwrap().unwrap(),
+            &standing,
+            weaver_state::save_point::NO_SCHEMA_FILE,
+            hiding,
+        );
         let path = foreign_dir.0.join(format!("hidden-{label}.save-point"));
         std::fs::write(&path, save_point.bytes()).unwrap();
         let mut member = Member::new_with(rule.clone(), false, SESSION, Some(&path));
@@ -1969,7 +2095,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
     }
     // A stamp that lies about its position is refused as one that disagrees.
     let misstamped = {
-        let mut store = Sqlite::stand().expect("stands");
+        let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
                 session: SESSION.into(),
@@ -1982,7 +2108,12 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .unwrap();
         let mut stamp = store.position().unwrap().unwrap();
         stamp.sequence += 1;
-        let save_point = SavePoint::take(stamp, &store.schema().unwrap(), store.image().unwrap());
+        let save_point = SavePoint::take(
+            stamp,
+            &store.schema().unwrap(),
+            weaver_state::save_point::NO_SCHEMA_FILE,
+            store.image().unwrap(),
+        );
         let path = foreign_dir.0.join("misstamped.save-point");
         std::fs::write(&path, save_point.bytes()).unwrap();
         path
@@ -2003,8 +2134,10 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
     let last = flipped.len() - 1;
     flipped[last] ^= 0x01;
 
-    // A save point taken under another election restores at the load with
-    // this load's election standing on the restored holdings.
+    // **A save point taken under another election disagrees**, on the
+    // operator's ruling of 2026-12-11 that the tee's filter is part of the
+    // schema: here one taken under no election at all. Perturbation: exempt
+    // the election's indexes in `schema_of` and it restores.
     let unelected = {
         let mut store = Sqlite::stand().expect("stands");
         store
@@ -2020,17 +2153,82 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let save_point = SavePoint::take(
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
+            weaver_state::save_point::NO_SCHEMA_FILE,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("unelected.save-point");
         std::fs::write(&path, save_point.bytes()).unwrap();
         path
     };
-    let mut adopted = Member::new_with(rule.clone(), false, SESSION, Some(&unelected));
+    let mut refused = Member::new_with(rule.clone(), false, SESSION, Some(&unelected));
+    let answered: Value = serde_json::from_str(&refused.ask("restored", None)).unwrap();
+    assert_eq!(
+        answered["answer"]["restored"],
+        json!({"refused": "schema-mismatch"}),
+        "a save point under another election is refused on restored"
+    );
+    assert!(answer_shape(&refused.ask("shape", None)).is_empty());
+    // **A save point whose `schema-file` names another laid file disagrees**,
+    // whatever its catalog. Perturbation: skip the `schema-file` comparison in
+    // `judge_save_point` and it restores.
+    let other_file = {
+        let mut store = elected_store(&rule);
+        store
+            .land(&weaver_state::Distillate {
+                session: SESSION.into(),
+                run: "r-other-file".into(),
+                turn: None,
+                kind: "load".into(),
+                sequence: 0,
+                pairs: vec![],
+            })
+            .unwrap();
+        let save_point = SavePoint::take(
+            store.position().unwrap().unwrap(),
+            &store.schema().unwrap(),
+            &"a".repeat(64),
+            store.image().unwrap(),
+        );
+        let path = foreign_dir.0.join("other-file.save-point");
+        std::fs::write(&path, save_point.bytes()).unwrap();
+        path
+    };
+    let mut refused = Member::new_with(rule.clone(), false, SESSION, Some(&other_file));
+    let answered: Value = serde_json::from_str(&refused.ask("restored", None)).unwrap();
+    assert_eq!(
+        answered["answer"]["restored"],
+        json!({"refused": "schema-mismatch"}),
+        "a save point naming another schema file is refused on restored"
+    );
+    // A save point taken under this load's election and no laid schema
+    // restores, the election's indexes standing on the restored holdings.
+    let elected = {
+        let mut store = elected_store(&rule);
+        store
+            .land(&weaver_state::Distillate {
+                session: SESSION.into(),
+                run: "r-elected".into(),
+                turn: None,
+                kind: "load".into(),
+                sequence: 0,
+                pairs: vec![],
+            })
+            .unwrap();
+        let save_point = SavePoint::take(
+            store.position().unwrap().unwrap(),
+            &store.schema().unwrap(),
+            weaver_state::save_point::NO_SCHEMA_FILE,
+            store.image().unwrap(),
+        );
+        let path = foreign_dir.0.join("elected.save-point");
+        std::fs::write(&path, save_point.bytes()).unwrap();
+        path
+    };
+    let mut adopted = Member::new_with(rule.clone(), false, SESSION, Some(&elected));
     let answered: Value = serde_json::from_str(&adopted.ask("restored", None)).unwrap();
     assert!(
         answered["answer"]["restored"]["lineage"].is_object(),
-        "the unelected save point restores: {answered}"
+        "the save point under this election restores: {answered}"
     );
     let after = adopted.tables();
     assert!(
@@ -2097,7 +2295,7 @@ fn the_preload_door_instruments_are_watched_inside_a_user_namespace() {
         return;
     }
     assert!(
-        output.status.success() && stdout.contains("test result: ok. 9 passed"),
+        output.status.success() && stdout.contains("test result: ok. 10 passed"),
         "the preload door instruments failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }

@@ -236,6 +236,7 @@ fn seeding_enter(
             state_election: weaver_types::StateElection::default(),
             turn_context: weaver_types::TurnContext::Continuous,
             wires: None,
+            schema: None,
             acts: None,
         }),
     }
@@ -443,7 +444,9 @@ fn compose(
     // The seam's opener first, naming the session, as the tee sends it at
     // every standing of the channel; then the ask.
     asking
-        .write_all(weaver_trace::opener("s-seed", &weaver_trace::Election::default()).as_bytes())
+        .write_all(
+            weaver_trace::opener("s-seed", &weaver_trace::Election::default(), None).as_bytes(),
+        )
         .expect("the opener goes");
     asking
         .write_all(b"{\"ask\":{\"identity\":{}}}\n")

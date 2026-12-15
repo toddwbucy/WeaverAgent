@@ -185,10 +185,14 @@ the enter carried one, a serving or `Seeding` enter (`weaver-admin-harness-contr
 section 3). **The opener is sent blocking, under a send timeout of ten seconds, before the
 channel turns nonblocking** (`weaver-trace-Spec` section 11), since the schema grows it by up to
 65536 bytes plus their escapes, and an opener that large is never a single nonblocking
-write. **A send that fails, times out or returns short shuts the channel down for both
+write. The timeout bounds each wait for room in the member's buffer, not the whole send:
+a member that reads nothing fails the send ten seconds after its buffer fills. Room
+frees only as the member reads whole a buffer the send queued, since the socket keeps a
+partly read buffer until it is read whole, so a member that reads in small pieces can
+also meet the timeout while it is still reading, and the send fails as any other. **A send that fails, times out or returns short shuts the channel down for both
 directions** (`shutdown(2)`), so every clone of the descriptor, the state seam's
 included, meets the end: the member never waits on half an opener, and refuses what
-reached it as a malformed opener. The ten seconds are spent inside the load bound admin
+reached it as a malformed opener. The whole send is spent inside the load bound admin
 holds for `Ready` (`weaver-admin-Spec` section 2, `load-bound-seconds`, 900 by default),
 and a load bound below the opener's timeout is the operator's to avoid. Under a
 diagnostic binding the harness's opener carries the default election and no schema, and
@@ -391,7 +395,8 @@ acknowledgement was lost never has a finished name, is never published and is ne
 restored, and the trace names only finished files. It answers against the holdings the
 stream carried before it, like `shape`, and parks never. A write that fails is not
 answered, and neither is any `snapshot` after a distillate failed to land on a fault of
-the store (a schema's refusal excepted), per `weaver-state-Spec` section 3, so no save
+the store (a schema's refusal excepted, but for a declared table's part, whose refusal
+leaves the install in part and counts as such a fault), per `weaver-state-Spec` sections 3 and 4, so no save
 point is taken over holdings that lack what the trace holds; an unanswered write leaves
 no file under a finished name, the asker's bound converting the
 silence into the missing answer of section 5, and the harness records no save point for
@@ -411,7 +416,8 @@ same four members of the enter's lineage and never with the members admin alone
 resolves, or nothing where it stood empty with
 no save point handed to it, or `refused` with a reason string, among them `schema-mismatch`
 where the save point's schema is not the opener's, `query-refused: <name>` where a named
-query of the laid schema does not prove (`weaver-state-Spec` section 3), and `stamp
+query of the laid schema does not prove (`weaver-state-Spec` section 3), `schema-refused:
+file` or `schema-refused: <table>` where the laid schema itself does not stand, and `stamp
 disagrees with the image`
 where the image's own last landing is not the stamp's; the harness refuses the enter on
 any reason. The member judges the save point at the opener,

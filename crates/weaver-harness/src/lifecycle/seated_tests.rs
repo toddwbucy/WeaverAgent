@@ -387,6 +387,7 @@ fn enter_seated_with(
         // the context-keeping wires, which the enter never starts, the gate's fork
         // failing first, and the fixture stands below.
         wires: Some(election.clone()),
+        schema: None,
         acts: None,
     };
     let mut payload = payload;
@@ -427,7 +428,12 @@ fn enter_seated_with(
     // The gate binary does not exist, so the fan-out stops at the gate's
     // fork with the SPU standing: everything the seat reads is in place,
     // the gate's step being all that the enter leaves unrun.
-    let mut run = match harness.enter_handed(payload, Some(sink), state_end, None, acts_memfd) {
+    let handed = Handed {
+        state_end,
+        acts: acts_memfd,
+        ..Handed::default()
+    };
+    let mut run = match harness.enter_handed(payload, Some(sink), handed) {
         Ok(run) => run,
         Err(EnterFailure::AfterLoad(run, _)) => *run,
         Err(EnterFailure::BeforeLoad(refusal)) => panic!("refused before the load: {refusal:?}"),

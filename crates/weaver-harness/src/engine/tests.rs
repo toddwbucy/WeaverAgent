@@ -323,6 +323,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -497,6 +498,7 @@ fn a_refused_ask_reaches_the_record() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -640,6 +642,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -813,6 +816,7 @@ fn a_turn_authors_the_whole_bracket() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -1066,6 +1070,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -1346,6 +1351,7 @@ fn tool_rounds(scale: Option<f32>) {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -1616,6 +1622,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -1829,6 +1836,7 @@ fn each_field_intermediate_authors_its_event() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -2178,6 +2186,7 @@ fn dial_mid_stream_ending(
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -2711,6 +2720,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -4232,6 +4242,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -4497,6 +4508,7 @@ fn stop_dialed_mid_stream(latched: bool) {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -5008,6 +5020,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -5478,6 +5491,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -5749,6 +5763,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -5987,6 +6002,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -7698,7 +7714,7 @@ fn the_write_port_authors_its_write_and_answers_the_tees_taking() {
         all_kinds: false,
         keys: Vec::new(),
     };
-    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election).expect("the tee");
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election, None).expect("the tee");
     let ((answers, fed), run) = with_pass(vec![], false, |ports| {
         let unopened = ports.write("k", &raw_text("0"));
         ports.open_pass("write").expect("the pass opens");
@@ -7844,7 +7860,7 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
         keys: Vec::new(),
     };
     let (ours, theirs) = tee_pair();
-    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election(), None).expect("the tee");
     let (undrained, run) = with_pass(vec![], false, |ports| {
         ports.recorder.attach_tee(tee);
         ports.open_pass("write").expect("the pass opens");
@@ -7865,7 +7881,7 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
     let leg = ours.try_clone().expect("the state leg's clone");
     leg.set_nonblocking(true).expect("nonblocking");
     let mut seam = crate::state::StateSeam::new(leg);
-    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election(), None).expect("the tee");
     let (go, gate) = std::sync::mpsc::channel::<()>();
     let member = std::thread::spawn(move || {
         let mut reader = std::io::BufReader::new(theirs.try_clone().expect("clone"));
@@ -7920,7 +7936,7 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
     let leg = ours.try_clone().expect("the state leg's clone");
     leg.set_nonblocking(true).expect("nonblocking");
     let mut seam = crate::state::StateSeam::new(leg);
-    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election(), None).expect("the tee");
     let ((lost, after, crossed), _) =
         with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
             ports.recorder.attach_tee(tee);

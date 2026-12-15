@@ -1308,6 +1308,16 @@ pub struct EnterPayload {
     /// launcher reads them from the grant file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<WiresElection>,
+    /// **The laid schema the enter carries** (`weaver-types-Spec` section 4.2,
+    /// on the operator's rulings of 2026-12-11): the sha256 and byte count of
+    /// the bytes admin read from the laid file and judged against the
+    /// declaration's digest, and the declaration's `version` and `origin`,
+    /// which the `load` event names. The bytes cross in the sealed memfd after
+    /// the entries' and before the act records'. Present at every enter whose
+    /// declaration names a schema and whose member stands, absent otherwise
+    /// and on the wire where `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<EnterSchema>,
     /// **The act records the enter hands** (`weaver-admin-harness-contract`
     /// section 3, on the operator's word of 2026-12-11): the sha256 and count
     /// of the records in the sealed memfd the enter carries as its last
@@ -1316,6 +1326,18 @@ pub struct EnterPayload {
     /// that hands none keeps its earlier bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acts: Option<HandedActs>,
+}
+
+/// **The laid schema an enter carries** (`weaver-types-Spec` section 4.2): the
+/// sha256 hex and byte count of the file's bytes as admin read them, and the
+/// declaration's `version` and `origin`. An unknown member refuses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnterSchema {
+    pub sha256: String,
+    pub bytes: u64,
+    pub version: u64,
+    pub origin: String,
 }
 
 /// **The act records an enter hands, by digest and count**
