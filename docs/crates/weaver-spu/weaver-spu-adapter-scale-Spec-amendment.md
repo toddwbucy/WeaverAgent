@@ -2,7 +2,7 @@
 
 **Status:** MERGED.
 
-**Landing PR:** #801, carried into the documents it amends and its code by #804
+**Landing PR:** #801, carried into the documents it amends and its code by #804, and extended by #806 (SCL-3 to SCL-5 for batching)
 
 **Version:** 0.3
 **Date filed:** 2026-12-15
