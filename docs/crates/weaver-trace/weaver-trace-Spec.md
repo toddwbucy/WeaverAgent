@@ -1827,9 +1827,9 @@ placement records are the SPU's own account, spliced on `refusal`'s.
   adapter's identity alone, not the prefix or the placement, so it records the declared
   scale without carrying the Open measurement's evidence into the record, which stays
   the tuple survey's Flag C, the operator's ruling (ADP-5).
-- **A context a generation makes** is reported on the first answer after it stands, and
-  the harness writes its `model.context` before that answer's own events, a
-  generation's or a refusal's.
+- **A context a generation makes** is reported by the SPU's `context` intermediate,
+  sent before the generation's stream, and the harness writes its `model.context` before
+  that generation's own events or its refusal's.
 - **A recreation writes none.** Where a later cache operation recreates a context, it is
   the same scale's context carried on, not a new one.
 

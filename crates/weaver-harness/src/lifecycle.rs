@@ -316,6 +316,16 @@ fn refusal_reason(refusal: &weaver_types::TokenRefusal) -> &'static str {
         weaver_types::TokenRefusal::FieldBelowCutoff { .. } => {
             "the elected field cannot report past the generation's top-k"
         }
+        weaver_types::TokenRefusal::ScaleWithoutAdapter => {
+            "the generation named a scale where the load declares no adapter"
+        }
+        weaver_types::TokenRefusal::ScaleCacheBound { .. } => {
+            "the scale needs a third context, and a session holds two"
+        }
+        weaver_types::TokenRefusal::ScaleCacheFailed { .. } => {
+            "the engine could not make or re-fill the context at that scale"
+        }
+        weaver_types::TokenRefusal::NoScaleContext { .. } => "no context stands at that scale",
     }
 }
 

@@ -826,13 +826,14 @@ impl<'a> Ports<'a> {
             None => None,
         };
         self.decode
-            .send_directive(&TokenDirective::Flush { keep })
+            .send_directive(&TokenDirective::Flush { keep, scale: None })
             .ok()?;
         let counts = loop {
             match self.decode.recv_reply().ok()? {
                 crate::channel::DecodeReply::Answer(TokenAnswer::Flushed {
                     resident_before,
                     resident_after,
+                    scale: _,
                 }) => break (resident_before, resident_after),
                 crate::channel::DecodeReply::Answer(TokenAnswer::AtRest) => continue,
                 // **Authored before the port answers**, on the
@@ -841,7 +842,7 @@ impl<'a> Ports<'a> {
                 // it and leave no trace of why.
                 crate::channel::DecodeReply::Refusal(refusal) => {
                     self.author_refusal(
-                        weaver_types::TokenAsk::Flush { keep },
+                        weaver_types::TokenAsk::Flush { keep, scale: None },
                         refusal,
                         turn.as_ref(),
                     );
@@ -959,13 +960,18 @@ impl<'a> Ports<'a> {
     /// conforms: harness-elision-authors-from-the-ask
     pub fn elide(&mut self, from: u64, to: u64) -> Option<(u64, u64)> {
         self.decode
-            .send_directive(&TokenDirective::Elide { from, to })
+            .send_directive(&TokenDirective::Elide {
+                from,
+                to,
+                scale: None,
+            })
             .ok()?;
         let counts = loop {
             match self.decode.recv_reply().ok()? {
                 crate::channel::DecodeReply::Answer(TokenAnswer::Elided {
                     resident_before,
                     resident_after,
+                    scale: _,
                 }) => break (resident_before, resident_after),
                 crate::channel::DecodeReply::Answer(TokenAnswer::AtRest) => continue,
                 // The span rides the record because no event holds a span
@@ -975,7 +981,15 @@ impl<'a> Ports<'a> {
                 // that was refused, the `elision` kind recording only
                 // removals that happened.
                 crate::channel::DecodeReply::Refusal(refusal) => {
-                    self.author_refusal(weaver_types::TokenAsk::Elide { from, to }, refusal, None);
+                    self.author_refusal(
+                        weaver_types::TokenAsk::Elide {
+                            from,
+                            to,
+                            scale: None,
+                        },
+                        refusal,
+                        None,
+                    );
                     return None;
                 }
                 _ => return None,
@@ -2770,6 +2784,7 @@ impl<'a> Ports<'a> {
                 tool_schemas: Vec::new(),
                 sampling,
                 max_tokens: carried.max_tokens,
+                scale: None,
             })
             .map_err(|_| TurnError::ChannelLost)?;
 
@@ -2849,6 +2864,7 @@ impl<'a> Ports<'a> {
                             weaver_types::TokenAsk::AppendAndGenerate {
                                 sampling,
                                 max_tokens: carried.max_tokens,
+                                scale: None,
                             },
                             refusal.clone(),
                             Some(turn),
@@ -3041,6 +3057,7 @@ impl<'a> Ports<'a> {
                 rendered,
                 path,
                 sampling,
+                scale: None,
             })
             .map_err(|_| TurnError::ChannelLost)?;
 
@@ -3103,7 +3120,7 @@ impl<'a> Ports<'a> {
                     }
                     crate::channel::DecodeReply::Refusal(refusal) => {
                         self.author_refusal(
-                            weaver_types::TokenAsk::ReFeed,
+                            weaver_types::TokenAsk::ReFeed { scale: None },
                             refusal.clone(),
                             Some(turn),
                         );

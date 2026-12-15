@@ -487,8 +487,9 @@ kinds of traffic being the decoder-cut ruling's whole point.
 - `OpenScale` and `CloseScale` are the replay's alone. `OpenScale` at a scale that has
   a context, and either directive at the declared scale, is out of order. A
   `CloseScale` at a scale with no context refuses as a cut there does (section 5).
-- A new context's opening is reported on the first answer after it stands, and
-  precedes that answer's own events in the record.
+- A new context's opening crosses as the `context` intermediate, sent before the
+  generation's stream, so it precedes that generation's answer or its refusal, and its
+  `model.context` precedes their events in the record.
 - Cancel is valid only after the session opens, and at rest it answers at
   rest, the validity window being the session rather than the generation.
 - Flush is valid only between generations. A flush while a generation is in

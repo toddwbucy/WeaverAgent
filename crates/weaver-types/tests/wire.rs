@@ -157,6 +157,7 @@ fn the_measurement_splices_and_never_quotes() {
         measurement,
         resident: 64,
         capacity: 4096,
+        scale: None,
     });
 
     let bytes = serde_json::to_string(&answer).expect("serializes");
@@ -208,6 +209,7 @@ fn the_token_directive_round_trips_through_bytes() {
             seed: 11,
         },
         max_tokens: 9,
+        scale: None,
     };
     let bytes = serde_json::to_string(&directive).expect("serializes");
     assert!(
@@ -1151,6 +1153,7 @@ fn generation_with(unrecovered: Vec<weaver_types::UnrecoveredCall>) -> weaver_ty
         measurement: raw("{}"),
         resident: 1,
         capacity: 2,
+        scale: None,
     }
 }
 
@@ -1235,7 +1238,9 @@ fn generation_unrecovered_is_absent_when_empty_and_round_trips_when_present() {
 /// answer refuses.
 #[test]
 fn an_answer_written_before_the_member_parses_with_it_empty() {
-    let older = r#"{"emission":"hi","finish":"completed","content":[],"request":{},"measurement":{},"resident":1,"capacity":2}"#;
+    // `scale` is required (the adapter scale amendment SCL-2), so the older
+    // answer here is one written before `unrecovered` alone.
+    let older = r#"{"emission":"hi","finish":"completed","content":[],"request":{},"measurement":{},"resident":1,"capacity":2,"scale":null}"#;
     let parsed: weaver_types::Generation =
         serde_json::from_str(older).expect("an older answer parses");
     assert!(parsed.unrecovered.is_empty());

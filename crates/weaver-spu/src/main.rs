@@ -139,7 +139,9 @@ fn judge_decode(
             | TokenDirective::ReFeed { .. }
             | TokenDirective::Cancel { .. }
             | TokenDirective::Flush { .. }
-            | TokenDirective::Elide { .. },
+            | TokenDirective::Elide { .. }
+            | TokenDirective::OpenScale { .. }
+            | TokenDirective::CloseScale { .. },
         ) => Some(TokenRefusal::NotOpen),
         // A second open refuses rather than rewinding.
         (DecodePosition::AtRest, TokenDirective::Open { .. }) => Some(TokenRefusal::OutOfOrder),
@@ -157,7 +159,9 @@ fn judge_decode(
             DecodePosition::AtRest,
             TokenDirective::Cancel { .. }
             | TokenDirective::Flush { .. }
-            | TokenDirective::Elide { .. },
+            | TokenDirective::Elide { .. }
+            | TokenDirective::OpenScale { .. }
+            | TokenDirective::CloseScale { .. },
         ) => None,
     }
 }
@@ -599,6 +603,7 @@ fn serve_decode(
                 keep,
                 delta,
                 tool_schemas,
+                scale: _,
             } => {
                 let standing = opened.as_ref().expect("at rest implies an open session");
                 let measured = match standing.measure_delta(keep, &delta, &tool_schemas) {
@@ -622,6 +627,7 @@ fn serve_decode(
                         keep: measured.keep,
                         input_tokens: measured.input_tokens,
                         capacity: measured.capacity,
+                        scale: None,
                     },
                 )
                 .is_err()
@@ -636,6 +642,7 @@ fn serve_decode(
                 tool_schemas,
                 sampling,
                 max_tokens,
+                scale: _,
             } => {
                 // **The carried values are judged before the generation
                 // touches the session**, per `weaver-spu-Spec` sections 7.5
@@ -951,6 +958,7 @@ fn serve_decode(
                     resident: standing.session.resident_len() as u64,
                     capacity: standing.session.capacity() as u64,
                     invalid_utf8,
+                    scale: None,
                 });
                 if send_answer(decode, &answer).is_err() {
                     return Err(());
@@ -969,6 +977,7 @@ fn serve_decode(
                 rendered,
                 path,
                 sampling,
+                scale: _,
             } => {
                 // **The re-feed drive**, per `weaver-spu-PRD` section 13.14
                 // and `weaver-spu-Spec` section 4.6: the recorded rendered
@@ -1220,6 +1229,7 @@ fn serve_decode(
                     resident: standing.session.resident_len() as u64,
                     capacity: standing.session.capacity() as u64,
                     invalid_utf8,
+                    scale: None,
                 });
                 if send_answer(decode, &answer).is_err() {
                     return Err(());
@@ -1235,7 +1245,16 @@ fn serve_decode(
                 }
             }
 
-            TokenDirective::Flush { keep } => {
+            // The replay's scale directives, per the adapter scale amendment
+            // SCL-2. No context at another scale stands yet, so each is out
+            // of order until the session holds them.
+            TokenDirective::OpenScale { .. } | TokenDirective::CloseScale { .. } => {
+                if send_refusal(decode, &TokenRefusal::OutOfOrder).is_err() {
+                    return Err(());
+                }
+            }
+
+            TokenDirective::Flush { keep, scale: _ } => {
                 let standing = opened.as_mut().expect("at rest implies an open session");
                 let resident_before = standing.session.resident_len() as u64;
                 // Saturating, not truncating: a keep past the platform's
@@ -1250,6 +1269,7 @@ fn serve_decode(
                         let flushed = TokenAnswer::Flushed {
                             resident_before,
                             resident_after: standing.session.resident_len() as u64,
+                            scale: None,
                         };
                         if send_answer(decode, &flushed).is_err() {
                             return Err(());
@@ -1264,7 +1284,7 @@ fn serve_decode(
                     }
                 }
             }
-            TokenDirective::Elide { from, to } => {
+            TokenDirective::Elide { from, to, scale: _ } => {
                 let standing = opened.as_mut().expect("at rest implies an open session");
                 // Saturating for the reason the flush's keep saturates, and
                 // in the direction that refuses rather than the one that
@@ -1292,6 +1312,7 @@ fn serve_decode(
                         let elided = TokenAnswer::Elided {
                             resident_before: resident_before as u64,
                             resident_after: resident_after as u64,
+                            scale: None,
                         };
                         if send_answer(decode, &elided).is_err() {
                             return Err(());

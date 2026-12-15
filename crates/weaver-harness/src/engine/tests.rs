@@ -446,7 +446,11 @@ fn a_refused_ask_reaches_the_record() {
             serde_json::from_slice(&buf[..n]).expect("the elide parses");
         assert_eq!(
             directive,
-            weaver_types::TokenDirective::Elide { from: 41, to: 57 }
+            weaver_types::TokenDirective::Elide {
+                from: 41,
+                to: 57,
+                scale: None,
+            }
         );
         let refusal = weaver_types::TokenRefusal::UnremovableSpan {
             from: 41,
@@ -587,12 +591,17 @@ fn the_elision_event_carries_the_span_the_loop_named() {
             serde_json::from_slice(&buf[..n]).expect("the elide parses");
         assert_eq!(
             directive,
-            weaver_types::TokenDirective::Elide { from: 41, to: 57 },
+            weaver_types::TokenDirective::Elide {
+                from: 41,
+                to: 57,
+                scale: None,
+            },
             "the port forwards the span unjudged"
         );
         let answer = weaver_types::TokenAnswer::Elided {
             resident_before: 1237,
             resident_after: 1221,
+            scale: None,
         };
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -767,6 +776,7 @@ fn a_turn_authors_the_whole_bracket() {
             capacity: 8191,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -1208,6 +1218,7 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
 
         // Round two: the tool-result delta arrives, carrying the granted
@@ -1256,6 +1267,7 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[3],"output_tokens":[4],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
     });
 
@@ -1484,6 +1496,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
 
         // Round two: the tool-result delta arrives, carrying the granted
@@ -1520,6 +1533,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[3],"output_tokens":[4],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
     });
 
@@ -1741,6 +1755,7 @@ fn each_field_intermediate_authors_its_event() {
             capacity: 4096,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -2086,6 +2101,7 @@ fn dial_mid_stream_ending(
             capacity: 4096,
             request,
             measurement,
+            scale: None,
         }));
         // The SPU stays standing until the turn is joined, as a real
         // one does, so a cancel the engine sends finds it.
@@ -2308,6 +2324,7 @@ fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
         capacity: 4096,
         request: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
         measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+        scale: None,
     };
     let full = at(Finish::Stopped, 4096);
     let cut = |clean, aborted, generation: &Generation| {
@@ -2484,6 +2501,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         })
     };
     let with_call = generated(
@@ -2786,6 +2804,7 @@ fn a_directive_mid_turn_with_a_leave_held(
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -2955,6 +2974,7 @@ fn a_join_during_the_wind_down_cancels_it_and_turns_the_leave_forced() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3111,6 +3131,7 @@ fn a_leave_dialed_while_the_spu_streams_is_heard() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3253,6 +3274,7 @@ fn a_bound_passing_while_the_spu_streams_cancels_the_turn() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3376,6 +3398,7 @@ fn a_drain_bound_passing_mid_turn_cancels_the_turn_and_turns_the_leave_forced() 
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3569,6 +3592,7 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
         request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
             .unwrap(),
         measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+        scale: None,
     });
     send(
         far.as_raw_fd(),
@@ -3666,6 +3690,7 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
             let flushed = weaver_types::TokenAnswer::Flushed {
                 resident_before: 9001,
                 resident_after: 14547,
+                scale: None,
             };
             send(
                 far.as_raw_fd(),
@@ -3687,6 +3712,7 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3737,7 +3763,10 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
         let first: weaver_types::TokenDirective =
             serde_json::from_slice(&buf[..n]).expect("the directive parses");
         assert_eq!(
-            matches!(first, weaver_types::TokenDirective::Flush { keep: 0 }),
+            matches!(
+                first,
+                weaver_types::TokenDirective::Flush { keep: 0, scale: _ }
+            ),
             independent,
             "{case}: the first directive was {first:?}"
         );
@@ -3862,7 +3891,10 @@ fn loop_zeros_own_turns_refuse_where_the_independent_flush_answers_nothing() {
         let first: weaver_types::TokenDirective =
             serde_json::from_slice(&buf[..n]).expect("the directive parses");
         assert!(
-            matches!(first, weaver_types::TokenDirective::Flush { keep: 0 }),
+            matches!(
+                first,
+                weaver_types::TokenDirective::Flush { keep: 0, scale: _ }
+            ),
             "{case}: the first directive was {first:?}"
         );
         assert!(
@@ -3981,6 +4013,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         })
     };
     let calls = (0..call_count)
@@ -4390,6 +4423,7 @@ fn stop_dialed_mid_stream(latched: bool) {
             capacity: 4096,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -4630,6 +4664,7 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
             capacity: 4096,
             request: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         };
         let mut stop = Some((
             weaver_types::ExchangeId {
@@ -4696,7 +4731,7 @@ fn a_column_on_the_generate_stream_authors_rather_than_kills() {
             r#""content":[{"type":"text","text":"hi"}],"#,
             r#""request":{"rendered":"hi","template":"t","sampling":{}},"#,
             r#""measurement":{"input_tokens":[1],"output_tokens":[2]},"#,
-            r#""resident":4,"capacity":64}}"#
+            r#""resident":4,"capacity":64,"scale":null}}"#
         );
         send(far.as_raw_fd(), generated.as_bytes(), MsgFlags::empty()).expect("send close");
     });
@@ -4979,10 +5014,17 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
         let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("recv flush");
         let directive: weaver_types::TokenDirective =
             serde_json::from_slice(&buf[..n]).expect("the flush parses");
-        assert_eq!(directive, weaver_types::TokenDirective::Flush { keep: 0 });
+        assert_eq!(
+            directive,
+            weaver_types::TokenDirective::Flush {
+                keep: 0,
+                scale: None,
+            }
+        );
         let answer = weaver_types::TokenAnswer::Flushed {
             resident_before: 27196,
             resident_after: 712,
+            scale: None,
         };
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -5362,6 +5404,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
             capacity: 8191,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -5576,6 +5619,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
 
         // Round two: the tool-result delta arrives, carrying the granted
@@ -5610,6 +5654,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[3],"output_tokens":[4],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
     });
 
@@ -5868,6 +5913,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
             capacity: 8191,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -6045,7 +6091,7 @@ fn pass_generation(emission: &str, finish: Finish, resident: u64) -> Generation 
             r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[7],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#
                 .to_string(),
         )
-        .unwrap(),
+        .unwrap(), scale: None,
     }
 }
 
@@ -6212,12 +6258,13 @@ fn with_pass_seam<R>(
                     let Some(directive) = read(&mut seen) else {
                         break;
                     };
-                    let weaver_types::TokenDirective::Flush { keep } = directive else {
+                    let weaver_types::TokenDirective::Flush { keep, scale: _ } = directive else {
                         panic!("a flush: {directive:?}");
                     };
                     answer(&weaver_types::TokenAnswer::Flushed {
                         resident_before: before,
                         resident_after: keep,
+                        scale: None,
                     });
                 }
             }

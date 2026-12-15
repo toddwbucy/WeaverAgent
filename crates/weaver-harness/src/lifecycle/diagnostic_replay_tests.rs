@@ -756,6 +756,7 @@ fn diagnostic_replay_output_carries_the_emission_mark() {
             ),
             resident: 5,
             capacity: 64,
+            scale: None,
         };
         let mut ports = ReplayPorts {
             management: owner,

@@ -2985,6 +2985,12 @@ pub enum TokenAnswer {
         resident_after: u64,
         scale: Option<f32>,
     },
+    /// A context a generation made, sent before its stream. Closes nothing.
+    Context(ContextOpened),
+    /// `OpenScale` answered.
+    ScaleOpened(ContextOpened),
+    /// `CloseScale` answered.
+    ScaleClosed { scale: f32 },
     Fault(FaultReport),
 }
 
@@ -3050,11 +3056,11 @@ pub enum TokenRefusal {
     /// A scale named where no adapter is resident, `0` included.
     ScaleWithoutAdapter,
     /// A scale that needs a context beyond the bound of two per session.
-    ScaleCacheBound,
+    ScaleCacheBound { scale: f32 },
     /// A context the engine could not make or re-fill, naming the stage.
-    ScaleCacheFailed { stage: ScaleStage },
+    ScaleCacheFailed { scale: f32, stage: ScaleStage },
     /// A cut, a replay's re-feed or a `CloseScale` at a scale with no context.
-    NoScaleContext,
+    NoScaleContext { scale: f32 },
 }
 
 #[serde(rename_all = "snake_case")]
@@ -3180,23 +3186,31 @@ open. Both engines build it per generation now.
 approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-2).
 `AppendAndGenerate`, `ReFeed`, `Flush` and `Elide` carry `scale`, and so does
 `MeasureDelta` (`state-management/weaver-types-Spec-amendment.md`), present always:
-`null`, or a finite f32 at least 0. A directive missing it does not decode, and `scale`
-is checked present by hand, since a derive over an `Option` takes a missing member as
-`None`. `null` means the declared scale where an adapter is resident, and base-only
+`null`, or a finite f32 at least 0. A directive missing it does not decode: the member
+is spelled through `scale_member`, which a derive takes as required, where a derive
+over a bare `Option` would take a missing member as `None`. `null` means the declared scale where an adapter is resident, and base-only
 where none is. On `AppendAndGenerate` it is the decode ask's argument unchanged
 (`weaver-harness-loop-contract` section 2.2), and on `ReFeed` the number the recorded
 generation names, or `null` where the record's `adapter` is `null`. `OpenScale` and
 `CloseScale` carry a number other than the declared scale, and only the replay sends
 them: `OpenScale` answers the context's opening, and `CloseScale` answers the scale
 closed. `TokenAsk` echoes `scale` on each directive that carries it, so a refusal's
-record names the scale asked.
+record names the scale asked. A record written before the amendment holds no echo, and
+it reads as `null`.
 
 **Every answer names the scale it ran at.** `Generation`, `Flushed`, `Elided` and
-`DeltaMeasured` carry `scale`, the resolved number, or `null` for a base-only load, and
-so does a generation's refusal. The harness authors the `flush` and `elision` events
-from the answer's number, not from the loop's argument (`weaver-trace-Spec` section 3).
-A new context's opening rides the first answer after the context stands, and carries
-the members of the `model.context` event: `scale`, `adapter`, `prefix` and `placement`.
+`DeltaMeasured` carry `scale`, the resolved number, or `null` for a base-only load. The
+four scale refusals carry the scale they refused. Any other refusal carries none of its
+own: its record's `TokenAsk` echo holds the directive's scale, which the harness
+resolves to the declared number where it is `null`. The harness authors the `flush` and
+`elision` events from the answer's number, not from the loop's argument
+(`weaver-trace-Spec` section 3). **A new context's opening crosses as `Context`**, an
+intermediate the SPU sends before the generation's stream, so it precedes that
+generation's answer or its refusal and closes nothing. Its body, `ContextOpened`, holds
+`scale`, `prefix`, the identity prefix's token identifiers, and `placement`, the capture
+window's records. `OpenScale` answers `ScaleOpened` with the same body, and
+`CloseScale` answers `ScaleClosed` naming the scale. The harness adds the adapter's
+identity from the Open answer when it writes `model.context`.
 **Scales compare as f32 values**: two numbers that narrow to the same f32 name one
 scale, `0.0` and `-0.0` compare equal, and every writer writes the scale `0` as `0`.
 

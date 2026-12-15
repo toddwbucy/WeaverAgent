@@ -1468,8 +1468,8 @@ capacity.
 - **Room.** An adapted load is admitted for both contexts (section 3).
 - **Readouts per context.** Each context is made with the session's residual-readout
   and probability-field elections (sections 7 and 7.5).
-- **Each context's opening is reported when it opens**, on the first answer after it
-  stands, whatever the generation that made it does next, and the harness records it as
+- **Each context's opening is reported when it opens**, as the `context` intermediate
+  sent before the generation's stream, whatever the generation that made it does next, and the harness records it as
   a `model.context` event (section 6).
 - **One generation in flight per residency** stays: two contexts do not let two
   generations run at once.
@@ -2524,11 +2524,12 @@ entry names. The box is the request's rather than the measurement's on the rule 
 template identity settles just above: a bound is an input-side fact, what the generation
 was told, and the `finish` it explains is what was read off the answer.
 
-**Each context's opening travels on the first answer after it stands**, per the adapter
-scale amendment SCL-3 and SCL-4: the scale it was attached at, the f32 itself, `0` for
-the base model, and the adapter's identity, `artifact` and `sha256`, with, for a context
-other than the load's, the identity prefix's token identifiers and the capture window's
-records for that context (section 3). The harness writes it as the record's
+**Each context's opening travels as the `context` intermediate**, sent before the
+stream of the generation that made it, per the adapter scale amendment SCL-3 and SCL-4:
+the scale it was attached at, the f32 itself, `0` for the base model, the identity
+prefix's token identifiers and the capture window's records for that context (section
+3). The harness adds the adapter's identity, `artifact` and `sha256`, from the Open
+answer. The harness writes it as the record's
 `model.context` event before that answer's own events. The load's context is reported
 by the Open answer it already validates, and its event carries the scale and the
 adapter's identity alone. **Every answer names the scale it ran at**: each generation's

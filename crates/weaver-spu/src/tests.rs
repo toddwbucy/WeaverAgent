@@ -520,6 +520,7 @@ fn append() -> TokenDirective {
             seed: 0,
         },
         max_tokens: 512,
+        scale: None,
     }
 }
 
@@ -556,11 +557,15 @@ fn a_directive_before_any_open_answers_not_open() {
         TokenDirective::Cancel {
             turn: weaver_types::TurnKey("t-1".into()),
         },
-        TokenDirective::Flush { keep: 0 },
+        TokenDirective::Flush {
+            keep: 0,
+            scale: None,
+        },
         TokenDirective::MeasureDelta {
             keep: 0,
             delta: vec![],
             tool_schemas: vec![],
+            scale: None,
         },
     ] {
         assert_eq!(
@@ -684,6 +689,7 @@ fn cancel_and_flush_are_in_order_at_rest() {
                 keep: u64::MAX,
                 delta: vec![],
                 tool_schemas: vec!["schema".into()],
+                scale: None,
             },
         ),
         None
@@ -702,7 +708,10 @@ fn cancel_and_flush_are_in_order_at_rest() {
         judge_decode(
             DecodePosition::AtRest,
             true,
-            &TokenDirective::Flush { keep: 0 }
+            &TokenDirective::Flush {
+                keep: 0,
+                scale: None,
+            }
         ),
         None
     );
@@ -735,6 +744,7 @@ fn active_decode_refuses_measurement_without_cancelling_or_queuing_it() {
                 keep: 0,
                 delta: vec![],
                 tool_schemas: vec!["schema".into()],
+                scale: None,
             })
             .unwrap(),
         )

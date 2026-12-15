@@ -187,6 +187,7 @@ fn seated_spu_child() {
                             "output_tokens": [2], "blocks": [],
                             "timings": { "prefill_ns": "1", "decode_ns": "2" },
                         })),
+                        scale: None,
                     }))
                     .unwrap(),
                 );
@@ -196,6 +197,7 @@ fn seated_spu_child() {
                 serde_json::to_vec(&TokenAnswer::Flushed {
                     resident_before: 80,
                     resident_after: prefix,
+                    scale: None,
                 })
                 .unwrap(),
             ),

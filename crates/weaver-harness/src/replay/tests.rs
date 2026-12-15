@@ -302,7 +302,7 @@ fn a_refeed_carries_the_recorded_values() {
                 r#""request":{{"rendered":"hi","template":"tmpl","sampling":{}}},"#,
                 r#""measurement":{{"input_tokens":[1,2],"output_tokens":[3],"#,
                 r#""model":"art","weights_hash":"h"}},"#,
-                r#""resident":6,"capacity":64}}}}"#
+                r#""resident":6,"capacity":64,"scale":null}}}}"#
             ),
             RECORDED
         );
@@ -422,7 +422,7 @@ fn a_recorded_top_k_past_the_field_depth_refuses_at_identity() {
                 r#""request":{{"rendered":"hi","template":"tmpl","sampling":{}}},"#,
                 r#""measurement":{{"input_tokens":[1,2],"output_tokens":[3],"#,
                 r#""model":"art","weights_hash":"h"}},"#,
-                r#""resident":6,"capacity":64}}}}"#
+                r#""resident":6,"capacity":64,"scale":null}}}}"#
             ),
             RECORDED
         );
@@ -496,7 +496,7 @@ fn answers_refed(far: std::os::fd::OwnedFd) {
         r#""request":{"rendered":"hi","template":"tmpl","sampling":{"temperature":0.7,"top_k":40,"top_p":0.95,"repetition_penalty":1.1,"repetition_window":64,"seed":37,"generation_seed":5}},"#,
         r#""measurement":{"input_tokens":[1,2],"output_tokens":[3],"#,
         r#""model":"art","weights_hash":"h"},"#,
-        r#""resident":6,"capacity":64}}"#
+        r#""resident":6,"capacity":64,"scale":null}}"#
     );
     send(far.as_raw_fd(), refed.as_bytes(), MsgFlags::empty()).expect("answers");
 }
@@ -681,7 +681,7 @@ const DRAW_DIFFERS: &str = concat!(
     r#""request":{"rendered":"hi","template":"tmpl","sampling":{"temperature":0.7,"top_k":40,"top_p":0.95,"repetition_penalty":1.1,"repetition_window":64,"seed":37,"generation_seed":5}},"#,
     r#""measurement":{"input_tokens":[1,2],"output_tokens":[4],"#,
     r#""model":"art","weights_hash":"h"},"#,
-    r#""resident":6,"capacity":64}}"#
+    r#""resident":6,"capacity":64,"scale":null}}"#
 );
 
 /// The same path with the appended input re-tokenized as [1, 9]: the
@@ -692,7 +692,7 @@ const INPUT_DIFFERS: &str = concat!(
     r#""request":{"rendered":"hi","template":"tmpl","sampling":{"temperature":0.7,"top_k":40,"top_p":0.95,"repetition_penalty":1.1,"repetition_window":64,"seed":37,"generation_seed":5}},"#,
     r#""measurement":{"input_tokens":[1,9],"output_tokens":[3],"#,
     r#""model":"art","weights_hash":"h"},"#,
-    r#""resident":6,"capacity":64}}"#
+    r#""resident":6,"capacity":64,"scale":null}}"#
 );
 
 /// A scripted SPU that holds a resident count, as the real one does: a
@@ -718,6 +718,7 @@ fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
                 serde_json::to_string(&weaver_types::TokenAnswer::Flushed {
                     resident_before: before,
                     resident_after: resident,
+                    scale: None,
                 })
                 .expect("renders")
             }
@@ -728,6 +729,7 @@ fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
                 serde_json::to_string(&weaver_types::TokenAnswer::Elided {
                     resident_before: before,
                     resident_after: resident,
+                    scale: None,
                 })
                 .expect("renders")
             }
@@ -746,7 +748,7 @@ fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
                         r#""request":{{"rendered":"hi","template":"tmpl","sampling":{{"temperature":0.7,"top_k":40,"top_p":0.95,"repetition_penalty":1.1,"repetition_window":64,"seed":37,"generation_seed":5}}}},"#,
                         r#""measurement":{{"input_tokens":[1,2],"output_tokens":[{}],"#,
                         r#""model":"art","weights_hash":"h"}},"#,
-                        r#""resident":{},"capacity":32768}}}}"#
+                        r#""resident":{},"capacity":32768,"scale":null}}}}"#
                     ),
                     drawn, resident
                 )

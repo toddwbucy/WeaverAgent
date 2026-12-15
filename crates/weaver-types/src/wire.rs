@@ -1732,6 +1732,12 @@ pub enum TokenDirective {
         /// (`Opened.generation_limit`), refused above it rather than served
         /// short, per `weaver-spu-Spec` section 8.
         max_tokens: u64,
+        /// The adapter's scale this directive names, per the adapter scale
+        /// amendment SCL-2: `null` for the declared scale where an adapter is
+        /// resident and base-only where none is, or a number naming the
+        /// context at that scale. Always present.
+        #[serde(with = "scale_member")]
+        scale: Option<f32>,
     },
     /// Read-only sizing through the same whole rendering and tokenizer as
     /// append, under TYPES-DECODE and SPU-MEASURE. The returned keep is
@@ -1741,6 +1747,12 @@ pub enum TokenDirective {
         keep: u64,
         delta: Vec<weaver_traits::Message>,
         tool_schemas: Vec<String>,
+        /// The adapter's scale this directive names, per the adapter scale
+        /// amendment SCL-2: `null` for the declared scale where an adapter is
+        /// resident and base-only where none is, or a number naming the
+        /// context at that scale. Always present.
+        #[serde(with = "scale_member")]
+        scale: Option<f32>,
     },
     /// The re-feed drive, per `weaver-spu-PRD` section 13.14 and the decode
     /// contract's sixth exchange: the recorded generation's rendered
@@ -1756,6 +1768,12 @@ pub enum TokenDirective {
         /// holds, never the declaration's defaults of the day. A re-feed
         /// carries no bound: it runs the length of its recorded path.
         sampling: Sampling,
+        /// The adapter's scale this directive names, per the adapter scale
+        /// amendment SCL-2: `null` for the declared scale where an adapter is
+        /// resident and base-only where none is, or a number naming the
+        /// context at that scale. Always present.
+        #[serde(with = "scale_member")]
+        scale: Option<f32>,
     },
     Cancel {
         turn: TurnKey,
@@ -1767,6 +1785,12 @@ pub enum TokenDirective {
     /// always meant.
     Flush {
         keep: u64,
+        /// The adapter's scale this directive names, per the adapter scale
+        /// amendment SCL-2: `null` for the declared scale where an adapter is
+        /// resident and base-only where none is, or a number naming the
+        /// context at that scale. Always present.
+        #[serde(with = "scale_member")]
+        scale: Option<f32>,
     },
     /// The elision names a half-open span of resident positions, per the
     /// decode contract as amended 2026-08-22 and `weaver-spu-PRD` section
@@ -1783,7 +1807,69 @@ pub enum TokenDirective {
     Elide {
         from: u64,
         to: u64,
+        /// The adapter's scale this directive names, per the adapter scale
+        /// amendment SCL-2: `null` for the declared scale where an adapter is
+        /// resident and base-only where none is, or a number naming the
+        /// context at that scale. Always present.
+        #[serde(with = "scale_member")]
+        scale: Option<f32>,
     },
+    /// **The replay opens a scale's context where the record does**, per the
+    /// adapter scale amendment SCL-2: the context at `scale`, a scale other
+    /// than the declared one, made as a generation would make it. Only the
+    /// replay sends it.
+    OpenScale {
+        scale: f32,
+    },
+    /// **The replay closes a scale's context where the record does**: where
+    /// a cut was refused `ScaleCacheFailed`, which closed that context. Only
+    /// the replay sends it. It is not [`LifecycleDirective::Release`], which
+    /// ends the residency.
+    CloseScale {
+        scale: f32,
+    },
+}
+
+/// **The scale member's spelling**, per the adapter scale amendment SCL-2:
+/// `null` or the f32 itself, and the scale 0 written `0`, never `-0`. A
+/// member that is absent is refused, so a writer that forgot it never reads
+/// as one that asked for the declared scale. A writer refuses a scale that
+/// is not finite before it serializes one, since JSON spells no infinity and
+/// `serde_json` would write it as `null`, which means the declared scale.
+pub mod scale_member {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(scale: &Option<f32>, serializer: S) -> Result<S::Ok, S::Error> {
+        match scale {
+            None => serializer.serialize_none(),
+            Some(scale) => serializer.serialize_some(&super::normalized_scale(*scale)),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<f32>, D::Error> {
+        Option::<f32>::deserialize(deserializer)
+    }
+}
+
+/// **The scale with `-0` read as `0`**, per SCL-2: two numbers that narrow to
+/// the same f32 name the same scale, and `0.0` and `-0.0` compare equal and
+/// name one context.
+pub fn normalized_scale(scale: f32) -> f32 {
+    if scale == 0.0 { 0.0 } else { scale }
+}
+
+/// **A scale as a key**: the bits of its normalized f32, so `0.0` and `-0.0`
+/// key one context and every other value keys by its exact f32.
+pub fn scale_key(scale: f32) -> u32 {
+    normalized_scale(scale).to_bits()
+}
+
+/// **Whether a scale may be named at all**, per SCL-1 and SCL-2: finite and
+/// at least 0. A writer refuses one that is not before it writes it.
+pub fn scale_admitted(scale: f32) -> bool {
+    scale.is_finite() && scale >= 0.0
 }
 
 /// The values a generation samples with, per `weaver-spu-Spec` section 8.
@@ -1892,6 +1978,10 @@ pub enum TokenAnswer {
         keep: u64,
         input_tokens: u64,
         capacity: u64,
+        /// The scale measured, resolved: the number, or `null` for a
+        /// base-only load (SCL-2).
+        #[serde(with = "scale_member")]
+        scale: Option<f32>,
     },
     /// The stream's intermediate, per the contract's section 2 as of the
     /// streaming ruling: any number cross before the close and none closes
@@ -1961,6 +2051,10 @@ pub enum TokenAnswer {
     Flushed {
         resident_before: u64,
         resident_after: u64,
+        /// The scale of the context cut, resolved (SCL-2). The harness
+        /// authors the `flush` event's `scale` from it.
+        #[serde(with = "scale_member")]
+        scale: Option<f32>,
     },
     /// The elision confirmed, carrying both resident counts and echoing no
     /// span: the harness named the span and needs no confirmation of its
@@ -1969,6 +2063,21 @@ pub enum TokenAnswer {
     Elided {
         resident_before: u64,
         resident_after: u64,
+        /// The scale of the context cut, resolved (SCL-2).
+        #[serde(with = "scale_member")]
+        scale: Option<f32>,
+    },
+    /// **A context opened**, per the adapter scale amendment SCL-3: sent
+    /// before a generation's stream where the generation made the context
+    /// at its scale, so the harness writes the context's `model.context`
+    /// before that generation's events or its refusal's. An intermediate
+    /// like [`TokenAnswer::Token`]: it closes nothing.
+    Context(ContextOpened),
+    /// `OpenScale` answered: the context it opened.
+    ScaleOpened(ContextOpened),
+    /// `CloseScale` answered: the scale whose context closed.
+    ScaleClosed {
+        scale: f32,
     },
     /// The seam's one SPU-originated emission, per the decode contract's
     /// second ruling of 2026-08-12: a case of the answer because the
@@ -2256,21 +2365,40 @@ pub enum TokenAsk {
     AppendAndGenerate {
         sampling: Sampling,
         max_tokens: u64,
+        /// The directive's scale, echoed as sent (SCL-2). A record written
+        /// before the amendment holds none and reads as `null`.
+        #[serde(default, with = "scale_member")]
+        scale: Option<f32>,
     },
     /// A refused measurement names its requested keep, not a token guess
     /// derived from the proposal's message bytes.
     MeasureDelta {
         keep: u64,
+        #[serde(default, with = "scale_member")]
+        scale: Option<f32>,
     },
     /// The re-feed drive, per the decode contract's sixth exchange.
-    ReFeed,
+    ReFeed {
+        #[serde(default, with = "scale_member")]
+        scale: Option<f32>,
+    },
     Cancel,
     Flush {
         keep: u64,
+        #[serde(default, with = "scale_member")]
+        scale: Option<f32>,
     },
     Elide {
         from: u64,
         to: u64,
+        #[serde(default, with = "scale_member")]
+        scale: Option<f32>,
+    },
+    OpenScale {
+        scale: f32,
+    },
+    CloseScale {
+        scale: f32,
     },
 }
 
@@ -2361,6 +2489,39 @@ pub enum TokenRefusal {
         depth: u32,
         top_k: u32,
     },
+    /// A scale named where no adapter is resident, `0` included, per the
+    /// adapter scale amendment SCL-2.
+    ScaleWithoutAdapter,
+    /// A scale that needs a context beyond the bound of two (SCL-3).
+    ScaleCacheBound {
+        scale: f32,
+    },
+    /// A context the engine could not make or re-fill at `scale`, at
+    /// `stage` (SCL-3). The context is closed and the session stands.
+    ScaleCacheFailed {
+        scale: f32,
+        stage: ScaleStage,
+    },
+    /// A cut, a re-feed in the replay or a `CloseScale` at a scale with no
+    /// context (SCL-2).
+    NoScaleContext {
+        scale: f32,
+    },
+}
+
+/// **Where a context at another scale failed**, per SCL-3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScaleStage {
+    /// `new_context` failed.
+    Create,
+    /// The adapter's attachment failed. It cannot at either pin, and a
+    /// later pin that can is typed here.
+    Attach,
+    /// The identity prefix's decode into the new context failed.
+    Prefix,
+    /// A cut's re-fill of the kept tokens failed, which closed the context.
+    Refill,
 }
 
 /// The carried member a `SamplingOutOfRange` names. `seed` has no arm,
@@ -2374,6 +2535,8 @@ pub enum SamplingMember {
     RepetitionPenalty,
     RepetitionWindow,
     MaxTokens,
+    /// The adapter's scale, below 0 or not finite on the SPU's read (SCL-2).
+    Scale,
 }
 
 /// The label seam's ask, per `weaver-types-Spec` section 4.5: the content to
@@ -2451,6 +2614,18 @@ pub struct Candidate {
 /// place, consumed by nothing on the way to the trace's model events, and its
 /// conformance to what those events accept is the harness's to enforce at the
 /// submit call, the splice being opaque to the compiler.
+/// **A context's opening**, per the adapter scale amendment SCL-3 and SCL-4:
+/// the scale it was attached at, `0` the base model with no adapter attached,
+/// the identity prefix's token identifiers decoded into it, and the capture
+/// window's records of its making, recorded and never compared.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContextOpened {
+    pub scale: f32,
+    pub prefix: Vec<u32>,
+    pub placement: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Generation {
     pub emission: String,
@@ -2487,6 +2662,10 @@ pub struct Generation {
     /// section 4.4. Plain counts with no judgment.
     pub resident: u64,
     pub capacity: u64,
+    /// The scale this generation ran at, resolved: the number, or `null`
+    /// for a base-only load (SCL-2).
+    #[serde(with = "scale_member")]
+    pub scale: Option<f32>,
     /// Each sequence of the emission's bytes that was not UTF-8, in emission
     /// order, per `weaver-spu-Spec` section 6 on the operator's ruling of
     /// 2026-11-08 (#493): the emission is the replaced decode and this says
