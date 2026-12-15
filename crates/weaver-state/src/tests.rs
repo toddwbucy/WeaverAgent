@@ -531,7 +531,7 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
 }
 
 /// **A declared table's install is whole or no save point is taken over
-/// it** (`weaver-state-Spec` section 3): part 1 lands in its own
+/// it** (`weaver-state-Spec` sections 3 and 4): part 1 lands in its own
 /// transaction, part 2 is refused at landing by the table's typing, and the
 /// member holds that refusal as it holds a failed landing, so the next
 /// `snapshot` answers nothing and the room holds no file. An ordinary write

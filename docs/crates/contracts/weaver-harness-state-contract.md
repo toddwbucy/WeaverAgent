@@ -395,7 +395,8 @@ acknowledgement was lost never has a finished name, is never published and is ne
 restored, and the trace names only finished files. It answers against the holdings the
 stream carried before it, like `shape`, and parks never. A write that fails is not
 answered, and neither is any `snapshot` after a distillate failed to land on a fault of
-the store (a schema's refusal excepted), per `weaver-state-Spec` section 3, so no save
+the store (a schema's refusal excepted, but for a declared table's part, whose refusal
+leaves the install in part and counts as such a fault), per `weaver-state-Spec` sections 3 and 4, so no save
 point is taken over holdings that lack what the trace holds; an unanswered write leaves
 no file under a finished name, the asker's bound converting the
 silence into the missing answer of section 5, and the harness records no save point for

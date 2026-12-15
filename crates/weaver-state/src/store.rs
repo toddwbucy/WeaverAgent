@@ -125,7 +125,7 @@ pub trait Store {
     /// Land one distillate whole or not at all.
     fn land(&mut self, distillate: &Distillate) -> Result<(), CustodyFault>;
     /// **Whether a distillate is a part of a declared table's install**, per
-    /// `weaver-state-Spec` section 3: a turnless `state.write` whose key
+    /// `weaver-state-Spec` sections 3 and 4: a turnless `state.write` whose key
     /// names a declared table or one of its numbered parts. Such a part the
     /// table refuses refuses the whole install, so the member holds that
     /// refusal as it holds a failed landing, and no save point is taken over

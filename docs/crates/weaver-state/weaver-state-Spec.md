@@ -433,7 +433,9 @@ holdings lack, whatever asks it. **What a declared table does not admit has nowh
 `Seeding` run's turnless `state.write` carries land in the same transaction as its event
 and field rows (section 4), so a row the table refuses rolls the landing back whole, by
 the transaction rule of section 4, and answers `LandingRefused`: the trace keeps the
-event and the store holds nothing of it. A loop's `write` never lands in a declared
+event and the store holds nothing of it. Where the table crosses in several parts, the
+parts before the refused one landed in their own transactions and stand, so the table
+stands in part and no later `snapshot` answers (below). A loop's `write` never lands in a declared
 table, a cut the operator approved on 2026-12-11, and lands in
 `event` and `field` as before. **A save point carries the schema it was taken under**,
 its stamp naming the schema file's sha256 beside the catalog's digest, and a load whose
@@ -506,7 +508,10 @@ on standard error as a `state_fault` line, never dropped, and every later `snaps
 that member answers nothing, so the leave refuses `SavePointNotTaken` and the operator
 forces, the next load recording the reset. **A row a declared table refuses is not
 one**: its landing rolls back by the table's own constraint, the designed outcome of the
-laid schema above, and it notes nothing and poisons no later save point. **An adopted image grows as a first run's store does**: the engine's
+laid schema above, and it notes nothing and poisons no later save point. **A declared
+table's part is the exception**: the parts before it stand, so the install stands in
+part (section 4), and the member says the refusal as a `state_fault` line and holds it
+as it holds a failed landing, every later `snapshot` of that member answering nothing. **An adopted image grows as a first run's store does**: the engine's
 in-memory file for a deserialized database is capped at one gibibyte, which a store stood
 empty never meets, so after every deserialize at an adoption the member lifts that cap to
 the largest the engine admits, and the save point's bound stays the one ceiling. **The
@@ -729,7 +734,8 @@ a count, or a counted part's object of any other members, is not rows and is ref
 Admin judges the parts' order, their count and their keys before any lock (`weaver-admin-Spec` section 4), and the member
 lands a part's key only where the table is declared and the part is of that shape. The
 install is whole or not at all, a refused part refusing the run, which publishes no save
-point. **A row of a declared table is not found by
+point: the parts before it stand, each landed in its own transaction, and the member
+answers no later `snapshot` (section 3). **A row of a declared table is not found by
 `read`**, which answers from `event` and `field` by the write's key: a `read` of the
 table's name or of a part's key answers that entry's value as written, its rows whole,
 and a row's own key
@@ -884,7 +890,11 @@ the serve restriction binds to the preload opener's session the way it binds to 
 harness opener's. **The one act the preload path adds is the opener's retirement**:
 receiving the preload election deletes the declared session's event, field and typed
 rows in the same transaction that records the opener, before any distillate lands, per
-the contract's section 2. The path is thereby idempotent at the preload grain -
+the contract's section 2. The same transaction drops every elected index standing and
+builds the preload election's, as an adoption does (section 3). An election is the
+store's, not a session's, since its indexes are partial over the whole `field` table,
+so after a preload the indexes standing are that election's alone, and a save point
+taken under it loads under it. The path is thereby idempotent at the preload grain -
 re-running it replaces the session's holdings rather than appending to them - and a dead
 driver's prefix needs no cleanup act, the next opener being the cleanup. The first
 door's path performs no retirement and gains no branch: the delete hangs on the preload
@@ -1277,6 +1287,17 @@ the `preload_door` suite beside the room's own unit tests.
   `a_landing_the_schema_refuses_poisons_nothing`: after a landing the schema refuses,
   the next `snapshot` still answers. The perturbation holds every landing error as a
   store fault, and the snapshot answers nothing.
+- A declared table's part the table refuses leaves no save point over the install in
+  part, watched by `a_part_refused_at_landing_refuses_every_later_snapshot`: part 1
+  lands, part 2 is refused by the table's typing, and the next `snapshot` answers
+  nothing and leaves no file. The perturbations pass the refused part as an ordinary
+  refusal in the drain, or answer that no distillate is a table's part, and the
+  snapshot answers.
+- A preload stands its own election alone, watched by
+  `a_preload_under_another_election_stands_its_indexes_alone`: after the first door's
+  election and a preload's retirement under another, the schema text is the one the
+  preload's election stands on a fresh store. The perturbation drops the retirement's
+  drop of the elected indexes, and the text holds both elections.
 - A save point past the bound is never written, watched by
   `a_save_point_past_the_bound_writes_no_part` at the room and by
   `a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part` at the ask: with the

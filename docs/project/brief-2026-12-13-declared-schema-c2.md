@@ -74,4 +74,5 @@ operator's pick of 2026-12-15. The first part carries the count, an object of ex
 `parts` and `rows`, and a later part is its rows alone. Admin refuses a part missing, a
 part extra and a part out of order, before any lock (`weaver-admin-Spec` section 4,
 step 2). The member lands each part after the parts before it, and a part the table
-refuses refuses the run, which publishes no save point (`weaver-state-Spec` section 3).
+refuses refuses the run, which publishes no save point (`weaver-state-Spec` sections 3
+and 4).
