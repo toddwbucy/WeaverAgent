@@ -247,6 +247,28 @@ fn a_tables_parts_land_after_the_parts_before_them() {
     assert_eq!(count(&store, "things"), 3, "no part, no row");
 }
 
+/// **Two tables' parts land each in its own table**, interleaved in the
+/// install: each part lands in the table its key names, after that table's
+/// parts before it. Perturbation: land a part in the table met last, and
+/// `tree.2`'s row is refused by `things`.
+#[test]
+fn two_tables_parts_interleaved_land_each_in_its_own_table() {
+    let mut store = stood("");
+    for (sequence, key, value) in [
+        (1, "things", r#"[{"name":"a"}]"#),
+        (2, "tree", r#"[{"id":1}]"#),
+        (3, "things.2", r#"[{"name":"b"}]"#),
+        (4, "tree.2", r#"[{"id":2,"parent":1}]"#),
+        (5, "things.3", r#"[{"name":"c"}]"#),
+    ] {
+        store
+            .land(&install_write("r-1", sequence, key, value))
+            .unwrap_or_else(|fault| panic!("{key} lands: {fault:?}"));
+    }
+    assert_eq!(count(&store, "things"), 3, "things' three parts");
+    assert_eq!(count(&store, "tree"), 2, "tree's two parts");
+}
+
 /// **A row naming a column its table does not hold is refused**, the
 /// landing rolled back whole: an entry is exactly its table's columns.
 #[test]

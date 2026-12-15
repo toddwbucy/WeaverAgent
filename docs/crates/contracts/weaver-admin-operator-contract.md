@@ -2131,7 +2131,14 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   as one, so `notes.1`, `notes.02` and a `notes.3` with no `notes.2` before it refuse.
   A key of that shape whose name is no declared table's, or that holds anything after
   the `.` but digits, is no part and lands as section 8.14 states. The frame's 262144
-  bytes and its 32 entries bound a table's parts, about four parts of 61440 bytes. The
+  bytes and its 32 entries bound a table's parts, about four parts of 61440 bytes, and
+  they are shared: the prompt and every table's parts count against the same 262144
+  bytes and the same 32 entries. A part holding one row spells it inside `[` and `]`,
+  so a row whose compact spelling is over 61438 bytes can never cross. A producer that
+  splits a table refuses such a row, or a table its frame cannot hold, and never
+  truncates a row or leaves rows out. Nothing marks a table's last part, so a frame
+  that leaves out the last part installs the table without that part's rows, and
+  nothing refuses it. A producer sends every part. The
   root program judges the parts together, and refuses a part out of these rules
   `PromptRefused` naming `entries` before any lock. The member lands each part's rows in
   the table after the parts before it, and the run stands whole or not at all: a part
@@ -2146,8 +2153,11 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   column `value`, an existing agent recreated under it has its entries installed as
   keyed entries, keys that name no table, which `read` finds, until the query ask lands,
   and section 8.14's frame carries them. An existing entry whose key is a declared
-  table's name, `entries` under template 1, is judged as that table's rows, and the root
-  program refuses it `PromptRefused` naming `entries`, before any lock, where it is not.
+  table's name, `entries` under template 1, is judged as that table's rows, and one
+  whose key is that name, a `.` and digits, `entries.2` for one, is judged as a part of
+  them, by the rules above. The root program refuses either `PromptRefused` naming
+  `entries`, before any lock, where it is not, so `entries.2` refuses where no `entries`
+  stands before it.
   So an agent holding such an entry is not carried under template 1 until the query ask
   lands, since a loop that reads that key by `read` would lose it. Choosing another
   template, or another key for the entry, is the operator's and Weaver Web's. Once that

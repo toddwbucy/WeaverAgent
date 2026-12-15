@@ -950,3 +950,99 @@ fn a_table_crosses_as_parts_in_order_with_no_key_twice() {
         assert_eq!(judge(&refuses), refused, "{why}");
     }
 }
+
+/// **Each table's parts are counted and keyed on their own** (Spec section
+/// 4, step 2): under a schema of two tables whose keys share a column name,
+/// the two tables' parts may interleave, each following its own table's part
+/// before it, and the two tables may hold the same key value. A part of one
+/// table never stands for the other's: `notes.2` after `entries` alone
+/// refuses. Perturbation: keep one counter, or one set of key values, for
+/// every table, and its row fails.
+#[test]
+fn two_tables_parts_are_counted_and_keyed_apart() {
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(
+        weaver_types::parse_schema(
+            concat!(
+                "[[table]]\nname = \"entries\"\nkey = \"key\"\n",
+                "[[table.column]]\nname = \"key\"\ntype = \"text\"\nrequired = true\n",
+                "[[table.column]]\nname = \"value\"\ntype = \"json\"\nrequired = true\n",
+                "[[table]]\nname = \"notes\"\nkey = \"key\"\n",
+                "[[table.column]]\nname = \"key\"\ntype = \"text\"\nrequired = true\n",
+                "[[table.column]]\nname = \"body\"\ntype = \"text\"\nrequired = false\n",
+            )
+            .as_bytes(),
+        )
+        .expect("the two tables parse"),
+    );
+    let seed = |entries: &[(&str, &str)]| {
+        StateEntries::of(
+            entries
+                .iter()
+                .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                    key: (*key).into(),
+                    spelling: (*spelling).into(),
+                })
+                .collect(),
+        )
+    };
+    let judge = |entries: &[(&str, &str)]| {
+        judge_table_entries(&inventory, Some(&seed(entries)), InstallWord::InstallState)
+    };
+    let refused = Err(LifecycleRefusal::PromptRefused {
+        cause: PromptInput::Entries,
+    });
+    let entry = |key: &str| format!(r#"[{{"key":"{key}","value":1}}]"#);
+    let note = |key: &str| format!(r#"[{{"key":"{key}"}}]"#);
+    let (ea, eb, ec) = (entry("a"), entry("b"), entry("c"));
+    let (na, nb, nc) = (note("a"), note("b"), note("c"));
+    for (passes, why) in [
+        (
+            vec![
+                ("entries", ea.as_str()),
+                ("notes", na.as_str()),
+                ("entries.2", eb.as_str()),
+                ("notes.2", nb.as_str()),
+            ],
+            "the two tables' parts interleaved, the same key values in each",
+        ),
+        (
+            vec![
+                ("notes", na.as_str()),
+                ("entries", eb.as_str()),
+                ("notes.2", nb.as_str()),
+                ("notes.3", nc.as_str()),
+                ("entries.2", ea.as_str()),
+                ("entries.3", ec.as_str()),
+            ],
+            "one table's three parts between the other's",
+        ),
+    ] {
+        assert_eq!(judge(&passes), Ok(()), "{why}");
+    }
+    for (refuses, why) in [
+        (
+            vec![("entries", ea.as_str()), ("notes.2", nb.as_str())],
+            "notes' part 2 after entries' part 1 alone",
+        ),
+        (
+            vec![
+                ("entries", ea.as_str()),
+                ("entries.2", eb.as_str()),
+                ("notes", na.as_str()),
+                ("notes.3", nc.as_str()),
+            ],
+            "notes' part 3 after entries' part 2",
+        ),
+        (
+            vec![
+                ("entries", ea.as_str()),
+                ("notes", na.as_str()),
+                ("notes.2", na.as_str()),
+            ],
+            "a key two parts of one table hold, beside the other table's",
+        ),
+    ] {
+        assert_eq!(judge(&refuses), refused, "{why}");
+    }
+}

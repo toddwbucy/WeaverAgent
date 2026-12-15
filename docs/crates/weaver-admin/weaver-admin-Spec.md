@@ -2127,13 +2127,20 @@ digest, and the count is the array's length. Then, in order:
    digits is judged as a part, so `notes.1`, `notes.02`, or `notes.3` with no `notes.2`
    before it, refuses. One of that shape whose name is no declared table's, or holding
    anything but digits after the `.`, is no part. Step 1's bounds of 32 entries and
-   262144 bytes bound a table's parts. An entry out of these rules refuses
+   262144 bytes bound a table's parts, and the prompt and every table's parts share
+   them. A part holding one row spells it inside `[` and `]`, so a row whose compact
+   spelling is over 61438 bytes can never cross, and a producer that splits a table
+   refuses it, or a table the frame cannot hold, and never truncates a row or leaves rows
+   out. Nothing marks a table's last part, so a frame that leaves out the last part
+   installs the table without that part's rows, and nothing refuses it. An entry out of these rules refuses
    `PromptRefused` naming `entries`, as step 1's entries refuse, and an entry whose key
    names no table and is no part is judged by step 1 alone and lands as before. **The key alone decides**: an existing
    agent's entry carried into a schema whose table bears its key's name, `entries` under
    template 1 (`weaver-types-Spec` section 2.1), is judged as that table's rows, and one
-   holding a string, or any value that is not those rows, refuses `PromptRefused` naming
-   `entries`, before any lock. So an agent holding such an entry is not carried under
+   whose key is that name, a `.` and digits, `entries.2` for one, is judged as a part of
+   them. One holding a string, or any value that is not those rows, refuses
+   `PromptRefused` naming `entries`, before any lock, and so does `entries.2` where no
+   `entries` stands before it. So an agent holding such an entry is not carried under
    template 1 until the query ask lands, since a loop that reads that key by `read`
    would lose it. Choosing another template, or another key for the entry, is the
    operator's and Weaver Web's. **Then the enter is rendered** (#743): the enter that
@@ -2200,8 +2207,8 @@ digest, and the count is the array's length. Then, in order:
    answers the entry's value as written, the rows whole, and a loop finds one row by the
    named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So until that
    ask lands, an existing agent recreated under template 1 has its entries installed as
-   keyed entries, an agent holding an entry keyed `entries` not carried under it until
-   then (step 2), and once it lands they may be installed as rows of `entries`
+   keyed entries, an agent holding an entry keyed `entries`, or `entries.` and digits,
+   not carried under it until then (step 2), and once it lands they may be installed as rows of `entries`
    (`weaver-types-Spec` section 2.1). The harness
    reports the entries' digest and count beside the prompt
    (`weaver-admin-harness-contract` section 3), and the published manifest line carries
