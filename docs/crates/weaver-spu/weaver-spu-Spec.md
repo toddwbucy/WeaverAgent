@@ -494,6 +494,7 @@ Process section 6 names the two invocations that reach them.
 | `request_identity.rs` | `cuda` and `gguf` | `WEAVER_IDENTITY_AFTER`, `WEAVER_IDENTITY_ARTIFACT`, `WEAVER_IDENTITY_BEFORE`, `WEAVER_IDENTITY_OUT`, `WEAVER_IDENTITY_SHAPE` |
 | `lora_proof.rs` | `cuda` and `gguf` | `WEAVER_LORA_BASE`, `WEAVER_LORA_BASE_BLAKE3`, `WEAVER_LORA_ADAPTER`, `WEAVER_LORA_ADAPTER_SHA256`, `WEAVER_LORA_SCALE`, `WEAVER_LORA_DEVICES`, `WEAVER_LORA_ENTRIES`, `WEAVER_LORA_REPORT`, `WEAVER_LORA_PINNED_ID` |
 | `lora_heldout.rs` | `cuda` and `gguf` | `WEAVER_LORA_BASE`, `WEAVER_LORA_BASE_BLAKE3`, `WEAVER_LORA_ADAPTER`, `WEAVER_LORA_ADAPTER_SHA256`, `WEAVER_LORA_SCALE`, `WEAVER_LORA_DEVICES`, `WEAVER_LORA_ENTRIES`, `WEAVER_LORA_REPORT` |
+| `scale_proof.rs` | `cuda` and `gguf` | `WEAVER_LORA_BASE`, `WEAVER_LORA_BASE_BLAKE3`, `WEAVER_LORA_ADAPTER`, `WEAVER_LORA_ADAPTER_SHA256`, `WEAVER_LORA_SCALE`, `WEAVER_LORA_DEVICES`, `WEAVER_LORA_ENTRIES`, `WEAVER_LORA_REPORT`, `WEAVER_SCALE_PROMPT_IDS`, `WEAVER_SCALE_DELTA_IDS` |
 
 **A device target holds the device mask of each binding it admits.** The SPU refuses
 a binding whose ordinals its process mask does not name in binding order (device pair
@@ -503,7 +504,7 @@ process of its own binary under that binding's
 SPU binary it spawns, as the harness's fork does. The targets run under the lease line
 `CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0,1`, or with no mask. A run with the
 cards hidden (`CUDA_VISIBLE_DEVICES=`) skips every device test, except
-`observed_division.rs`, `lora_proof.rs`, `lora_heldout.rs`,
+`observed_division.rs`, `lora_proof.rs`, `lora_heldout.rs`, `scale_proof.rs`,
 `engine_settings_identity.rs` and `request_identity.rs`: each is an explicit
 accelerator instrument run with `--ignored`, and each fails by name without its
 artifacts or its devices.

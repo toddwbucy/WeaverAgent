@@ -632,6 +632,7 @@ mod seam_success {
             )],
             sampling: carried(11),
             max_tokens: 9,
+            scale: None,
         });
         let mut streamed = 0usize;
         let generation = loop {
@@ -756,6 +757,7 @@ mod seam_success {
                 )],
                 sampling,
                 max_tokens,
+                scale: None,
             };
         let refused = || -> TokenRefusal {
             let frame = decode.recv_octets().expect("the refusal arrives");
@@ -923,6 +925,7 @@ mod seam_success {
             )],
             sampling: carried(11),
             max_tokens: 9,
+            scale: None,
         });
         let mut streamed = 0usize;
         let generation = loop {
@@ -1066,6 +1069,7 @@ mod seam_success {
             delta: vec![message("Say one word.")],
             sampling: set,
             max_tokens: 512,
+            scale: None,
         });
         // **The stream precedes the close and never disagrees with it**, per
         // the contract's coherence guarantee: token frames arrive as drawn,
@@ -1173,11 +1177,15 @@ mod seam_success {
             "the entropy is paired with the tokens position for position"
         );
 
-        send(&TokenDirective::Flush { keep: 0 });
+        send(&TokenDirective::Flush {
+            keep: 0,
+            scale: None,
+        });
         let flushed = recv();
         let TokenAnswer::Flushed {
             resident_before,
             resident_after,
+            scale: _,
         } = flushed
         else {
             panic!("the flush reaches its outcome: {flushed:?}");
@@ -1310,6 +1318,7 @@ mod seam_success {
             rendered: "anything".into(),
             path: vec![1],
             sampling: carried(37),
+            scale: None,
         });
         // A refusal crosses as the trio's own refusal frame, not an answer.
         let frame = decode.recv_octets().expect("the refusal arrives");
@@ -1507,6 +1516,7 @@ mod seam_success {
             rendered: "anything".into(),
             path: vec![1, 2, 3],
             sampling: carried(37),
+            scale: None,
         });
         send(&TokenDirective::Cancel {
             turn: TurnKey("foreign".into()),
@@ -1545,12 +1555,16 @@ mod seam_success {
             serde_json::from_slice::<TokenAnswer>(&decode.recv_octets().unwrap()).unwrap(),
             TokenAnswer::AtRest
         );
-        send(&TokenDirective::Flush { keep: prefix });
+        send(&TokenDirective::Flush {
+            keep: prefix,
+            scale: None,
+        });
         assert_eq!(
             serde_json::from_slice::<TokenAnswer>(&decode.recv_octets().unwrap()).unwrap(),
             TokenAnswer::Flushed {
                 resident_before: complete.resident,
-                resident_after: prefix
+                resident_after: prefix,
+                scale: None,
             }
         );
 
@@ -1560,6 +1574,7 @@ mod seam_success {
             rendered: "anything".into(),
             path: vec![1, 2, 3],
             sampling: carried(37),
+            scale: None,
         });
         send(&TokenDirective::Cancel {
             turn: TurnKey("t-1".into()),
@@ -1582,12 +1597,16 @@ mod seam_success {
             TokenAnswer::AtRest
         );
         assert!(decode.try_recv_octets().unwrap().is_none());
-        send(&TokenDirective::Flush { keep: u64::MAX });
+        send(&TokenDirective::Flush {
+            keep: u64::MAX,
+            scale: None,
+        });
         assert_eq!(
             serde_json::from_slice::<TokenAnswer>(&decode.recv_octets().unwrap()).unwrap(),
             TokenAnswer::Flushed {
                 resident_before: expected_resident,
-                resident_after: expected_resident
+                resident_after: expected_resident,
+                scale: None,
             }
         );
         drop(decode);
@@ -1755,6 +1774,7 @@ mod seam_success {
                 }],
                 sampling: moved(37),
                 max_tokens: 64,
+                scale: None,
             },
         );
         let generation = loop {
@@ -1804,6 +1824,7 @@ mod seam_success {
                 rendered: rendered.clone(),
                 path: vec![],
                 sampling: moved(37),
+                scale: None,
             },
         );
         let frame = decode.recv_octets().expect("the refusal arrives");
@@ -1820,6 +1841,7 @@ mod seam_success {
                 rendered,
                 path: recorded_output.clone(),
                 sampling: moved(37),
+                scale: None,
             },
         );
         // **Under this instruction the re-feed answers in one frame, so the
@@ -2012,6 +2034,7 @@ mod seam_success {
             }],
             sampling: carried(37),
             max_tokens: 24,
+            scale: None,
         });
         let mut columns: Vec<(u64, usize, usize)> = Vec::new();
         let mut streamed = 0usize;
@@ -2195,6 +2218,7 @@ mod seam_success {
             delta: identity(),
             sampling: carried(37),
             max_tokens: 16,
+            scale: None,
         });
         loop {
             match recv() {

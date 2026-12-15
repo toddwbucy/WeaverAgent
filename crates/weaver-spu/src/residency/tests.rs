@@ -612,3 +612,82 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
         "the config beside the container's name is read, and judged before any device"
     );
 }
+
+/// **SCL-3: an adapted load charges two contexts.** The device's charge
+/// takes a second KV cache term, computed as the first, and the headroom is
+/// added a second time as the stand-in for the second context's compute and
+/// output buffers. A base-only load charges one context, as before.
+///
+/// Perturbation: drop the second cache term from `charged`, or the second
+/// headroom from `room_headroom`, and this fails.
+#[test]
+fn an_adapted_load_charges_a_second_cache_and_the_headroom_twice() {
+    let share = Share {
+        weights: 10,
+        output: 1,
+        every_device: 2,
+        cache: 100,
+        adapter: 5,
+    };
+    assert_eq!(charged(&share, false), Some(118));
+    assert_eq!(charged(&share, true), Some(218));
+    assert_eq!(room_headroom(512, false), Some(512));
+    assert_eq!(room_headroom(512, true), Some(1024));
+    assert_eq!(room_headroom(u64::MAX, true), None);
+    let full = Share {
+        cache: u64::MAX,
+        ..share
+    };
+    assert_eq!(charged(&full, true), None);
+}
+
+/// **SCL-3: a device that holds one context and not two refuses an adapted
+/// load at load.** The room judgment is read with the adapted charge: free
+/// memory enough for the first context and its headroom is short by the
+/// second.
+///
+/// Perturbation: judge the adapted load with the base-only charge, and this
+/// fails.
+#[test]
+fn a_device_that_holds_one_context_refuses_an_adapted_load() {
+    use crate::devices::tests::Recording;
+    let share = Share {
+        weights: 1000,
+        output: 0,
+        every_device: 0,
+        cache: 400,
+        adapter: 50,
+    };
+    let headroom = 100;
+    let one = charged(&share, false).unwrap() + room_headroom(headroom, false).unwrap();
+    let mut query = Recording::uniform(1, 0);
+    query.memory[0] = Some((one, 48 << 30));
+    let devices = [DeviceOrdinal(0)];
+    assert_eq!(
+        judge_room(
+            &devices,
+            &[charged(&share, false).unwrap()],
+            headroom,
+            false,
+            &query
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        judge_room(
+            &devices,
+            &[charged(&share, true).unwrap()],
+            headroom,
+            true,
+            &query
+        ),
+        Err(AdmitRefusal::DeviceRefused(
+            devices::DeviceRefusal::NoRoom {
+                ordinal: 0,
+                free: one,
+                needed: 1450 + 400 + 200,
+                total: 48 << 30,
+            }
+        ))
+    );
+}

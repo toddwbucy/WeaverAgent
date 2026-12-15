@@ -1305,3 +1305,68 @@ fn the_set_members_state_what_the_context_was_handed() {
     assert_eq!(block["set"]["type_v"], "f16");
     assert_eq!(block["set"]["flash_attn"], "enabled");
 }
+
+/// **SCL-5 guard: one request on sequence 0.** Every batch `decode_at`
+/// builds carries consecutive positions on sequence 0 alone, logits on the
+/// last, and allocates one sequence per token. Nothing batches two requests
+/// today, so this holds the rule against a later change.
+///
+/// Perturbation: add a second sequence to an entry, or raise `SEQUENCES`,
+/// and this fails.
+#[test]
+fn every_batch_carries_one_request_on_sequence_zero() {
+    let ids = [LlamaToken(5), LlamaToken(6), LlamaToken(7)];
+    let plan = batch_plan(&ids, 10).expect("the plan");
+    assert_eq!(
+        plan.iter().map(|entry| entry.position).collect::<Vec<_>>(),
+        [10, 11, 12]
+    );
+    assert!(plan.iter().all(|entry| entry.sequences == [0]));
+    assert_eq!(
+        plan.iter().map(|entry| entry.logits).collect::<Vec<_>>(),
+        [false, false, true]
+    );
+    assert_eq!(SEQUENCES, 1);
+}
+
+/// **SCL-5 guard: the sequence count is set, not defaulted.** Whatever the
+/// parameters an open starts from say, the context holds one sequence.
+///
+/// Perturbation: drop `with_n_seq_max` from `context_params`, and this
+/// fails.
+#[test]
+fn the_context_sets_its_sequence_count_explicitly() {
+    let capacity = std::num::NonZeroU32::new(512).unwrap();
+    let base = LlamaContextParams::default().with_n_seq_max(64);
+    let params = context_params(base, capacity);
+    assert_eq!(params.n_seq_max(), 1);
+    assert_eq!(params.n_ctx(), Some(capacity));
+}
+
+/// **SCL-3, SCL-4: a new context's capture-window records** are what was
+/// caught from its making on, one line each, nothing judged or dropped.
+///
+/// Perturbation: read the records from the start rather than from the
+/// window's opening, and this fails.
+#[test]
+fn a_new_contexts_placement_is_the_records_caught_for_it() {
+    use crate::lora::observation::Record;
+    let record = |text: &str| Record {
+        level: 2,
+        bytes: text.as_bytes().to_vec(),
+    };
+    let records = [
+        record("load: earlier\n"),
+        record("llama_context: n_ctx = 512\n"),
+        record("llama_kv_cache: CUDA0 KV buffer size = 6.00 MiB\n"),
+    ];
+    assert_eq!(
+        placement_lines(&records, 1),
+        [
+            "llama_context: n_ctx = 512",
+            "llama_kv_cache: CUDA0 KV buffer size = 6.00 MiB"
+        ]
+    );
+    assert!(placement_lines(&records, 3).is_empty());
+    assert!(placement_lines(&records, 9).is_empty());
+}

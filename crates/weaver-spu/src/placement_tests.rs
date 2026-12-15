@@ -244,6 +244,8 @@ mod device {
         session.open(&tokens).unwrap();
         OpenedSession::from_open(
             session,
+            &tokens,
+            false,
             resident,
             parameters,
             resident.stop_set(renderer).unwrap(),
@@ -257,13 +259,14 @@ mod device {
         cancel: &mut dyn CancelPoll,
         seed: u64,
     ) -> Result<Generated, DecodeFault> {
-        standing.session.append_and_generate(
+        let stop = StopCondition {
+            stop_tokens: standing.stop.tokens.clone(),
+            terminator: standing.stop.terminator,
+            max_tokens: limit,
+        };
+        standing.session_mut().append_and_generate(
             input,
-            &StopCondition {
-                stop_tokens: standing.stop.tokens.clone(),
-                terminator: standing.stop.terminator,
-                max_tokens: limit,
-            },
+            &stop,
             cancel,
             &mut |_| {},
             PositionedSinks {
@@ -278,11 +281,13 @@ mod device {
     }
 
     fn probe(standing: &OpenedSession<'_>, delta: &[Message], schemas: &[String]) -> DeltaMeasured {
-        let position = standing.session.placement_position(u64::MAX).unwrap();
+        let position = standing.session().placement_position(u64::MAX).unwrap();
         let stop = standing.stop.clone();
         let ordinal = standing.turn_generations.clone();
-        let lower = standing.measure_delta(0, delta, schemas).unwrap();
-        let upper = standing.measure_delta(u64::MAX, delta, schemas).unwrap();
+        let lower = standing.measure_delta(0, delta, schemas, None).unwrap();
+        let upper = standing
+            .measure_delta(u64::MAX, delta, schemas, None)
+            .unwrap();
         assert_eq!(lower.keep, position.prefix_tokens);
         assert_eq!(upper.keep, position.resident);
         assert_eq!(upper.resident, position.resident);
@@ -290,16 +295,16 @@ mod device {
         assert_eq!(upper.prefix_tokens, position.prefix_tokens);
         assert_eq!(upper.input_tokens, lower.input_tokens);
         assert_eq!(
-            standing.measure_delta(0, &[malformed()], schemas),
+            standing.measure_delta(0, &[malformed()], schemas, None),
             Err(PlacementFailure::Render(TokenRefusal::MalformedDelta))
         );
         // A syntactically renderable proposal is measured even when it cannot
         // fit. It is not truncated to capacity and no zero substitutes for it.
         let huge = [text(Role::User, &"repeat this long proposal ".repeat(1024))];
-        let oversized = standing.measure_delta(0, &huge, schemas).unwrap();
+        let oversized = standing.measure_delta(0, &huge, schemas, None).unwrap();
         assert!(oversized.input_tokens > oversized.capacity);
         assert_eq!(
-            standing.session.placement_position(u64::MAX).unwrap(),
+            standing.session().placement_position(u64::MAX).unwrap(),
             position
         );
         assert_eq!(standing.stop, stop);
@@ -322,7 +327,7 @@ mod device {
         assert_eq!(
             facts,
             OpenFacts {
-                prefix_tokens: standing.session.prefix_len() as u64,
+                prefix_tokens: standing.session().prefix_len() as u64,
                 capacity: u64::from(parameters.context_capacity),
                 generation_limit: parameters.max_tokens_per_turn as u64,
                 terminal_tokens: 1,
@@ -344,19 +349,22 @@ mod device {
                 // actual Flush bound; tokenization is independent of that cut.
                 let keep = if measure {
                     standing
-                        .measure_delta(0, &delta, schema_input)
+                        .measure_delta(0, &delta, schema_input, None)
                         .unwrap()
                         .keep
                 } else {
                     facts.prefix_tokens
                 };
-                standing.session.flush(keep.try_into().unwrap()).unwrap();
+                standing
+                    .session_mut()
+                    .flush(keep.try_into().unwrap())
+                    .unwrap();
             }
             if step == 2 {
-                let before = standing.session.resident_len();
-                let from = standing.session.prefix_len() + 1;
+                let before = standing.session().resident_len();
+                let from = standing.session().prefix_len() + 1;
                 assert!(from < before, "the suffix fixture removes resident tokens");
-                let (old, kept) = standing.session.elide(from, before).unwrap();
+                let (old, kept) = standing.session_mut().elide(from, before).unwrap();
                 assert_eq!(old, before);
                 assert_eq!(kept, from);
             }
@@ -364,12 +372,12 @@ mod device {
             if let Some(measured) = measured {
                 assert_eq!(measured.input_tokens, prepared.tokens.len() as u64);
                 let after_cut = standing
-                    .measure_delta(u64::MAX, &delta, schema_input)
+                    .measure_delta(u64::MAX, &delta, schema_input, None)
                     .unwrap();
                 assert_eq!(after_cut.input_tokens, measured.input_tokens);
-                assert_eq!(after_cut.resident, standing.session.resident_len() as u64);
+                assert_eq!(after_cut.resident, standing.session().resident_len() as u64);
             }
-            let before = standing.session.resident_len();
+            let before = standing.session().resident_len();
             struct Cancel;
             impl CancelPoll for Cancel {
                 fn cancelled(&mut self) -> bool {
@@ -388,7 +396,7 @@ mod device {
             )
             .unwrap();
             assert_eq!(
-                standing.session.resident_len(),
+                standing.session().resident_len(),
                 before + prepared.tokens.len() + generated.tokens.len() + 1
             );
             if step == 3 {
@@ -409,7 +417,8 @@ mod device {
             );
             let report: serde_json::Value = serde_json::from_str(&crate::render_measurement(
                 resident,
-                standing.session.blocks(),
+                resident.adapter(),
+                standing.session().blocks(),
                 &prepared.tokens,
                 &generated,
                 prepared.rendered.len(),
@@ -440,17 +449,17 @@ mod device {
             let huge = standing
                 .prepare_delta(&[text(Role::User, &"proposal ".repeat(2048))], &[])
                 .unwrap();
-            let before = standing.session.placement_position(0).unwrap();
+            let before = standing.session().placement_position(0).unwrap();
             assert!(matches!(
                 generate(&mut standing, &huge.tokens, 4, &mut NeverCancels, 900),
                 Err(DecodeFault::Overflow { .. })
             ));
-            assert_eq!(standing.session.placement_position(0).unwrap(), before);
+            assert_eq!(standing.session().placement_position(0).unwrap(), before);
         }
-        standing.session.close();
+        standing.session_mut().close();
         assert_eq!(standing.open_facts(), Err(DecodeFault::NotOpen));
         assert_eq!(
-            standing.measure_delta(0, &[malformed()], &[]),
+            standing.measure_delta(0, &[malformed()], &[], None),
             Err(PlacementFailure::Decode(DecodeFault::NotOpen))
         );
         generations
@@ -469,10 +478,12 @@ mod device {
         ];
         let (measured, prepared, facts) = {
             let mut observer = open(resident, parameters);
-            let measured = observer.measure_delta(u64::MAX, &delta, &schemas).unwrap();
+            let measured = observer
+                .measure_delta(u64::MAX, &delta, &schemas, None)
+                .unwrap();
             let prepared = observer.prepare_delta(&delta, &schemas).unwrap();
             let facts = observer.open_facts().unwrap();
-            observer.session.close();
+            observer.session_mut().close();
             (measured, prepared, facts)
         };
         let identity = vec![text(Role::System, "Answer briefly.")];
@@ -504,6 +515,7 @@ mod device {
                     keep,
                     delta,
                     tool_schemas,
+                    scale: None,
                 }
             };
             send(proposal(0, delta.clone(), schemas.clone()));
@@ -563,7 +575,7 @@ mod device {
                 schemas.clone(),
             ));
             assert!(matches!(receive(), TokenAnswer::DeltaMeasured {
-                resident, prefix_tokens, keep, input_tokens, capacity,
+                resident, prefix_tokens, keep, input_tokens, capacity, scale: _,
             } if resident == facts.prefix_tokens && prefix_tokens == facts.prefix_tokens
                 && keep == facts.prefix_tokens && capacity == facts.capacity
                 && input_tokens > capacity));
@@ -577,6 +589,7 @@ mod device {
                         keep: measured.keep,
                         input_tokens: measured.input_tokens,
                         capacity: measured.capacity,
+                        scale: None,
                     }
                 );
             }
@@ -586,6 +599,7 @@ mod device {
                 tool_schemas: schemas.clone(),
                 sampling: carried(),
                 max_tokens: parameters.max_tokens_per_turn as u64,
+                scale: None,
             });
             let generated = loop {
                 match receive() {
@@ -634,6 +648,7 @@ mod device {
                         },
                         input_tokens: measured.input_tokens,
                         capacity: measured.capacity,
+                        scale: None,
                     }
                 );
             }
@@ -643,6 +658,7 @@ mod device {
                 tool_schemas: schemas.clone(),
                 sampling: carried(),
                 max_tokens: parameters.max_tokens_per_turn as u64,
+                scale: None,
             });
             let second = loop {
                 match receive() {
@@ -674,12 +690,16 @@ mod device {
                         .len() as u64
                     + 1
             );
-            send(TokenDirective::Flush { keep: 0 });
+            send(TokenDirective::Flush {
+                keep: 0,
+                scale: None,
+            });
             assert_eq!(
                 receive(),
                 TokenAnswer::Flushed {
                     resident_before: second.resident,
                     resident_after: facts.prefix_tokens,
+                    scale: None,
                 }
             );
             send(proposal(u64::MAX, delta, schemas));
@@ -691,6 +711,7 @@ mod device {
                     keep: facts.prefix_tokens,
                     input_tokens: measured.input_tokens,
                     capacity: measured.capacity,
+                    scale: None,
                 }
             );
         });
@@ -749,12 +770,13 @@ mod device {
         let active = if refeed {
             let mut observer = open(resident, parameters);
             let prepared = observer.prepare_delta(&delta, &[]).unwrap();
-            observer.session.close();
+            observer.session_mut().close();
             TokenDirective::ReFeed {
                 turn: TurnKey("active measure".into()),
                 rendered: prepared.rendered,
                 path: vec![resident.tokenize("one").unwrap()[0].0; 8],
                 sampling: carried(),
+                scale: None,
             }
         } else {
             TokenDirective::AppendAndGenerate {
@@ -763,6 +785,7 @@ mod device {
                 tool_schemas: vec![],
                 sampling: carried(),
                 max_tokens: parameters.max_tokens_per_turn as u64,
+                scale: None,
             }
         };
         let (client, server) = decode_pair();
@@ -778,6 +801,7 @@ mod device {
                 keep: 0,
                 delta: vec![],
                 tool_schemas: vec![],
+                scale: None,
             },
         ] {
             client
@@ -879,7 +903,7 @@ mod device {
         .unwrap();
         let mut standing = open(resident, frozen);
         assert_eq!(standing.open_facts().unwrap().generation_limit, 3);
-        standing.session.close();
+        standing.session_mut().close();
         drop(standing);
         paired_decode_agrees(resident, parameters);
         paired_decode_agrees(resident, frozen);

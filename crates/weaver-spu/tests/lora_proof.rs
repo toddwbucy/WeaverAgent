@@ -673,6 +673,7 @@ fn the_serving_binary_admits_a_declared_adapter_and_records_it() {
             seed: 11,
         },
         max_tokens: 4,
+        scale: None,
     });
     let generation = loop {
         match recv() {
