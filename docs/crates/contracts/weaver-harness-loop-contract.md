@@ -200,7 +200,8 @@ declared adapter may take. The adapter a decode names runs for every generation 
 decode runs, its tool rounds included. A name the load does not declare is the SPU's
 refusal, which reaches the loop as a halt with `halted` `"refused"`. `model.request`
 records the adapter each generation ran under, the base included, so a replay re-feeds
-it (`weaver-spu-Spec` section 6 renders it beside the sampling values). **Until the
+it (`weaver-spu-adapter-scale-Spec-amendment` SCL-4 puts it in the request's splice,
+and `weaver-spu-Spec` section 6 renders it in the generation's measurement). **Until the
 declared set and the switch land** (the adapter amendment's ADP-7, which leaves "the
 declared set and per-request selection" open by name), the only declared adapter is
 the load's one, attached once at the session's open (`weaver-spu-lora-loading-Spec-amendment`, LORA-4),

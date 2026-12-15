@@ -1761,8 +1761,10 @@ charter section 3.1, and each rides inside its own spliced content rather than
 a member this crate names. **The request's splice also names the adapter each generation
 ran under**, the base included, on the operator's ruling 29 of the design v0.5 that
 choosing the adapter for a decode joins fix 1 (`weaver-harness-loop-contract` section
-2.2): the SPU renders it beside the sampling values (`weaver-spu-Spec` section 6), so
-this crate names no member for it, and a replay re-feeds it. **So does the seed's
+2.2): the SPU renders it in the request's splice
+(`weaver-spu-adapter-scale-Spec-amendment` SCL-4, and `weaver-spu-Spec` section 6
+renders it in the generation's measurement), so this crate names no member for it, and a
+replay re-feeds it. **So does the seed's
 rule and key**, on the operator's ruling of 2026-12-09 that the seed is keyed to the
 loop's ask: the block carries `seed_rule`, `tag` and `round` (`weaver-spu-Spec` section
 8.5), and a block without them was drawn under the first rule.
