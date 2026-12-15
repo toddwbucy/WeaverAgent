@@ -663,24 +663,18 @@ fn a_device_that_holds_one_context_refuses_an_adapted_load() {
     let mut query = Recording::uniform(1, 0);
     query.memory[0] = Some((one, 48 << 30));
     let devices = [DeviceOrdinal(0)];
+    let planned = |adapted| Plan {
+        division: None,
+        shares: None,
+        needs: vec![charged(&share, adapted).unwrap()],
+        adapted,
+    };
     assert_eq!(
-        judge_room(
-            &devices,
-            &[charged(&share, false).unwrap()],
-            headroom,
-            false,
-            &query
-        ),
+        judge_room(&devices, &planned(false), headroom, &query),
         Ok(())
     );
     assert_eq!(
-        judge_room(
-            &devices,
-            &[charged(&share, true).unwrap()],
-            headroom,
-            true,
-            &query
-        ),
+        judge_room(&devices, &planned(true), headroom, &query),
         Err(AdmitRefusal::DeviceRefused(
             devices::DeviceRefusal::NoRoom {
                 ordinal: 0,
@@ -690,4 +684,48 @@ fn a_device_that_holds_one_context_refuses_an_adapted_load() {
             }
         ))
     );
+}
+
+/// **The plan carries the adapter into the charge and the room judgment**
+/// (SCL-3): on a dense layout an adapted plan's need is the base-only need
+/// plus one more KV cache, and the plan marks itself adapted so the room
+/// judgment adds the second headroom. On the fallback path the need is the
+/// file's shard plus the whole adapter, with no cache term for either
+/// context, and the plan is still marked adapted.
+///
+/// Perturbation: pass no adapter to `charged` in `plan`, or leave `adapted`
+/// false on either path, and this fails.
+#[test]
+fn an_adapted_plan_charges_the_second_cache_and_marks_the_second_headroom() {
+    let identity = crate::lora::Identity {
+        sha256: "a".repeat(64),
+        base_weights_hash: "b".repeat(64),
+        scale: 1.0,
+        alpha: None,
+        targets: Default::default(),
+        target_bytes: Default::default(),
+        tensor_bytes: 50,
+    };
+    let devices = [DeviceOrdinal(0)];
+    let fixture = dense_pair_artifact("adapted-plan");
+    let layout = Layout::read(&[&fixture.path]).expect("the layout reads");
+    let base = plan(Some(&layout), &devices, 4096, None, || Ok(1000)).expect("a plan");
+    let adapted =
+        plan(Some(&layout), &devices, 4096, Some(&identity), || Ok(1000)).expect("a plan");
+    let cache = base.shares.as_ref().expect("a dense layout's shares")[0].cache;
+    assert!(cache > 0, "the fixture holds a KV cache");
+    assert_eq!(adapted.needs, [base.needs[0] + cache]);
+    assert!(!base.adapted);
+    assert!(adapted.adapted);
+
+    let fallback = plan(
+        None,
+        &[DeviceOrdinal(0), DeviceOrdinal(1)],
+        4096,
+        Some(&identity),
+        || Ok(1000),
+    )
+    .expect("a plan");
+    assert_eq!(fallback.needs, [550, 550]);
+    assert!(fallback.adapted);
 }

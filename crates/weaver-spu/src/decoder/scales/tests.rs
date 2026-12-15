@@ -14,6 +14,9 @@ struct Seen {
     dropped: Vec<Option<f32>>,
     holds: Vec<Option<f32>>,
     fail_prefix: bool,
+    /// Fail every cut's truncation and re-establishment, on the context at
+    /// this scale alone.
+    fail_cut: Option<Option<f32>>,
 }
 
 struct Double(Option<f32>, Rc<RefCell<Seen>>);
@@ -50,10 +53,10 @@ impl Backend for Double {
         Ok(())
     }
     fn truncate_to(&mut self, _position: usize) -> Result<(), DecodeFault> {
-        Ok(())
+        self.cut()
     }
     fn reestablish(&mut self) -> Result<(), DecodeFault> {
-        Ok(())
+        self.cut()
     }
     fn close(&mut self) {
         self.1.borrow_mut().closed.push(self.0);
@@ -62,6 +65,17 @@ impl Backend for Double {
         if hold {
             self.1.borrow_mut().holds.push(self.0);
         }
+    }
+}
+
+impl Double {
+    fn cut(&self) -> Result<(), DecodeFault> {
+        if self.1.borrow().fail_cut == Some(self.0) {
+            return Err(DecodeFault::Engine {
+                detail: "scripted cut".into(),
+            });
+        }
+        Ok(())
     }
 }
 
@@ -95,12 +109,16 @@ fn maker(seen: &Rc<RefCell<Seen>>) -> impl FnOnce(f32) -> Result<Made<'static>, 
 fn a_null_scale_names_the_declared_context_and_a_number_is_judged() {
     let seen = Rc::new(RefCell::new(Seen::default()));
     let lanes = adapted(&seen);
-    assert_eq!(lanes.resolve(None), Ok(Some(1.0)));
-    assert_eq!(lanes.resolve(Some(-0.0)), Ok(Some(0.0)));
+    assert_eq!(lanes.resolve(None).map(Resolved::scale), Ok(Some(1.0)));
+    assert_eq!(
+        lanes.resolve(Some(-0.0)).map(Resolved::scale),
+        Ok(Some(0.0))
+    );
     assert!(
         lanes
             .resolve(Some(-0.0))
             .unwrap()
+            .scale()
             .unwrap()
             .is_sign_positive()
     );
@@ -113,14 +131,14 @@ fn a_null_scale_names_the_declared_context_and_a_number_is_judged() {
             "{refused}"
         );
     }
-    assert!(lanes.is_load(Some(1.0)));
-    assert!(lanes.is_load(None));
-    assert!(!lanes.is_load(Some(0.0)));
+    assert!(lanes.is_load(Resolved(Some(1.0))));
+    assert!(lanes.is_load(Resolved(None)));
+    assert!(!lanes.is_load(Resolved(Some(0.0))));
 
     let mut base = session(None, &seen);
     base.open(&PREFIX).unwrap();
     let base = Lanes::new(base, None, PREFIX.to_vec(), false);
-    assert_eq!(base.resolve(None), Ok(None));
+    assert_eq!(base.resolve(None).map(Resolved::scale), Ok(None));
     // `0` included: with no adapter resident no number names a context.
     for asked in [0.0, 1.0] {
         assert_eq!(
@@ -141,7 +159,10 @@ fn a_new_context_holds_the_identity_prefix_alone_and_reports_its_opening() {
     assert_eq!(opened.placement, vec!["placed at 0.5".to_string()]);
     assert_eq!(seen.borrow().decoded, vec![(Some(0.5), PREFIX.to_vec())]);
     assert_eq!(lanes.other_scale(), Some(0.5));
-    assert_eq!(lanes.session(Some(0.5)).unwrap().resident_len(), 3);
+    assert_eq!(
+        lanes.session(Resolved(Some(0.5))).unwrap().resident_len(),
+        3
+    );
     // The same scale again, or the declared one, is out of order.
     assert_eq!(
         lanes.open(0.5, maker(&seen)).unwrap_err().0,
@@ -319,24 +340,45 @@ fn each_scale_keeps_its_own_context_and_its_own_history() {
     let seen = Rc::new(RefCell::new(Seen::default()));
     let made = std::cell::Cell::new(0);
     let mut lanes = adapted(&seen);
-    assert_eq!(lanes.ensure(Some(1.0), counted(&seen, &made, 64)), Ok(None));
-    generate(lanes.session_mut(Some(1.0)).unwrap(), &[TokenId(4)]).unwrap();
+    assert_eq!(
+        lanes.ensure(Resolved(Some(1.0)), counted(&seen, &made, 64)),
+        Ok(None)
+    );
+    generate(
+        lanes.session_mut(Resolved(Some(1.0))).unwrap(),
+        &[TokenId(4)],
+    )
+    .unwrap();
     assert_eq!(lanes.load().resident_len(), 5);
 
-    let opened = lanes.ensure(Some(0.5), counted(&seen, &made, 64)).unwrap();
+    let opened = lanes
+        .ensure(Resolved(Some(0.5)), counted(&seen, &made, 64))
+        .unwrap();
     assert_eq!(opened.map(|o| o.scale), Some(0.5));
     generate(
-        lanes.session_mut(Some(0.5)).unwrap(),
+        lanes.session_mut(Resolved(Some(0.5))).unwrap(),
         &[TokenId(4), TokenId(5)],
     )
     .unwrap();
-    assert_eq!(lanes.session(Some(0.5)).unwrap().resident_len(), 6);
+    assert_eq!(
+        lanes.session(Resolved(Some(0.5))).unwrap().resident_len(),
+        6
+    );
 
-    assert_eq!(lanes.ensure(None, counted(&seen, &made, 64)), Ok(None));
-    generate(lanes.session_mut(None).unwrap(), &[TokenId(6)]).unwrap();
+    assert_eq!(
+        lanes.ensure(Resolved(None), counted(&seen, &made, 64)),
+        Ok(None)
+    );
+    generate(lanes.session_mut(Resolved(None)).unwrap(), &[TokenId(6)]).unwrap();
     assert_eq!(lanes.load().resident_len(), 7);
-    assert_eq!(lanes.session(Some(0.5)).unwrap().resident_len(), 6);
-    assert_eq!(lanes.ensure(Some(0.5), counted(&seen, &made, 64)), Ok(None));
+    assert_eq!(
+        lanes.session(Resolved(Some(0.5))).unwrap().resident_len(),
+        6
+    );
+    assert_eq!(
+        lanes.ensure(Resolved(Some(0.5)), counted(&seen, &made, 64)),
+        Ok(None)
+    );
     assert_eq!(made.get(), 1);
     // The 0.5 context decoded the prefix and its own delta alone.
     let at_half: Vec<Vec<TokenId>> = seen
@@ -369,7 +411,7 @@ fn zero_and_negative_zero_reach_one_context() {
     let negative = lanes.resolve(Some(-0.0)).unwrap();
     assert_eq!(lanes.ensure(negative, counted(&seen, &made, 64)), Ok(None));
     assert_eq!(made.get(), 1);
-    assert!(lanes.session(Some(-0.0)).is_some());
+    assert!(lanes.session(Resolved(Some(-0.0))).is_some());
 }
 
 /// **SCL-3: the attach decision.** A context attaches at its scale once,
@@ -398,11 +440,20 @@ fn a_measurement_reads_the_scales_context_or_the_prefix_alone() {
     let made = std::cell::Cell::new(0);
     let mut lanes = adapted(&seen);
     generate(lanes.load_mut(), &[TokenId(4), TokenId(5), TokenId(6)]).unwrap();
-    let load = lanes.measure(Some(1.0), u64::MAX).unwrap().unwrap();
+    let load = lanes
+        .measure(Resolved(Some(1.0)), u64::MAX)
+        .unwrap()
+        .unwrap();
     assert_eq!((load.resident, load.keep), (7, 7));
-    assert_eq!(lanes.measure(None, u64::MAX).unwrap().unwrap(), load);
+    assert_eq!(
+        lanes.measure(Resolved(None), u64::MAX).unwrap().unwrap(),
+        load
+    );
 
-    let before = lanes.measure(Some(0.5), u64::MAX).unwrap().unwrap();
+    let before = lanes
+        .measure(Resolved(Some(0.5)), u64::MAX)
+        .unwrap()
+        .unwrap();
     assert_eq!(
         (
             before.resident,
@@ -414,12 +465,21 @@ fn a_measurement_reads_the_scales_context_or_the_prefix_alone() {
     );
     assert_eq!(lanes.other_scale(), None);
 
-    lanes.ensure(Some(0.5), counted(&seen, &made, 64)).unwrap();
-    generate(lanes.session_mut(Some(0.5)).unwrap(), &[TokenId(4)]).unwrap();
-    let half = lanes.measure(Some(0.5), u64::MAX).unwrap().unwrap();
+    lanes
+        .ensure(Resolved(Some(0.5)), counted(&seen, &made, 64))
+        .unwrap();
+    generate(
+        lanes.session_mut(Resolved(Some(0.5))).unwrap(),
+        &[TokenId(4)],
+    )
+    .unwrap();
+    let half = lanes
+        .measure(Resolved(Some(0.5)), u64::MAX)
+        .unwrap()
+        .unwrap();
     assert_eq!((half.resident, half.keep), (5, 5));
     assert_eq!(
-        lanes.measure(Some(0.25), 0),
+        lanes.measure(Resolved(Some(0.25)), 0),
         Err(TokenRefusal::ScaleCacheBound { scale: 0.25 })
     );
 }
@@ -438,10 +498,12 @@ fn a_new_context_opens_before_an_overflow_refuses_on_it() {
     let mut load = sized(Some(1.0), &seen, 8);
     load.open(&PREFIX).unwrap();
     let mut lanes = Lanes::new(load, Some(1.0), PREFIX.to_vec(), false);
-    let opened = lanes.ensure(Some(0.5), counted(&seen, &made, 8)).unwrap();
+    let opened = lanes
+        .ensure(Resolved(Some(0.5)), counted(&seen, &made, 8))
+        .unwrap();
     assert!(opened.is_some());
     let delta = vec![TokenId(4); 10];
-    let refused = generate(lanes.session_mut(Some(0.5)).unwrap(), &delta);
+    let refused = generate(lanes.session_mut(Resolved(Some(0.5))).unwrap(), &delta);
     assert!(matches!(
         refused,
         Err(DecodeFault::Overflow {
@@ -453,23 +515,219 @@ fn a_new_context_opens_before_an_overflow_refuses_on_it() {
     assert_eq!(lanes.other_scale(), Some(0.5));
 }
 
-/// **SCL-2: a cut never makes a context.** At a scale with none it refuses
-/// `NoScaleContext`, and it says whether the context it reaches is the
-/// load's.
+/// The refusal a cut answered, or a panic naming what it answered instead.
+fn refused(answered: Result<TokenAnswer, CutFailure>) -> (TokenRefusal, bool) {
+    match answered {
+        Err(CutFailure::Refused(refusal, fault)) => (refusal, fault.is_some()),
+        other => panic!("not a refusal: {other:?}"),
+    }
+}
+
+/// **SCL-2: a cut's scale is judged, and a cut never makes a context.** A
+/// flush or an elision at a scale with no context refuses `NoScaleContext`,
+/// a number below 0 refuses `SamplingOutOfRange`, and on a base-only load
+/// any number refuses `ScaleWithoutAdapter`. A cut at `null` or at the
+/// declared number reaches the load's context and answers the resolved
+/// scale with both counts.
 ///
-/// Perturbation: let `cut` fall back to the load's context, and this fails.
+/// Perturbation: drop the judgment of the scale in `Lanes::flush` or
+/// `Lanes::elide`, let a cut fall back to the load's context, or answer the
+/// asked scale in place of the resolved one, and this fails.
 #[test]
-fn a_cut_at_a_scale_with_no_context_refuses() {
+fn a_cut_judges_its_scale_and_never_makes_a_context() {
+    let seen = Rc::new(RefCell::new(Seen::default()));
+    let mut lanes = adapted(&seen);
+    generate(lanes.load_mut(), &[TokenId(4), TokenId(5)]).unwrap();
+    for answered in [lanes.flush(Some(0.5), 3), lanes.elide(Some(0.5), 3, 4)] {
+        assert_eq!(
+            refused(answered),
+            (TokenRefusal::NoScaleContext { scale: 0.5 }, false)
+        );
+    }
+    assert_eq!(lanes.other_scale(), None);
+    for answered in [lanes.flush(Some(-0.5), 3), lanes.elide(Some(-0.5), 3, 4)] {
+        assert_eq!(
+            refused(answered),
+            (
+                TokenRefusal::SamplingOutOfRange {
+                    member: SamplingMember::Scale
+                },
+                false
+            )
+        );
+    }
+    let resident = lanes.load().resident_len() as u64;
+    assert!(resident > 4, "the load's context holds a generation");
+    assert_eq!(
+        lanes.elide(None, 3, 4).unwrap(),
+        TokenAnswer::Elided {
+            resident_before: resident,
+            resident_after: resident - 1,
+            scale: Some(1.0),
+        }
+    );
+    assert_eq!(
+        lanes.flush(Some(1.0), 3).unwrap(),
+        TokenAnswer::Flushed {
+            resident_before: resident - 1,
+            resident_after: 3,
+            scale: Some(1.0),
+        }
+    );
+    // An unremovable span refuses with the span as it arrived, and nothing
+    // reaches the operator's channel.
+    assert!(matches!(
+        refused(lanes.elide(None, 0, 2)),
+        (TokenRefusal::UnremovableSpan { from: 0, to: 2, .. }, false)
+    ));
+
+    let mut base = session(None, &seen);
+    base.open(&PREFIX).unwrap();
+    let mut base = Lanes::new(base, None, PREFIX.to_vec(), false);
+    for answered in [base.flush(Some(0.0), 3), base.elide(Some(1.0), 3, 4)] {
+        assert_eq!(
+            refused(answered),
+            (TokenRefusal::ScaleWithoutAdapter, false)
+        );
+    }
+    assert_eq!(
+        base.flush(None, 3).unwrap(),
+        TokenAnswer::Flushed {
+            resident_before: 3,
+            resident_after: 3,
+            scale: None,
+        }
+    );
+}
+
+/// **SCL-3: a cut that fails on another context closes that context
+/// alone.** The refusal is `ScaleCacheFailed` at `refill` with the engine's
+/// account beside it, the other context is gone, and the load's context
+/// still generates. The same failure on the load's context closes the
+/// session.
+///
+/// Perturbation: answer every cut failure as the load's (`Closed`), or keep
+/// the failed context, and this fails.
+#[test]
+fn a_refill_failure_on_the_other_context_closes_it_alone() {
+    let seen = Rc::new(RefCell::new(Seen::default()));
+    let mut lanes = adapted(&seen);
+    lanes.open(0.5, maker(&seen)).unwrap();
+    generate(
+        lanes.session_mut(Resolved(Some(0.5))).unwrap(),
+        &[TokenId(4), TokenId(5)],
+    )
+    .unwrap();
+    seen.borrow_mut().fail_cut = Some(Some(0.5));
+    assert_eq!(
+        refused(lanes.flush(Some(0.5), 3)),
+        (
+            TokenRefusal::ScaleCacheFailed {
+                scale: 0.5,
+                stage: ScaleStage::Refill
+            },
+            true
+        )
+    );
+    assert_eq!(lanes.other_scale(), None);
+    assert_eq!(seen.borrow().dropped, vec![Some(0.5)]);
+    generate(lanes.load_mut(), &[TokenId(6)]).unwrap();
+
+    lanes.open(0.25, maker(&seen)).unwrap();
+    generate(
+        lanes.session_mut(Resolved(Some(0.25))).unwrap(),
+        &[TokenId(4), TokenId(5)],
+    )
+    .unwrap();
+    seen.borrow_mut().fail_cut = Some(Some(0.25));
+    assert_eq!(
+        refused(lanes.elide(Some(0.25), 3, 4)),
+        (
+            TokenRefusal::ScaleCacheFailed {
+                scale: 0.25,
+                stage: ScaleStage::Refill
+            },
+            true
+        )
+    );
+    assert_eq!(lanes.other_scale(), None);
+
+    seen.borrow_mut().fail_cut = Some(Some(1.0));
+    assert!(matches!(lanes.flush(None, 3), Err(CutFailure::Closed(_))));
+}
+
+/// **SCL-2: the replay's `OpenScale` and `CloseScale` judge their number
+/// first**, and a re-feed's context must stand. A number below 0 refuses
+/// `SamplingOutOfRange`, any number on a base-only load refuses
+/// `ScaleWithoutAdapter`, the declared scale is out of order, `-0` opens and
+/// closes the one context at 0 and answers `0`, and a re-feed at a scale
+/// with no context refuses `NoScaleContext`.
+///
+/// Perturbation: drop the judgment in `open_scale` or `close_scale`, answer
+/// the asked number unnormalized, or let `standing` pass a missing context,
+/// and this fails.
+#[test]
+fn the_replays_scale_directives_judge_their_number_first() {
     let seen = Rc::new(RefCell::new(Seen::default()));
     let mut lanes = adapted(&seen);
     assert_eq!(
-        lanes.cut(Some(0.5)).err(),
-        Some(TokenRefusal::NoScaleContext { scale: 0.5 })
+        lanes.open_scale(-0.5, maker(&seen)).unwrap_err().0,
+        TokenRefusal::SamplingOutOfRange {
+            member: SamplingMember::Scale
+        }
     );
-    assert!(lanes.cut(None).unwrap().1);
-    assert!(lanes.cut(Some(1.0)).unwrap().1);
-    lanes.open(0.5, maker(&seen)).unwrap();
-    assert!(!lanes.cut(Some(0.5)).unwrap().1);
+    assert_eq!(
+        lanes.close_scale(-0.5),
+        Err(TokenRefusal::SamplingOutOfRange {
+            member: SamplingMember::Scale
+        })
+    );
+    assert_eq!(
+        lanes.open_scale(1.0, maker(&seen)).unwrap_err().0,
+        TokenRefusal::OutOfOrder
+    );
+    let half = lanes.resolve(Some(0.5)).unwrap();
+    assert_eq!(
+        lanes.standing(half),
+        Err(TokenRefusal::NoScaleContext { scale: 0.5 })
+    );
+    assert_eq!(lanes.standing(lanes.resolve(None).unwrap()), Ok(()));
+
+    let opened = lanes.open_scale(-0.0, maker(&seen)).unwrap();
+    assert!(opened.scale == 0.0 && opened.scale.is_sign_positive());
+    assert_eq!(lanes.standing(lanes.resolve(Some(0.0)).unwrap()), Ok(()));
+    let closed = lanes.close_scale(-0.0).unwrap();
+    assert!(closed == 0.0 && closed.is_sign_positive());
+    assert_eq!(lanes.other_scale(), None);
+
+    let mut base = session(None, &seen);
+    base.open(&PREFIX).unwrap();
+    let mut base = Lanes::new(base, None, PREFIX.to_vec(), false);
+    assert_eq!(
+        base.open_scale(0.5, maker(&seen)).unwrap_err().0,
+        TokenRefusal::ScaleWithoutAdapter
+    );
+    assert_eq!(
+        base.close_scale(0.0),
+        Err(TokenRefusal::ScaleWithoutAdapter)
+    );
+}
+
+/// **A declared scale of -0 is held as 0** (SCL-2): the load's context
+/// answers `null` with a positive zero, so no record writes `-0`.
+///
+/// Perturbation: keep the declared scale as read in `Lanes::new`, and this
+/// fails.
+#[test]
+fn a_declared_negative_zero_is_held_as_zero() {
+    let seen = Rc::new(RefCell::new(Seen::default()));
+    let mut load = session(Some(0.0), &seen);
+    load.open(&PREFIX).unwrap();
+    let lanes = Lanes::new(load, Some(-0.0), PREFIX.to_vec(), false);
+    let declared = lanes.declared().expect("a declared scale");
+    assert!(declared == 0.0 && declared.is_sign_positive());
+    let resolved = lanes.resolve(None).unwrap().scale().unwrap();
+    assert!(resolved.is_sign_positive());
 }
 
 /// **SCL-3: a new context carries the open's column ask.** With the ask

@@ -172,7 +172,7 @@ impl<'r> OpenedSession<'r> {
         keep: u64,
         delta: &[Message],
         tool_schemas: &[String],
-        resolved: Option<f32>,
+        resolved: weaver_spu::decoder::scales::Resolved,
     ) -> Result<DeltaMeasured, PlacementFailure> {
         let position = self
             .lanes

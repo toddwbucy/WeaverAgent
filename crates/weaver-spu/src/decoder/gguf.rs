@@ -410,13 +410,19 @@ fn batch_plan(ids: &[LlamaToken], position: usize) -> Result<Vec<BatchEntry>, De
         .collect()
 }
 
+/// **The typed line for a context whose placement went unrecorded**: the
+/// scale it was made at and the capture's own words, so the empty
+/// `placement` its `model.context` carries is not read as a context that
+/// logged nothing.
+fn placement_unrecorded_line(scale: Option<f32>, detail: &str) -> String {
+    serde_json::json!({"placement_unrecorded": {"scale": scale, "detail": detail}}).to_string()
+}
+
 /// **A new context's capture-window records, as its `model.context`
-/// carries them** (SCL-3, SCL-4): every record caught from `from` on, one
-/// line each without its newline, recorded and never judged.
-fn placement_lines(records: &[crate::lora::observation::Record], from: usize) -> Vec<String> {
+/// carries them** (SCL-3, SCL-4): every record the window caught, one line
+/// each without its newline, recorded and never judged.
+fn placement_lines(records: &[crate::lora::observation::Record]) -> Vec<String> {
     records
-        .get(from..)
-        .unwrap_or_default()
         .iter()
         .map(|record| {
             String::from_utf8_lossy(&record.bytes)
@@ -477,6 +483,9 @@ pub struct GgufEngine<'a> {
     /// What the context was handed, read from its parameters, for the
     /// record's `set` members (`weaver-spu-Spec` section 3.1.1).
     set: theta::ContextSet,
+    /// The scale the adapter was attached at, the very value handed to the
+    /// attach, `None` where nothing was attached (SCL-3).
+    attached: Option<f32>,
 }
 
 impl Drop for GgufEngine<'_> {
@@ -609,25 +618,27 @@ impl<'a> GgufEngine<'a> {
             None => params,
         };
         // SCL-3: the window reopens for a further context's making, and what
-        // it catches from here is that context's.
-        let caught_from = if observe {
-            crate::lora::observation::open_window();
-            crate::lora::observation::with_records(<[_]>::len).unwrap_or(0)
-        } else {
-            0
-        };
-        let context_result =
+        // it catches is that context's. A record the capture lost is said on
+        // the operator's channel rather than read as an empty placement.
+        let new_context = || {
             model
                 .model()
                 .new_context(backend, params)
                 .map_err(|error| DecodeFault::Engine {
                     detail: format!("new_context: {error}"),
+                })
+        };
+        let (context_result, placement) = if observe {
+            let (made, caught) = crate::lora::observation::caught_during(new_context);
+            let placement = caught
+                .map(|records| placement_lines(&records))
+                .unwrap_or_else(|why| {
+                    eprintln!("{}", placement_unrecorded_line(attach_at, &why));
+                    Vec::new()
                 });
-        let placement = if observe {
-            crate::lora::observation::with_records(|records| placement_lines(records, caught_from))
-                .unwrap_or_default()
+            (made, placement)
         } else {
-            Vec::new()
+            (new_context(), Vec::new())
         };
         // ADP-2: the first session's cache records are in, and the placement
         // window closes. Every later open finds it closed, and a further
@@ -679,6 +690,7 @@ impl<'a> GgufEngine<'a> {
                 closed: false,
                 tap,
                 set,
+                attached: attached.map(|(_, scale)| scale),
             },
             placement,
         ))
@@ -994,6 +1006,13 @@ impl Backend for GgufEngine<'_> {
 
     fn take_columns(&mut self) -> Option<Vec<Vec<f32>>> {
         self.tap_mut().and_then(|state| state.take_columns())
+    }
+
+    fn made_with(&self) -> super::backend::MadeWith {
+        super::backend::MadeWith {
+            attached: self.attached,
+            readout: self.tap.is_some(),
+        }
     }
 
     fn close(&mut self) {

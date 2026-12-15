@@ -1356,17 +1356,29 @@ fn a_new_contexts_placement_is_the_records_caught_for_it() {
         bytes: text.as_bytes().to_vec(),
     };
     let records = [
-        record("load: earlier\n"),
         record("llama_context: n_ctx = 512\n"),
         record("llama_kv_cache: CUDA0 KV buffer size = 6.00 MiB\n"),
     ];
     assert_eq!(
-        placement_lines(&records, 1),
+        placement_lines(&records),
         [
             "llama_context: n_ctx = 512",
             "llama_kv_cache: CUDA0 KV buffer size = 6.00 MiB"
         ]
     );
-    assert!(placement_lines(&records, 3).is_empty());
-    assert!(placement_lines(&records, 9).is_empty());
+    assert!(placement_lines(&[]).is_empty());
+    // A record the capture lost is said on the operator's channel, naming
+    // the context's scale and the capture's words.
+    let line: serde_json::Value = serde_json::from_str(&placement_unrecorded_line(
+        Some(0.5),
+        "the placement observer lost a record",
+    ))
+    .expect("one object");
+    assert_eq!(
+        line,
+        serde_json::json!({"placement_unrecorded": {
+            "scale": 0.5,
+            "detail": "the placement observer lost a record"
+        }})
+    );
 }

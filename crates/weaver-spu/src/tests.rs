@@ -843,3 +843,67 @@ fn the_drawn_stop_names_its_condition() {
     assert_eq!(ended_by(&stop, Some(TokenId(3))), None, "an unnamed token");
     assert_eq!(ended_by(&stop, None), None, "no stop ended it");
 }
+
+/// **SCL-4: the request's and the measurement's `adapter` carry the scale
+/// the generation ran at**, not the load's. A generation at 0.5 on a load
+/// declaring 1.0 writes 0.5 in both. One at the declared scale writes it. A
+/// base-only load writes `null`. A scale of 0, asked as `-0` or declared as
+/// `-0`, writes `0.0` and never `-0.0` (SCL-2).
+///
+/// Perturbation: let `adapter_at` keep the load's scale, write the
+/// request's member through a generic value, or write the scale
+/// unnormalized, and this fails.
+#[test]
+fn the_records_adapter_carries_the_generations_scale() {
+    let loaded = weaver_spu::lora::RecordedAdapter {
+        artifact: "/models/adapter.gguf".into(),
+        sha256: "a".repeat(64),
+        scale: 1.0,
+    };
+    let rest = serde_json::Map::new();
+    let scale_of = |adapter: Option<&weaver_spu::lora::RecordedAdapter>| {
+        let request = super::request_adapter(adapter).expect("the member renders");
+        let measurement: serde_json::Value =
+            serde_json::from_str(&super::lead_with_adapter(adapter, None, &rest))
+                .expect("one object");
+        assert_eq!(request, measurement["adapter"], "both carry one member");
+        request
+    };
+
+    let at_half = super::adapter_at(Some(&loaded), Some(0.5));
+    assert_eq!(at_half.as_ref().map(|a| a.scale), Some(0.5));
+    assert_eq!(scale_of(at_half.as_ref())["scale"], serde_json::json!(0.5));
+    assert_eq!(
+        scale_of(at_half.as_ref())["sha256"],
+        serde_json::json!("a".repeat(64))
+    );
+
+    let declared = super::adapter_at(Some(&loaded), Some(1.0));
+    assert_eq!(scale_of(declared.as_ref())["scale"], serde_json::json!(1.0));
+    assert_eq!(
+        super::adapter_at(Some(&loaded), None).map(|a| a.scale),
+        Some(1.0)
+    );
+
+    assert_eq!(super::adapter_at(None, None), None);
+    assert_eq!(scale_of(None), serde_json::Value::Null);
+
+    let zero = super::adapter_at(Some(&loaded), Some(-0.0)).expect("an adapter");
+    let declared_zero = weaver_spu::lora::RecordedAdapter {
+        scale: -0.0,
+        ..loaded.clone()
+    };
+    for adapter in [&zero, &declared_zero] {
+        let mut written = Vec::new();
+        weaver_spu::lora::RecordedAdapter::write_member(Some(adapter), &mut written)
+            .expect("the member writes");
+        let written = String::from_utf8(written).expect("utf-8");
+        assert!(written.ends_with(r#""scale":0.0}"#), "{written}");
+    }
+    assert!(
+        super::adapter_at(Some(&declared_zero), None)
+            .expect("an adapter")
+            .scale
+            .is_sign_positive()
+    );
+}

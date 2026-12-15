@@ -290,6 +290,11 @@ impl<'a> Session<'a> {
         self.backend.hold_columns(true);
     }
 
+    /// What this session's context was made with (SCL-3).
+    pub fn made_with(&self) -> super::backend::MadeWith {
+        self.backend.made_with()
+    }
+
     /// What is resident now. The session's own account of itself, which the
     /// overflow refusal hands back to the harness.
     /// The resident sequence itself, for tests and for the elision's own

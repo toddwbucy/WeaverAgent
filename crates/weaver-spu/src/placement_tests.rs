@@ -284,9 +284,16 @@ mod device {
         let position = standing.session().placement_position(u64::MAX).unwrap();
         let stop = standing.stop.clone();
         let ordinal = standing.turn_generations.clone();
-        let lower = standing.measure_delta(0, delta, schemas, None).unwrap();
+        let lower = standing
+            .measure_delta(0, delta, schemas, standing.lanes.resolve(None).unwrap())
+            .unwrap();
         let upper = standing
-            .measure_delta(u64::MAX, delta, schemas, None)
+            .measure_delta(
+                u64::MAX,
+                delta,
+                schemas,
+                standing.lanes.resolve(None).unwrap(),
+            )
             .unwrap();
         assert_eq!(lower.keep, position.prefix_tokens);
         assert_eq!(upper.keep, position.resident);
@@ -295,13 +302,20 @@ mod device {
         assert_eq!(upper.prefix_tokens, position.prefix_tokens);
         assert_eq!(upper.input_tokens, lower.input_tokens);
         assert_eq!(
-            standing.measure_delta(0, &[malformed()], schemas, None),
+            standing.measure_delta(
+                0,
+                &[malformed()],
+                schemas,
+                standing.lanes.resolve(None).unwrap()
+            ),
             Err(PlacementFailure::Render(TokenRefusal::MalformedDelta))
         );
         // A syntactically renderable proposal is measured even when it cannot
         // fit. It is not truncated to capacity and no zero substitutes for it.
         let huge = [text(Role::User, &"repeat this long proposal ".repeat(1024))];
-        let oversized = standing.measure_delta(0, &huge, schemas, None).unwrap();
+        let oversized = standing
+            .measure_delta(0, &huge, schemas, standing.lanes.resolve(None).unwrap())
+            .unwrap();
         assert!(oversized.input_tokens > oversized.capacity);
         assert_eq!(
             standing.session().placement_position(u64::MAX).unwrap(),
@@ -349,7 +363,12 @@ mod device {
                 // actual Flush bound; tokenization is independent of that cut.
                 let keep = if measure {
                     standing
-                        .measure_delta(0, &delta, schema_input, None)
+                        .measure_delta(
+                            0,
+                            &delta,
+                            schema_input,
+                            standing.lanes.resolve(None).unwrap(),
+                        )
                         .unwrap()
                         .keep
                 } else {
@@ -372,7 +391,12 @@ mod device {
             if let Some(measured) = measured {
                 assert_eq!(measured.input_tokens, prepared.tokens.len() as u64);
                 let after_cut = standing
-                    .measure_delta(u64::MAX, &delta, schema_input, None)
+                    .measure_delta(
+                        u64::MAX,
+                        &delta,
+                        schema_input,
+                        standing.lanes.resolve(None).unwrap(),
+                    )
                     .unwrap();
                 assert_eq!(after_cut.input_tokens, measured.input_tokens);
                 assert_eq!(after_cut.resident, standing.session().resident_len() as u64);
@@ -459,7 +483,12 @@ mod device {
         standing.session_mut().close();
         assert_eq!(standing.open_facts(), Err(DecodeFault::NotOpen));
         assert_eq!(
-            standing.measure_delta(0, &[malformed()], &[], None),
+            standing.measure_delta(
+                0,
+                &[malformed()],
+                &[],
+                standing.lanes.resolve(None).unwrap()
+            ),
             Err(PlacementFailure::Decode(DecodeFault::NotOpen))
         );
         generations
@@ -479,7 +508,12 @@ mod device {
         let (measured, prepared, facts) = {
             let mut observer = open(resident, parameters);
             let measured = observer
-                .measure_delta(u64::MAX, &delta, &schemas, None)
+                .measure_delta(
+                    u64::MAX,
+                    &delta,
+                    &schemas,
+                    observer.lanes.resolve(None).unwrap(),
+                )
                 .unwrap();
             let prepared = observer.prepare_delta(&delta, &schemas).unwrap();
             let facts = observer.open_facts().unwrap();

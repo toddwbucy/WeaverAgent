@@ -905,7 +905,7 @@ impl Residency {
             layout.as_ref(),
             &binding.devices,
             positions,
-            adapter.as_ref(),
+            adapter.as_ref().map(|adapter| &adapter.identity),
             || {
                 pinned
                     .len()
@@ -918,13 +918,7 @@ impl Residency {
             return Err(AdmitRefusal::Device);
         };
         devices::judge_identical(&binding.devices, query).map_err(AdmitRefusal::DeviceRefused)?;
-        judge_room(
-            &binding.devices,
-            &plan.needs,
-            headroom.0,
-            adapter.is_some(),
-            query,
-        )?;
+        judge_room(&binding.devices, &plan, headroom.0, query)?;
 
         // **The weights hash is judged here, the last free step**, per Spec
         // section 3: computed by reading the artifact, never taken from a
@@ -1070,6 +1064,10 @@ struct Plan {
     division: Option<Division>,
     shares: Option<Vec<Share>>,
     needs: Vec<u64>,
+    /// Whether the load is adapted, so the room judgment adds the second
+    /// context's headroom (SCL-3). Carried here so the judgment reads the
+    /// same adapter the charge was computed from.
+    adapted: bool,
 }
 
 /// **The free half of the device judgment**: the PAIR-3 division and each
@@ -1090,7 +1088,7 @@ fn plan(
     layout: Option<&Layout>,
     devices: &[DeviceOrdinal],
     positions: u32,
-    adapter: Option<&crate::lora::Prepared>,
+    adapter: Option<&crate::lora::Identity>,
     file_bytes: impl FnOnce() -> Result<u64, AdmitRefusal>,
 ) -> Result<Plan, AdmitRefusal> {
     let overflow = || AdmitRefusal::LoadFailed {
@@ -1101,7 +1099,7 @@ fn plan(
         && !layout.deferred()
     {
         let shares = layout
-            .shares(even, positions, adapter.map(|a| &a.identity.target_bytes))
+            .shares(even, positions, adapter.map(|a| &a.target_bytes))
             .ok_or_else(overflow)?;
         let needs = shares
             .iter()
@@ -1111,16 +1109,22 @@ fn plan(
             division,
             shares: Some(shares),
             needs,
+            adapted: adapter.is_some(),
         });
     }
     // The width was judged before this, so the divisor is known non-zero.
+    // **This path charges no KV cache, for either context** (SCL-3): the
+    // file over the width and the whole adapter, as before the amendment,
+    // until PAIR-4's second child act classifies the recurrent and hybrid
+    // layouts. An adapted load still takes the second headroom.
     let shard = file_bytes()? / devices.len() as u64;
-    let adapter_bytes = adapter.map_or(0, |a| a.identity.tensor_bytes);
+    let adapter_bytes = adapter.map_or(0, |a| a.tensor_bytes);
     let shard = shard.checked_add(adapter_bytes).ok_or_else(overflow)?;
     Ok(Plan {
         division,
         shares: None,
         needs: vec![shard; devices.len()],
+        adapted: adapter.is_some(),
     })
 }
 
@@ -1150,20 +1154,20 @@ fn room_headroom(headroom: u64, adapted: bool) -> Option<u64> {
 }
 
 /// **Room and reach with an adapted load's second headroom** (SCL-3): the
-/// needs already carry the second context's cache, and the headroom is
-/// added a second time here, the stand-in for its compute and output
-/// buffers.
+/// plan's needs already carry the second context's cache, and on an adapted
+/// plan the headroom is added a second time here, the stand-in for its
+/// compute and output buffers.
 fn judge_room(
     devices: &[DeviceOrdinal],
-    needs: &[u64],
+    plan: &Plan,
     headroom: u64,
-    adapted: bool,
     query: &dyn devices::DeviceQuery,
 ) -> Result<(), AdmitRefusal> {
-    let room = room_headroom(headroom, adapted).ok_or_else(|| AdmitRefusal::LoadFailed {
+    let room = room_headroom(headroom, plan.adapted).ok_or_else(|| AdmitRefusal::LoadFailed {
         detail: "the room judgment's byte count overflowed".into(),
     })?;
-    devices::judge_room_and_reach(devices, needs, room, query).map_err(AdmitRefusal::DeviceRefused)
+    devices::judge_room_and_reach(devices, &plan.needs, room, query)
+        .map_err(AdmitRefusal::DeviceRefused)
 }
 
 /// Step four: load by the container the header declared.
