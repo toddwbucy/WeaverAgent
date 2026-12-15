@@ -186,8 +186,10 @@ section 3). **The opener is sent blocking, under a send timeout of ten seconds, 
 channel turns nonblocking** (`weaver-trace-Spec` section 11), since the schema grows it by up to
 65536 bytes plus their escapes, and an opener that large is never a single nonblocking
 write. The timeout bounds each wait for room in the member's buffer, not the whole send:
-a member that reads nothing fails the send ten seconds after its buffer fills, and a
-member that keeps reading keeps the send going until the opener is whole. **A send that fails, times out or returns short shuts the channel down for both
+a member that reads nothing fails the send ten seconds after its buffer fills. Room
+frees only as the member reads whole a buffer the send queued, since the socket keeps a
+partly read buffer until it is read whole, so a member that reads in small pieces can
+also meet the timeout while it is still reading, and the send fails as any other. **A send that fails, times out or returns short shuts the channel down for both
 directions** (`shutdown(2)`), so every clone of the descriptor, the state seam's
 included, meets the end: the member never waits on half an opener, and refuses what
 reached it as a malformed opener. The whole send is spent inside the load bound admin

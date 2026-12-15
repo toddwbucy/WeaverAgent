@@ -2744,8 +2744,10 @@ and the tee would read as a broken peer before the member had read a byte. `open
 at the attach, before any turn, so the wait costs no turn, and a timeout that passes
 fails `open` as a refusal does. **The timeout bounds each wait for room in the member's
 buffer, not the whole send**: a member that reads nothing fails the send ten seconds
-after its buffer fills, and a member that keeps reading keeps the send going, however
-slowly, until the opener is whole. **A send that fails, times out or returns short shuts the
+after its buffer fills. Room frees only as the member reads whole a buffer the send
+queued, since the socket keeps a partly read buffer until it is read whole, so a member
+that reads in small pieces can also meet the timeout while it is still reading, and the
+send fails as any other. **A send that fails, times out or returns short shuts the
 channel down for both directions** (`shutdown(2)`) before `open` fails, so every clone
 of the descriptor, the state seam's included, meets the end: the member never waits on
 half an opener, and refuses what reached it as a malformed opener. The whole send is

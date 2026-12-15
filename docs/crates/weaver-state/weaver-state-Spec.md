@@ -425,9 +425,11 @@ will not stand answers `schema-refused: <table>`. No table takes the name `file`
 scratch store that does not stand, a transaction that does not open or commit, or a
 store full, out of memory, failing its I/O, corrupt, busy, locked or read-only under a
 table's creation or a query's preparation, is no refusal of the schema's: the member exits as it does for every store fault at open,
-says the fault on its standard error and answers no `restored`. A member whose laid schema did not
-stand answers no `snapshot`, since a `Seeding` run asks no `restored`, so no save point
-is stamped with a laid file whose tables the holdings lack. **What a declared table does not admit has nowhere to land**: the rows a
+says the fault on its standard error and answers no `restored`. Every run, a `Seeding` run
+included, asks `restored` before `load` (`weaver-harness-Spec` section 6.1), so the
+refusal stops the load or the install. A member whose laid schema did not stand also
+answers no `snapshot`, so no save point is stamped with a laid file whose tables the
+holdings lack, whatever asks it. **What a declared table does not admit has nowhere to land**: the rows a
 `Seeding` run's turnless `state.write` carries land in the same transaction as its event
 and field rows (section 4), so a row the table refuses rolls the landing back whole, by
 the transaction rule of section 4, and answers `LandingRefused`: the trace keeps the

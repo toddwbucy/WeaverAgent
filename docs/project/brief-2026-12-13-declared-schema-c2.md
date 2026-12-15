@@ -67,9 +67,11 @@ none where it does not, so a load between C2a and C2b stands no declared table, 
 between C1c and C2. C2b then sends the schema, so admin's send, the harness's receive
 and the opener's carriage land together, which C1's brief required.
 
-## Held for the operator
+## The operator's pick on parts
 
-Whether a table's rows cross Install state as one entry of at most 61440 bytes, as
-ruled on 2026-12-11, or as several parts in one `Seeding` run, is the operator's pick
-(the planning seat's note of 2026-12-13). C2 builds the landing for one entry, the
-ruling standing, and keeps the shape in the two functions named above.
+A table's rows cross Install state as several parts in one `Seeding` run, on the
+operator's pick of 2026-12-15. The first part carries the count, an object of exactly
+`parts` and `rows`, and a later part is its rows alone. Admin refuses a part missing, a
+part extra and a part out of order, before any lock (`weaver-admin-Spec` section 4,
+step 2). The member lands each part after the parts before it, and a part the table
+refuses refuses the run, which publishes no save point (`weaver-state-Spec` section 3).
