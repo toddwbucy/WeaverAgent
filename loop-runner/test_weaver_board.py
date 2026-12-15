@@ -412,6 +412,14 @@ check("a turn with an empty text decodes it and ends the pass naming that decode
      "sampling": None, "adapter": None, "scale": None},
     {"kind": "ask", "pass": 1, "tag": 2, "ask": "end", "reply": {"decode": 1}}])
 
+# A turn passes its scale on to the decode it sends (the adapter scale amendment SCL-1).
+board, harness = opened()
+answer(harness, 0, GENERATION)
+board.turn([{"role": "user", "content": [{"type": "text", "text": "x"}]}], scale=0.5)
+sent = frames(harness)
+check("a turn at a scale sends it on its decode", board.ended and sent[0]["ask"] == "decode"
+      and sent[0]["scale"] == 0.5)
+
 # Version 2's decode, its sampling and adapter, and the end's reply (the contract's section 2.2).
 USER = [{"role": "user", "content": [{"type": "text", "text": "x"}]}]
 board, harness = opened()

@@ -11,7 +11,7 @@ use super::*;
 use weaver_types::admin_act::{AdminActRecord, HANDED_ACTS_BYTES};
 
 /// One act record, its `act` and `verb` the caller's.
-fn record(act: &str, verb: &str) -> AdminActRecord {
+pub(super) fn record(act: &str, verb: &str) -> AdminActRecord {
     AdminActRecord {
         act: act.into(),
         verb: verb.into(),
@@ -31,14 +31,14 @@ fn record(act: &str, verb: &str) -> AdminActRecord {
 }
 
 /// The canonical form of `records`: each one's rendering and a line feed.
-fn canonical(records: &[AdminActRecord]) -> String {
+pub(super) fn canonical(records: &[AdminActRecord]) -> String {
     records
         .iter()
         .map(|r| format!("{}\n", r.render()))
         .collect()
 }
 
-fn named(bytes: &[u8], count: u64) -> weaver_types::HandedActs {
+pub(super) fn named(bytes: &[u8], count: u64) -> weaver_types::HandedActs {
     use sha2::Digest as _;
     weaver_types::HandedActs {
         sha256: format!("{:x}", sha2::Sha256::digest(bytes)),
