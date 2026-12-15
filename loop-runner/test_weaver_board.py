@@ -300,8 +300,9 @@ for own in ("kind", "pass", "tag"):
     check("an argument named %s is a Mistake, not sent" % own,
           raises(wb.Mistake, lambda: board.ask("seated", **{own: 0})) and frames(harness) == [])
 check("a Mistake leaves the pass open and no tag spent", not board.ended and board.outstanding == ()
-      and board.ask("flush", keep=(1 << 64) - 1) == 0
-      and frames(harness) == [{"kind": "ask", "pass": 1, "tag": 0, "ask": "flush", "keep": (1 << 64) - 1}])
+      and board.ask("flush", keep=(1 << 64) - 1, scale=None) == 0
+      and frames(harness) == [{"kind": "ask", "pass": 1, "tag": 0, "ask": "flush", "keep": (1 << 64) - 1,
+                               "scale": None}])
 answer(harness, 0, None)
 board.wait(0)
 
@@ -408,7 +409,7 @@ board.turn([{"role": "user", "content": [{"type": "text", "text": ""}]}])
 sent = frames(harness)
 check("a turn with an empty text decodes it and ends the pass naming that decode", board.ended and sent == [
     {"kind": "ask", "pass": 1, "tag": 1, "ask": "decode", "delta": [{"role": "user", "content": [{"type": "text", "text": ""}]}],
-     "sampling": None, "adapter": None},
+     "sampling": None, "adapter": None, "scale": None},
     {"kind": "ask", "pass": 1, "tag": 2, "ask": "end", "reply": {"decode": 1}}])
 
 # Version 2's decode, its sampling and adapter, and the end's reply (the contract's section 2.2).
@@ -436,10 +437,21 @@ for name, adapter in [("an empty string", ""), ("256 bytes", "a" * 256), ("128 t
                       ("a number", 1)]:
     check("a decode's adapter of %s is a Mistake, not sent" % name,
           raises(wb.Mistake, board.decode, USER, None, adapter) and frames(harness) == [])
-tag = board.ask("decode", delta=USER, sampling={"temperature": 0.7, "seed": (1 << 64) - 1}, adapter="a" * 255)
-check("a decode of one or both sampling members and a 255-byte adapter is sent as given", frames(harness) == [
+# Version 4's scale on decode, flush and fullness (the adapter scale amendment, SCL-1).
+for name, scale in [("-0.5", -0.5), ("-1", -1), ("past the f32 range", 1e39), ("infinite", float("inf")),
+                    ("NaN", float("nan")), ("True", True), ("a string", "1"), ("a list", [1])]:
+    check("a decode's scale of %s is a Mistake, not sent" % name,
+          raises(wb.Mistake, board.decode, USER, None, None, scale) and frames(harness) == [])
+    check("a flush's scale of %s is a Mistake, not sent" % name,
+          raises(wb.Mistake, board.flush, 0, scale) and frames(harness) == [])
+    check("a fullness's scale of %s is a Mistake, not sent" % name,
+          raises(wb.Mistake, board.fullness, scale) and frames(harness) == [])
+tag = board.ask("decode", delta=USER, sampling={"temperature": 0.7, "seed": (1 << 64) - 1}, adapter="a" * 255,
+                scale=0.5)
+check("a decode of one or both sampling members, a 255-byte adapter and a scale is sent as given",
+      frames(harness) == [
     {"kind": "ask", "pass": 1, "tag": 0, "ask": "decode", "delta": USER,
-     "sampling": {"temperature": 0.7, "seed": (1 << 64) - 1}, "adapter": "a" * 255}])
+     "sampling": {"temperature": 0.7, "seed": (1 << 64) - 1}, "adapter": "a" * 255, "scale": 0.5}])
 answer(harness, tag, {"decode": 1, "halted": "refused"})
 board.wait(tag)
 for name, reply in [("an empty object", {}), ("a text and a decode", {"text": "a", "decode": 1}),
