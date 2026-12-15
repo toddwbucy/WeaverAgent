@@ -12,7 +12,8 @@
 //! - SCL-3: each context is made with its own scale attached, `0` and `-0`
 //!   attaching nothing on one context, and with the load's readout election:
 //!   elected where the binding's family declares a tap, and not elected where
-//!   it does not, as on Granite, whose admission refuses the election.
+//!   it does not, as on Granite, whose admission refuses the election. On
+//!   Granite the readout half holds one direction only, below.
 //!
 //! Explicit accelerator instruments, run with `--ignored --exact`, one test
 //! per process, since the LORA-3 observer installs once per process. They
@@ -304,8 +305,12 @@ fn a_refeed_at_the_recorded_scale_reproduces_the_generation() {
 /// logged.
 ///
 /// The readout is elected where the base's family declares a tap. Granite
-/// declares none, so on the Granite binding nothing is elected, and the row
-/// holds that no new context installs a tap the load did not elect.
+/// declares none, so on the Granite binding nothing is elected, and the
+/// readout half holds one direction only: a new context that installs a tap
+/// the load did not elect fails it, and one that drops an elected tap does
+/// not. The elected direction needs an adapted binding on a family that
+/// taps, and no fixture here has one, so on Granite the row does not prove
+/// that a new context carries an elected tap.
 #[test]
 #[ignore = "needs the Granite base, its adapter and one leased device"]
 fn a_new_context_is_made_with_its_scale_and_the_loads_elections() {
