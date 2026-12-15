@@ -193,17 +193,19 @@ resident adapter. The adapter's weights load once (LORA-3).
   the first's is (ADP-2's capture window, PAIR-3 and PAIR-4), reopened for the
   creation and closed after it, and recorded in `context_opened`. A placement the
   judgment refuses is `ScaleCacheFailed` at the creation stage.
-- **A recreated context** reattaches at its own scale. Where a flush re-establishes a
-  context, for a family whose state cannot roll back, the context is created again at
-  the scale it had, never at the declared scale. The old context is destroyed before
-  the new one is created, as today, so a re-establish never holds more than the bound.
-  - Where the declared scale's context fails to be recreated, it is LORA-4's
-    decode-engine failure, as today, and the session closes.
-  - Where another context fails to be recreated, the flush refuses `ScaleCacheFailed`
-    naming the stage. That scale then has no context, and its history is gone. The
-    declared context and the session stand. The loop's next `flush` or `fullness` at
-    that scale meets no context (`NoScaleContext`, `null`), and its next generation at
-    that scale creates a fresh context with its own `context_opened`.
+- **A re-established context keeps its scale.** At d9cb3b35 a flush that
+  re-establishes, for a family whose state cannot roll back, clears the context's
+  cache and re-fills the kept tokens on the same context (`reestablish` in `gguf.rs`),
+  so the attachment and its scale stay, and no context is recreated. That holds for
+  every context. A re-fill that fails on the declared scale's context is the existing
+  decode failure, as today. One that fails on another context refuses
+  `ScaleCacheFailed` at the prefix stage and releases that context: that scale has no
+  context, and its history is gone, while the declared context and the session stand.
+  The loop's next `flush` or `fullness` at that scale meets no context
+  (`NoScaleContext`, `null`), and its next generation there creates a fresh context with
+  its own `context_opened`. **Where a cache operation recreates a context**, as LORA-4
+  allows, the new context is attached at the scale the old one had, never at the
+  declared scale, and the old one is destroyed first, so the bound is never exceeded.
 - **A generation at a scale with a context** appends at that context's resident end.
   Each context has its own resident tokens. The two sides of an STE translation each
   keep their own history, as the operator asked.
@@ -216,7 +218,9 @@ resident adapter. The adapter's weights load once (LORA-3).
 - **Flush, elision, measurement and fullness** act on one context. The loop's `flush`
   and `fullness` asks gain `scale`, `null` naming the declared scale's context
   (proposed, SCL-8). `Flush`, `Elide` and `MeasureDelta` on the wire carry it the same
-  way.
+  way. The loop contract has no elision ask, so the harness's own elision call (its
+  `elide` port, `weaver-harness-Spec` section 6) takes the scale beside its span, `None`
+  naming the declared scale's context.
 - **A generation's `resident` and `capacity`** are its context's. The harness keeps
   the fullness pair per context, each as that context's last generation carried it, and
   `None` for a context before its first generation (`weaver-harness-Spec` section 6's
@@ -300,27 +304,26 @@ perturbation-verified before the code act claims it.
 | SCL-1 | A decode ask with `scale` 0.5 reaches `AppendAndGenerate` with 0.5, and `null` reaches it as `null`, through the fake SPU | `weaver-harness` engine tests | the relay drops or rewrites the scale |
 | SCL-1 | `scale` absent, a string, `nan` and `1e39` are each a break, and `loop.ask` records the argument | `weaver-harness` loop relay tests | the presence check or the narrowing is removed |
 | SCL-1 | A turn line naming `scale` refuses | `weaver-types` wire tests | `TurnRequest` stops denying unknown members |
+| SCL-1 | The earlier version's `hello` refuses, and a `decode`, `flush` or `fullness` without `scale` is a break | `weaver-harness` loop relay tests, the board client's tests | the version or a presence check is not moved |
 | SCL-2 | `scale` round-trips on every directive and answer that carries it, is required present, `TokenAsk` echoes it, and `SamplingMember::Scale` names a refused scale | `weaver-types` wire tests | the member is defaulted or dropped |
 | SCL-2 | A `flush` with the loop's `null` on a load declaring 1.0 records `scale` 1.0 from the SPU's answer, and a base-only load's records `null` | `weaver-harness` engine tests | the event is authored from the loop's argument |
 | SCL-2 | A number with no adapter refuses `ScaleWithoutAdapter` before any append | `weaver-spu` session tests | the check is removed |
+| SCL-2 | `MeasureDelta` at 0.5 answers the 0.5 context's `resident` and `capacity`, and before that context exists answers the prefix alone and makes no context | `weaver-spu` session tests | the measure reads the declared context, or makes one |
+| SCL-2 | `Flush` and `Elide` at a scale with no context refuse `NoScaleContext`, a number with no adapter refuses `ScaleWithoutAdapter` on every directive, and a `null` `ReFeed` runs at the declared scale with an adapter resident and base-only with none | `weaver-spu` session tests | a check is removed, or `null` means two things |
 | SCL-3 | Generations at the declared scale, at 0.5 and at the declared scale again create two contexts, attach each once at its scale, and the third continues the first context's resident count | `weaver-spu` gguf tests, with a recording context | a scale is set again on a live context, or a context is shared |
 | SCL-3 | `null` attaches the declared scale. No test asserts the scale that reaches the attach today, so this one is new | `weaver-spu` lora tests | the declared scale is replaced |
 | SCL-3 | A third scale refuses `ScaleCacheBound` and creates no context | `weaver-spu` gguf tests | the bound is removed |
 | SCL-3 | A context whose creation, attachment or prefix decode fails refuses `ScaleCacheFailed` naming the stage, and the declared context then generates on from its resident count | `weaver-spu` gguf tests, with a recording context failing at each stage | the failure is an engine fault, or it clears the session |
 | SCL-3 | The harness answers `fullness` per scale, `None` before a context's first generation, a flush updates only its context's pair, and decodes at `null` and at the declared number written out share one pair | `weaver-harness` engine tests | one pair stands for every context, or the pairs key the loop's argument |
-| SCL-3 | A flush that re-establishes the 0.5 context attaches it at 0.5 | `weaver-spu` gguf tests, with a recording context and a re-establish family | the recreated context is attached at the declared scale |
 | SCL-3 | The generation that creates a context carries `context_opened` in its measurement, prefix, adapter at its scale and placement, and the replay pairs it with its request unchanged | `weaver-spu` render tests, `weaver-harness` replay tests | the new context's opening goes unrecorded, or breaks the pairing |
 | SCL-3 | With the column elected, a generation at 0.5 on a new context carries the column's readouts | `weaver-spu` gguf tests, with a recording context | the second context is created without the callback |
 | SCL-3 | A second context's placement is judged and recorded, and a refused placement is `ScaleCacheFailed` at the creation stage | `weaver-spu` placement tests | the capture window stays closed after the first context |
-| SCL-3 | A re-establish of the 0.5 context that fails at attach refuses `ScaleCacheFailed`, leaves the declared context and the session standing, and the next generation at 0.5 opens a fresh context | `weaver-spu` gguf tests, a re-establish family | the failure closes the session, or leaves a context half-made |
-| SCL-2 | `MeasureDelta` at 0.5 answers the 0.5 context's `resident` and `capacity`, and before that context exists answers the prefix alone and makes no context | `weaver-spu` session tests | the measure reads the declared context, or makes one |
-| SCL-2 | `Flush` and `Elide` at a scale with no context refuse `NoScaleContext`, a number with no adapter refuses `ScaleWithoutAdapter` on every directive, and a `null` `ReFeed` runs at the declared scale with an adapter resident and base-only with none | `weaver-spu` session tests | a check is removed, or `null` means two things |
+| SCL-3 | A re-establish of the 0.5 context keeps its attachment at 0.5, and one whose re-fill fails refuses `ScaleCacheFailed`, leaves the declared context and the session standing, and the next generation at 0.5 opens a fresh context | `weaver-spu` gguf tests, a re-establish family, with a recording context | the context is re-attached at the declared scale, the failure closes the session, or a context is left half-made |
 | SCL-3 | On the Granite binding, greedy output at 0.5 after a generation at the declared scale is bitwise the output of a fresh session at 0.5, per-token entropy and surprisal f32 bits included | `weaver-spu` `#[ignore]` device test | the KV of one scale reaches the other |
 | SCL-4 | `model.request` and `model.measurement` carry the generation's scale, and the Open measurement the declared one | `weaver-spu` render tests, `weaver-harness` engine tests | the request omits it, or the measurement keeps the load's |
 | SCL-4 | A re-feed at the recorded scale reproduces the generation bitwise | `weaver-spu` `#[ignore]` device test | `ReFeed` sends `null` or the declared scale |
 | SCL-4 | A record declaring 1.0 with a generation at 0.5 replays under a binding declaring 1.0, refuses under one declaring 0.5 at the check before the walk, breaks identity where the re-feed runs at another scale, re-feeds a base-only record with `null`, and refuses a request without `adapter` by name | `weaver-harness` replay tests | the Open's declared scale goes uncompared, a generation's scale is compared with the binding's, or the member check is removed |
 | SCL-4 | A recorded flush of the 0.5 context is replayed on the 0.5 context, and a `flush` event without `scale` refuses by name | `weaver-harness` replay tests | the replay's flush names no scale |
-| SCL-1 | The earlier version's `hello` refuses, and a `decode`, `flush` or `fullness` without `scale` is a break | `weaver-harness` loop relay tests, the board client's tests | the version or a presence check is not moved |
 | SCL-5 | Every batch `decode_at` builds carries sequence 0 alone, and the context's sequence count is one | `weaver-spu` gguf tests | a second sequence or request enters a batch |
 | SCL-5 | The two-card run of the same binding passes the SCL-3 device test | `weaver-spu` `#[ignore]` device test, two cards | the pair path batches differently |
 
