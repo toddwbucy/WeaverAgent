@@ -5280,6 +5280,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         member_account: member,
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
     };
     let mut service = unread_config();
@@ -6327,6 +6328,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
     };
     let mut diagnostic = inventory_with(weaver_types::EnterBinding::Diagnostic);
@@ -6421,6 +6423,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
     };
     // The control: every ancestor closed, the folder holding no loop/.
@@ -6513,6 +6516,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
     };
     let refused = LifecycleRefusal::ConfigInvalid {
@@ -6657,6 +6661,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         },
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
     };
     let agent = AgentName("alpha".into());
@@ -6746,6 +6751,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
     };
     let serving = || weaver_types::EnterBinding::Serving {
@@ -7281,6 +7287,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
     };
     prompt_seed::seeding_inventory(&mut inventory, prompt, None);
@@ -7488,6 +7495,58 @@ fn the_enter_carries_the_laid_schemas_election() {
     assert_ne!(elected, weaver_types::StateElection::default());
     inventory.schema = Some(template);
     assert_eq!(carried(&inventory), serde_json::to_value(&elected).unwrap());
+}
+
+/// **The enter names the laid schema the inventory judged**
+/// (`weaver-admin-harness-contract` section 3, `weaver-types-Spec` section
+/// 4.2): the sha256 and byte count of the bytes read, and the declaration's
+/// `version` and `origin`, and an inventory that judged none, as a diagnostic
+/// one, names no `schema`. Perturbations: build the member as `None`, and the
+/// judged inventory names none; count the bytes from the declaration's digest
+/// string, and the count is wrong.
+#[test]
+fn the_enter_names_the_laid_schema_the_inventory_judged() {
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let named = |inventory: &inventory::Inventory| {
+        let envelope = enter_envelope(
+            &config,
+            inventory,
+            1,
+            &run,
+            None,
+            std::collections::BTreeMap::new(),
+            None,
+        )
+        .expect("the enter builds");
+        let weaver_types::Payload::Directive(LifecycleDirective::Enter { payload }) =
+            envelope.payload
+        else {
+            panic!("an enter");
+        };
+        payload.schema
+    };
+    let mut inventory = seeding_over("fixture-session", "You are Ada.");
+    assert_eq!(named(&inventory), None, "no schema judged, none named");
+    let bytes = include_bytes!("../../weaver-types/tests/fixtures/schema-template-1.toml");
+    let sha256 = loop_folder::hex_digest(bytes);
+    inventory.config.state_schema = Some(weaver_types::StateSchema {
+        sha256: sha256.clone(),
+        version: 7,
+        origin: "template-1".into(),
+    });
+    inventory.schema = Some(weaver_types::parse_schema(bytes).expect("template 1 parses"));
+    inventory.schema_bytes = Some(bytes.to_vec());
+    assert_eq!(
+        named(&inventory),
+        Some(weaver_types::EnterSchema {
+            sha256,
+            bytes: bytes.len() as u64,
+            version: 7,
+            origin: "template-1".into(),
+        })
+    );
 }
 
 /// **The seed's judgment makes the rows judgment** (the planning seat's

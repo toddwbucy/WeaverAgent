@@ -728,7 +728,7 @@ fn the_opener_round_trips_across_the_seam() {
             paths: vec!["close".into(), "request.sampling".into()],
         }],
     };
-    let opener = weaver_trace::opener("s-1", &sent);
+    let opener = weaver_trace::opener("s-1", &sent, None);
     let received = parse_election(opener.trim_end()).expect("the opener parses");
     assert!(!received.all_kinds);
     assert_eq!(

@@ -131,6 +131,7 @@ fn elections() -> Payload {
         library_path: None,
         state_store: Default::default(),
         composer: weaver_trace::LoopIdentity::compiled("test"),
+        schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
     }))
 }
@@ -1421,6 +1422,7 @@ fn the_load_carries_the_tee_election() {
             library_path: None,
             state_store: Default::default(),
             composer: weaver_trace::LoopIdentity::compiled("test"),
+            schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
         }))),
     ))
@@ -1473,6 +1475,7 @@ fn a_declined_surprisal_election_is_written_down() {
             library_path: None,
             state_store: Default::default(),
             composer: weaver_trace::LoopIdentity::compiled("test"),
+            schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
         }))),
     ))
@@ -1974,6 +1977,7 @@ fn the_load_names_its_loop_and_its_member() {
             std::path::Path::new("/usr/local/libexec/weaver/loops/dev_loop.py"),
             Some("ab".repeat(32)),
         ),
+        schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
     })
     .expect("renders");
@@ -2018,6 +2022,7 @@ fn the_load_names_its_loop_and_its_member() {
         library_path: None,
         state_store: Default::default(),
         composer: weaver_trace::LoopIdentity::compiled("worker"),
+        schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
     })
     .expect("renders");
@@ -2579,7 +2584,7 @@ fn a_tee_stands_only_while_one_is_attached_and_not_lost() {
     assert!(!r.tee_standing(), "no tee attached");
     assert!(!r.tee_lost(), "nothing was lost");
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
-    r.attach_tee(weaver_trace::Tee::open(ours, String::new(), electing_nothing()).unwrap());
+    r.attach_tee(weaver_trace::Tee::open(ours, String::new(), electing_nothing(), None).unwrap());
     assert!(r.tee_standing(), "a tee attached");
     drop(theirs);
     r.submit(empty_event(Kind::Load, None, Some(elections())))
@@ -2620,8 +2625,8 @@ fn the_worst_state_write_crosses_an_undrained_tee_whole() {
     let (key, value) = worst_write();
     let (mut r, _path) = empty_recorder();
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
-    let opener = weaver_trace::opener("", &electing_nothing());
-    r.attach_tee(weaver_trace::Tee::open(ours, String::new(), electing_nothing()).unwrap());
+    let opener = weaver_trace::opener("", &electing_nothing(), None);
+    r.attach_tee(weaver_trace::Tee::open(ours, String::new(), electing_nothing(), None).unwrap());
     r.submit(empty_event(Kind::Load, None, Some(elections())))
         .unwrap();
     r.submit(empty_event(Kind::TurnStarted, Some(""), started()))

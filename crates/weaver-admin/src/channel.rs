@@ -343,13 +343,14 @@ impl Coordination {
     /// once, in the enter exchange, with no separate delivery to order
     /// against anything, the receiver telling the two apart by position per
     /// the contract's supply order. A state-form seed's sealed memfd rides
-    /// third.
+    /// third, the laid schema's next, and the act records' last.
     pub fn send_with_sink(
         &self,
         envelope: &OrganEnvelope,
         sink: BorrowedFd<'_>,
         state_end: Option<BorrowedFd<'_>>,
         entries: Option<BorrowedFd<'_>>,
+        schema: Option<BorrowedFd<'_>>,
         acts: Option<BorrowedFd<'_>>,
     ) -> Result<(), ChannelFault> {
         let body = serde_json::to_vec(envelope).map_err(|_| ChannelFault::Undecodable)?;
@@ -358,7 +359,7 @@ impl Coordination {
                 bound: MAX_ENVELOPE_BYTES,
             });
         }
-        self.send_descriptor_bytes(&body, sink, state_end, entries, acts)
+        self.send_descriptor_bytes(&body, sink, state_end, entries, schema, acts)
     }
 
     fn send_descriptor_bytes(
@@ -367,6 +368,7 @@ impl Coordination {
         sink: BorrowedFd<'_>,
         state_end: Option<BorrowedFd<'_>>,
         entries: Option<BorrowedFd<'_>>,
+        schema: Option<BorrowedFd<'_>>,
         acts: Option<BorrowedFd<'_>>,
     ) -> Result<(), ChannelFault> {
         if body.len() > MAX_ENVELOPE_BYTES {
@@ -382,6 +384,11 @@ impl Coordination {
         // state channel's end (`weaver-admin-harness-contract` section 3).
         if let Some(entries) = entries {
             fds.push(entries.as_raw_fd());
+        }
+        // The laid schema's memfd follows the entries' and precedes the act
+        // records' (`weaver-admin-harness-contract` section 3).
+        if let Some(schema) = schema {
+            fds.push(schema.as_raw_fd());
         }
         // The act records' memfd rides last, after every other descriptor
         // (`weaver-admin-harness-contract` section 3).

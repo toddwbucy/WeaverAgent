@@ -52,6 +52,36 @@ impl Default for Election {
     }
 }
 
+/// **The laid schema the opener carries** (`weaver-trace-Spec` section 11):
+/// the file's bytes, UTF-8 by the schema grammar, and their sha256 hex as the
+/// enter named it. The harness parses nothing in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LaidSchema {
+    pub sha256: String,
+    pub bytes: String,
+}
+
+/// **The opener's send timeout** (`weaver-trace-Spec` section 11): the opener
+/// is sent blocking under it, before the channel turns nonblocking. It bounds
+/// each wait for room in the member's buffer, not the whole send.
+pub const OPENER_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+#[cfg(test)]
+thread_local! {
+    /// A test's shorter send timeout, so the stalled peer's case does not
+    /// wait out the Spec's 10 seconds. Read on the opening thread.
+    pub(crate) static OPENER_SEND_TIMEOUT_IN_TEST: std::cell::Cell<Option<std::time::Duration>> =
+        const { std::cell::Cell::new(None) };
+}
+
+fn opener_send_timeout() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(timeout) = OPENER_SEND_TIMEOUT_IN_TEST.with(std::cell::Cell::get) {
+        return timeout;
+    }
+    OPENER_SEND_TIMEOUT
+}
+
 /// The seam's opener frame, sent whole at every standing of the channel and
 /// never per event, per the contract's ingest clause: the custodian builds
 /// its indexes from it before the first distillate.
@@ -61,14 +91,24 @@ impl Default for Election {
 /// stands. The custodian bounds every answer to the session named here, so
 /// a store file holding more than one session answers within the running
 /// one, per `weaver-state-Spec` section 4.
-pub fn opener(session: &str, election: &Election) -> String {
+///
+/// **It carries the laid schema where the enter carried one**
+/// (`weaver-trace-Spec` section 11): `schema`, an object holding exactly
+/// `sha256` and `bytes`, the bytes one JSON string. Absent otherwise.
+pub fn opener(session: &str, election: &Election, schema: Option<&LaidSchema>) -> String {
     #[derive(Serialize)]
     struct Opener<'a> {
         session: &'a str,
         election: &'a Election,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        schema: Option<&'a LaidSchema>,
     }
-    let mut frame =
-        serde_json::to_string(&Opener { session, election }).expect("the election renders");
+    let mut frame = serde_json::to_string(&Opener {
+        session,
+        election,
+        schema,
+    })
+    .expect("the election renders");
     frame.push('\n');
     frame
 }
@@ -206,32 +246,36 @@ fn value_at<'a>(payload: &'a RawValue, path: &str) -> Option<&'a RawValue> {
 /// once the harness attaches it at load. Opening writes the election as the
 /// channel's first traffic, per the contract.
 pub struct Tee {
-    /// The session the load declared, carried so the opener can name it and
-    /// the custodian can bound its answers to it, per the contract's
-    /// amended election term.
-    session: String,
     election: Election,
     channel: UnixStream,
 }
 
 impl Tee {
     /// Stand the tee on a channel: the opener goes first, and the stream is
-    /// set nonblocking because the contract forbids backpressure onto the
-    /// turn path in any form.
-    pub fn open(channel: UnixStream, session: String, election: Election) -> std::io::Result<Tee> {
-        channel.set_nonblocking(true)?;
-        let mut tee = Tee {
-            session,
-            election,
-            channel,
-        };
-        if !tee.send(opener(&tee.session, &tee.election).as_bytes()) {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::BrokenPipe,
-                "the state seam refused the opener",
-            ));
+    /// then set nonblocking because the contract forbids backpressure onto
+    /// the turn path in any form.
+    ///
+    /// **The opener is sent blocking, under a send timeout of ten seconds**
+    /// (`weaver-trace-Spec` section 11), one `send` of the whole frame, since
+    /// the laid schema grows it past any socket buffer a nonblocking write
+    /// could rely on. The timeout bounds each wait for room, so a member that
+    /// keeps reading keeps the send going. **A send that fails, times out or returns short shuts
+    /// the channel down for both directions** before `open` fails, so every
+    /// clone of the descriptor, the harness's state seam included, meets the
+    /// end, and the member never waits on half an opener.
+    pub fn open(
+        channel: UnixStream,
+        session: String,
+        election: Election,
+        schema: Option<LaidSchema>,
+    ) -> std::io::Result<Tee> {
+        let frame = opener(&session, &election, schema.as_ref());
+        if let Err(error) = send_opener(&channel, frame.as_bytes()) {
+            let _ = channel.shutdown(std::net::Shutdown::Both);
+            return Err(error);
         }
-        Ok(tee)
+        channel.set_nonblocking(true)?;
+        Ok(Tee { election, channel })
     }
 
     /// Feed one canonical line. `false` means the seam is broken and the
@@ -269,6 +313,28 @@ impl Tee {
         }
         true
     }
+}
+
+/// **The opener's one blocking send** (`weaver-trace-Spec` section 11): the
+/// channel blocking under the send timeout, one `send` of the whole frame,
+/// and any answer but every byte sent an error. A stream socket's blocking
+/// send returns short only where the timeout or a signal cut it, and the
+/// Spec reads a short send as a failed one. `SO_SNDTIMEO` bounds each wait
+/// for room in the peer's buffer, so a peer that keeps reading is waited on
+/// past it, within the load bound.
+fn send_opener(channel: &UnixStream, frame: &[u8]) -> std::io::Result<()> {
+    channel.set_nonblocking(false)?;
+    channel.set_write_timeout(Some(opener_send_timeout()))?;
+    let mut channel_ref = channel;
+    let sent = channel_ref.write(frame)?;
+    channel.set_write_timeout(None)?;
+    if sent != frame.len() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::WriteZero,
+            format!("the opener was sent short: {sent} of {} bytes", frame.len()),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
