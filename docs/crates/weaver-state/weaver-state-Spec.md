@@ -708,8 +708,9 @@ state's rows land in their table**, on the operator's rulings of 2026-12-11 that
 state sends each table as one entry and of 2026-12-14 that a table too large for one
 crosses as parts: a turnless `state.write`, which only a `Seeding` run authors
 (`weaver-trace-Spec` section 5), whose key names a declared table of the laid schema,
-or one of its parts, carries that table's rows as its value, an array of objects, and
-the member
+or one of its parts, carries that table's rows as its value, an array of objects, or
+for a split table's first part an object of exactly `parts`, its count, and `rows`,
+that array (the operator's pick of 2026-12-15), and the member
 inserts each object as a row of that table in the same transaction as the write's
 `event` and `field` rows. A row the table refuses, one whose members are not exactly the
 table's columns, whose value is not of its column's type (an `integer` column's from
@@ -721,8 +722,9 @@ the run's `read` of the key does not find the write and the install refuses
 (`weaver-harness-Spec` section 6.1). **A part lands after the parts before it**: its
 key is the table's name, a `.` and its number from `2`, in decimal with no leading zero,
 and its rows join the rows the earlier parts landed, so a key an earlier part landed is
-one the table already holds and rolls the part's landing back. Admin judges the parts'
-order and their keys before any lock (`weaver-admin-Spec` section 4), and the member
+one the table already holds and rolls the part's landing back. A later part that states
+a count, or a counted part's object of any other members, is not rows and is refused.
+Admin judges the parts' order, their count and their keys before any lock (`weaver-admin-Spec` section 4), and the member
 lands a part's key only where the table is declared and the part is of that shape. The
 install is whole or not at all, a refused part refusing the run, which publishes no save
 point. **A row of a declared table is not found by

@@ -212,9 +212,9 @@ fn a_tables_parts_land_after_the_parts_before_them() {
             "r-1",
             1,
             "things",
-            r#"[{"name":"a"},{"name":"b"}]"#,
+            r#"{"parts":3,"rows":[{"name":"a"},{"name":"b"}]}"#,
         ))
-        .expect("the first part lands");
+        .expect("the first part lands, its count stated");
     store
         .land(&install_write(
             "r-1",
@@ -255,8 +255,8 @@ fn a_tables_parts_land_after_the_parts_before_them() {
 fn two_tables_parts_interleaved_land_each_in_its_own_table() {
     let mut store = stood("");
     for (sequence, key, value) in [
-        (1, "things", r#"[{"name":"a"}]"#),
-        (2, "tree", r#"[{"id":1}]"#),
+        (1, "things", r#"{"parts":3,"rows":[{"name":"a"}]}"#),
+        (2, "tree", r#"{"parts":2,"rows":[{"id":1}]}"#),
         (3, "things.2", r#"[{"name":"b"}]"#),
         (4, "tree.2", r#"[{"id":2,"parent":1}]"#),
         (5, "things.3", r#"[{"name":"c"}]"#),
@@ -267,6 +267,46 @@ fn two_tables_parts_interleaved_land_each_in_its_own_table() {
     }
     assert_eq!(count(&store, "things"), 3, "things' three parts");
     assert_eq!(count(&store, "tree"), 2, "tree's two parts");
+}
+
+/// **Only a split table's first part states its count**, on the operator's
+/// pick of 2026-12-15 (`weaver-state-Spec` section 3): the first part's rows
+/// land from beside its count, a later part stating a count is refused whole,
+/// and so is an object that is not exactly the count and the rows. Admin
+/// judges the count against the parts before any lock. Perturbation: read a
+/// later part's count as the first's, and the refused part lands its row.
+#[test]
+fn only_a_split_tables_first_part_states_its_count() {
+    let mut store = stood("");
+    store
+        .land(&install_write(
+            "r-1",
+            1,
+            "things",
+            r#"{"parts":2,"rows":[{"name":"a"}]}"#,
+        ))
+        .expect("the first part lands from beside its count");
+    assert_eq!(count(&store, "things"), 1, "the first part's row");
+    for (sequence, key, value) in [
+        (2, "things.2", r#"{"parts":2,"rows":[{"name":"b"}]}"#),
+        (3, "things.2", r#"{"rows":[{"name":"b"}]}"#),
+        (
+            4,
+            "things.2",
+            r#"{"parts":2,"rows":[{"name":"b"}],"more":1}"#,
+        ),
+    ] {
+        let refused = store.land(&install_write("r-1", sequence, key, value));
+        assert!(
+            matches!(refused, Err(CustodyFault::LandingRefused(_))),
+            "{value}: {refused:?}"
+        );
+    }
+    assert_eq!(count(&store, "things"), 1, "no refused part stands a row");
+    store
+        .land(&install_write("r-1", 5, "things.2", r#"[{"name":"b"}]"#))
+        .expect("the second part lands as rows");
+    assert_eq!(count(&store, "things"), 2, "both parts' rows");
 }
 
 /// **A row naming a column its table does not hold is refused**, the

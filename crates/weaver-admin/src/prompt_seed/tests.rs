@@ -895,18 +895,22 @@ fn a_table_crosses_as_parts_in_order_with_no_key_twice() {
     let a = r#"[{"key":"a","value":1}]"#;
     let b = r#"[{"key":"b","value":2}]"#;
     let c = r#"[{"key":"c","value":3}]"#;
+    // A split table's first part states its count (the operator's pick of
+    // 2026-12-15).
+    let a2 = r#"{"parts":2,"rows":[{"key":"a","value":1}]}"#;
+    let a3 = r#"{"parts":3,"rows":[{"key":"a","value":1}]}"#;
     for (passes, why) in [
-        (vec![("entries", a), ("entries.2", b)], "two parts"),
+        (vec![("entries", a2), ("entries.2", b)], "two parts"),
         (
-            vec![("entries", a), ("entries.2", b), ("entries.3", c)],
+            vec![("entries", a3), ("entries.2", b), ("entries.3", c)],
             "three parts",
         ),
         (
-            vec![("entries", a), ("rules", r#""x""#), ("entries.2", b)],
+            vec![("entries", a2), ("rules", r#""x""#), ("entries.2", b)],
             "another entry between",
         ),
         (
-            vec![("entries", a), ("entries.2", "[]")],
+            vec![("entries", a2), ("entries.2", "[]")],
             "a part with no row",
         ),
         (
@@ -927,25 +931,25 @@ fn a_table_crosses_as_parts_in_order_with_no_key_twice() {
             "part 2 before part 1",
         ),
         (
-            vec![("entries", a), ("entries.3", c)],
+            vec![("entries", a3), ("entries.3", c)],
             "part 3 with no part 2",
         ),
-        (vec![("entries", a), ("entries.1", b)], "a part numbered 1"),
-        (vec![("entries", a), ("entries.02", b)], "a leading zero"),
+        (vec![("entries", a2), ("entries.1", b)], "a part numbered 1"),
+        (vec![("entries", a2), ("entries.02", b)], "a leading zero"),
         (
-            vec![("entries", a), ("entries.2", a)],
+            vec![("entries", a2), ("entries.2", a)],
             "a key two parts hold",
         ),
         (
             vec![
-                ("entries", a),
+                ("entries", a3),
                 ("entries.2", b),
                 ("entries.3", r#"[{"key":"a","value":9}]"#),
             ],
             "a key the first and third parts hold",
         ),
         (
-            vec![("entries", a), ("entries.2", r#""a note""#)],
+            vec![("entries", a2), ("entries.2", r#""a note""#)],
             "a part that is not rows",
         ),
     ] {
@@ -998,11 +1002,14 @@ fn two_tables_parts_are_counted_and_keyed_apart() {
     let note = |key: &str| format!(r#"[{{"key":"{key}"}}]"#);
     let (ea, eb, ec) = (entry("a"), entry("b"), entry("c"));
     let (na, nb, nc) = (note("a"), note("b"), note("c"));
+    let counted = |parts: u32, rows: &str| format!(r#"{{"parts":{parts},"rows":{rows}}}"#);
+    let (ea2, eb3) = (counted(2, &ea), counted(3, &eb));
+    let (na2, na3) = (counted(2, &na), counted(3, &na));
     for (passes, why) in [
         (
             vec![
-                ("entries", ea.as_str()),
-                ("notes", na.as_str()),
+                ("entries", ea2.as_str()),
+                ("notes", na2.as_str()),
                 ("entries.2", eb.as_str()),
                 ("notes.2", nb.as_str()),
             ],
@@ -1010,8 +1017,8 @@ fn two_tables_parts_are_counted_and_keyed_apart() {
         ),
         (
             vec![
-                ("notes", na.as_str()),
-                ("entries", eb.as_str()),
+                ("notes", na3.as_str()),
+                ("entries", eb3.as_str()),
                 ("notes.2", nb.as_str()),
                 ("notes.3", nc.as_str()),
                 ("entries.2", ea.as_str()),
@@ -1029,9 +1036,9 @@ fn two_tables_parts_are_counted_and_keyed_apart() {
         ),
         (
             vec![
-                ("entries", ea.as_str()),
+                ("entries", ea2.as_str()),
                 ("entries.2", eb.as_str()),
-                ("notes", na.as_str()),
+                ("notes", na3.as_str()),
                 ("notes.3", nc.as_str()),
             ],
             "notes' part 3 after entries' part 2",
@@ -1039,11 +1046,102 @@ fn two_tables_parts_are_counted_and_keyed_apart() {
         (
             vec![
                 ("entries", ea.as_str()),
-                ("notes", na.as_str()),
+                ("notes", na2.as_str()),
                 ("notes.2", na.as_str()),
             ],
             "a key two parts of one table hold, beside the other table's",
         ),
+    ] {
+        assert_eq!(judge(&refuses), refused, "{why}");
+    }
+}
+
+/// **A split table's parts are judged against the count its first part
+/// states** (Spec section 4, step 2, the operator's pick of 2026-12-15): the
+/// whole table passes, and a table in one entry states no count. A part
+/// missing, a part extra, a count that is no split table's, a later part
+/// where the first states no count, a later part stating a count, and a later
+/// part with no first part each refuse `PromptRefused` naming `entries`.
+/// Perturbation: drop the missing check, the extra check, the count's floor
+/// or the later part's count check, and its row passes.
+#[test]
+fn a_split_tables_parts_answer_the_count_its_first_part_states() {
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(
+        weaver_types::parse_schema(include_bytes!(
+            "../../../weaver-types/tests/fixtures/schema-template-1.toml"
+        ))
+        .expect("template 1 parses"),
+    );
+    let seed = |entries: &[(&str, &str)]| {
+        StateEntries::of(
+            entries
+                .iter()
+                .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                    key: (*key).into(),
+                    spelling: (*spelling).into(),
+                })
+                .collect(),
+        )
+    };
+    let judge = |entries: &[(&str, &str)]| {
+        judge_table_entries(&inventory, Some(&seed(entries)), InstallWord::InstallState)
+    };
+    let refused = Err(LifecycleRefusal::PromptRefused {
+        cause: PromptInput::Entries,
+    });
+    let a = r#"[{"key":"a","value":1}]"#;
+    let b = r#"[{"key":"b","value":2}]"#;
+    let c = r#"[{"key":"c","value":3}]"#;
+    let first = |parts: u32| format!(r#"{{"parts":{parts},"rows":{a}}}"#);
+    let (one, two, three) = (first(1), first(2), first(3));
+    for (passes, why) in [
+        (
+            vec![
+                ("entries", three.as_str()),
+                ("entries.2", b),
+                ("entries.3", c),
+            ],
+            "the whole table, its count stated",
+        ),
+        (vec![("entries", a)], "a table in one entry, no count"),
+    ] {
+        assert_eq!(judge(&passes), Ok(()), "{why}");
+    }
+    for (refuses, why) in [
+        (
+            vec![("entries", three.as_str()), ("entries.2", b)],
+            "a part missing",
+        ),
+        (
+            vec![("entries", two.as_str())],
+            "the first part alone of two",
+        ),
+        (
+            vec![
+                ("entries", two.as_str()),
+                ("entries.2", b),
+                ("entries.3", c),
+            ],
+            "a part extra",
+        ),
+        (vec![("entries", one.as_str())], "a count of 1"),
+        (
+            vec![("entries", r#"{"parts":0,"rows":[{"key":"a","value":1}]}"#)],
+            "a count of 0",
+        ),
+        (
+            vec![("entries", a), ("entries.2", b)],
+            "a later part where the first states no count",
+        ),
+        (
+            vec![
+                ("entries", two.as_str()),
+                ("entries.2", r#"{"parts":2,"rows":[{"key":"b","value":2}]}"#),
+            ],
+            "a later part stating a count",
+        ),
+        (vec![("entries.2", b)], "a later part with no first part"),
     ] {
         assert_eq!(judge(&refuses), refused, "{why}");
     }

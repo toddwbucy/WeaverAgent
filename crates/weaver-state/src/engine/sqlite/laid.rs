@@ -254,19 +254,32 @@ fn judge_statement(
 /// read as null. The operator's ruling of 2026-12-11 sends each table as one
 /// entry, and that of 2026-12-14 a table too large for one as parts, each
 /// part an entry spelled the same way, whose rows join the rows the parts
-/// before it landed (`weaver-state-Spec` section 3). Answers each row's
-/// values in the table's column order, or why the entry is not rows of the
-/// table.
+/// before it landed (`weaver-state-Spec` section 3). On the operator's pick
+/// of 2026-12-15 a split table's first part, and only it, spells its rows as
+/// the `rows` of an object that states the count beside them, which admin
+/// judged before any lock, so `first` takes the count and a later part
+/// stating one is refused. Answers each row's values in the table's column
+/// order, or why the entry is not rows of the table.
 pub(crate) fn entry_rows<'a>(
     table: &DeclaredTable,
+    first: bool,
     value: &'a str,
 ) -> Result<Vec<Vec<Option<&'a RawValue>>>, String> {
-    let rows: Vec<BTreeMap<String, &'a RawValue>> = serde_json::from_str(value).map_err(|e| {
-        format!(
-            "the entry for {} is not an array of objects: {e}",
+    let spelled = weaver_types::part_spelling(value)
+        .map_err(|why| format!("the entry for {} {why}", table.name))?;
+    if spelled.parts.is_some() && !first {
+        return Err(format!(
+            "a part of {} after the first states a count",
             table.name
-        )
-    })?;
+        ));
+    }
+    let rows: Vec<BTreeMap<String, &'a RawValue>> =
+        serde_json::from_str(spelled.rows).map_err(|e| {
+            format!(
+                "the entry for {} is not an array of objects: {e}",
+                table.name
+            )
+        })?;
     rows.into_iter()
         .enumerate()
         .map(|(index, mut row)| {
@@ -326,9 +339,10 @@ pub(crate) fn entry_rows<'a>(
 pub(crate) fn land_rows(
     transaction: &rusqlite::Transaction<'_>,
     table: &DeclaredTable,
+    first: bool,
     value: &str,
 ) -> Result<(), RowsFault> {
-    let rows = entry_rows(table, value).map_err(RowsFault::Shape)?;
+    let rows = entry_rows(table, first, value).map_err(RowsFault::Shape)?;
     let names: Vec<String> = table
         .column
         .iter()

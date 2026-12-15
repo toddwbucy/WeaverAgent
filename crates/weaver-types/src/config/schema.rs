@@ -243,6 +243,48 @@ pub fn table_part<'a>(key: &'a str, declared: impl Fn(&str) -> bool) -> TablePar
     }
 }
 
+/// **A part's rows, and the count a split table's first part states**, on the
+/// operator's pick of 2026-12-15 that a split table's parts carry their count
+/// (`weaver-admin-Spec` section 4, step 2). A value spelled as an object is
+/// exactly `parts` and `rows`: `parts` the count, a non-negative integer, and
+/// `rows` the part's rows as written. Any other value is the rows themselves,
+/// stating no count. Whether a count may stand, and what it must be, is the
+/// caller's to judge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartSpelling<'a> {
+    /// The count the part states, or `None` where it is the rows alone.
+    pub parts: Option<u64>,
+    /// The rows' spelling, as written.
+    pub rows: &'a str,
+}
+
+/// **Read a part's value as [`PartSpelling`]**: an object is exactly `parts`
+/// then or after `rows`, each once, and anything else in it is refused, so a
+/// counted part is never read as rows. A value that is no object is its rows.
+pub fn part_spelling(spelling: &str) -> Result<PartSpelling<'_>, String> {
+    if !spelling.trim_start().starts_with('{') {
+        return Ok(PartSpelling {
+            parts: None,
+            rows: spelling,
+        });
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Counted<'a> {
+        parts: u64,
+        #[serde(borrow)]
+        rows: &'a serde_json::value::RawValue,
+    }
+    let counted: Counted<'_> = serde_json::from_str(spelling).map_err(|_| {
+        "it is neither an array of rows nor an object of exactly `parts`, a count, and `rows`"
+            .to_string()
+    })?;
+    Ok(PartSpelling {
+        parts: Some(counted.parts),
+        rows: counted.rows.get(),
+    })
+}
+
 /// **`[state-schema]`'s three rules**, per `weaver-types-Spec` section 2.1:
 /// `sha256` 64 lowercase hex, `version` 1 to 2^63 - 1, `origin` 1 to 255
 /// printable ASCII bytes. The lay's frame holds the same three.

@@ -83,7 +83,8 @@ impl Sqlite {
     /// `.` and a number from 2 (`weaver-state-Spec` section 3, the operator's
     /// ruling of 2026-12-14). A part's rows join the rows the parts before it
     /// landed. A key admin refuses as no part's number lands in no table.
-    fn rows_table(&self, distillate: &Distillate) -> Option<&weaver_types::DeclaredTable> {
+    /// Answers the table and the part's number, 1 for the table's own name.
+    fn rows_table(&self, distillate: &Distillate) -> Option<(&weaver_types::DeclaredTable, u32)> {
         if distillate.kind != "state.write" || distillate.turn.is_some() || self.declared.is_empty()
         {
             return None;
@@ -91,7 +92,9 @@ impl Sqlite {
         let (_, key) = distillate.pairs.iter().find(|(key, _)| key == "key")?;
         let key: String = serde_json::from_str(key).ok()?;
         match weaver_types::table_part(&key, |name| self.declared.contains_key(name)) {
-            weaver_types::TablePart::Part { table, .. } => self.declared.get(table),
+            weaver_types::TablePart::Part { table, number } => {
+                self.declared.get(table).map(|table| (table, number))
+            }
             weaver_types::TablePart::None | weaver_types::TablePart::Malformed { .. } => None,
         }
     }
@@ -145,7 +148,9 @@ impl Store for Sqlite {
     /// any failure, because a distillate held in part would be an
     /// attributable envelope over missing pairs.
     fn land(&mut self, distillate: &Distillate) -> Result<(), CustodyFault> {
-        let rows_table = self.rows_table(distillate).cloned();
+        let rows_table = self
+            .rows_table(distillate)
+            .map(|(table, number)| (table.clone(), number));
         let transaction = self.connection.transaction().map_err(landing_fault)?;
         // The two inserts ride cached statements: one prepare per schema
         // for the store's life rather than one per event, with the
@@ -186,17 +191,19 @@ impl Store for Sqlite {
         // transaction**, per `weaver-state-Spec` section 3: a turnless
         // `state.write` whose key names a declared table. A loop's write
         // carries its turn and never lands in one.
-        if let Some(table) = rows_table.as_ref() {
+        if let Some((table, number)) = rows_table.as_ref() {
             let value = distillate
                 .pairs
                 .iter()
                 .find(|(key, _)| key == "value")
                 .map(|(_, value)| value.as_str())
                 .unwrap_or("null");
-            laid::land_rows(&transaction, table, value).map_err(|fault| match fault {
-                laid::RowsFault::Shape(why) => CustodyFault::LandingRefused(why),
-                laid::RowsFault::Engine(e) => landing_fault(e),
-            })?;
+            laid::land_rows(&transaction, table, *number == 1, value).map_err(
+                |fault| match fault {
+                    laid::RowsFault::Shape(why) => CustodyFault::LandingRefused(why),
+                    laid::RowsFault::Engine(e) => landing_fault(e),
+                },
+            )?;
         }
         transaction.commit().map_err(landing_fault)
     }

@@ -2136,11 +2136,21 @@ version 9 answers an older connection's `install_prompt` and `seed_state`, which
   bytes and the same 32 entries. A part holding one row spells it inside `[` and `]`,
   so a row whose compact spelling is over 61438 bytes can never cross. A producer that
   splits a table refuses such a row, or a table its frame cannot hold, and never
-  truncates a row or leaves rows out. Nothing marks a table's last part, so a frame
-  that leaves out the last part installs the table without that part's rows, and
-  nothing refuses it. A producer sends every part. The
-  root program judges the parts together, and refuses a part out of these rules
-  `PromptRefused` naming `entries` before any lock. The member lands each part's rows in
+  truncates a row or leaves rows out. **A split table's first part states its
+  count**, on the operator's pick of 2026-12-15: its value is an object of exactly
+  two members, `parts`, the number of parts the table crosses as, an integer of 2 or
+  more, and `rows`, the part's rows by the rule above, as
+  `{"parts":3,"rows":[{"key":"a","value":1}]}`, and the object's compact spelling is
+  at most 61440 bytes. A later part is its rows alone and states no count, and a table
+  in one entry is its rows alone, an array, as it was, and states no count. So a row
+  over 61438 bytes still never crosses, and one that fits stands in a later part where
+  the first part's count leaves it no room. The root program judges the parts
+  together, and refuses a part out of these rules `PromptRefused` naming `entries`
+  before any lock. It refuses so where a part is missing, fewer parts standing than
+  the first part states, where a part is extra, numbered above that count, where the
+  count disagrees, a count below 2, a later part where the first part states none, or
+  a later part that states one, and where a later part stands with no first part
+  before it. No released agent sends parts, so this stays version 8. The member lands each part's rows in
   the table after the parts before it, and the run stands whole or not at all: a part
   the table refuses refuses the install, which publishes no save point, so state is as
   it was.

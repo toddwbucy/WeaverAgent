@@ -2131,8 +2131,14 @@ digest, and the count is the array's length. Then, in order:
    them. A part holding one row spells it inside `[` and `]`, so a row whose compact
    spelling is over 61438 bytes can never cross, and a producer that splits a table
    refuses it, or a table the frame cannot hold, and never truncates a row or leaves rows
-   out. Nothing marks a table's last part, so a frame that leaves out the last part
-   installs the table without that part's rows, and nothing refuses it. An entry out of these rules refuses
+   out. **A split table's first part states its count**, on the operator's pick of
+   2026-12-15: its value is an object of exactly `parts`, an integer of 2 or more, and
+   `rows`, the part's rows, its compact spelling at most 61440 bytes. A later part is
+   its rows alone, and a table in one entry is its rows alone, an array, stating no
+   count. A part missing, fewer parts standing than the first part states, a part
+   extra, numbered above that count, a count that disagrees, below 2, stated by a later
+   part or absent from a first part that later parts follow, and a later part with no
+   first part before it each refuse (the operator contract's section 8.16). An entry out of these rules refuses
    `PromptRefused` naming `entries`, as step 1's entries refuse, and an entry whose key
    names no table and is no part is judged by step 1 alone and lands as before. **The key alone decides**: an existing
    agent's entry carried into a schema whose table bears its key's name, `entries` under

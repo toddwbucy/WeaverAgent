@@ -130,9 +130,12 @@ pub(crate) fn judge_seeding(
 /// alone decides**: an entry whose key names no table and is no part was
 /// judged by step 1 alone and lands as before. A part's number is judged, part
 /// N standing only where part N - 1 stands earlier in the entries, and no key
-/// value stands in two parts of one table. One out of these rules refuses
-/// `PromptRefused` naming `entries`, as step 1's entries refuse, saying why on
-/// standard error.
+/// value stands in two parts of one table. On the operator's pick of
+/// 2026-12-15 a split table's first part states its count, and the parts are
+/// judged against it: a part missing, a part extra, or a count that is no
+/// split table's refuses. One out of these rules refuses `PromptRefused`
+/// naming `entries`, as step 1's entries refuse, saying why on standard
+/// error.
 pub(crate) fn judge_table_entries(
     judged: &inventory::Inventory,
     entries: Option<&StateEntries>,
@@ -141,9 +144,17 @@ pub(crate) fn judge_table_entries(
     let (Some(schema), Some(entries)) = (judged.schema.as_ref(), entries) else {
         return Ok(());
     };
-    // Each table met so far: the number of its last part, and every key
-    // value its parts hold.
-    let mut met: HashMap<&str, (u32, Vec<serde_json::Value>)> = HashMap::new();
+    let refuse = |key: &str, why: &str| {
+        diag!(
+            "weaver-admin: {}: the entry {} is not the rows of the table it names: {why}",
+            word.spelled(),
+            weaver_types::write_grammar::quoted(key)
+        );
+        LifecycleRefusal::PromptRefused {
+            cause: PromptInput::Entries,
+        }
+    };
+    let mut met: HashMap<&str, Met> = HashMap::new();
     for entry in &entries.entries {
         let declared = |name: &str| schema.table.iter().any(|table| table.name == name);
         let judged_entry = match weaver_types::table_part(&entry.key, declared) {
@@ -157,25 +168,47 @@ pub(crate) fn judge_table_entries(
             }
         };
         if let Err(why) = judged_entry {
-            diag!(
-                "weaver-admin: {}: the entry {} is not the rows of the table it names: {why}",
-                word.spelled(),
-                weaver_types::write_grammar::quoted(&entry.key)
-            );
-            return Err(LifecycleRefusal::PromptRefused {
-                cause: PromptInput::Entries,
-            });
+            return Err(refuse(&entry.key, &why));
+        }
+    }
+    // **A part missing**: the first part states more parts than stand.
+    for table in &schema.table {
+        if let Some(Met {
+            last,
+            stated: Some(stated),
+            ..
+        }) = met.get(table.name.as_str())
+            && u64::from(*last) < *stated
+        {
+            return Err(refuse(
+                &table.name,
+                &format!(
+                    "its first part states {stated} parts, and {last} stand, so a part is missing"
+                ),
+            ));
         }
     }
     Ok(())
 }
 
+/// **One declared table, as its parts are met**: the number of its last part,
+/// the count its first part states, and every key value its parts hold.
+#[derive(Default)]
+struct Met {
+    last: u32,
+    stated: Option<u64>,
+    held: Vec<serde_json::Value>,
+}
+
 /// **One part of a declared table, judged against the parts before it**:
 /// part `number` follows part `number - 1`, its rows are the table's, and
-/// none holds a key value an earlier part of the table holds.
+/// none holds a key value an earlier part of the table holds. The first part
+/// of a split table states the count, 2 or more, and a table in one entry
+/// states none. A later part stands only where the first part's count
+/// reaches it, and states no count itself.
 fn part_rows<'s>(
     schema: &weaver_types::SchemaFile,
-    met: &mut HashMap<&'s str, (u32, Vec<serde_json::Value>)>,
+    met: &mut HashMap<&'s str, Met>,
     table: &'s str,
     number: u32,
     spelling: &str,
@@ -183,14 +216,42 @@ fn part_rows<'s>(
     let Some(declared) = schema.table.iter().find(|declared| declared.name == table) else {
         return Err(format!("{table:?} is no declared table"));
     };
-    let (last, held) = met.entry(table).or_default();
+    let Met { last, stated, held } = met.entry(table).or_default();
     if number != *last + 1 {
         return Err(format!(
             "it is part {number} of {table:?}, and part {} stands nowhere before it",
             number - 1
         ));
     }
-    let keys = table_rows(declared, spelling)?;
+    let spelled = weaver_types::part_spelling(spelling)?;
+    if number == 1 {
+        if let Some(count) = spelled.parts
+            && count < 2
+        {
+            return Err(format!(
+                "its count, {count}, is no split table's: a split table has 2 parts or more, and a table in one entry states no count"
+            ));
+        }
+        *stated = spelled.parts;
+    } else {
+        if spelled.parts.is_some() {
+            return Err("a part after the first states no count".into());
+        }
+        match *stated {
+            None => {
+                return Err(format!(
+                    "the first part of {table:?} states no count, so it has no part {number}"
+                ));
+            }
+            Some(count) if u64::from(number) > count => {
+                return Err(format!(
+                    "it is part {number} of {table:?}, whose first part states {count} parts, so it is extra"
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    let keys = table_rows(declared, spelled.rows)?;
     if let Some(index) = keys.iter().position(|key| held.contains(key)) {
         return Err(format!(
             "row {index} holds a key value an earlier part of {table:?} holds"

@@ -515,3 +515,55 @@ fn a_key_reads_as_a_declared_tables_part() {
         assert_eq!(table_part(key, declared), read, "{key:?}");
     }
 }
+
+/// **A part's value read for its count**, on the operator's pick of
+/// 2026-12-15: an object of exactly `parts` and `rows` states its count and
+/// its rows as written, any other value is its rows alone, and an object of
+/// any other shape is refused. Perturbation: read every value as rows, and
+/// the counted part answers no count.
+#[test]
+fn a_parts_value_states_its_count_or_is_its_rows() {
+    for (spelling, read) in [
+        (
+            r#"{"parts":3,"rows":[{"key":"a"}]}"#,
+            PartSpelling {
+                parts: Some(3),
+                rows: r#"[{"key":"a"}]"#,
+            },
+        ),
+        (
+            r#"{"rows":[],"parts":2}"#,
+            PartSpelling {
+                parts: Some(2),
+                rows: "[]",
+            },
+        ),
+        (
+            r#"[{"key":"a"}]"#,
+            PartSpelling {
+                parts: None,
+                rows: r#"[{"key":"a"}]"#,
+            },
+        ),
+        (
+            r#""a note""#,
+            PartSpelling {
+                parts: None,
+                rows: r#""a note""#,
+            },
+        ),
+    ] {
+        assert_eq!(part_spelling(spelling), Ok(read), "{spelling}");
+    }
+    for refused in [
+        r#"{"rows":[]}"#,
+        r#"{"parts":2}"#,
+        r#"{"parts":2,"rows":[],"more":1}"#,
+        r#"{"parts":-2,"rows":[]}"#,
+        r#"{"parts":2.5,"rows":[]}"#,
+        r#"{"parts":"2","rows":[]}"#,
+        r#"{"parts":2,"parts":3,"rows":[]}"#,
+    ] {
+        assert!(part_spelling(refused).is_err(), "{refused}");
+    }
+}

@@ -1153,6 +1153,11 @@ name, a `.` and a number from `2`, in decimal with no leading zero and within 2^
 a further part. One that is a declared table's name, a `.` and any other digits is
 malformed, which admin refuses. Every other key is no part. A name holds no `.`, so no
 key is both a table's name and a part.
+**A part's value read for its count** is the floor's too, on the operator's pick of
+2026-12-15. A value that is an object is exactly `parts`, a non-negative integer, and
+`rows`, the rows as written, and an object of any other members is refused. Any other
+value is the part's rows, stating no count. Admin judges whether a count may stand and
+what it must be, and the member takes a count on a table's first part alone.
 
 **A table is a name, an `about`, one key and its columns**, from 0 to 32 tables a file.
 Each table has 1 to 32 columns. A column has a `name`, a `type`, a `required` flag and
