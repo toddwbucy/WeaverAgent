@@ -1,8 +1,10 @@
 # weaver-spu Spec: adapter scale per model call amendment
 
-**Status:** DRAFT, for review. It authorizes no code until it merges.
+**Status:** MERGED.
 
-**Version:** 0.2
+**Landing PR:** #801, carried into the documents it amends and its code by #804
+
+**Version:** 0.3
 **Date filed:** 2026-12-15
 **Document ID:** `weaver-spu-adapter-scale-Spec-amendment`
 **Parent:** `weaver-spu-PRD`
@@ -30,9 +32,9 @@ amendment ADP-0 to ADP-3.
 | --- | --- | --- |
 | SCL-1 | `weaver-harness-loop-contract` 2.2 (rows 3, 4 and 7) and its version, `weaver-types-Spec` 2 and 4.4, ADP-5's script check, the board client | The `scale` of the loop's `decode`, `flush` and `fullness` asks |
 | SCL-2 | `weaver-harness-spu-decode-contract` 2 and 5, `weaver-types-Spec` 4.4, SPU Spec 8 and 9 | The scale on every exchange that reaches a context, and two directives the replay alone sends |
-| SCL-3 | SPU Spec 3, 4.2 to 4.5, 7 and 7.5, LORA-3, LORA-4, ADP-2's capture window, `weaver-harness-Spec` 6 (the context ports) | One context per scale |
-| SCL-4 | SPU Spec 6, `weaver-trace-Spec` 3 (a new `model.context` kind, `model.request`, `model.measurement`, `flush`, `elision`), ADP-3 and its consumer table (the harness replay, `weaver-diagnostic`'s `ReplayIdentity`) | The record of what ran, and what a replay compares |
-| SCL-5 | SPU Spec 4.1, the device pair amendment PAIR-3 | One request per forward pass |
+| SCL-3 | SPU Spec 3, 4.2 to 4.5, 7 and 7.5, LORA-3, LORA-4, ADP-2's capture window, `weaver-harness-Spec` 6 (the context ports) | One scale under every generation, met by one context per scale |
+| SCL-4 | SPU Spec 6, `weaver-trace-Spec` 3 (a new `model.context` kind, `model.request`, `model.measurement`, `flush`, `elision`), ADP-3 and its consumer table (the harness replay, `weaver-diagnostic`'s `ReplayIdentity`) | The record of what ran, what a replay compares, and two members reserved for batching |
+| SCL-5 | SPU Spec 3.1.1 and 4.1, the device pair amendment PAIR-3 | One request per forward pass, and the measurements that can lift it |
 | SCL-6 | SPU Spec 10, LORA-7 | The tests |
 | SCL-7 | SPU Spec 3.1 | What #798's engine pin changes |
 | SCL-8 | SPU Spec 12 | The cells the first draft left open, settled |
@@ -77,9 +79,11 @@ vendored (SCL-7).
 **What this amendment does not do.** It declares no adapter set and selects no adapter
 per request: the decode ask's `adapter` stays as `weaver-harness-loop-contract` section
 2.2 states it, and ADP-7's cell stays open. It adds no batching across requests and no
-second sequence in a context. It changes nothing a dialer sends at the gate. It changes
-no renderer and no family entry. WeaverAnalysis's derivation of the new records is out
-of it, sequenced later by the planning seat.
+second sequence in a context. It does not foreclose them either: SCL-3 states its rule
+for every generation, SCL-4 reserves the record's members a batch needs, and SCL-5 names
+the measurements that an amendment lifting it must cite. It changes nothing a dialer
+sends at the gate. It changes no renderer and no family entry. WeaverAnalysis's
+derivation of the new records is out of it, sequenced later by the planning seat.
 
 ## 1. The loop chooses the scale
 
@@ -198,11 +202,30 @@ scale `0` as `0`, never `-0`. This is ADP-3's comparison.
 
 ## 3. One context per scale
 
-**SCL-3.** A KV cache holds tokens computed at one scale. No cache is extended, re-fed,
-read or measured at another scale. The pinned llama.cpp attaches an adapter per context,
-and its set call does not touch the KV cache (SCL-7). So a scale set again on a live
-context would decode the next tokens at the new scale over keys and values computed at
-the old one, and no error would say so.
+**SCL-3.** **The invariant.** Every generation is computed at one scale, the one it
+names, and this holds however the engine schedules the generation. Each token it
+decodes, appends, re-feeds, reads or measures is computed with the adapter attached at
+that scale, or with none at 0. Each attends only to its own sequence's resident tokens,
+and their keys and values were computed at that same scale. So a KV cache holds tokens
+computed at one scale, and no cache is extended, re-fed, read or measured at another.
+
+**Why it needs a mechanism.** The pinned llama.cpp attaches an adapter per context, not
+per sequence, and its set call does not touch the KV cache (SCL-7). So a scale set again
+on a live context would decode the next tokens at the new scale over keys and values
+computed at the old one, and no error would say so. A forward pass computes every token
+it holds at its context's one attachment, so a pass that held two scales' tokens would
+compute one of them at the wrong scale.
+
+**How it is met today.** Two rules meet it together:
+
+- One context per scale, the mechanism below. A context's attachment is set once, so
+  its cache holds one scale.
+- One request per forward pass, on sequence 0 of one context (SCL-5). So a pass holds
+  one generation's tokens, at its context's scale.
+
+A later amendment may replace either rule and keeps the invariant. A batch that lifts
+SCL-5 holds generations of one scale only, on one context, each on its own sequence,
+since the engine offers no per-sequence attachment at either pin (SCL-7).
 
 **The mechanism.** The GGUF engine holds one context for each scale the session uses.
 Each context is made, attached once at its scale before its first token, and never set
@@ -372,6 +395,21 @@ from the SPU's answer (SCL-2). A cut refused `ScaleCacheFailed` records the refu
 its scale. A `flush` or `elision` event without `scale` predates this amendment, and the
 replay refuses it by name.
 
+**Two members are reserved for batching, `sequence` and `batch`**, in
+`model.request`'s splice. Neither is rendered today: the request's members are
+`adapter`, `rendered`, `template`, `sampling` and `stop` (`render_request`'s two
+callers in the SPU's `main.rs`). No other member takes either name.
+
+- `sequence` names the sequence the generation decoded on, in its context.
+- `batch` names the generation's batch membership: the other generations whose tokens
+  shared its forward passes, and how those passes were formed.
+- Their absence means what SCL-5 holds: sequence 0, alone in every forward pass. A
+  record without them records an unbatched generation, and a later reader reads it so.
+- The act that lifts SCL-5 settles their shapes. WeaverTrain's measurement shows what
+  `batch` must carry for a replay as its batch: at the same number of streams, prefills
+  made alone and prefills packed together gave different rows (SCL-5, M3A and M3B), so
+  the membership alone does not fix the bits, and the form of the passes is part of it.
+
 **What a replay compares.**
 
 - Before the walk, the record's load `model.context`, its adapter `sha256` and its
@@ -415,11 +453,66 @@ context. No batch holds two requests, two contexts or two scales.
   pair runs the same `decode_at`, so the same rule holds.
 - **The native pair** carries no adapter and runs a batch of one. The rule holds, and a
   scale refuses there (SCL-2).
-- The context's sequence count is 1, the engine's default at both pins. The engine sets
-  it explicitly, so that a later default does not change it.
+- The context's sequence count, the engine's `n_seq_max`, is 1, the engine's default at
+  both pins. The engine sets it explicitly, so that a later default does not change it.
+  SPU Spec section 3.1.1 states it is set and not recorded, and the amendment that
+  lifts SCL-5 adds it to the engine block's `set`.
 
 Its tests are guards (SCL-6). Nothing at either pin batches today, so they hold the
 rule against a later change rather than catch a present one.
+
+**What lifts it.** SCL-5 is the operator's rule for now, not a measured limit, and
+nothing here lifts it. A later amendment may lift it, on the operator's ruling, when
+these two measurements show the two results below at the engine pin that will serve:
+
+1. **WeaverTrain's S1**, measured on 2026-12-15 on one RTX A6000 at llama.cpp
+   `e21cdc11`, the current pin (WeaverTrain #59,
+   [`docs/batch-replay-report.md`](https://github.com/toddwbucy/WeaverTrain/blob/f1b2bffbe8d54334ca3c6956a2171f2893bd8ac0/docs/batch-replay-report.md)).
+   It used Granite 4.2 30B Q8_0, an f16 cache, flash attention and greedy decoding, with
+   no adapter and with one adapter at scale 1.
+2. **The same plans repeated at llama.cpp v1.1.1**, from a build against #798's tree,
+   once #798 merges. This is owed.
+
+The two results:
+
+- **Run to run is bitwise.** The same prompt in the same shape gives the same f32
+  logits, in one process and across processes. S1: 19 of 19 repeats equal in each of
+  M1A, M1B and M1-STE.
+- **A batch repeats as a batch.** Every repeat of a co-batched step is identical to the
+  others. S1: every step of M3 and M4, 2 to 16 streams, with and without the adapter.
+
+S1 measured three more facts. A lifting amendment accounts for each, and none is a
+condition:
+
+- **A batched stream is not the stream alone.** From two streams, co-batched rows are
+  not bitwise equal to the same stream decoded alone, with or without the adapter (M3,
+  M4). The micro-batch shape alone moves the rows: micro-batches of 1, 8, 64 and 256
+  tokens each differ from 512 from the first row (M2). So the replay claim below is a
+  batch's, not a stream's.
+- **A unified cache lets a held sequence move the rows.** With 1,000 tokens held in
+  another sequence, 72 of 1,842 rows stayed equal in a unified cache and 1,842 of 1,842
+  in a split one (M2). `set.kv_unified` is `false` (SPU Spec section 3.1.1).
+- **The gain.** Same-scale co-batching decodes 1.94 times as fast at two streams and
+  3.71 times at four, 1.92 and 3.61 with the adapter (M3A, M4A).
+
+**The replay claim for a batched generation: proposed, not adopted.** It is the
+operator's to adopt. While this marking stands it binds nothing, and no code or test
+answers to it. An adoption removes the marking in the same edit that states the claim
+as a rule.
+
+> A batched generation replays as its batch on the same device class, build and
+> precision.
+
+- **As its batch:** the same generations, on the same sequences, in forward passes
+  formed as the record's `batch` names them (SCL-4), reproduce each generation's tokens
+  and readouts bitwise.
+- **The same build and precision:** the engine block's `build.libraries` digests, the
+  model's `read_back.file_type` and the cache's `set.type_k` and `set.type_v`, with the
+  block's other `set` values equal, since the micro-batch shape alone moves the rows.
+- **The same device class:** S1 measured one card. That a second card of the same class
+  reproduces the first card's batch is not measured.
+- A batched generation is not claimed to replay alone. An unbatched generation's replay
+  is unchanged.
 
 ## 6. The tests that prove each point
 
