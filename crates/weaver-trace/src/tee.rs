@@ -62,7 +62,8 @@ pub struct LaidSchema {
 }
 
 /// **The opener's send timeout** (`weaver-trace-Spec` section 11): the opener
-/// is sent blocking under it, before the channel turns nonblocking.
+/// is sent blocking under it, before the channel turns nonblocking. It bounds
+/// each wait for room in the member's buffer, not the whole send.
 pub const OPENER_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 #[cfg(test)]
@@ -257,7 +258,8 @@ impl Tee {
     /// **The opener is sent blocking, under a send timeout of ten seconds**
     /// (`weaver-trace-Spec` section 11), one `send` of the whole frame, since
     /// the laid schema grows it past any socket buffer a nonblocking write
-    /// could rely on. **A send that fails, times out or returns short shuts
+    /// could rely on. The timeout bounds each wait for room, so a member that
+    /// keeps reading keeps the send going. **A send that fails, times out or returns short shuts
     /// the channel down for both directions** before `open` fails, so every
     /// clone of the descriptor, the harness's state seam included, meets the
     /// end, and the member never waits on half an opener.
@@ -317,7 +319,9 @@ impl Tee {
 /// channel blocking under the send timeout, one `send` of the whole frame,
 /// and any answer but every byte sent an error. A stream socket's blocking
 /// send returns short only where the timeout or a signal cut it, and the
-/// Spec reads a short send as a failed one.
+/// Spec reads a short send as a failed one. `SO_SNDTIMEO` bounds each wait
+/// for room in the peer's buffer, so a peer that keeps reading is waited on
+/// past it, within the load bound.
 fn send_opener(channel: &UnixStream, frame: &[u8]) -> std::io::Result<()> {
     channel.set_nonblocking(false)?;
     channel.set_write_timeout(Some(opener_send_timeout()))?;

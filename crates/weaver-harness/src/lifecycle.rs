@@ -2626,10 +2626,11 @@ impl Harness {
                     // the running one.
                     // **The laid schema rides the opener** where the enter
                     // carried one (`weaver-harness-state-contract` section
-                    // 2), sent blocking under its timeout, and an opener that
-                    // does not cross whole shuts the channel down, so the
-                    // `restored` ask below meets the end and the enter
-                    // refuses before `load`.
+                    // 2), sent blocking under its timeout. An opener that
+                    // does not cross whole shuts the channel down and stands
+                    // no state seam, so no `restored` ask goes out: a member
+                    // with no seam refuses the enter `DescriptorsUnusable`
+                    // before `load` below, a `Seeding` enter included.
                     if let Ok(tee) = weaver_trace::Tee::open(
                         channel,
                         session.0.clone(),

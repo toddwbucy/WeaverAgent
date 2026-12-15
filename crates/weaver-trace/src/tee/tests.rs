@@ -341,6 +341,49 @@ fn the_opener_waits_for_a_peer_with_no_room() {
     assert!(held.ends_with(frame.as_bytes()), "the whole opener crossed");
 }
 
+/// **The send timeout bounds each wait for room, not the whole send**
+/// (`weaver-trace-Spec` section 11): an opener larger than the peer's buffer,
+/// sent to a peer that reads a little at a time, crosses whole though the
+/// send outlasts the timeout, shortened here, many times over.
+///
+/// Perturbation: bound the whole send by one deadline, and `open` fails here.
+#[test]
+fn a_peer_that_keeps_reading_keeps_the_opener_going() {
+    let (ours, theirs) = filled_pair();
+    let timeout = std::time::Duration::from_millis(200);
+    let reader = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        let mut buffer = [0u8; 16384];
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            match std::io::Read::read(&mut &theirs, &mut buffer) {
+                Ok(0) => break,
+                Ok(read) => held.extend_from_slice(&buffer[..read]),
+                Err(error) => panic!("the peer's read: {error}"),
+            }
+        }
+        held
+    });
+    let schema = LaidSchema {
+        sha256: "ab".repeat(32),
+        bytes: "#".repeat(1 << 20),
+    };
+    let frame = opener("s-1", &Election::default(), Some(&schema));
+    OPENER_SEND_TIMEOUT_IN_TEST.with(|bound| bound.set(Some(timeout)));
+    let started = std::time::Instant::now();
+    let opened = Tee::open(ours, "s-1".into(), Election::default(), Some(schema));
+    let took = started.elapsed();
+    OPENER_SEND_TIMEOUT_IN_TEST.with(|bound| bound.set(None));
+    let tee = opened.expect("a peer that keeps reading is waited on");
+    assert!(
+        took > timeout * 2,
+        "the send outlasted its timeout: {took:?}"
+    );
+    drop(tee);
+    let held = reader.join().expect("the reader ends");
+    assert!(held.ends_with(frame.as_bytes()), "the whole opener crossed");
+}
+
 /// **A send that times out shuts the channel down for both directions**
 /// (`weaver-trace-Spec` section 11): with the peer reading nothing, `open`
 /// fails once the send timeout passes, shortened here, and a clone of the

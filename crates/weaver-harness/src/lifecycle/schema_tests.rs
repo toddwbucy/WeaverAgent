@@ -157,7 +157,16 @@ fn a_laid_schema_memfd_is_judged_before_load() {
     };
     let mut cases: Vec<(&str, weaver_types::EnterSchema, Option<OwnedFd>)> = vec![
         ("no memfd", named(bytes), None),
-        ("a count of 0", with(0), sealed(b"")),
+        // Empty bytes named by their own digest, so the count's lower bound
+        // alone refuses them.
+        (
+            "a count of 0",
+            weaver_types::EnterSchema {
+                sha256: sha256_hex(b""),
+                ..with(0)
+            },
+            sealed(b""),
+        ),
         ("a count of 65537", with(65_537), sealed(bytes)),
         (
             "a count otherwise",
