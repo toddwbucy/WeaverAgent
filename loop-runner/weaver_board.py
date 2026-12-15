@@ -4,12 +4,12 @@
 A wire file's on_turn(board, text) asks the harness through the Board it is handed, one
 wire at a time or up to four outstanding:
 
-    board.seated()          board.first_turn()       board.fullness()
-    board.flush(keep)       board.recall(last_turns) board.shape()
-    board.decode(delta, sampling=None, adapter=None)
+    board.seated()          board.first_turn()       board.fullness(scale=None)
+    board.flush(keep, scale=None)  board.recall(last_turns)  board.shape()
+    board.decode(delta, sampling=None, adapter=None, scale=None)
     board.write(key, value) board.read(key)
     board.end(reply=None)   board.refuse()
-    board.turn(delta, sampling=None, adapter=None)
+    board.turn(delta, sampling=None, adapter=None, scale=None)
 
 or board.ask(name, **arguments), which sends the ask and gives its tag, and
 board.wait(tag), which gives its value. A decode gives a generation, {"decode", "text",
@@ -47,7 +47,7 @@ import socket
 import struct
 import types
 
-VERSION = "weaver-loop/3"
+VERSION = "weaver-loop/4"
 ENVELOPE = 64 * 1024
 TOTAL = 8 * 1024 * 1024
 OUTSTANDING = 4
@@ -61,8 +61,9 @@ WRITTEN_BOUND = 61440
 ASKS = ("seated", "first_turn", "fullness", "flush", "recall", "shape", "decode", "write", "read",
         "end")
 # Read only, so no wire file can loosen the board's own checks between passes.
-ARGUMENTS = types.MappingProxyType({"flush": ("keep",), "recall": ("last_turns",),
-                                    "decode": ("delta", "sampling", "adapter"),
+ARGUMENTS = types.MappingProxyType({"fullness": ("scale",), "flush": ("keep", "scale"),
+                                    "recall": ("last_turns",),
+                                    "decode": ("delta", "sampling", "adapter", "scale"),
                                     "write": ("key", "value"), "read": ("key",), "end": ("reply",)})
 _NEGATIVE = re.compile(r"-[1-9][0-9]*\Z")
 
@@ -233,6 +234,35 @@ def check_sampling(sampling):
         raise Refused("a seed that is no integer of 0 to 2^64 - 1")
 
 
+def check_scale(value):
+    """The contract's section 2 (the adapter scale amendment, SCL-1): null, or a JSON number
+    read as a double and narrowed to an f32 rounded to nearest. Below 0 is refused, and so
+    is a number not finite once narrowed. -0 is 0. Read off the wire, a number is a Number
+    holding its literal text, or an int; built by the wires, an int or a float. A bool is
+    no number, and a non-finite float is refused rather than sent as null."""
+    if value is None:
+        return
+    if isinstance(value, Number):
+        double = float(value.written)
+    elif type(value) is int or type(value) is float:
+        try:
+            double = float(value)
+        except OverflowError:
+            # An int past every double reads as the infinity of its sign, as
+            # a written number past them does, and is refused below.
+            double = math.inf if value > 0 else -math.inf
+    else:
+        raise Refused("a scale that is neither null nor a number")
+    if math.isnan(double) or double < 0:
+        raise Refused("a scale below 0")
+    try:
+        carried = struct.unpack("<f", struct.pack("<f", double))[0]
+    except OverflowError:
+        raise Refused("a scale past the range once carried")
+    if math.isinf(carried):
+        raise Refused("a scale past the range once carried")
+
+
 def check_adapter(adapter):
     """null, or a string of 1 to 255 bytes (section 2.2)."""
     if adapter is None:
@@ -370,6 +400,8 @@ def check_loop_frame(frame, open_pass):
             raise Refused("an ask outside the closed list: %r" % name)
         _exactly(frame, ("kind", "pass", "tag", "ask") + ARGUMENTS.get(name, ()))
         _int(frame, "tag")
+        if name in ("fullness", "flush", "decode"):
+            check_scale(frame["scale"])
         if name == "flush":
             _int(frame, "keep")
         elif name == "recall" and frame["last_turns"] is not None:
@@ -630,11 +662,12 @@ class Board:
     def first_turn(self):
         return self.wait(self.ask("first_turn"))
 
-    def fullness(self):
-        return self.wait(self.ask("fullness"))
+    def fullness(self, scale=None):
+        """The context at scale: None, the declared scale's, or a number's."""
+        return self.wait(self.ask("fullness", scale=scale))
 
-    def flush(self, keep):
-        return self.wait(self.ask("flush", keep=keep))
+    def flush(self, keep, scale=None):
+        return self.wait(self.ask("flush", keep=keep, scale=scale))
 
     def recall(self, last_turns):
         return self.wait(self.ask("recall", last_turns=last_turns))
@@ -642,9 +675,10 @@ class Board:
     def shape(self):
         return self.wait(self.ask("shape"))
 
-    def decode(self, delta, sampling=None, adapter=None):
-        """One decode: a generation, or a halt."""
-        return self.wait(self.ask("decode", delta=delta, sampling=sampling, adapter=adapter))
+    def decode(self, delta, sampling=None, adapter=None, scale=None):
+        """One decode: a generation, or a halt. scale None is the declared scale."""
+        return self.wait(self.ask("decode", delta=delta, sampling=sampling, adapter=adapter,
+                                  scale=scale))
 
     def write(self, key, value):
         """Put value into state under key: True where the harness's tee took it, False
@@ -661,7 +695,7 @@ class Board:
         self._end({"kind": "ask", "pass": self._pass, "tag": self._next_tag, "ask": "end", "reply": reply})
         self._next_tag += 1
 
-    def turn(self, delta, sampling=None, adapter=None):
+    def turn(self, delta, sampling=None, adapter=None, scale=None):
         """The loop of one decode: decode, then end the pass with that decode as its reply,
         or with none where it halted. Returns nothing, the pass being ended. The relay
         counts the end among a pass's 64 asks, so a turn with room for one ask alone is a
@@ -671,7 +705,7 @@ class Board:
             raise Limit("turn sent with %d asks outstanding" % len(self._outstanding))
         if not self._ended and self._asked + 2 > ASKS_PER_PASS:
             raise Mistake("a turn with room for one ask alone: its end would be the sixty-fifth")
-        value = self.decode(delta, sampling, adapter)
+        value = self.decode(delta, sampling, adapter, scale)
         if isinstance(value, dict) and "text" in value:
             self.end({"decode": value["decode"]})
         else:

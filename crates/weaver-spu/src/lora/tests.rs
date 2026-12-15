@@ -997,6 +997,57 @@ fn the_serving_capture_keeps_lines_only_inside_the_window() {
     assert_eq!(fixture.records().len(), 2);
 }
 
+/// **A further context's making is caught in its own window** (SCL-3): a
+/// windowed capture keeps the lines logged while the context is made and
+/// nothing before or after, a whole capture answers only the lines of the
+/// making, and a record the callback lost answers an error rather than a
+/// short list.
+///
+/// Perturbation: read the lines without opening the window, read them after
+/// it closes, answer from the start of a whole capture, or ignore the lost
+/// record, and this fails.
+#[cfg(feature = "gguf")]
+#[test]
+fn a_contexts_making_is_caught_in_its_own_window() {
+    use observation::{Capture, Record, Retention};
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicBool;
+    let line = |text: &str| Record {
+        level: 1,
+        bytes: text.as_bytes().to_vec(),
+    };
+    let texts = |records: Vec<Record>| -> Vec<String> {
+        records
+            .into_iter()
+            .map(|r| String::from_utf8(r.bytes).unwrap())
+            .collect()
+    };
+    let failed = AtomicBool::new(false);
+    let serving = Mutex::new(Capture::new(Retention::Window));
+    serving.lock().unwrap().offer(line("before"));
+    let (made, caught) = Capture::caught_during(&serving, &failed, || {
+        serving.lock().unwrap().offer(line("llama_kv_cache: CUDA0"));
+        7
+    });
+    assert_eq!(made, 7);
+    assert_eq!(texts(caught.unwrap()), ["llama_kv_cache: CUDA0"]);
+    serving.lock().unwrap().offer(line("after"));
+    assert!(serving.lock().unwrap().records().is_empty());
+
+    let fixture = Mutex::new(Capture::new(Retention::Whole));
+    fixture.lock().unwrap().offer(line("the load's"));
+    let ((), caught) = Capture::caught_during(&fixture, &failed, || {
+        fixture.lock().unwrap().offer(line("the context's"));
+    });
+    assert_eq!(texts(caught.unwrap()), ["the context's"]);
+
+    let lost = AtomicBool::new(true);
+    let ((), caught) = Capture::caught_during(&serving, &lost, || {
+        serving.lock().unwrap().offer(line("kept"));
+    });
+    assert_eq!(caught.unwrap_err(), "the placement observer lost a record");
+}
+
 /// **The engine log keeps flowing**, per ADP-2: in an isolated process, the
 /// serving install takes the engine's callback, and every line it is handed
 /// reaches standard error verbatim, kept or not, while it keeps only the

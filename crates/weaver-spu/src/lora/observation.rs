@@ -74,6 +74,35 @@ impl Capture {
     pub(crate) fn records(&self) -> &[Record] {
         &self.records
     }
+
+    /// **The lines a context's making logs**, per the adapter scale
+    /// amendment SCL-3: the window opens, `run` makes the context with the
+    /// lock released so the engine's callback can offer its lines, and the
+    /// lines kept from the opening are answered before the window closes. A
+    /// windowed capture keeps those lines alone and nothing after, and a
+    /// whole capture answers the lines that arrived during `run`. A line the
+    /// callback lost makes the answer an error, never a short list.
+    pub(crate) fn caught_during<T>(
+        capture: &Mutex<Capture>,
+        failed: &AtomicBool,
+        run: impl FnOnce() -> T,
+    ) -> (T, Result<Vec<Record>, String>) {
+        let lock = || capture.lock().unwrap_or_else(|e| e.into_inner());
+        let from = {
+            let mut held = lock();
+            held.open_window();
+            held.records.len()
+        };
+        let made = run();
+        let mut held = lock();
+        let caught = if failed.load(Ordering::SeqCst) {
+            Err("the placement observer lost a record".to_string())
+        } else {
+            Ok(held.records.get(from..).unwrap_or_default().to_vec())
+        };
+        held.close_window();
+        (made, caught)
+    }
 }
 
 static CAPTURE: OnceLock<Mutex<Capture>> = OnceLock::new();
@@ -112,6 +141,16 @@ pub(crate) fn close_window() {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .close_window();
+    }
+}
+
+/// **The lines a further context's making logs** (SCL-3), through the
+/// installed capture: [`Capture::caught_during`], or an error naming an
+/// absent capture.
+pub(crate) fn caught_during<T>(run: impl FnOnce() -> T) -> (T, Result<Vec<Record>, String>) {
+    match CAPTURE.get() {
+        Some(capture) => Capture::caught_during(capture, &CAPTURE_FAILED, run),
+        None => (run(), Err("the placement observer is absent".to_string())),
     }
 }
 

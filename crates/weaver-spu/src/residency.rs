@@ -408,7 +408,8 @@ pub struct Placement {
     /// deferred to the second child act).
     pub shares: Option<Vec<Share>>,
     /// The bytes the room judgment asked of each device, without the
-    /// headroom.
+    /// headroom, the second context's KV cache included on an adapted load
+    /// (the adapter scale amendment SCL-3).
     pub needs: Vec<u64>,
     /// The input layer's host bytes for a GGUF artifact, charged to no
     /// device.
@@ -482,6 +483,56 @@ impl Resident {
             _ => Err(DecodeFault::ContainerNotBuilt {
                 container: self.header.container,
             }),
+        }
+    }
+
+    /// **Make a context at `scale` beside the load's**, per the adapter scale
+    /// amendment SCL-3: the same engine, capacity and elections as the
+    /// load's session, attached once at `scale`, its identity prefix not yet
+    /// decoded. A failure names the stage it failed at, `create` or
+    /// `attach`, and a build or container with no per-context attachment
+    /// refuses at `create`.
+    pub fn open_scaled_session(
+        &self,
+        capacity: u32,
+        scale: f32,
+    ) -> Result<crate::decoder::scales::Made<'_>, crate::decoder::scales::MakeFailure> {
+        use crate::decoder::scales::MakeFailure;
+        let create = |fault| MakeFailure {
+            stage: weaver_types::ScaleStage::Create,
+            fault,
+        };
+        #[cfg(not(feature = "gguf"))]
+        let _ = (capacity, scale);
+        match &self.model {
+            #[cfg(feature = "gguf")]
+            LoadedModel::Gguf(model) => {
+                let (engine, placement) = crate::decoder::gguf::GgufEngine::open_at(
+                    model,
+                    capacity,
+                    self.readout.elected(),
+                    scale,
+                )?;
+                let flush = self.flush_mechanism().map_err(create)?;
+                let blocks =
+                    crate::decoder::gguf::render_blocks(model, &engine, flush).map_err(create)?;
+                Ok(crate::decoder::scales::Made {
+                    session: Session::new(
+                        Box::new(engine),
+                        capacity as usize,
+                        flush,
+                        self.surprisal_elected,
+                    )
+                    .with_blocks(blocks),
+                    placement,
+                })
+            }
+            // The native engine attaches no adapter, so no load it serves
+            // holds one, and the lanes refuse a number before this is asked.
+            #[allow(unreachable_patterns)]
+            _ => Err(create(DecodeFault::ContainerNotBuilt {
+                container: self.header.container,
+            })),
         }
     }
 
@@ -854,7 +905,7 @@ impl Residency {
             layout.as_ref(),
             &binding.devices,
             positions,
-            adapter.as_ref(),
+            adapter.as_ref().map(|adapter| &adapter.identity),
             || {
                 pinned
                     .len()
@@ -867,8 +918,7 @@ impl Residency {
             return Err(AdmitRefusal::Device);
         };
         devices::judge_identical(&binding.devices, query).map_err(AdmitRefusal::DeviceRefused)?;
-        devices::judge_room_and_reach(&binding.devices, &plan.needs, headroom.0, query)
-            .map_err(AdmitRefusal::DeviceRefused)?;
+        judge_room(&binding.devices, &plan, headroom.0, query)?;
 
         // **The weights hash is judged here, the last free step**, per Spec
         // section 3: computed by reading the artifact, never taken from a
@@ -1014,6 +1064,10 @@ struct Plan {
     division: Option<Division>,
     shares: Option<Vec<Share>>,
     needs: Vec<u64>,
+    /// Whether the load is adapted, so the room judgment adds the second
+    /// context's headroom (SCL-3). Carried here so the judgment reads the
+    /// same adapter the charge was computed from.
+    adapted: bool,
 }
 
 /// **The free half of the device judgment**: the PAIR-3 division and each
@@ -1034,7 +1088,7 @@ fn plan(
     layout: Option<&Layout>,
     devices: &[DeviceOrdinal],
     positions: u32,
-    adapter: Option<&crate::lora::Prepared>,
+    adapter: Option<&crate::lora::Identity>,
     file_bytes: impl FnOnce() -> Result<u64, AdmitRefusal>,
 ) -> Result<Plan, AdmitRefusal> {
     let overflow = || AdmitRefusal::LoadFailed {
@@ -1045,27 +1099,75 @@ fn plan(
         && !layout.deferred()
     {
         let shares = layout
-            .shares(even, positions, adapter.map(|a| &a.identity.target_bytes))
+            .shares(even, positions, adapter.map(|a| &a.target_bytes))
             .ok_or_else(overflow)?;
         let needs = shares
             .iter()
-            .map(|share| share.total().ok_or_else(overflow))
+            .map(|share| charged(share, adapter.is_some()).ok_or_else(overflow))
             .collect::<Result<Vec<_>, _>>()?;
         return Ok(Plan {
             division,
             shares: Some(shares),
             needs,
+            adapted: adapter.is_some(),
         });
     }
     // The width was judged before this, so the divisor is known non-zero.
+    // **This path charges no KV cache, for either context** (SCL-3): the
+    // file over the width and the whole adapter, as before the amendment,
+    // until PAIR-4's second child act classifies the recurrent and hybrid
+    // layouts. An adapted load still takes the second headroom.
     let shard = file_bytes()? / devices.len() as u64;
-    let adapter_bytes = adapter.map_or(0, |a| a.identity.tensor_bytes);
+    let adapter_bytes = adapter.map_or(0, |a| a.tensor_bytes);
     let shard = shard.checked_add(adapter_bytes).ok_or_else(overflow)?;
     Ok(Plan {
         division,
         shares: None,
         needs: vec![shard; devices.len()],
+        adapted: adapter.is_some(),
     })
+}
+
+/// **A device's charge, the second context's cache included on an adapted
+/// load**, per the adapter scale amendment SCL-3 and PAIR-4: the session
+/// may hold a context at a second scale, and its KV cache is computed as
+/// the first's. `None` on overflow.
+fn charged(share: &Share, adapted: bool) -> Option<u64> {
+    let total = share.total()?;
+    if adapted {
+        total.checked_add(share.cache)
+    } else {
+        Some(total)
+    }
+}
+
+/// **The headroom the room judgment adds to each device's charge**: the
+/// residency's own, and on an adapted load the same again, the stand-in for
+/// the second context's compute and output buffers (SCL-3, PAIR-4). No
+/// compute-buffer estimate is made. `None` on overflow.
+fn room_headroom(headroom: u64, adapted: bool) -> Option<u64> {
+    if adapted {
+        headroom.checked_mul(2)
+    } else {
+        Some(headroom)
+    }
+}
+
+/// **Room and reach with an adapted load's second headroom** (SCL-3): the
+/// plan's needs already carry the second context's cache, and on an adapted
+/// plan the headroom is added a second time here, the stand-in for its
+/// compute and output buffers.
+fn judge_room(
+    devices: &[DeviceOrdinal],
+    plan: &Plan,
+    headroom: u64,
+    query: &dyn devices::DeviceQuery,
+) -> Result<(), AdmitRefusal> {
+    let room = room_headroom(headroom, plan.adapted).ok_or_else(|| AdmitRefusal::LoadFailed {
+        detail: "the room judgment's byte count overflowed".into(),
+    })?;
+    devices::judge_room_and_reach(devices, &plan.needs, room, query)
+        .map_err(AdmitRefusal::DeviceRefused)
 }
 
 /// Step four: load by the container the header declared.

@@ -3,6 +3,7 @@
 //! existing decode wire without retaining a proposal or changing the session.
 
 use weaver_spu::decoder::backend::{DecodeFault, TokenId};
+use weaver_spu::decoder::scales::Lanes;
 use weaver_spu::decoder::session::Session;
 use weaver_spu::family::{self, Family};
 use weaver_spu::residency::{Resident, StopSet};
@@ -13,7 +14,10 @@ use weaver_types::{Opened, SessionId, TokenRefusal, TurnKey};
 /// The same owner the decode loop establishes after a successful Open. The
 /// resident borrowed by its session also supplies its renderer and tokenizer.
 pub(super) struct OpenedSession<'r> {
-    pub(super) session: Session<'r>,
+    /// The session's contexts, one per scale (the adapter scale amendment
+    /// SCL-3): the load's, which every caller without a scale reaches, and at
+    /// most one more.
+    pub(super) lanes: Lanes<'r>,
     resident: &'r Resident,
     pub(super) renderer: &'static dyn Family,
     /// The declared template carried in the request record; rendering itself
@@ -88,9 +92,16 @@ impl<'r> OpenedSession<'r> {
         if column_ask {
             session.ask_columns();
         }
-        let standing = Self::from_open(session, resident, parameters, stop);
+        let standing = Self::from_open(
+            session,
+            &prepared.tokens,
+            column_ask,
+            resident,
+            parameters,
+            stop,
+        );
         let facts = standing.open_facts().map_err(PlacementFailure::Decode)?;
-        let session_blocks = standing.session.blocks();
+        let session_blocks = standing.lanes.load().blocks();
         let evidence = open_evidence(
             session_id,
             facts,
@@ -107,12 +118,15 @@ impl<'r> OpenedSession<'r> {
 
     pub(super) fn from_open(
         session: Session<'r>,
+        prefix: &[TokenId],
+        column_ask: bool,
         resident: &'r Resident,
         parameters: EffectiveSessionParameters,
         stop: StopSet,
     ) -> Self {
+        let declared = resident.adapter().map(|adapter| adapter.scale);
         Self {
-            session,
+            lanes: Lanes::new(session, declared, prefix.to_vec(), column_ask),
             resident,
             renderer: (resident.declaration.renderer)(),
             template: resident.declaration.template,
@@ -139,15 +153,31 @@ impl<'r> OpenedSession<'r> {
         )
     }
 
+    /// The load's context, which a caller naming no scale reaches.
+    #[cfg(all(test, feature = "cuda"))]
+    pub(super) fn session(&self) -> &Session<'r> {
+        self.lanes.load()
+    }
+
+    /// The load's context, to drive.
+    #[cfg(all(test, feature = "cuda"))]
+    pub(super) fn session_mut(&mut self) -> &mut Session<'r> {
+        self.lanes.load_mut()
+    }
+
+    /// **The measurement at a resolved scale**, read through
+    /// [`Lanes::measure`] (SCL-2).
     pub(super) fn measure_delta(
         &self,
         keep: u64,
         delta: &[Message],
         tool_schemas: &[String],
+        resolved: weaver_spu::decoder::scales::Resolved,
     ) -> Result<DeltaMeasured, PlacementFailure> {
         let position = self
-            .session
-            .placement_position(keep)
+            .lanes
+            .measure(resolved, keep)
+            .map_err(PlacementFailure::Render)?
             .map_err(PlacementFailure::Decode)?;
         let prepared = self.prepare_delta(delta, tool_schemas)?;
         let input_tokens = count(prepared.tokens.len()).map_err(PlacementFailure::Decode)?;
@@ -161,7 +191,7 @@ impl<'r> OpenedSession<'r> {
     }
 
     pub(super) fn open_facts(&self) -> Result<OpenFacts, DecodeFault> {
-        let position = self.session.placement_position(0)?;
+        let position = self.lanes.load().placement_position(0)?;
         Ok(OpenFacts {
             prefix_tokens: position.prefix_tokens,
             capacity: position.capacity,

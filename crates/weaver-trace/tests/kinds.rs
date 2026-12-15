@@ -1,8 +1,8 @@
 //! conforms: trace-kind-payload-mapping-total
 //!
 //! **The kind set's count, read by the compiler rather than by a reader.**
-//! `weaver-trace-Spec` section 3 states the mapping is total over twenty-nine
-//! kinds and twenty-three dispositions, and records that the recount has gone wrong
+//! `weaver-trace-Spec` section 3 states the mapping is total over thirty
+//! kinds and twenty-five dispositions, and records that the recount has gone wrong
 //! twice, the second time silently, both halves standing at eighteen kinds
 //! against a crate compiling thirteen. Until this file the count stood in prose
 //! and in no instrument, and a mapping that is stale reads exactly like a
@@ -34,7 +34,7 @@
 
 use weaver_trace::Kind;
 
-const ALL: [Kind; 29] = [
+const ALL: [Kind; 30] = [
     Kind::Load,
     Kind::Unload,
     Kind::SessionClosed,
@@ -64,6 +64,7 @@ const ALL: [Kind; 29] = [
     Kind::LoopAsk,
     Kind::StateWrite,
     Kind::AdminAct,
+    Kind::ModelContext,
 ];
 
 /// Each kind's ordinal, matched exhaustively and with no wildcard arm, so a
@@ -100,10 +101,11 @@ fn ordinal(kind: Kind) -> usize {
         Kind::LoopAsk => 26,
         Kind::StateWrite => 27,
         Kind::AdminAct => 28,
+        Kind::ModelContext => 29,
     }
 }
 
-/// **The kind set is twenty-nine, and each of the twenty-nine stands in it
+/// **The kind set is thirty, and each of the thirty stands in it
 /// once**, per `weaver-trace-Spec` section 3.
 ///
 /// The array's declared length is the count and the compiler checks it. The
@@ -112,8 +114,8 @@ fn ordinal(kind: Kind) -> usize {
 ///
 /// The first is about `ALL` alone and reaches no match: no kind is named
 /// twice. Perturbation: name `Kind::ClassifyRequest` in place of
-/// `Kind::ClassifyOutput` and it fails, the twenty-nine entries no longer
-/// naming twenty-nine kinds.
+/// `Kind::ClassifyOutput` and it fails, the thirty entries no longer
+/// naming thirty kinds.
 ///
 /// The second is about `ordinal` against `ALL`: every ordinal the exhaustive
 /// match produces is reached. **Marking happens without asserting**, so a
@@ -121,13 +123,13 @@ fn ordinal(kind: Kind) -> usize {
 /// stopping the walk where the pigeonhole would make the second unreachable.
 /// Perturbation: return 19 from the `Kind::ClassifyOutput` arm of `ordinal`
 /// and it fails while the first passes, `ALL` being untouched and its
-/// twenty-nine kinds still distinct.
+/// thirty kinds still distinct.
 #[test]
-fn the_kind_set_is_twenty_nine() {
+fn the_kind_set_is_thirty() {
     for (at, kind) in ALL.iter().enumerate() {
         assert!(
             !ALL[..at].contains(kind),
-            "the twenty-nine entries name one kind twice: {kind:?}"
+            "the thirty entries name one kind twice: {kind:?}"
         );
     }
 

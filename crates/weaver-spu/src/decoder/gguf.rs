@@ -363,6 +363,84 @@ fn engine_settings(params: LlamaContextParams) -> LlamaContextParams {
         .with_n_threads_batch(4)
 }
 
+/// **The sequences a context holds, one**, per the adapter scale amendment
+/// SCL-5: every forward pass carries one request on sequence 0 of one
+/// context. Set explicitly on the context so that a later default does not
+/// change it.
+const SEQUENCES: u32 = 1;
+
+/// One token's entry in a forward pass's batch.
+#[derive(Debug, PartialEq)]
+struct BatchEntry {
+    token: LlamaToken,
+    position: i32,
+    sequences: &'static [i32],
+    logits: bool,
+}
+
+/// **A forward pass's batch, one request on sequence 0** (SCL-5): the
+/// tokens at consecutive positions from `position`, logits asked on the
+/// last alone.
+fn batch_plan(ids: &[LlamaToken], position: usize) -> Result<Vec<BatchEntry>, DecodeFault> {
+    let last = ids.len().saturating_sub(1);
+    ids.iter()
+        .enumerate()
+        .map(|(offset, id)| {
+            // **The addition needs no overflow check and carries none.** The
+            // review asked for one, and there is no input that reaches it:
+            // offsets run from zero, so the first pass converts `position`
+            // itself, and any position large enough to overflow a `usize`
+            // when an offset is added has already failed this conversion and
+            // returned. A guard here would be a mechanic whose premise the
+            // loop's own order removes.
+            let position = i32::try_from(position + offset).map_err(|_| DecodeFault::Engine {
+                detail: "position exceeds the engine's range".into(),
+            })?;
+            // **Logits are asked for on the last token only.** Every earlier
+            // token is context being made resident, and asking for its
+            // distribution would allocate a vocabulary-wide buffer per token
+            // for a reading nothing takes.
+            Ok(BatchEntry {
+                token: *id,
+                position,
+                sequences: &[0],
+                logits: offset == last,
+            })
+        })
+        .collect()
+}
+
+/// **The typed line for a context whose placement went unrecorded**: the
+/// scale it was made at and the capture's own words, so the empty
+/// `placement` its `model.context` carries is not read as a context that
+/// logged nothing.
+fn placement_unrecorded_line(scale: Option<f32>, detail: &str) -> String {
+    serde_json::json!({"placement_unrecorded": {"scale": scale, "detail": detail}}).to_string()
+}
+
+/// **A new context's capture-window records, as its `model.context`
+/// carries them** (SCL-3, SCL-4): every record the window caught, one line
+/// each without its newline, recorded and never judged.
+fn placement_lines(records: &[crate::lora::observation::Record]) -> Vec<String> {
+    records
+        .iter()
+        .map(|record| {
+            String::from_utf8_lossy(&record.bytes)
+                .trim_end_matches('\n')
+                .to_string()
+        })
+        .collect()
+}
+
+/// **The context parameters every open starts from**: the capacity as the
+/// context and the batch, and the sequence count set to [`SEQUENCES`]
+/// (SCL-5), before the engine settings.
+fn context_params(base: LlamaContextParams, capacity: std::num::NonZeroU32) -> LlamaContextParams {
+    base.with_n_ctx(Some(capacity))
+        .with_n_batch(capacity.get())
+        .with_n_seq_max(SEQUENCES)
+}
+
 /// The GGUF engine, per `weaver-spu-Spec` section 4.
 ///
 /// **It borrows the residency it decodes against.** `LlamaContext` borrows the
@@ -405,6 +483,9 @@ pub struct GgufEngine<'a> {
     /// What the context was handed, read from its parameters, for the
     /// record's `set` members (`weaver-spu-Spec` section 3.1.1).
     set: theta::ContextSet,
+    /// The scale the adapter was attached at, the very value handed to the
+    /// attach, `None` where nothing was attached (SCL-3).
+    attached: Option<f32>,
 }
 
 impl Drop for GgufEngine<'_> {
@@ -438,6 +519,27 @@ impl<'a> GgufEngine<'a> {
         Self::open_with(model, capacity, readout, engine_settings)
     }
 
+    /// **A context at `scale` beside the load's**, per the adapter scale
+    /// amendment SCL-3: made with the session's readout election, attached
+    /// once at `scale` before its first token, `0` attaching nothing, and
+    /// never set again. The capture window reopens for its making, and the
+    /// records it caught are returned for that context's `model.context`
+    /// event, recorded and never judged. A failure names its stage.
+    pub fn open_at(
+        model: &'a ResidentModel,
+        capacity: u32,
+        readout: bool,
+        scale: f32,
+    ) -> Result<(GgufEngine<'a>, Vec<String>), crate::decoder::scales::MakeFailure> {
+        Self::make(model, capacity, readout, engine_settings, Some(scale), true)
+    }
+
+    /// The scale the load's context attaches at: the declared one, or none
+    /// where no adapter is resident.
+    fn declared(model: &ResidentModel) -> Option<f32> {
+        model.adapter.as_ref().map(|adapter| adapter.identity.scale)
+    }
+
     /// [`GgufEngine::open`] with the context settings a parameter, so the
     /// identity watch can open the engine with its own defaults beside the
     /// settings this crate sets. Every serving open passes
@@ -448,8 +550,39 @@ impl<'a> GgufEngine<'a> {
         readout: bool,
         settings: impl FnOnce(LlamaContextParams) -> LlamaContextParams,
     ) -> Result<GgufEngine<'a>, DecodeFault> {
-        let backend = backend().map_err(|_| DecodeFault::Engine {
-            detail: "the llama backend is not initialised".into(),
+        Self::make(
+            model,
+            capacity,
+            readout,
+            settings,
+            Self::declared(model),
+            false,
+        )
+        .map(|(engine, _)| engine)
+        .map_err(|failure| failure.fault)
+    }
+
+    /// The one making of a context. `attach_at` is the scale it attaches at,
+    /// `None` and `0` attaching nothing (SCL-3), and `observe` reopens the
+    /// capture window for a context other than the load's.
+    fn make(
+        model: &'a ResidentModel,
+        capacity: u32,
+        readout: bool,
+        settings: impl FnOnce(LlamaContextParams) -> LlamaContextParams,
+        attach_at: Option<f32>,
+        observe: bool,
+    ) -> Result<(GgufEngine<'a>, Vec<String>), crate::decoder::scales::MakeFailure> {
+        use crate::decoder::scales::MakeFailure;
+        use weaver_types::ScaleStage;
+        let create = |fault| MakeFailure {
+            stage: ScaleStage::Create,
+            fault,
+        };
+        let backend = backend().map_err(|_| {
+            create(DecodeFault::Engine {
+                detail: "the llama backend is not initialised".into(),
+            })
         })?;
         // **A zero capacity refuses rather than being substituted.**
         // `NonZeroU32::new(0)` is `None`, and `with_n_ctx(None)` leaves `n_ctx`
@@ -457,13 +590,12 @@ impl<'a> GgufEngine<'a> {
         // A caller asking for nothing would be served the whole window, and
         // the session above would hold a capacity the context does not have,
         // which is the disagreement `decode_at` exists to prevent.
-        let capacity = std::num::NonZeroU32::new(capacity)
-            .ok_or_else(|| Self::engine_fault("a session capacity of zero serves nothing"))?;
-        let params = settings(
-            LlamaContextParams::default()
-                .with_n_ctx(Some(capacity))
-                .with_n_batch(capacity.get()),
-        );
+        let capacity = std::num::NonZeroU32::new(capacity).ok_or_else(|| {
+            create(Self::engine_fault(
+                "a session capacity of zero serves nothing",
+            ))
+        })?;
+        let params = settings(context_params(LlamaContextParams::default(), capacity));
         let set = theta::ContextSet::of(&params);
         // The state is allocated before the context because the context is
         // handed its address, and it is leaked out of its box here so that
@@ -485,15 +617,32 @@ impl<'a> GgufEngine<'a> {
             },
             None => params,
         };
-        let context_result =
+        // SCL-3: the window reopens for a further context's making, and what
+        // it catches is that context's. A record the capture lost is said on
+        // the operator's channel rather than read as an empty placement.
+        let new_context = || {
             model
                 .model()
                 .new_context(backend, params)
                 .map_err(|error| DecodeFault::Engine {
                     detail: format!("new_context: {error}"),
+                })
+        };
+        let (context_result, placement) = if observe {
+            let (made, caught) = crate::lora::observation::caught_during(new_context);
+            let placement = caught
+                .map(|records| placement_lines(&records))
+                .unwrap_or_else(|why| {
+                    eprintln!("{}", placement_unrecorded_line(attach_at, &why));
+                    Vec::new()
                 });
+            (made, placement)
+        } else {
+            (new_context(), Vec::new())
+        };
         // ADP-2: the first session's cache records are in, and the placement
-        // window closes. Every later open finds it closed.
+        // window closes. Every later open finds it closed, and a further
+        // context's making closes the window it reopened.
         crate::lora::observation::close_window();
         let context = match context_result {
             Ok(context) => context,
@@ -502,17 +651,21 @@ impl<'a> GgufEngine<'a> {
                     // No context survived to retain this allocation.
                     drop(unsafe { Box::from_raw(state.as_ptr()) });
                 }
-                return Err(error);
+                return Err(create(error));
             }
         };
 
         // LORA-4: attach before the caller can decode even one prefix token.
         // Every recreated context comes through this same open operation.
+        // SCL-3: once, at the context's scale, and at `0` not at all: the
+        // base model is a context with nothing attached.
+        let attached = crate::decoder::scales::attached_at(attach_at)
+            .and_then(|scale| model.adapter.as_ref().map(|adapter| (adapter, scale)));
         let context = match crate::lora::attach_before_use(
             context,
-            model.adapter.as_ref(),
-            |context, adapter| {
-                context.lora_adapter_set(&mut adapter.handle.borrow_mut(), adapter.identity.scale)
+            attached.as_ref(),
+            |context, (adapter, scale)| {
+                context.lora_adapter_set(&mut adapter.handle.borrow_mut(), *scale)
             },
         ) {
             Ok(context) => context,
@@ -521,21 +674,26 @@ impl<'a> GgufEngine<'a> {
                     // LORA-5: destroy the failed context before its callback state.
                     drop(unsafe { Box::from_raw(state.as_ptr()) });
                 }
-                return Err(Self::engine_fault(format!(
-                    "adapter attachment failed: {error}"
-                )));
+                return Err(MakeFailure {
+                    stage: ScaleStage::Attach,
+                    fault: Self::engine_fault(format!("adapter attachment failed: {error}")),
+                });
             }
         };
 
-        Ok(GgufEngine {
-            context,
-            sampler: None,
-            candidates: LlamaTokenDataArray::new(Vec::new(), false),
-            logits_at: None,
-            closed: false,
-            tap,
-            set,
-        })
+        Ok((
+            GgufEngine {
+                context,
+                sampler: None,
+                candidates: LlamaTokenDataArray::new(Vec::new(), false),
+                logits_at: None,
+                closed: false,
+                tap,
+                set,
+                attached: attached.map(|(_, scale)| scale),
+            },
+            placement,
+        ))
     }
 
     /// The sampler chain, built from one generation's carried values and its
@@ -700,24 +858,11 @@ impl Backend for GgufEngine<'_> {
         // window's accept below both take the ids, and a token the engine
         // cannot represent refuses before anything is decoded.
         let ids = Self::engine_ids(tokens)?;
-        let mut batch = LlamaBatch::new(ids.len(), 1);
         let last = ids.len() - 1;
-        for (offset, id) in ids.iter().enumerate() {
-            // **The addition needs no overflow check and carries none.** The
-            // review asked for one, and there is no input that reaches it:
-            // offsets run from zero, so the first pass converts `position`
-            // itself, and any position large enough to overflow a `usize` when
-            // an offset is added has already failed this conversion and
-            // returned. A guard here would be a mechanic whose premise the
-            // loop's own order removes.
-            let pos = i32::try_from(position + offset)
-                .map_err(|_| Self::engine_fault("position exceeds the engine's range"))?;
-            // **Logits are asked for on the last token only.** Every earlier
-            // token is context being made resident, and asking for its
-            // distribution would allocate a vocabulary-wide buffer per token
-            // for a reading nothing takes.
+        let mut batch = LlamaBatch::new(ids.len(), SEQUENCES as i32);
+        for entry in batch_plan(&ids, position)? {
             batch
-                .add(*id, pos, &[0], offset == last)
+                .add(entry.token, entry.position, entry.sequences, entry.logits)
                 .map_err(|error| Self::engine_fault(format!("batch add: {error}")))?;
         }
         self.context
@@ -861,6 +1006,13 @@ impl Backend for GgufEngine<'_> {
 
     fn take_columns(&mut self) -> Option<Vec<Vec<f32>>> {
         self.tap_mut().and_then(|state| state.take_columns())
+    }
+
+    fn made_with(&self) -> super::backend::MadeWith {
+        super::backend::MadeWith {
+            attached: self.attached,
+            readout: self.tap.is_some(),
+        }
     }
 
     fn close(&mut self) {

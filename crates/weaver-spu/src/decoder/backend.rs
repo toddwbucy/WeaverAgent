@@ -183,8 +183,27 @@ pub trait Backend {
         None
     }
 
+    /// **What the context was made with** (the adapter scale amendment
+    /// SCL-3): the scale its adapter was attached at, `None` where nothing
+    /// was attached, and whether the readout tap was installed. Read by the
+    /// device rows, which judge that a context named for a scale runs at it.
+    /// Default nothing attached and no tap, which is every engine that
+    /// attaches no adapter and taps nothing.
+    fn made_with(&self) -> MadeWith {
+        MadeWith::default()
+    }
+
     /// Release the engine's resources.
     fn close(&mut self);
+}
+
+/// What a context was made with, as [`Backend::made_with`] answers it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct MadeWith {
+    /// The scale the adapter was attached at, `None` where none was.
+    pub attached: Option<f32>,
+    /// Whether the readout tap was installed at the context's making.
+    pub readout: bool,
 }
 
 /// How a family's flush reaches its fixed outcome, per Spec section 4.4.

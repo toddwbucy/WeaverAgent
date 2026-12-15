@@ -123,7 +123,8 @@ never its success, and what a death means is section 5's.
 
 ## 2. The exchanges
 
-Six exchanges and one emission. The exchanges are opened by the harness.
+Six exchanges, the two the replay alone sends for the adapter's scale (below), and one
+emission. The exchanges are opened by the harness.
 The emission is the SPU's fault report, the origination the residency
 contract deferred, arriving here because the faults it carries are
 decode-domain traffic, and it is an emission rather than a fifth exchange
@@ -385,6 +386,71 @@ organ choosing the span would be an organ judging what a context is worth.
 seam stays append-only: whatever should stand where the span stood arrives
 as the next delta and lands at the end.
 
+**One context per scale**, on the operator's approval of 2026-12-15
+(`weaver-spu-adapter-scale-Spec-amendment`, SCL-2 and SCL-3). A KV cache holds tokens
+computed at one scale, and no cache is extended, re-fed, read or measured at another.
+So the SPU holds one context for each scale the session uses: the load's, which the
+open makes at the declared scale, and at most one more. Each is attached once at its
+scale before its first token and never set again, and all share the resident model and
+the resident adapter. A context at scale 0 attaches no adapter: it is the base model.
+Each context keeps its own resident tokens, so each side of a translation keeps its own
+history.
+
+**The scale rides every exchange that reaches a context.** Append and generate, the
+re-feed, the delta measurement (`MeasureDelta`), the flush and the elision each carry
+`scale`, present always: `null`, or a finite f32 at least 0. `null` means the declared
+scale where an adapter is resident, and base-only where none is, on every exchange: the
+harness carries the model binding unread, so the SPU resolves `null`.
+
+- On append and generate, `scale` is the decode ask's argument unchanged
+  (`weaver-harness-loop-contract` section 2.2). A generation at a scale with no context
+  makes one: the SPU decodes the identity prefix alone into it at that scale, then
+  appends the generation's delta. The identity prefix is never decoded at another scale
+  and copied in.
+- On the re-feed, `scale` is the number the generation's record names, or `null` where
+  the record's `adapter` is `null`, a base-only load's generation.
+- The delta measurement at a scale with no context answers as that context would stand
+  once made, the identity prefix resident and the session's capacity, and makes no
+  context.
+- The flush and the elision at a scale with no context cut nothing and refuse (section
+  5).
+
+**Open a scale and close a scale, which the replay alone sends.** `OpenScale` carries a
+`scale` other than the declared one and opens that scale's context as a generation
+would, answering its opening. `CloseScale` carries one and closes that scale's context,
+answering the scale closed. The replay sends `OpenScale` where the record holds a
+`model.context` event of a scale other than the declared one, and `CloseScale` where it
+holds a cut refused `ScaleCacheFailed`, which closed a context. A cut the record shows
+refused that way is not sent again: `CloseScale` stands in its place. So the replay opens
+and closes contexts at the points the run did, whatever its own engine would do there,
+and the bound counts as the run's did. In the replay a re-feed at a scale with no
+context refuses, since only `OpenScale` opens one there. Neither directive is the
+residency seam's release, which ends the residency.
+
+**Every answer names the scale it ran at.** The SPU answers the resolved number, or
+`null` for a base-only load, on each generation's answer, the flush confirmation, the
+elision confirmation and the delta measurement's answer. A refusal carries a scale only
+where its case is the scale's own, `ScaleCacheBound`, `ScaleCacheFailed` and
+`NoScaleContext`, and the record names any refused ask's scale from the ask the harness
+sent (below). The harness
+authors the record's `flush` and `elision` events from the answer's number and not from
+the loop's argument. It learns the declared scale from the open's answer, whose
+`adapter` member it already validates, and resolves a loop's `null` to that number
+wherever it keys by scale. **Each new context's opening is reported on the first answer
+after the context stands**, whatever the generation that made it does next, and the
+harness writes it as a `model.context` event before that answer's own events, a
+generation's or a refusal's (`weaver-trace-Spec` section 3).
+
+**Scales compare as f32 values.** Two numbers that narrow to the same f32 name the same
+scale. `0.0` and `-0.0` compare equal and name one context, and every record writes the
+scale `0` as `0`, never `-0`.
+
+**A re-fill keeps its context's scale.** A flush on a family whose state cannot roll
+back, and every elision, clear the context and re-fill the kept tokens on the same
+context, its attachment and its scale standing. A re-fill that fails on the load's
+context closes the session, as before. One that fails on another context refuses and
+closes that context alone, the load's context and the session standing (section 5).
+
 **Report a fault.** Emitted by the SPU, the seam's one SPU-originated
 message and not an exchange, carrying a `fault-report` naming a case of
 `weaver-spu-PRD` section 13.10 that arose outside any outstanding
@@ -419,6 +485,14 @@ kinds of traffic being the decoder-cut ruling's whole point.
   while one is outstanding is refused and not queued, one turn behind
   one intent, per the grammar. The rule is per residency, on
   the operator's ruling of 2026-12-09, "Serial rules are per residency."
+  Two contexts do not let two generations run at once
+  (`weaver-spu-adapter-scale-Spec-amendment`, SCL-3).
+- `OpenScale` and `CloseScale` are the replay's alone. `OpenScale` at a scale that has
+  a context, and either directive at the declared scale, is out of order. A
+  `CloseScale` at a scale with no context refuses as a cut there does (section 5).
+- A new context's opening crosses as the `context` intermediate, sent before the
+  generation's stream, so it precedes that generation's answer or its refusal, and its
+  `model.context` precedes their events in the record.
 - Cancel is valid only after the session opens, and at rest it answers at
   rest, the validity window being the session rather than the generation.
 - Flush is valid only between generations. A flush while a generation is in
@@ -549,6 +623,28 @@ Refusals are typed and enumerable. The cases:
   registry - no admitted re-feed permission, or an empty recorded path -
   the registry being that clause's and this list citing it, the session and
   ordering arms above covering the re-feed as they cover every ask
+- the carried scale, before any append, per
+  `weaver-spu-adapter-scale-Spec-amendment` SCL-2:
+  - a number with no adapter resident, `0` included, or where the native decoder serves
+    the load: `ScaleWithoutAdapter`
+  - a number below 0, or one that is not finite on the SPU's read:
+    `SamplingOutOfRange` naming the member `Scale`. JSON spells no infinity and no NaN,
+    and a non-finite f32 serializes as `null`, which here means the declared scale, so
+    every writer refuses a non-finite scale before it serializes one and never sends it
+    as `null`. The SPU's refusal meets only a number that narrows to infinity on its
+    read, as `1e39` does
+  - a scale that needs a context beyond the bound of two per session, the load's and
+    one more: `ScaleCacheBound`, on a generation and on a delta measurement alike. No
+    context is dropped to make room
+  - a context the engine cannot make: `ScaleCacheFailed`, naming the stage, `create`
+    where the context is not made, `attach` where the attachment fails, `prefix` where
+    the identity prefix's decode into it fails, and `refill` where a cut's re-fill on
+    it fails. The half-made or failed context is closed, and the other contexts, their
+    resident tokens and the session stand. A failure on the load's context, and a
+    failure of a generation's own decode after its context stood, are decode-engine
+    failures, as before
+  - a flush, an elision, a re-feed in the replay, or a `CloseScale`, at a scale with no
+    context: `NoScaleContext`, cutting nothing
 
 **Every refusal on this seam is clerked, and the harness is the party that
 clerks it.** Per the operator's ruling of 2026-08-22. The SPU answers the
@@ -556,7 +652,9 @@ refusal and the harness authors the record's `refusal` event from it, naming
 the ask it sent beside the case the SPU returned, per `weaver-trace-PRD`
 section 3.1's twenty-first kind. **A flush's `keep`, an elision's span and
 an append's sampling set and bound ride the record because no other event
-holds them**: a refused generation writes no request. The open's
+holds them**: a refused generation writes no request. Each ask's `scale` rides the
+record the same way, and a cut refused `ScaleCacheFailed` records the refusal with its scale, so the record holds
+the close of that context. The open's
 messages, the append's delta, and the cancel's turn are named without being
 reproduced, each reaching the record under its own kind before the exchange
 this seam refused. A re-feed's values are named too, because the recorded

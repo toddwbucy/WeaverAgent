@@ -1522,6 +1522,7 @@ fn an_elision_refuses_a_turn() {
             to: 57,
             resident_before: 1237,
             resident_after: 1221,
+            scale: None,
         }))
     };
     r.submit(event(Kind::Elision, None, span()))
@@ -1616,6 +1617,7 @@ fn a_recall_carries_a_turn_from_the_relay_port_alone_and_names_what_answered() {
         keep: 712,
         resident_before: 27196,
         resident_after: 712,
+        scale: None,
     }));
     assert!(
         r.submit(event(Kind::Recall, None, counts)).is_err(),
@@ -1728,6 +1730,7 @@ fn a_restored_message_is_turnless_and_carries_the_message_whole() {
         keep: 712,
         resident_before: 27196,
         resident_after: 712,
+        scale: None,
     }));
     assert!(
         r.submit(event(Kind::MessageRestored, None, counts))
@@ -1799,6 +1802,7 @@ fn a_save_point_is_turnless_and_carries_its_own_payload() {
         keep: 712,
         resident_before: 27196,
         resident_after: 712,
+        scale: None,
     }));
     assert!(
         r.submit(event(Kind::SavePoint, None, counts)).is_err(),
@@ -1851,6 +1855,7 @@ fn a_score_is_turnless_and_carries_the_verdict_and_its_terms() {
         keep: 712,
         resident_before: 27196,
         resident_after: 712,
+        scale: None,
     }));
     assert!(
         r.submit(event(Kind::Score, None, counts)).is_err(),
@@ -2159,6 +2164,7 @@ fn an_unrecovered_call_is_turned_and_carries_its_own_payload() {
         keep: 712,
         resident_before: 27196,
         resident_after: 712,
+        scale: None,
     }));
     assert!(
         r.submit(event(Kind::ModelUnrecoveredCall, Some("t-1"), counts))
@@ -2171,7 +2177,8 @@ fn an_unrecovered_call_is_turned_and_carries_its_own_payload() {
 /// **A flush is turn-optional and carries its `keep`**, per
 /// `weaver-trace-Spec` section 3 as of 2026-12-02: a loop's flush asked in a
 /// pass carries the pass's turn, loop 0's own flushes carry none, and the
-/// payload renders `keep` first, then the two resident counts.
+/// payload renders `keep` first, then the two resident counts, then the
+/// scale of the context it cut (`null` on a base-only load, SCL-4).
 ///
 /// Perturbations: put `Kind::Flush` back in `turn_forbidden` and the turned
 /// flush refuses; drop `keep` from `FlushCounts` and the rendering assertion
@@ -2186,6 +2193,7 @@ fn a_flush_is_turn_optional_and_carries_its_keep() {
             keep: 712,
             resident_before: 27196,
             resident_after: 712,
+            scale: None,
         }))
     };
     r.submit(event(Kind::Flush, None, counts()))
@@ -2203,9 +2211,9 @@ fn a_flush_is_turn_optional_and_carries_its_keep() {
     for line in &lines {
         assert!(
             line.contains(
-                "\"payload\":{\"keep\":712,\"resident_before\":27196,\"resident_after\":712}"
+                "\"payload\":{\"keep\":712,\"resident_before\":27196,\"resident_after\":712,\"scale\":null}"
             ),
-            "keep first, then the counts: {line}"
+            "keep first, then the counts, then the scale: {line}"
         );
     }
     assert!(!lines[0].contains("\"turn\""), "{}", lines[0]);
@@ -2830,4 +2838,74 @@ fn an_admin_act_is_turnless_and_bounded() {
         .submit(event(Kind::AdminAct, None, Some(admin_act(300))))
         .unwrap();
     assert_eq!(next, Sequence(2), "the refused records took no sequence");
+}
+
+/// **`model.context` is turn-optional and renders its members in order**
+/// (the adapter scale amendment, SCL-4): the load's context is written right
+/// after `load` with its scale and adapter alone, and a context a generation
+/// makes falls inside its turn with the prefix and the placement records
+/// too. The placement is the SPU's account, spliced.
+///
+/// Perturbations: drop `Kind::ModelContext` from the turn-optional set and
+/// one of the two submissions refuses; drop the `skip_serializing_if` on
+/// `prefix` and the load's line carries a `null` it must not.
+#[test]
+fn a_model_context_is_turn_optional_and_renders_its_members() {
+    let (mut r, _path) = recorder();
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    let adapter = || {
+        Some(weaver_trace::ContextAdapter {
+            artifact: "/models/adapter.gguf".into(),
+            sha256: "a".repeat(64),
+        })
+    };
+    r.submit(event(
+        Kind::ModelContext,
+        None,
+        Some(Payload::ModelContext(weaver_trace::ModelContext {
+            scale: Some(1.0),
+            adapter: adapter(),
+            prefix: None,
+            placement: None,
+        })),
+    ))
+    .expect("the load's context is turnless");
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
+        .unwrap();
+    r.submit(event(
+        Kind::ModelContext,
+        Some("t-1"),
+        Some(Payload::ModelContext(weaver_trace::ModelContext {
+            scale: Some(0.5),
+            adapter: adapter(),
+            prefix: Some(vec![7, 8, 9]),
+            placement: Some(
+                weaver_trace::raw_payload(r#"["llama_context: n_ctx = 512"]"#).unwrap(),
+            ),
+        })),
+    ))
+    .expect("a context a generation makes carries its turn");
+    let lines: Vec<String> = r
+        .structure()
+        .by_kind(Kind::ModelContext)
+        .map(|record| record.line.to_string())
+        .collect();
+    assert_eq!(lines.len(), 2);
+    let sha = "a".repeat(64);
+    assert!(
+        lines[0].contains(&format!(
+            "\"payload\":{{\"scale\":1.0,\"adapter\":{{\"artifact\":\"/models/adapter.gguf\",\"sha256\":\"{sha}\"}}}}"
+        )),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[1].contains(&format!(
+            "\"payload\":{{\"scale\":0.5,\"adapter\":{{\"artifact\":\"/models/adapter.gguf\",\"sha256\":\"{sha}\"}},\"prefix\":[7,8,9],\"placement\":[\"llama_context: n_ctx = 512\"]}}"
+        )),
+        "{}",
+        lines[1]
+    );
+    assert!(lines[1].contains("\"turn\":\"t-1\""), "{}", lines[1]);
 }

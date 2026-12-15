@@ -12,6 +12,7 @@
 //! seam between is `backend.rs`, and the loop that drives it is `session.rs`.
 
 pub mod backend;
+pub mod scales;
 pub mod session;
 
 /// The GGUF backend. llama.cpp holds the resident model and the engine

@@ -100,6 +100,7 @@
 mod assembly;
 mod authorship;
 mod channel;
+mod contexts;
 mod engine;
 mod failure;
 mod lifecycle;

@@ -35,6 +35,7 @@ fn append() -> TokenDirective {
         tool_schemas: vec!["second".into(), "first\nlast".into()],
         sampling: sampling(),
         max_tokens: 42,
+        scale: None,
     }
 }
 
@@ -43,6 +44,7 @@ fn measure() -> TokenDirective {
         keep: u64::MAX,
         delta: delta(),
         tool_schemas: vec!["second".into(), "first\nlast".into()],
+        scale: None,
     }
 }
 
@@ -69,6 +71,7 @@ fn measured() -> TokenAnswer {
         keep: 91,
         input_tokens: u64::MAX,
         capacity: 32768,
+        scale: None,
     }
 }
 
@@ -83,7 +86,7 @@ fn append_keeps_internal_tag_and_exact_ordered_schemas() {
             r#"{"role":"user","content":[{"type":"text","text":"Read item."}]}],"#,
             r#""tool_schemas":["second","first\nlast"],"#,
             r#""sampling":{"temperature":0.5,"top_k":40,"top_p":0.75,"repetition_penalty":1.25,"#,
-            r#""repetition_window":64,"seed":18446744073709551615},"max_tokens":42}"#,
+            r#""repetition_window":64,"seed":18446744073709551615},"max_tokens":42,"scale":null}"#,
         )
     );
     assert_eq!(
@@ -101,7 +104,7 @@ fn measure_keeps_internal_tag_and_full_numeric_keep() {
         concat!(
             r#"{"kind":"measure_delta","keep":18446744073709551615,"delta":["#,
             r#"{"role":"user","content":[{"type":"text","text":"Read item."}]}],"#,
-            r#""tool_schemas":["second","first\nlast"]}"#,
+            r#""tool_schemas":["second","first\nlast"],"scale":null}"#,
         )
     );
     assert_eq!(
@@ -254,7 +257,7 @@ fn measured_has_exact_required_numeric_body_without_capping_count() {
         bytes,
         concat!(
             r#"{"kind":"delta_measured","body":{"resident":127,"prefix_tokens":13,"#,
-            r#""keep":91,"input_tokens":18446744073709551615,"capacity":32768}}"#,
+            r#""keep":91,"input_tokens":18446744073709551615,"capacity":32768,"scale":null}}"#,
         )
     );
     assert_eq!(serde_json::from_str::<TokenAnswer>(&bytes).unwrap(), value);
@@ -271,6 +274,11 @@ fn every_proposal_member_is_required_and_null_is_not_a_default() {
                 serde_json::from_str::<TokenDirective>(&missing.to_string()).is_err(),
                 "absent {field} must refuse: {missing}"
             );
+            // `scale` is the one member whose `null` is a value: the
+            // declared scale (the adapter scale amendment SCL-2).
+            if field == "scale" {
+                continue;
+            }
             let mut null = canonical.clone();
             null[field] = Value::Null;
             assert!(
@@ -286,11 +294,13 @@ fn every_proposal_member_is_required_and_null_is_not_a_default() {
             tool_schemas: vec![],
             sampling: sampling(),
             max_tokens: 0,
+            scale: None,
         },
         TokenDirective::MeasureDelta {
             keep: 0,
             delta: vec![],
             tool_schemas: vec![],
+            scale: None,
         },
     ] {
         let bytes = serde_json::to_string(&proposal).unwrap();
@@ -319,6 +329,7 @@ fn every_carried_member_is_required_and_no_seventh_is_read() {
         rendered: "r".into(),
         path: vec![1],
         sampling: sampling(),
+        scale: None,
     };
     for directive in [append(), refeed] {
         let canonical = serde_json::to_value(&directive).unwrap();
@@ -358,7 +369,8 @@ fn every_answer_fact_is_required_and_null_is_not_a_default() {
             );
             // The floor carries opaque boxes. Their null/object/content check
             // belongs to HARNESS-OPEN, not this shared vocabulary.
-            if matches!(field.as_str(), "request" | "measurement") {
+            // `scale`'s `null` is a value: the base-only load (SCL-2).
+            if matches!(field.as_str(), "request" | "measurement" | "scale") {
                 continue;
             }
             let mut null = canonical.clone();
@@ -437,10 +449,18 @@ fn all_measurement_counts_keep_the_u64_number_domain() {
             );
         }
     }
+    // The scale is present, so each refusal below is the keep's own.
+    let measure = |keep: &str| {
+        format!(
+            "{{\"kind\":\"measure_delta\",\"keep\":{keep},\"delta\":[],\"tool_schemas\":[],\"scale\":null}}"
+        )
+    };
+    assert!(
+        serde_json::from_str::<TokenDirective>(&measure("1")).is_ok(),
+        "a valid keep parses"
+    );
     for invalid in ["-1", "1.5", "\"1\"", "true", "[]", "18446744073709551616"] {
-        let bytes = format!(
-            "{{\"kind\":\"measure_delta\",\"keep\":{invalid},\"delta\":[],\"tool_schemas\":[]}}"
-        );
+        let bytes = measure(invalid);
         assert!(
             serde_json::from_str::<TokenDirective>(&bytes).is_err(),
             "{bytes}"
@@ -456,7 +476,10 @@ fn measurement_refusals_carry_the_exact_requested_keep() {
         (TokenRefusal::MalformedDelta, "malformed_delta"),
     ] {
         let value = RefusalRecord::Decode {
-            asked: TokenAsk::MeasureDelta { keep: u64::MAX },
+            asked: TokenAsk::MeasureDelta {
+                keep: u64::MAX,
+                scale: None,
+            },
             refusal,
         };
         let bytes = serde_json::to_string(&value).unwrap();
@@ -465,7 +488,7 @@ fn measurement_refusals_carry_the_exact_requested_keep() {
             format!(
                 concat!(
                     "{{\"seam\":\"decode\",\"asked\":{{\"ask\":\"measure_delta\",",
-                    "\"keep\":18446744073709551615}},\"refusal\":{{\"kind\":\"{}\"}}}}"
+                    "\"keep\":18446744073709551615,\"scale\":null}},\"refusal\":{{\"kind\":\"{}\"}}}}"
                 ),
                 kind,
             )
@@ -494,6 +517,7 @@ fn refeed_keeps_its_recorded_rendering_and_path_without_schema_member() {
         rendered: "recorded\nbytes".into(),
         path: vec![0, u32::MAX],
         sampling: sampling(),
+        scale: None,
     };
     let bytes = serde_json::to_string(&directive).unwrap();
     assert_eq!(
@@ -501,7 +525,8 @@ fn refeed_keeps_its_recorded_rendering_and_path_without_schema_member() {
         concat!(
             r#"{"kind":"re_feed","turn":"replay-1","rendered":"recorded\nbytes","#,
             r#""path":[0,4294967295],"sampling":{"temperature":0.5,"top_k":40,"top_p":0.75,"#,
-            r#""repetition_penalty":1.25,"repetition_window":64,"seed":18446744073709551615}}"#,
+            r#""repetition_penalty":1.25,"repetition_window":64,"seed":18446744073709551615},"#,
+            r#""scale":null}"#,
         )
     );
     assert_eq!(

@@ -43,7 +43,7 @@ fn diagnostic_open_retains_each_evidence_cause_and_the_original_refusal() {
             diagnostic,
         );
         peer.join().unwrap();
-        result
+        result.map(|(limit, _)| limit)
     }
     let raw = |value: serde_json::Value| {
         serde_json::value::RawValue::from_string(value.to_string()).unwrap()
@@ -363,7 +363,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
                 drain_bound: None,
                 wind_down_bound: None,
             },
-            fullness: None,
+            contexts: crate::contexts::Contexts::default(),
             pressure_reported: false,
             turn_in_flight: turn.map(|t| TurnKey(t.to_string())),
             spu_ordinal: 0,
@@ -4124,6 +4124,7 @@ fn the_turn_rehearses_on_the_device() {
         kinds,
         vec![
             "load",
+            "model.context",
             "turn.started",
             "message.user",
             "model.request",
@@ -4939,6 +4940,7 @@ fn a_leave_against_late_stand_ins(
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         let _ = sock_send(
             far.as_raw_fd(),
@@ -6349,6 +6351,7 @@ fn a_leave_whose_gate_dies(
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         let _ = sock_send(
             far.as_raw_fd(),
@@ -6537,6 +6540,7 @@ fn a_turn_whose_gate_dies(
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         let _ = sock_send(
             far.as_raw_fd(),
@@ -6786,6 +6790,7 @@ fn a_turn_refused_with_the_spu_alive_and_a_leave_held_stays_graceful() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -7033,7 +7038,7 @@ fn answer_appends(far: crate::channel::ChildEnd, mark: impl Fn() + Send + 'stati
                 measurement: serde_json::value::RawValue::from_string(
                     r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#.into(),
                 )
-                .unwrap(),
+                .unwrap(), scale: None,
             });
             let _ = send(
                 fd,
@@ -7849,6 +7854,7 @@ fn a_graceful_leave_heard_mid_turn_is_carried_out_after_the_turn() {
             measurement,
             resident: 64,
             capacity: 4096,
+            scale: None,
         });
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -8129,6 +8135,7 @@ fn a_gate_dying_during_a_call_with_a_leave_held_forces_the_leave() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -8577,6 +8584,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
             measurement,
             resident: 64,
             capacity: 4096,
+            scale: None,
         });
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -8979,6 +8987,7 @@ fn the_turn_key_stands_while_a_turn_runs() {
             measurement,
             resident: 64,
             capacity: 4096,
+            scale: None,
         });
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -9605,6 +9614,7 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -9901,6 +9911,7 @@ fn a_forced_leave_closes_a_call_its_gate_never_answers_within_the_lower_bound() 
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -10049,6 +10060,7 @@ fn containment_a_live_gates_bad_frame_kills_nothing() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -10261,7 +10273,7 @@ fn opening_requires_the_complete_paired_answer_and_not_a_measurement() {
             Err(LifecycleRefusal::NoResidency),
         ),
         (
-            r#"{"kind":"delta_measured","body":{"resident":20,"prefix_tokens":20,"keep":20,"input_tokens":9,"capacity":4096}}"#,
+            r#"{"kind":"delta_measured","body":{"resident":20,"prefix_tokens":20,"keep":20,"input_tokens":9,"capacity":4096,"scale":null}}"#,
             Err(LifecycleRefusal::DeviceCannotAdmit),
         ),
         (
@@ -10288,7 +10300,8 @@ fn opening_requires_the_complete_paired_answer_and_not_a_measurement() {
             send(peer.as_fd().as_raw_fd(), body.as_bytes(), MsgFlags::empty()).unwrap();
         });
         assert_eq!(
-            open_session(&decode, SessionId("paired-open".into()), vec![], false),
+            open_session(&decode, SessionId("paired-open".into()), vec![], false)
+                .map(|(limit, _)| limit),
             expected
         );
         task.join().unwrap();
@@ -10509,6 +10522,7 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
                 measurement,
                 resident,
                 capacity: 4096,
+                scale: None,
             });
             let bytes = serde_json::to_vec(&answer).expect("answer renders");
             sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -10721,4 +10735,42 @@ fn each_end_a_loop_chooses_reaches_the_dialer() {
         matches!(harness.state, ChannelState::Entered(_)),
         "service goes on"
     );
+}
+
+/// **The load's context is recorded after `load`, with its declared scale
+/// and the adapter's identity alone** (`weaver-trace-Spec` section 3,
+/// SCL-4): no prefix and no placement, so the Open's evidence stays out of
+/// the record.
+///
+/// Perturbation: write the Open measurement's prefix into the load's
+/// context, or drop its adapter, and this fails.
+#[test]
+fn the_loads_context_follows_load_with_its_scale_and_adapter_alone() {
+    let (mut run, _admin, scratch) = entered_run(None);
+    run.contexts = crate::contexts::Contexts::load(
+        Some(0.5),
+        Some(weaver_trace::ContextAdapter {
+            artifact: "/models/a.gguf".into(),
+            sha256: "d".repeat(64),
+        }),
+    );
+    run.record_load_context().expect("the context is recorded");
+    let _ = run
+        .recorder
+        .drain_by(std::time::Instant::now() + std::time::Duration::from_secs(5));
+    let held = std::fs::read_to_string(&scratch.0).expect("the sink reads back");
+    let events: Vec<serde_json::Value> = held
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line parses"))
+        .collect();
+    let kinds: Vec<&str> = events.iter().filter_map(|e| e["kind"].as_str()).collect();
+    assert_eq!(kinds, ["load", "model.context"], "{kinds:?}");
+    assert_eq!(
+        events[1]["payload"],
+        serde_json::json!({
+            "scale": 0.5,
+            "adapter": {"artifact": "/models/a.gguf", "sha256": "d".repeat(64)},
+        })
+    );
+    assert!(events[1].get("turn").is_none(), "turnless");
 }

@@ -3,7 +3,10 @@
 **Status:** DRAFT. Version 4 of the loop seam, `weaver-loop/4`, on the operator's
 rulings of 2026-12-02 (Loop Page v0.3, amendment 2, with the answers to its survey), for
 the state write, the planning seat's acceptance of 2026-12-03 of act 4's plan, and, for
-the named query, the operator's rulings of 2026-12-11. It governs the loop seam: how the
+the adapter's scale, the operator's approval of 2026-12-15
+(`weaver-spu-adapter-scale-Spec-amendment`, SCL-0 and SCL-1). The named query, on the
+operator's rulings of 2026-12-11, is drafted here ahead of its code, and its code act
+takes version 5 (section 0). It governs the loop seam: how the
 operator's wires ask the harness, one socket, one closed list of asks, and who ends a
 turn. Merged on the operator's call like every document.
 
@@ -49,15 +52,22 @@ is stated in section 2.4 as its own.
 **What builds against version 4:** version 2's turn split (the bracket per pass and the
 decode port), its relay with the record of every ask, and its board client and runner,
 and version 3's state write and read (`write` and `read` in section 2.2), all of which
-stand. Then the named query (`query` in section 2.2), whose code act adds the query
-port, the relay's row, the member's ask and the board's method. **The version is the
+stand. Then the adapter's scale: `decode`, `flush` and `fullness` each carry `scale`
+(section 2.2, the adapter scale amendment, SCL-1). **The named query (`query` in section
+2.2) is not version 4's.** The query ask's code has not landed, and the scale takes the
+next number after the one the code speaks, version 3. The query ask's code act takes
+`weaver-loop/5`, and amends this text in its own act, adding the query port, the
+relay's row, the member's ask and the board's method. **The version is the
 runner's and the relay's, not the wire file's.** The runner sends the `hello` with its
 own version (section 7), and a wire file names none. A runner of another version does
 not run under this relay: its `hello` names the other version and the load refuses it
 (section 3.1), so a runner and a relay installed out of step are refused at the load and
 not broken in a pass. A wire file written for version 2 or 3 runs under version 4's
-runner unchanged, since every ask of those versions keeps its form and its row's
-meaning.
+runner unchanged: every ask of those versions keeps its row's meaning, and the board
+sends `scale` `null`, the declared scale, on `decode`, `flush` and `fullness` where the
+wire file names none (section 7). A frame written for version 3 sends those three asks
+without `scale`, and breaks (section 4), so a frame fixture carried forward adds
+`"scale": null` to each of the three.
 
 **The relay names only what it can see.** Every break in section 4 is one the relay
 observes on its own end, and each has a test that fails when the relay stops refusing
@@ -89,8 +99,11 @@ a break. A derive over `u64` takes `-0`, so the relay checks integers by hand, a
 board client reads each integer from its literal text. **A temperature** is a JSON number
 written with no sign, read as a double, and carried as the decode wire's `f32` rounded to
 nearest. `true` where it stands is a break, and so is a value that rounds to infinity.
-**Strings** hold Unicode scalar values only: an escape that decodes to a lone surrogate
-is a break.
+**A scale** is `null` or a JSON number, read as a double and narrowed to `f32` rounded to
+nearest (the adapter scale amendment, SCL-1). A number below 0 is a break, and so is one
+that is not finite once narrowed, `1e39` for one. `-0` is `0`. `true` or a string where
+it stands is a break. **Strings** hold Unicode scalar values only: an escape that
+decodes to a lone surrogate is a break.
 
 ### 2.1 The five kinds
 
@@ -124,11 +137,11 @@ Row 11, `end`, and the frame `refuse`, row 12, end the pass and are answered by 
 | --- | --- | --- | --- | --- | --- |
 | 1 | `seated` | none | `seated()` | `true` or `false` | `loop.ask` |
 | 2 | `first_turn` | none | `assembled()`, true where absent or empty | `true` or `false` | `loop.ask` |
-| 3 | `fullness` | none | `fullness()` | `null`, or `{"resident": n, "capacity": n}` | `loop.ask` |
-| 4 | `flush` | `keep`: integer | `flush(keep)` | `null`, or `{"resident_before": n, "resident_after": n}` | `flush` or the refusal, then `loop.ask` |
+| 3 | `fullness` | `scale`: `null` or a number (below), present either way | `fullness(scale)` | `null`, or `{"resident": n, "capacity": n}` | `loop.ask` |
+| 4 | `flush` | `keep`: integer, and `scale`: `null` or a number (below), present either way | `flush(keep, scale)` | `null`, or `{"resident_before": n, "resident_after": n}` | `flush` or the refusal, then `loop.ask` |
 | 5 | `recall` | `last_turns`: integer or `null`, present either way | `recall(last_turns)` | `null`, or a list of recalled events (below) | `recall`, then `loop.ask` |
 | 6 | `shape` | none | `session_shape()` | `null`, or `{"runs": [{"run": s, "kinds": [[s, n], ...]}, ...]}` | `loop.ask` |
-| 7 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); each present either way | `decode(tag, delta, sampling, adapter)`, `tag` the ask's | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
+| 7 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); `scale`: `null` or a number (below); each present either way | `decode(tag, delta, sampling, adapter, scale)`, `tag` the ask's | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
 | 8 | `write` | `key`: a string; `value`: a written value (below) | `write(key, value)` | `true` or `false` | `state.write`, then `loop.ask` |
 | 9 | `read` | `key`: a string | `read(key)` | `null`, `{"found": false}` or `{"found": true, "value": v}` | `loop.ask` |
 | 10 | `query` | `name`: a string; `params`: an object (below); both present always | `query(name, params)` | `null`, `{"refused": r}` or `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}` | `loop.ask` |
@@ -141,9 +154,10 @@ Row 11, `end`, and the frame `refuse`, row 12, end the pass and are answered by 
   carrying the ask, its tag, its arguments and the value returned, per
   `weaver-trace-Spec` section 3. `end` and `refuse` author no `loop.ask`: the turn's
   close records them.
-- **`recall`, `decode` and `end` carry their arguments either way.** `last_turns`,
-  `sampling`, `adapter` or `reply` absent is a break. A derive over an `Option` takes a
-  missing member as `None`, so the relay checks their presence by hand.
+- **`fullness`, `flush`, `recall`, `decode` and `end` carry their arguments either
+  way.** `scale`, `last_turns`, `sampling`, `adapter` or `reply` absent is a break. A
+  derive over an `Option` takes a missing member as `None`, so the relay checks their
+  presence by hand.
 - **A recalled event** is `{"kind": s, "run": s, "turn": s or null, "sequence": s,
   "pairs": [[key, value], ...]}`, the members of `Recalled` (`state.rs`). The pairs keep
   the member's order, and each value is the member's string unchanged.
@@ -159,7 +173,10 @@ Row 11, `end`, and the frame `refuse`, row 12, end the pass and are answered by 
   `flush`, records each flush, and performs or enforces no cut of its own. No ask reads
   a turn-context election, the declaration's `turn-context` retiring
   (`weaver-types-Spec` section 2), and a loop that never flushes carries every turn's
-  context into the next until the context fills.
+  context into the next until the context fills. A loop that wants a turn to start
+  clean sends `flush` with `keep` 0 once for each scale it used (the adapter scale
+  amendment, SCL-3). **What the loop reads to choose a scale is its own**: this
+  contract says nothing of it, since context management is the loop's (SCL-1).
 
 **A delta, checked by hand.** `Message`'s derive (`weaver-traits` `message.rs`) refuses
 no unknown member and takes roles, blocks and empty lists this seam does not, so the
@@ -209,14 +226,41 @@ and the native decoder carries none: so `null` is the only value that decodes, a
 string, `"base"` included, reaches the loop as a `"refused"` halt. A string that is
 empty, or longer than 255 bytes, is a break.
 
+**A step's scale** (the operator's approval of 2026-12-15, the adapter scale amendment,
+SCL-1): `null` decodes at the declared scale, so a wire file that names no scale runs
+as it does today. A number decodes at that scale, section 2's form, for every
+generation the decode runs, its tool rounds included. `0` decodes with the base model,
+in a context with no adapter attached (SCL-3). A number where the load declares no
+adapter, `0` included, or where the native decoder serves the load, is the SPU's
+refusal, which reaches the loop as a halt with `halted` `"refused"`. The `loop.ask`
+event records the argument as the loop sent it, `null` or the number, and
+`model.request` and `model.measurement` record the scale each generation ran at (SCL-4).
+**A cache computed at one scale is never used at another**: the SPU holds one context
+for each scale the session uses, at most two, the load's at the declared scale and one
+more, and a third distinct scale is the SPU's refusal (SCL-3). Each context keeps its
+own resident tokens, so each side of a translation keeps its own history. **The
+adapter a decode names is not its scale**: `adapter` stays as stated above, and a
+scale moves no adapter. **The gate does not choose it**: a turn line names no scale,
+and only the loop sends a decode ask.
+
+**`flush` and `fullness` name a context by `scale`** the same way, present either way.
+`null` names the declared scale's context, and a number names the context at that
+scale, with section 2's breaks. A `flush` naming a number where the load declares no
+adapter, or naming a scale that has no context, is the SPU's refusal, recorded as any
+refused flush is and answered `null`. `fullness` answers `null` for a number where the
+load declares no adapter, and for a scale with no context or none of its generations
+yet, as it answers before any generation. The harness keys each context by its resolved
+scale, so `null` and the declared number written out name one context.
+
 **A generation** is the value of a decode the seat completed:
 `{"decode": n, "text": s, "finish": f, "resident": n, "capacity": n, "cut": c}`, and no
 other member. `decode` counts the pass's decodes from 1. `text` is the emission of the
 decode's last generation verbatim. `finish` is that generation's, `"completed"`,
 `"stopped"` or `"length"`, as `model.output` records it. `resident` and `capacity` are
-the session's token count as the generation closed, terminator included, and the
-load's ceiling, so the loop can see the cost of what stayed resident before it decodes
-again. `cut` is `null`, or `"unload"` where a held graceful leave cut the decode's tool
+the token count of the context the generation ran in as it closed, terminator
+included, and that context's ceiling (the adapter scale amendment, SCL-3), so the
+loop can see the cost of what stayed resident before it decodes again. `cut` is `null`,
+or `"unload"` where a held graceful leave cut the decode's tool
 round (section 3.2). **Each decode leaves its delta and its answer resident**: a rejected attempt
 stays in the context of the next decode unless the loop flushes it.
 
@@ -662,7 +706,7 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 - A frame with no `kind` that is not exactly the preamble, or a series that breaks 2.4.
 - An unknown `kind`, or a `pass` or `return` from the loop.
 - A member outside its kind's, a member missing, or a member of the wrong type, the
-  arguments `recall`, `decode` and `end` carry either way included.
+  arguments `fullness`, `flush`, `recall`, `decode` and `end` carry either way included.
 - An integer outside 0 to 2^64 - 1, or written with a sign, a fraction or an exponent, a
   temperature out of section 2's form, or a lone surrogate in a string.
 - A `hello` with another version or another digest, a frame before the `hello`, or a
@@ -672,7 +716,8 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 - A tag used twice in one pass, or a 65th ask in one pass.
 - An ask outside the closed list of 2.2, a delta outside its form, a sampling object
   outside its form or range, an adapter that is neither `null` nor a string of 1 to
-  255 bytes, a reply outside its form or naming no generation of the pass, a key or a
+  255 bytes, a scale outside section 2's form (below 0, or not finite once narrowed), a
+  reply outside its form or naming no generation of the pass, a key or a
   written value outside its form, the value's spelling past 61,440 bytes included, or a
   query's `name` or `params` outside the shape the relay judges (section 2.2).
 - The pass's bound expiring in a read or a send.
@@ -844,10 +889,15 @@ never a field to add after the fact. Adding a step or a field is a change of thi
   count is not in this version. It checks each frame it would send by the rules of
   sections 2 and 3, and sends none that breaks them.
 - **The board's `turn` helper** keeps a loop of one decode short: `board.turn(delta,
-  sampling=None, adapter=None)` asks `decode`, then ends the pass with the reply `{"decode": n}` where
+  sampling=None, adapter=None, scale=None)` asks `decode`, then ends the pass with the
+  reply `{"decode": n}` where
   it returned a generation, or with no reply where it returned a halt, and returns
   nothing, the pass being ended. A wire file written against version 1's `turn` keeps
   its shape through it.
+- **The board's `decode()`, `turn()`, `flush()` and `fullness()` send `scale`**, `None`
+  by default, sent as `null`, the declared scale (the adapter scale amendment, SCL-1).
+  The board checks a number by section 2's form before it sends, and never sends a
+  non-finite scale as `null`.
 - **The board's `write`**, `board.write(key, value)`, asks `write` and returns its
   `true` or `false`. It checks the key, the value's form and the spelling's bound by
   the rules of section 2.2 before it sends, measuring the spelling it sends, which is
@@ -951,7 +1001,8 @@ no loop laid is refused.
 `crates/weaver-harness/tests/fixtures/one-line-wires.py`, which no install lays and no
 carry set carries. Each pass calls `board.turn` with the turn's request alone, one
 `user` message whose text is the request unchanged, so it asks one decode with the
-load's sampling and adapter, and ends with that decode as its reply, or with no reply
+load's sampling and adapter, at the declared scale, and ends with that decode as its
+reply, or with no reply
 where the decode halted. It asks nothing else and never flushes. Its prompt is the one
 state holds, and with nothing seated it runs with none.
 `crates/weaver-harness/tests/recorded_loops.rs` runs it behind the relay against a
@@ -973,11 +1024,12 @@ turn-context election's cases and its ask removed and its turn read as a decode 
 end. The points below are what that fixture's inputs reach, and every fixed sentence.
 
 **The library speaks version 4.** The board, `loop-runner/weaver_board.py`, which every
-loop of the library imports, holds the version the runner's `hello` names and carries
-the board's `query` (section 7). The frame fixture it shares with the relay,
-`crates/weaver-harness/tests/fixtures/loop-frames.json`, names version 4 and gains the
-`query` frames, and a `weaver-loop/3` `hello` is refused as any other version is
-(section 3.1).
+loop of the library imports, holds the version the runner's `hello` names and sends
+`scale` on `decode`, `flush` and `fullness` (section 7). The frame fixture it shares
+with the relay, `crates/weaver-harness/tests/fixtures/loop-frames.json`, names version
+4 and carries `"scale": null` on each of those three asks, and a `weaver-loop/3`
+`hello` is refused as any other version is (section 3.1). The board's `query` and the
+fixture's `query` frames come with version 5 (section 0).
 
 **The fixed text, byte for byte.** Each block is one string, with no newline at its end
 unless one is written as `\n`.
@@ -1007,7 +1059,7 @@ run | runs | turn | turns | user | assistant | ": " | " ..." | "\n" | "\n\n"
   `null` fullness is no pressure. Under pressure the flush is asked and its answer
   ignored, then the recall. `shape` is asked only on a first turn with nothing seated.
 - **Each pass ends through `board.turn(delta)`**: one decode with the load's sampling
-  and adapter, and the reply is that decode, or none where it halted.
+  and adapter, at the declared scale, and the reply is that decode, or none where it halted.
 
 **Pressure** is `capacity > 0` and `resident * 5 >= capacity * 4`, each product
 saturating at 2^64 - 1 as Rust's `saturating_mul` does. Python's integers do not
@@ -1141,7 +1193,25 @@ Version 3 lands with these, in the same act:
   board's `write` and `read`, the relay's two rows, the two ports, the kind, the floor in
   `distill` and the member's ask.
 
-Version 4 lands with these, in the same act:
+Version 4 lands with these, carried from `weaver-spu-adapter-scale-Spec-amendment`
+(SCL-1 to SCL-4):
+
+- `weaver-harness-spu-decode-contract` sections 2, 3 and 5, and `weaver-types-Spec`
+  sections 2 and 4.4: `scale` on the decode seam's directives and answers, the two
+  directives the replay alone sends, the four refusals and `SamplingMember::Scale`, and
+  the declared scale at least 0.
+- `weaver-harness-Spec` section 6: the decode, flush and fullness ports' `scale`, the
+  fullness pair per context, the elide port's scale, and the wind-down's flush of every
+  context.
+- `weaver-trace-Spec` section 3: the `model.context` kind, the generation's scale on
+  `model.request` and `model.measurement`, and `scale` on `flush` and `elision`.
+- `weaver-spu-Spec`, the LoRA loading amendment and the adapter binding amendment: one
+  context per scale.
+- In its code act: the runner's, the board's and the relay's version constants, the
+  relay's presence and form checks for `scale` on rows 3, 4 and 7, the board's
+  `decode()`, `turn()`, `flush()` and `fullness()`, and the frame fixture.
+
+The named query lands with these, in the same act, and its code act takes version 5:
 
 - `weaver-harness-state-contract` sections 2 and 3: the `query` ask, its answer forms,
   its bound and its reach over the declared tables.
@@ -1159,6 +1229,6 @@ Version 4 lands with these, in the same act:
   version constants, `QUERY_PARAMS_BOUND` at the relay and the board, the frame fixture,
   the board's `query`, the relay's row, the port and the member's ask.
 
-Each code act that makes a sentence of version 2, 3 or 4 true lists, in its pull
+Each code act that makes a sentence of version 2, 3, 4 or 5 true lists, in its pull
 request's body, the standing sentences it changes (the Planner's ruling of 2026-11-25,
 point 11).

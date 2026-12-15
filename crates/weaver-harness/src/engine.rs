@@ -238,10 +238,15 @@ pub struct Ports<'a> {
     /// label seam's near end where the arm stands, and `None` where the
     /// declaration carried no binding.
     classify: Option<&'a crate::channel::ClassifyChannel>,
-    /// The session's fullness as the last generation carried it, per the
-    /// context ports of `weaver-harness-Spec` section 6: written by the
-    /// turn from the decode answer, read by the loop before the wall.
-    fullness: &'a mut Option<(u64, u64)>,
+    /// The session's contexts, each with its fullness pair as its last
+    /// answer carried it, per the context ports of `weaver-harness-Spec`
+    /// section 6: written by the turn from the decode answer and the cuts,
+    /// read by the loop before the wall.
+    contexts: &'a mut crate::contexts::Contexts,
+    /// The scale the decode in progress names, `None` for the declared
+    /// scale, sent on every generation of the decode, its tool rounds
+    /// included (`weaver-harness-Spec` section 6, SCL-1).
+    decode_scale: Option<f32>,
     /// Whether the recorder's pressure has been reported since it last
     /// crossed the mark, per `weaver-harness-Spec` section 4.
     ///
@@ -645,7 +650,7 @@ impl<'a> Ports<'a> {
         gate: Option<GatePort<'a>>,
         state: Option<&'a mut crate::state::StateSeam>,
         classify: Option<&'a crate::channel::ClassifyChannel>,
-        fullness: &'a mut Option<(u64, u64)>,
+        contexts: &'a mut crate::contexts::Contexts,
         pressure_reported: &'a mut bool,
         seated: bool,
         turn_context: weaver_types::TurnContext,
@@ -664,7 +669,8 @@ impl<'a> Ports<'a> {
             gate,
             state,
             classify,
-            fullness,
+            contexts,
+            decode_scale: None,
             pressure_reported,
             leave: None,
             unload_interrupted: false,
@@ -793,12 +799,14 @@ impl<'a> Ports<'a> {
     }
 
     /// The fullness read, per `weaver-harness-Spec` section 6's context
-    /// ports: the session's resident token count and its capacity as the
-    /// last generation carried them, `None` before any generation. Plain
-    /// counts whose meaning is the loop's - when a flush is worth its cost
-    /// is the loop's business.
-    pub fn fullness(&self) -> Option<(u64, u64)> {
-        *self.fullness
+    /// ports: the resident token count and the capacity of the context at
+    /// `scale` as its last answer carried them, `None` before that
+    /// context's first generation, for a scale with no context, and for a
+    /// number where the load declares no adapter. `None` names the load's
+    /// context. Plain counts whose meaning is the loop's - when a flush is
+    /// worth its cost is the loop's business.
+    pub fn fullness(&self, scale: Option<f32>) -> Option<(u64, u64)> {
+        self.contexts.fullness(scale)
     }
 
     /// The flush, per `weaver-harness-Spec` section 6's context ports: drives
@@ -819,29 +827,36 @@ impl<'a> Ports<'a> {
     /// running before its bracket opens (`weaver-trace-Spec` section 3). **A
     /// halted pass's flush asks the SPU nothing** and answers `None`, no event
     /// authored (`weaver-harness-loop-contract` section 3.3, invariant 7).
-    pub fn flush(&mut self, keep: u64) -> Option<(u64, u64)> {
+    ///
+    /// **The flush acts on the context at `scale`** (SCL-3), `None` naming
+    /// the load's, and the `flush` event's `scale` is the answer's. A cut
+    /// refused `ScaleCacheFailed` closed that context, so its pair is
+    /// dropped before the refusal is authored.
+    pub fn flush(&mut self, keep: u64, scale: Option<f32>) -> Option<(u64, u64)> {
         let turn = match &self.pass {
             Some(pass) if pass.halt.is_some() => return None,
             Some(pass) => Some(pass.turn.clone()),
             None => None,
         };
         self.decode
-            .send_directive(&TokenDirective::Flush { keep })
+            .send_directive(&TokenDirective::Flush { keep, scale })
             .ok()?;
-        let counts = loop {
+        let (counts, answered) = loop {
             match self.decode.recv_reply().ok()? {
                 crate::channel::DecodeReply::Answer(TokenAnswer::Flushed {
                     resident_before,
                     resident_after,
-                }) => break (resident_before, resident_after),
+                    scale: answered,
+                }) => break ((resident_before, resident_after), answered),
                 crate::channel::DecodeReply::Answer(TokenAnswer::AtRest) => continue,
                 // **Authored before the port answers**, on the
                 // announce-after-record rule: a loop told its cut was
                 // refused before the record holds the refusal could act on
                 // it and leave no trace of why.
                 crate::channel::DecodeReply::Refusal(refusal) => {
+                    self.context_failed(&refusal);
                     self.author_refusal(
-                        weaver_types::TokenAsk::Flush { keep },
+                        weaver_types::TokenAsk::Flush { keep, scale },
                         refusal,
                         turn.as_ref(),
                     );
@@ -850,6 +865,10 @@ impl<'a> Ports<'a> {
                 _ => return None,
             }
         };
+        // **Past the seam's confirmation the cut has happened**, so the held
+        // pair follows it before the authoring can fail, as the elision's
+        // does, and a later `fullness` reads what the SPU confirmed.
+        self.contexts.cut(answered, counts.1);
         self.author
             .author(
                 self.recorder,
@@ -860,13 +879,43 @@ impl<'a> Ports<'a> {
                     keep,
                     resident_before: counts.0,
                     resident_after: counts.1,
+                    scale: answered,
                 })),
             )
             .ok()?;
-        if let Some((_, capacity)) = *self.fullness {
-            *self.fullness = Some((counts.1, capacity));
-        }
         Some(counts)
+    }
+
+    /// **A cut that failed on another context closed it** (SCL-3,
+    /// `ScaleCacheFailed` at stage `refill`), so its pair goes with it.
+    fn context_failed(&mut self, refusal: &weaver_types::TokenRefusal) {
+        if let weaver_types::TokenRefusal::ScaleCacheFailed { scale, .. } = refusal {
+            self.contexts.closed(*scale);
+        }
+    }
+
+    /// **The `model.context` of a context the SPU reports opening** (SCL-4,
+    /// `weaver-trace-Spec` section 3), written before the answer's own
+    /// events, and the context's pair standing from here, `None` until its
+    /// first generation.
+    fn author_context(
+        &mut self,
+        turn: Option<&TurnKey>,
+        opened: &weaver_types::ContextOpened,
+    ) -> Result<(), TurnError> {
+        self.contexts.opened(opened.scale);
+        let payload = crate::contexts::opened_context(self.contexts, opened)
+            .map_err(|_| TurnError::ChannelLost)?;
+        self.author
+            .author(
+                self.recorder,
+                Kind::ModelContext,
+                Subsystem::SpuDecoder,
+                turn,
+                Some(Payload::ModelContext(payload)),
+            )
+            .map_err(|_| TurnError::ChannelLost)?;
+        Ok(())
     }
 
     /// Report the recorder's pressure once per crossing of the high-water
@@ -957,25 +1006,31 @@ impl<'a> Ports<'a> {
     /// against.
     ///
     /// conforms: harness-elision-authors-from-the-ask
-    pub fn elide(&mut self, from: u64, to: u64) -> Option<(u64, u64)> {
+    ///
+    /// **The span is on the context at `scale`** (SCL-3), `None` naming the
+    /// load's, and the `elision` event's `scale` is the answer's.
+    pub fn elide(&mut self, from: u64, to: u64, scale: Option<f32>) -> Option<(u64, u64)> {
         self.decode
-            .send_directive(&TokenDirective::Elide { from, to })
+            .send_directive(&TokenDirective::Elide { from, to, scale })
             .ok()?;
-        let counts = loop {
+        let (counts, answered) = loop {
             match self.decode.recv_reply().ok()? {
                 crate::channel::DecodeReply::Answer(TokenAnswer::Elided {
                     resident_before,
                     resident_after,
-                }) => break (resident_before, resident_after),
+                    scale: answered,
+                }) => break ((resident_before, resident_after), answered),
                 crate::channel::DecodeReply::Answer(TokenAnswer::AtRest) => continue,
                 // The span rides the record because no event holds a span
                 // that was refused, the `elision` kind recording only
                 // removals that happened.
-                // The span rides the record because no event holds a span
-                // that was refused, the `elision` kind recording only
-                // removals that happened.
                 crate::channel::DecodeReply::Refusal(refusal) => {
-                    self.author_refusal(weaver_types::TokenAsk::Elide { from, to }, refusal, None);
+                    self.context_failed(&refusal);
+                    self.author_refusal(
+                        weaver_types::TokenAsk::Elide { from, to, scale },
+                        refusal,
+                        None,
+                    );
                     return None;
                 }
                 _ => return None,
@@ -984,9 +1039,7 @@ impl<'a> Ports<'a> {
         // **Past the seam's confirmation the removal has happened**, so this
         // crate's account of the session follows it before anything else can
         // fail. Everything below reports what already holds.
-        if let Some((_, capacity)) = *self.fullness {
-            *self.fullness = Some((counts.1, capacity));
-        }
+        self.contexts.cut(answered, counts.1);
         let authored = self.author.author(
             self.recorder,
             Kind::Elision,
@@ -997,6 +1050,7 @@ impl<'a> Ports<'a> {
                 to,
                 resident_before: counts.0,
                 resident_after: counts.1,
+                scale: answered,
             })),
         );
         // **A failed author answers the counts anyway, and this is where the
@@ -1432,9 +1486,22 @@ impl<'a> Ports<'a> {
     /// refusal itself authored by the flush port. A seam that stays open and
     /// silent holds the turn unbounded, the flush port's wait having no
     /// deadline (#527).
+    ///
+    /// **The cut reaches every context, the load's first** (SCL-3,
+    /// `weaver-harness-Spec` section 6). A context other than the load's
+    /// that the cut closed (`ScaleCacheFailed`), its pair gone, does not stop
+    /// the wind-down. Any other failure on any context does.
     fn flush_if_independent(&mut self) -> Result<(), TurnError> {
-        if self.turn_context == weaver_types::TurnContext::Independent && self.flush(0).is_none() {
+        if self.turn_context != weaver_types::TurnContext::Independent {
+            return Ok(());
+        }
+        if self.flush(0, None).is_none() {
             return Err(TurnError::ChannelLost);
+        }
+        for scale in self.contexts.others() {
+            if self.flush(0, Some(scale)).is_none() && self.contexts.others().contains(&scale) {
+                return Err(TurnError::ChannelLost);
+            }
         }
         Ok(())
     }
@@ -1477,7 +1544,7 @@ impl<'a> Ports<'a> {
         // A failure to open the bracket leaves no bracket to close, so it
         // returns before there is anything to unwind.
         self.open_pass(request)?;
-        let _ = self.decode_inner(delta, None, None, true);
+        let _ = self.decode_inner(delta, None, None, None, true);
         self.close_pass(PassEnd::Turn)
     }
 
@@ -1657,13 +1724,19 @@ impl<'a> Ports<'a> {
     /// the pass answers the halt and generates nothing. `adapter` is `null`
     /// alone until the SPU holds a declared set: any name halts the pass
     /// `refused` without a frame to the SPU.
+    ///
+    /// **`scale` reaches every generation of the decode unchanged** (SCL-1
+    /// and SCL-2), `None` the declared scale, and the SPU judges a number. A
+    /// scale that is not finite halts the pass `refused` without a frame to
+    /// the SPU, never written as `null`.
     pub fn decode(
         &mut self,
         delta: Vec<Message>,
         sampling: Option<StepSampling>,
         adapter: Option<&str>,
+        scale: Option<f32>,
     ) -> Decoded {
-        self.decode_inner(delta, sampling, adapter, true)
+        self.decode_inner(delta, sampling, adapter, scale, true)
     }
 
     fn decode_inner(
@@ -1671,6 +1744,7 @@ impl<'a> Ports<'a> {
         delta: Vec<Message>,
         sampling: Option<StepSampling>,
         adapter: Option<&str>,
+        scale: Option<f32>,
         author_delta: bool,
     ) -> Decoded {
         let Some(pass) = self.pass.as_mut() else {
@@ -1695,8 +1769,23 @@ impl<'a> Ports<'a> {
                 halted: Halt::Refused,
             };
         }
+        if scale.is_some_and(|scale| !scale.is_finite()) {
+            pass.halt = Some(Halt::Refused);
+            pass.error = Some(TurnError::Refused {
+                turn,
+                refusal: weaver_types::TokenRefusal::SamplingOutOfRange {
+                    member: weaver_types::SamplingMember::Scale,
+                },
+            });
+            return Decoded::Halted {
+                decode,
+                halted: Halt::Refused,
+            };
+        }
         let mut stop = pass.stop.take();
+        self.decode_scale = scale;
         let ran = self.run_decode(&turn, delta, &mut stop, author_delta, sampling);
+        self.decode_scale = None;
         let ran = match ran {
             Ok(ran) => Ok(ran),
             // **The SPU's report is authored first, inside the bracket.** A
@@ -1735,7 +1824,8 @@ impl<'a> Ports<'a> {
             Err(TurnError::ChannelLost) => Some(Halt::Lost),
         };
         if let Ok(Ran { generation, .. }) = &ran {
-            *self.fullness = Some((generation.resident, generation.capacity));
+            self.contexts
+                .generated(generation.scale, (generation.resident, generation.capacity));
         }
         let pass = self
             .pass
@@ -2770,6 +2860,7 @@ impl<'a> Ports<'a> {
                 tool_schemas: Vec::new(),
                 sampling,
                 max_tokens: carried.max_tokens,
+                scale: self.decode_scale,
             })
             .map_err(|_| TurnError::ChannelLost)?;
 
@@ -2825,6 +2916,13 @@ impl<'a> Ports<'a> {
                     crate::channel::DecodeReply::Answer(TokenAnswer::Generated(generation)) => {
                         break generation;
                     }
+                    // **A context the generation made** is reported before
+                    // its stream (SCL-3), and its `model.context` is written
+                    // before the generation's events or its refusal's.
+                    crate::channel::DecodeReply::Answer(TokenAnswer::Context(opened)) => {
+                        self.author_context(Some(turn), &opened)?;
+                        continue;
+                    }
                     crate::channel::DecodeReply::Answer(TokenAnswer::AtRest) => continue,
                     // The emission, matched by name rather than left to a
                     // wildcard that would misfile it as channel loss and
@@ -2849,6 +2947,7 @@ impl<'a> Ports<'a> {
                             weaver_types::TokenAsk::AppendAndGenerate {
                                 sampling,
                                 max_tokens: carried.max_tokens,
+                                scale: self.decode_scale,
                             },
                             refusal.clone(),
                             Some(turn),
@@ -3041,6 +3140,7 @@ impl<'a> Ports<'a> {
                 rendered,
                 path,
                 sampling,
+                scale: None,
             })
             .map_err(|_| TurnError::ChannelLost)?;
 
@@ -3103,7 +3203,7 @@ impl<'a> Ports<'a> {
                     }
                     crate::channel::DecodeReply::Refusal(refusal) => {
                         self.author_refusal(
-                            weaver_types::TokenAsk::ReFeed,
+                            weaver_types::TokenAsk::ReFeed { scale: None },
                             refusal.clone(),
                             Some(turn),
                         );
