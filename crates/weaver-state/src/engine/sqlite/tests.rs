@@ -1157,3 +1157,33 @@ fn a_write_reads_back_after_a_restore() {
         Some(value)
     );
 }
+
+/// **A preload under another election stands that election's indexes
+/// alone** (`weaver-state-Spec` sections 3 and 4): after the first door's
+/// election, the preload's retirement drops its indexes before building its
+/// own, so the schema text, and the digest a save point stamps, is the one a
+/// load under the preload's election builds.
+///
+/// Perturbation: drop the `drop_elected_indexes` call from
+/// `retire_and_index`, and the schema holds both elections' indexes.
+#[test]
+fn a_preload_under_another_election_stands_its_indexes_alone() {
+    let first = Election {
+        all_kinds: true,
+        keys: vec![("turn.closed".into(), vec!["close".into()])],
+    };
+    let preload = Election {
+        all_kinds: true,
+        keys: vec![("state.write".into(), vec!["key".into()])],
+    };
+    let mut fresh = Sqlite::stand().expect("stands");
+    fresh.index_election(&preload).expect("indexes");
+    let alone = fresh.schema().expect("reads");
+
+    let mut store = Sqlite::stand().expect("stands");
+    store.index_election(&first).expect("indexes");
+    let under_first = store.schema().expect("reads");
+    assert_ne!(under_first, alone, "the two elections' indexes differ");
+    store.retire_and_index("s", &preload).expect("retires");
+    assert_eq!(store.schema().expect("reads"), alone);
+}

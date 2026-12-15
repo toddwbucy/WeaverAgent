@@ -208,6 +208,10 @@ impl Store for Sqlite {
         transaction.commit().map_err(landing_fault)
     }
 
+    fn is_table_part(&self, distillate: &Distillate) -> bool {
+        self.rows_table(distillate).is_some()
+    }
+
     /// **Retire the declared session's holdings and record the opener in one
     /// transaction**, which is the one act the preload path adds over the
     /// first door's, per `weaver-state-Spec` section 4. The delete runs
@@ -245,7 +249,11 @@ impl Store for Sqlite {
         // contract's same-transaction claim as the audit of 2026-08-26 read
         // it: the retirement and the opener's recording commit together or
         // not at all, so a death between them cannot leave a retired
-        // session with the old election's indexes standing over it.
+        // session with the old election's indexes standing over it. The
+        // standing election's indexes go first, as an adoption's do, so the
+        // indexes that stand are this election's alone and a save point taken
+        // under it loads under it.
+        drop_elected_indexes(&transaction)?;
         build_indexes(&transaction, election)?;
         transaction.commit().map_err(fault)?;
         Ok(())

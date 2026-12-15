@@ -361,6 +361,9 @@ impl weaver_state::Store for RefusingLand {
     fn land(&mut self, _: &weaver_state::Distillate) -> Result<(), weaver_state::CustodyFault> {
         Err((self.1)())
     }
+    fn is_table_part(&self, d: &weaver_state::Distillate) -> bool {
+        self.0.is_table_part(d)
+    }
     fn retire_and_index(
         &mut self,
         s: &str,
@@ -527,6 +530,96 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
     );
 }
 
+/// **A declared table's install is whole or no save point is taken over
+/// it** (`weaver-state-Spec` section 3): part 1 lands in its own
+/// transaction, part 2 is refused at landing by the table's typing, and the
+/// member holds that refusal as it holds a failed landing, so the next
+/// `snapshot` answers nothing and the room holds no file. An ordinary write
+/// the schema refuses still poisons nothing
+/// (`a_landing_the_schema_refuses_poisons_nothing`).
+///
+/// Perturbation: let `land_or_note` pass a refused part as it passes an
+/// ordinary refused write, or answer `is_table_part` false, and the
+/// snapshot answers over the partial table.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_part_refused_at_landing_refuses_every_later_snapshot() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-part-refused-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let schema = "[[table]]\nname = \"things\"\nkey = \"name\"\n\n[[table.column]]\nname = \"name\"\ntype = \"text\"\nrequired = true\n\n[[table.column]]\nname = \"count\"\ntype = \"integer\"\nrequired = false\n";
+    weaver_state::Store::stand_schema(
+        &mut store,
+        &weaver_types::parse_schema(schema.as_bytes()).expect("the schema parses"),
+    )
+    .expect("the schema stands");
+    let naming_nothing = weaver_trace::Election {
+        all_kinds: false,
+        keys: Vec::new(),
+    };
+    let installed = |sequence: u32, key: &str, value: &str| {
+        let line = format!(
+            concat!(
+                r#"{{"session":"s-1","run":"r-1","kind":"state.write","#,
+                r#""sequence":"{}","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                r#""payload":{{"key":"{}","value":{}}}}}"#
+            ),
+            sequence, key, value
+        );
+        let frame = weaver_trace::distill(&line, &naming_nothing).expect("the floor carries it");
+        weaver_state::parse_distillate(&frame).expect("custody parses the frame")
+    };
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+        restored: weaver_state::Restored::Empty,
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: None,
+    };
+    land_or_note(
+        &mut custody,
+        &installed(
+            1,
+            "things",
+            r#"{"parts":2,"rows":[{"name":"a","count":1}]}"#,
+        ),
+    );
+    assert!(custody.unlanded.is_none(), "part 1 landed");
+    land_or_note(
+        &mut custody,
+        &installed(2, "things.2", r#"[{"name":"b","count":"many"}]"#),
+    );
+    assert!(
+        custody
+            .unlanded
+            .as_deref()
+            .is_some_and(|why| why.contains("part was refused")),
+        "the refused part is held: {:?}",
+        custody.unlanded
+    );
+    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
+        .expect_err("no snapshot over a table installed in part");
+    assert!(
+        format!("{refused:?}").contains("part was refused"),
+        "{refused:?}"
+    );
+    assert!(custody.pending.is_none(), "no part is pending");
+    let left: Vec<_> = std::fs::read_dir(&scratch.0)
+        .expect("lists")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert!(left.is_empty(), "the room holds no file: {left:?}");
+}
+
 /// **A snapshot past the save point's bound answers nothing and leaves
 /// no part**, per `weaver-state-Spec` section 3 on the operator's ruling
 /// of 2026-10-08: with the custody's bound lowered under the file, the
@@ -577,8 +670,8 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
 }
 
 /// **No save point is taken under a laid schema that did not stand**: its
-/// stamp would name a laid file whose tables the holdings lack, and a
-/// `Seeding` run asks no `restored` to learn the refusal. With the custody
+/// stamp would name a laid file whose tables the holdings lack, whatever
+/// asks the snapshot after the `restored` ask stopped the run. With the custody
 /// holding the schema's refusal, the `snapshot` ask is an `Err` naming it,
 /// no part is pending and the room holds no file. Perturbation: drop the
 /// refusal's check from the snapshot and it answers.

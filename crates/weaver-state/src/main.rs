@@ -484,19 +484,33 @@ struct Custody<'a> {
 /// `snapshot` refuses. **A distillate the schema refuses is not one**: that
 /// is the designed outcome of `weaver-state-Spec` section 3, what the schema
 /// does not admit landing nowhere, and it notes nothing and poisons nothing
-/// (the #99 area 1 grade).
+/// (the #99 area 1 grade). **A declared table's part is the exception**: the
+/// install is whole or not at all, so a part the table refuses refuses the
+/// install, and the parts before it, landed in their own transactions, are
+/// holdings no save point may publish. It is said and held as a failed
+/// landing is.
 fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate) {
-    if let Err(fault @ weaver_state::CustodyFault::LandingFailed(_)) =
-        custody.store.land(distillate)
-    {
-        eprintln!(
-            "{}",
-            serde_json::json!({"state_fault": format!(
-                "a distillate failed to land ({fault:?}); no save point is taken from these holdings"
-            )})
-        );
-        custody.unlanded.get_or_insert_with(|| format!("{fault:?}"));
-    }
+    let what = match custody.store.land(distillate) {
+        Ok(()) => return,
+        Err(fault @ weaver_state::CustodyFault::LandingFailed(_)) => {
+            format!("a distillate failed to land ({fault:?})")
+        }
+        Err(fault @ weaver_state::CustodyFault::LandingRefused(_))
+            if custody.store.is_table_part(distillate) =>
+        {
+            format!(
+                "a declared table's part was refused at landing, so its install is not whole ({fault:?})"
+            )
+        }
+        Err(_) => return,
+    };
+    eprintln!(
+        "{}",
+        serde_json::json!({"state_fault": format!(
+            "{what}; no save point is taken from these holdings"
+        )})
+    );
+    custody.unlanded.get_or_insert(what);
 }
 
 struct PendingSavePoint {
@@ -801,17 +815,19 @@ fn answer_frame(
         // position and its stamp names no run and sequence zero.
         Ask::Snapshot { ordinal } => {
             // **No save point under a schema that did not stand**: its
-            // stamp would name a laid file whose tables the holdings lack,
-            // and a `Seeding` run asks no `restored` to learn the refusal.
+            // stamp would name a laid file whose tables the holdings lack.
+            // The `restored` ask every run makes already stops the load or
+            // the install, and this holds whatever asks a snapshot after.
             if let Some(reason) = &custody.schema_refused {
                 return Err(weaver_state::CustodyFault::SavePoint(format!(
                     "the laid schema did not stand ({reason})"
                 )));
             }
-            // **No save point over holdings that missed a landing** (N2).
+            // **No save point over holdings that missed a landing** (N2), or
+            // that hold a declared table's install in part.
             if let Some(fault) = &custody.unlanded {
                 return Err(weaver_state::CustodyFault::SavePoint(format!(
-                    "a distillate failed to land since this member stood ({fault})"
+                    "no save point over these holdings, since this member stood: {fault}"
                 )));
             }
             let stamp = custody

@@ -124,6 +124,13 @@ pub trait Store {
     fn index_election(&mut self, election: &Election) -> Result<(), CustodyFault>;
     /// Land one distillate whole or not at all.
     fn land(&mut self, distillate: &Distillate) -> Result<(), CustodyFault>;
+    /// **Whether a distillate is a part of a declared table's install**, per
+    /// `weaver-state-Spec` section 3: a turnless `state.write` whose key
+    /// names a declared table or one of its numbered parts. Such a part the
+    /// table refuses refuses the whole install, so the member holds that
+    /// refusal as it holds a failed landing, and no save point is taken over
+    /// the parts that landed before it.
+    fn is_table_part(&self, distillate: &Distillate) -> bool;
     /// Retire the session's prior holdings and stand the election's indexes,
     /// in one transaction, per the preload door's contract.
     fn retire_and_index(&mut self, session: &str, election: &Election) -> Result<(), CustodyFault>;
@@ -171,10 +178,10 @@ pub trait Store {
     /// `judge_image` has passed, which the caller runs first; the commit
     /// does not judge it again.
     fn adopt(&mut self, image: &[u8], election: &Election) -> Result<(), CustodyFault>;
-    /// The schema the holdings stand under, as text: every table, standing
-    /// index, trigger and view, and never an elected index, which is a load's
-    /// and not the schema's. The save point stamps its digest and a load
-    /// compares it.
+    /// The schema the holdings stand under, as text: every table, declared
+    /// table, standing index, elected index, trigger and view, on the
+    /// operator's ruling of 2026-12-11 that the tee's filter is part of the
+    /// schema. The save point stamps its digest and a load compares it.
     fn schema(&self) -> Result<String, CustodyFault>;
     /// The trace position the holdings cover: the run and sequence of the
     /// last distillate landed and the last turn that run's holdings carry.

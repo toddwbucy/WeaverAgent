@@ -258,8 +258,9 @@ impl Tee {
     /// **The opener is sent blocking, under a send timeout of ten seconds**
     /// (`weaver-trace-Spec` section 11), one `send` of the whole frame, since
     /// the laid schema grows it past any socket buffer a nonblocking write
-    /// could rely on. The timeout bounds each wait for room, so a member that
-    /// keeps reading keeps the send going. **A send that fails, times out or returns short shuts
+    /// could rely on. The timeout bounds each wait for room, and room frees
+    /// only as the member reads whole a buffer the send queued, so a member
+    /// that reads in small pieces can meet it too. **A send that fails, times out or returns short shuts
     /// the channel down for both directions** before `open` fails, so every
     /// clone of the descriptor, the harness's state seam included, meets the
     /// end, and the member never waits on half an opener.
