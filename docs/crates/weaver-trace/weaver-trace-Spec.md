@@ -214,6 +214,7 @@ pub enum Kind {
     #[serde(rename = "model.output")]         ModelOutput,
     #[serde(rename = "model.field")]          ModelField,
     #[serde(rename = "model.measurement")]    ModelMeasurement,
+    #[serde(rename = "model.context")]        ModelContext,
     #[serde(rename = "classify.request")]     ClassifyRequest,
     #[serde(rename = "classify.output")]      ClassifyOutput,
     #[serde(rename = "recall")]               Recall,
@@ -240,6 +241,7 @@ pub enum Payload {
     Elision(ElisionSpan),
     Refusal(Box<serde_json::value::RawValue>),
     ModelMeasurement(Box<serde_json::value::RawValue>),
+    ModelContext(ModelContext),
     ClassifyRequest(ClassifyAsk),
     ClassifyOutput(ClassifyScored),
     Recall(RecallAccount),
@@ -421,12 +423,30 @@ pub struct ElisionSpan {
     pub to: u64,
     pub resident_before: u64,
     pub resident_after: u64,
+    pub scale: Option<f32>,
 }
 
 pub struct FlushCounts {
     pub keep: u64,
     pub resident_before: u64,
     pub resident_after: u64,
+    pub scale: Option<f32>,
+}
+
+/// One context the session made, per `weaver-spu-adapter-scale-Spec-amendment`
+/// SCL-4. `prefix` and `placement` are absent on the load's context.
+pub struct ModelContext {
+    pub scale: Option<f32>,
+    pub adapter: Option<ContextAdapter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<Vec<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Box<serde_json::value::RawValue>>,
+}
+
+pub struct ContextAdapter {
+    pub artifact: String,
+    pub sha256: String,
 }
 
 pub struct ClassifyAsk {
@@ -457,7 +477,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-twenty-nine variants, twenty-nine renames, and the wire spelling is the charter's.
+thirty variants, thirty renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -545,12 +565,15 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Twenty-nine kinds, exhaustive, matching charter section 3.1 exactly.** `loop.ask`
+**Thirty kinds, exhaustive.** `loop.ask`
 joined on the operator's ruling of 2026-12-02 ("Each ask writes an event with its name
 and what it returned"), the charter edited in the same act, `state.write` on the
 planning seat's acceptance of 2026-12-03 of act 4's plan, the charter edited in that
 act, and `admin.act` on the operator's word of 2026-12-11 that every admin act on an
-agent writes a timed record to its trace, the charter edited in that act. The enum is
+agent writes a timed record to its trace, the charter edited in that act. `model.context`
+joins on the operator's approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`,
+SCL-4), which names this section and not the charter: charter section 3.1 lists the
+twenty-nine until it is edited to match. The enum is
 exhaustive rather than `#[non_exhaustive]` because the set is closed by ruling and
 adding one is an edit to the charter and to every contract naming the set: an
 attribute that let a consumer absorb a further kind into a wildcard would defeat
@@ -760,7 +783,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, twenty-nine kinds and twenty-four dispositions**,
+**The kind-to-payload mapping is total, thirty kinds and twenty-five dispositions**,
 the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
 organ's own account of what it turned away. `session.closed` carries
 `None`, `turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant surface present where a member
@@ -815,10 +838,17 @@ message kinds carry `Message`. `turn.closed` carries `TurnClosed`. `fault` carri
 resident token counts before and after, all plain integers, `keep` added on the
 operator's ruling of 2026-12-02 so a loop's cut reads back off the record. **`elision` carries `ElisionSpan` and not those counts**: an elision
 names the interior span it made absent, `from` and `to` beside the resident counts
-either side, and a flush that returned the context to its prefix names no span. The two
+either side, and a flush that returned the context to its prefix names no span. **Both
+carry `scale`**, the number of the context they cut, `null` on a base-only load, taken
+from the SPU's answer and never from the loop's argument, on the operator's approval
+of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-4). A cut refused
+`ScaleCacheFailed` records the refusal with its scale, so the record holds the close of
+that context. A `flush` or `elision` event without `scale` predates that amendment, and
+the replay refuses it by name. The two
 were one shape in the first draft of the act that added elision and have not been since.
-The five model kinds carry their five own shapes, one each, `model.unrecovered_call`'s
-`UnrecoveredCall` spliced. The classify pair carries
+The six model kinds carry their six own shapes, one each, `model.unrecovered_call`'s
+`UnrecoveredCall` spliced and `model.context`'s `ModelContext` shaped. The classify pair
+carries
 its two own shapes, `ClassifyAsk` and `ClassifyScored`. **A refused classify authors no
 output at all** and reaches the record under `refusal`, so a refusal the exchange met is
 still the record's fact and never a fabricated answer, carried by the kind the class
@@ -827,8 +857,8 @@ gives it rather than by the outcome's own variant. The tool bracket's two carry
 carries `SavePointTaken`. `loop.ask` carries `LoopAsk`, `state.write` carries
 `StateWrite` (below), and `admin.act` carries `AdminAct`, spliced, the floor's
 `AdminActRecord`. Three plus one plus five plus
-one plus one plus two plus five plus two plus two plus one plus one plus one plus one plus
-one plus one plus one is twenty-nine, which is the whole of charter section 3.1's set.
+one plus one plus two plus six plus two plus two plus one plus one plus one plus one plus
+one plus one plus one is thirty: charter section 3.1's twenty-nine and `model.context`.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -1768,6 +1798,43 @@ replay re-feeds it. **So does the seed's
 rule and key**, on the operator's ruling of 2026-12-09 that the seed is keyed to the
 loop's ask: the block carries `seed_rule`, `tag` and `round` (`weaver-spu-Spec` section
 8.5), and a block without them was drawn under the first rule.
+
+**The request's `adapter` carries the generation's scale**, on the operator's approval
+of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-4): `null` for a
+base-only load, or `artifact`, `sha256` and `scale`, where `scale` is the scale that
+generation ran at. **`model.measurement` keeps its `adapter` member, and its `scale` is
+the generation's**, not the load's. The Open answer's `adapter` keeps the declared
+scale. Both are inside the SPU's splices, so this crate names no member for them. The
+scale is written as the f32 itself, `0` for the base model, never `-0`.
+
+**`model.context` records each context the session makes**, the load's included, on
+the same approval (SCL-3 and SCL-4). A KV cache holds tokens computed at one scale, so
+the SPU holds one context for each scale the session uses, and the record says which
+contexts stood and at what scale. `ModelContext` carries `scale`, the scale the context
+was attached at, the f32 itself, `0` for the base model, `null` for a base-only load,
+and `adapter`, `artifact` and `sha256`, or `null` for a base-only load. A context other
+than the load's also carries `prefix`, the identity prefix's token identifiers, and
+`placement`, the capture window's records for that context, recorded and never
+compared. **It is shaped, and `placement` spliced**: the scale, the identity and the
+identifiers are plain values the harness holds typed, on `model.field`'s ground, and the
+placement records are the SPU's own account, spliced on `refusal`'s.
+
+- **The load's context** opens before any recorder stands, so the harness keeps the
+  Open answer it validated and writes that context's `model.context` right after the
+  run's opening event: after `load` in a serving run, which stays the run's first event
+  and starts its clock, and after `replay.opened` in a diagnostic run, whose Open
+  context is its own (`weaver-harness-Spec` section 6.1). It carries the scale and the
+  adapter's identity alone, not the prefix or the placement, so it records the declared
+  scale without carrying the Open measurement's evidence into the record, which stays
+  the tuple survey's Flag C, the operator's ruling (ADP-5).
+- **A context a generation makes** is reported on the first answer after it stands, and
+  the harness writes its `model.context` before that answer's own events, a
+  generation's or a refusal's.
+- **A recreation writes none.** Where a later cache operation recreates a context, it is
+  the same scale's context carried on, not a new one.
+
+`loop.ask` records what the loop asked. `model.context`, `model.request`,
+`model.measurement` and the cuts record what ran.
 
 **The measurement's optional members are absent rather than zero, and the
 absence is now the SPU's to produce rather than this crate's to serialize.**

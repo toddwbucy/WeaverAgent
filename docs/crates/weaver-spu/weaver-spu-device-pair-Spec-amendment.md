@@ -191,6 +191,11 @@ the call, but no comment may claim it selects a device.
 This rule binds the GGUF backend only. The native (candle) pair keeps its own
 tensor-parallel design (Spec 4.1, `native_pair.rs`).
 
+The split divides one context's layers. Every forward pass carries the tokens of one
+request, on sequence 0 of one context, and the pair runs the same `decode_at` as one
+device, so no batch holds two requests, two contexts or two scales (the adapter scale
+amendment, SCL-5).
+
 ## 4. Room per device
 
 **PAIR-4.** For a GGUF artifact, admission judges each device against its own
@@ -209,9 +214,9 @@ directory that does not parse refuses as the header read refuses today.
 | --- | --- |
 | Layer weights | The bytes of every `blk.N.*` tensor, from every shard, for the layers PAIR-3 gives the device |
 | Output | The output and output-norm tensors, on the last device only. Where the artifact has no separate `output.weight`, the engine duplicates `token_embd.weight` onto the output device, so its bytes are charged to the last device |
-| KV cache | For each layer on the device: 2 x context positions x KV head count x head dimension x 2 bytes (the engine's default F16 cache), from the header's `attention.head_count_kv`, key and value lengths, and the effective context |
+| KV cache | For each layer on the device: 2 x context positions x KV head count x head dimension x 2 bytes (the engine's default F16 cache), from the header's `attention.head_count_kv`, key and value lengths, and the effective context. On an adapted load the term is charged twice, once for each context the session may hold (the adapter scale amendment, SCL-3) |
 | Adapter | Under the LoRA fixture, the adapter tensors whose base layer is on the device |
-| Headroom | The existing staged headroom parameter, unchanged. It now covers compute buffers and the engine's own overhead, not the cache |
+| Headroom | The existing staged headroom parameter, unchanged. It now covers compute buffers and the engine's own overhead, not the cache. On an adapted load it is added a second time, as the stand-in for the second context's compute and output buffers. No compute-buffer estimate is made, and the stand-in is to be checked against measured numbers in a later act |
 
 For Granite at 32768 positions, the KV term is 4096 MiB per device, which the
 2026-11-08 load check measured. The default 512 MiB headroom left that cache

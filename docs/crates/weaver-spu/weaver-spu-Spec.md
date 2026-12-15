@@ -833,7 +833,9 @@ fixture share, so LORA-2 to LORA-5 hold unchanged: custody and ownership, the pr
 judgment, the declared `sha256` against the pinned file (`ArtifactUnreadable` at
 `adapter-hash`) and the declared `base-blake3` against the base's BLAKE3
 (`DeviceCannotAdmit` at `adapter-base-identity`) before any load, the load order, the
-scale attachment and the refusal mapping. A base-only binding admits with no request.
+scale attachment and the refusal mapping. The declared scale is the load's context's,
+and the scale a generation names is its own context's (section 4.2, the adapter scale
+amendment, SCL-3). A base-only binding admits with no request.
 An adapter refusal's account is one typed line beside the artifact's: `adapter`, the
 adapter's path as declared, the LORA-2 stage and its detail, and the uid and gid.
 **The placement observer is installed at process start**, before any backend call,
@@ -841,7 +843,12 @@ whether or not the binding carries an adapter, so an adapted load does not refus
 `adapter-observer`. It keeps records only inside a window that opens at the load and
 closes once the first session's context is made, a failed load closing it too, and
 forwards every engine line, kept or not, to standard error, as the engine's default
-logger writes it. A read borrows the kept records. The fixture's install is the same
+logger writes it. **The window reopens for each later context's making** (the adapter
+scale amendment, SCL-3), and closes once that context is made or its making fails.
+Its records are written into that context's `model.context` event (section 6),
+recorded and never compared: a new context's placement is not judged, as the serving
+SPU judges no cache placement today. A read borrows the kept records. The fixture's
+install is the same
 function, keeping every record for its isolated process.
 
 **The devices are the binding's and this crate selects none.** The assignment
@@ -863,9 +870,19 @@ from: weaver-spu
 to: spu-devices-from-the-binding
 ```
 
+**An adapted load charges two contexts**, on the operator's approval of 2026-12-15
+(the adapter scale amendment, SCL-3 and SCL-8), since the session may hold a second
+context at a second scale, and a load that cannot hold both refuses at load. The need
+charges a second KV cache term, computed as the first (the device pair amendment,
+PAIR-4), and adds the residency's headroom a second time as the stand-in for the second
+context's compute and output buffers. No compute-buffer estimate is made. The
+stand-in is to be checked against measured numbers in a later act (section 12). A
+base-only load charges one context, as before.
+
 **A set larger than one is judged on three things rather than one.** Each assigned
 device must have room for its shard plus the residency's headroom, which is the one
-inequality read per device. The devices must be able to reach each other, checked by
+inequality read per device, the second context's terms included on an adapted load. The
+devices must be able to reach each other, checked by
 asking the driver whether peer access holds between each pair in the set, because a
 sharded forward exchanges activations across them and a set without peer access is a set
 that cannot serve, discovered at admit rather than at the first turn. And the registry
@@ -1105,6 +1122,24 @@ setting explicit changes no token and no f32 bit of any measurement. Its first t
 that identity: the same seed and prompt give the same tokens and the same per-token
 entropy and surprisal f32 bits before and after, on the lane.
 
+**An adapter's scale is set per context, read at the graph's build, and never reaches
+the KV cache**, read at the pin and at #798's head, both C bodies included (the adapter
+scale amendment, SCL-7). At the pin (`bebe55d`, llama.cpp `e21cdc11`),
+`lora_adapter_set` passes one adapter and one scale to `llama_set_adapters_lora` and
+replaces the whole set. The C side (`llama-context.cpp` `set_adapters_lora`) returns
+early when the set and scales are unchanged, drops an adapter whose scale compares
+equal to 0, which -0 does, sets `sched_need_reserve`, and does not touch the KV cache.
+`llama_set_adapters_lora` returns 0 always. At #798's head (`47e8a69b`, the fork at
+`4389729`, llama.cpp v1.1.1 `1579b025`) the fork's `lora_adapter_set` takes the context
+as `&mut self` and still passes one adapter and one scale and replaces the whole set,
+and the C body matches the pin's: the same early return, the same drop at 0 and -0, no
+touch of the KV cache, and 0 returned always. v1.1.1's `llama.h` adds no per-sequence
+adapter call. So a scale set again on a live context would decode the next tokens at
+the new scale over keys and values computed at the old one, and no error would say so,
+which is why each context is attached once (section 4.2). This needs no wrapper change
+at either pin. #798 moves the seed's draw and the greedy outputs, so the device tests'
+pinned outputs are taken at the pin that lands first.
+
 #### 3.1.1 The engine block (GGUF)
 
 The `engine` block is one object. Its members are in this order.
@@ -1302,6 +1337,17 @@ separately and no configuration field names one. The config's field list is
 reachable by admitting two artifacts of different kinds under one configuration
 and unbought here.
 
+**Every forward pass carries the tokens of one request, on sequence 0 of one context**,
+on the operator's word of 2026-12-15 that runs are single batch for now (the adapter
+scale amendment, SCL-5). No batch holds two requests, two contexts or two scales.
+`decode_at` builds a batch for one sequence, and this states it as a rule. The GGUF
+device pair splits one context's layers across the pair (the device pair amendment,
+PAIR-3) and runs the same `decode_at`, so the same rule holds. The native pair carries
+no adapter and runs a batch of one, and a scale refuses there. A context's sequence
+count is 1, the engine's default at both pins, and the engine sets it explicitly so
+that a later default does not change it. Its tests are guards (section 10): nothing at
+either pin batches today, so they hold the rule against a later change.
+
 ```graph
 node: spu-backend-from-artifact
 kind: assertion
@@ -1391,6 +1437,56 @@ resident length below that figure - the flush bounds there as arithmetic and the
 refuses a span that reaches into the prefix - and no operation short of those two
 reduces it at all, the close over a backend fault clearing the account with the session,
 per charter sections 13.3 and 13.13.
+
+**One context per scale**, on the operator's approval of 2026-12-15 (the adapter scale
+amendment, SCL-3). A KV cache holds tokens computed at one scale, and no cache is
+extended, re-fed, read or measured at another. The pinned engine attaches an adapter
+per context, and its set call does not touch the KV cache (section 3.1). So the GGUF
+engine holds one context for each scale the session uses. Each context is made, attached
+once at its scale before its first token, and never set again, so the LoRA amendment's
+attachment rule and its "fixed until release" hold for each context (LORA-4). All the
+session's contexts share the resident model and the resident adapter, whose weights load
+once (LORA-3). Every rule of this section holds for each context: each has its own
+resident tokens and resident length and its own identity prefix, under the session's
+capacity.
+
+- **The load's context.** Open makes the first context, at the declared scale, and
+  decodes the identity prefix into it.
+- **Another scale.** A generation at a scale with no context makes one, attaches the
+  adapter at that scale, decodes the identity prefix alone into it, and then appends
+  the generation's delta. The identity prefix is never decoded at another scale and
+  copied in.
+- **Scale 0 is the base model.** A context at scale 0 attaches no adapter, so a loaded
+  adapter need not be used. Every record of that context and its generations carries
+  the adapter's identity with `scale` `0`, which this rule reads as nothing attached.
+  The engine also drops an adapter at scale 0 or -0 at both pins (section 3.1), and the
+  SPU does not rely on that: it makes no attach call at 0.
+- **A generation at a scale with a context** appends at that context's resident end.
+- **The bound** is two contexts per session, fixed in code: the load's and one more. A
+  third distinct scale refuses `ScaleCacheBound`, and no context is dropped to make
+  room. Two undeclared scales at once need a declaration whose scale is one of them.
+- **Room.** An adapted load is admitted for both contexts (section 3).
+- **Readouts per context.** Each context is made with the session's residual-readout
+  and probability-field elections (sections 7 and 7.5).
+- **Each context's opening is reported when it opens**, on the first answer after it
+  stands, whatever the generation that made it does next, and the harness records it as
+  a `model.context` event (section 6).
+- **One generation in flight per residency** stays: two contexts do not let two
+  generations run at once.
+- **Release** of the residency closes every context before the adapter and the model
+  (LORA-5).
+- **A save point holds none of this.** KV caches are not state, and a restore is a
+  reload, so no context survives one.
+
+**A context's making fails typed, and the session stands.** `new_context` failing is
+`ScaleCacheFailed` at stage `create`. The attach call returns 0 at both pins, so
+attaching cannot fail there, and the wrapper's error arm maps to `ScaleCacheFailed` at
+stage `attach`, so a later pin that can fail is typed. The identity prefix's decode into
+a new context failing is `ScaleCacheFailed` at stage `prefix`. On any of these the
+half-made context is closed, and the other contexts, their resident tokens and the
+session stay as they were. A failure on the load's context, at Open or later, and a
+failure of a generation's own decode after its context stood, are decode-engine
+failures, as before.
 
 **The session's capacity carries a `Disposition` and is elected as the
 generation ceiling is.** It is frozen with its value compiled in, or
@@ -1507,7 +1603,8 @@ to: spu-terminator-on-every-path
 ### 4.3 The turn, and the cancel
 
 **Append and generate is one call with a token-boundary check.** The delta is rendered
-by that renderer, decoded at the resident end, and the generation loop samples until the
+by that renderer, decoded at the resident end of the context the generation's scale
+names (section 4.2), and the generation loop samples until the
 stop condition of the renderer the resolved entry names, the harness's cancel, or the
 session's capacity. The cancel is checked between sampled tokens, per charter section
 13.5, which bounds the stop by one token's decode rather than by a kernel's completion.
@@ -1574,6 +1671,22 @@ declaration rather than inferring it from a version string, so two architectures
 lineage can flush differently, as qwen2 and qwen35 do. Review's by non-purchase, an
 entry declaring each way being two fixtures and one assertion about the resident length
 after the flush.
+
+**A flush cuts one context, named by its scale** (the adapter scale amendment, SCL-2
+and SCL-3). `Flush` carries `scale`, `null` naming the declared scale's context, and a
+flush at a scale with no context refuses `NoScaleContext` and cuts nothing. The
+confirmation names the resolved scale. **A re-fill keeps its context's scale**: a flush
+on an entry that cannot roll back clears the context and re-fills the kept tokens on
+the same context (`flush` in `decoder/session.rs`, through `reestablish` and
+`decode_at`), the attachment and its scale standing, and no context is made again. A
+re-fill that fails on the load's context closes the session, as before. One that fails
+on another context refuses `ScaleCacheFailed` at stage `refill`, naming the scale, and
+closes that context: its history is gone, and the load's context and the session stand.
+Where a later cache operation recreates a context, as the LoRA amendment allows
+(LORA-4), the new context is attached at the scale the old one had, and the old one is
+closed first, so the bound is never exceeded. A recreation is the same scale's context
+carried on: it writes no `model.context`. No operation at either pin recreates a
+context.
 
 ```graph
 node: spu-flush-mechanism-from-declaration
@@ -1651,7 +1764,12 @@ to: spu-elision-removes-its-span-in-order
 reason.** A re-establish that succeeded before a re-prefill that failed is
 an empty backend under a long resident account, the
 position-error-far-from-cause failure the append-only discipline exists to
-prevent, so the session closes rather than carrying the disagreement. The
+prevent, so the session closes rather than carrying the disagreement. **On a context
+other than the load's, the failure closes that context alone** (the adapter scale
+amendment, SCL-3): the elision refuses `ScaleCacheFailed` at stage `refill`, naming the
+scale, as a flush's re-fill does (section 4.4). `Elide` carries `scale` as `Flush`
+does, an elision at a scale with no context refuses `NoScaleContext`, and the re-fill
+keeps the context's attachment and its scale. The
 confirmation arrives only after the shortened state holds, per the decode
 contract's ordering. **The span is state and never the record**: what the
 span removes is the resident sequence, and no operation in this program
@@ -2377,7 +2495,9 @@ vectors, the timings the charter's row names, the model identity and its weights
 from section 3, the adapter identity beside them (`adapter`: `null` for a base-only
 load, or `artifact`, `sha256` and `scale` of the resident adapter, the scale written as
 the f32 itself and never through a generic JSON value, per the adapter binding amendment
-ADP-3, which puts the same member in the Open measurement), the engine and device blocks
+ADP-3, which puts the same member in the Open measurement, where `scale` is the
+declared scale, while a generation's `scale` is its own, the scale of the context it ran
+in, per the adapter scale amendment SCL-4), the engine and device blocks
 of section 3.1, the prompt-block partition, the residual reductions when elected, the
 session's resident token count and its capacity as the generation closed - the
 generation's own typed members beside the two spliced boxes, never measurement members,
@@ -2386,7 +2506,10 @@ the model.request content whole, per the custody act of 2026-08-11: the turn's d
 the resolved entry's renderer rendered it, per the ruling of 2026-08-12, the template
 identity, and the sampling values the generation carried, rendered by this crate because
 the template and the sampler are this crate's, and spliced into the record's request box
-as the measurement splices into its own. **The template identity is the request's member
+as the measurement splices into its own. **The request carries `adapter` too**, per the
+adapter scale amendment SCL-4: `null` for a base-only load, or `artifact`, `sha256` and
+`scale`, where `scale` is the scale that generation ran at, so a replay re-feeds at it.
+**The template identity is the request's member
 and not the measurement's**, per the ruling of 2026-08-17 on #129: it is an input-side
 fact, what was asked rather than what was read off the answer, which is the sampling
 values' own ground for sitting where they sit, and the earlier text listing it in both
@@ -2400,6 +2523,17 @@ identifier set in force, and `terminator`, the turn ender of the renderer the re
 entry names. The box is the request's rather than the measurement's on the rule the
 template identity settles just above: a bound is an input-side fact, what the generation
 was told, and the `finish` it explains is what was read off the answer.
+
+**Each context's opening travels on the first answer after it stands**, per the adapter
+scale amendment SCL-3 and SCL-4: the scale it was attached at, the f32 itself, `0` for
+the base model, and the adapter's identity, `artifact` and `sha256`, with, for a context
+other than the load's, the identity prefix's token identifiers and the capture window's
+records for that context (section 3). The harness writes it as the record's
+`model.context` event before that answer's own events. The load's context is reported
+by the Open answer it already validates, and its event carries the scale and the
+adapter's identity alone. **Every answer names the scale it ran at**: each generation's
+answer and refusal, and the flush, elision and delta-measurement answers, carry the
+resolved number, or `null` for a base-only load. A scale is written `0`, never `-0`.
 
 **The engine and device blocks travel in the measurement, and the Open answer carries
 them too**, per section 3.1 on the operator's ruling of 2026-11-11. They are the
@@ -2560,7 +2694,11 @@ the archived tree and never driven, and standing it up is code this program
 writes rather than salvage it inherits.
 
 **The GGUF tap stands as of 2026-08-22, and these are its mechanics.** The
-callback is installed on the context at creation. **The member it sets is
+callback is installed on the context at creation, on every context the session makes:
+each context is made with the session's readout election, its eval callback installed
+as on the first and its own tap state, so a generation at any scale carries the
+readouts its election names and its graph is computed as the first context's is (the
+adapter scale amendment, SCL-3). **The member it sets is
 upstream and the setter that reaches it is not**: `llama_context_params`
 carries `cb_eval` and `cb_eval_user_data` in unmodified upstream llama.cpp,
 and what the fork adds is the Rust setter `with_eval_callback` that writes
@@ -2809,7 +2947,9 @@ to: spu-tap-failure-is-a-fault
 ## 7.5 The probability field
 
 **It is produced at the signals' own site and from the same read**, per
-charter section 13.11. Section 6 already takes the distribution before the
+charter section 13.11, in whichever context the generation runs: each context is made
+with the session's field election (the adapter scale amendment, SCL-3). Section 6
+already takes the distribution before the
 sampler and already holds the logits as a host-side vector to compute the
 entropy and the surprisal, so the field costs no additional read and no
 additional copy: it is a ranking of a vector this crate is already
@@ -2914,6 +3054,19 @@ refused value is in the record.
 | `repetition_window` | a count below 2^31 | The GGUF engine takes it as a signed 32-bit integer. Zero holds no window. |
 | `seed` | any `u64` | No value is refused. |
 | `max_tokens` | at most the session's ceiling | Section 4.2. A zero bound is not refused, because the grammar refuses no zero ceiling (SPU-OPEN reports one unchanged). The generation it bounds reaches its limit before its first draw. |
+
+**The adapter's scale is judged with them**, on the operator's approval of 2026-12-15
+(the adapter scale amendment, SCL-2). `AppendAndGenerate` carries `scale` beside
+`sampling`, outside it, and so do `ReFeed`, `MeasureDelta`, `Flush` and `Elide`:
+`null`, the declared scale, or a finite f32 at least 0. A number below 0, or one that
+is not finite on this crate's read, refuses `SamplingOutOfRange` naming `Scale`, before
+any append. JSON spells no infinity and no NaN, and a non-finite f32 serializes as
+`null`, which here means the declared scale, so every writer refuses a non-finite
+scale before it serializes one. This crate's refusal meets only a number that narrows
+to infinity on its read, as `1e39` does. A number with no adapter resident, `0`
+included, refuses `ScaleWithoutAdapter`, so a base-only load and the native decoder
+refuse every number. A scale names a context and not a sampler value: it is not in the
+request's `sampling` block, and the request's `adapter` records it (section 6).
 
 **The field's depth is judged at each generation now.** Until the carrier it was judged
 at admit, against the frozen `top_k`. Under a serving binding the harness's reader also
@@ -3433,6 +3586,26 @@ rather than the generation,** and a cancel at rest answers at rest rather
 than refusing, which is the contract's own reading and not a fourth position
 this document adds.
 
+**The adapter's scale adds four refusals and two directives**, on the operator's
+approval of 2026-12-15 (the adapter scale amendment, SCL-2 and SCL-3), each answered
+before any append and each the floor's `token-refusal` (`weaver-types-Spec` section
+4.4):
+
+- `ScaleWithoutAdapter`: a number with no adapter resident, `0` included.
+- `ScaleCacheBound`: a scale that needs a context beyond the bound of two per session,
+  on a generation and on a `MeasureDelta` alike.
+- `ScaleCacheFailed`, naming the stage: a context the engine cannot make (`create`),
+  attach (`attach`) or fill with the identity prefix (`prefix`), or a cut's re-fill on
+  a context other than the load's (`refill`). The context is closed and the session
+  stands (section 4.2).
+- `NoScaleContext`: a `Flush` or `Elide`, a `ReFeed` in the replay, or a `CloseScale`,
+  at a scale with no context, cutting nothing.
+
+`OpenScale` and `CloseScale` are the replay's alone. `OpenScale` at a scale that has a
+context, and either directive at the declared scale, answers `OutOfOrder`. A failure on
+the load's context, at Open or later, and a failure of a generation's own decode after
+its context stood, stay decode-engine failures.
+
 **Each seam carries its own refusal type and neither carries a twin of the
 other's,** per the split above: the residency seam answers a `lifecycle-refusal`
 and the decode seam a `token-refusal`, both drawn from the floor with the
@@ -3771,6 +3944,28 @@ than a code fact.
   an explicit accelerator instrument in `lora_proof.rs` that also reads the adapter
   in the Open and generation measurements and the engine's lines on the binary's
   standard error.
+- The adapter scale amendment's rows (SCL-6) that this crate holds, each
+  perturbation-verified before the code act claims it, the SCL-5 rows guards that name
+  the change they would catch. The session's checks: a number with no adapter, `0`
+  included, refuses `ScaleWithoutAdapter` on every directive, a number below 0 refuses
+  `SamplingOutOfRange` naming `Scale`, `MeasureDelta` reads the named context, makes
+  none and refuses past the bound, `Flush` and `Elide` at a scale with no context refuse
+  `NoScaleContext`, and `OpenScale` and `CloseScale` open and close a context and refuse
+  out of order. One context per scale, with a recording context: two scales make two
+  contexts each attached once, scale 0 makes no attach call and -0 reaches the same
+  context, a third scale refuses `ScaleCacheBound`, a making that fails at `create`,
+  `attach` or `prefix` leaves the load's context generating, an elected column reaches
+  a second context, a refill failure closes that context alone, and release closes both
+  contexts before the adapter and the model. `null` attaches the declared scale, a test
+  that is new, since none asserts the scale that reaches the attach today. Admission of
+  an adapted load charges two caches and the headroom twice. A new context's
+  capture-window records reach its `model.context`, and nothing judges them. The request
+  and the measurement carry the generation's scale, `0` written `0`. On a device: greedy
+  output at 0.5 after a generation at the declared scale is bitwise a fresh session's at
+  0.5, entropy and surprisal f32 bits included, and a re-feed at the recorded scale
+  reproduces its generation bitwise. The guards: every batch `decode_at` builds carries
+  sequence 0 alone and the sequence count is set to 1 explicitly, and the two-card run of
+  the same binding passes the device test.
 
 **The kernels cross verbatim and their tests cross with them.** The CUDA
 kernel set and its build script are carried unchanged, per the operator's
@@ -4064,6 +4259,20 @@ Each names what settles it, and none is this Spec's to settle alone.
 - **The headroom figure.** Charter section 9's staged item, a construction
   parameter until a measurement on a real artifact against a real device
   replaces it.
+- **The second context's compute and output buffers.** An adapted load's admission
+  adds the headroom a second time as their stand-in (section 3), and no compute-buffer
+  estimate is made. The stand-in is to be checked against measured numbers in a later
+  act.
+- **Not open: the adapter scale amendment's cells**, settled by the planning seat on
+  2026-12-15 (SCL-8) and written where each applies: the bound of two contexts per
+  session, none dropped (section 4.2), the declared scale opening at load as one side,
+  0 of either sign as the base model with no adapter attached and a negative scale
+  refused, per call and in the declaration (section 8), cuts and fullness by scale
+  (sections 4.4 and 4.5), a new context holding the identity prefix alone, the loop's
+  choice of scale its own, a save point recording nothing of it, and the interim replay
+  refusing no adapted record, every interim outcome on one unjudged on scale.
+  WeaverAnalysis's derivation of the new records is outside the amendment, sequenced
+  later.
 - **The session capacity figure, and the per-turn generation ceiling.** Both
   carry a `Disposition` per section 4.2, so what is open is the compiled value
   a deployment freezes rather than the route. What settles the capacity is a

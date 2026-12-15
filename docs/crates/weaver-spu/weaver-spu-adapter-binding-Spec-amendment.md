@@ -43,9 +43,10 @@ engine). The in-house review that graded this draft is the hub report "ADP
 amendment review" of 2026-11-08. It is evidence, not normative.
 
 **What this amendment does not do.** One adapter per decoder binding. It
-declares no set, selects nothing per request, and serves no role other than
+declares no set, selects no adapter per request, and serves no role other than
 decode: the declared set, per-request selection and the classifier as a role
-(#473 items 3 and 4) stay open (ADP-7). It changes no renderer and no family
+(#473 items 3 and 4) stay open (ADP-7). The adapter's scale is selected per
+request, by the adapter scale amendment (SCL-1). It changes no renderer and no family
 entry. It does not rule the accepted Python/SPU drift. It does not change the
 gate's line bound (ADP-7).
 
@@ -136,7 +137,7 @@ scale attachment and residency ownership, and the same refusal mapping.
 | --- | --- |
 | `sha256` | Equal to the pinned adapter file's digest, or `ArtifactUnreadable` with the digest-mismatch account |
 | `base-blake3` | Equal to the base's computed BLAKE3, or `DeviceCannotAdmit` with the compatibility reason |
-| `scale` | Passed to the backend as declared (LORA-4) |
+| `scale` | Passed to the backend as declared for the context the load opens, and as the generation names for the other (the adapter scale amendment, SCL-3) |
 
 **The observer is a serving fact, not a fixture fact.** LORA-3 refuses an
 adapted load when no placement capture is installed (`gguf.rs::load`, stage
@@ -153,8 +154,11 @@ stated rather than left to be found:
   and cache lines, so a capture cleared at release would still grow for the
   life of the process. The window opens at load and closes when the placement
   judgment ends: after the load's assignment records and the first session's
-  cache records have been judged. Outside the window the capture forwards
-  every line and keeps none. The read of the kept records does not clone them
+  cache records have been judged. The window reopens for each later context's
+  making, one for each further scale the session uses, and its records are
+  written into that context's `model.context` event, recorded and never
+  judged (the adapter scale amendment, SCL-3). Outside the window the capture
+  forwards every line and keeps none. The read of the kept records does not clone them
   on every call.
 - **The engine log keeps flowing.** The capture takes the engine's log
   callback for the life of the process. It forwards every line it does not
@@ -228,8 +232,8 @@ the next:
 | `placement.rs::open_evidence` | The Open measurement carries `adapter`, after `weights_hash`. SPU-OPEN states the whole closed shape |
 | `main.rs::render_measurement` | Every generation's measurement carries `adapter`, the actual loaded identity, `null` for base-only |
 | `weaver-harness/src/open_evidence.rs` | Validates SPU-OPEN's closed shape and refuses a measurement without `adapter` |
-| `weaver-harness/src/replay.rs` | `SourceGeneration` and `ReplayIdentity` carry the adapter. `measurement_members` refuses a record whose measurement has no `adapter` path (absent is not `null`). The identity check before the walk (`refuse_identity`) compares the record's adapter with the loaded binding's, as it compares the model, and the per-generation comparison treats an adapter mismatch as `IdentityBroken`, as it treats the weights hash |
-| `weaver-diagnostic/src/event.rs::ReplayIdentity` | Carries the adapter |
+| `weaver-harness/src/replay.rs` | `SourceGeneration` and `ReplayIdentity` carry the adapter. `measurement_members` refuses a record whose measurement has no `adapter` path (absent is not `null`). The identity check before the walk (`refuse_identity`) compares the declared scale through the load's `model.context` event, its adapter `sha256` and its `scale` against the loaded binding's, as it compares the model, and the per-generation comparison treats an adapter mismatch as `IdentityBroken`, as it treats the weights hash, and compares each generation's scale with its re-feed's, as f32, never with the binding's (the adapter scale amendment, SCL-4) |
+| `weaver-diagnostic/src/event.rs::ReplayIdentity` | Carries the adapter, and changes with the adapter scale amendment's SCL-4 |
 | `weaver-analysis-state` contract, then WeaverAnalysis | The election carries `adapter` as part of `model.measurement`'s identity. `preload_door.rs`'s `SELECTION` is the test oracle of that election and follows the contract |
 | `residency.rs` and `artifact.rs::weights_hash` | The base identity is unchanged. The adapter identity is the resident's, from LORA-5's ownership |
 | Fixtures and tests | `weaver-types/tests/fixtures/decode-open-evidence.json`, `context_worker_diagnostic_member_tests.rs` and `replay/tests.rs` carry the member |
@@ -314,9 +318,11 @@ the ADP-1 table. It computes nothing: the digests are the operator's declared
 claims, taken from the conversion record (#435) and the fixture report
 (LORA-6). The script's TOML-string guard covers the adapter path as it covers
 the base path, it refuses a digest that is not 64 lowercase hexadecimal
-characters, and it refuses a scale that is not a finite decimal, because TOML
-would otherwise write `nan` or `inf` and the parse would refuse later with a
-worse account. The adapter file takes the same custody as the base (owned
+characters, and it refuses a scale that is not a finite number at least 0. TOML
+would otherwise write `nan` or `inf`, and the declaration refuses those and a
+negative scale (`weaver-types-Spec` section 2, the adapter scale amendment,
+SCL-1), so the parse would refuse later with a worse account. The adapter file takes the
+same custody as the base (owned
 outside the agent uid, readable by it, not writable by it), and the runbook
 says so. `verify-load.sh` prints the declared base and adapter, labelled
 declared, and prints the adapter member of the Open measurement wherever the
