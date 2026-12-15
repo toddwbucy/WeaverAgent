@@ -1855,15 +1855,19 @@ pub enum TokenDirective {
 /// **The scale member's spelling**, per the adapter scale amendment SCL-2:
 /// `null` or the f32 itself, and the scale 0 written `0`, never `-0`. A
 /// member that is absent is refused, so a writer that forgot it never reads
-/// as one that asked for the declared scale. A writer refuses a scale that
-/// is not finite before it serializes one, since JSON spells no infinity and
-/// `serde_json` would write it as `null`, which means the declared scale.
+/// as one that asked for the declared scale. **A scale that is not finite is
+/// refused here, before it is written**, since JSON spells no infinity and
+/// `serde_json` would write it as `null`, which means the declared scale. A
+/// negative finite scale is written as it is, so a refusal can echo it.
 pub mod scale_member {
-    use serde::{Deserialize, Deserializer, Serializer};
+    use serde::{Deserialize, Deserializer, Serializer, ser::Error};
 
     pub fn serialize<S: Serializer>(scale: &Option<f32>, serializer: S) -> Result<S::Ok, S::Error> {
         match scale {
             None => serializer.serialize_none(),
+            Some(scale) if !scale.is_finite() => Err(S::Error::custom(format!(
+                "a scale that is not finite ({scale}) has no JSON spelling"
+            ))),
             Some(scale) => serializer.serialize_some(&super::normalized_scale(*scale)),
         }
     }
@@ -2743,6 +2747,9 @@ pub struct CallGrammar {
     pub close: Option<String>,
 }
 
+/// **Every member compares**, the raw blocks by their text and the scale by
+/// its key, so a generation at another scale, or carrying another account of
+/// its bytes, is never equal, and 0 and -0 name one scale (SCL-2).
 impl PartialEq for Generation {
     fn eq(&self, other: &Self) -> bool {
         self.emission == other.emission
@@ -2753,6 +2760,8 @@ impl PartialEq for Generation {
             && self.measurement.get() == other.measurement.get()
             && self.resident == other.resident
             && self.capacity == other.capacity
+            && self.scale.map(scale_key) == other.scale.map(scale_key)
+            && self.invalid_utf8 == other.invalid_utf8
     }
 }
 

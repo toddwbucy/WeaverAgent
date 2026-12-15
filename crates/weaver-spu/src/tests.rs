@@ -848,7 +848,10 @@ fn the_drawn_stop_names_its_condition() {
 /// the generation ran at**, not the load's. A generation at 0.5 on a load
 /// declaring 1.0 writes 0.5 in both. One at the declared scale writes it. A
 /// base-only load writes `null`. A scale of 0, asked as `-0` or declared as
-/// `-0`, writes `0.0` and never `-0.0` (SCL-2).
+/// `-0`, writes `0.0` and never `-0.0` (SCL-2). The request leads with the
+/// member written as the f32 itself, so 0.7 reads `0.7` and never the
+/// widened `0.699999988079071` (ADP-3), its other members after it in their
+/// order.
 ///
 /// Perturbation: let `adapter_at` keep the load's scale, write the
 /// request's member through a generic value, or write the scale
@@ -862,7 +865,12 @@ fn the_records_adapter_carries_the_generations_scale() {
     };
     let rest = serde_json::Map::new();
     let scale_of = |adapter: Option<&weaver_spu::lora::RecordedAdapter>| {
-        let request = super::request_adapter(adapter).expect("the member renders");
+        let request: serde_json::Value = serde_json::from_str(&super::render_request(
+            adapter,
+            &serde_json::json!({"rendered": "r"}),
+        ))
+        .expect("one object");
+        let request = request["adapter"].clone();
         let measurement: serde_json::Value =
             serde_json::from_str(&super::lead_with_adapter(adapter, None, &rest))
                 .expect("one object");
@@ -905,5 +913,22 @@ fn the_records_adapter_carries_the_generations_scale() {
             .expect("an adapter")
             .scale
             .is_sign_positive()
+    );
+
+    let at_seven_tenths = super::adapter_at(Some(&loaded), Some(0.7));
+    assert_eq!(
+        super::render_request(
+            at_seven_tenths.as_ref(),
+            &serde_json::json!({"template": "t", "rendered": "r"}),
+        ),
+        format!(
+            r#"{{"adapter":{{"artifact":"/models/adapter.gguf","sha256":"{}","scale":0.7}},"rendered":"r","template":"t"}}"#,
+            "a".repeat(64)
+        ),
+        "the f32 itself, first, the rest in their order"
+    );
+    assert_eq!(
+        super::render_request(None, &serde_json::json!({"rendered": "r"})),
+        r#"{"adapter":null,"rendered":"r"}"#
     );
 }

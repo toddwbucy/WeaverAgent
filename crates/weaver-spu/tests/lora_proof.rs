@@ -622,7 +622,9 @@ fn the_serving_binary_admits_a_declared_adapter_and_records_it() {
         role,
         content: vec![ContentBlock::Text { text: text.into() }],
     };
-    let scale_text = serde_json::to_string(&inputs.scale).expect("an f32 renders");
+    // Written normalized (SCL-2), so a declared -0 reads `0.0`.
+    let scale_text = serde_json::to_string(&weaver_types::normalized_scale(inputs.scale))
+        .expect("an f32 renders");
     let judge_adapter = |measurement: &str, what: &str| {
         // The instrument's evidence, teed: the measurement's leading members.
         let lead: String = measurement.chars().take(480).collect();

@@ -457,14 +457,36 @@ fn adapter_at(
     })
 }
 
-/// The request's `adapter` member (SCL-4), spelled as the measurement's is,
-/// so the scale reads as the same f32 in both.
-fn request_adapter(
+/// **The request, its `adapter` member written typed** (SCL-4), spelled as
+/// the measurement's is, so the scale reads as the same f32 in both. The
+/// member is written as text and never through a generic JSON value, per
+/// the adapter binding amendment ADP-3, and leads the request, where the
+/// sorted map the other members come from would put it. The members are the
+/// request's others, an object.
+fn render_request(
     adapter: Option<&weaver_spu::lora::RecordedAdapter>,
-) -> serde_json::Result<serde_json::Value> {
-    let mut rendered = Vec::new();
-    weaver_spu::lora::RecordedAdapter::write_member(adapter, &mut rendered)?;
-    serde_json::from_slice(&rendered)
+    members: &serde_json::Value,
+) -> String {
+    let members = members
+        .as_object()
+        .expect("the request's members are an object");
+    debug_assert!(
+        !members.contains_key("adapter") && members.keys().all(|key| key.as_str() > "adapter"),
+        "the typed adapter is the request's first member"
+    );
+    let mut rendered = b"{\"adapter\":".to_vec();
+    let written =
+        weaver_spu::lora::RecordedAdapter::write_member(adapter, &mut rendered).and_then(|()| {
+            members.iter().try_for_each(|(key, value)| {
+                rendered.push(b',');
+                serde_json::to_writer(&mut rendered, key)?;
+                rendered.push(b':');
+                serde_json::to_writer(&mut rendered, value)
+            })
+        });
+    written.expect("writing to a vector cannot fail");
+    rendered.push(b'}');
+    String::from_utf8(rendered).expect("serde_json writes UTF-8")
 }
 
 /// **A context that could not be made** (SCL-3): the engine's own account
@@ -978,13 +1000,13 @@ fn serve_decode(
                 // the harness splices it into the request box without reading
                 // it. The values are the ones the generation sampled with,
                 // per charter section 13.8 and `weaver-spu-Spec` section 8.
-                let request = match serde_json::value::RawValue::from_string(
-                    serde_json::json!({
+                // The adapter at the scale this generation ran at, per the
+                // adapter scale amendment SCL-4, leads it, written typed.
+                let request = match serde_json::value::RawValue::from_string(render_request(
+                    adapter.as_ref(),
+                    &serde_json::json!({
                         "rendered": delta_text,
                         "template": standing.template,
-                        // The adapter at the scale this generation ran at,
-                        // per the adapter scale amendment SCL-4.
-                        "adapter": request_adapter(adapter.as_ref()).unwrap_or_default(),
                         "sampling": {
                             "temperature": sampling.temperature,
                             "top_k": sampling.top_k,
@@ -1019,9 +1041,8 @@ fn serve_decode(
                                 .collect::<Vec<u32>>(),
                             "terminator": stop.terminator.0,
                         },
-                    })
-                    .to_string(),
-                ) {
+                    }),
+                )) {
                     Ok(raw) => raw,
                     Err(_) => {
                         eprintln!(
@@ -1300,11 +1321,11 @@ fn serve_decode(
                 // the effective values this crate holds, so the re-fed
                 // record is checkable against the source record field for
                 // field, `generation_seed` included.
-                let request = match serde_json::value::RawValue::from_string(
-                    serde_json::json!({
+                let request = match serde_json::value::RawValue::from_string(render_request(
+                    adapter.as_ref(),
+                    &serde_json::json!({
                         "rendered": rendered,
                         "template": standing.template,
-                        "adapter": request_adapter(adapter.as_ref()).unwrap_or_default(),
                         "sampling": {
                             "temperature": sampling.temperature,
                             "top_k": sampling.top_k,
@@ -1324,9 +1345,8 @@ fn serve_decode(
                                 .collect::<Vec<u32>>(),
                             "terminator": standing.stop.terminator.0,
                         },
-                    })
-                    .to_string(),
-                ) {
+                    }),
+                )) {
                     Ok(raw) => raw,
                     Err(_) => {
                         eprintln!(

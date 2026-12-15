@@ -447,6 +447,7 @@ for name, adapter in [("an empty string", ""), ("256 bytes", "a" * 256), ("128 t
           raises(wb.Mistake, board.decode, USER, None, adapter) and frames(harness) == [])
 # Version 4's scale on decode, flush and fullness (the adapter scale amendment, SCL-1).
 for name, scale in [("-0.5", -0.5), ("-1", -1), ("past the f32 range", 1e39), ("infinite", float("inf")),
+                    ("an int past every double", 10 ** 400), ("a negative int past every double", -10 ** 400),
                     ("NaN", float("nan")), ("True", True), ("a string", "1"), ("a list", [1])]:
     check("a decode's scale of %s is a Mistake, not sent" % name,
           raises(wb.Mistake, board.decode, USER, None, None, scale) and frames(harness) == [])

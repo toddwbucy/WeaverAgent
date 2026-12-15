@@ -449,10 +449,18 @@ fn all_measurement_counts_keep_the_u64_number_domain() {
             );
         }
     }
+    // The scale is present, so each refusal below is the keep's own.
+    let measure = |keep: &str| {
+        format!(
+            "{{\"kind\":\"measure_delta\",\"keep\":{keep},\"delta\":[],\"tool_schemas\":[],\"scale\":null}}"
+        )
+    };
+    assert!(
+        serde_json::from_str::<TokenDirective>(&measure("1")).is_ok(),
+        "a valid keep parses"
+    );
     for invalid in ["-1", "1.5", "\"1\"", "true", "[]", "18446744073709551616"] {
-        let bytes = format!(
-            "{{\"kind\":\"measure_delta\",\"keep\":{invalid},\"delta\":[],\"tool_schemas\":[]}}"
-        );
+        let bytes = measure(invalid);
         assert!(
             serde_json::from_str::<TokenDirective>(&bytes).is_err(),
             "{bytes}"

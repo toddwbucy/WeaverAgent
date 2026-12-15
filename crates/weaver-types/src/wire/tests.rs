@@ -916,3 +916,36 @@ fn a_prompt_admits_no_control_character_but_tab_line_feed_and_return() {
         assert_eq!(prompt_admits(c), admitted, "U+{code:04X}");
     }
 }
+
+/// **The scale member is written finite or not at all** (SCL-2): `null`
+/// for the declared scale, the f32 itself, `0.0` for a scale asked as `-0`,
+/// and a negative finite scale as it is, so a refusal can echo it. An
+/// infinity or a NaN is refused before it is written, since `serde_json`
+/// would write it as `null`, which asks for the declared scale.
+///
+/// Perturbation: drop the serializer's finiteness check and the infinite
+/// scale writes as `null`.
+#[test]
+fn a_scale_that_is_not_finite_is_never_written() {
+    let flush = |scale| TokenDirective::Flush { keep: 1, scale };
+    let text = |scale| serde_json::to_string(&flush(scale));
+    assert!(text(None).expect("writes").ends_with(r#""scale":null}"#));
+    assert!(
+        text(Some(0.5))
+            .expect("writes")
+            .ends_with(r#""scale":0.5}"#)
+    );
+    assert!(
+        text(Some(-0.0))
+            .expect("writes")
+            .ends_with(r#""scale":0.0}"#)
+    );
+    assert!(
+        text(Some(-1.5))
+            .expect("writes")
+            .ends_with(r#""scale":-1.5}"#)
+    );
+    for scale in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+        assert!(text(Some(scale)).is_err(), "{scale} is refused");
+    }
+}

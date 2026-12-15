@@ -8103,6 +8103,17 @@ impl<R> Scaled<R> {
 /// answered, so a stray directive meets the end of the stream.
 fn scaled<R>(
     answers: Vec<serde_json::Value>,
+    contexts: crate::contexts::Contexts,
+    context: weaver_types::TurnContext,
+    body: impl FnOnce(&mut Ports<'_>) -> R,
+) -> Scaled<R> {
+    scaled_on(loaded_recorder(), answers, contexts, context, body)
+}
+
+/// [`scaled`] over a given record and its author.
+fn scaled_on<R>(
+    (mut recorder, author): (crate::record::Record, Author),
+    answers: Vec<serde_json::Value>,
     mut contexts: crate::contexts::Contexts,
     context: weaver_types::TurnContext,
     body: impl FnOnce(&mut Ports<'_>) -> R,
@@ -8125,7 +8136,6 @@ fn scaled<R>(
     nix::sys::socket::shutdown(far.as_raw_fd(), nix::sys::socket::Shutdown::Write)
         .expect("shutdown");
     let decode = crate::channel::decode_from_owned(near);
-    let (mut recorder, author) = loaded_recorder();
     let mut turn_ordinal = 3u64;
     let mut turn_in_flight = None;
     let (listener, _dir) = test_listener();
@@ -8163,10 +8173,13 @@ fn scaled<R>(
     }
     let lines = recorder
         .structure()
-        .expect("the serving record")
-        .iter()
-        .map(|r| serde_json::from_str(r.line.as_ref()).unwrap())
-        .collect();
+        .map(|records| {
+            records
+                .iter()
+                .map(|r| serde_json::from_str(r.line.as_ref()).unwrap())
+                .collect()
+        })
+        .unwrap_or_default();
     Scaled {
         answer,
         contexts,
@@ -8322,6 +8335,56 @@ fn a_cuts_event_names_the_scale_the_spu_answered() {
     );
     assert_eq!(base.answer, Some((30, 10)));
     assert!(base.of("flush")[0]["payload"]["scale"].is_null());
+}
+
+/// **A confirmed flush moves the held pair even when its event cannot be
+/// authored** (`weaver-harness-Spec` section 6, each pair the context's last
+/// answer): the record latched, the port answers `None`, and the context's
+/// pair reads the resident count the SPU confirmed.
+///
+/// Perturbation: move the flush's `contexts.cut` back after the authoring,
+/// and the pair still reads 30.
+#[test]
+fn a_confirmed_flush_moves_the_pair_when_its_event_is_not_authored() {
+    let mut contexts = adapted_load();
+    contexts.generated(Some(1.0), (30, 100));
+    // A record over the full device: its first submission is queued, the
+    // write fails behind the queue, and every later authoring answers `Err`.
+    let mut failing = crate::record::Record::from(
+        Recorder::receive(
+            OwnedFd::from(
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .open("/dev/full")
+                    .expect("the full device"),
+            ),
+            RunRef("r-1".into()),
+            SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
+    );
+    let author = Author::new(&SessionId("s-1".into()), &weaver_types::RunId("r-1".into()));
+    let _ = author.author_fault(
+        &mut failing,
+        Subsystem::Harness,
+        None,
+        &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
+    );
+    assert!(failing.drain().is_err(), "the writer has failed");
+    let ran = scaled_on(
+        (failing, author),
+        vec![wire(&weaver_types::TokenAnswer::Flushed {
+            resident_before: 30,
+            resident_after: 10,
+            scale: Some(1.0),
+        })],
+        contexts,
+        weaver_types::TurnContext::Continuous,
+        |ports| ports.flush(0, None),
+    );
+    assert_eq!(ran.answer, None, "an unauthored flush answers nothing");
+    assert_eq!(ran.contexts.fullness(None), Some((10, 100)));
 }
 
 /// **SCL-3 and SCL-4: a context the generation makes is recorded before

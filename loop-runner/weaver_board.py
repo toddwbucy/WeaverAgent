@@ -245,7 +245,12 @@ def check_scale(value):
     if isinstance(value, Number):
         double = float(value.written)
     elif type(value) is int or type(value) is float:
-        double = float(value)
+        try:
+            double = float(value)
+        except OverflowError:
+            # An int past every double reads as the infinity of its sign, as
+            # a written number past them does, and is refused below.
+            double = math.inf if value > 0 else -math.inf
     else:
         raise Refused("a scale that is neither null nor a number")
     if math.isnan(double) or double < 0:

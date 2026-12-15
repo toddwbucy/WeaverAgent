@@ -120,13 +120,18 @@ fn admit(fixture: &mut Fixture, inputs: &Inputs, readout: bool) {
         });
 }
 
-/// The declared scale, which must not be the other scale the rows use, or
-/// the "other" context would be the load's.
+/// The declared scale, which must be neither the other scale the rows use
+/// nor 0, or the "other" or the 0 context would be the load's.
 fn declared(inputs: &Inputs) -> f32 {
     assert!(
         inputs.scale.to_bits() != OTHER.to_bits(),
         "WEAVER_LORA_SCALE is {OTHER}, the scale these rows generate at beside the declared \
          one: declare another"
+    );
+    assert!(
+        inputs.scale != 0.0,
+        "WEAVER_LORA_SCALE is 0, which attaches nothing, and these rows make a 0 context \
+         beside the declared one: declare a scale other than 0"
     );
     inputs.scale
 }

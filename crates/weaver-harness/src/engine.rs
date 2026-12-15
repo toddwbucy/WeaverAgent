@@ -865,6 +865,10 @@ impl<'a> Ports<'a> {
                 _ => return None,
             }
         };
+        // **Past the seam's confirmation the cut has happened**, so the held
+        // pair follows it before the authoring can fail, as the elision's
+        // does, and a later `fullness` reads what the SPU confirmed.
+        self.contexts.cut(answered, counts.1);
         self.author
             .author(
                 self.recorder,
@@ -879,7 +883,6 @@ impl<'a> Ports<'a> {
                 })),
             )
             .ok()?;
-        self.contexts.cut(answered, counts.1);
         Some(counts)
     }
 
