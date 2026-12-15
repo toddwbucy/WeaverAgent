@@ -190,9 +190,123 @@ fn install_states_rows_land_with_their_write_or_not_at_all() {
     );
     assert_eq!(count(&store, "tree"), 0, "the first row does not stand");
     assert!(
-        store.read("s-1", "\"tree\"").expect("reads").is_none(),
+        store.read("s-1", "tree").expect("reads").is_none(),
         "nor is the write found"
     );
+}
+
+/// **A part's rows join the rows the parts before it landed**, per
+/// `weaver-state-Spec` section 3 and the operator's ruling of 2026-12-14: a
+/// turnless `state.write` keyed by a declared table's name, a `.` and a
+/// number from 2 lands in that table, and a `read` of the part's key finds
+/// its write. A part holding a key an earlier part landed is refused whole,
+/// leaving the earlier parts' rows, and the install's refusal is the run's.
+/// A key admin refuses as no part's number, or a part's shape on no declared
+/// table, lands in no table. Perturbation: read the key as a table's name
+/// alone, and the second part lands nothing.
+#[test]
+fn a_tables_parts_land_after_the_parts_before_them() {
+    let mut store = stood("");
+    store
+        .land(&install_write(
+            "r-1",
+            1,
+            "things",
+            r#"{"parts":3,"rows":[{"name":"a"},{"name":"b"}]}"#,
+        ))
+        .expect("the first part lands, its count stated");
+    store
+        .land(&install_write(
+            "r-1",
+            2,
+            "things.2",
+            r#"[{"name":"c","count":1}]"#,
+        ))
+        .expect("the second part lands");
+    assert_eq!(count(&store, "things"), 3, "the parts' rows together");
+    assert!(
+        store.read("s-1", "things.2").expect("reads").is_some(),
+        "a read of the part's key finds its write"
+    );
+    let refused = store.land(&install_write(
+        "r-1",
+        3,
+        "things.3",
+        r#"[{"name":"d"},{"name":"a"}]"#,
+    ));
+    assert!(
+        matches!(refused, Err(CustodyFault::LandingRefused(_))),
+        "{refused:?}"
+    );
+    assert_eq!(count(&store, "things"), 3, "the refused part stands no row");
+    for key in ["things.1", "things.02", "nothing.2"] {
+        store
+            .land(&install_write("r-1", 4, key, r#"[{"name":"e"}]"#))
+            .expect("lands as a keyed entry");
+    }
+    assert_eq!(count(&store, "things"), 3, "no part, no row");
+}
+
+/// **Two tables' parts land each in its own table**, interleaved in the
+/// install: each part lands in the table its key names, after that table's
+/// parts before it. Perturbation: land a part in the table met last, and
+/// `tree.2`'s row is refused by `things`.
+#[test]
+fn two_tables_parts_interleaved_land_each_in_its_own_table() {
+    let mut store = stood("");
+    for (sequence, key, value) in [
+        (1, "things", r#"{"parts":3,"rows":[{"name":"a"}]}"#),
+        (2, "tree", r#"{"parts":2,"rows":[{"id":1}]}"#),
+        (3, "things.2", r#"[{"name":"b"}]"#),
+        (4, "tree.2", r#"[{"id":2,"parent":1}]"#),
+        (5, "things.3", r#"[{"name":"c"}]"#),
+    ] {
+        store
+            .land(&install_write("r-1", sequence, key, value))
+            .unwrap_or_else(|fault| panic!("{key} lands: {fault:?}"));
+    }
+    assert_eq!(count(&store, "things"), 3, "things' three parts");
+    assert_eq!(count(&store, "tree"), 2, "tree's two parts");
+}
+
+/// **Only a split table's first part states its count**, on the operator's
+/// pick of 2026-12-15 (`weaver-state-Spec` section 3): the first part's rows
+/// land from beside its count, a later part stating a count is refused whole,
+/// and so is an object that is not exactly the count and the rows. Admin
+/// judges the count against the parts before any lock. Perturbation: read a
+/// later part's count as the first's, and the refused part lands its row.
+#[test]
+fn only_a_split_tables_first_part_states_its_count() {
+    let mut store = stood("");
+    store
+        .land(&install_write(
+            "r-1",
+            1,
+            "things",
+            r#"{"parts":2,"rows":[{"name":"a"}]}"#,
+        ))
+        .expect("the first part lands from beside its count");
+    assert_eq!(count(&store, "things"), 1, "the first part's row");
+    for (sequence, key, value) in [
+        (2, "things.2", r#"{"parts":2,"rows":[{"name":"b"}]}"#),
+        (3, "things.2", r#"{"rows":[{"name":"b"}]}"#),
+        (
+            4,
+            "things.2",
+            r#"{"parts":2,"rows":[{"name":"b"}],"more":1}"#,
+        ),
+    ] {
+        let refused = store.land(&install_write("r-1", sequence, key, value));
+        assert!(
+            matches!(refused, Err(CustodyFault::LandingRefused(_))),
+            "{value}: {refused:?}"
+        );
+    }
+    assert_eq!(count(&store, "things"), 1, "no refused part stands a row");
+    store
+        .land(&install_write("r-1", 5, "things.2", r#"[{"name":"b"}]"#))
+        .expect("the second part lands as rows");
+    assert_eq!(count(&store, "things"), 2, "both parts' rows");
 }
 
 /// **A row naming a column its table does not hold is refused**, the

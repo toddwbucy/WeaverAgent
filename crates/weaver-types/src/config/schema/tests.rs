@@ -483,3 +483,87 @@ fn the_bindings_rules() {
         assert!(!origin_admitted(&origin), "{origin:?}");
     }
 }
+
+/// **A key read as a declared table's part** (`weaver-admin-Spec` section 4,
+/// step 2, the operator's ruling of 2026-12-14): the table's name is part 1,
+/// its name, a `.` and a number from 2 with no leading zero a further part,
+/// any other number on a declared name malformed, and every other key none.
+#[test]
+fn a_key_reads_as_a_declared_tables_part() {
+    let declared = |name: &str| matches!(name, "notes" | "rules");
+    let part = |table, number| TablePart::Part { table, number };
+    for (key, read) in [
+        ("notes", part("notes", 1)),
+        ("notes.2", part("notes", 2)),
+        ("notes.32", part("notes", 32)),
+        ("rules.4294967295", part("rules", u32::MAX)),
+        ("notes.1", TablePart::Malformed { table: "notes" }),
+        ("notes.0", TablePart::Malformed { table: "notes" }),
+        ("notes.02", TablePart::Malformed { table: "notes" }),
+        ("notes.4294967296", TablePart::Malformed { table: "notes" }),
+        ("notes.", TablePart::None),
+        ("notes.x", TablePart::None),
+        ("notes.2x", TablePart::None),
+        ("notes.-2", TablePart::None),
+        ("notes.+2", TablePart::None),
+        ("notes.2.3", TablePart::None),
+        ("other.2", TablePart::None),
+        ("other", TablePart::None),
+        (".2", TablePart::None),
+        ("Notes.2", TablePart::None),
+    ] {
+        assert_eq!(table_part(key, declared), read, "{key:?}");
+    }
+}
+
+/// **A part's value read for its count**, on the operator's pick of
+/// 2026-12-15: an object of exactly `parts` and `rows` states its count and
+/// its rows as written, any other value is its rows alone, and an object of
+/// any other shape is refused. Perturbation: read every value as rows, and
+/// the counted part answers no count.
+#[test]
+fn a_parts_value_states_its_count_or_is_its_rows() {
+    for (spelling, read) in [
+        (
+            r#"{"parts":3,"rows":[{"key":"a"}]}"#,
+            PartSpelling {
+                parts: Some(3),
+                rows: r#"[{"key":"a"}]"#,
+            },
+        ),
+        (
+            r#"{"rows":[],"parts":2}"#,
+            PartSpelling {
+                parts: Some(2),
+                rows: "[]",
+            },
+        ),
+        (
+            r#"[{"key":"a"}]"#,
+            PartSpelling {
+                parts: None,
+                rows: r#"[{"key":"a"}]"#,
+            },
+        ),
+        (
+            r#""a note""#,
+            PartSpelling {
+                parts: None,
+                rows: r#""a note""#,
+            },
+        ),
+    ] {
+        assert_eq!(part_spelling(spelling), Ok(read), "{spelling}");
+    }
+    for refused in [
+        r#"{"rows":[]}"#,
+        r#"{"parts":2}"#,
+        r#"{"parts":2,"rows":[],"more":1}"#,
+        r#"{"parts":-2,"rows":[]}"#,
+        r#"{"parts":2.5,"rows":[]}"#,
+        r#"{"parts":"2","rows":[]}"#,
+        r#"{"parts":2,"parts":3,"rows":[]}"#,
+    ] {
+        assert!(part_spelling(refused).is_err(), "{refused}");
+    }
+}

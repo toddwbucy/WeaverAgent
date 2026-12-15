@@ -581,7 +581,8 @@ counts as a value of its own. So a record mixing such a `load` with loads that n
 schema is refused whole, and a record whose loads name none anywhere is outside this
 act, since an agent made before it is recreated (no old layout is carried forward, the
 operator's ruling of 2026-10-08). The count needs no schema bytes, only the `sha256`
-each `load` names. **The rebuild follows the lineage
+each `load` names. The count is the builder's, as the rebuild is, and lands in the
+builder's act. **The rebuild follows the lineage
 the record names**, so a restore and a rebuild agree wherever a load restored something
 other than everything before it, an install's replacement among them (`weaver-admin-Spec`
 section 4, the operator's ruling of 2026-12-10 that a seed replaces all of state): the
@@ -704,9 +705,12 @@ for the write**: a write lands as an event row and its two pairs like any distil
 the tee carrying both pairs whatever the election, and a save point's image holds it
 with every other row, so a restored load reads it back. **Install
 state's rows land in their table**, on the operator's rulings of 2026-12-11 that Install
-state sends each table as one entry: a turnless `state.write`, which only a `Seeding`
-run authors (`weaver-trace-Spec` section 5), whose key names a declared table of the
-laid schema carries that table's rows as its value, an array of objects, and the member
+state sends each table as one entry and of 2026-12-14 that a table too large for one
+crosses as parts: a turnless `state.write`, which only a `Seeding` run authors
+(`weaver-trace-Spec` section 5), whose key names a declared table of the laid schema,
+or one of its parts, carries that table's rows as its value, an array of objects, or
+for a split table's first part an object of exactly `parts`, its count, and `rows`,
+that array (the operator's pick of 2026-12-15), and the member
 inserts each object as a row of that table in the same transaction as the write's
 `event` and `field` rows. A row the table refuses, one whose members are not exactly the
 table's columns, whose value is not of its column's type (an `integer` column's from
@@ -715,9 +719,18 @@ table already holds, or whose `required` column is absent or null, rolls the who
 landing back, the table refusing by its own `STRICT` typing and checks where the member
 would bind a value its column cannot hold (section 3), so
 the run's `read` of the key does not find the write and the install refuses
-(`weaver-harness-Spec` section 6.1). **A row of a declared table is not found by
+(`weaver-harness-Spec` section 6.1). **A part lands after the parts before it**: its
+key is the table's name, a `.` and its number from `2`, in decimal with no leading zero,
+and its rows join the rows the earlier parts landed, so a key an earlier part landed is
+one the table already holds and rolls the part's landing back. A later part that states
+a count, or a counted part's object of any other members, is not rows and is refused.
+Admin judges the parts' order, their count and their keys before any lock (`weaver-admin-Spec` section 4), and the member
+lands a part's key only where the table is declared and the part is of that shape. The
+install is whole or not at all, a refused part refusing the run, which publishes no save
+point. **A row of a declared table is not found by
 `read`**, which answers from `event` and `field` by the write's key: a `read` of the
-table's name answers the entry's value as written, the rows whole, and a row's own key
+table's name or of a part's key answers that entry's value as written, its rows whole,
+and a row's own key
 names no write. A loop finds a row by the named query ask (`weaver-harness-loop-contract`
 section 2.2, below). So until that ask lands, an existing agent recreated under
 template 1 has its entries installed as keyed entries, keys that name no table, which
