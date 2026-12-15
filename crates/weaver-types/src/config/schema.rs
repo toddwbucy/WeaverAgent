@@ -124,8 +124,9 @@ pub const SCHEMA_ELECTION_BOUND: usize = 8_192;
 /// section 2.1: the store's own tables and indexes, the engine's table-valued
 /// functions a named query may read, and the cutover engine's catalog
 /// (state-content/1 and state-content/2), reserved before the cutover lands
-/// because nothing migrates. The prefixes `sqlite_` and `field_elected_` are
-/// [`RESERVED_TABLE_PREFIXES`].
+/// because nothing migrates, and `file`, which the member's
+/// `schema-refused: file` names, so that refusal names the file alone. The
+/// prefixes `sqlite_` and `field_elected_` are [`RESERVED_TABLE_PREFIXES`].
 pub const RESERVED_TABLE_NAMES: &[&str] = &[
     // the store's tables
     "event",
@@ -142,6 +143,8 @@ pub const RESERVED_TABLE_NAMES: &[&str] = &[
     // the table-valued functions a query may read
     "json_each",
     "json_tree",
+    // the name the member's refusal of the file itself takes
+    "file",
     // state-content/1's tables
     "store_meta",
     "content_block",
@@ -199,6 +202,87 @@ pub fn table_name_admitted(name: &str) -> bool {
         && !RESERVED_TABLE_PREFIXES
             .iter()
             .any(|prefix| name.starts_with(prefix))
+}
+
+/// **What an Install state entry's key is to a laid schema**, on the
+/// operator's ruling of 2026-12-14 that a table too large for one entry
+/// crosses as parts (`weaver-admin-Spec` section 4, step 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TablePart<'a> {
+    /// The key names no declared table and is no part of one: it lands as
+    /// any keyed entry does.
+    None,
+    /// Part `number` of the declared table `table`: 1 for the key that is
+    /// the table's name, N for its name, a `.` and N.
+    Part { table: &'a str, number: u32 },
+    /// A declared table's name, a `.` and digits that are no part's number:
+    /// `0`, `1`, one with a leading zero, or one past `u32`. Admin refuses it.
+    Malformed { table: &'a str },
+}
+
+/// **Read `key` against the declared tables `declared` names**: the table's
+/// own name is its first part, and its name, a `.` and a number from `2`, in
+/// decimal with no leading zero, a further part. A table's name is an
+/// identifier and holds no `.`, so no key is both a table's name and a part.
+pub fn table_part<'a>(key: &'a str, declared: impl Fn(&str) -> bool) -> TablePart<'a> {
+    if declared(key) {
+        return TablePart::Part {
+            table: key,
+            number: 1,
+        };
+    }
+    let Some((table, digits)) = key.rsplit_once('.') else {
+        return TablePart::None;
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || !declared(table) {
+        return TablePart::None;
+    }
+    match digits.parse::<u32>() {
+        Ok(number) if number >= 2 && !digits.starts_with('0') => TablePart::Part { table, number },
+        _ => TablePart::Malformed { table },
+    }
+}
+
+/// **A part's rows, and the count a split table's first part states**, on the
+/// operator's pick of 2026-12-15 that a split table's parts carry their count
+/// (`weaver-admin-Spec` section 4, step 2). A value spelled as an object is
+/// exactly `parts` and `rows`: `parts` the count, a non-negative integer, and
+/// `rows` the part's rows as written. Any other value is the rows themselves,
+/// stating no count. Whether a count may stand, and what it must be, is the
+/// caller's to judge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartSpelling<'a> {
+    /// The count the part states, or `None` where it is the rows alone.
+    pub parts: Option<u64>,
+    /// The rows' spelling, as written.
+    pub rows: &'a str,
+}
+
+/// **Read a part's value as [`PartSpelling`]**: an object is exactly `parts`
+/// then or after `rows`, each once, and anything else in it is refused, so a
+/// counted part is never read as rows. A value that is no object is its rows.
+pub fn part_spelling(spelling: &str) -> Result<PartSpelling<'_>, String> {
+    if !spelling.trim_start().starts_with('{') {
+        return Ok(PartSpelling {
+            parts: None,
+            rows: spelling,
+        });
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Counted<'a> {
+        parts: u64,
+        #[serde(borrow)]
+        rows: &'a serde_json::value::RawValue,
+    }
+    let counted: Counted<'_> = serde_json::from_str(spelling).map_err(|_| {
+        "it is neither an array of rows nor an object of exactly `parts`, a count, and `rows`"
+            .to_string()
+    })?;
+    Ok(PartSpelling {
+        parts: Some(counted.parts),
+        rows: counted.rows.get(),
+    })
 }
 
 /// **`[state-schema]`'s three rules**, per `weaver-types-Spec` section 2.1:

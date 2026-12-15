@@ -139,11 +139,11 @@ pub use config::{
     StoreEngine, ToolName, TraceSink, TurnContext,
 };
 pub use config::{
-    ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, QueryParameter,
-    RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
-    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile,
-    StateSchema, is_identifier, origin_admitted, schema_version_admitted, sha256_admitted,
-    table_name_admitted,
+    ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, PartSpelling,
+    QueryParameter, RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND,
+    SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND,
+    SCHEMA_TABLE_BOUND, SchemaFile, StateSchema, TablePart, is_identifier, origin_admitted,
+    part_spelling, schema_version_admitted, sha256_admitted, table_name_admitted, table_part,
 };
 #[cfg(feature = "config")]
 pub use config::{
@@ -156,9 +156,9 @@ pub use identity::{
 };
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, DECODE_MESSAGE_BOUND,
-    DIAGNOSTIC_CANCEL_BOUND_MS, ECHO_BOUND, EnterBinding, EnterPayload, ExchangeId, FaultCase,
-    FaultReport, Finish, GateCause, Generation, HandedActs, HeldPrompt, InputRefusal, InvalidUtf8,
-    KillCause, LEAVE_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOWER_BOUND_MS,
+    DIAGNOSTIC_CANCEL_BOUND_MS, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId,
+    FaultCase, FaultReport, Finish, GateCause, Generation, HandedActs, HeldPrompt, InputRefusal,
+    InvalidUtf8, KillCause, LEAVE_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOWER_BOUND_MS,
     LOWER_SETTLE_MARGIN_MS, LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer,
     LifecycleAsk, LifecycleDirective, LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput,
     MAX_ENVELOPE_BYTES, ModelCheck, Opened, Opener, OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload,

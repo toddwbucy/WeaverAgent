@@ -7,12 +7,12 @@
 //!
 //! **The layout, the name, the check and the digest are this act's
 //! elections**, under the Spec's section 6. A save point is three parts in
-//! one file: a stamp line carrying exactly the seven members below, its
+//! one file: a stamp line carrying exactly the eight members below, its
 //! `taken` nonce exactly the process, the process's own count and the wall
 //! clock, a check line, and the engine's image.
 //!
 //! ```text
-//! {"weaver-save-point":1,"run":"r-1","sequence":41,"turn":2,"schema":"<hex>","image":<n>,"taken":{"pid":<p>,"ordinal":<k>,"wall_ns":"<t>"}}
+//! {"weaver-save-point":2,"run":"r-1","sequence":41,"turn":2,"schema":"<hex>","schema-file":"<hex>","image":<n>,"taken":{"pid":<p>,"ordinal":<k>,"wall_ns":"<t>"}}
 //! {"check":"<hex>"}
 //! <n bytes of image>
 //! ```
@@ -55,6 +55,18 @@ use sha2::Digest;
 /// under its own watch, the two crates seeing neither's constant, and the
 /// member writes no save point past it.
 pub const SAVE_POINT_BOUND: u64 = 1024 * 1024 * 1024;
+
+/// **The format's version**, 2 since the operator's rulings of 2026-12-11
+/// brought `schema-file` into the stamp (`weaver-state-Spec` section 3). A
+/// save point of version 1 is another format, refused as one.
+pub const SAVE_POINT_VERSION: u64 = 2;
+
+/// **`schema-file` where no schema is laid**: the sha256 of no bytes, which
+/// an empty schema file would digest to, and an empty schema file declares
+/// what no schema stands: no table, no query and the default election. A
+/// diagnostic member and the preload door's stand under it
+/// (`weaver-state-Spec` section 3).
+pub const NO_SCHEMA_FILE: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 /// The trace position a save point covers, per `weaver-state-Spec` section
 /// 3: the run and sequence of the last distillate landed in it, and the last
@@ -104,6 +116,9 @@ pub struct SavePoint {
     pub stamp: Stamp,
     /// The digest of the schema text the image stands under, sha256 hex.
     pub schema: String,
+    /// `schema-file`: the sha256 of the laid schema file the image was taken
+    /// under, [`NO_SCHEMA_FILE`] where none was laid.
+    pub schema_file: String,
     pub image: Vec<u8>,
     header: String,
 }
@@ -113,7 +128,7 @@ impl SavePoint {
     /// count of save points taken, which never repeats within a process, and
     /// the wall clock, so no two save points this process takes share bytes
     /// even where the clock stands still or moves back.
-    pub fn take(stamp: Stamp, schema_text: &str, image: Vec<u8>) -> SavePoint {
+    pub fn take(stamp: Stamp, schema_text: &str, schema_file: &str, image: Vec<u8>) -> SavePoint {
         static TAKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let ordinal = TAKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let wall_ns = std::time::SystemTime::now()
@@ -124,11 +139,12 @@ impl SavePoint {
         // The stamp line's members, rendered once here and read back by
         // `parse`, which is the one other place their spelling lives.
         let header = serde_json::json!({
-            "weaver-save-point": 1,
+            "weaver-save-point": SAVE_POINT_VERSION,
             "run": stamp.run,
             "sequence": stamp.sequence,
             "turn": stamp.turn,
             "schema": schema,
+            "schema-file": schema_file,
             "image": image.len(),
             "taken": {"pid": std::process::id(), "ordinal": ordinal, "wall_ns": wall_ns.to_string()},
         })
@@ -136,6 +152,7 @@ impl SavePoint {
         SavePoint {
             stamp,
             schema,
+            schema_file: schema_file.to_string(),
             image,
             header,
         }
@@ -205,7 +222,7 @@ impl SavePoint {
         let image = &rest[second + 1..];
         let header: serde_json::Value = serde_json::from_str(&header_line)
             .map_err(|e| malformed(&format!("stamp line: {e}")))?;
-        // **The stamp line carries exactly the format's seven members and
+        // **The stamp line carries exactly the format's eight members and
         // `taken` exactly its three, each of its type**: anything absent,
         // extra or of another type is not this format, so the digest and
         // the name are computable only for a file that follows it, and a
@@ -214,12 +231,13 @@ impl SavePoint {
         let members = header
             .as_object()
             .ok_or_else(|| malformed("stamp line is not an object"))?;
-        const STAMP: [&str; 7] = [
+        const STAMP: [&str; 8] = [
             "weaver-save-point",
             "run",
             "sequence",
             "turn",
             "schema",
+            "schema-file",
             "image",
             "taken",
         ];
@@ -228,7 +246,7 @@ impl SavePoint {
                 "stamp line does not carry exactly the format's members",
             ));
         }
-        if header.get("weaver-save-point").and_then(|v| v.as_u64()) != Some(1) {
+        if header.get("weaver-save-point").and_then(|v| v.as_u64()) != Some(SAVE_POINT_VERSION) {
             return Err(malformed("version this build does not read"));
         }
         let taken = header
@@ -278,7 +296,8 @@ impl SavePoint {
         // bytes, a schema of exactly 64 lowercase hex.
         let run = text("run")?;
         let schema = text("schema")?;
-        stamp_bounds(&run, &schema)?;
+        let schema_file = text("schema-file")?;
+        stamp_bounds(&run, &schema, &schema_file)?;
         let parsed = SavePoint {
             stamp: Stamp {
                 run,
@@ -286,6 +305,7 @@ impl SavePoint {
                 turn: number("turn")?,
             },
             schema,
+            schema_file,
             image: image.to_vec(),
             header: header_line,
         };
@@ -302,11 +322,11 @@ impl SavePoint {
 
 /// **The stamp's bounds, one rule for the writer and the reader** (the
 /// operator's ruling of 2026-10-08 on #1, the custody audit's G2, as admin's
-/// judgment bounds them): a run id of at most 128 printable ASCII bytes and a
-/// schema of exactly 64 lowercase hex. [`SavePoint::parse`] refuses a file
+/// judgment bounds them): a run id of at most 128 printable ASCII bytes, and a
+/// schema digest and `schema-file` of exactly 64 lowercase hex each. [`SavePoint::parse`] refuses a file
 /// that breaks either, and [`Room::write_part_within`] refuses to write one
 /// (#99, K7), so every finished file is one the readers admit.
-fn stamp_bounds(run: &str, schema: &str) -> Result<(), SavePointFault> {
+fn stamp_bounds(run: &str, schema: &str, schema_file: &str) -> Result<(), SavePointFault> {
     let malformed = |why: &str| Err(SavePointFault::Malformed(why.to_string()));
     if run.len() > 128 || !run.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
         return malformed("run is not at most 128 printable ASCII bytes");
@@ -317,6 +337,13 @@ fn stamp_bounds(run: &str, schema: &str) -> Result<(), SavePointFault> {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
     {
         return malformed("schema is not 64 lowercase hex");
+    }
+    if schema_file.len() != 64
+        || !schema_file
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return malformed("schema-file is not 64 lowercase hex");
     }
     Ok(())
 }
@@ -411,7 +438,11 @@ impl Room {
     ) -> Result<String, SavePointFault> {
         use nix::fcntl::OFlag;
         self.clear_parts();
-        stamp_bounds(&save_point.stamp.run, &save_point.schema)?;
+        stamp_bounds(
+            &save_point.stamp.run,
+            &save_point.schema,
+            &save_point.schema_file,
+        )?;
         let size = save_point.rendered_len();
         if size > bound {
             return Err(SavePointFault::PastBound { size, bound });

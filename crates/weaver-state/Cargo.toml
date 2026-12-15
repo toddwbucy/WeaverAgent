@@ -16,11 +16,17 @@ default = ["sqlite"]
 sqlite = ["dep:rusqlite"]
 
 [dependencies]
-weaver-types = { path = "../weaver-types" }
+# `config` holds the schema file's parse, `parse_schema`, by which the
+# member reads the laid schema the opener carries, per `weaver-state-Spec`
+# section 3: the grammar is the floor's, admin's and the member's alike.
+weaver-types = { path = "../weaver-types", features = ["config"] }
 weaver-traits = { path = "../weaver-traits" }
 # `serialize` is the engine's serialization interface, which carries the
-# save point, per `weaver-state-Spec` sections 1 and 3.
-rusqlite = { version = "0.37", features = ["bundled", "serialize"], optional = true }
+# save point, per `weaver-state-Spec` sections 1 and 3. `hooks` holds the
+# authorizer, `modern_sqlite` the statement's `EXPLAIN` report and
+# `column_metadata` each result column's origin, which the proof of a named
+# query reads, per `weaver-state-Spec` section 3.
+rusqlite = { version = "0.37", features = ["bundled", "serialize", "hooks", "modern_sqlite", "column_metadata"], optional = true }
 # `float_roundtrip` makes serde_json's float parse correctly rounded, so a
 # reading the SPU rendered parses to the value it rendered and the typed
 # landing of weaver-state-Spec section 3 can hold it typed. Without it the

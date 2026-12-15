@@ -276,32 +276,45 @@ fn member_entry(
         );
         return std::process::ExitCode::FAILURE;
     };
-    // **The save point is judged against the opener's schema and the
-    // outcome held**, per `weaver-state-Spec` section 3: a save point taken
-    // under the schema this standing stands is adopted whole, one under
-    // another is refused and the member stands empty, and the `restored` ask
-    // answers whichever it was, immediately and from here on. The loop's
-    // schema slot is not yet in the opener, so the schema compared is the
-    // one the store stands at open, the build's own, which is what the opener
-    // would carry.
-    let restored = match handed {
-        None => Restored::Empty,
-        Some(save_point) => match judge_save_point(store.as_ref(), &session, &save_point)
-            .and_then(|_| commit_save_point(store.as_mut(), &election, &save_point))
-        {
-            Ok(()) => Restored::Lineage {
-                digest: save_point.digest(),
-                stamp: save_point.stamp.clone(),
-            },
-            Err(reason) => {
-                eprintln!(
-                    "{}",
-                    serde_json::json!({"state_fault": format!("the handed save point is refused: {reason}")})
-                );
-                Restored::Refused(reason)
-            }
-        },
+    // **The agent's laid schema stands before anything else**, per
+    // `weaver-state-Spec` section 3: each named query proved, then each
+    // declared table stood, whole or not at all. The opener carries it under
+    // a serving or `Seeding` binding, and none under a diagnostic one or at
+    // the preload door, where the member stands under no schema. A schema
+    // that does not stand refuses the opener: the member says why, stands no
+    // save point, and the `restored` ask answers the refusal.
+    let laid = match parse_laid_schema(&opener) {
+        Ok(laid) => laid,
+        Err(why) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"state_fault": format!("malformed laid schema in first-door opener: {why}")})
+            );
+            return std::process::ExitCode::FAILURE;
+        }
     };
+    let schema_file = laid
+        .as_ref()
+        .map(|laid| laid.sha256.clone())
+        .unwrap_or_else(|| weaver_state::save_point::NO_SCHEMA_FILE.to_string());
+    let schema_refused = match laid
+        .as_ref()
+        .map(|laid| stand_laid_schema(store.as_mut(), laid))
+    {
+        None | Some(Ok(())) => None,
+        Some(Err(LaidFault::Refused(reason))) => Some(reason),
+        Some(Err(LaidFault::Store(fault))) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"state_fault": format!("the store failed while the laid schema stood: {fault}")})
+            );
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    // **The election's indexes are schema**, on the operator's ruling of
+    // 2026-12-11 that the tee's filter is part of the schema: they stand
+    // before a save point is judged, so the catalog a save point is compared
+    // with is this load's whole.
     if let Err(fault) = store.index_election(&election) {
         eprintln!(
             "{}",
@@ -309,6 +322,33 @@ fn member_entry(
         );
         return std::process::ExitCode::FAILURE;
     }
+    // **The save point is judged against the opener's schema and the
+    // outcome held**, per `weaver-state-Spec` section 3: a save point taken
+    // under the laid schema this standing stands, its `schema-file` the
+    // opener's sha256 and its catalog this store's, is adopted whole, one
+    // under another is refused and the member stands empty, and the
+    // `restored` ask answers whichever it was, immediately and from here on.
+    let restored = match (schema_refused.clone(), handed) {
+        (Some(reason), _) => Restored::Refused(reason),
+        (None, None) => Restored::Empty,
+        (None, Some(save_point)) => {
+            match judge_save_point(store.as_ref(), &session, &schema_file, &save_point)
+                .and_then(|_| commit_save_point(store.as_mut(), &election, &save_point))
+            {
+                Ok(()) => Restored::Lineage {
+                    digest: save_point.digest(),
+                    stamp: save_point.stamp.clone(),
+                },
+                Err(reason) => {
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"state_fault": format!("the handed save point is refused: {reason}")})
+                    );
+                    Restored::Refused(reason.to_string())
+                }
+            }
+        }
+    };
 
     // Both doors are poll-driven from here, so the first door stops blocking.
     if lines.stream.set_nonblocking(true).is_err() {
@@ -333,10 +373,12 @@ fn member_entry(
         store: store.as_mut(),
         room: &room,
         session: &session,
+        schema_file: &schema_file,
         restored,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused,
     };
     let code = serve(lines, preload, preload_socket, &mut custody);
     // **An unacknowledged part does not outlive the member**, per
@@ -365,8 +407,12 @@ fn member_entry(
 fn judge_save_point(
     store: &dyn Store,
     session: &str,
+    schema_file: &str,
     save_point: &SavePoint,
 ) -> Result<weaver_state::ImageFacts, &'static str> {
+    if save_point.schema_file != schema_file {
+        return Err("schema-mismatch");
+    }
     let standing = store.schema().map_err(|_| "schema unreadable")?;
     if schema_digest(&standing) != save_point.schema {
         return Err("schema-mismatch");
@@ -406,6 +452,10 @@ struct Custody<'a> {
     store: &'a mut dyn Store,
     room: &'a Room,
     session: &'a str,
+    /// `schema-file`, the sha256 of the laid schema the first door's opener
+    /// carried, [`weaver_state::save_point::NO_SCHEMA_FILE`] where it carried
+    /// none, which every save point this standing takes is stamped with.
+    schema_file: &'a str,
     restored: Restored,
     /// The part the last `snapshot` wrote and the harness has not yet
     /// acknowledged: its finished name and its digest. At most one stands,
@@ -422,6 +472,10 @@ struct Custody<'a> {
     /// later `snapshot` answers nothing, so no save point of this member's
     /// is taken over a gap.
     unlanded: Option<String>,
+    /// **The laid schema's refusal, where it did not stand**: every
+    /// `snapshot` answers nothing, so no save point is stamped with a laid
+    /// file whose tables the holdings lack.
+    schema_refused: Option<String>,
 }
 
 /// **Land one distillate, or say it did not land and remember it** (N2):
@@ -430,19 +484,33 @@ struct Custody<'a> {
 /// `snapshot` refuses. **A distillate the schema refuses is not one**: that
 /// is the designed outcome of `weaver-state-Spec` section 3, what the schema
 /// does not admit landing nowhere, and it notes nothing and poisons nothing
-/// (the #99 area 1 grade).
+/// (the #99 area 1 grade). **A declared table's part is the exception**: the
+/// install is whole or not at all, so a part the table refuses refuses the
+/// install, and the parts before it, landed in their own transactions, are
+/// holdings no save point may publish. It is said and held as a failed
+/// landing is.
 fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate) {
-    if let Err(fault @ weaver_state::CustodyFault::LandingFailed(_)) =
-        custody.store.land(distillate)
-    {
-        eprintln!(
-            "{}",
-            serde_json::json!({"state_fault": format!(
-                "a distillate failed to land ({fault:?}); no save point is taken from these holdings"
-            )})
-        );
-        custody.unlanded.get_or_insert_with(|| format!("{fault:?}"));
-    }
+    let what = match custody.store.land(distillate) {
+        Ok(()) => return,
+        Err(fault @ weaver_state::CustodyFault::LandingFailed(_)) => {
+            format!("a distillate failed to land ({fault:?})")
+        }
+        Err(fault @ weaver_state::CustodyFault::LandingRefused(_))
+            if custody.store.is_table_part(distillate) =>
+        {
+            format!(
+                "a declared table's part was refused at landing, so its install is not whole ({fault:?})"
+            )
+        }
+        Err(_) => return,
+    };
+    eprintln!(
+        "{}",
+        serde_json::json!({"state_fault": format!(
+            "{what}; no save point is taken from these holdings"
+        )})
+    );
+    custody.unlanded.get_or_insert(what);
 }
 
 struct PendingSavePoint {
@@ -746,10 +814,20 @@ fn answer_frame(
         // ruling of 2026-10-08 that both readers enforce it. An empty store has no
         // position and its stamp names no run and sequence zero.
         Ask::Snapshot { ordinal } => {
-            // **No save point over holdings that missed a landing** (N2).
+            // **No save point under a schema that did not stand**: its
+            // stamp would name a laid file whose tables the holdings lack.
+            // The `restored` ask every run makes already stops the load or
+            // the install, and this holds whatever asks a snapshot after.
+            if let Some(reason) = &custody.schema_refused {
+                return Err(weaver_state::CustodyFault::SavePoint(format!(
+                    "the laid schema did not stand ({reason})"
+                )));
+            }
+            // **No save point over holdings that missed a landing** (N2), or
+            // that hold a declared table's install in part.
             if let Some(fault) = &custody.unlanded {
                 return Err(weaver_state::CustodyFault::SavePoint(format!(
-                    "a distillate failed to land since this member stood ({fault})"
+                    "no save point over these holdings, since this member stood: {fault}"
                 )));
             }
             let stamp = custody
@@ -762,7 +840,7 @@ fn answer_frame(
                 });
             let schema = custody.store.schema()?;
             let image = custody.store.image()?;
-            let save_point = SavePoint::take(stamp.clone(), &schema, image);
+            let save_point = SavePoint::take(stamp.clone(), &schema, custody.schema_file, image);
             // **Written as a part, the finished name given on the
             // acknowledgement alone**, per `weaver-state-Spec` section 3 on
             // the operator's ruling of 2026-10-06 on #1 (A3.0 item 4): the
@@ -1105,6 +1183,97 @@ fn is_seal(line: &str) -> bool {
 fn parse_session(line: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(line).ok()?;
     Some(value.get("session")?.as_str()?.to_string())
+}
+
+/// **The laid schema the opener carries**, per `weaver-trace-Spec` section 11
+/// and `weaver-harness-state-contract` section 2: the member `schema`, an
+/// object holding `sha256` and `bytes`, the file's bytes as one JSON string.
+/// Answers `None` where the opener names no schema, and refuses a member
+/// present in another shape.
+struct LaidSchema {
+    sha256: String,
+    bytes: String,
+}
+
+fn parse_laid_schema(line: &str) -> Result<Option<LaidSchema>, &'static str> {
+    let value: serde_json::Value =
+        serde_json::from_str(line).map_err(|_| "the opener does not parse")?;
+    let Some(schema) = value.get("schema") else {
+        return Ok(None);
+    };
+    let members = schema.as_object().ok_or("schema is not an object")?;
+    if members.len() != 2 {
+        return Err("schema does not carry exactly sha256 and bytes");
+    }
+    let sha256 = members
+        .get("sha256")
+        .and_then(|v| v.as_str())
+        .ok_or("schema's sha256 is not a string")?;
+    let bytes = members
+        .get("bytes")
+        .and_then(|v| v.as_str())
+        .ok_or("schema's bytes is not a string")?;
+    Ok(Some(LaidSchema {
+        sha256: sha256.to_string(),
+        bytes: bytes.to_string(),
+    }))
+}
+
+/// Why the laid schema did not stand: the `restored` refusal it answers, or
+/// a store that failed, on which the member exits.
+#[derive(Debug, PartialEq, Eq)]
+enum LaidFault {
+    Refused(String),
+    Store(String),
+}
+
+/// **Stand the laid schema the opener carried**, per `weaver-state-Spec`
+/// section 3: its bytes digest to its sha256 and parse by the floor's schema
+/// grammar, then the store proves its queries and stands its tables. Answers
+/// the `restored` refusal where it does not stand, said on standard error,
+/// and the store's fault where the store failed under it.
+fn stand_laid_schema(store: &mut dyn Store, laid: &LaidSchema) -> Result<(), LaidFault> {
+    use sha2::Digest;
+    let refuse = |reason: String, fault: String| {
+        eprintln!(
+            "{}",
+            serde_json::json!({"state_fault": format!("the laid schema does not stand: {fault}")})
+        );
+        Err(LaidFault::Refused(reason))
+    };
+    let digest = sha2::Sha256::digest(laid.bytes.as_bytes());
+    let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    if digest != laid.sha256 {
+        return refuse(
+            "schema-refused: file".into(),
+            "its bytes do not digest to its sha256".into(),
+        );
+    }
+    let schema = match weaver_types::parse_schema(laid.bytes.as_bytes()) {
+        Ok(schema) => schema,
+        Err(e) => {
+            return refuse(
+                "schema-refused: file".into(),
+                format!("its grammar refuses it: {e:?}"),
+            );
+        }
+    };
+    match store.stand_schema(&schema) {
+        Ok(()) => Ok(()),
+        Err(weaver_state::SchemaRefusal::Store { fault }) => Err(LaidFault::Store(fault)),
+        Err(refusal) => {
+            let fault = match &refusal {
+                weaver_state::SchemaRefusal::Table { name, fault } => {
+                    format!("table {name}: {fault}")
+                }
+                weaver_state::SchemaRefusal::Query { name, fault } => {
+                    format!("query {name}: {fault}")
+                }
+                weaver_state::SchemaRefusal::Store { fault } => fault.clone(),
+            };
+            refuse(refusal.reason(), fault)
+        }
+    }
 }
 
 /// The opener carries the whole election, per harness-state contract section 2.

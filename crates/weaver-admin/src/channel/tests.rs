@@ -276,7 +276,7 @@ fn the_enter_carries_its_descriptor_in_one_message() {
     let sink = std::fs::File::create(dir.join("sink")).expect("sink");
     let sink = OwnedFd::from(sink);
     admin
-        .send_with_sink(&directive(7, "alpha"), sink.as_fd(), None, None, None)
+        .send_with_sink(&directive(7, "alpha"), sink.as_fd(), None, None, None, None)
         .expect("one message");
 
     // The worker reads one message and finds the descriptor on it.
@@ -579,6 +579,7 @@ fn the_entries_ride_third_after_the_sink_and_the_state_end() {
             Some(handed[1].as_fd()),
             Some(handed[2].as_fd()),
             None,
+            None,
         )
         .expect("one message");
     let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
@@ -612,11 +613,13 @@ fn the_entries_ride_third_after_the_sink_and_the_state_end() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// **The act records' memfd rides last** (`weaver-admin-harness-contract`
-/// section 3): after the sink, the state end and a state-form seed's entries,
-/// and directly after the state end where no entries cross, so the harness
-/// takes the last descriptor as the acts. Perturbation: push the acts before
-/// the entries, and the third and fourth trade places.
+/// **The act records' memfd rides last, and the laid schema's directly
+/// before it** (`weaver-admin-harness-contract` section 3): after the sink,
+/// the state end and a state-form seed's entries, each closing up where an
+/// earlier one does not cross, so the harness takes the last descriptor as
+/// the acts and the one before as the schema. Perturbations: push the acts
+/// before the entries, or the schema before the entries, and two trade
+/// places.
 #[test]
 fn the_acts_ride_last() {
     use std::os::fd::AsFd;
@@ -624,23 +627,24 @@ fn the_acts_ride_last() {
     let (listener, path) = harness_listener(&dir);
     let admin = dial(&path, nix::unistd::getuid().as_raw(), &dir.0).expect("dial");
     let worker_fd = harness_accepts(&listener);
-    let handed: Vec<OwnedFd> = ["sink", "state", "entries", "acts"]
+    let handed: Vec<OwnedFd> = ["sink", "state", "entries", "schema", "acts"]
         .iter()
         .map(|name| OwnedFd::from(std::fs::File::create(dir.join(name)).expect(name)))
         .collect();
     let inode = |fd: &OwnedFd| nix::sys::stat::fstat(fd).expect("fstat").st_ino;
-    for entries in [true, false] {
+    for (entries, schema) in [(true, true), (true, false), (false, true), (false, false)] {
         admin
             .send_with_sink(
                 &directive(7, "alpha"),
                 handed[0].as_fd(),
                 Some(handed[1].as_fd()),
                 entries.then(|| handed[2].as_fd()),
-                Some(handed[3].as_fd()),
+                schema.then(|| handed[3].as_fd()),
+                Some(handed[4].as_fd()),
             )
             .expect("one message");
         let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
-        let mut control = nix::cmsg_space!([std::os::fd::RawFd; 4]);
+        let mut control = nix::cmsg_space!([std::os::fd::RawFd; 5]);
         let mut slices = [std::io::IoSliceMut::new(&mut buffer)];
         let message = nix::sys::socket::recvmsg::<()>(
             worker_fd.as_raw_fd(),
@@ -662,13 +666,13 @@ fn the_acts_ride_last() {
         let expected: Vec<u64> = handed
             .iter()
             .enumerate()
-            .filter(|(at, _)| entries || *at != 2)
+            .filter(|(at, _)| (entries || *at != 2) && (schema || *at != 3))
             .map(|(_, fd)| inode(fd))
             .collect();
         assert_eq!(
             received.iter().map(inode).collect::<Vec<_>>(),
             expected,
-            "the acts last, entries: {entries}"
+            "the acts last, entries: {entries}, schema: {schema}"
         );
     }
     drop(worker_fd);
@@ -704,6 +708,7 @@ fn the_start_steps_enter_hands_the_sealed_entries_third() {
             sink.as_fd(),
             Some(state_end.as_fd()),
             entries,
+            None,
             None,
         )
         .expect("the enter is sent");
@@ -744,6 +749,83 @@ fn the_start_steps_enter_hands_the_sealed_entries_third() {
                 );
             }
         }
+        drop(worker_fd);
+        drop(listener);
+    }
+}
+
+/// **The start step's enter hands the laid schema's bytes in their own sealed
+/// memfd, after the entries and before the act records**
+/// (`weaver-admin-harness-contract` section 3, through `send_enter`): the
+/// descriptor before the acts holds exactly the bytes under all four seals,
+/// with and without entries. Perturbation: hand `None` for the schema's
+/// memfd in `send_enter`, and the enter carries one descriptor fewer.
+#[test]
+fn the_start_steps_enter_hands_the_sealed_schema_before_the_acts() {
+    use nix::fcntl::{FcntlArg, SealFlag, fcntl};
+    use std::os::fd::AsFd;
+    let (_, judged) = weaver_types::write_grammar::read_state_form(
+        br#"{"prompt":"p","entries":[{"key":"k","value":{"a":[1,2]}}]}"#,
+    )
+    .unwrap();
+    let state = crate::prompt_seed::StateEntries::of(judged.unwrap());
+    let schema = b"[tables.notes]\nkey = \"id\"\n";
+    let acts = "{\"act\":\"load\"}\n";
+    for entries in [Some(&state), None] {
+        let dir = scratch("send-enter-schema");
+        let (listener, path) = harness_listener(&dir);
+        let admin = dial(&path, nix::unistd::getuid().as_raw(), &dir.0).expect("dial");
+        let worker_fd = harness_accepts(&listener);
+        let sink = OwnedFd::from(std::fs::File::create(dir.join("sink")).expect("sink"));
+        let state_end = OwnedFd::from(std::fs::File::create(dir.join("state")).expect("state"));
+        crate::send_enter(
+            &admin,
+            &directive(7, "alpha"),
+            sink.as_fd(),
+            Some(state_end.as_fd()),
+            entries,
+            Some(schema),
+            Some(acts),
+        )
+        .expect("the enter is sent");
+        let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
+        let mut control = nix::cmsg_space!([std::os::fd::RawFd; 5]);
+        let mut slices = [std::io::IoSliceMut::new(&mut buffer)];
+        let message = nix::sys::socket::recvmsg::<()>(
+            worker_fd.as_raw_fd(),
+            &mut slices,
+            Some(&mut control),
+            MsgFlags::MSG_CMSG_CLOEXEC,
+        )
+        .expect("one message read");
+        let mut received = Vec::new();
+        for cmsg in message.cmsgs().expect("control data") {
+            if let nix::sys::socket::ControlMessageOwned::ScmRights(fds) = cmsg {
+                for fd in fds {
+                    // SAFETY: adopting the descriptors the kernel installed
+                    // so the test closes them.
+                    received.push(unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) });
+                }
+            }
+        }
+        let held = |memfd: &OwnedFd, len: usize| {
+            let mut held = vec![0_u8; len + 1];
+            let read = nix::sys::uio::pread(memfd, &mut held, 0).unwrap();
+            held.truncate(read);
+            held
+        };
+        let want = if entries.is_some() { 5 } else { 4 };
+        assert_eq!(received.len(), want, "entries: {}", entries.is_some());
+        let memfd = &received[want - 2];
+        assert_eq!(held(memfd, schema.len()), schema);
+        assert_eq!(
+            SealFlag::from_bits_truncate(fcntl(memfd, FcntlArg::F_GET_SEALS).unwrap()),
+            SealFlag::F_SEAL_WRITE
+                | SealFlag::F_SEAL_GROW
+                | SealFlag::F_SEAL_SHRINK
+                | SealFlag::F_SEAL_SEAL
+        );
+        assert_eq!(held(&received[want - 1], acts.len()), acts.as_bytes());
         drop(worker_fd);
         drop(listener);
     }

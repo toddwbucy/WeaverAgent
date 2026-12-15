@@ -69,15 +69,68 @@ pub enum CustodyFault {
     SavePoint(String),
 }
 
+/// **A named query the member proved at open**: its statement, its
+/// parameters by name with their `:` prefix, and, per result column, whether
+/// the column is a declared table's `json` column read as it is, whose values
+/// the `query` ask splices raw (`weaver-state-Spec` section 4). Held for the
+/// ask, which C3 brings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenQuery {
+    pub name: String,
+    pub sql: String,
+    pub parameters: Vec<String>,
+    pub json_columns: Vec<bool>,
+}
+
+/// **Why the laid schema did not stand**: a table the engine refused, or a
+/// named query that did not prove, with the query's name. The member says
+/// the fault on its standard error and answers the `restored` ask with the
+/// refusal, so the load refuses before `load` is authored. A store that
+/// failed while the schema stood, no fault of the schema's, is `Store`: the
+/// member exits as it does for every store fault at open, and answers no
+/// `restored` that would blame the schema.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SchemaRefusal {
+    Table { name: String, fault: String },
+    Query { name: String, fault: String },
+    Store { fault: String },
+}
+
+impl SchemaRefusal {
+    /// The reason the `restored` ask answers: `query-refused: <name>` for a
+    /// query, per `weaver-harness-state-contract` section 2, and
+    /// `schema-refused: <name>` for a table the engine would not stand.
+    /// A store's failure is no refusal and the member answers none for it, so
+    /// its reason names the store and never the schema.
+    pub fn reason(&self) -> String {
+        match self {
+            SchemaRefusal::Table { name, .. } => format!("schema-refused: {name}"),
+            SchemaRefusal::Query { name, .. } => format!("query-refused: {name}"),
+            SchemaRefusal::Store { .. } => "store-failed".into(),
+        }
+    }
+}
+
 /// **The store is a port**, per `weaver-state-Spec` section 3 and the ruling of
 /// 2026-09-04: every engine implements the whole of it, the ingest and the
 /// serve speak to this and never to an engine, and this is the one place a
 /// query language is spelled, each engine in its own dialect.
 pub trait Store {
+    /// Stand the agent's laid schema at open, before any distillate and any
+    /// adoption: every named query proved, then every declared table stood,
+    /// whole or not at all.
+    fn stand_schema(&mut self, schema: &weaver_types::SchemaFile) -> Result<(), SchemaRefusal>;
     /// Build the elected keys' indexes, read from the seam's opener.
     fn index_election(&mut self, election: &Election) -> Result<(), CustodyFault>;
     /// Land one distillate whole or not at all.
     fn land(&mut self, distillate: &Distillate) -> Result<(), CustodyFault>;
+    /// **Whether a distillate is a part of a declared table's install**, per
+    /// `weaver-state-Spec` sections 3 and 4: a turnless `state.write` whose key
+    /// names a declared table or one of its numbered parts. Such a part the
+    /// table refuses refuses the whole install, so the member holds that
+    /// refusal as it holds a failed landing, and no save point is taken over
+    /// the parts that landed before it.
+    fn is_table_part(&self, distillate: &Distillate) -> bool;
     /// Retire the session's prior holdings and stand the election's indexes,
     /// in one transaction, per the preload door's contract.
     fn retire_and_index(&mut self, session: &str, election: &Election) -> Result<(), CustodyFault>;
@@ -125,10 +178,10 @@ pub trait Store {
     /// `judge_image` has passed, which the caller runs first; the commit
     /// does not judge it again.
     fn adopt(&mut self, image: &[u8], election: &Election) -> Result<(), CustodyFault>;
-    /// The schema the holdings stand under, as text: every table, standing
-    /// index, trigger and view, and never an elected index, which is a load's
-    /// and not the schema's. The save point stamps its digest and a load
-    /// compares it.
+    /// The schema the holdings stand under, as text: every table, declared
+    /// table, standing index, elected index, trigger and view, on the
+    /// operator's ruling of 2026-12-11 that the tee's filter is part of the
+    /// schema. The save point stamps its digest and a load compares it.
     fn schema(&self) -> Result<String, CustodyFault>;
     /// The trace position the holdings cover: the run and sequence of the
     /// last distillate landed and the last turn that run's holdings carry.
@@ -423,7 +476,7 @@ pub enum Restored {
     /// No save point was handed to the member and it stood empty.
     Empty,
     /// A save point was handed and refused, for the reason named.
-    Refused(&'static str),
+    Refused(String),
 }
 
 /// The restored answer: `{"answer":{"restored":{"lineage":{...}}}}`,
