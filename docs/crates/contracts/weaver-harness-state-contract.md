@@ -541,7 +541,8 @@ what was asked and the state the next `query` reads finds what landed.
 | Recorded | The recorder accepts `state.append` | Asked, when it sends the ask after the record | The record precedes the row; nothing is landed by the harness |
 | Not recorded | The recorder refuses the submission (`weaver-trace-Spec` section 9) | A fault, as every refused submission is (`weaver-harness-Spec` section 4); no ask is sent | No record stands and no distillate crosses, so no row lands |
 | Asked | The ask is on the channel, behind the record's distillate | Landed, Refused, or Missed at two seconds or a dead peer | The member answers against the holdings carried before the ask, so it has received the distillate |
-| Asked, the seam dead when the record was made | The tee or the channel was dead as the record was accepted | Missed, when the ask meets the dead peer of section 5 | The record stands in the trace and no row landed, but the harness cannot tell that from a lost answer, so the action is `append_unanswered` |
+| Asked, the tee dead when the record was made | The tee was dead as the record was accepted | Missed, when the ask meets the dead peer of section 5 | The record stands in the trace and no distillate crossed, so no row landed, but the harness cannot tell that from a lost answer, so the action is `append_unanswered` |
+| Asked, the channel dead and the tee live | The ask cannot be sent, or its answer cannot be read | Missed, at the dead peer of section 5 | The distillate crossed, so the row may have landed; the action is `append_unanswered`, and the next load's `query` reads what landed |
 | Landed | `"landed"` | The action's answer goes on (`state-management-spec-15` VB-MATCH) | The row and its event row committed together |
 | Refused | `{"refused":R}` | The action is Failed, `append_refused` | Nothing of the landing stands, or no record reached the member |
 | Missed | No answer in two seconds, or the channel dead | The action is Failed, `append_unanswered` | The row may stand; the next `query` reads what did |
@@ -549,7 +550,8 @@ what was asked and the state the next `query` reads finds what landed.
 The member's side has two events: a `state.append` distillate, which lands or rolls back
 and records its outcome, and the ask, which reads it. A distillate that does not parse
 is dropped whole and records no outcome, so its ask answers `no-record`. The member
-drops an outcome when its ask reads it, and a `state.append` landing while one stands
+drops an outcome when its ask reads it, and every `state.append` it records an outcome
+for, landed or refused, while one stands
 unread drops that one, so it holds at most one under every election.
 
 **The `tables` ask returns the nine tables' rows for the harness's load**, added with

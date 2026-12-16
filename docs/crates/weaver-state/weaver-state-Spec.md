@@ -364,8 +364,10 @@ passes both checks, and `NOT NULL` alone refuses it where the column is required
 `integer` or `boolean` key of one column is the table's rowid, which the engine assigns
 where none is bound, past `NOT NULL`, so the member refuses a row holding no key, absent
 or null,
-before the insert. The rowid takes an integer alone and the engine answers any other
-value with a type mismatch, no constraint's refusal, so the member also refuses, before
+before the insert, **except a named append's**, whose table's integer key no append
+binds and the engine assigns on purpose (section 3, the named append). The rowid takes
+an integer alone and the engine answers any other value with a type mismatch, no
+constraint's refusal, so the member also refuses, before
 the insert, an `integer` key that is not a JSON integer and a `boolean` key that is
 neither a JSON boolean nor an integer: each answers `LandingRefused`, never a store's
 failure.
@@ -895,7 +897,8 @@ key it already holds) and `unknown-append` where the laid schema declares no app
 that name. **It drops an outcome when the `append` ask reads it.** The harness asks
 each append's outcome before it authors its next `state.append`
 (`weaver-harness-state-contract` section 2), so at most one outcome stands unread, and
-a `state.append` that lands while one stands drops it, since no ask can still reach it.
+every `state.append` the member records an outcome for, landed or refused, drops the
+one that stands, since no ask can still reach it.
 The holding is one outcome under every election, since it rests on no other kind.
 
 **The `append` ask answers one append's outcome**: `{"ask":"append","run":R,

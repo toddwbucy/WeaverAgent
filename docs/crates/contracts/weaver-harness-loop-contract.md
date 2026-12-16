@@ -465,7 +465,9 @@ SQL (`weaver-types-Spec` section 2.1).
   one, on the operator's approval of 2026-12-16 (`state-management-spec-15`
   VB-APPEND), so a query may read the rows actions appended. A query over a table
   that takes appends selects its `origin` column, or the laying is refused and the
-  member refuses it at open, so the harness knows whose rows the answer holds.
+  member refuses it at open, so the reader sees whose rows the answer holds. The
+  harness never reads an origin out of the columns: the answer's mark is the member's
+  (`weaver-state-Spec` section 4).
 - **The record**: the query's `loop.ask` carries `name` and `params` as its arguments and
   the value returned whole (`weaver-trace-Spec` section 3), the two bounds keeping the
   line far inside its own (the table below), so a replay answers the query from the

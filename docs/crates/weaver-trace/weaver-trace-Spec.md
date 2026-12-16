@@ -296,6 +296,8 @@ pub struct LoopAsk {
     pub translate_ns: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script_ns: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 
 /// The write a found `read` answered, as the state member named it.
@@ -431,8 +433,8 @@ pub struct BoundHit {
 
 #[serde(rename_all = "snake_case")]
 pub enum FailedCause {
-    Timeout, Digest, StatementBound, SaveRefused, AppendRefused, ValueBound,
-    Unresolved,
+    Timeout, Digest, StatementBound, SaveRefused, AppendRefused, AppendUnanswered,
+    ValueBound, Unresolved,
 }
 
 /// The nine tables cleared before a tables-form install's rows land.
