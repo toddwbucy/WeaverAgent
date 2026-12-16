@@ -136,9 +136,12 @@ the turn is a plain chat turn with a trace.
 | 9. Out | The adapter puts the answer into English, and the gate releases it, unless a `stop` withheld it | Withheld |
 
 - **Rephrase:** the adapter cannot put the gate's English into STE. The agent asks the
-  person to rephrase, and the turn goes on the trace. Several Rephrase turns in a row
-  flag a person, on the operator's ruling of 2026-12-14 at 19:39 UTC. How many, the code
-  act states.
+  person to rephrase, and the turn goes on the trace as `turn.path` `rephrase`, with
+  `in_a_row`, the Rephrase turns in a row it ends (`weaver-trace-Spec` section 3). **The
+  agent flags no person for it.** On the operator's ruling of 2026-12-16, flagging a
+  person belongs to the application that deploys the agent, which can count the
+  rephrase records itself: "when we deploy an agent that would be through an application
+  and that is where that would belong, not here at the management layer of the agent".
 - **Held:** the tripwire holds the turn. Nothing runs and nothing is saved while it is
   held. The hold waits for a person's answer, given by a button in Weaver Web and
   carried by admin (section 6). On the person's release the turn goes on at stage 4. On
@@ -367,7 +370,10 @@ answer, a `read`'s value, a `query`'s rows, a `recall`'s events); for a script, 
 **A decode's tool rounds** run inside the decode, through the gate, and are never shown
 to the loop (`weaver-harness-loop-contract` section 2.3). A tool round's result came
 from past the gate, so it is `external`, and its `message.tool_result` record carries
-it. The decode's answer is the model's, `model`, and names as its sources the records of
+it (`weaver-harness-Spec-amendment` HARNESS-AUTHOR). A tool a decode calls is an
+outside process. A script of the `tools` table is the agent's own approved process, run
+from bytes the harness holds, so its output is `tool`. The decode's answer is the
+model's, `model`, and names as its sources the records of
 every tool result it read in its rounds. Where the answer holds a tool result's whole
 bytes, by the held-copy rule above, it takes `external`, since rule 3 applies to that
 part. The harness compares the answer with each tool result of that decode, which it
