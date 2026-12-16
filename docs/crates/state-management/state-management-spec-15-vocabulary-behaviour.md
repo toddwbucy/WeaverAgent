@@ -264,7 +264,9 @@ pair.
   - `save` appends an event to state under a key (section 9).
   - `append` appends a row to one of the agent's declared tables, through a named
     append of the laid schema (section 9, VB-APPEND).
-  - `script` runs an approved script past the gate; its output is state output.
+  - `script` runs an approved script of the `tools` table under the gate's confinement;
+    its output is state output, marked by where the operator placed the tool (VB-TOOLS,
+    VB-ORIGIN).
   - `stop` withholds the turn's answer at the gate (section 1), and the queue goes on.
   - `flag` flags a person, and the turn goes on.
 - **`receives`** is what context the action gets:
@@ -321,7 +323,7 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
    what it was derived from** (where the link lives, below). The STE translator's
    rendering of the gate input is `model`, as is the model's intent. A loop's own
    computation is `loop`, an internal tool's output is `tool`, and a fact the runtime
-   records is `runtime`. A result that came back through the gate is `external` (below).
+   records is `runtime`. An external tool's result is `external` (below).
 3. **Only a verbatim copy keeps its source's mark.** A loop, an action or a script that
    stores the gate input's bytes as they are stores `external`, and a loop's own counter
    is `loop`.
@@ -363,15 +365,17 @@ names every part. `loop` and `runtime` stand only for content those processes ma
 themselves.
 
 **An action's save is built by the harness from items it holds**, so it knows each
-part's mark and source exactly, and no comparison is needed. **A loop's write comes back
-from a process the harness cannot see inside**, so the harness tells a copy from a
-derived item by comparing canonical JSON with what it handed the loop. For a loop, that
-is the frames of the write's pass before it: the pass's `text`, a `decode`'s answer with
-the mark the harness computed for it (below), a `read`'s value, a `query`'s rows and a
-`recall`'s events. A decode's tool results are never handed to the loop, so they are not
-in its set, and a decode's answer carries them in its own mark. **Canonical** is the
-JSON Canonicalization Scheme of RFC 8785: members sorted by key, no insignificant
-whitespace, and one spelling for each string and number. A handed text is a JSON string.
+part's mark and source exactly, and no comparison is needed. **A loop's write and an
+internal tool's output come back from a process the harness cannot see inside**, so the
+harness tells a copy from a derived item by comparing canonical JSON with what it handed
+that process. For a loop, that is the frames of the write's pass before it: the pass's
+`text`, a `decode`'s answer with the mark the harness computed for it (below), a
+`read`'s value, a `query`'s rows and a `recall`'s events. A decode's tool results are
+never handed to the loop, so they are not in its set, and a decode's answer carries them
+in its own mark. For an internal tool, it is the `noun`, `sentences` and `turn` of its
+call. **Canonical** is the JSON Canonicalization Scheme of RFC 8785: members sorted by
+key, no insignificant whitespace, and one spelling for each string and number. A handed
+text is a JSON string.
 
 - **A whole-value copy** is a written value whose canonical form equals that of one
   handed item: a text, a read's value, a query's row or whole answer, or a recall's
@@ -385,8 +389,8 @@ whitespace, and one spelling for each string and number. A handed text is a JSON
 - **A value that matches several handed items**, whole or held (the gate's `"yes"` and
   the model's `"yes"`), takes the least trusted of their marks, and names every match.
 - **Anything else is derived.** It carries the producer's mark and names the records of
-  every item handed in the pass, since the harness cannot see which ones the loop
-  used.
+  every item handed in the pass, or in the call, since the harness cannot see which
+  ones the process used.
 
 **A tool's result is marked by where the tool lives**, on the operator's word of
 2026-12-16 at about 14:00 UTC: a tool that is the agent's own internal process gives
@@ -395,17 +399,33 @@ caller and the place agree**, on his words of about 14:01 UTC: what the harness 
 "something that the harness executed internally", and a call to a tool outside the agent
 "had to be externalized through the gate". **A request that leaves through the gate is
 the agent's request**, on his words of about 14:03 UTC: "if it left through the gate
-then the agent requested it not the harness". So what comes back through the gate is
-`external`, and what the harness does itself and never sends through the gate is
-internal, with the harness's or the loop's mark: a refusal or a kill in its own word,
-its own functions, and the loop's inward callables (the calculator and recall of
-`weaver-internal`). No tool the agent calls today is internal, so `tool` marks nothing
-that stands; it is kept in the order for an internal tool a later Spec admits.
+then the agent requested it not the harness". So what comes back through the gate as the
+agent's request is `external`, and what the harness does itself is internal, with the
+harness's or the loop's mark: a refusal or a kill in its own word, its own functions,
+and the loop's inward callables (the calculator and recall of `weaver-internal`).
 
-- **A script of the `tools` table runs past the gate** (section 7), so its run is the
-  agent's request and its output is `external`, whether or not it lists
-  `external-read`. It names the records of the `noun`, `sentences` and `turn` it was
-  handed as its sources.
+**Where a tool stands is the operator's placement**, on his words of about 14:08 UTC:
+"it depends on where the operator puts the script". **An internal tool** is an
+autonomic process the operator places inside the agent, part of the loop's processing:
+his example is "the script we need to write to properly format a prompt with the state
+and translations before it goes to the model". **An external tool** is "a reference
+book on a shelf that the agent calls when it needs it", such as a shared GraphRAG, whose
+access is governed outside the agent, by firewall rules and identity and access
+management. "The model never knows about the second but is aware of the first."
+
+- **An internal tool's output is internal**: `tool`, or `loop` where the loop's own
+  code is the process, linked to what it was given, by the copy rules above. A verbatim
+  copy of a handed text keeps that text's mark (rule 3). An internal tool reaches
+  nothing outside the agent, and it is never offered to the model (VB-TOOLS).
+- **An external tool's result is `external`, always.** The model knows of it and calls
+  it when it needs it, the call leaves through the gate as the agent's request, and its
+  result names the records of what the call was handed as its sources.
+- **A behaviour row's script follows its `tools` row's placement** (section 7). The
+  harness runs it on a match, never the model. Placed `internal`, it is the loop's
+  processing and its output is `tool`. Placed `external`, its run is the agent's request
+  through the gate and its output is `external`. Both run under the gate's confinement,
+  which for an internal tool is its wall, not its way out: the confinement does not
+  place a tool past the gate, the operator's placement does.
 - **No decode's tool round reaches a tool of the agent's own.** The harness sends every
   call it runs to the gate, whose one granted tool is the shell, past the boundary, and
   the loop's inward callables are never offered to the model (`weaver-internal-Spec`
@@ -422,11 +442,11 @@ that stands; it is kept in the order for an internal tool a later Spec admits.
 - **The STE translator's rendering is not compared with the gate input**: it is the
   trust step (rule 4), `model` whole, and its `model.output` links it to the input.
 - **The trace names no requester member.** A record's `subsystem` names its author, the
-  harness for a gate call and for a script run alike, never the requester. The request
-  is the agent's, and the record ties it to its cause: a decode's call by its
-  `tool.call.started`, whose origin is the model's request
+  harness for a gate call and for a script run alike, never the requester. A request
+  through the gate is the agent's, and the record ties it to its cause: a decode's call
+  by its `tool.call.started`, whose origin is the model's request
   (`weaver-harness-Spec-amendment` HARNESS-AUTHOR), and a script run by its `match`,
-  whose `row` names the action.
+  whose `row` names the action and, through it, the tool and its placement.
 
 **What the harness cannot tell.**
 
@@ -592,6 +612,7 @@ person's approval in Weaver Web, on the operator's ruling of 2026-12-14.
 | `script` | text | The approved script's text, whose UTF-8 bytes are the script's bytes |
 | `sha256` | text | The digest of the bytes as approved |
 | `side_effects` | json | As in section 3, set on every row |
+| `placement` | text | `internal` or `external`, where the operator places the tool (VB-ORIGIN); set on every row |
 | `timeout_ms` | integer | The script's own time bound |
 | `approved_by` | text | The person who approved it |
 | `approved_at` | text | When, as a UTC timestamp |
@@ -606,9 +627,21 @@ exists in memory. It just gets ran." (the operator, 2026-12-14 at about 20:10 UT
   digests the bytes it received and runs those same bytes from memory, on standard input
   or a memory-backed descriptor, never from a path on the drive. Bytes that do not digest
   to `sha256` do not run (Failed). No turn reads the drive to run a script.
-- **A script runs past the gate**, under the gate's confinement, since the gate is the
-  agent's boundary and every process the agent starts runs there. Its run leaves through
-  the gate, so it is the agent's request and its output is `external` (VB-ORIGIN).
+- **A script runs under the gate's confinement**, since the gate is where the agent's
+  processes run confined (`weaver-gate-Spec` section 8.1: no socket, and no write
+  outside the agent's own folder). Its output is marked by its placement
+  (VB-ORIGIN): an internal tool's is internal, an external tool's is `external`.
+
+**An internal tool reaches nothing outside the agent**, and two things hold it:
+
+- **The laying refuses a reach.** A `tools` row with no `placement`, or one placed
+  `internal` that lists `external-read` or `external-write`, is refused, and so is a
+  `script` row naming an internal tool that lists either. Since only a row listing
+  `external-read` receives a file (section 3), an internal tool receives none.
+- **The gate's confinement is its wall**, as for every script.
+
+An internal tool is never offered to the model: a `tools` row is run by the harness on a
+match, and the decode's tool rounds reach only the gate's shell (VB-ORIGIN).
 
 **Where the approval comes from.** It is Weaver Web's, carried by `approved_by` and
 `approved_at` into the laying. `install-state` records the approval as carried. It does
@@ -866,9 +899,9 @@ that act claims it.
 | VB-SETTINGS | The laying's tests | A non-positive setting or a row naming no setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
 | VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, or a `save` key lands as a declared table's rows |
 | VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a rule's append binding the noun is laid, an install row with an empty `origin` is laid, a value over 61440 bytes reaches the trace, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named append naming one of the eight tables of section 8 proves, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external` |
-| VB-ORIGIN | The harness's tests | A translation of the gate input marked `external`; a verbatim copy, whole or held, of the world's text marked `model`, `loop` or `tool`; a whole-value copy marked other than its source's mark; a derived item, or a copy, with no `derived_from`; a verbatim mix holding the world's text marked other than `external`; a script's output marked other than `external`; a `derived_from` naming a record the harness did not hand the process; a value matching two handed items marked other than the less trusted; a whole object or array handed and written back unchanged marked other than its source's mark; or an answer marked `external` selecting a `state_output` row |
+| VB-ORIGIN | The harness's tests | A translation of the gate input marked `external`; a verbatim copy, whole or held, of the world's text marked `model`, `loop` or `tool`; a whole-value copy marked other than its source's mark; a derived item, or a copy, with no `derived_from`; a verbatim mix holding the world's text marked other than `external`; an external tool's output marked other than `external`; an internal tool's verbatim copy of a handed text marked other than that text's mark; an internal tool offered to the model; a `derived_from` naming a record the harness did not hand the process; a value matching two handed items marked other than the less trusted; a whole object or array handed and written back unchanged marked other than its source's mark; or an answer marked `external` selecting a `state_output` row |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
-| VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, or a turn opens a script on the drive |
+| VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, a turn opens a script on the drive, or a laying stands a `tools` row with no `placement`, an internal tool listing an outside reach, or a script row naming an internal tool and listing one |
 | VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 2, 3, 4 and 7; or an `install-tables` changes a row outside the eight tables, lands on a save point other than the next load's, publishes after a failed check, or lands a row before its `state.clear` |
 | VB-TIME | A measurement of one internal match | None: a measured figure, reported |
 

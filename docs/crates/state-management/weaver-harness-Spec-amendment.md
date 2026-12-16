@@ -282,12 +282,13 @@ recursive error-report authoring is allowed. [FLOW-4, FLOW-6]
 **HARNESS-AUTHOR.** AuthoredSource is BoundaryInput(uid), ManagementInput(Cause), Model,
 Tool, Loop, or Runtime. Only input.offered and message.user accept BoundaryInput,
 compared against Run.operator to yield operator or external. Tool yields external for a
-result that came back through the gate (message.tool_result, tool.call.completed's gate
-answer, tool.return_rejected, and a tools-table script's output), since a request that
-leaves through the gate is the agent's and its result is external, and tool for an
-internal tool's output, of which none stands today (state-management-spec-15 VB-ORIGIN).
-Missing serving peer uid is a boundary failure. The table covers TRACE-REGISTRY. A new
-kind requires an explicit row. No payload may choose channel or origin. [TAP-1, TAP-5]
+result that came back through the gate as the agent's request (message.tool_result,
+tool.call.completed's gate answer, tool.return_rejected, and the output of a tool the
+operator placed external), and tool for the output of a tool the operator placed
+internal, by the placement the tools table carries (state-management-spec-15 VB-ORIGIN
+and VB-TOOLS). Missing serving peer uid is a boundary failure. The table covers
+TRACE-REGISTRY. A new kind requires an explicit row. No payload may choose channel or
+origin. [TAP-1, TAP-5]
 
 | Kinds | Channel | Origin |
 | --- | --- | --- |
