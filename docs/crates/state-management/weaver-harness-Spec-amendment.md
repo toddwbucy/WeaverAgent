@@ -281,9 +281,18 @@ recursive error-report authoring is allowed. [FLOW-4, FLOW-6]
 
 **HARNESS-AUTHOR.** AuthoredSource is BoundaryInput(uid), ManagementInput(Cause), Model,
 Tool, Loop, or Runtime. Only input.offered and message.user accept BoundaryInput,
-compared against Run.operator to yield operator or external. Missing serving peer uid is
-a boundary failure. The table covers TRACE-REGISTRY. A new kind requires an explicit
-row. No payload may choose channel or origin. [TAP-1, TAP-5]
+compared against Run.operator to yield operator or external. Tool yields, as the
+rows below give it: external for a result the gate answered as the agent's request
+(message.tool_result, tool.call.completed's gate answer, tool.return_rejected); loop for
+a result the harness wrote in its own word with no gate answer (message.tool_result,
+tool.call.completed); and model or loop for tool.call.started, by its request. A
+behaviour row's script output has no kind of its own: its `match` pass reads it, and
+where an action saves or appends it, state.write or state.append carries the origin
+state-management-spec-15 VB-ORIGIN binds, external for a tool the operator placed
+external and tool for one placed internal, by the placement the tools table carries.
+Missing serving peer uid is a boundary failure. The table covers
+TRACE-REGISTRY. A new kind requires an explicit row. No payload may choose channel or
+origin. [TAP-1, TAP-5]
 
 | Kinds | Channel | Origin |
 | --- | --- | --- |
@@ -291,15 +300,18 @@ row. No payload may choose channel or origin. [TAP-1, TAP-5]
 | plan.event from root control | input | operator from ManagementInput |
 | plan.event effect, plan.break, state.plan.measurement | internal | loop |
 | message.assistant, model.output, model.unrecovered_call | output | model |
-| message.tool_result | tool | tool |
+| message.tool_result | tool | external for a result the gate answered: a decode's tool runs past the gate, so its result is the world's, on the operator's ruling of 2026-10-15 that the gate is the agent's boundary and his ruling of 2026-12-16 that data from "an external process or user" comes "through the gate" and is judged external; loop for a result the harness wrote in its own word with no gate answer, as tool.call.completed's row gives it. The mark follows where the tool lives (state-management-spec-15 VB-ORIGIN) |
 | tool.call.started | tool | model for a model request, loop for a licensed review request |
-| tool.call.completed | tool | tool for a gate answer, loop for a harness or inward outcome |
-| tool.return_rejected | tool | tool |
+| tool.call.completed | tool | external for a gate answer, by the same two rulings; loop for a harness or inward outcome |
+| tool.return_rejected | tool | external, by the same two rulings: the rejected return came from past the gate |
 | loop.instruction, sort.decision, state.sort.measurement, step.outcome, state.mark, state.mark.position, state.placement, model.request | internal | loop |
 | model.measurement, model.field, score, state.flow, state.store.measurement | measurement | runtime |
 | classify.request, classify.output, ste100.result | internal | runtime |
 | emission.change | internal | loop |
 | load, unload, session.closed, turn.started, turn.closed, fault, elision, refusal, flush, recall, save_point, message.restored, message.system | internal | runtime |
+| turn.path, match | internal | runtime |
+| state.clear | internal | operator, from the install-tables run's ManagementInput |
+| state.write, state.append | internal | the origin the harness binds under state-management-spec-15 VB-ORIGIN, as weaver-trace-Spec section 3 names it; the payload's origin repeats it and never chooses it |
 
 The serving path never authors message.system. Replace WIND_DOWN_REQUEST's message.user
 with certified loop.instruction. Remove the live seeding acknowledgement with #76.

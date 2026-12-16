@@ -2298,9 +2298,9 @@ identity travels on standard input.
 ```
 
 - `answer` is `release` or `refuse`, and the ask runs the line of that name.
-- `run` and `turn` name the held turn as the trace's `Held` record names it: the
-  envelope's `run` and `turn`, each a JSON string, copied as the envelope carries them
-  (`weaver-trace-Spec` section 3). Each is 1 to 256 bytes and holds no control
+- `run` and `turn` name the held turn as the trace's `turn.path` `held` record names it:
+  the envelope's `run` and `turn`, each a JSON string, copied as the envelope carries
+  them (`weaver-trace-Spec` section 3). Each is 1 to 256 bytes and holds no control
   character. A member of another shape is `ask_malformed`.
 - **It is a verb ask of section 8.4 by the verb of its answer, in everything**: its
   grant read in the request, machine A's one run at a time, so it is `busy` beside any
@@ -2337,12 +2337,12 @@ agent runs one turn at a time.
 
 | State | Entered when | Event | Next state, and what the trace records |
 | --- | --- | --- | --- |
-| Held | The tripwire holds the turn at stage 3 | A `release` naming its run and turn | Released: `Released`, naming the answer's line and the uid sudo reports |
-| Held | | A `refuse` naming its run and turn | Refused: `Refused`, naming the answer's line and the uid sudo reports |
-| Held | | `hold_ms` passes on the harness's monotonic clock | Refused: `Refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
-| Held | | A leave the harness receives, graceful or forced | Refused: `Refused`, naming the unload, before the leave goes on |
-| Held | | The operator's stop (`weaver-admin-harness-contract` section 3, stop the turn) | Refused: `Refused`, naming the stop, written before the turn's close |
-| Held | | A fault that closes the turn in flight (`weaver-admin-Spec` section 3, S3) | Refused: `Refused`, naming the fault, written before the turn's close |
+| Held | The tripwire holds the turn at stage 3 | A `release` naming its run and turn | Released: `turn.path` `released`, naming the answer's line and the uid sudo reports |
+| Held | | A `refuse` naming its run and turn | Refused: `turn.path` `refused`, naming the answer's line and the uid sudo reports |
+| Held | | `hold_ms` passes on the harness's monotonic clock | Refused: `turn.path` `refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
+| Held | | A leave the harness receives, graceful or forced | Refused: `turn.path` `refused`, naming the unload, before the leave goes on |
+| Held | | The operator's stop (`weaver-admin-harness-contract` section 3, stop the turn) | Refused: `turn.path` `refused`, naming the stop, written before the turn's close |
+| Held | | A fault that closes the turn in flight (`weaver-admin-Spec` section 3, S3) | Refused: `turn.path` `refused`, naming the fault, written before the turn's close |
 | Held | | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | None: the turn ends with the run, and no record of the hold's end is written |
 | Released | A release | Any answer | `NotHeld`. The turn goes on at stage 4 |
 | Refused | A refusal, `hold_ms`, an unload, a stop or a fault | Any answer | `NotHeld`. The gate releases nothing to the dialer |
@@ -2362,19 +2362,21 @@ agent runs one turn at a time.
 - **A hold never releases itself.** Only a `release` naming its run and turn releases
   it.
 - **The trace records the hold's end first**, before the turn goes on or the gate
-  answers the dialer. The `Held` record names the run, the turn, the risky words, the
-  English and its STE, and the time `hold_ms` ends, so Weaver Web can show the hold from
-  the trace. The trace is the worker's alone to author.
-- **A caller clears a hold** on the trace's `Released` or `Refused` for it, whatever
-  the `Refused` names (a person, `hold_ms`, an unload, a stop or a fault), on a
-  `NotHeld` answer naming it, on the trace's first record of a later run, or on a
-  `show` asked after it read the `Held` record that answers `Unloaded`. A worker that
-  dies, or one an escalation ends, writes no record of the hold's end, so the last two
-  are how a caller learns that its run ended. After `Unanswered` the caller may ask
-  again. The time the `Held` record names is on the harness's wall clock and is
-  approximate: a caller may show the hold as lapsed past it, and keeps the buttons and
-  asks again on `busy` until the hold is cleared, since an answer then finds the hold
-  or `NotHeld`.
+  answers the dialer. The `turn.path` `held` record (`weaver-trace-Spec` section 3)
+  names the run, the turn, the risky words, the English and its STE, and the time
+  `hold_ms` ends, twice: `deadline_ns` on the harness's monotonic clock, which the
+  harness keeps, and `deadline_wall_ms`, which a caller shows. So Weaver Web can show
+  the hold from the trace. The trace is the worker's alone to author.
+- **A caller clears a hold** on the trace's `turn.path` `released` or `refused` for it,
+  whatever the `refused` names (a person, `hold_ms`, an unload, a stop or a fault), on a
+  `NotHeld` answer naming it, on the trace's first record of a later run, or on a `show`
+  asked after it read the `held` record that answers `Unloaded`. A worker that dies, or
+  one an escalation ends, writes no record of the hold's end, so the last two are how a
+  caller learns that its run ended. After `Unanswered` the caller may ask again. The
+  time a caller shows is the `held` record's `deadline_wall_ms`, on the harness's wall
+  clock and approximate: a caller may show the hold as lapsed past it, and keeps the
+  buttons and asks again on `busy` until the hold is cleared, since an answer then finds
+  the hold or `NotHeld`.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
   time (`state-management-spec-15` VB-TURN).
 - **Every answer is on record twice beside the trace.** The root program appends one
@@ -2497,7 +2499,10 @@ save point and carries a prompt, and its `Left` carries the prompt's sha256
 (`weaver-admin-harness-contract` sections 2 and 3). The tables form names the save
 point to restore as a serving enter names its lineage. It carries the frame's tables as
 an install's entries memfd carries them, and carries no prompt, so the restored prompt
-stays. Its `Left` carries no prompt member.
+stays. Its `Left` carries no prompt member. **Its `load` names the save point it
+restored as `lineage`**, spelled as a serving load's (`weaver-trace-Spec` section 3), so
+a rebuild through the run holds that save point's holdings, then the run's `state.clear`
+and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3).
 
 **`ran` carries the root program's object.** At exit 0 it is `TablesInstalled`:
 
@@ -2646,18 +2651,19 @@ agent runs, and an install of any table but the eight.
   code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the three
   root lines), `weaver-admin-Spec` section 6 (`install-tables` standing a `Seeding`
   run), `weaver-admin-harness-contract` section 3 (the seventh exchange, the held turn's
-  `Refused` on the stop exchange's close, and the tables form's `Left` with no prompt
-  member), section 2 there and `weaver-harness-Spec` section 6.1 (section 8.18's tables
-  form of the `Seeding` enter, with its state table, no longer `install-state`'s alone),
-  `weaver-admin-Spec` section 3 (the held turn's `Refused` in S3's fault cells, and
-  `install-tables` in section 3.0's `Seeding` paragraph and table), `weaver-trace-Spec`
-  sections 3, 5 and 11 (the hold's records, and the `state.clear` record a tables-form
-  run alone authors, which the tee's floor carries whole whatever the election), and
+  `turn.path` `refused` on the stop exchange's close, and the tables form's `Left` with
+  no prompt member), section 2 there and `weaver-harness-Spec` section 6.1 (section
+  8.18's tables form of the `Seeding` enter, with its state table, no longer
+  `install-state`'s alone), `weaver-admin-Spec` section 3 (the held turn's `turn.path`
+  `refused` in S3's fault cells, and `install-tables` in section 3.0's `Seeding`
+  paragraph and table), the code `weaver-trace-Spec` sections 3, 5 and 11 already name
+  (the hold's `turn.path` records, and the `state.clear` record a tables-form run alone
+  authors, which the tee's floor carries whole whatever the election), and
   `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4
   (`state.clear` carried by the tee and landed by deleting the eight tables' rows, and
   the read-back that confirms a tables-form landing as the run's own). Weaver Web's half
   is the other seat's, against sections 8.17 and 8.18: it shows a hold from the trace's
-  `Held` record, draws a release and a refuse button where the grants name each line,
-  asks `held_turn`, and clears the hold as section 8.17 says, keeping the buttons until
-  then, and asks `install_tables` to change the eight tables, showing a refusal at the
-  run's leave as section 8.18 says.
+  `turn.path` `held` record, draws a release and a refuse button where the grants name
+  each line, asks `held_turn`, and clears the hold as section 8.17 says, keeping the
+  buttons until then, and asks `install_tables` to change the eight tables, showing a
+  refusal at the run's leave as section 8.18 says.

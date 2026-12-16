@@ -776,22 +776,28 @@ while an object's members in another order are the same object. The two records 
 identical when they hold the same events, in the same order, with the same values, after
 exactly these three steps and no others, and under the digest rule that follows them:
 
-1. Every envelope's `wall_ms` and `monotonic_ns` are set aside, and so are the values
-   of each `model.measurement`'s `payload.timings.prefill_ns` and
-   `payload.timings.decode_ns`, whose presence is still compared.
-   The clocks differ between any two runs, and the two timings are elapsed times as the
-   clocks are, taken by the SPU (`weaver-spu` `decoder/session.rs`) and rendered into
-   every measurement (`main.rs`). These four and no others: a timing added to the record
-   later fails the comparison until this step names it. **Every `admin.act` event is set
-   aside whole**, envelope and payload: the records admin queued before each arm's load
-   are acts around the run, never the run's conduct, and their times, uids and inputs
-   differ between any two arms as the clocks do (`weaver-trace-Spec` section 3). Every
-   other event keeps its sequence, and every sequence a payload names (a found read's
-   `written`, a recall's `returned`) is compared as written. **Both arms' runs must hold
-   the same number of `admin.act` events after each `load`**, since each one takes a
-   sequence ahead of the run's conduct. The instrument drives both arms through the same
-   acts, and a pair whose counts differ fails the comparison naming the run and the two
-   counts, rather than being renumbered.
+1. Every envelope's `wall_ms` and `monotonic_ns` are set aside, and so are the values of
+   each `model.measurement`'s `payload.timings.prefill_ns` and
+   `payload.timings.decode_ns`, whose presence is still compared, and the values of each
+   `match`'s `payload.started_ns`, `payload.script_ns` and `payload.translate_ns`, a
+   Stopped `match`'s `payload.bound.value` where `payload.bound.name` is
+   `turn_internal_ms`, and each `held` `turn.path`'s `payload.deadline_ns` and
+   `payload.deadline_wall_ms` (`weaver-trace-Spec` section 3), whose presence is still
+   compared. The clocks differ between any two runs, and the two timings are elapsed
+   times as the clocks are, taken by the SPU (`weaver-spu` `decoder/session.rs`) and
+   rendered into every measurement (`main.rs`); the six of `match` and `turn.path` are
+   clock readings and elapsed times the harness takes. These ten and no others: a timing
+   added to the record later fails the comparison until this step names it. **Every
+   `admin.act` event is set aside whole**, envelope and payload: the records admin
+   queued before each arm's load are acts around the run, never the run's conduct, and
+   their times, uids and inputs differ between any two arms as the clocks do
+   (`weaver-trace-Spec` section 3). Every other event keeps its sequence, and every
+   sequence a payload names (a found read's `written`, a recall's `returned`) is
+   compared as written. **Both arms' runs must hold the same number of `admin.act`
+   events after each `load`**, since each one takes a sequence ahead of the run's
+   conduct. The instrument drives both arms through the same acts, and a pair whose
+   counts differ fails the comparison naming the run and the two counts, rather than
+   being renumbered.
 2. Each arm's load events' `composer` is checked to hold the wires' form with the laid
    wire file's digest, then set aside.
 3. In each arm, every identifier the arm minted is replaced by a name wherever it
