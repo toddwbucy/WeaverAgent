@@ -4,7 +4,7 @@
 
 **Landing PR:** #441
 
-**Version:** 0.20 **Date filed:** 2026-10-21 **Document ID:** state-management-spec-02
+**Version:** 0.21 **Date filed:** 2026-10-21 **Document ID:** state-management-spec-02
 **Parent:** state-management-primitives-PRD
 
 ## 0. What this document is
@@ -28,6 +28,14 @@ Until then its previous serving contract remains applicable under
 [FOUNDATION-TRANSITION][transition]. This applies also to each amendment in section 8
 when placed in its owning document. A document merge alone neither activates the new
 classifier nor retires the working seeding path.
+
+**The model-based binder is replaced for now** by the plain lookup of
+`state-management-spec-15` (VB-LOOKUP), on the operator's word of 2026-12-14 that the
+classifier adapter "can be out for now ... for now, we're going to rely on STE and some
+static rules". The scheme of section 1 stands, and Spec 15 section 2 maps its verb
+entries and `technical_names` into its vocabulary table field by field. A classification
+adapter may return later, in its own Spec. The `state-management.ste100` election and
+its checker stand as written until the code act of Spec 15's step 3 retires them.
 
 ## 1. Ownership and the scheme
 
