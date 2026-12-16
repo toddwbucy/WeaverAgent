@@ -124,9 +124,7 @@ any input not labeled for processing is rejected at the gate."
   A peer no route names fails the predicate and is refused before any byte of its ask
   is read, as every refused peer is. There is no default route and no fallback.
 - **The match is on the verified peer alone**: its uid and its groups as the channel
-  authenticates them, never the content of a line. A key a client writes inside its
-  request, a session or a user among them, is asserted, not verified: the client's loop
-  may read it and vary what it does, but it never chooses the loop.
+  authenticates them, never the content of a line.
 - **Routes per application wait on more than one caller per box** (#70). While gate-con
   is the one declared caller, every client behind it gets gate-con's one loop.
 

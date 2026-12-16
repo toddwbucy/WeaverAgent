@@ -601,9 +601,6 @@ and a sentence elsewhere in this document that it changes is named here.
   the load, naming the route.
 - **Turns still serialize at the harness**, one at a time across every loop. Only one
   pass is open in the agent at any time.
-- **A key an application puts in its request is asserted, not verified.** A loop may
-  read it from the pass's `text` and vary what it does, but it never chooses the loop.
-  Only the verified dialer does.
 
 **Each loop declares its own decode cap.** `install-loop` carries `max_decodes` with the
 wire file, an integer from 1 to 64, or 8 where the install does not state it. The cap
