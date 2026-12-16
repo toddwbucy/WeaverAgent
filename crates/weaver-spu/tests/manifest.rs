@@ -124,6 +124,22 @@ const TABLE: &[(&str, &[&str], &[&str])] = &[
         ],
     ),
     (
+        "scale_proof.rs",
+        &["cuda", "gguf"],
+        &[
+            "WEAVER_LORA_ADAPTER",
+            "WEAVER_LORA_ADAPTER_SHA256",
+            "WEAVER_LORA_BASE",
+            "WEAVER_LORA_BASE_BLAKE3",
+            "WEAVER_LORA_DEVICES",
+            "WEAVER_LORA_ENTRIES",
+            "WEAVER_LORA_REPORT",
+            "WEAVER_LORA_SCALE",
+            "WEAVER_SCALE_DELTA_IDS",
+            "WEAVER_SCALE_PROMPT_IDS",
+        ],
+    ),
+    (
         "readout_neutral.rs",
         &["cuda", "gguf"],
         &["WEAVER_ARTIFACT_READOUT", "WEAVER_ARTIFACT_READOUT_LAYERS"],

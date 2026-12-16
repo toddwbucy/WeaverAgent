@@ -159,7 +159,7 @@ impl<'a> Setup<'a> {
         let incoming =
             channel
                 .recv_with_descriptor()
-                .map(|(request, sink, state, entries, fourth)| {
+                .map(|(request, sink, state, entries, fourth, fifth)| {
                     if request.exchange.opener != Opener::Admin
                         || request.position != Position::Open
                         || !matches!(request.payload, weaver_types::Payload::Directive(_))
@@ -167,6 +167,7 @@ impl<'a> Setup<'a> {
                         || state.is_some()
                         || entries.is_some()
                         || fourth.is_some()
+                        || fifth.is_some()
                     {
                         DiagnosticRequest::Refused {
                             exchange: request.exchange,
@@ -541,7 +542,7 @@ impl<'a> Setup<'a> {
         session: SessionId,
         identity: Vec<weaver_traits::Message>,
         column_ask: bool,
-    ) -> Result<u64, LifecycleRefusal> {
+    ) -> Result<(u64, crate::contexts::Contexts), LifecycleRefusal> {
         decode
             .send_managed(
                 &TokenDirective::Open {
@@ -819,7 +820,11 @@ impl Harness {
         state_end: Option<OwnedFd>,
     ) -> Result<Option<Outcome>, ChannelFault> {
         let mut setup = Setup::new(&self.coordination, connection, exchange.clone())?;
-        let entered = self.enter_with_setup(payload, sink, state_end, None, None, Some(&mut setup));
+        let handed = super::Handed {
+            state_end,
+            ..super::Handed::default()
+        };
+        let entered = self.enter_with_setup(payload, sink, handed, Some(&mut setup));
         let (mut run, refusal) = match entered {
             Ok(run) => (run, None),
             Err(EnterFailure::AfterLoad(run, refusal)) => (*run, Some(refusal)),

@@ -139,7 +139,9 @@ fn judge_decode(
             | TokenDirective::ReFeed { .. }
             | TokenDirective::Cancel { .. }
             | TokenDirective::Flush { .. }
-            | TokenDirective::Elide { .. },
+            | TokenDirective::Elide { .. }
+            | TokenDirective::OpenScale { .. }
+            | TokenDirective::CloseScale { .. },
         ) => Some(TokenRefusal::NotOpen),
         // A second open refuses rather than rewinding.
         (DecodePosition::AtRest, TokenDirective::Open { .. }) => Some(TokenRefusal::OutOfOrder),
@@ -157,7 +159,9 @@ fn judge_decode(
             DecodePosition::AtRest,
             TokenDirective::Cancel { .. }
             | TokenDirective::Flush { .. }
-            | TokenDirective::Elide { .. },
+            | TokenDirective::Elide { .. }
+            | TokenDirective::OpenScale { .. }
+            | TokenDirective::CloseScale { .. },
         ) => None,
     }
 }
@@ -373,6 +377,7 @@ fn finish_refeed(
 /// section 6, the turn's delta being the one span this measurement covers.
 fn render_measurement(
     resident: &Resident,
+    adapter: Option<&weaver_spu::lora::RecordedAdapter>,
     blocks: Option<&weaver_spu::decoder::backend::Blocks>,
     input_tokens: &[TokenId],
     generated: &weaver_spu::decoder::session::Generated,
@@ -435,7 +440,68 @@ fn render_measurement(
     let members = measurement
         .as_object()
         .expect("the measurement is built as an object literal");
-    lead_with_adapter(resident.adapter(), blocks, members)
+    lead_with_adapter(adapter, blocks, members)
+}
+
+/// **The adapter identity at the scale a generation ran at**, per the adapter
+/// scale amendment SCL-4: the loaded artifact and digest with the resolved
+/// scale, normalized so 0 is never written -0, or none for a base-only load.
+/// The Open answer keeps the declared scale, and this is every generation's.
+fn adapter_at(
+    loaded: Option<&weaver_spu::lora::RecordedAdapter>,
+    resolved: Option<f32>,
+) -> Option<weaver_spu::lora::RecordedAdapter> {
+    loaded.map(|adapter| weaver_spu::lora::RecordedAdapter {
+        scale: weaver_types::normalized_scale(resolved.unwrap_or(adapter.scale)),
+        ..adapter.clone()
+    })
+}
+
+/// **The request, its `adapter` member written typed** (SCL-4), spelled as
+/// the measurement's is, so the scale reads as the same f32 in both. The
+/// member is written as text and never through a generic JSON value, per
+/// the adapter binding amendment ADP-3, and leads the request, where the
+/// sorted map the other members come from would put it. The members are the
+/// request's others, an object.
+fn render_request(
+    adapter: Option<&weaver_spu::lora::RecordedAdapter>,
+    members: &serde_json::Value,
+) -> String {
+    let members = members
+        .as_object()
+        .expect("the request's members are an object");
+    debug_assert!(
+        !members.contains_key("adapter") && members.keys().all(|key| key.as_str() > "adapter"),
+        "the typed adapter is the request's first member"
+    );
+    let mut rendered = b"{\"adapter\":".to_vec();
+    let written =
+        weaver_spu::lora::RecordedAdapter::write_member(adapter, &mut rendered).and_then(|()| {
+            members.iter().try_for_each(|(key, value)| {
+                rendered.push(b',');
+                serde_json::to_writer(&mut rendered, key)?;
+                rendered.push(b':');
+                serde_json::to_writer(&mut rendered, value)
+            })
+        });
+    written.expect("writing to a vector cannot fail");
+    rendered.push(b'}');
+    String::from_utf8(rendered).expect("serde_json writes UTF-8")
+}
+
+/// **A context that could not be made** (SCL-3): the engine's own account
+/// goes to the operator's channel beside the typed refusal, and the session
+/// stands.
+fn scale_context_failed(refusal: &TokenRefusal, fault: Option<&DecodeFault>) {
+    if let Some(fault) = fault {
+        eprintln!(
+            "{}",
+            serde_json::json!({
+                "scale_context_failed": format!("{refusal:?}"),
+                "decode_fault": format!("{fault:?}"),
+            })
+        );
+    }
 }
 
 /// **The adapter identity leads every generation's measurement, written
@@ -599,9 +665,19 @@ fn serve_decode(
                 keep,
                 delta,
                 tool_schemas,
+                scale,
             } => {
                 let standing = opened.as_ref().expect("at rest implies an open session");
-                let measured = match standing.measure_delta(keep, &delta, &tool_schemas) {
+                let resolved = match standing.lanes.resolve(scale) {
+                    Ok(resolved) => resolved,
+                    Err(refusal) => {
+                        if send_refusal(decode, &refusal).is_err() {
+                            return Err(());
+                        }
+                        continue;
+                    }
+                };
+                let measured = match standing.measure_delta(keep, &delta, &tool_schemas, resolved) {
                     Ok(measured) => measured,
                     Err(PlacementFailure::Render(refusal)) => {
                         if send_refusal(decode, &refusal).is_err() {
@@ -622,6 +698,7 @@ fn serve_decode(
                         keep: measured.keep,
                         input_tokens: measured.input_tokens,
                         capacity: measured.capacity,
+                        scale: resolved.scale(),
                     },
                 )
                 .is_err()
@@ -636,6 +713,7 @@ fn serve_decode(
                 tool_schemas,
                 sampling,
                 max_tokens,
+                scale,
             } => {
                 // **The carried values are judged before the generation
                 // touches the session**, per `weaver-spu-Spec` sections 7.5
@@ -653,6 +731,15 @@ fn serve_decode(
                     continue;
                 }
                 let standing = opened.as_mut().expect("at rest implies an open session");
+                let resolved = match standing.lanes.resolve(scale) {
+                    Ok(resolved) => resolved,
+                    Err(refusal) => {
+                        if send_refusal(decode, &refusal).is_err() {
+                            return Err(());
+                        }
+                        continue;
+                    }
+                };
                 // The delta's rendering closes with the assistant turn opened
                 // and unfinished, so the generation completes that turn and
                 // the terminator the engine makes resident closes it. The
@@ -676,6 +763,29 @@ fn serve_decode(
                         return Err(());
                     }
                 };
+                // **A scale with no context makes one** (SCL-3), judged
+                // against the bound first. Its opening crosses as the
+                // `context` intermediate before the generation's stream, so
+                // the harness records it whatever the generation does next,
+                // an overflow refusal on the new context included.
+                let opening = standing.lanes.ensure(resolved, |scale| {
+                    resident.open_scaled_session(effective.session.context_capacity, scale)
+                });
+                match opening {
+                    Ok(None) => {}
+                    Ok(Some(opening)) => {
+                        if send_answer(decode, &TokenAnswer::Context(opening)).is_err() {
+                            return Err(());
+                        }
+                    }
+                    Err((refusal, fault)) => {
+                        scale_context_failed(&refusal, fault.as_ref());
+                        if send_refusal(decode, &refusal).is_err() {
+                            return Err(());
+                        }
+                        continue;
+                    }
+                }
                 // The bound is the generation's own, judged above against
                 // the session's ceiling, so it fits the ceiling's `usize`.
                 let stop = StopCondition {
@@ -788,23 +898,27 @@ fn serve_decode(
                         stream_fatal.set(true);
                     }
                 };
-                let generated = match standing.session.append_and_generate(
-                    &delta_tokens,
-                    &stop,
-                    &mut cancel,
-                    &mut on_token,
-                    PositionedSinks {
-                        field: match effective.field_depth {
-                            Some(d) => Some((d as usize, &mut on_field as FieldSink)),
-                            None => None,
+                let generated = match standing
+                    .lanes
+                    .session_mut(resolved)
+                    .expect("the scale's context stands")
+                    .append_and_generate(
+                        &delta_tokens,
+                        &stop,
+                        &mut cancel,
+                        &mut on_token,
+                        PositionedSinks {
+                            field: match effective.field_depth {
+                                Some(d) => Some((d as usize, &mut on_field as FieldSink)),
+                                None => None,
+                            },
+                            on_column: &mut on_column,
                         },
-                        on_column: &mut on_column,
-                    },
-                    SamplerBuild {
-                        seed: generation_seed,
-                        sampling,
-                    },
-                ) {
+                        SamplerBuild {
+                            seed: generation_seed,
+                            sampling,
+                        },
+                    ) {
                     Ok(generated) => generated,
                     Err(DecodeFault::Overflow {
                         resident,
@@ -856,9 +970,15 @@ fn serve_decode(
                     Stopped::Cancelled | Stopped::CapacityReached => Finish::Stopped,
                     Stopped::LimitReached => Finish::Length,
                 };
+                let ran = standing
+                    .lanes
+                    .session(resolved)
+                    .expect("the scale's context stands");
+                let adapter = adapter_at(resident.adapter(), resolved.scale());
                 let measurement = render_measurement(
                     resident,
-                    standing.session.blocks(),
+                    adapter.as_ref(),
+                    ran.blocks(),
                     &delta_tokens,
                     &generated,
                     delta_text.len(),
@@ -880,8 +1000,11 @@ fn serve_decode(
                 // the harness splices it into the request box without reading
                 // it. The values are the ones the generation sampled with,
                 // per charter section 13.8 and `weaver-spu-Spec` section 8.
-                let request = match serde_json::value::RawValue::from_string(
-                    serde_json::json!({
+                // The adapter at the scale this generation ran at, per the
+                // adapter scale amendment SCL-4, leads it, written typed.
+                let request = match serde_json::value::RawValue::from_string(render_request(
+                    adapter.as_ref(),
+                    &serde_json::json!({
                         "rendered": delta_text,
                         "template": standing.template,
                         "sampling": {
@@ -918,9 +1041,8 @@ fn serve_decode(
                                 .collect::<Vec<u32>>(),
                             "terminator": stop.terminator.0,
                         },
-                    })
-                    .to_string(),
-                ) {
+                    }),
+                )) {
                     Ok(raw) => raw,
                     Err(_) => {
                         eprintln!(
@@ -948,9 +1070,10 @@ fn serve_decode(
                     unrecovered,
                     request,
                     measurement,
-                    resident: standing.session.resident_len() as u64,
-                    capacity: standing.session.capacity() as u64,
+                    resident: ran.resident_len() as u64,
+                    capacity: ran.capacity() as u64,
                     invalid_utf8,
+                    scale: resolved.scale(),
                 });
                 if send_answer(decode, &answer).is_err() {
                     return Err(());
@@ -969,6 +1092,7 @@ fn serve_decode(
                 rendered,
                 path,
                 sampling,
+                scale,
             } => {
                 // **The re-feed drive**, per `weaver-spu-PRD` section 13.14
                 // and `weaver-spu-Spec` section 4.6: the recorded rendered
@@ -1006,6 +1130,24 @@ fn serve_decode(
                     continue;
                 }
                 let standing = opened.as_mut().expect("at rest implies an open session");
+                let resolved = match standing.lanes.resolve(scale) {
+                    Ok(resolved) => resolved,
+                    Err(refusal) => {
+                        if send_refusal(decode, &refusal).is_err() {
+                            return Err(());
+                        }
+                        continue;
+                    }
+                };
+                // A re-feed runs on the context its scale names and never
+                // makes one: the replay opens a context with `OpenScale`
+                // (SCL-2).
+                if let Err(refusal) = standing.lanes.standing(resolved) {
+                    if send_refusal(decode, &refusal).is_err() {
+                        return Err(());
+                    }
+                    continue;
+                }
                 // **The renderer is bypassed**, per the ruling of 2026-08-12
                 // carried in the decode contract's sixth exchange: the
                 // string is the model.request rendered form recorded at the
@@ -1082,23 +1224,27 @@ fn serve_decode(
                         stream_fatal.set(true);
                     }
                 };
-                let generated = match standing.session.refeed(
-                    &delta_tokens,
-                    &path_tokens,
-                    standing.stop.terminator,
-                    &mut cancel,
-                    PositionedSinks {
-                        field: match effective.field_depth {
-                            Some(d) => Some((d as usize, &mut on_field as FieldSink)),
-                            None => None,
+                let generated = match standing
+                    .lanes
+                    .session_mut(resolved)
+                    .expect("the scale's context stands")
+                    .refeed(
+                        &delta_tokens,
+                        &path_tokens,
+                        standing.stop.terminator,
+                        &mut cancel,
+                        PositionedSinks {
+                            field: match effective.field_depth {
+                                Some(d) => Some((d as usize, &mut on_field as FieldSink)),
+                                None => None,
+                            },
+                            on_column: &mut on_column,
                         },
-                        on_column: &mut on_column,
-                    },
-                    SamplerBuild {
-                        seed: generation_seed,
-                        sampling,
-                    },
-                ) {
+                        SamplerBuild {
+                            seed: generation_seed,
+                            sampling,
+                        },
+                    ) {
                     Ok(generated) => generated,
                     Err(DecodeFault::Overflow {
                         resident,
@@ -1123,7 +1269,10 @@ fn serve_decode(
                 if finish_refeed(
                     decode,
                     &turn,
-                    &standing.session,
+                    standing
+                        .lanes
+                        .session(resolved)
+                        .expect("the scale's context stands"),
                     &generated,
                     &cancel,
                     stream_fatal.get(),
@@ -1145,9 +1294,15 @@ fn serve_decode(
                     Stopped::Cancelled | Stopped::CapacityReached => Finish::Stopped,
                     Stopped::LimitReached => Finish::Length,
                 };
+                let ran = standing
+                    .lanes
+                    .session(resolved)
+                    .expect("the scale's context stands");
+                let adapter = adapter_at(resident.adapter(), resolved.scale());
                 let measurement = render_measurement(
                     resident,
-                    standing.session.blocks(),
+                    adapter.as_ref(),
+                    ran.blocks(),
                     &delta_tokens,
                     &generated,
                     rendered.len(),
@@ -1166,8 +1321,9 @@ fn serve_decode(
                 // the effective values this crate holds, so the re-fed
                 // record is checkable against the source record field for
                 // field, `generation_seed` included.
-                let request = match serde_json::value::RawValue::from_string(
-                    serde_json::json!({
+                let request = match serde_json::value::RawValue::from_string(render_request(
+                    adapter.as_ref(),
+                    &serde_json::json!({
                         "rendered": rendered,
                         "template": standing.template,
                         "sampling": {
@@ -1189,9 +1345,8 @@ fn serve_decode(
                                 .collect::<Vec<u32>>(),
                             "terminator": standing.stop.terminator.0,
                         },
-                    })
-                    .to_string(),
-                ) {
+                    }),
+                )) {
                     Ok(raw) => raw,
                     Err(_) => {
                         eprintln!(
@@ -1217,9 +1372,10 @@ fn serve_decode(
                     unrecovered,
                     request,
                     measurement,
-                    resident: standing.session.resident_len() as u64,
-                    capacity: standing.session.capacity() as u64,
+                    resident: ran.resident_len() as u64,
+                    capacity: ran.capacity() as u64,
                     invalid_utf8,
+                    scale: resolved.scale(),
                 });
                 if send_answer(decode, &answer).is_err() {
                     return Err(());
@@ -1235,95 +1391,77 @@ fn serve_decode(
                 }
             }
 
-            TokenDirective::Flush { keep } => {
+            // **The replay's scale directives**, per the adapter scale
+            // amendment SCL-2: `OpenScale` makes the context a recorded
+            // `model.context` names and answers its opening, and `CloseScale`
+            // closes it. Each judges its number as a generation's scale is
+            // judged, and the declared scale is out of order for both.
+            TokenDirective::OpenScale { scale } => {
                 let standing = opened.as_mut().expect("at rest implies an open session");
-                let resident_before = standing.session.resident_len() as u64;
-                // Saturating, not truncating: a keep past the platform's
-                // range must stay large so the session's upper clamp cuts
-                // nothing, where a truncation could cut more than asked.
-                let keep = usize::try_from(keep).unwrap_or(usize::MAX);
-                match standing.session.flush(keep) {
-                    Ok(()) => {
-                        // Both counts from the one authority, per the decode
-                        // contract: the harness authors the record's flush
-                        // event from exactly them.
-                        let flushed = TokenAnswer::Flushed {
-                            resident_before,
-                            resident_after: standing.session.resident_len() as u64,
-                        };
-                        if send_answer(decode, &flushed).is_err() {
-                            return Err(());
-                        }
-                    }
-                    Err(fault) => {
-                        // A failed flush closes the session, and a session
-                        // this process cannot restore to its fixed outcome is
-                        // a service it stops providing.
-                        eprintln!("{}", decode_fault_line(&fault));
-                        return Err(());
-                    }
+                let outcome = standing
+                    .lanes
+                    .open_scale(scale, |scale| {
+                        resident.open_scaled_session(effective.session.context_capacity, scale)
+                    })
+                    .map_err(|(refusal, fault)| {
+                        scale_context_failed(&refusal, fault.as_ref());
+                        refusal
+                    });
+                let sent = match outcome {
+                    Ok(opening) => send_answer(decode, &TokenAnswer::ScaleOpened(opening)),
+                    Err(refusal) => send_refusal(decode, &refusal),
+                };
+                if sent.is_err() {
+                    return Err(());
                 }
             }
-            TokenDirective::Elide { from, to } => {
+            TokenDirective::CloseScale { scale } => {
                 let standing = opened.as_mut().expect("at rest implies an open session");
-                // Saturating for the reason the flush's keep saturates, and
-                // in the direction that refuses rather than the one that
-                // removes: a bound past the platform's range stays large, so
-                // a span naming it fails the resident check instead of
-                // wrapping onto a region that exists.
-                // **The asked span is kept whole and only the judged copy
-                // narrows.** Saturating for the reason the flush's keep
-                // saturates, and in the direction that refuses rather than
-                // the one that removes: a bound past the platform's range
-                // stays large, so a span naming it fails the resident check
-                // instead of wrapping onto a region that exists. The refusal
-                // below reports `from` and `to` as they arrived, because a
-                // loop told its span was `usize::MAX` on a narrow target
-                // learns nothing about the span it sent.
-                let judged_from = usize::try_from(from).unwrap_or(usize::MAX);
-                let judged_to = usize::try_from(to).unwrap_or(usize::MAX);
-                match standing.session.elide(judged_from, judged_to) {
-                    Ok((resident_before, resident_after)) => {
-                        // Both counts from the one authority, and no span:
-                        // the harness named it and writes the record's
-                        // `elision` event from its own ask, per the decode
-                        // contract's rule that each party writes what it is
-                        // the authority on.
-                        let elided = TokenAnswer::Elided {
-                            resident_before: resident_before as u64,
-                            resident_after: resident_after as u64,
-                        };
-                        if send_answer(decode, &elided).is_err() {
-                            return Err(());
-                        }
-                    }
-                    // **An unremovable span is a refusal and the session
-                    // stands**, which is where this parts company with the
-                    // flush: the ask was answerable and wrong rather than the
-                    // session being unwell, and a refusal leaves the session
-                    // as the directive found it.
-                    Err(DecodeFault::UnremovableSpan {
-                        prefix, resident, ..
-                    }) => {
-                        let refusal = TokenRefusal::UnremovableSpan {
-                            from,
-                            to,
-                            prefix,
-                            resident,
-                        };
-                        if send_refusal(decode, &refusal).is_err() {
-                            return Err(());
-                        }
-                    }
-                    Err(fault) => {
-                        // A re-establish that failed partway leaves the
-                        // backend and the session's account disagreeing, and
-                        // that session stops being served.
-                        eprintln!("{}", decode_fault_line(&fault));
-                        return Err(());
-                    }
+                let sent = match standing.lanes.close_scale(scale) {
+                    Ok(scale) => send_answer(decode, &TokenAnswer::ScaleClosed { scale }),
+                    Err(refusal) => send_refusal(decode, &refusal),
+                };
+                if sent.is_err() {
+                    return Err(());
                 }
             }
+
+            // **A cut is answered as the lanes answer it** (SCL-3): the
+            // counts, a refusal with the session standing, or a failure on
+            // the load's context, which closes the session, and a session
+            // this process cannot restore to its fixed outcome is a service
+            // it stops providing.
+            TokenDirective::Flush { keep, scale } => {
+                let standing = opened.as_mut().expect("at rest implies an open session");
+                answer_cut(decode, standing.lanes.flush(scale, keep))?;
+            }
+            TokenDirective::Elide { from, to, scale } => {
+                let standing = opened.as_mut().expect("at rest implies an open session");
+                answer_cut(decode, standing.lanes.elide(scale, from, to))?;
+            }
+        }
+    }
+}
+
+/// **A cut's answer on the seam** (SCL-3): the counts, or a refusal with the
+/// engine's own account on the operator's channel where there is one, or the
+/// load's failure, which ends the service.
+fn answer_cut(
+    decode: &DecodeSocket,
+    answered: Result<TokenAnswer, weaver_spu::decoder::scales::CutFailure>,
+) -> Result<(), ()> {
+    use weaver_spu::decoder::scales::CutFailure;
+    match answered {
+        Ok(answer) => send_answer(decode, &answer).map_err(|_| ()),
+        Err(CutFailure::Refused(refusal, fault)) => {
+            if let Some(fault) = fault {
+                eprintln!("{}", decode_fault_line(&fault));
+            }
+            send_refusal(decode, &refusal).map_err(|_| ())
+        }
+        Err(CutFailure::Closed(fault)) => {
+            eprintln!("{}", decode_fault_line(&fault));
+            Err(())
         }
     }
 }

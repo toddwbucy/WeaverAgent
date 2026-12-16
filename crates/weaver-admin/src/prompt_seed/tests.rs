@@ -234,6 +234,7 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
             file: "loop.py".into(),
             sha256: "a".repeat(64),
         }),
+        schema_bytes: None,
         schema: None,
     };
     seeding_inventory(&mut inventory, "You are Ada.", None);
@@ -741,7 +742,7 @@ fn a_tables_rows_are_judged_by_its_columns() {
         r#"[{"id":1,"on":true,"body":0,"note":null},{"id":2,"on":true,"body":"x"}]"#,
         r#"[{"id":-9223372036854775808,"on":true,"body":1},{"id":9223372036854775807,"on":true,"body":1}]"#,
     ] {
-        assert_eq!(table_rows(&table, passes), Ok(()), "{passes}");
+        assert!(table_rows(&table, passes).is_ok(), "{passes}");
     }
     for refused in [
         r#"{"id":1}"#,
@@ -775,21 +776,16 @@ fn a_tables_rows_are_judged_by_its_columns() {
             &entries,
             r#"[{"key":"a","value":{"b":1}},{"key":"c","value":[1]}]"#
         ),
-        Ok(())
+        Ok(vec![serde_json::json!("a"), serde_json::json!("c")])
     );
     assert!(table_rows(&entries, r#"[{"key":"a"}]"#).is_err());
     assert!(table_rows(&entries, r#"[{"key":"a","value":1},{"key":"a","value":2}]"#).is_err());
 }
 
-/// **The key alone decides which entries are rows** (Spec section 4, step
-/// 2): an entry whose key names a table of the laid schema is judged as that
-/// table's rows and refuses `PromptRefused` naming `entries` where it is not
-/// them, an entry naming no table passes, and an inventory with no schema
-/// judges nothing. Perturbation: skip the judgment, and the string under
-/// `entries` passes.
-#[test]
-fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
-    let mut inventory = crate::inventory::Inventory {
+/// An inventory of a diagnostic declaration that judges no schema until a
+/// test lays one.
+fn schema_inventory() -> crate::inventory::Inventory {
+    crate::inventory::Inventory {
         config: weaver_types::parse(concat!(
             "session = \"s-1\"\n",
             "[spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {}\n",
@@ -807,8 +803,20 @@ fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         wires: None,
+        schema_bytes: None,
         schema: None,
-    };
+    }
+}
+
+/// **The key alone decides which entries are rows** (Spec section 4, step
+/// 2): an entry whose key names a table of the laid schema is judged as that
+/// table's rows and refuses `PromptRefused` naming `entries` where it is not
+/// them, an entry naming no table passes, and an inventory with no schema
+/// judges nothing. Perturbation: skip the judgment, and the string under
+/// `entries` passes.
+#[test]
+fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
+    let mut inventory = schema_inventory();
     let entries = |key: &str, spelling: &str| {
         StateEntries::of(vec![weaver_types::write_grammar::SeedEntry {
             key: key.into(),
@@ -847,4 +855,294 @@ fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
         "a key naming no table lands as before"
     );
     assert_eq!(judge_table_entries(&inventory, None, word), Ok(()));
+}
+
+/// **A table crosses as parts** (Spec section 4, step 2, the operator's
+/// ruling of 2026-12-14): the table's name is its first part and its name,
+/// a `.` and a number from 2 a further part, each after the one before it,
+/// other entries between them or not. Each part is the table's rows, and no
+/// key value stands in two parts. A part out of order, a number that is no
+/// part's, and a key two parts hold each refuse `PromptRefused` naming
+/// `entries`. A key of a part's shape on no declared table, or with more
+/// than digits after the `.`, is no part. Perturbation: drop the order
+/// check, the number check or the keys across parts, and its row passes.
+#[test]
+fn a_table_crosses_as_parts_in_order_with_no_key_twice() {
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(
+        weaver_types::parse_schema(include_bytes!(
+            "../../../weaver-types/tests/fixtures/schema-template-1.toml"
+        ))
+        .expect("template 1 parses"),
+    );
+    let seed = |entries: &[(&str, &str)]| {
+        StateEntries::of(
+            entries
+                .iter()
+                .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                    key: (*key).into(),
+                    spelling: (*spelling).into(),
+                })
+                .collect(),
+        )
+    };
+    let judge = |entries: &[(&str, &str)]| {
+        judge_table_entries(&inventory, Some(&seed(entries)), InstallWord::InstallState)
+    };
+    let refused = Err(LifecycleRefusal::PromptRefused {
+        cause: PromptInput::Entries,
+    });
+    let a = r#"[{"key":"a","value":1}]"#;
+    let b = r#"[{"key":"b","value":2}]"#;
+    let c = r#"[{"key":"c","value":3}]"#;
+    // A split table's first part states its count (the operator's pick of
+    // 2026-12-15).
+    let a2 = r#"{"parts":2,"rows":[{"key":"a","value":1}]}"#;
+    let a3 = r#"{"parts":3,"rows":[{"key":"a","value":1}]}"#;
+    for (passes, why) in [
+        (vec![("entries", a2), ("entries.2", b)], "two parts"),
+        (
+            vec![("entries", a3), ("entries.2", b), ("entries.3", c)],
+            "three parts",
+        ),
+        (
+            vec![("entries", a2), ("rules", r#""x""#), ("entries.2", b)],
+            "another entry between",
+        ),
+        (
+            vec![("entries", a2), ("entries.2", "[]")],
+            "a part with no row",
+        ),
+        (
+            vec![("notes.2", r#""a note""#)],
+            "a part's shape on no declared table",
+        ),
+        (
+            vec![("entries.x", r#""a note""#)],
+            "more than digits after the dot",
+        ),
+    ] {
+        assert_eq!(judge(&passes), Ok(()), "{why}");
+    }
+    for (refuses, why) in [
+        (vec![("entries.2", b)], "part 2 with no part 1"),
+        (
+            vec![("entries.2", b), ("entries", a)],
+            "part 2 before part 1",
+        ),
+        (
+            vec![("entries", a3), ("entries.3", c)],
+            "part 3 with no part 2",
+        ),
+        (vec![("entries", a2), ("entries.1", b)], "a part numbered 1"),
+        (vec![("entries", a2), ("entries.02", b)], "a leading zero"),
+        (
+            vec![("entries", a2), ("entries.2", a)],
+            "a key two parts hold",
+        ),
+        (
+            vec![
+                ("entries", a3),
+                ("entries.2", b),
+                ("entries.3", r#"[{"key":"a","value":9}]"#),
+            ],
+            "a key the first and third parts hold",
+        ),
+        (
+            vec![("entries", a2), ("entries.2", r#""a note""#)],
+            "a part that is not rows",
+        ),
+    ] {
+        assert_eq!(judge(&refuses), refused, "{why}");
+    }
+}
+
+/// **Each table's parts are counted and keyed on their own** (Spec section
+/// 4, step 2): under a schema of two tables whose keys share a column name,
+/// the two tables' parts may interleave, each following its own table's part
+/// before it, and the two tables may hold the same key value. A part of one
+/// table never stands for the other's: `notes.2` after `entries` alone
+/// refuses. Perturbation: keep one counter, or one set of key values, for
+/// every table, and its row fails.
+#[test]
+fn two_tables_parts_are_counted_and_keyed_apart() {
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(
+        weaver_types::parse_schema(
+            concat!(
+                "[[table]]\nname = \"entries\"\nkey = \"key\"\n",
+                "[[table.column]]\nname = \"key\"\ntype = \"text\"\nrequired = true\n",
+                "[[table.column]]\nname = \"value\"\ntype = \"json\"\nrequired = true\n",
+                "[[table]]\nname = \"notes\"\nkey = \"key\"\n",
+                "[[table.column]]\nname = \"key\"\ntype = \"text\"\nrequired = true\n",
+                "[[table.column]]\nname = \"body\"\ntype = \"text\"\nrequired = false\n",
+            )
+            .as_bytes(),
+        )
+        .expect("the two tables parse"),
+    );
+    let seed = |entries: &[(&str, &str)]| {
+        StateEntries::of(
+            entries
+                .iter()
+                .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                    key: (*key).into(),
+                    spelling: (*spelling).into(),
+                })
+                .collect(),
+        )
+    };
+    let judge = |entries: &[(&str, &str)]| {
+        judge_table_entries(&inventory, Some(&seed(entries)), InstallWord::InstallState)
+    };
+    let refused = Err(LifecycleRefusal::PromptRefused {
+        cause: PromptInput::Entries,
+    });
+    let entry = |key: &str| format!(r#"[{{"key":"{key}","value":1}}]"#);
+    let note = |key: &str| format!(r#"[{{"key":"{key}"}}]"#);
+    let (ea, eb, ec) = (entry("a"), entry("b"), entry("c"));
+    let (na, nb, nc) = (note("a"), note("b"), note("c"));
+    let counted = |parts: u32, rows: &str| format!(r#"{{"parts":{parts},"rows":{rows}}}"#);
+    let (ea2, eb3) = (counted(2, &ea), counted(3, &eb));
+    let (na2, na3) = (counted(2, &na), counted(3, &na));
+    for (passes, why) in [
+        (
+            vec![
+                ("entries", ea2.as_str()),
+                ("notes", na2.as_str()),
+                ("entries.2", eb.as_str()),
+                ("notes.2", nb.as_str()),
+            ],
+            "the two tables' parts interleaved, the same key values in each",
+        ),
+        (
+            vec![
+                ("notes", na3.as_str()),
+                ("entries", eb3.as_str()),
+                ("notes.2", nb.as_str()),
+                ("notes.3", nc.as_str()),
+                ("entries.2", ea.as_str()),
+                ("entries.3", ec.as_str()),
+            ],
+            "one table's three parts between the other's",
+        ),
+    ] {
+        assert_eq!(judge(&passes), Ok(()), "{why}");
+    }
+    for (refuses, why) in [
+        (
+            vec![("entries", ea.as_str()), ("notes.2", nb.as_str())],
+            "notes' part 2 after entries' part 1 alone",
+        ),
+        (
+            vec![
+                ("entries", ea2.as_str()),
+                ("entries.2", eb.as_str()),
+                ("notes", na3.as_str()),
+                ("notes.3", nc.as_str()),
+            ],
+            "notes' part 3 after entries' part 2",
+        ),
+        (
+            vec![
+                ("entries", ea.as_str()),
+                ("notes", na2.as_str()),
+                ("notes.2", na.as_str()),
+            ],
+            "a key two parts of one table hold, beside the other table's",
+        ),
+    ] {
+        assert_eq!(judge(&refuses), refused, "{why}");
+    }
+}
+
+/// **A split table's parts are judged against the count its first part
+/// states** (Spec section 4, step 2, the operator's pick of 2026-12-15): the
+/// whole table passes, and a table in one entry states no count. A part
+/// missing, a part extra, a count that is no split table's, a later part
+/// where the first states no count, a later part stating a count, and a later
+/// part with no first part each refuse `PromptRefused` naming `entries`.
+/// Perturbation: drop the missing check, the extra check, the count's floor
+/// or the later part's count check, and its row passes.
+#[test]
+fn a_split_tables_parts_answer_the_count_its_first_part_states() {
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(
+        weaver_types::parse_schema(include_bytes!(
+            "../../../weaver-types/tests/fixtures/schema-template-1.toml"
+        ))
+        .expect("template 1 parses"),
+    );
+    let seed = |entries: &[(&str, &str)]| {
+        StateEntries::of(
+            entries
+                .iter()
+                .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                    key: (*key).into(),
+                    spelling: (*spelling).into(),
+                })
+                .collect(),
+        )
+    };
+    let judge = |entries: &[(&str, &str)]| {
+        judge_table_entries(&inventory, Some(&seed(entries)), InstallWord::InstallState)
+    };
+    let refused = Err(LifecycleRefusal::PromptRefused {
+        cause: PromptInput::Entries,
+    });
+    let a = r#"[{"key":"a","value":1}]"#;
+    let b = r#"[{"key":"b","value":2}]"#;
+    let c = r#"[{"key":"c","value":3}]"#;
+    let first = |parts: u32| format!(r#"{{"parts":{parts},"rows":{a}}}"#);
+    let (one, two, three) = (first(1), first(2), first(3));
+    for (passes, why) in [
+        (
+            vec![
+                ("entries", three.as_str()),
+                ("entries.2", b),
+                ("entries.3", c),
+            ],
+            "the whole table, its count stated",
+        ),
+        (vec![("entries", a)], "a table in one entry, no count"),
+    ] {
+        assert_eq!(judge(&passes), Ok(()), "{why}");
+    }
+    for (refuses, why) in [
+        (
+            vec![("entries", three.as_str()), ("entries.2", b)],
+            "a part missing",
+        ),
+        (
+            vec![("entries", two.as_str())],
+            "the first part alone of two",
+        ),
+        (
+            vec![
+                ("entries", two.as_str()),
+                ("entries.2", b),
+                ("entries.3", c),
+            ],
+            "a part extra",
+        ),
+        (vec![("entries", one.as_str())], "a count of 1"),
+        (
+            vec![("entries", r#"{"parts":0,"rows":[{"key":"a","value":1}]}"#)],
+            "a count of 0",
+        ),
+        (
+            vec![("entries", a), ("entries.2", b)],
+            "a later part where the first states no count",
+        ),
+        (
+            vec![
+                ("entries", two.as_str()),
+                ("entries.2", r#"{"parts":2,"rows":[{"key":"b","value":2}]}"#),
+            ],
+            "a later part stating a count",
+        ),
+        (vec![("entries.2", b)], "a later part with no first part"),
+    ] {
+        assert_eq!(judge(&refuses), refused, "{why}");
+    }
 }

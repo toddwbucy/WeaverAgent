@@ -164,7 +164,7 @@ impl Inputs {
     /// The arm's binding. An adapted arm declares the adapter table in it, as
     /// a production declaration does (ADP-1), and admits through the
     /// production entry (ADP-2).
-    fn binding(&self, adapted: bool) -> ModelBinding {
+    pub fn binding(&self, adapted: bool) -> ModelBinding {
         ModelBinding {
             artifact: ArtifactRef(self.base.to_string_lossy().into_owned()),
             devices: self.devices.clone(),

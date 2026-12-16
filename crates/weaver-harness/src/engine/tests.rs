@@ -323,6 +323,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -331,7 +332,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let (listener, _dir) = test_listener();
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -446,7 +447,11 @@ fn a_refused_ask_reaches_the_record() {
             serde_json::from_slice(&buf[..n]).expect("the elide parses");
         assert_eq!(
             directive,
-            weaver_types::TokenDirective::Elide { from: 41, to: 57 }
+            weaver_types::TokenDirective::Elide {
+                from: 41,
+                to: 57,
+                scale: None,
+            }
         );
         let refusal = weaver_types::TokenRefusal::UnremovableSpan {
             from: 41,
@@ -493,6 +498,7 @@ fn a_refused_ask_reaches_the_record() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -501,7 +507,7 @@ fn a_refused_ask_reaches_the_record() {
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let (listener, _dir) = test_listener();
     let answered = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -523,7 +529,7 @@ fn a_refused_ask_reaches_the_record() {
             weaver_types::TurnContext::Continuous,
             Some(crate::engine::test_carried()),
         );
-        ports.elide(41, 57)
+        ports.elide(41, 57, None)
     };
     peer.join().expect("the decode peer finishes");
     assert!(answered.is_none(), "a refused span answers None as it did");
@@ -587,12 +593,17 @@ fn the_elision_event_carries_the_span_the_loop_named() {
             serde_json::from_slice(&buf[..n]).expect("the elide parses");
         assert_eq!(
             directive,
-            weaver_types::TokenDirective::Elide { from: 41, to: 57 },
+            weaver_types::TokenDirective::Elide {
+                from: 41,
+                to: 57,
+                scale: None,
+            },
             "the port forwards the span unjudged"
         );
         let answer = weaver_types::TokenAnswer::Elided {
             resident_before: 1237,
             resident_after: 1221,
+            scale: None,
         };
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -631,6 +642,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -639,7 +651,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let (listener, _dir) = test_listener();
     let counts = {
-        let mut fullness = Some((1237, 8191));
+        let mut fullness = crate::contexts::Contexts::standing((1237, 8191));
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -661,9 +673,9 @@ fn the_elision_event_carries_the_span_the_loop_named() {
             weaver_types::TurnContext::Continuous,
             Some(crate::engine::test_carried()),
         );
-        let counts = ports.elide(41, 57).expect("the elision holds");
+        let counts = ports.elide(41, 57, None).expect("the elision holds");
         assert_eq!(
-            fullness,
+            fullness.fullness(None),
             Some((1221, 8191)),
             "the fullness follows the shortened state"
         );
@@ -767,6 +779,7 @@ fn a_turn_authors_the_whole_bracket() {
             capacity: 8191,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -803,6 +816,7 @@ fn a_turn_authors_the_whole_bracket() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -812,7 +826,7 @@ fn a_turn_authors_the_whole_bracket() {
 
     let (listener, _dir) = test_listener();
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -1056,6 +1070,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -1065,7 +1080,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
 
     let (listener, _dir) = test_listener();
     let error = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -1154,6 +1169,20 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
 /// `generate_once`, and the tool round's check fails.
 #[test]
 fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
+    tool_rounds(None);
+}
+
+/// **SCL-1: a decode at a scale sends it on every generation it runs**, its
+/// tool round included, and the answer's scale keys its pair.
+///
+/// Perturbation: send the declared scale on a tool round's
+/// `AppendAndGenerate`, and the peer's second assertion fails.
+#[test]
+fn a_decode_at_a_scale_sends_it_on_every_tool_round() {
+    tool_rounds(Some(0.5));
+}
+
+fn tool_rounds(scale: Option<f32>) {
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -1180,11 +1209,13 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
         let weaver_types::TokenDirective::AppendAndGenerate {
             sampling: first_sampling,
             max_tokens: first_bound,
+            scale: first_scale,
             ..
         } = directive
         else {
             panic!("round one is an append");
         };
+        assert_eq!(first_scale, scale, "round one carries the decode's scale");
         let carried = crate::engine::test_carried();
         assert_eq!(
             first_sampling, carried.sampling,
@@ -1208,6 +1239,7 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale,
         }));
 
         // Round two: the tool-result delta arrives, carrying the granted
@@ -1219,11 +1251,16 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
             delta,
             sampling,
             max_tokens,
+            scale: second_scale,
             ..
         } = directive
         else {
             panic!("round two is an append");
         };
+        assert_eq!(
+            second_scale, scale,
+            "the tool round carries the decode's scale"
+        );
         // **The tool round carries the turn's set**: every generation of a
         // turn carries the same values and bound, and only the SPU's derived
         // `generation_seed` differs between them.
@@ -1256,6 +1293,7 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[3],"output_tokens":[4],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale,
         }));
     });
 
@@ -1313,6 +1351,7 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -1323,8 +1362,11 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
     let mut held = std::collections::VecDeque::new();
 
     let (listener, _dir) = test_listener();
-    let outcome = {
-        let mut fullness = None;
+    let (outcome, pair) = {
+        let mut fullness = match scale {
+            None => crate::contexts::Contexts::default(),
+            Some(_) => crate::contexts::Contexts::load(Some(1.0), None),
+        };
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -1359,11 +1401,24 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
                 text: "what is 37 * 43?".into(),
             }],
         }];
-        ports
-            .turn("the request", delta)
-            .expect("the turn completes")
+        let outcome = match scale {
+            None => ports
+                .turn("the request", delta)
+                .expect("the turn completes"),
+            Some(scale) => {
+                ports.open_pass("the request").expect("the pass opens");
+                let decoded = ports.decode(delta, None, None, Some(scale));
+                assert!(matches!(decoded, Decoded::Generated(_)), "{decoded:?}");
+                ports
+                    .close_pass(PassEnd::Decode(1))
+                    .expect("the pass closes")
+            }
+        };
+        drop(ports);
+        (outcome, fullness.fullness(scale))
     };
     peer.join().expect("the decode peer finishes");
+    assert_eq!(pair, Some((64, 4096)), "the answer's scale keys the pair");
     gate_peer.join().expect("the gate peer finishes");
 
     assert_eq!(outcome.emission, "37 * 43 is 1591.");
@@ -1484,6 +1539,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
 
         // Round two: the tool-result delta arrives, carrying the granted
@@ -1520,6 +1576,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[3],"output_tokens":[4],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
     });
 
@@ -1565,6 +1622,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -1576,7 +1634,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
 
     let (listener, _dir) = test_listener();
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -1741,6 +1799,7 @@ fn each_field_intermediate_authors_its_event() {
             capacity: 4096,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -1777,6 +1836,7 @@ fn each_field_intermediate_authors_its_event() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -1785,7 +1845,7 @@ fn each_field_intermediate_authors_its_event() {
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let (listener, _dir) = test_listener();
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -1885,7 +1945,7 @@ fn a_supplied_tool_result_refuses_at_the_door() {
     let mut turn_ordinal = 0u64;
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let (listener, _dir) = test_listener();
-    let mut fullness = None;
+    let mut fullness = crate::contexts::Contexts::default();
     let mut pressure_reported = false;
     let load_facts = crate::engine::test_load_facts();
     let mut ports = Ports::grant(
@@ -2086,6 +2146,7 @@ fn dial_mid_stream_ending(
             capacity: 4096,
             request,
             measurement,
+            scale: None,
         }));
         // The SPU stays standing until the turn is joined, as a real
         // one does, so a cancel the engine sends finds it.
@@ -2125,6 +2186,7 @@ fn dial_mid_stream_ending(
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -2135,7 +2197,7 @@ fn dial_mid_stream_ending(
     let mut held: Option<PendingLeave> = None;
 
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -2308,6 +2370,7 @@ fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
         capacity: 4096,
         request: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
         measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+        scale: None,
     };
     let full = at(Finish::Stopped, 4096);
     let cut = |clean, aborted, generation: &Generation| {
@@ -2484,6 +2547,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         })
     };
     let with_call = generated(
@@ -2656,13 +2720,14 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
         .expect("load");
     let (mut turn_ordinal, mut turn_in_flight, mut slot) = (0, None, Some(verb_end));
     let (mut gate_ordinal, mut held_frames) = (0, std::collections::VecDeque::new());
-    let (mut fullness, mut pressure_reported) = (None, false);
+    let (mut fullness, mut pressure_reported) = (crate::contexts::Contexts::default(), false);
     let mut held: Option<PendingLeave> = None;
     let load_facts = test_load_facts();
     if before_call || stop {
@@ -2705,9 +2770,9 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
         }];
         if as_pass {
             ports.open_pass("the request").expect("the pass opens");
-            let first = ports.decode(delta, None, None);
+            let first = ports.decode(delta, None, None, None);
             let halted = ports.pass_halted();
-            let second = ports.decode(user("again"), None, None);
+            let second = ports.decode(user("again"), None, None, None);
             decoded = Some((first, halted, second));
             ports.close_pass(PassEnd::Decode(1))
         } else {
@@ -2786,6 +2851,7 @@ fn a_directive_mid_turn_with_a_leave_held(
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -2828,7 +2894,7 @@ fn a_directive_mid_turn_with_a_leave_held(
     let mut slot = Some(verb_end);
     let (mut recorder, author) = loaded_recorder();
     let (mut turn_ordinal, mut turn_in_flight) = (0, None);
-    let (mut fullness, mut pressure_reported) = (None, false);
+    let (mut fullness, mut pressure_reported) = (crate::contexts::Contexts::default(), false);
     let load_facts = test_load_facts();
     let outcome = {
         let mut ports = Ports::grant(
@@ -2955,6 +3021,7 @@ fn a_join_during_the_wind_down_cancels_it_and_turns_the_leave_forced() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3002,7 +3069,7 @@ fn a_join_during_the_wind_down_cancels_it_and_turns_the_leave_forced() {
     });
     let (mut recorder, author) = loaded_recorder();
     let (mut turn_ordinal, mut turn_in_flight) = (0, None);
-    let (mut fullness, mut pressure_reported) = (None, false);
+    let (mut fullness, mut pressure_reported) = (crate::contexts::Contexts::default(), false);
     let load_facts = test_load_facts();
     let (ran, cut) = {
         let mut ports = Ports::grant(
@@ -3111,6 +3178,7 @@ fn a_leave_dialed_while_the_spu_streams_is_heard() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3143,7 +3211,7 @@ fn a_leave_dialed_while_the_spu_streams_is_heard() {
     });
     let (mut recorder, author) = loaded_recorder();
     let (mut turn_ordinal, mut turn_in_flight, mut slot) = (0, None, Some(verb_end));
-    let (mut fullness, mut pressure_reported) = (None, false);
+    let (mut fullness, mut pressure_reported) = (crate::contexts::Contexts::default(), false);
     let mut held: Option<PendingLeave> = None;
     let load_facts = test_load_facts();
     let outcome = {
@@ -3253,6 +3321,7 @@ fn a_bound_passing_while_the_spu_streams_cancels_the_turn() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3278,7 +3347,7 @@ fn a_bound_passing_while_the_spu_streams_cancels_the_turn() {
         .unwrap();
     let (mut recorder, author) = loaded_recorder();
     let (mut turn_ordinal, mut turn_in_flight, mut slot) = (0, None, Some(verb_end));
-    let (mut fullness, mut pressure_reported) = (None, false);
+    let (mut fullness, mut pressure_reported) = (crate::contexts::Contexts::default(), false);
     let mut held: Option<PendingLeave> = None;
     let load_facts = test_load_facts();
     let outcome = {
@@ -3376,6 +3445,7 @@ fn a_drain_bound_passing_mid_turn_cancels_the_turn_and_turns_the_leave_forced() 
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3401,7 +3471,7 @@ fn a_drain_bound_passing_mid_turn_cancels_the_turn_and_turns_the_leave_forced() 
         .unwrap();
     let (mut recorder, author) = loaded_recorder();
     let (mut turn_ordinal, mut turn_in_flight, mut slot) = (0, None, Some(verb_end));
-    let (mut fullness, mut pressure_reported) = (None, false);
+    let (mut fullness, mut pressure_reported) = (crate::contexts::Contexts::default(), false);
     let mut held: Option<PendingLeave> = None;
     let load_facts = test_load_facts();
     let outcome = {
@@ -3569,6 +3639,7 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
         request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
             .unwrap(),
         measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+        scale: None,
     });
     send(
         far.as_raw_fd(),
@@ -3581,7 +3652,7 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
     let mut turn_ordinal = 3u64;
     let mut turn_in_flight = None;
     let (listener, _dir) = test_listener();
-    let mut fullness = None;
+    let mut fullness = crate::contexts::Contexts::default();
     let mut pressure_reported = false;
     let load_facts = crate::engine::test_load_facts();
     let ran = Ports::grant(
@@ -3666,6 +3737,7 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
             let flushed = weaver_types::TokenAnswer::Flushed {
                 resident_before: 9001,
                 resident_after: 14547,
+                scale: None,
             };
             send(
                 far.as_raw_fd(),
@@ -3687,6 +3759,7 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         });
         send(
             far.as_raw_fd(),
@@ -3704,7 +3777,7 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
         let mut turn_ordinal = 3u64;
         let mut turn_in_flight = None;
         let (listener, _dir) = test_listener();
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -3737,7 +3810,10 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
         let first: weaver_types::TokenDirective =
             serde_json::from_slice(&buf[..n]).expect("the directive parses");
         assert_eq!(
-            matches!(first, weaver_types::TokenDirective::Flush { keep: 0 }),
+            matches!(
+                first,
+                weaver_types::TokenDirective::Flush { keep: 0, scale: _ }
+            ),
             independent,
             "{case}: the first directive was {first:?}"
         );
@@ -3827,7 +3903,7 @@ fn loop_zeros_own_turns_refuse_where_the_independent_flush_answers_nothing() {
         let mut turn_ordinal = 3u64;
         let mut turn_in_flight = None;
         let (listener, _dir) = test_listener();
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -3862,7 +3938,10 @@ fn loop_zeros_own_turns_refuse_where_the_independent_flush_answers_nothing() {
         let first: weaver_types::TokenDirective =
             serde_json::from_slice(&buf[..n]).expect("the directive parses");
         assert!(
-            matches!(first, weaver_types::TokenDirective::Flush { keep: 0 }),
+            matches!(
+                first,
+                weaver_types::TokenDirective::Flush { keep: 0, scale: _ }
+            ),
             "{case}: the first directive was {first:?}"
         );
         assert!(
@@ -3981,6 +4060,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
             request: serde_json::value::RawValue::from_string(r#"{"rendered":"fixture"}"#.into())
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
+            scale: None,
         })
     };
     let calls = (0..call_count)
@@ -4162,6 +4242,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -4171,7 +4252,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
     let mut slot = Some(verb_end);
     let mut gate_ordinal = 0;
     let mut held = std::collections::VecDeque::new();
-    let mut fullness = None;
+    let mut fullness = crate::contexts::Contexts::default();
     let mut pressure_reported = false;
     let load_facts = test_load_facts();
 
@@ -4390,6 +4471,7 @@ fn stop_dialed_mid_stream(latched: bool) {
             capacity: 4096,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -4426,6 +4508,7 @@ fn stop_dialed_mid_stream(latched: bool) {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -4457,7 +4540,7 @@ fn stop_dialed_mid_stream(latched: bool) {
     let mut slot = Some(verb_end);
 
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -4598,7 +4681,7 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
     let mut turn_in_flight = Some(turn.clone());
     let mut slot = Some(verb_end);
     {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -4630,6 +4713,7 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
             capacity: 4096,
             request: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
         };
         let mut stop = Some((
             weaver_types::ExchangeId {
@@ -4696,7 +4780,7 @@ fn a_column_on_the_generate_stream_authors_rather_than_kills() {
             r#""content":[{"type":"text","text":"hi"}],"#,
             r#""request":{"rendered":"hi","template":"t","sampling":{}},"#,
             r#""measurement":{"input_tokens":[1],"output_tokens":[2]},"#,
-            r#""resident":4,"capacity":64}}"#
+            r#""resident":4,"capacity":64,"scale":null}}"#
         );
         send(far.as_raw_fd(), generated.as_bytes(), MsgFlags::empty()).expect("send close");
     });
@@ -4721,7 +4805,7 @@ fn a_column_on_the_generate_stream_authors_rather_than_kills() {
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let (listener, _dir) = test_listener();
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -4791,7 +4875,7 @@ fn with_seat<R>(
     let mut turn_ordinal = 3u64;
     let mut turn_in_flight = turn;
     let (listener, _dir) = test_listener();
-    let mut fullness = None;
+    let mut fullness = crate::contexts::Contexts::default();
     let mut pressure_reported = false;
     let load_facts = crate::engine::test_load_facts();
     let answered = {
@@ -4936,6 +5020,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -4979,10 +5064,17 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
         let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("recv flush");
         let directive: weaver_types::TokenDirective =
             serde_json::from_slice(&buf[..n]).expect("the flush parses");
-        assert_eq!(directive, weaver_types::TokenDirective::Flush { keep: 0 });
+        assert_eq!(
+            directive,
+            weaver_types::TokenDirective::Flush {
+                keep: 0,
+                scale: None,
+            }
+        );
         let answer = weaver_types::TokenAnswer::Flushed {
             resident_before: 27196,
             resident_after: 712,
+            scale: None,
         };
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -5010,7 +5102,7 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
     let mut turn_ordinal = 36u64;
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let (listener, _dir) = test_listener();
-    let mut fullness = Some((27196, 32768));
+    let mut fullness = crate::contexts::Contexts::standing((27196, 32768));
     let mut pressure_reported = false;
     let load_facts = crate::engine::test_load_facts();
     let answered = {
@@ -5033,7 +5125,7 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
             weaver_types::TurnContext::Continuous,
             Some(crate::engine::test_carried()),
         );
-        assert_eq!(ports.flush(0), Some((27196, 712)), "the flush holds");
+        assert_eq!(ports.flush(0, None), Some((27196, 712)), "the flush holds");
         let answered = ports.recall(Some(4)).expect("custody answered");
         // The loop holds the answer from here, and the record already
         // carries it: read the structure while the grant still stands.
@@ -5142,7 +5234,7 @@ fn a_replay_answer_is_recorded_by_its_bounds_and_count() {
     let mut turn_ordinal = 0u64;
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let (listener, _dir) = test_listener();
-    let mut fullness = None;
+    let mut fullness = crate::contexts::Contexts::default();
     let mut pressure_reported = false;
     let load_facts = crate::engine::test_load_facts();
     let answered = {
@@ -5214,7 +5306,7 @@ fn a_recall_the_member_did_not_answer_records_no_recall() {
     let mut turn_ordinal = 0u64;
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let (listener, _dir) = test_listener();
-    let mut fullness = None;
+    let mut fullness = crate::contexts::Contexts::default();
     let mut pressure_reported = false;
     let load_facts = crate::engine::test_load_facts();
     {
@@ -5362,6 +5454,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
             capacity: 8191,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -5398,6 +5491,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -5407,7 +5501,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
 
     let (listener, _dir) = test_listener();
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -5576,6 +5670,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
 
         // Round two: the tool-result delta arrives, carrying the granted
@@ -5610,6 +5705,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
             measurement: raw(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[3],"output_tokens":[4],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
+            scale: None,
         }));
     });
 
@@ -5667,6 +5763,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -5678,7 +5775,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
 
     let (listener, _dir) = test_listener();
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -5868,6 +5965,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
             capacity: 8191,
             request,
             measurement,
+            scale: None,
         }));
     });
 
@@ -5904,6 +6002,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
                 library_path: None,
                 state_store: Default::default(),
                 composer: weaver_trace::LoopIdentity::compiled("test"),
+                schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
             }))),
         )
@@ -5913,7 +6012,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
 
     let (listener, _dir) = test_listener();
     let outcome = {
-        let mut fullness = None;
+        let mut fullness = crate::contexts::Contexts::default();
         let mut pressure_reported = false;
         let load_facts = crate::engine::test_load_facts();
         let mut ports = Ports::grant(
@@ -6045,7 +6144,7 @@ fn pass_generation(emission: &str, finish: Finish, resident: u64) -> Generation 
             r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[7],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#
                 .to_string(),
         )
-        .unwrap(),
+        .unwrap(), scale: None,
     }
 }
 
@@ -6212,12 +6311,13 @@ fn with_pass_seam<R>(
                     let Some(directive) = read(&mut seen) else {
                         break;
                     };
-                    let weaver_types::TokenDirective::Flush { keep } = directive else {
+                    let weaver_types::TokenDirective::Flush { keep, scale: _ } = directive else {
                         panic!("a flush: {directive:?}");
                     };
                     answer(&weaver_types::TokenAnswer::Flushed {
                         resident_before: before,
                         resident_after: keep,
+                        scale: None,
                     });
                 }
             }
@@ -6274,7 +6374,7 @@ fn with_pass_seam<R>(
     let mut turn_ordinal = 0u64;
     let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
     let mut slot = Some(verb_end);
-    let mut fullness = None;
+    let mut fullness = crate::contexts::Contexts::default();
     let mut pressure_reported = false;
     let load_facts = crate::engine::test_load_facts();
     let answered = {
@@ -6385,14 +6485,16 @@ fn two_decodes_with_a_flush_between_close_one_turn() {
                     seed: Some(101),
                 }),
                 None,
+                None,
             );
-            let flushed = ports.flush(40);
+            let flushed = ports.flush(40, None);
             let second = ports.decode(
                 user("two"),
                 Some(StepSampling {
                     temperature: Some(0.2),
                     seed: Some(202),
                 }),
+                None,
                 None,
             );
             let closed = ports.close_pass(PassEnd::Decode(2));
@@ -6499,9 +6601,9 @@ fn a_stop_heard_in_one_decode_halts_the_next() {
         true,
         |ports| {
             ports.open_pass("stop me").expect("the pass opens");
-            let first = ports.decode(user("one"), None, None);
-            let flushed = ports.flush(10);
-            let second = ports.decode(user("two"), None, None);
+            let first = ports.decode(user("one"), None, None, None);
+            let flushed = ports.flush(10, None);
+            let second = ports.decode(user("two"), None, None, None);
             let closed = ports.close_pass(PassEnd::Decode(1));
             (first, flushed, second, closed)
         },
@@ -6569,8 +6671,8 @@ fn a_stop_losing_the_race_halts_a_pass_and_leaves_a_turn_clean() {
     }];
     let (answered, run) = with_pass(script.clone(), true, |ports| {
         ports.open_pass("race").expect("the pass opens");
-        let first = ports.decode(user("one"), None, None);
-        let second = ports.decode(user("two"), None, None);
+        let first = ports.decode(user("one"), None, None, None);
+        let second = ports.decode(user("two"), None, None, None);
         (first, second, ports.close_pass(PassEnd::Decode(1)))
     });
     let (first, second, closed) = answered;
@@ -6616,7 +6718,7 @@ fn a_stop_losing_the_race_halts_a_pass_and_leaves_a_turn_clean() {
 fn an_adapter_named_by_string_halts_refused_without_the_spu() {
     let (answered, run) = with_pass(Vec::new(), false, |ports| {
         ports.open_pass("adapt").expect("the pass opens");
-        let first = ports.decode(user("one"), None, Some("base"));
+        let first = ports.decode(user("one"), None, Some("base"), None);
         (first, ports.close_pass(PassEnd::Decode(1)))
     });
     let (first, closed) = answered;
@@ -6749,7 +6851,7 @@ fn a_reply_naming_no_completed_decode_closes_stopped_by_the_loop() {
         false,
         |ports| {
             ports.open_pass("unnamed").expect("the pass opens");
-            let _ = ports.decode(user("one"), None, None);
+            let _ = ports.decode(user("one"), None, None, None);
             ports.close_pass(PassEnd::Decode(2))
         },
     );
@@ -7034,7 +7136,7 @@ fn a_cut_tool_round_at_capacity_is_not_marked_a_capacity_cut() {
 fn a_break_after_a_refused_decode_ends_service() {
     let (answered, run) = with_pass(vec![], false, |ports| {
         ports.open_pass("refuse me").expect("the pass opens");
-        let decoded = ports.decode(user("one"), None, Some("undeclared"));
+        let decoded = ports.decode(user("one"), None, Some("undeclared"), None);
         assert_eq!(
             decoded,
             Decoded::Halted {
@@ -7088,7 +7190,7 @@ fn a_stop_heard_while_the_relay_waits_halts_the_pass_and_cancels_nothing() {
         );
         let quick = started.elapsed() < std::time::Duration::from_secs(2);
         let halted = ports.pass_halted();
-        let decoded = ports.decode(user("one"), None, None);
+        let decoded = ports.decode(user("one"), None, None, None);
         let closed = ports.close_pass(PassEnd::Ended);
         (waited, quick, halted, decoded, closed)
     });
@@ -7156,7 +7258,7 @@ fn a_leave_heard_while_the_relay_waits_halts_only_where_forced() {
                 started + std::time::Duration::from_secs(3),
             );
             let halted = ports.pass_halted();
-            let decoded = ports.decode(user("one"), None, None);
+            let decoded = ports.decode(user("one"), None, None, None);
             (
                 waited,
                 halted,
@@ -7282,7 +7384,7 @@ fn a_break_in_a_halted_pass_closes_with_the_halts_close() {
         true,
         |ports| {
             ports.open_pass("stop me").expect("the pass opens");
-            let _ = ports.decode(user("one"), None, None);
+            let _ = ports.decode(user("one"), None, None, None);
             ports.close_pass(PassEnd::Broken(
                 "a frame that does not parse as JSON".into(),
             ))
@@ -7612,7 +7714,7 @@ fn the_write_port_authors_its_write_and_answers_the_tees_taking() {
         all_kinds: false,
         keys: Vec::new(),
     };
-    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election).expect("the tee");
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election, None).expect("the tee");
     let ((answers, fed), run) = with_pass(vec![], false, |ports| {
         let unopened = ports.write("k", &raw_text("0"));
         ports.open_pass("write").expect("the pass opens");
@@ -7758,7 +7860,7 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
         keys: Vec::new(),
     };
     let (ours, theirs) = tee_pair();
-    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election(), None).expect("the tee");
     let (undrained, run) = with_pass(vec![], false, |ports| {
         ports.recorder.attach_tee(tee);
         ports.open_pass("write").expect("the pass opens");
@@ -7779,7 +7881,7 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
     let leg = ours.try_clone().expect("the state leg's clone");
     leg.set_nonblocking(true).expect("nonblocking");
     let mut seam = crate::state::StateSeam::new(leg);
-    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election(), None).expect("the tee");
     let (go, gate) = std::sync::mpsc::channel::<()>();
     let member = std::thread::spawn(move || {
         let mut reader = std::io::BufReader::new(theirs.try_clone().expect("clone"));
@@ -7834,7 +7936,7 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
     let leg = ours.try_clone().expect("the state leg's clone");
     leg.set_nonblocking(true).expect("nonblocking");
     let mut seam = crate::state::StateSeam::new(leg);
-    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election()).expect("the tee");
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election(), None).expect("the tee");
     let ((lost, after, crossed), _) =
         with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
             ports.recorder.attach_tee(tee);
@@ -7967,4 +8069,469 @@ fn a_read_the_member_does_not_answer_is_none_and_retires_the_leg() {
         answered
     });
     assert!(legless.is_none());
+}
+
+// ---- The adapter's scale (weaver-spu-adapter-scale-Spec-amendment, SCL-6's
+// harness rows).
+
+/// What a scale row saw: the body's answer, the contexts the seat left, the
+/// directives the seam heard in order, and the record's lines.
+struct Scaled<R> {
+    answer: R,
+    contexts: crate::contexts::Contexts,
+    directives: Vec<weaver_types::TokenDirective>,
+    lines: Vec<serde_json::Value>,
+}
+
+impl<R> Scaled<R> {
+    fn of(&self, kind: &str) -> Vec<&serde_json::Value> {
+        self.lines
+            .iter()
+            .filter(|line| line["kind"] == kind)
+            .collect()
+    }
+    fn kinds(&self) -> Vec<&str> {
+        self.lines
+            .iter()
+            .filter_map(|line| line["kind"].as_str())
+            .collect()
+    }
+}
+
+/// Grants a seat over a seam whose answers stand queued before the body
+/// runs, then reads back every directive the seam heard. Nothing more is
+/// answered, so a stray directive meets the end of the stream.
+fn scaled<R>(
+    answers: Vec<serde_json::Value>,
+    contexts: crate::contexts::Contexts,
+    context: weaver_types::TurnContext,
+    body: impl FnOnce(&mut Ports<'_>) -> R,
+) -> Scaled<R> {
+    scaled_on(loaded_recorder(), answers, contexts, context, body)
+}
+
+/// [`scaled`] over a given record and its author.
+fn scaled_on<R>(
+    (mut recorder, author): (crate::record::Record, Author),
+    answers: Vec<serde_json::Value>,
+    mut contexts: crate::contexts::Contexts,
+    context: weaver_types::TurnContext,
+    body: impl FnOnce(&mut Ports<'_>) -> R,
+) -> Scaled<R> {
+    let (near, far) = socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    for answer in &answers {
+        send(
+            far.as_raw_fd(),
+            &serde_json::to_vec(answer).unwrap(),
+            MsgFlags::empty(),
+        )
+        .unwrap();
+    }
+    nix::sys::socket::shutdown(far.as_raw_fd(), nix::sys::socket::Shutdown::Write)
+        .expect("shutdown");
+    let decode = crate::channel::decode_from_owned(near);
+    let mut turn_ordinal = 3u64;
+    let mut turn_in_flight = None;
+    let (listener, _dir) = test_listener();
+    let mut pressure_reported = false;
+    let load_facts = crate::engine::test_load_facts();
+    let answer = {
+        let mut ports = Ports::grant(
+            &decode,
+            &author,
+            &mut recorder,
+            &mut turn_ordinal,
+            &mut turn_in_flight,
+            &load_facts,
+            None,
+            &listener,
+            None,
+            None,
+            None,
+            None,
+            &mut contexts,
+            &mut pressure_reported,
+            false,
+            context,
+            Some(crate::engine::test_carried()),
+        );
+        body(&mut ports)
+    };
+    let mut directives = Vec::new();
+    let mut buf = vec![0u8; 65536];
+    while let Ok(n) = recv(far.as_raw_fd(), &mut buf, MsgFlags::MSG_DONTWAIT) {
+        if n == 0 {
+            break;
+        }
+        directives.push(serde_json::from_slice(&buf[..n]).expect("the directive parses"));
+    }
+    let lines = recorder
+        .structure()
+        .map(|records| {
+            records
+                .iter()
+                .map(|r| serde_json::from_str(r.line.as_ref()).unwrap())
+                .collect()
+        })
+        .unwrap_or_default();
+    Scaled {
+        answer,
+        contexts,
+        directives,
+        lines,
+    }
+}
+
+/// One frame the seam answers with, an answer or a refusal, as it crosses.
+fn wire(frame: &impl serde::Serialize) -> serde_json::Value {
+    serde_json::to_value(frame).unwrap()
+}
+
+fn at_scale(generation: Generation, scale: Option<f32>) -> serde_json::Value {
+    wire(&weaver_types::TokenAnswer::Generated(Generation {
+        scale,
+        ..generation
+    }))
+}
+
+fn adapted_load() -> crate::contexts::Contexts {
+    crate::contexts::Contexts::load(
+        Some(1.0),
+        Some(weaver_trace::ContextAdapter {
+            artifact: "/models/a.gguf".into(),
+            sha256: "c".repeat(64),
+        }),
+    )
+}
+
+fn scale_of(directive: &weaver_types::TokenDirective) -> Option<f32> {
+    match directive {
+        weaver_types::TokenDirective::AppendAndGenerate { scale, .. }
+        | weaver_types::TokenDirective::Flush { scale, .. }
+        | weaver_types::TokenDirective::Elide { scale, .. } => *scale,
+        other => panic!("no scale on {other:?}"),
+    }
+}
+
+/// **SCL-1: a decode's scale reaches `AppendAndGenerate` as the loop named
+/// it**, 0.5 as 0.5 and `null` as `null`, and the answer's scale keys the
+/// pair.
+///
+/// Perturbation: send `scale: None` on the append whatever the decode
+/// names, and the 0.5 case fails.
+#[test]
+fn a_decode_sends_its_scale_and_null_as_null() {
+    for scale in [Some(0.5), None] {
+        let ran = scaled(
+            vec![at_scale(
+                pass_generation("a", Finish::Completed, 40),
+                scale.or(Some(1.0)),
+            )],
+            adapted_load(),
+            weaver_types::TurnContext::Continuous,
+            |ports| {
+                ports.open_pass("r").unwrap();
+                let decoded = ports.decode(user("x"), None, None, scale);
+                ports.close_pass(PassEnd::Ended).unwrap();
+                decoded
+            },
+        );
+        assert!(matches!(ran.answer, Decoded::Generated(_)), "{scale:?}");
+        assert_eq!(ran.directives.len(), 1, "{scale:?}");
+        assert_eq!(scale_of(&ran.directives[0]), scale);
+        assert_eq!(ran.contexts.fullness(scale), Some((40, 8191)), "{scale:?}");
+    }
+}
+
+/// **SCL-2: a scale that is not finite halts the pass `refused` before any
+/// directive**, never written as `null`.
+///
+/// Perturbation: remove the port's finite check, and the NaN reaches the
+/// wire as `null` and runs at the declared scale, and this fails on the
+/// directive heard.
+#[test]
+fn a_scale_that_is_not_finite_refuses_before_the_wire() {
+    for scale in [f32::NAN, f32::INFINITY] {
+        let ran = scaled(
+            vec![at_scale(
+                pass_generation("a", Finish::Completed, 40),
+                Some(1.0),
+            )],
+            adapted_load(),
+            weaver_types::TurnContext::Continuous,
+            |ports| {
+                ports.open_pass("r").unwrap();
+                let decoded = ports.decode(user("x"), None, None, Some(scale));
+                let _ = ports.close_pass(PassEnd::Ended);
+                decoded
+            },
+        );
+        assert!(
+            matches!(
+                ran.answer,
+                Decoded::Halted {
+                    halted: Halt::Refused,
+                    ..
+                }
+            ),
+            "{scale}: {:?}",
+            ran.answer
+        );
+        assert!(ran.directives.is_empty(), "{scale}: {:?}", ran.directives);
+    }
+}
+
+/// **SCL-2 and SCL-4: a cut's event takes its scale from the SPU's
+/// answer**, never from the loop's argument: a flush with the loop's
+/// `null` on a load declaring 1.0 records 1.0, an elision at 0.5 records
+/// 0.5, and a base-only load's cut records `null`.
+///
+/// Perturbation: author the event's scale from the port's argument, and
+/// the first two cases fail.
+#[test]
+fn a_cuts_event_names_the_scale_the_spu_answered() {
+    let ran = scaled(
+        vec![
+            wire(&weaver_types::TokenAnswer::Flushed {
+                resident_before: 30,
+                resident_after: 10,
+                scale: Some(1.0),
+            }),
+            wire(&weaver_types::TokenAnswer::Elided {
+                resident_before: 20,
+                resident_after: 18,
+                scale: Some(0.5),
+            }),
+        ],
+        adapted_load(),
+        weaver_types::TurnContext::Continuous,
+        |ports| (ports.flush(0, None), ports.elide(3, 5, Some(0.5))),
+    );
+    assert_eq!(ran.answer, (Some((30, 10)), Some((20, 18))));
+    assert_eq!(
+        scale_of(&ran.directives[0]),
+        None,
+        "the loop's null crosses"
+    );
+    assert_eq!(scale_of(&ran.directives[1]), Some(0.5));
+    assert_eq!(ran.of("flush")[0]["payload"]["scale"], 1.0);
+    assert_eq!(ran.of("elision")[0]["payload"]["scale"], 0.5);
+
+    let base = scaled(
+        vec![wire(&weaver_types::TokenAnswer::Flushed {
+            resident_before: 30,
+            resident_after: 10,
+            scale: None,
+        })],
+        crate::contexts::Contexts::load(None, None),
+        weaver_types::TurnContext::Continuous,
+        |ports| ports.flush(0, None),
+    );
+    assert_eq!(base.answer, Some((30, 10)));
+    assert!(base.of("flush")[0]["payload"]["scale"].is_null());
+}
+
+/// **A confirmed flush moves the held pair even when its event cannot be
+/// authored** (`weaver-harness-Spec` section 6, each pair the context's last
+/// answer): the record latched, the port answers `None`, and the context's
+/// pair reads the resident count the SPU confirmed.
+///
+/// Perturbation: move the flush's `contexts.cut` back after the authoring,
+/// and the pair still reads 30.
+#[test]
+fn a_confirmed_flush_moves_the_pair_when_its_event_is_not_authored() {
+    let mut contexts = adapted_load();
+    contexts.generated(Some(1.0), (30, 100));
+    // A record over the full device: its first submission is queued, the
+    // write fails behind the queue, and every later authoring answers `Err`.
+    let mut failing = crate::record::Record::from(
+        Recorder::receive(
+            OwnedFd::from(
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .open("/dev/full")
+                    .expect("the full device"),
+            ),
+            RunRef("r-1".into()),
+            SessionRef("s-1".into()),
+            weaver_trace::TurnlessWrites::Refused,
+        )
+        .expect("recorder"),
+    );
+    let author = Author::new(&SessionId("s-1".into()), &weaver_types::RunId("r-1".into()));
+    let _ = author.author_fault(
+        &mut failing,
+        Subsystem::Harness,
+        None,
+        &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
+    );
+    assert!(failing.drain().is_err(), "the writer has failed");
+    let ran = scaled_on(
+        (failing, author),
+        vec![wire(&weaver_types::TokenAnswer::Flushed {
+            resident_before: 30,
+            resident_after: 10,
+            scale: Some(1.0),
+        })],
+        contexts,
+        weaver_types::TurnContext::Continuous,
+        |ports| ports.flush(0, None),
+    );
+    assert_eq!(ran.answer, None, "an unauthored flush answers nothing");
+    assert_eq!(ran.contexts.fullness(None), Some((10, 100)));
+}
+
+/// **SCL-3 and SCL-4: a context the generation makes is recorded before
+/// the answer's own events**, a refusal's included: an overflow refused on
+/// the new context still carries its opening, the harness writes
+/// `model.context` with the prefix and placement first, and the context's
+/// pair stands empty until its first generation.
+///
+/// Perturbation: drop the `Context` arm of the generation loop, and the
+/// opening reads as channel loss and the pass halts lost; author the
+/// context after the refusal, and the order fails.
+#[test]
+fn a_new_context_is_recorded_before_the_refusal_that_follows_it() {
+    let ran = scaled(
+        vec![
+            wire(&weaver_types::TokenAnswer::Context(
+                weaver_types::ContextOpened {
+                    scale: 0.5,
+                    prefix: vec![7, 8, 9],
+                    placement: vec!["placement record".into()],
+                },
+            )),
+            wire(&weaver_types::TokenRefusal::Overflow {
+                resident: 3,
+                requested: 900,
+                capacity: 512,
+            }),
+        ],
+        adapted_load(),
+        weaver_types::TurnContext::Continuous,
+        |ports| {
+            ports.open_pass("r").unwrap();
+            let decoded = ports.decode(user("x"), None, None, Some(0.5));
+            let _ = ports.close_pass(PassEnd::Ended);
+            decoded
+        },
+    );
+    assert!(
+        matches!(
+            ran.answer,
+            Decoded::Halted {
+                halted: Halt::Refused,
+                ..
+            }
+        ),
+        "{:?}",
+        ran.answer
+    );
+    let kinds = ran.kinds();
+    let context = kinds
+        .iter()
+        .position(|k| *k == "model.context")
+        .expect("the context is recorded");
+    let refusal = kinds
+        .iter()
+        .position(|k| *k == "refusal")
+        .expect("the refusal is recorded");
+    assert!(context < refusal, "{kinds:?}");
+    let payload = &ran.of("model.context")[0]["payload"];
+    assert_eq!(payload["scale"], 0.5);
+    assert_eq!(payload["prefix"], serde_json::json!([7, 8, 9]));
+    assert_eq!(
+        payload["placement"],
+        serde_json::json!(["placement record"])
+    );
+    assert_eq!(payload["adapter"]["sha256"], "c".repeat(64));
+    assert_eq!(ran.of("refusal")[0]["payload"]["asked"]["scale"], 0.5);
+    assert_eq!(ran.contexts.others(), vec![0.5]);
+    assert_eq!(ran.contexts.fullness(Some(0.5)), None);
+}
+
+/// **SCL-3: a cut that fails on another context closes it, and the
+/// harness drops its pair**, authoring the refusal with its scale. The
+/// load's context and its pair stand.
+///
+/// Perturbation: keep the pair of a context the SPU closed, and the read at
+/// 0.5 answers the stale pair and this fails.
+#[test]
+fn a_failed_cut_on_another_context_drops_its_pair() {
+    let mut contexts = adapted_load();
+    contexts.generated(Some(1.0), (40, 512));
+    contexts.generated(Some(0.5), (20, 512));
+    let ran = scaled(
+        vec![wire(&weaver_types::TokenRefusal::ScaleCacheFailed {
+            scale: 0.5,
+            stage: weaver_types::ScaleStage::Refill,
+        })],
+        contexts,
+        weaver_types::TurnContext::Continuous,
+        |ports| ports.flush(0, Some(0.5)),
+    );
+    assert_eq!(ran.answer, None);
+    assert_eq!(ran.contexts.fullness(Some(0.5)), None);
+    assert_eq!(ran.contexts.fullness(None), Some((40, 512)));
+    assert!(ran.contexts.others().is_empty());
+    let refusal = &ran.of("refusal")[0]["payload"];
+    assert_eq!(refusal["refusal"]["scale"], 0.5, "{refusal}");
+    assert!(ran.of("flush").is_empty());
+}
+
+/// **SCL-3: the wind-down's flush cuts every context, the load's first**,
+/// a `ScaleCacheFailed` on the other context lets the wind-down run, and
+/// the wind-down generates at the declared scale.
+///
+/// Perturbation: flush the load's context alone, and the seam hears one
+/// flush; stop the wind-down on the other context's refusal, and no turn
+/// opens.
+#[test]
+fn the_wind_down_flushes_every_context_and_generates_at_the_declared_scale() {
+    for fails in [false, true] {
+        let mut contexts = adapted_load();
+        contexts.generated(Some(1.0), (40, 512));
+        contexts.generated(Some(0.5), (20, 512));
+        let other = if fails {
+            wire(&weaver_types::TokenRefusal::ScaleCacheFailed {
+                scale: 0.5,
+                stage: weaver_types::ScaleStage::Refill,
+            })
+        } else {
+            wire(&weaver_types::TokenAnswer::Flushed {
+                resident_before: 20,
+                resident_after: 3,
+                scale: Some(0.5),
+            })
+        };
+        let ran = scaled(
+            vec![
+                wire(&weaver_types::TokenAnswer::Flushed {
+                    resident_before: 40,
+                    resident_after: 3,
+                    scale: Some(1.0),
+                }),
+                other,
+                at_scale(pass_generation("w", Finish::Completed, 9), Some(1.0)),
+            ],
+            contexts,
+            weaver_types::TurnContext::Independent,
+            |ports| ports.wind_down(None, weaver_types::Cause { uid: 7 }).0,
+        );
+        assert!(ran.answer.is_ok(), "{fails}: {:?}", ran.answer);
+        let heard: Vec<Option<f32>> = ran.directives.iter().map(scale_of).collect();
+        assert_eq!(heard, vec![None, Some(0.5), None], "{fails}");
+        assert!(matches!(
+            ran.directives[2],
+            weaver_types::TokenDirective::AppendAndGenerate { .. }
+        ));
+        assert_eq!(ran.of("turn.started").len(), 1, "{fails}");
+        assert_eq!(ran.contexts.others().is_empty(), fails, "{fails}");
+    }
 }

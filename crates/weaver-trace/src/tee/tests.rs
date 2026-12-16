@@ -270,3 +270,151 @@ fn a_state_write_distills_whole_under_every_election() {
         "the floor is the write's alone"
     );
 }
+
+/// A pair whose send buffer from `ours` is full, the peer having read
+/// nothing: the next write from `ours` cannot complete until the peer reads.
+fn filled_pair() -> (UnixStream, UnixStream) {
+    let (ours, theirs) = UnixStream::pair().expect("pair");
+    ours.set_nonblocking(true).expect("nonblocking");
+    let junk = [b'x'; 4096];
+    loop {
+        match (&ours).write(&junk) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+            Err(error) => panic!("filling the buffer: {error}"),
+        }
+    }
+    ours.set_nonblocking(false).expect("blocking");
+    (ours, theirs)
+}
+
+fn laid() -> LaidSchema {
+    LaidSchema {
+        sha256: "ab".repeat(32),
+        bytes: "[tables.notes]\nkey = \"id\"\n".into(),
+    }
+}
+
+/// **The opener carries the laid schema where one rides, and none
+/// otherwise** (`weaver-trace-Spec` section 11): `schema` holds exactly
+/// `sha256` and `bytes`, the bytes one JSON string, and an opener with no
+/// schema has no member, never null.
+///
+/// Perturbation: drop `skip_serializing_if` from the opener's `schema`, and
+/// the opener with none carries `"schema":null`.
+#[test]
+fn the_opener_carries_the_laid_schema_where_one_rides() {
+    let schema = laid();
+    let frame = opener("s-1", &Election::default(), Some(&schema));
+    assert!(frame.ends_with('\n'));
+    let value: serde_json::Value = serde_json::from_str(frame.trim_end()).expect("parses");
+    assert_eq!(
+        value["schema"],
+        serde_json::json!({"sha256": schema.sha256, "bytes": schema.bytes})
+    );
+    let none = opener("s-1", &Election::default(), None);
+    let value: serde_json::Value = serde_json::from_str(none.trim_end()).expect("parses");
+    assert!(value.get("schema").is_none(), "{value}");
+}
+
+/// **The opener is sent blocking** (`weaver-trace-Spec` section 11): with the
+/// peer's buffer full, `open` waits for the peer to read rather than answer
+/// short, and the whole opener reaches it after what was queued.
+///
+/// Perturbation: set the channel nonblocking before the opener's send, and
+/// `open` fails at once.
+#[test]
+fn the_opener_waits_for_a_peer_with_no_room() {
+    assert_eq!(OPENER_SEND_TIMEOUT, std::time::Duration::from_secs(10));
+    let (ours, theirs) = filled_pair();
+    let reader = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let mut held = Vec::new();
+        std::io::Read::read_to_end(&mut &theirs, &mut held).expect("reads");
+        held
+    });
+    let schema = laid();
+    let frame = opener("s-1", &Election::default(), Some(&schema));
+    let tee = Tee::open(ours, "s-1".into(), Election::default(), Some(schema)).expect("opens");
+    drop(tee);
+    let held = reader.join().expect("the reader ends");
+    assert!(held.ends_with(frame.as_bytes()), "the whole opener crossed");
+}
+
+/// **The send timeout bounds each wait for room, not the whole send**
+/// (`weaver-trace-Spec` section 11): an opener larger than the peer's buffer,
+/// sent to a peer that reads a little at a time, crosses whole though the
+/// send outlasts the timeout, shortened here, many times over.
+///
+/// Perturbation: bound the whole send by one deadline, and `open` fails here.
+#[test]
+fn a_peer_that_keeps_reading_keeps_the_opener_going() {
+    let (ours, theirs) = filled_pair();
+    let timeout = std::time::Duration::from_millis(200);
+    let reader = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        let mut buffer = [0u8; 16384];
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            match std::io::Read::read(&mut &theirs, &mut buffer) {
+                Ok(0) => break,
+                Ok(read) => held.extend_from_slice(&buffer[..read]),
+                Err(error) => panic!("the peer's read: {error}"),
+            }
+        }
+        held
+    });
+    let schema = LaidSchema {
+        sha256: "ab".repeat(32),
+        bytes: "#".repeat(1 << 20),
+    };
+    let frame = opener("s-1", &Election::default(), Some(&schema));
+    OPENER_SEND_TIMEOUT_IN_TEST.with(|bound| bound.set(Some(timeout)));
+    let started = std::time::Instant::now();
+    let opened = Tee::open(ours, "s-1".into(), Election::default(), Some(schema));
+    let took = started.elapsed();
+    OPENER_SEND_TIMEOUT_IN_TEST.with(|bound| bound.set(None));
+    let tee = opened.expect("a peer that keeps reading is waited on");
+    assert!(
+        took > timeout * 2,
+        "the send outlasted its timeout: {took:?}"
+    );
+    drop(tee);
+    let held = reader.join().expect("the reader ends");
+    assert!(held.ends_with(frame.as_bytes()), "the whole opener crossed");
+}
+
+/// **A send that times out shuts the channel down for both directions**
+/// (`weaver-trace-Spec` section 11): with the peer reading nothing, `open`
+/// fails once the send timeout passes, shortened here, and a clone of the
+/// descriptor held elsewhere, as the harness's state seam holds one, meets
+/// the end: the peer reads to its end, and the clone can no longer write.
+///
+/// Perturbations, each watched to fail: drop the shutdown, and the peer's
+/// read waits out its own bound; drop the send timeout, and `open` never
+/// returns.
+#[test]
+fn an_opener_that_times_out_shuts_the_channel_down() {
+    let (ours, theirs) = filled_pair();
+    let kept = ours.try_clone().expect("a clone, as the state seam's");
+    OPENER_SEND_TIMEOUT_IN_TEST.with(|timeout| {
+        timeout.set(Some(std::time::Duration::from_millis(200)));
+    });
+    let started = std::time::Instant::now();
+    let opened = Tee::open(ours, "s-1".into(), Election::default(), Some(laid()));
+    OPENER_SEND_TIMEOUT_IN_TEST.with(|timeout| timeout.set(None));
+    assert!(opened.is_err(), "the send timed out");
+    assert!(started.elapsed() >= std::time::Duration::from_millis(200));
+    theirs
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .expect("a read bound");
+    let mut buffer = [0u8; 65536];
+    loop {
+        match std::io::Read::read(&mut &theirs, &mut buffer) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(error) => panic!("the peer never met the end: {error}"),
+        }
+    }
+    assert!((&kept).write(b"x").is_err(), "the clone met the end too");
+}

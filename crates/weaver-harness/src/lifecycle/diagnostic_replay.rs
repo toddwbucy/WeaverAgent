@@ -683,6 +683,7 @@ impl ReplayPorts<'_, '_> {
             rendered,
             path,
             sampling,
+            scale: None,
         })? {
             return Ok(None);
         }
@@ -767,12 +768,20 @@ impl ReplayPorts<'_, '_> {
                 DecodeReply::Refusal(refusal) if open => {
                     self.management.replay.as_mut().unwrap().active = false;
                     if self.management.replay.as_ref().unwrap().cancel_sent {
-                        self.refusal(weaver_types::TokenAsk::ReFeed, refusal.clone(), Some(turn))?;
+                        self.refusal(
+                            weaver_types::TokenAsk::ReFeed { scale: None },
+                            refusal.clone(),
+                            Some(turn),
+                        )?;
                         refused = Some(refusal);
                         continue;
                     }
                     self.management.replay.as_mut().unwrap().decode_busy = false;
-                    self.refusal(weaver_types::TokenAsk::ReFeed, refusal.clone(), Some(turn))?;
+                    self.refusal(
+                        weaver_types::TokenAsk::ReFeed { scale: None },
+                        refusal.clone(),
+                        Some(turn),
+                    )?;
                     return Err(TurnError::Refused {
                         turn: turn.clone(),
                         refusal,
@@ -1011,7 +1020,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
     }
 
     fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError> {
-        if !self.send(&TokenDirective::Flush { keep })? {
+        if !self.send(&TokenDirective::Flush { keep, scale: None })? {
             return Ok(None);
         }
         let Some(reply) = self.receive()? else {
@@ -1022,6 +1031,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             DecodeReply::Answer(TokenAnswer::Flushed {
                 resident_before,
                 resident_after,
+                scale,
             }) => {
                 self.event(
                     Kind::Flush,
@@ -1031,12 +1041,17 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
                         keep,
                         resident_before,
                         resident_after,
+                        scale,
                     })),
                 )?;
                 Ok(Some((resident_before, resident_after)))
             }
             DecodeReply::Refusal(refusal) => {
-                self.refusal(weaver_types::TokenAsk::Flush { keep }, refusal, None)?;
+                self.refusal(
+                    weaver_types::TokenAsk::Flush { keep, scale: None },
+                    refusal,
+                    None,
+                )?;
                 Ok(None)
             }
             _ => Err(TurnError::ChannelLost),
@@ -1044,7 +1059,11 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
     }
 
     fn elide(&mut self, from: u64, to: u64) -> Result<Option<(u64, u64)>, TurnError> {
-        if !self.send(&TokenDirective::Elide { from, to })? {
+        if !self.send(&TokenDirective::Elide {
+            from,
+            to,
+            scale: None,
+        })? {
             return Ok(None);
         }
         let Some(reply) = self.receive()? else {
@@ -1055,6 +1074,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             DecodeReply::Answer(TokenAnswer::Elided {
                 resident_before,
                 resident_after,
+                scale,
             }) => {
                 self.event(
                     Kind::Elision,
@@ -1065,12 +1085,21 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
                         to,
                         resident_before,
                         resident_after,
+                        scale,
                     })),
                 )?;
                 Ok(Some((resident_before, resident_after)))
             }
             DecodeReply::Refusal(refusal) => {
-                self.refusal(weaver_types::TokenAsk::Elide { from, to }, refusal, None)?;
+                self.refusal(
+                    weaver_types::TokenAsk::Elide {
+                        from,
+                        to,
+                        scale: None,
+                    },
+                    refusal,
+                    None,
+                )?;
                 Ok(None)
             }
             _ => Err(TurnError::ChannelLost),

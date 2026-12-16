@@ -187,6 +187,7 @@ fn seated_spu_child() {
                             "output_tokens": [2], "blocks": [],
                             "timings": { "prefill_ns": "1", "decode_ns": "2" },
                         })),
+                        scale: None,
                     }))
                     .unwrap(),
                 );
@@ -196,6 +197,7 @@ fn seated_spu_child() {
                 serde_json::to_vec(&TokenAnswer::Flushed {
                     resident_before: 80,
                     resident_after: prefix,
+                    scale: None,
                 })
                 .unwrap(),
             ),
@@ -289,6 +291,14 @@ impl Drop for Entered {
 /// Enters a serving run whose SPU is the stand-in above, against a member
 /// answering `identity` with the line given, or against no member at all.
 fn enter_seated(identity: Option<&'static str>) -> Entered {
+    enter_seated_with(identity, None)
+}
+
+/// [`enter_seated`], handing admin's `acts` on the enter where given.
+fn enter_seated_with(
+    identity: Option<&'static str>,
+    acts: Option<&[weaver_types::admin_act::AdminActRecord]>,
+) -> Entered {
     let tag = format!(
         "weaver-seated-{}-{:?}",
         std::process::id(),
@@ -377,8 +387,15 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
         // the context-keeping wires, which the enter never starts, the gate's fork
         // failing first, and the fixture stands below.
         wires: Some(election.clone()),
+        schema: None,
         acts: None,
     };
+    let mut payload = payload;
+    let acts_memfd = acts.map(|records| {
+        let form = super::acts::canonical(records);
+        payload.acts = Some(super::acts::named(form.as_bytes(), records.len() as u64));
+        super::seeding::memfd_holding(form.as_bytes(), super::seeding::every_seal())
+    });
     let state_end = match identity {
         None => None,
         Some(identity) => {
@@ -411,7 +428,12 @@ fn enter_seated(identity: Option<&'static str>) -> Entered {
     // The gate binary does not exist, so the fan-out stops at the gate's
     // fork with the SPU standing: everything the seat reads is in place,
     // the gate's step being all that the enter leaves unrun.
-    let mut run = match harness.enter(payload, Some(sink), state_end) {
+    let handed = Handed {
+        state_end,
+        acts: acts_memfd,
+        ..Handed::default()
+    };
+    let mut run = match harness.enter_handed(payload, Some(sink), handed) {
         Ok(run) => run,
         Err(EnterFailure::AfterLoad(run, _)) => *run,
         Err(EnterFailure::BeforeLoad(refusal)) => panic!("refused before the load: {refusal:?}"),
@@ -614,4 +636,50 @@ fn texts_of(message: &weaver_traits::Message) -> String {
         .pop()
         .map(|(_, text)| text)
         .unwrap_or_default()
+}
+
+/// **The load's context follows `load` and admin's acts** (SCL-4, as the
+/// amendment reads since this act): a serving enter handed two act records
+/// writes `load`, the two `admin.act` records, then the load's one
+/// `model.context`, through the start path itself. The stand-in's load is
+/// base-only, so the context names no scale and no adapter.
+///
+/// Perturbation: record the load's context before the open stands, or
+/// before the acts, and this fails.
+#[test]
+fn the_loads_context_follows_load_and_admins_acts() {
+    let records = [
+        super::acts::record("0123456789abcdef", "install-loop"),
+        super::acts::record("fedcba9876543210", "load"),
+    ];
+    let mut entered = enter_seated_with(None, Some(&records));
+    if let ChannelState::Entered(run) = &mut entered.harness.state {
+        run.recorder.drain().expect("the record drains");
+    }
+    let events: Vec<serde_json::Value> =
+        std::fs::read_to_string(entered.root.0.join("trace.ndjson"))
+            .expect("the sink reads back")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("each line parses"))
+            .collect();
+    let kinds = super::seeding::kinds(&events);
+    let at = |kind: &str| kinds.iter().position(|k| k == kind);
+    let load = at("load").expect("a load");
+    assert_eq!(
+        kinds[load..load + 4],
+        ["load", "admin.act", "admin.act", "model.context"],
+        "{kinds:?}"
+    );
+    assert_eq!(
+        kinds.iter().filter(|k| *k == "model.context").count(),
+        1,
+        "the load's context alone: {kinds:?}"
+    );
+    let context = &events[load + 3];
+    assert_eq!(
+        context["payload"],
+        serde_json::json!({"scale": null, "adapter": null}),
+        "{context}"
+    );
+    assert!(context.get("turn").is_none(), "turnless: {context}");
 }

@@ -157,6 +157,7 @@ fn the_measurement_splices_and_never_quotes() {
         measurement,
         resident: 64,
         capacity: 4096,
+        scale: None,
     });
 
     let bytes = serde_json::to_string(&answer).expect("serializes");
@@ -208,6 +209,7 @@ fn the_token_directive_round_trips_through_bytes() {
             seed: 11,
         },
         max_tokens: 9,
+        scale: None,
     };
     let bytes = serde_json::to_string(&directive).expect("serializes");
     assert!(
@@ -874,6 +876,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,
+        schema: None,
         acts: None,
     }
 }
@@ -1151,7 +1154,32 @@ fn generation_with(unrecovered: Vec<weaver_types::UnrecoveredCall>) -> weaver_ty
         measurement: raw("{}"),
         resident: 1,
         capacity: 2,
+        scale: None,
     }
+}
+
+/// **Two generations at different scales are not equal**, nor two whose
+/// accounts of their invalid bytes differ, and a scale of 0 equals one of
+/// -0 (SCL-2). Perturbation: leave `scale` or `invalid_utf8` out of
+/// `Generation`'s equality and the unequal pairs compare equal.
+#[test]
+fn a_generations_equality_reads_its_scale_and_its_bytes() {
+    let at = |scale| weaver_types::Generation {
+        scale,
+        ..generation_with(vec![])
+    };
+    assert_eq!(at(Some(0.5)), at(Some(0.5)));
+    assert_ne!(at(Some(0.5)), at(Some(1.0)));
+    assert_ne!(at(Some(0.5)), at(None));
+    assert_eq!(at(Some(0.0)), at(Some(-0.0)));
+    let replaced = weaver_types::Generation {
+        invalid_utf8: vec![weaver_types::InvalidUtf8 {
+            at: 0,
+            bytes: "ff".into(),
+        }],
+        ..generation_with(vec![])
+    };
+    assert_ne!(replaced, generation_with(vec![]));
 }
 
 #[test]
@@ -1235,7 +1263,9 @@ fn generation_unrecovered_is_absent_when_empty_and_round_trips_when_present() {
 /// answer refuses.
 #[test]
 fn an_answer_written_before_the_member_parses_with_it_empty() {
-    let older = r#"{"emission":"hi","finish":"completed","content":[],"request":{},"measurement":{},"resident":1,"capacity":2}"#;
+    // `scale` is required (the adapter scale amendment SCL-2), so the older
+    // answer here is one written before `unrecovered` alone.
+    let older = r#"{"emission":"hi","finish":"completed","content":[],"request":{},"measurement":{},"resident":1,"capacity":2,"scale":null}"#;
     let parsed: weaver_types::Generation =
         serde_json::from_str(older).expect("an older answer parses");
     assert!(parsed.unrecovered.is_empty());
@@ -1455,6 +1485,38 @@ fn an_enter_names_the_act_records_it_hands() {
     assert_eq!(back, handing);
 }
 
+/// **An enter names the laid schema it carries** (`weaver-types-Spec` section
+/// 4.2, on the operator's rulings of 2026-12-11): the member reads back as
+/// written, an enter that carries none has no `schema` member, and an
+/// unknown member of it refuses.
+///
+/// Perturbations: drop `skip_serializing_if` from `EnterPayload`'s `schema`,
+/// and the enter that carries none carries `"schema":null`; drop
+/// `deny_unknown_fields` from `EnterSchema`, and the extra member reads.
+#[test]
+fn an_enter_names_the_laid_schema_it_carries() {
+    let none = serde_json::to_value(sample_enter_payload()).unwrap();
+    assert!(none.get("schema").is_none(), "{none}");
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let mut carrying = sample_enter_payload();
+    carrying.schema = Some(weaver_types::EnterSchema {
+        sha256: digest.into(),
+        bytes: 412,
+        version: 3,
+        origin: "template-1".into(),
+    });
+    let json = serde_json::to_value(&carrying).unwrap();
+    assert_eq!(
+        json["schema"],
+        serde_json::json!({"sha256": digest, "bytes": 412, "version": 3, "origin": "template-1"})
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(back, carrying);
+    let mut extra = json;
+    extra["schema"]["file"] = serde_json::json!("schema.toml");
+    assert!(serde_json::from_value::<weaver_types::EnterPayload>(extra).is_err());
+}
+
 /// **`check-model`'s answer and refusals keep the shapes the operator
 /// contract's section 8.13 and Weaver Web's side read**, byte for byte, and
 /// decode back to themselves. The lines are the ones Weaver Web's version 5
@@ -1589,4 +1651,22 @@ fn lay_schema_answers_keep_their_wire_shapes() {
             refusal
         );
     }
+}
+
+/// **The gate does not choose the scale** (the adapter scale amendment,
+/// SCL-1): a turn line naming `scale` refuses as any unknown member does,
+/// whatever its value, and the same line without it parses.
+///
+/// Perturbation: drop `deny_unknown_fields` from `TurnRequest`, and the
+/// lines naming a scale parse and this fails.
+#[test]
+fn a_turn_line_naming_a_scale_refuses() {
+    for scale in ["0.5", "null", "0", "\"1\""] {
+        let line = format!(r#"{{"text":"hi","scale":{scale}}}"#);
+        assert!(
+            weaver_types::TurnRequest::parse(line.as_bytes()).is_err(),
+            "{line}"
+        );
+    }
+    assert!(weaver_types::TurnRequest::parse(br#"{"text":"hi"}"#).is_ok());
 }

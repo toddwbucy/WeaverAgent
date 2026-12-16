@@ -58,6 +58,9 @@ vocabulary!(Kind {
     // The legacy record's twenty-ninth kind, carried by name until the
     // cutover merges the two vocabularies; no serving payload licenses it yet.
     AdminAct => "admin.act",
+    // The legacy record's thirtieth kind (the adapter scale amendment, SCL-4),
+    // carried by name as `admin.act` is; no serving payload licenses it yet.
+    ModelContext => "model.context",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -115,7 +118,8 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::Ste100Result
         | K::LoopAsk
         | K::StateWrite
-        | K::AdminAct => S::None,
+        | K::AdminAct
+        | K::ModelContext => S::None,
     }
 }
 
@@ -172,7 +176,8 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::StatePlacement
         | K::StateFlow
         | K::StateStoreMeasurement
-        | K::Ste100Result => T::Optional,
+        | K::Ste100Result
+        | K::ModelContext => T::Optional,
         K::ToolCallCompleted | K::LoopInstruction | K::PlanEvent | K::StatePlanMeasurement => {
             T::PayloadDependent
         }

@@ -181,6 +181,7 @@ fn registry_is_closed_and_covers_every_merged_kind() {
         "loop.ask",
         "state.write",
         "admin.act",
+        "model.context",
     ];
     assert_eq!(REGISTRY_ID, "state-copy/1");
     assert_eq!(Kind::ALL.len(), expected.len());

@@ -160,7 +160,9 @@ impl RecordedAdapter {
     /// closed object for an adapted one. **The scale is written as the f32
     /// itself**, never through a generic JSON value, which would widen it to
     /// f64 and write 0.7 as `0.699999988079071`. A resident adapter's scale
-    /// is finite (LORA-1's input check), so it never writes as `null`.
+    /// is finite (LORA-1's input check), so it never writes as `null`, and
+    /// it is written normalized, so a scale of 0 reads `0` and never `-0`
+    /// in every record that carries it (SCL-2).
     pub fn write_member(
         adapter: Option<&RecordedAdapter>,
         out: &mut Vec<u8>,
@@ -174,7 +176,7 @@ impl RecordedAdapter {
         out.extend_from_slice(b",\"sha256\":");
         serde_json::to_writer(&mut *out, &adapter.sha256)?;
         out.extend_from_slice(b",\"scale\":");
-        serde_json::to_writer(&mut *out, &adapter.scale)?;
+        serde_json::to_writer(&mut *out, &weaver_types::normalized_scale(adapter.scale))?;
         out.push(b'}');
         Ok(())
     }

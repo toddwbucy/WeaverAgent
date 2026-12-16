@@ -348,7 +348,10 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::StateWrite
         // Admin's act records stand in a serving or seeding run alone: a
         // diagnostic enter is handed none (`weaver-harness-Spec` section 6.1).
-        | Kind::AdminAct => {
+        | Kind::AdminAct
+        // The diagnostic vocabulary holds no `model.context` until
+        // `weaver-diagnostic-Spec` section 3.2 names one (SCL-4).
+        | Kind::ModelContext => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -387,9 +390,21 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
                 P::TurnClosed(TurnClose::Clean { .. }) => diagnostic_raw(&serde_json::json!({
                     "close": "clean"
                 }))?,
+                // **The diagnostic cuts keep their own shapes, with no scale**,
+                // until `weaver-diagnostic-Spec` section 3.2 names one
+                // (SCL-4): the interim replay cuts the load's context alone,
+                // so the answer's scale is the declared one, the number on an
+                // adapted load, and the diagnostic record says no more of it
+                // than its `load` does.
                 P::Flush(counts) => diagnostic_raw(&serde_json::json!({
                     "resident_before": counts.resident_before,
                     "resident_after": counts.resident_after,
+                }))?,
+                P::Elision(span) => diagnostic_raw(&serde_json::json!({
+                    "from": span.from,
+                    "to": span.to,
+                    "resident_before": span.resident_before,
+                    "resident_after": span.resident_after,
                 }))?,
                 P::Message(raw)
                 | P::Fault(raw)
@@ -484,6 +499,7 @@ fn convert_shared(
         | K::ToolCallCompleted
         | K::ClassifyRequest
         | K::ClassifyOutput
+        | K::ModelContext
         // Serving recall has no legacy RecallAccount payload variant.
         | K::Recall
         | K::ToolReturnRejected

@@ -1441,12 +1441,13 @@ fn judge_laid_schema(
         return Ok(());
     }
     let territory = config.territory_fd()?;
-    let (_, file) = schema_lay::judge_schema(
+    let (bytes, file) = schema_lay::judge_schema(
         territory,
         config.access_gid,
         inventory.config.state_schema.as_ref(),
     )?;
     inventory.schema = Some(file);
+    inventory.schema_bytes = Some(bytes);
     Ok(())
 }
 
@@ -2230,6 +2231,7 @@ fn run_load(
         sink.as_fd(),
         state_end.as_ref().map(|end| end.as_fd()),
         seeding.and_then(|seeding| seeding.entries),
+        inventory.schema_bytes.as_deref(),
         handing
             .as_ref()
             .filter(|_| acts_named.is_some())
@@ -2336,20 +2338,32 @@ struct Seeding<'a> {
 
 /// **The enter crosses with its descriptors on one message** (Spec section
 /// 4, step 5, and section 5): the sink, the state channel's end where the
-/// member stands, and under the state form the entries third, in a memfd
-/// sealed before it is sent and closed here once it has crossed. A send that
-/// fails refuses `DescriptorsUnusable`.
+/// member stands, under the state form the entries third, the laid schema's
+/// bytes where the inventory judged them, and the handed act records last,
+/// each in a memfd sealed before it is sent and closed here once it has
+/// crossed. A send that fails refuses `DescriptorsUnusable`.
 fn send_enter(
     coordination: &channel::Coordination,
     envelope: &weaver_types::OrganEnvelope,
     sink: std::os::fd::BorrowedFd<'_>,
     state_end: Option<std::os::fd::BorrowedFd<'_>>,
     entries: Option<&prompt_seed::StateEntries>,
+    schema: Option<&[u8]>,
     acts: Option<&str>,
 ) -> Result<(), LifecycleRefusal> {
     use std::os::fd::AsFd;
     let memfd = entries
         .map(|entries| sealed_entries(&entries.canonical))
+        .transpose()?;
+    // **The laid schema's bytes ride after the entries** and before the act
+    // records (`weaver-admin-harness-contract` section 3), sealed as theirs.
+    let schema = schema
+        .map(|bytes| {
+            acts::sealed_memfd(c"weaver-laid-schema", bytes).map_err(|why| {
+                diag!("weaver-admin: the laid schema's memfd: {why}");
+                LifecycleRefusal::DescriptorsUnusable
+            })
+        })
         .transpose()?;
     // **The handed act records ride last** (`weaver-admin-harness-contract`
     // section 3), in a memfd sealed as the entries' is.
@@ -2367,6 +2381,7 @@ fn send_enter(
             sink,
             state_end,
             memfd.as_ref().map(|memfd| memfd.as_fd()),
+            schema.as_ref().map(|memfd| memfd.as_fd()),
             acts.as_ref().map(|memfd| memfd.as_fd()),
         )
         .map_err(|_| LifecycleRefusal::DescriptorsUnusable)
@@ -2851,9 +2866,31 @@ fn enter_envelope(
                 // **The loop admin found standing** (Spec section 4), judged
                 // by the inventory above under a serving binding alone.
                 wires: inventory.wires.clone(),
+                // **The laid schema rides every enter whose inventory judged
+                // one** (`weaver-admin-harness-contract` section 3): the
+                // bytes' sha256 and count as read, and the declaration's
+                // version and origin, which the `load` event names. A
+                // diagnostic inventory judges none, so its enter names none.
+                schema: enter_schema(inventory),
                 acts,
             }),
         }),
+    })
+}
+
+/// **The enter's `schema` member** (`weaver-types-Spec` section 4.2): where
+/// the inventory judged the laid schema, the sha256 and byte count of the
+/// bytes it read, which the judgment found equal to the declaration's
+/// digest, and the declaration's `version` and `origin`. `None` where it
+/// judged none.
+fn enter_schema(inventory: &inventory::Inventory) -> Option<weaver_types::EnterSchema> {
+    let bytes = inventory.schema_bytes.as_ref()?;
+    let declared = inventory.config.state_schema.as_ref()?;
+    Some(weaver_types::EnterSchema {
+        sha256: loop_folder::hex_digest(bytes),
+        bytes: bytes.len() as u64,
+        version: declared.version,
+        origin: declared.origin.clone(),
     })
 }
 

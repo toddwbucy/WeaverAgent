@@ -23,11 +23,11 @@ mod schema;
 #[cfg(feature = "config")]
 pub use schema::parse_schema;
 pub use schema::{
-    ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, QueryParameter,
-    RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
-    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile,
-    StateSchema, is_identifier, origin_admitted, schema_version_admitted, sha256_admitted,
-    table_name_admitted,
+    ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, PartSpelling,
+    QueryParameter, RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, SCHEMA_COLUMN_BOUND,
+    SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND,
+    SCHEMA_TABLE_BOUND, SchemaFile, StateSchema, TablePart, is_identifier, origin_admitted,
+    part_spelling, schema_version_admitted, sha256_admitted, table_name_admitted, table_part,
 };
 
 #[cfg(feature = "config")]
@@ -400,6 +400,9 @@ impl DecoderInstruction {
                 crate::SamplingMember::RepetitionPenalty => "repetition-penalty",
                 crate::SamplingMember::RepetitionWindow => "repetition-window",
                 crate::SamplingMember::MaxTokens => "max-tokens-per-turn",
+                // The sampling values hold no scale, so their judgment never
+                // names it. The adapter's scale is judged by `check_adapter`.
+                crate::SamplingMember::Scale => "model-binding.adapter.scale",
             };
             return Err(named(name));
         }
@@ -943,10 +946,12 @@ fn check_adapters(spu: &SpuInstruction) -> Result<(), ConfigError> {
 }
 
 /// **The adapter table's shape is the parse's**, per ADP-1: each digest is 64
-/// lowercase hexadecimal characters and the scale is finite, refusing
-/// `BadValue` naming the member otherwise. A non-finite scale includes a value
-/// TOML wrote as `nan` or `inf` and a float past f32's range, which narrows to
-/// an infinity.
+/// lowercase hexadecimal characters and the scale is finite and at least 0,
+/// refusing `BadValue` naming the member otherwise. A non-finite scale
+/// includes a value TOML wrote as `nan` or `inf` and a float past f32's
+/// range, which narrows to an infinity. A negative scale is refused as a
+/// per-call one is (the adapter scale amendment SCL-1), so the declared
+/// scale, which a loop's `null` names, is never one the loop may not name.
 #[cfg(feature = "config")]
 fn check_adapter(adapter: &AdapterBinding) -> Result<(), ConfigError> {
     let refused = |member: &str| ConfigError {
@@ -961,7 +966,7 @@ fn check_adapter(adapter: &AdapterBinding) -> Result<(), ConfigError> {
     if !digest(&adapter.base_blake3) {
         return Err(refused("base-blake3"));
     }
-    if !adapter.scale.is_finite() {
+    if !crate::scale_admitted(adapter.scale) {
         return Err(refused("scale"));
     }
     Ok(())

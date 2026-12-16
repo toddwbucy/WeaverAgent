@@ -224,11 +224,13 @@ impl Seat for Recording {
         self.ask(json!("seated"));
         self.flag("seated")
     }
-    fn fullness(&self) -> Option<(u64, u64)> {
+    fn fullness(&self, scale: Option<f32>) -> Option<(u64, u64)> {
+        assert_eq!(scale, None, "the declared scale");
         self.ask(json!("fullness"));
         pair(&self.inputs["fullness"])
     }
-    fn flush(&mut self, keep: u64) -> Option<(u64, u64)> {
+    fn flush(&mut self, keep: u64, scale: Option<f32>) -> Option<(u64, u64)> {
+        assert_eq!(scale, None, "the declared scale");
         self.ask(json!({ "flush": keep }));
         pair(&self.inputs["flush"])
     }
@@ -279,9 +281,11 @@ impl Seat for Recording {
         delta: Vec<Message>,
         sampling: Option<StepSampling>,
         adapter: Option<&str>,
+        scale: Option<f32>,
     ) -> Decoded {
         assert_eq!(sampling, None, "the load's sampling");
         assert_eq!(adapter, None, "the load's adapter");
+        assert_eq!(scale, None, "the declared scale");
         self.ask(json!({ "decode": messages(&delta) }));
         self.decodes += 1;
         let decode = self.decodes;

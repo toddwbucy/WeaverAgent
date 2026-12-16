@@ -2000,8 +2000,11 @@ loop's membrane where the ratified boundary filed it. What the charter fixed
 before the workflow still holds, the permission mode now retired (#29): the
 elected tool set and the shell's compiled command list are the permission, the
 kernel bounds what a tool reaches (`weaver-gate-Spec` section 8.1, Landlock the
-wall), and no safety classification exists here or is coming, per
-`weaver-harness-PRD` section 3. The tool subprocess inherits no descriptor this program
+wall), and no safety classification exists here, per `weaver-harness-PRD` section 3.
+**The risky-words tripwire is not one** (`state-management-spec-15` VB-TRIPWIRE, on
+the operator's rulings of 2026-12-14): it reads the raw English the gate relayed
+beside its STE, "a tripwire, not a guard", and it classifies nothing beyond holding a
+turn for a person. The tool subprocess inherits no descriptor this program
 holds,
 which section 2 delivers by construction rather than by a per-tool argument and
 asserts there rather than again here. The absent safety classification is
@@ -2191,6 +2194,27 @@ structure still holds the whole conversation and the decode context does
 not, which is exactly the divergence the loop then closes with the recall
 ask and its own composed re-entry.
 
+**The context ports act on one context, named by scale**, on the operator's approval
+of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-1 and SCL-3). The SPU
+holds one context for each scale the session uses, the load's at the declared scale and
+at most one more, each with its own resident tokens. The fullness read and the flush
+take `scale`, `null` naming the load's context and a number the context at that scale,
+and the flush sends it on the directive (`weaver-harness-loop-contract` section 2.2).
+**The harness keeps the fullness pair per context**, each as that context's last
+answer carried it, and `None` for a context before its first generation. The pairs are
+keyed by the resolved scale: the harness learns the declared scale from the Open
+answer's `adapter` member, which it already validates, and resolves a loop's `null` to
+that number wherever it keys by scale, so `null` and the declared number written out
+name one pair, as they name one context. A fullness read at a scale with no context,
+or a number where the load declares no adapter, answers `None`. **The harness learns of
+each new context** from the `model.context` it writes when the SPU reports the opening
+(`weaver-trace-Spec` section 3), whatever the generation that made it does next, and
+keys the pair and the flushes by it. **A context the SPU closes takes its pair with
+it**: a cut refused `ScaleCacheFailed` at stage `refill` closes that context, the
+harness drops that scale's pair and authors the refusal with its scale, and the loop's
+next fullness read there answers `None` and its next flush meets `NoScaleContext`. The
+`flush` event's `scale` is the answer's number, never the loop's argument.
+
 **Context management is the loop's**, on the operator's ruling of 2026-12-02: "That's
 context management. And context within the rules of context management is KV cache
 management. That is a loops concern." The harness holds no turn-context election and
@@ -2200,7 +2224,8 @@ a `flush` event, so a reader tells whether a turn stood on the session's accumul
 from the record's own `flush` events and nothing else. A loop that never flushes carries
 every turn's context into the next until the context fills, and the close says so
 (`weaver-gate-world-contract` section 3, the capacity marker). Loop 0's
-wind-down turn flushes nothing either. The declaration's `turn-context` retires
+wind-down turn flushes nothing either, but for the harness's one flush of its own
+before it, below. The declaration's `turn-context` retires
 (`weaver-types-Spec` section 2): a later code act removes the `turn_context` read from
 `Ports`, the relay's ask and loop 0's cut, with the tests that hold them, and until then
 nothing this section guarantees rests on it. **A flush the loop asks meets three
@@ -2218,6 +2243,16 @@ then ending on the recorder's latch. **A seam that stays open and silent holds t
 unbounded**, the flush port's wait having no deadline (#527): the pass waits, and the
 wait lasts until the channel ends or admin's escalation under `weaver-admin-Spec`
 section 3's bounds ends the run.
+
+**The wind-down's flush cuts every context, then the wind-down generates at the
+declared scale** (`weaver-spu-adapter-scale-Spec-amendment`, SCL-3). The harness's one
+flush of its own is the one before the wind-down (`flush_if_independent` in
+`engine.rs`, whose one caller is `wind_down`), which runs where the retiring
+`turn-context` election reads independent, until the code act that removes that read.
+It sends `Flush` with `keep` 0 to each context the session holds, the load's first. A
+`ScaleCacheFailed` on another context drops that context's pair and does not stop the
+wind-down. A refusal on the load's context stops it, as any refused flush does. The
+wind-down's own generation runs at the declared scale (`decode_inner` with no scale).
 
 **A lifecycle refusal reaches the record where the run stands.** An enter
 refused after its bracket has been authored is clerked into that run, which
@@ -2272,6 +2307,10 @@ The elision is chartered at `weaver-spu-PRD` section 13.13 and crosses the
 decode seam as its own exchange. The port takes `from` and `to`, a
 half-open span of resident positions forwarded to the directive unjudged,
 and answers the resident counts either side, `None` where the seam refused.
+**It takes the scale beside its span**, `None` naming the load's context, on the
+operator's approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-3):
+an elision acts on one context, and the loop contract carries no elision ask, so the
+scale is the port's own argument. The `elision` event's `scale` is the answer's number.
 
 **Which span to elide is the loop's election and this crate holds no
 policy about it.** The mechanic is here and what to keep is the loop's, with the
@@ -2529,12 +2568,12 @@ of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
 - **It opens the turn when it opens the pass.** It mints the turn key and authors
   `turn.started`, its `request` the pass's text, before it sends the `pass` frame, so
   every event the pass causes falls inside the bracket.
-- **`decode` is the port that generates**: `Ports::decode(tag, delta, sampling, adapter)`
-  appends the delta, generates, runs the generation's tool rounds through the gate,
+- **`decode` is the port that generates**: `Ports::decode(tag, delta, sampling, adapter,
+  scale)` appends the delta, generates, runs the generation's tool rounds through the gate,
   bounded per decode as a turn's rounds were, and returns a generation (the decode's index
-  in the pass, the last generation's text and finish, the session's resident count and the
-  load's capacity) or a halt. It delivers nothing to the dialer. Each decode leaves its
-  delta and its answer resident until the loop flushes. **`sampling` replaces only what it
+  in the pass, the last generation's text and finish, the resident count and the
+  capacity of the context it ran in) or a halt. It delivers nothing to the dialer.
+  Each decode leaves its delta and its answer resident until the loop flushes. **`sampling` replaces only what it
   names**: a temperature or a seed it carries stands in for the load's in every generation
   the decode runs, its tool rounds included, and the rest of the load's set stands. **Each
   generation carries its key**, `draw`, on the operator's ruling of 2026-12-09 that the
@@ -2545,6 +2584,12 @@ of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
   SPU holds a declared adapter set and switches per generation: any name, `"base"`
   included, halts the pass `"refused"` without a frame to the SPU, and the pass closes
   `Stopped { reason: refused }` with no `refusal` event (`weaver-trace-Spec` section 3).
+  **`scale` reaches every generation of the decode unchanged**, its tool rounds
+  included, on `AppendAndGenerate` (`weaver-spu-adapter-scale-Spec-amendment`, SCL-1
+  and SCL-2): `null` is the declared scale, and a number is that scale, which the SPU
+  judges. The port refuses a non-finite scale before it writes a directive, and never
+  writes it as `null`. A number where the load declares no adapter is the SPU's
+  refusal, and the pass halts `"refused"`.
 - **A halt is sticky.** The operator's stop directive, a forced unload, a join, or a held
   leave's bound passing, heard in a decode or while the relay waits on the loop, halts
   the pass, and so does a decode the seat refused, faulted, found unlicensed or lost.
@@ -3025,10 +3070,11 @@ and "a new prompt replaces the old". Admin's `install-state` verb stands the run
 (`weaver-admin-Spec` sections 4 and 6), and its enter, `EnterBinding::Seeding`, carries
 the prompt's text and neither a gate instruction nor an SPU instruction
 (`weaver-types-Spec` section 4). This crate then, in order: forks no gate, no SPU and no
-loop, and opens no decode session; asks the member nothing before `load`, neither
-`restored`, since no save point is restored, nor `identity`, since the run seats
-nothing; attaches the state tee, as a serving enter attaches it, before it authors
-anything, so the prompt reaches state and not the record alone; authors `load`; authors
+loop, and opens no decode session; attaches the state tee, as a serving enter attaches
+it, before it authors anything, so the prompt reaches state and not the record alone;
+asks the member `restored`, as every serving enter where the member stands asks it
+(below), the answer naming no lineage since no save point is restored, and never
+`identity`, since the run seats nothing; authors `load`; authors
 the prompt, one `system` message of the text verbatim, turnless through the identity
 door, so the record and the tee carry it, the tee carrying it whole under every election
 by the turnless `message.system` floor (`weaver-trace-Spec` section 11); where the
@@ -3070,8 +3116,13 @@ the agent owns its schema and nothing on the agent's side changes it: admin read
 schema file at the inventory and carries it on the enter in its own sealed memfd, after
 the sink, the state channel's end and a state-form install's entries memfd and before
 the act records' memfd (`weaver-admin-Spec` section 4, `weaver-admin-harness-contract`
-section 3), and this crate carries its bytes and their sha256 unchanged in the state
-channel's opener (`weaver-harness-state-contract` section 2), under the serving and the
+section 3). Before `load` this crate judges the enter's byte count, from 1 to 65536, and the
+memfd's size by `fstat` before reading it, then its four seals, its count and its sha256
+against the enter's, and bytes that are not UTF-8, since they ride the opener as one
+JSON string and the schema grammar admin judged them by never passes such bytes; any
+that fails refuses the enter `Malformed` before `load`, as a diagnostic enter naming
+`schema` does. It parses nothing else in them, and carries the bytes and their sha256
+unchanged in the state channel's opener (`weaver-harness-state-contract` section 2), under the serving and the
 `Seeding` binding alike, holding no opinion about what it says. `Tee::open` sends that
 opener blocking, under a send timeout of ten seconds, before the channel turns
 nonblocking
@@ -3393,7 +3444,9 @@ seeding run publishing no save point. An install's writes open no turn, and none
 them reaches a loop: the run forks none. **An entry whose key names a declared table is written the same way**,
 on the operator's rulings of 2026-12-11 that Install state sends each table as one
 entry: one turnless `state.write` whose value is that table's rows, then its read,
-unchanged in shape. The member lands the rows in that table in the write's own
+unchanged in shape. A table that crosses as parts, on the operator's ruling of
+2026-12-14, is one such write and read per part, in the entries' order, and the
+harness tells no part from any other entry. The member lands the rows in that table in the write's own
 transaction (`weaver-state-Spec` section 4), so a row the table refuses leaves the read
 without the write, which refuses the enter after `load` as any read that answers
 otherwise does.

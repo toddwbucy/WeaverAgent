@@ -876,11 +876,15 @@ amendment ADP-1: the optional table `[spu-instruction.decoder.model-binding.adap
 with exactly four members. `artifact` names one GGUF LoRA file in the base's
 `ArtifactRef` grammar. `sha256` is the adapter file's SHA-256 and `base-blake3` the
 base's weaver-spu Spec section 3 BLAKE3 identity, each 64 lowercase hexadecimal
-characters. `scale` is a finite number, a TOML float or integer (`1` reads as 1.0),
-stored as f32, with no default. The table is closed: an unknown key, a missing member,
-a digest of another shape or a non-finite scale is a parse error, `BadValue` naming
-`model-binding.adapter.<member>` for a value and the usual refusal for a key, and a
-present table never falls back to a base-only binding. **Absence is omission**: an
+characters. `scale` is a finite number at least 0, a TOML float or integer (`1` reads
+as 1.0), stored as f32, with no default. It is the declared scale, the default a loop's
+`null` decodes at, so it obeys the rule a per-call scale does
+(`weaver-spu-adapter-scale-Spec-amendment`, SCL-1). The table is closed: an unknown
+key, a missing member, a digest of another shape, a non-finite scale or a negative
+scale is a parse error, `BadValue` naming `model-binding.adapter.<member>` for a value
+and the usual refusal for a key, and a present table never falls back to a base-only
+binding. A declared negative scale is `BadValue` naming `model-binding.adapter.scale`.
+**Absence is omission**: an
 absent adapter serializes as no `adapter` key, and a reader refuses `"adapter": null`
 in a binding, the record's convention (ADP-3) being the other one. The adapter serves
 decode only, so an adapter on the classify binding refuses `BadValue` naming
@@ -1125,7 +1129,10 @@ store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event` and
 `sqlite_`, the engine's, or `field_elected_`, the election's indexes
 (`weaver-state-Spec` section 3). **Nor `json_each` or `json_tree`**: a declared table of
 either name shadows the table-valued function a named query may read, so a query that
-calls it no longer prepares and the agent could not open. **Nor a name the cutover
+calls it no longer prepares and the agent could not open. **Nor `file`**: the member
+answers `schema-refused: file` where the file itself does not stand and
+`schema-refused: <table>` where a table does not (`weaver-state-Spec` section 3), so
+a table named `file` would give the first two meanings. **Nor a name the cutover
 engine's catalog creates**:
 state-content/1's tables `store_meta`, `content_block`, `statement_binding`,
 `binding_noun`, `pair_event`, `tool_pair`, `span`, `span_prefix`, `span_member`,
@@ -1142,6 +1149,19 @@ template must not collide with the cutover's catalog, where no rename could ever
 it. Each refuses `BadValue` naming `table.<n>.name`. A
 name that is an SQL keyword is not refused here, and the member stands every declared
 name quoted.
+
+**A key read as a table's part** is the floor's, so admin and the member read it alike
+(`weaver-admin-Spec` section 4, step 2, the operator's ruling of 2026-12-14). A key that
+is a declared table's name is that table's first part. One that is a declared table's
+name, a `.` and a number from `2`, in decimal with no leading zero and within 2^32 - 1, is
+a further part. One that is a declared table's name, a `.` and any other digits is
+malformed, which admin refuses. Every other key is no part. A name holds no `.`, so no
+key is both a table's name and a part.
+**A part's value read for its count** is the floor's too, on the operator's pick of
+2026-12-15. A value that is an object is exactly `parts`, a non-negative integer, and
+`rows`, the rows as written, and an object of any other members is refused. Any other
+value is the part's rows, stating no count. Admin judges whether a count may stand and
+what it must be, and the member takes a count on a table's first part alone.
 
 **A table is a name, an `about`, one key and its columns**, from 0 to 32 tables a file.
 Each table has 1 to 32 columns. A column has a `name`, a `type`, a `required` flag and
@@ -2917,6 +2937,7 @@ pub enum TokenDirective {
         sampling: Sampling,
         max_tokens: u64,
         draw: Draw,
+        scale: Option<f32>,
     },
     ReFeed {
         turn: TurnKey,
@@ -2924,10 +2945,14 @@ pub enum TokenDirective {
         path: Vec<u32>,
         sampling: Sampling,
         draw: Option<Draw>,
+        scale: Option<f32>,
     },
     Cancel { turn: TurnKey },
-    Flush { keep: u64 },
-    Elide { from: u64, to: u64 },
+    Flush { keep: u64, scale: Option<f32> },
+    Elide { from: u64, to: u64, scale: Option<f32> },
+    /// The replay's alone, per `weaver-spu-adapter-scale-Spec-amendment` SCL-2.
+    OpenScale { scale: f32 },
+    CloseScale { scale: f32 },
 }
 
 /// The values a generation samples with, per `weaver-spu-Spec` section 8.
@@ -2969,11 +2994,19 @@ pub enum TokenAnswer {
     Flushed {
         resident_before: u64,
         resident_after: u64,
+        scale: Option<f32>,
     },
     Elided {
         resident_before: u64,
         resident_after: u64,
+        scale: Option<f32>,
     },
+    /// A context a generation made, sent before its stream. Closes nothing.
+    Context(ContextOpened),
+    /// `OpenScale` answered.
+    ScaleOpened(ContextOpened),
+    /// `CloseScale` answered.
+    ScaleClosed { scale: f32 },
     Fault(FaultReport),
 }
 
@@ -2993,11 +3026,18 @@ pub enum RefusalRecord {
 #[serde(tag = "ask", rename_all = "snake_case")]
 pub enum TokenAsk {
     Open,
-    AppendAndGenerate { sampling: Sampling, max_tokens: u64, draw: Draw },
-    ReFeed,
+    AppendAndGenerate {
+        sampling: Sampling,
+        max_tokens: u64,
+        draw: Draw,
+        scale: Option<f32>,
+    },
+    ReFeed { scale: Option<f32> },
     Cancel,
-    Flush { keep: u64 },
-    Elide { from: u64, to: u64 },
+    Flush { keep: u64, scale: Option<f32> },
+    Elide { from: u64, to: u64, scale: Option<f32> },
+    OpenScale { scale: f32 },
+    CloseScale { scale: f32 },
 }
 
 /// Which lifecycle ask a refusal answered.
@@ -3029,6 +3069,22 @@ pub enum TokenRefusal {
     /// of zero, whose cutoff is the whole vocabulary (`weaver-spu-Spec`
     /// section 7.5). Both numbers ride, because the charter's floor names both.
     FieldBelowCutoff { depth: u32, top_k: u32 },
+    /// A scale named where no adapter is resident, `0` included.
+    ScaleWithoutAdapter,
+    /// A scale that needs a context beyond the bound of two per session.
+    ScaleCacheBound { scale: f32 },
+    /// A context the engine could not make or re-fill, naming the stage.
+    ScaleCacheFailed { scale: f32, stage: ScaleStage },
+    /// A cut, a replay's re-feed or a `CloseScale` at a scale with no context.
+    NoScaleContext { scale: f32 },
+}
+
+#[serde(rename_all = "snake_case")]
+pub enum ScaleStage {
+    Create,
+    Attach,
+    Prefix,
+    Refill,
 }
 
 /// The carried member a `SamplingOutOfRange` names. `seed` has no arm,
@@ -3041,6 +3097,7 @@ pub enum SamplingMember {
     RepetitionPenalty,
     RepetitionWindow,
     MaxTokens,
+    Scale,
 }
 ```
 
@@ -3141,6 +3198,50 @@ is `FieldBelowCutoff` with both numbers, and a delta this seam cannot serve is
 directive to the declaration, because the engine built its sampler once at session
 open. Both engines build it per generation now.
 
+**The adapter's scale rides every directive that reaches a context**, on the operator's
+approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-2).
+`AppendAndGenerate`, `ReFeed`, `Flush` and `Elide` carry `scale`, and so does
+`MeasureDelta` (`state-management/weaver-types-Spec-amendment.md`), present always:
+`null`, or a finite f32 at least 0. A directive missing it does not decode: the member
+is spelled through `scale_member`, which a derive takes as required, where a derive
+over a bare `Option` would take a missing member as `None`. `null` means the declared scale where an adapter is resident, and base-only
+where none is. On `AppendAndGenerate` it is the decode ask's argument unchanged
+(`weaver-harness-loop-contract` section 2.2), and on `ReFeed` the number the recorded
+generation names, or `null` where the record's `adapter` is `null`. `OpenScale` and
+`CloseScale` carry a number other than the declared scale, and only the replay sends
+them: `OpenScale` answers the context's opening, and `CloseScale` answers the scale
+closed. `TokenAsk` echoes `scale` on each directive that carries it, so a refusal's
+record names the scale asked. A record written before the amendment holds no echo, and
+it reads as `null`.
+
+**Every answer names the scale it ran at.** `Generation`, `Flushed`, `Elided` and
+`DeltaMeasured` carry `scale`, the resolved number, or `null` for a base-only load. The
+four scale refusals carry the scale they refused. Any other refusal carries none of its
+own: its record's `TokenAsk` echo holds the directive's scale, which the harness
+resolves to the declared number where it is `null`. The harness authors the `flush` and
+`elision` events from the answer's number, not from the loop's argument
+(`weaver-trace-Spec` section 3). **A new context's opening crosses as `Context`**, an
+intermediate the SPU sends before the generation's stream, so it precedes that
+generation's answer or its refusal and closes nothing. Its body, `ContextOpened`, holds
+`scale`, `prefix`, the identity prefix's token identifiers, and `placement`, the capture
+window's records. `OpenScale` answers `ScaleOpened` with the same body, and
+`CloseScale` answers `ScaleClosed` naming the scale. The harness adds the adapter's
+identity from the Open answer when it writes `model.context`.
+**Scales compare as f32 values**: two numbers that narrow to the same f32 name one
+scale, `0.0` and `-0.0` compare equal, and every writer writes the scale `0` as `0`.
+
+**A scale the SPU refuses is typed.** A number below 0, or one that is not finite on the
+SPU's read, is `SamplingOutOfRange` naming `Scale`, so the record names the value
+refused. JSON spells no infinity and no NaN, and `serde_json` writes a non-finite f32
+as `null`, which here means the declared scale, so every writer, the relay, the harness
+and the replay, refuses a non-finite scale before it serializes one and never sends it
+as `null`. The four new refusals are the decode contract's section 5:
+`ScaleWithoutAdapter`, a number with no adapter resident, `0` included.
+`ScaleCacheBound`, a scale that needs a context beyond the bound. `ScaleCacheFailed`, a
+context the engine could not make, attach, fill with the identity prefix or re-fill,
+naming the stage. `NoScaleContext`, a flush, an elision, a replay's re-feed or a
+`CloseScale` at a scale with no context.
+
 **`Message` is `weaver-traits`' and is drawn rather than restated.** The decode
 contract's canonical messages are that type, shaped at `weaver-traits-Spec`
 section 3 as a role and its content blocks, and this crate already links that
@@ -3169,6 +3270,7 @@ pub struct Generation {
     pub measurement: Box<serde_json::value::RawValue>,
     pub resident: u64,
     pub capacity: u64,
+    pub scale: Option<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invalid_utf8: Vec<InvalidUtf8>,
 }
@@ -3315,8 +3417,10 @@ party that cannot know it, and under a bounded cut the counts are also
 where the asking loop learns what its `keep` resolved to.
 
 **The fullness rides every generation, added 2026-08-19 by issue #221's
-arc.** `resident` is the session's token count as the generation closed,
-terminator included, and `capacity` is the ceiling the load resolved, the
+arc.** `resident` is the token count of the context the generation ran in as it
+closed, terminator included, one context for each scale
+(`weaver-spu-adapter-scale-Spec-amendment`, SCL-3), and `capacity` is the ceiling the
+load resolved, the
 same two numbers the overflow refusal carries after the wall is hit,
 carried here so the asking loop sees the pressure before it. Plain counts
 with no judgment: when a flush is worth its cost is the loop's business,
@@ -3578,8 +3682,8 @@ holds its `UnknownField` refusal by a perturbation-verified test as `[restore]`'
 lands section 2.1, each perturbation-verified. Template 1 parses whole, and the file
 with no `[election]` parses to no election. Each bound parses at its limit and refuses
 one past it: 32 tables, 32 columns, 32 queries, 65536 bytes and the statement's 8192.
-Each name the store holds refuses, each the cutover engine's catalog creates, and
-`json_each` and `json_tree`, as do a name outside the identifier rule, a second use of
+Each name the store holds refuses, each the cutover engine's catalog creates,
+`json_each`, `json_tree` and `file`, as do a name outside the identifier rule, a second use of
 a name, a key naming no column, a key on a column not required, a list as the key, a
 column type outside the four, an absent `required`, an unknown key in each
 table, and bytes that are not UTF-8. In the declaration, `[state-election]` refuses

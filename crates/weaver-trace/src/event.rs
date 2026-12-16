@@ -236,6 +236,15 @@ pub enum Kind {
     /// (`weaver-trace-Spec` sections 3 and 11).
     #[serde(rename = "admin.act")]
     AdminAct,
+    /// One context the session made, per `weaver-trace-Spec` section 3 on
+    /// the operator's approval of 2026-12-15 (the adapter scale amendment,
+    /// SCL-4): the scale it was attached at and the adapter's identity, and
+    /// for a context other than the load's, the identity prefix it holds and
+    /// the capture window's records of its making. Turn-optional: the load's
+    /// is written right after `load`, and a context a generation makes falls
+    /// inside that generation's turn.
+    #[serde(rename = "model.context")]
+    ModelContext,
 }
 
 /// **The bound on an `admin.act` payload**, 4096 bytes of its compact
@@ -378,6 +387,9 @@ pub enum Payload {
     /// floor's shape the harness renders from the decode answer, per charter
     /// section 3.1's twenty-sixth kind.
     UnrecoveredCall(Box<serde_json::value::RawValue>),
+    /// One context the session made (SCL-4), shaped on `model.field`'s
+    /// ground with its placement spliced.
+    ModelContext(ModelContext),
     /// The payloads whose shapes their own workflows settle, since the trace
     /// act of 2026-08-02 the tool bracket's two alone. Raw bytes in the
     /// interim rather than a placeholder struct, because a struct shaped
@@ -542,6 +554,9 @@ pub struct FlushCounts {
     pub keep: u64,
     pub resident_before: u64,
     pub resident_after: u64,
+    /// The scale of the context the flush cut, from the SPU's answer, `null`
+    /// on a base-only load (the adapter scale amendment, SCL-4).
+    pub scale: Option<f32>,
 }
 
 /// A task's verdict on its run: which predicate it answered and whether that
@@ -673,12 +688,45 @@ pub struct RecalledIdentity {
 /// **The span comes from the harness's ask and the counts from the SPU's
 /// answer**, each party writing what it is the authority on, per the decode
 /// contract.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct ElisionSpan {
     pub from: u64,
     pub to: u64,
     pub resident_before: u64,
     pub resident_after: u64,
+    /// The scale of the context the elision cut, from the SPU's answer,
+    /// `null` on a base-only load (SCL-4).
+    pub scale: Option<f32>,
+}
+
+/// **One context the session made**, per `weaver-trace-Spec` section 3 (the
+/// adapter scale amendment, SCL-4). Shaped on `model.field`'s ground: the
+/// scale, the identity and the identifiers are plain values the harness
+/// holds typed. `placement` is the SPU's own account, spliced on
+/// `refusal`'s ground. `prefix` and `placement` are absent on the load's
+/// context.
+#[derive(Debug, Clone, Serialize)]
+pub struct ModelContext {
+    /// The scale the context was attached at, the f32 itself, `0` for the
+    /// base model, `null` for a base-only load.
+    pub scale: Option<f32>,
+    /// The adapter's identity, `null` for a base-only load.
+    pub adapter: Option<ContextAdapter>,
+    /// The identity prefix's token identifiers, a context other than the
+    /// load's alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<Vec<u32>>,
+    /// The capture window's records of the context's making, recorded and
+    /// never compared, a context other than the load's alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Box<RawValue>>,
+}
+
+/// The adapter a context attached, by its artifact and digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ContextAdapter {
+    pub artifact: String,
+    pub sha256: String,
 }
 
 /// The classify ask's account: the content the loop sent, per
@@ -965,6 +1013,23 @@ pub struct Elections {
     /// even where it is the default**, for the surprisal's three-state reason:
     /// a record written before the election is absent, not `continuous`.
     pub turn_context: TurnContext,
+    /// **The agent's schema**, per `weaver-trace-Spec` section 3 on the
+    /// operator's rulings of 2026-12-11: the laid file's sha256, Weaver Web's
+    /// `version` and the producer's `origin`, as the declaration names them
+    /// and admin judged them, copied from the enter. Absent where the enter
+    /// carried none, never null, which a reader takes as the schema being
+    /// unrecoverable from the record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema: Option<SchemaIdentity>,
+}
+
+/// **The agent's schema as the load event names it** (`weaver-trace-Spec`
+/// section 3): this crate's spelling, the floor's own being `weaver-types`'.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SchemaIdentity {
+    pub sha256: String,
+    pub version: u64,
+    pub origin: String,
 }
 
 /// The turn-context election as the load event names it, per

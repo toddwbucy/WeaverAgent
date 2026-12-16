@@ -75,6 +75,7 @@ fn a_measurement_proposal_crosses_the_decode_channel_byte_for_byte() {
             }],
         }],
         tool_schemas: vec!["first schema".into(), "second schema".into()],
+        scale: None,
     };
     let expected = directive.clone();
     let answer = TokenAnswer::DeltaMeasured {
@@ -83,6 +84,7 @@ fn a_measurement_proposal_crosses_the_decode_channel_byte_for_byte() {
         keep: 90,
         input_tokens: 200_000,
         capacity: 4096,
+        scale: None,
     };
     let expected_answer = answer.clone();
     let peer = std::thread::spawn(move || {

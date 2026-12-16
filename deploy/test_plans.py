@@ -2183,8 +2183,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # ADP-5's guards, in both modes, before any command: three of the
         # four flags refuse naming the fourth, a digest that is not 64
         # lowercase hexadecimal characters refuses, a scale that is not a
-        # finite decimal within f32's range refuses (TOML would write `nan` or
-        # `inf` bare), and the adapter path meets the TOML-string guard.
+        # finite decimal within f32's range, or is below 0 (the adapter scale
+        # amendment SCL-1), refuses (TOML would write `nan` or `inf` bare),
+        # and the adapter path meets the TOML-string guard.
         # Perturbations: default a flag, or write a value unchecked, and the
         # plan runs.
         values = self.adapter_values()
@@ -2203,6 +2204,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                                 ("--adapter-scale", "00.7", "--adapter-scale is a finite"),
                                 ("--adapter-scale", "007", "--adapter-scale is a finite"),
                                 ("--adapter-scale", "1" + "0" * 19, "--adapter-scale is a finite"),
+                                ("--adapter-scale", "-0.5", "--adapter-scale is a finite"),
+                                ("--adapter-scale", "-1", "--adapter-scale is a finite"),
+                                ("--adapter-scale", "-0.5", "at least 0"),
                                 ("--adapter", '/m/x"y.gguf', "cannot hold as written"),
                                 ("--adapter", "/m/x\ty.gguf", "cannot hold as written")):
             cases.append(({**values, flag: bad}, said))

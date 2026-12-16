@@ -858,8 +858,9 @@ fn the_adapter_table_parses_and_its_absence_is_none() {
 }
 
 /// **Presence is all or nothing** (ADP-1, ADP-6): a table missing any one
-/// member refuses naming it, a digest of the wrong shape or a non-finite
-/// scale refuses `BadValue` naming the member, and an unknown key refuses.
+/// member refuses naming it, a digest of the wrong shape or a scale that is
+/// not finite or is below 0 refuses `BadValue` naming the member, and an
+/// unknown key refuses.
 ///
 /// Perturbation: default any member (`#[serde(default)]` on it) and its
 /// missing case parses; drop `check_adapters` from `parse` and the shape
@@ -895,6 +896,14 @@ fn a_partial_or_malformed_adapter_table_refuses() {
     bad("scale = 1.0", "scale = nan", "scale");
     bad("scale = 1.0", "scale = inf", "scale");
     bad("scale = 1.0", "scale = 1e39", "scale");
+    // A negative declared scale refuses as a per-call one does (the adapter
+    // scale amendment SCL-1), and 0 of either sign stands for the base model.
+    bad("scale = 1.0", "scale = -0.5", "scale");
+    bad("scale = 1.0", "scale = -1", "scale");
+    for zero in ["0", "0.0", "-0.0"] {
+        let table = adapter_table("1.0").replace("scale = 1.0", &format!("scale = {zero}"));
+        parse(&adapted(&table)).unwrap_or_else(|err| panic!("scale = {zero}: {err:?}"));
+    }
 
     let unknown = adapter_table("1.0") + "alpha = 16.0\n";
     let err = parse(&adapted(&unknown)).expect_err("unknown key");

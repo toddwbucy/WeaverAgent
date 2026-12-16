@@ -11,7 +11,7 @@ use super::*;
 use weaver_types::admin_act::{AdminActRecord, HANDED_ACTS_BYTES};
 
 /// One act record, its `act` and `verb` the caller's.
-fn record(act: &str, verb: &str) -> AdminActRecord {
+pub(super) fn record(act: &str, verb: &str) -> AdminActRecord {
     AdminActRecord {
         act: act.into(),
         verb: verb.into(),
@@ -31,14 +31,14 @@ fn record(act: &str, verb: &str) -> AdminActRecord {
 }
 
 /// The canonical form of `records`: each one's rendering and a line feed.
-fn canonical(records: &[AdminActRecord]) -> String {
+pub(super) fn canonical(records: &[AdminActRecord]) -> String {
     records
         .iter()
         .map(|r| format!("{}\n", r.render()))
         .collect()
 }
 
-fn named(bytes: &[u8], count: u64) -> weaver_types::HandedActs {
+pub(super) fn named(bytes: &[u8], count: u64) -> weaver_types::HandedActs {
     use sha2::Digest as _;
     weaver_types::HandedActs {
         sha256: format!("{:x}", sha2::Sha256::digest(bytes)),
@@ -214,7 +214,11 @@ fn a_diagnostic_enter_naming_acts_is_refused() {
             payload.acts = Some(named(form.as_bytes(), 2));
             memfd_holding(form.as_bytes(), every_seal())
         });
-        let entered = harness.enter_handed(payload, Some(sink), None, None, memfd);
+        let handed = Handed {
+            acts: memfd,
+            ..Handed::default()
+        };
+        let entered = harness.enter_handed(payload, Some(sink), handed);
         let refused_malformed = matches!(
             entered,
             Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed))
@@ -249,9 +253,10 @@ fn a_serving_enter_records_its_acts_directly_after_load() {
     let entered = harness.enter_handed(
         payload,
         Some(sink),
-        None,
-        None,
-        Some(memfd_holding(form.as_bytes(), every_seal())),
+        Handed {
+            acts: Some(memfd_holding(form.as_bytes(), every_seal())),
+            ..Handed::default()
+        },
     );
     assert!(
         matches!(entered, Err(EnterFailure::AfterLoad(..))),
@@ -271,45 +276,57 @@ fn a_serving_enter_records_its_acts_directly_after_load() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// **The act records' memfd is the last descriptor present**
-/// (`weaver-admin-harness-contract` section 3): with no member it sits in the
-/// state end's slot, under a serving load with a member in the entries' slot,
-/// under a state-form seed in the fourth; and an enter naming no `acts` takes
-/// none, leaving the earlier slots as they arrived.
+/// **The act records' memfd is the last descriptor present, and the laid
+/// schema's the one before it** (`weaver-admin-harness-contract` section 3):
+/// with no member the acts sit in the state end's slot, under a serving load
+/// with a member in the entries' slot, under a state-form seed in the fourth;
+/// a schema named beside them takes the slot before; an enter naming
+/// neither takes none, leaving the earlier slots as they arrived.
 ///
-/// Perturbation: take the fourth slot alone, and the serving cases hand no
-/// memfd.
+/// Perturbations: take the fourth slot alone for the acts, and the serving
+/// cases hand no memfd; pop the schema before the acts, and the two trade.
 #[test]
 fn the_acts_memfd_is_the_last_descriptor_present() {
     use std::os::fd::AsRawFd as _;
     let fd = || OwnedFd::from(File::open("/dev/null").expect("a descriptor"));
     let raw = |slot: &Option<OwnedFd>| slot.as_ref().map(|fd| fd.as_raw_fd());
+    let taken = |handed: &Handed| {
+        (
+            raw(&handed.state_end),
+            raw(&handed.entries),
+            raw(&handed.schema),
+            raw(&handed.acts),
+        )
+    };
     let (a, b, c) = (fd(), fd(), fd());
     let (ra, rb, rc) = (a.as_raw_fd(), b.as_raw_fd(), c.as_raw_fd());
-    let (state, entries, acts) = take_acts_memfd(true, Some(a), None, None);
-    assert_eq!(
-        (raw(&state), raw(&entries), raw(&acts)),
-        (None, None, Some(ra))
-    );
-    let (state, entries, acts) = take_acts_memfd(true, Some(b), Some(c), None);
-    assert_eq!(
-        (raw(&state), raw(&entries), raw(&acts)),
-        (Some(rb), None, Some(rc))
-    );
+    let handed = take_named_memfds(false, true, Some(a), None, [None, None]);
+    assert_eq!(taken(&handed), (None, None, None, Some(ra)));
+    let handed = take_named_memfds(false, true, Some(b), Some(c), [None, None]);
+    assert_eq!(taken(&handed), (Some(rb), None, None, Some(rc)));
     let (d, e, f) = (fd(), fd(), fd());
     let (rd, re, rf) = (d.as_raw_fd(), e.as_raw_fd(), f.as_raw_fd());
-    let (state, entries, acts) = take_acts_memfd(true, Some(d), Some(e), Some(f));
-    assert_eq!(
-        (raw(&state), raw(&entries), raw(&acts)),
-        (Some(rd), Some(re), Some(rf))
-    );
+    let handed = take_named_memfds(false, true, Some(d), Some(e), [Some(f), None]);
+    assert_eq!(taken(&handed), (Some(rd), Some(re), None, Some(rf)));
     let (g, h) = (fd(), fd());
     let (rg, rh) = (g.as_raw_fd(), h.as_raw_fd());
-    let (state, entries, acts) = take_acts_memfd(false, Some(g), Some(h), Some(fd()));
-    assert_eq!(
-        (raw(&state), raw(&entries), raw(&acts)),
-        (Some(rg), Some(rh), None)
-    );
+    let handed = take_named_memfds(false, false, Some(g), Some(h), [Some(fd()), None]);
+    assert_eq!(taken(&handed), (Some(rg), Some(rh), None, None));
+    // A serving load: the state end, the schema, the acts.
+    let (i, j, k) = (fd(), fd(), fd());
+    let (ri, rj, rk) = (i.as_raw_fd(), j.as_raw_fd(), k.as_raw_fd());
+    let handed = take_named_memfds(true, true, Some(i), Some(j), [Some(k), None]);
+    assert_eq!(taken(&handed), (Some(ri), None, Some(rj), Some(rk)));
+    // A state-form install: all five.
+    let (l, m, n, o) = (fd(), fd(), fd(), fd());
+    let (rl, rm, rn, ro) = (l.as_raw_fd(), m.as_raw_fd(), n.as_raw_fd(), o.as_raw_fd());
+    let handed = take_named_memfds(true, true, Some(l), Some(m), [Some(n), Some(o)]);
+    assert_eq!(taken(&handed), (Some(rl), Some(rm), Some(rn), Some(ro)));
+    // A schema with no acts: the last descriptor is the schema's.
+    let (q, r) = (fd(), fd());
+    let (rq, rr) = (q.as_raw_fd(), r.as_raw_fd());
+    let handed = take_named_memfds(true, false, Some(q), Some(r), [None, None]);
+    assert_eq!(taken(&handed), (Some(rq), None, Some(rr), None));
 }
 
 /// **A sink that does not take the records refuses after `load`, before
@@ -353,13 +370,32 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
     )
     .expect("blocking");
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
+    // **The member answers `restored` empty**, which every `Seeding` enter
+    // asks before `load` (`weaver-harness-Spec` section 6.1).
+    let answering = far.try_clone().expect("clone");
+    let member = std::thread::spawn(move || {
+        use std::io::{BufRead as _, Write as _};
+        let mut answers = answering.try_clone().expect("clone");
+        for line in std::io::BufReader::new(answering).lines() {
+            let Ok(line) = line else { break };
+            if line.starts_with(r#"{"ask":{"restored""#)
+                && answers
+                    .write_all(b"{\"answer\":{\"restored\":{}}}\n")
+                    .is_err()
+            {
+                break;
+            }
+        }
+    });
     ACTS_DRAIN_BOUND_IN_TEST.with(|bound| bound.set(Some(std::time::Duration::from_millis(200))));
     let entered = harness.enter_with_setup(
         handing_payload(form.as_bytes(), 2),
         Some(writer),
-        Some(OwnedFd::from(near)),
-        None,
-        Some(memfd_holding(form.as_bytes(), every_seal())),
+        Handed {
+            state_end: Some(OwnedFd::from(near)),
+            acts: Some(memfd_holding(form.as_bytes(), every_seal())),
+            ..Handed::default()
+        },
         None,
     );
     ACTS_DRAIN_BOUND_IN_TEST.with(|bound| bound.set(None));
@@ -391,5 +427,6 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
     );
     drop(run);
     drop(far);
+    member.join().expect("the member double ends");
     let _ = std::fs::remove_dir_all(&dir);
 }

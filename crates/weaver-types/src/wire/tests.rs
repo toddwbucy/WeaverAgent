@@ -37,21 +37,36 @@ fn kind_first_decode_answers_do_not_buffer_or_reparse_the_outer_values() {
         ("column", r#"{"position":2,"layers":[[1.0,2.0]]}"#),
         (
             "delta_measured",
-            r#"{"resident":2,"prefix_tokens":1,"keep":1,"input_tokens":1,"capacity":99}"#,
+            r#"{"resident":2,"prefix_tokens":1,"keep":1,"input_tokens":1,"capacity":99,"scale":0.5}"#,
         ),
-        ("flushed", r#"{"resident_before":7,"resident_after":3}"#),
-        ("elided", r#"{"resident_before":7,"resident_after":3}"#),
+        (
+            "flushed",
+            r#"{"resident_before":7,"resident_after":3,"scale":null}"#,
+        ),
+        (
+            "elided",
+            r#"{"resident_before":7,"resident_after":3,"scale":1.0}"#,
+        ),
+        (
+            "context",
+            r#"{"scale":0.5,"prefix":[1,2],"placement":["line"]}"#,
+        ),
+        (
+            "scale_opened",
+            r#"{"scale":0.0,"prefix":[1],"placement":[]}"#,
+        ),
+        ("scale_closed", r#"{"scale":0.5}"#),
         (
             "opened",
             r#"{"session":"s","prefix_tokens":2,"capacity":99,"generation_limit":7,"terminal_tokens":1,"request":{ "x":"\u00e9" },"measurement":{ "n":1e0 }}"#,
         ),
         (
             "generated",
-            r#"{"emission":"x","finish":"completed","content":[],"request":{ "x":"\u00e9" },"measurement":{ "n":1e0 },"resident":1,"capacity":99}"#,
+            r#"{"emission":"x","finish":"completed","content":[],"request":{ "x":"\u00e9" },"measurement":{ "n":1e0 },"resident":1,"capacity":99,"scale":null}"#,
         ),
         (
             "re_fed",
-            r#"{"emission":"x","finish":"completed","content":[],"request":{ "x":"\u00e9" },"measurement":{ "n":1e0 },"resident":1,"capacity":99}"#,
+            r#"{"emission":"x","finish":"completed","content":[],"request":{ "x":"\u00e9" },"measurement":{ "n":1e0 },"resident":1,"capacity":99,"scale":null}"#,
         ),
         (
             "fault",
@@ -899,5 +914,38 @@ fn a_prompt_admits_no_control_character_but_tab_line_feed_and_return() {
         let control = code < 0x20 || (0x7F..=0x9F).contains(&code);
         let admitted = !control || matches!(code, 0x09 | 0x0A | 0x0D);
         assert_eq!(prompt_admits(c), admitted, "U+{code:04X}");
+    }
+}
+
+/// **The scale member is written finite or not at all** (SCL-2): `null`
+/// for the declared scale, the f32 itself, `0.0` for a scale asked as `-0`,
+/// and a negative finite scale as it is, so a refusal can echo it. An
+/// infinity or a NaN is refused before it is written, since `serde_json`
+/// would write it as `null`, which asks for the declared scale.
+///
+/// Perturbation: drop the serializer's finiteness check and the infinite
+/// scale writes as `null`.
+#[test]
+fn a_scale_that_is_not_finite_is_never_written() {
+    let flush = |scale| TokenDirective::Flush { keep: 1, scale };
+    let text = |scale| serde_json::to_string(&flush(scale));
+    assert!(text(None).expect("writes").ends_with(r#""scale":null}"#));
+    assert!(
+        text(Some(0.5))
+            .expect("writes")
+            .ends_with(r#""scale":0.5}"#)
+    );
+    assert!(
+        text(Some(-0.0))
+            .expect("writes")
+            .ends_with(r#""scale":0.0}"#)
+    );
+    assert!(
+        text(Some(-1.5))
+            .expect("writes")
+            .ends_with(r#""scale":-1.5}"#)
+    );
+    for scale in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+        assert!(text(Some(scale)).is_err(), "{scale} is refused");
     }
 }

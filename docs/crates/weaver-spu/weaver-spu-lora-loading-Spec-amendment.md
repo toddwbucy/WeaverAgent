@@ -69,7 +69,7 @@ override those base values.
 | Artifact reference | One GGUF LoRA file. It must be named explicitly. No directory search, remote locator or conversion runs during admission. |
 | Adapter SHA-256 | Digest of that file's complete bytes, expressed as 64 lowercase hexadecimal characters. It is not the source PEFT tree digest. |
 | Expected base weights hash | The base's existing SPU Spec 3 BLAKE3 identity, expressed as 64 lowercase hexadecimal characters. It names the exact runtime artifact. |
-| Scale | An explicit finite f32 multiplier passed to the backend. No omitted value receives a default. Zero is representable but cannot prove application. |
+| Scale | An explicit finite f32 multiplier passed to the backend: the declared scale, which the context the load opens is attached at. No omitted value receives a default. A generation may name another scale, which attaches in a context of its own (the adapter scale amendment, SCL-3). Zero is representable but cannot prove application. |
 
 These are fixture input semantics, not a production serialization schema.
 Absent adapter means base-only decode and no adapter acquisition or attachment.
@@ -156,7 +156,8 @@ the broad result is never presented as a more specific cause.
 **LORA-3.** The GGUF backend loads the base, then the requested adapter against
 that resident base. Use the pinned backend's LoRA load operation.
 The resident model owns the adapter handle and its verified identity.
-It retains the scale with that identity. A context can borrow this residency
+It retains the declared scale with that identity. Each context attaches the adapter
+at its own scale (the adapter scale amendment, SCL-3). A context can borrow this residency
 but cannot outlive it or refer to an adapter from another model.
 Preserve the converted adapter's rank and alpha semantics in the backend.
 The fixture scale is a separate multiplier, not a replacement for alpha.
@@ -220,19 +221,25 @@ This amendment asserts no new family support.
 
 **LORA-4.** Attach the resident adapter with the declared scale when the GGUF
 context is created. Attachment must succeed before any identity-prefix token
-is decoded. The same context then serves generation and diagnostic readouts
-selected by the fixture. A base-only prefix followed by adapted generation
-does not satisfy the rule.
+is decoded. Each context serves the generations at its scale and their
+readouts. A base-only prefix followed by adapted generation
+does not satisfy the rule. The session holds one context for each scale it uses,
+the load's at the declared scale and at most one more, each attached once at its
+scale before its first token (the adapter scale amendment, SCL-3). A context at
+scale 0 attaches no adapter.
 
 Preserve the adapter through generation, cancellation, flush and elision.
-If an existing cache operation recreates its backend context, reattach before
-the first replayed token. It must not rebuild the kept prefix with the base
-alone. The adapter and scale remain fixed until release.
+If an existing cache operation recreates its backend context, reattach at that
+context's own scale before the first replayed token. It must not rebuild the
+kept prefix with the base alone. The adapter and scale remain fixed until
+release, for each context, not for the residency.
 
-An attachment failure is a decode-engine failure. It produces no successful
-Open result and no fallback generation. Follow the existing decode failure
-and owned-residency cleanup path. Do not add a retry, second Open, adapter
-replacement or independent timeout.
+An attachment failure on the context the load opens is a decode-engine
+failure. It produces no successful Open result and no fallback generation.
+Follow the existing decode failure and owned-residency cleanup path. Do not add
+a retry, second Open, adapter replacement or independent timeout. A later
+context's failure is the typed refusal `ScaleCacheFailed` (SCL-3): that context
+is closed, and the session stands.
 
 | SPU position | Event | Required result |
 | --- | --- | --- |
@@ -240,10 +247,10 @@ replacement or independent timeout.
 | Empty | Fixture admit with an adapter | Validate and load the pair, or refuse after complete cleanup |
 | Resident, unopened | Open | Create context, attach adapter, then decode prefix |
 | Resident, unopened | Attachment failure | No opened session, no prefix forward, existing failure cleanup |
-| Open, at rest | Generate or re-feed permitted by the existing session | Use the same adapter and scale |
+| Open, at rest | Generate or re-feed permitted by the existing session | Use the same adapter, at the generation's scale |
 | Open | Existing cancel, flush or elision | Preserve the adapter and the existing operation's ordering |
 | Resident | Release | Destroy contexts and adapter resources before release completes |
-| Any | Request to change adapter inside the residency | No such fixture operation or wire exchange exists |
+| Any | Request to change adapter inside the residency | No such fixture operation or wire exchange exists. A request for another scale opens another context (SCL-3) and changes no context's attachment |
 
 The pinned llama.cpp attachment is per context, not per sequence.
 The Rust lora_adapter_set wrapper supplies exactly one adapter and replaces
@@ -261,7 +268,8 @@ are per residency."
 
 **LORA-5.** A loaded adapter belongs to the same residency as its base.
 This pass elects model-owned cleanup. Stop serving and destroy every attached
-context. Discard the inert Rust adapter handle, then drop LlamaModel.
+context, the context of every scale the session used (the adapter scale amendment,
+SCL-3). Discard the inert Rust adapter handle, then drop LlamaModel.
 Its Drop calls llama_free_model. The C model destructor deletes its registered
 adapters and releases their allocations with the base's other resources.
 Complete release only after that destructor returns.
@@ -327,8 +335,9 @@ but cannot stand for the real adapter application proof.
 | Identity and custody | Wrong digest, wrong base, denied uid, writable or agent-owned artifact, and pathname-replacement fixtures | Skip a check or reopen an unchecked pathname |
 | Cheap checks precede loading | A recording driver with input that fails before allocation | Allocate before the identity and compatibility judgments |
 | Complete loading and placement | Pair, shape, target and skipped-feature fixtures plus the callback observer. Force CPU fallback while load succeeds and require fixture failure. Also exercise missing placement records | Accept the recorded CPU fallback, infer a missing placement or ignore a requested tensor |
-| Attachment precedes prefix | Backend call order plus an injected attachment failure | Decode any prefix token before attachment or continue after failure |
-| Residency remains fixed | Exercise generation, cancel, flush and elision, including any context recreation | Lose or change the adapter while rebuilding kept tokens |
+| Attachment precedes prefix | Backend call order plus an injected attachment failure, for the load's context and for a context another scale makes | Decode any prefix token before attachment or continue after failure |
+| Residency remains fixed | Exercise generation, cancel, flush and elision, including any context recreation, on each context | Lose or change the adapter or a context's scale while rebuilding kept tokens |
+| One context per scale | The adapter scale amendment's SCL-6 rows: generations at two scales make two contexts, each attached once at its scale, scale 0 attaches nothing, a third scale refuses, and release closes every context before the adapter and the model | Set a scale again on a live context, share a context between scales, or let a context outlive the adapter |
 | Cleanup | Inject failures during adapter allocation and context attachment, then inspect owned-resource release | Leak a resource, double-free or complete release early |
 | Real 30B application | Fixed base, fixture, input and settings, comparing base-only and adapted output, once for each proof base | Omit adapter attachment or disable a target contribution used by the proof |
 | Production boundary | Parser and normal admission tests, plus a caller census | Admit an adapter through an unamended declaration or production call |

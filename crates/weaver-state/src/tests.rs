@@ -299,10 +299,12 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let finished = |dir: &std::path::Path| {
         std::fs::read_dir(dir)
@@ -333,20 +335,34 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
 }
 
 /// A store whose landings all fail, the rest delegated to the embedded
-/// engine, for the watch on a landing that does not land.
+/// engine, for the watch on a landing that does not land, and whose
+/// `stand_schema` answers the third field where it holds one.
 #[cfg(feature = "sqlite")]
 struct RefusingLand(
     weaver_state::engine::sqlite::Sqlite,
     fn() -> weaver_state::CustodyFault,
+    Option<weaver_state::SchemaRefusal>,
 );
 
 #[cfg(feature = "sqlite")]
 impl weaver_state::Store for RefusingLand {
+    fn stand_schema(
+        &mut self,
+        schema: &weaver_types::SchemaFile,
+    ) -> Result<(), weaver_state::SchemaRefusal> {
+        match &self.2 {
+            Some(refusal) => Err(refusal.clone()),
+            None => self.0.stand_schema(schema),
+        }
+    }
     fn index_election(&mut self, e: &Election) -> Result<(), weaver_state::CustodyFault> {
         self.0.index_election(e)
     }
     fn land(&mut self, _: &weaver_state::Distillate) -> Result<(), weaver_state::CustodyFault> {
         Err((self.1)())
+    }
+    fn is_table_part(&self, d: &weaver_state::Distillate) -> bool {
+        self.0.is_table_part(d)
     }
     fn retire_and_index(
         &mut self,
@@ -428,15 +444,18 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
     let mut store = RefusingLand(
         weaver_state::engine::sqlite::Sqlite::stand().expect("stands"),
         || weaver_state::CustodyFault::LandingRefused("CHECK constraint failed".into()),
+        None,
     );
     let mut custody = Custody {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -476,15 +495,18 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
     let mut store = RefusingLand(
         weaver_state::engine::sqlite::Sqlite::stand().expect("stands"),
         || weaver_state::CustodyFault::LandingFailed("database or disk is full".into()),
+        None,
     );
     let mut custody = Custody {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("before any failed landing the snapshot answers");
@@ -506,6 +528,96 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         format!("{refused:?}").contains("failed to land"),
         "{refused:?}"
     );
+}
+
+/// **A declared table's install is whole or no save point is taken over
+/// it** (`weaver-state-Spec` sections 3 and 4): part 1 lands in its own
+/// transaction, part 2 is refused at landing by the table's typing, and the
+/// member holds that refusal as it holds a failed landing, so the next
+/// `snapshot` answers nothing and the room holds no file. An ordinary write
+/// the schema refuses still poisons nothing
+/// (`a_landing_the_schema_refuses_poisons_nothing`).
+///
+/// Perturbation: let `land_or_note` pass a refused part as it passes an
+/// ordinary refused write, or answer `is_table_part` false, and the
+/// snapshot answers over the partial table.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_part_refused_at_landing_refuses_every_later_snapshot() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-part-refused-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let schema = "[[table]]\nname = \"things\"\nkey = \"name\"\n\n[[table.column]]\nname = \"name\"\ntype = \"text\"\nrequired = true\n\n[[table.column]]\nname = \"count\"\ntype = \"integer\"\nrequired = false\n";
+    weaver_state::Store::stand_schema(
+        &mut store,
+        &weaver_types::parse_schema(schema.as_bytes()).expect("the schema parses"),
+    )
+    .expect("the schema stands");
+    let naming_nothing = weaver_trace::Election {
+        all_kinds: false,
+        keys: Vec::new(),
+    };
+    let installed = |sequence: u32, key: &str, value: &str| {
+        let line = format!(
+            concat!(
+                r#"{{"session":"s-1","run":"r-1","kind":"state.write","#,
+                r#""sequence":"{}","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                r#""payload":{{"key":"{}","value":{}}}}}"#
+            ),
+            sequence, key, value
+        );
+        let frame = weaver_trace::distill(&line, &naming_nothing).expect("the floor carries it");
+        weaver_state::parse_distillate(&frame).expect("custody parses the frame")
+    };
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+        restored: weaver_state::Restored::Empty,
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: None,
+    };
+    land_or_note(
+        &mut custody,
+        &installed(
+            1,
+            "things",
+            r#"{"parts":2,"rows":[{"name":"a","count":1}]}"#,
+        ),
+    );
+    assert!(custody.unlanded.is_none(), "part 1 landed");
+    land_or_note(
+        &mut custody,
+        &installed(2, "things.2", r#"[{"name":"b","count":"many"}]"#),
+    );
+    assert!(
+        custody
+            .unlanded
+            .as_deref()
+            .is_some_and(|why| why.contains("part was refused")),
+        "the refused part is held: {:?}",
+        custody.unlanded
+    );
+    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
+        .expect_err("no snapshot over a table installed in part");
+    assert!(
+        format!("{refused:?}").contains("part was refused"),
+        "{refused:?}"
+    );
+    assert!(custody.pending.is_none(), "no part is pending");
+    let left: Vec<_> = std::fs::read_dir(&scratch.0)
+        .expect("lists")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert!(left.is_empty(), "the room holds no file: {left:?}");
 }
 
 /// **A snapshot past the save point's bound answers nothing and leaves
@@ -531,10 +643,12 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let answered = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("at the standing bound the snapshot answers");
@@ -545,6 +659,48 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         .expect_err("past the bound the snapshot answers nothing");
     assert!(
         format!("{refused:?}").contains("past the bound of 16"),
+        "{refused:?}"
+    );
+    assert!(custody.pending.is_none(), "no part is pending");
+    let left: Vec<_> = std::fs::read_dir(&scratch.0)
+        .expect("lists")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert!(left.is_empty(), "the room holds no file: {left:?}");
+}
+
+/// **No save point is taken under a laid schema that did not stand**: its
+/// stamp would name a laid file whose tables the holdings lack, whatever
+/// asks the snapshot after the `restored` ask stopped the run. With the custody
+/// holding the schema's refusal, the `snapshot` ask is an `Err` naming it,
+/// no part is pending and the room holds no file. Perturbation: drop the
+/// refusal's check from the snapshot and it answers.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_snapshot_under_a_refused_schema_answers_nothing() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-snapshot-refused-schema-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: &"a".repeat(64),
+        restored: weaver_state::Restored::Refused("query-refused: wipe".into()),
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: Some("query-refused: wipe".into()),
+    };
+    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
+        .expect_err("under a refused schema the snapshot answers nothing");
+    assert!(
+        format!("{refused:?}").contains("the laid schema did not stand (query-refused: wipe)"),
         "{refused:?}"
     );
     assert!(custody.pending.is_none(), "no part is pending");
@@ -586,10 +742,12 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect_err("a run past 128 bytes answers nothing");
@@ -663,7 +821,7 @@ fn the_opener_round_trips_across_the_seam() {
             paths: vec!["close".into(), "request.sampling".into()],
         }],
     };
-    let opener = weaver_trace::opener("s-1", &sent);
+    let opener = weaver_trace::opener("s-1", &sent, None);
     let received = parse_election(opener.trim_end()).expect("the opener parses");
     assert!(!received.all_kinds);
     assert_eq!(
@@ -825,10 +983,12 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         store: &mut store,
         room: &room,
         session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
         restored: weaver_state::Restored::Empty,
         pending: None,
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
+        schema_refused: None,
     };
     let read = |custody: &mut Custody<'_>, key: &str| {
         answer_frame(&Ask::Read { key: key.into() }, custody).expect("answers")
@@ -850,4 +1010,47 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         "{\"answer\":{\"read\":{\"found\":false}}}\n",
         "another session's member does not see the write"
     );
+}
+
+/// **A store that fails while the laid schema stands is the store's fault,
+/// not the schema's**: `stand_laid_schema` answers it as a fault, on which
+/// the member exits as it does for every store fault at open, and never as a
+/// `restored` refusal blaming the schema; a table the engine refuses is still
+/// a refusal. Perturbation: answer the store's fault as a refusal and the
+/// first assertion fails.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_store_that_fails_under_the_laid_schema_is_no_refusal() {
+    use sha2::Digest;
+    let bytes = "[[table]]\nname = \"t\"\nkey = \"k\"\n\n[[table.column]]\nname = \"k\"\ntype = \"text\"\nrequired = true\n";
+    let sha256: String = sha2::Sha256::digest(bytes.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let laid = LaidSchema {
+        sha256,
+        bytes: bytes.to_string(),
+    };
+    let stood = |refusal| {
+        let mut store = RefusingLand(
+            weaver_state::engine::sqlite::Sqlite::stand().expect("stands"),
+            || weaver_state::CustodyFault::LandingFailed("unused".into()),
+            refusal,
+        );
+        stand_laid_schema(&mut store, &laid)
+    };
+    assert_eq!(
+        stood(Some(weaver_state::SchemaRefusal::Store {
+            fault: "disk I/O error".into()
+        })),
+        Err(LaidFault::Store("disk I/O error".into()))
+    );
+    assert_eq!(
+        stood(Some(weaver_state::SchemaRefusal::Table {
+            name: "t".into(),
+            fault: "refused".into()
+        })),
+        Err(LaidFault::Refused("schema-refused: t".into()))
+    );
+    assert_eq!(stood(None), Ok(()));
 }
