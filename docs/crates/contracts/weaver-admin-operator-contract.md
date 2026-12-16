@@ -2435,10 +2435,16 @@ to be added by the code act). An operator's rule grants it, and an observer's do
    sections 2, 3, 4 and 7 on the rows and digests every `tools` row, refusing
    `TablesRefused` naming the table and the row. Nothing is written.
 2. **It takes the invocation lock and the run lock**, refusing `InvocationInFlight` and
-   `AgentRunning` wherever `install-state` refuses them. Nothing is written.
+   `AgentRunning` wherever `install-state` refuses them. **Under the run lock it judges
+   the declaration and the laid schema again** on the inventory it takes there, as
+   `install-state` does, so a declaration saved since step 1 refuses as step 1 would.
+   Nothing is written.
 3. **From S0d, it publishes the save points the ended run left as recovered**, as
    `install-state` does there (section 4.1). They stand whatever it then answers, as a
-   `load` from S0d would have published them.
+   `load` from S0d would have published them. Where processes of the ended run still
+   stand it refuses `AgentRunning` naming them, as `install-state` does there, nothing
+   published. Where a publish fails it refuses `SavePointNotTaken` naming `published`,
+   as a `load` from S0d does, the save points published before it standing.
 4. **It refuses `NoSavePoint` where no save point stands**, since the first laying of
    the tables is Install state's.
 5. **It stands one `Seeding` run in the tables form below.** The run restores the save
@@ -2449,7 +2455,8 @@ to be added by the code act). An operator's rule grants it, and an observer's do
    or no member (`weaver-admin-Spec` section 4).
 
 **What a refusal leaves.** A refusal at step 1, 2 or 4 leaves the state as it was, with
-the save points step 3 published from S0d standing. A row the member refuses at step 5
+the save points step 3 published from S0d standing, and one at step 3 leaves what that
+step names. A row the member refuses at step 5
 refuses the run's load before any save point is taken, so it publishes nothing more. A
 refusal at the run's leave is the `Seeding` binding's (`weaver-admin-harness-contract`
 section 2): admin publishes nothing at the verb, but a save point the run took stays in
@@ -2463,11 +2470,26 @@ rolls back (`weaver-state-Spec` section 4). So the tables-form run authors, afte
 restore and before its first `state.write`, one turnless `state.clear` record naming
 the eight tables. Only a tables-form `Seeding` run authors it. The tee carries it to
 the member as it carries a turnless `state.write` (`weaver-harness-state-contract`
-section 2). The member deletes every row of the eight tables, in one transaction with
-the record's own event row, and then lands each turnless `state.write` of the frame's
-rows as Install state's are landed. The harness answers `Ready` only after reading
-back the last write, so no save point is ever taken of the state between the clear and
-the last landing. The trace records the clear, and then every row laid.
+section 2), whole whatever the election, as the tee's floor carries a turnless
+`state.write` (`weaver-trace-Spec` section 11). The member deletes every row of the
+eight tables, in one transaction with the record's own event row, and then lands each
+turnless `state.write` of the frame's rows as Install state's are landed. The trace
+records the clear, and then every row laid.
+
+**The run confirms each landing as this run's own.** The restored state already holds
+the `state.write` events of the earlier laying, keyed by the same table names, often
+with the same value. So the harness's read-back of a tables-form write accepts only
+this run's own event, by its run and sequence, never a value alone, and a landing the
+member rolled back refuses the run's load. The harness answers `Ready` only after the
+last write is so confirmed, so no save point is ever taken of the state between the
+clear and the last landing. How the read-back names the event is the code act's, in
+`weaver-harness-Spec` section 6.1 and `weaver-harness-state-contract` section 2.
+
+**The run reads and checks no restored row of the eight tables.** The clear replaces
+them, and step 1 checked the rows that replace them, so a restored save point whose
+old rows fail a current check, which a serving `load` refuses, is repaired by an
+`install-tables` and never refused by it. The next serving load reads and checks the
+new rows as every load does (`state-management-spec-15` section 8).
 
 **The tables form of the `Seeding` enter is new, and the code act writes it**, with its
 state table, before any code. The `Seeding` enter `install-state` sends restores no
@@ -2492,6 +2514,7 @@ stays. Its `Left` carries no prompt member.
 - `TablesRefused` naming `frame`, `digest` or `encoding` for the input, `entries` for
   an entry out of the rules above, or the table and the row a check refuses;
 - `NoSavePoint`, where no save point stands to restore;
+- `SavePointNotTaken` naming `published`, where step 3's publish from S0d fails;
 - `AgentRunning` or `InvocationInFlight`.
 
 **The record.** `install-tables` appends one `admin.log` line naming the sha256, the
@@ -2628,11 +2651,13 @@ agent runs, and an install of any table but the eight.
   form of the `Seeding` enter, with its state table, no longer `install-state`'s alone),
   `weaver-admin-Spec` section 3 (the held turn's `Refused` in S3's fault cells, and
   `install-tables` in section 3.0's `Seeding` paragraph and table), `weaver-trace-Spec`
-  sections 3 and 5 (the hold's records, and the `state.clear` record a tables-form run
-  alone authors), and `weaver-harness-state-contract` section 2 and `weaver-state-Spec`
-  section 4 (`state.clear` carried by the tee and landed by deleting the eight tables'
-  rows). Weaver Web's half is the other seat's, against sections 8.17 and 8.18: it shows
-  a hold from the trace's `Held` record, draws a release and a refuse button where the
-  grants name each line, asks `held_turn`, and clears the hold as section 8.17 says,
-  keeping the buttons until then, and asks `install_tables` to change the eight tables,
-  showing a refusal at the run's leave as section 8.18 says.
+  sections 3, 5 and 11 (the hold's records, and the `state.clear` record a tables-form
+  run alone authors, which the tee's floor carries whole whatever the election), and
+  `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4
+  (`state.clear` carried by the tee and landed by deleting the eight tables' rows, and
+  the read-back that confirms a tables-form landing as the run's own). Weaver Web's half
+  is the other seat's, against sections 8.17 and 8.18: it shows a hold from the trace's
+  `Held` record, draws a release and a refuse button where the grants name each line,
+  asks `held_turn`, and clears the hold as section 8.17 says, keeping the buttons until
+  then, and asks `install_tables` to change the eight tables, showing a refusal at the
+  run's leave as section 8.18 says.

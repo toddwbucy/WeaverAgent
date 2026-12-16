@@ -603,14 +603,15 @@ checks above run on its rows as on any rows, and its digests on every `tools` ro
 
 **A changed row keeps the rest of the state**, on the operator's ruling of 2026-12-16 at
 03:49 UTC (OPEN-10). Admin's `install-tables` installs the eight tables alone
-(`weaver-admin-operator-contract` section 8.18). While the agent is down, under the
-locks Install state takes, it runs the checks of sections 2, 3, 4 and 7 and the digests
-on the new rows, then stands one `Seeding` run. That run restores the save point the
-next load would seat, records a `state.clear` of the eight tables, lands the new rows,
-and publishes a save point. Every
-other row,
-entry and event stays, and so does the prompt. A run whose check fails publishes
-nothing. So removing a script, or adding a word, keeps what the agent saved.
+(`weaver-admin-operator-contract` section 8.18). Before any lock it runs the checks of
+sections 2, 3, 4 and 7 and the digests on the new rows. Then, while the agent is down,
+under the locks Install state takes, it stands one `Seeding` run. That run restores the
+save point the next load would seat, records a `state.clear` of the eight tables, lands
+the new rows, and publishes a save point. It reads and checks no restored row of the
+eight tables, since the clear replaces them, so an `install-tables` repairs a restored
+save point whose old rows fail a current check. Every other row, entry and event stays,
+and so does the prompt. A run whose check fails publishes nothing. So removing a script,
+or adding a word, keeps what the agent saved.
 
 ## 9. RAM, the drive, and what an action saves
 
@@ -799,11 +800,14 @@ that act claims it.
   carrying the eight tables and no prompt, with its state table, before any code.
   Section 2 there no longer says only `install-state` stands a `Seeding` run, and
   section 3 there gives the tables form's `Left` no prompt member.
-- `weaver-trace-Spec` sections 3 and 5: the turnless `state.clear` record naming the
-  eight tables, which only a tables-form `Seeding` run authors.
+- `weaver-trace-Spec` sections 3, 5 and 11: the turnless `state.clear` record naming
+  the eight tables, which only a tables-form `Seeding` run authors, and which the tee's
+  floor carries whole whatever the election, as it carries a turnless `state.write`.
 - `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4: the tee
   carries `state.clear` as it carries a turnless `state.write`, and the member deletes
-  every row of the eight tables in one transaction with its event row.
+  every row of the eight tables in one transaction with its event row. With
+  `weaver-harness-Spec` section 6.1, the read-back of a tables-form write accepts only
+  the run's own event, by its run and sequence, never a restored one of the same value.
 - `state-management-primitives-PRD` CLASS-4 and GATE-1: the classifier they tie to the
   `state-management.ste100` binding becomes the lookup over the laid vocabulary. FLOW-4
   stands, as section 1 reads it.
