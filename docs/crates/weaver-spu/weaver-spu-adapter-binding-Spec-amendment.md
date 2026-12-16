@@ -158,12 +158,15 @@ stated rather than left to be found:
   making, one for each further scale the session uses, and its records are
   written into that context's `model.context` event, recorded and never
   judged (the adapter scale amendment, SCL-3). Outside the window the capture
-  forwards every line and keeps none. The read of the kept records does not clone them
-  on every call.
+  forwards every line but the input-tensor family below, and keeps none. The
+  read of the kept records does not clone them on every call.
 - **The engine log keeps flowing.** The capture takes the engine's log
   callback for the life of the process. It forwards every line it does not
   keep, and every line it keeps, to the SPU's stderr at the engine's own
-  level, so `worker.log` loses nothing to the capture.
+  level, but one family: the debug lines `llama_graph_n_input_tensors` logs
+  at every graph reserve (`weaver-spu-Spec` section 3), which the capture
+  still keeps inside the window. So `worker.log` loses nothing to the capture
+  but that family.
 - **The fixture keeps its own install** for the isolated test process, as
   LORA-7 says. The two installs are one function, and its accounts name the
   observer, not the fixture, since they now reach `worker.log` from a
@@ -348,7 +351,7 @@ The request type derives `PartialEq` so the one-path row can compare.
 | The serving binary observes | The SPU binary installs the capture before any backend call, and an adapted admit through the binary does not refuse at `adapter-observer` | Install only in the fixture |
 | The capture is bounded | After the placement judgment, a further session open adds no kept record, and the kept records are not cloned per read | Keep lines after the window closes |
 | A non-dyadic scale replays clean | An adapted load at scale 0.7 replays with its identity intact, Open against generation and record against declaration | Compare the scale as f64 |
-| The engine log keeps flowing | A line the engine logs under the capture reaches the SPU's stderr | Swallow it |
+| The engine log keeps flowing | A line the engine logs under the capture reaches the SPU's stderr, but an input-tensor debug line, which is still kept | Swallow it, or forward the input-tensor lines |
 | The identity is recorded | A base-only Open measurement carries `"adapter": null`, and an adapted one (the LORA-7 fixture) carries the object | Omit the member for base-only |
 | The shape stays closed | The harness refuses an Open measurement without `adapter` | Accept a measurement without `adapter` |
 | Replay refuses an old record | A record whose measurement has no `adapter` path refuses, naming it | Read absent as `null` |

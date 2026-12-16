@@ -849,7 +849,12 @@ whether or not the binding carries an adapter, so an adapted load does not refus
 `adapter-observer`. It keeps records only inside a window that opens at the load and
 closes once the first session's context is made, a failed load closing it too, and
 forwards every engine line, kept or not, to standard error, as the engine's default
-logger writes it. **The window reopens for each later context's making** (the adapter
+logger writes it, but one family. **The debug lines of `llama_graph_n_input_tensors` do
+not reach standard error**: since the llama.cpp v1.1.1 pin the engine logs one for each
+input tensor and each node that uses it, at every graph reserve, several reserves to
+each context made, and they bury the SPU's other lines. The capture keeps them as it
+keeps any line, so a window's records still hold them.
+**The window reopens for each later context's making** (the adapter
 scale amendment, SCL-3), and closes once that context is made or its making fails.
 Its records are written into that context's `model.context` event (section 6),
 recorded and never compared: a new context's placement is not judged, as the serving
@@ -3989,8 +3994,9 @@ than a code fact.
   state machine, and on a device
   `the_serving_window_opens_at_the_load_and_closes_at_the_first_session_and_the_release`
   for its three call sites (the load, the first session's context, the release). The
-  engine log
-  keeps flowing: `the_serving_capture_forwards_every_line_to_stderr`. The identity is
+  engine log keeps flowing: `the_serving_capture_forwards_every_line_to_stderr`, but the
+  input-tensor lines: `the_serving_capture_keeps_the_input_tensor_lines_off_stderr`.
+  The identity is
   recorded: `the_open_measurement_carries_the_adapter_identity_beside_the_base` and
   `every_generation_measurement_leads_with_the_typed_adapter`. The serving binary
   observes, end to end on a device: `the_serving_binary_admits_a_declared_adapter_and_records_it`,
