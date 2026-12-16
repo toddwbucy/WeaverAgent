@@ -603,7 +603,8 @@ and a sentence elsewhere in this document that it changes is named here.
   pass is open in the agent at any time.
 
 **Each loop declares its own decode cap.** `install-loop` carries `max_decodes` with the
-wire file, an integer from 1 to 64, or 8 where the install does not state it. The cap
+wire file, an integer from 1 to 63, or 8 where the install does not state it. The
+bound is 63 since `end` counts among a pass's 64 asks. The cap
 counts the `decode` and `translate` asks of one pass. An ask past it runs nothing and
 returns `{"capped": n}`, `n` the cap. The pass stays open, so the loop can still end
 with an earlier decode as its reply, or with its own text. A translation the `lookup`
@@ -629,24 +630,24 @@ the trace records the drop (`weaver-trace-Spec` section 3, `answer_dropped`).
 | # | `ask` | Arguments | `value` | Events the call authors |
 | --- | --- | --- | --- | --- |
 | 13 | `translate` | `text`: a string | `{"ste": s}`, `{"untranslated": true}`, or `{"capped": n}` | `turn.path` `untranslated` where it fails, then `loop.ask` carrying `translate_ns` |
-| 14 | `tripwire` | `text`: a string or `null`; `of`: a tag or `null`; exactly one of the two not `null` | `{"held": false}`, or `{"held": true, "released": true}` after a person's release | where it holds, `turn.path` `held`, then the hold's end, then `loop.ask` |
-| 15 | `hold` | none | `{"held": true, "released": true}` | `turn.path` `held`, then the hold's end, then `loop.ask` |
-| 16 | `lookup` | `side`: `"gate_input"` or `"model_output"`; `of`: a tag | `{"answers": [{"match": m, "answer": s, "origin": o}, ...], "withheld": b}` | the `match` records of the pass and its chains, each action's own records, then `loop.ask` |
+| 14 | `tripwire` | `text`: a string or `null`; `of`: a tag or `null`; exactly one of the two not `null` | `{"held": false}`, `{"held": true, "released": true}` after a person's release, or `{"held": true, "refused": c}` | where it holds, `turn.path` `held`, then the hold's end, then `loop.ask` |
+| 15 | `hold` | none | `{"held": true, "released": true}`, or `{"held": true, "refused": c}` | `turn.path` `held`, then the hold's end, then `loop.ask` |
+| 16 | `lookup` | `side`: `"gate_input"` or `"model_output"`; `text`: a string | `{"answers": [{"match": m, "answer": s, "origin": o}, ...], "withheld": b}` | the `match` records of the pass and its chains, each action's own records, then `loop.ask` |
 | 17 | `script` | `tool`: a string; `input`: a string | `{"output": s}` or `{"failed": c}` | `loop.ask` carrying `script_ns` |
 
 - **`translate`** is one pass of the STE adapter at scale 1, under the harness's own
   instruction and the token bound the code act sets (`state-management-spec-15`
   VB-TOOLS). The loop chooses the text: the pass's `text`, a decode's answer, or any
-  text it holds. The STE is `model`, the trust step (`state-management-spec-15`
-  VB-ORIGIN, rule 4). An answer the adapter cannot put into STE, or one that reaches
+  text it holds. The STE is marked `model` (`state-management-spec-15`
+  VB-ORIGIN). An answer the adapter cannot put into STE, or one that reaches
   the token bound, is `{"untranslated": true}`. The adapter decode authors no message
   event of its own. Its text stands in the `loop.ask`, and the record of the decode's
   time is `translate_ns`.
-- **`lookup` reads only a translation.** `of` names a `translate` ask of this pass that
-  returned `{"ste": s}`, and the lookup reads that STE on its side
-  (`state-management-spec-15` section 5). An `of` naming any other ask, or a translation
-  that did not return STE, is a break. So a person's words reach the `gate_input` and
-  `model_output` tables only as the adapter's STE, whatever the loop composes. The
+- **`lookup` matches STE pairs.** It reads `text` on its side for the verb and noun
+  pairs of `state-management-spec-15` section 5, and a text that yields no pair finds
+  NoMatch, which the trace records. The loop chooses the text: in the default loop, the
+  STE a `translate` ask returned; from a source that already speaks STE, such as another
+  agent, the pass's `text` as it came (`state-management-spec-15` VB-LOOP). The
   lookup runs the pass's queue, its chains and the per-turn budget as
   `state-management-spec-15` sections 1, 5 and 7 state, a gate-input row with side
   effects at once. It returns the answers of the matches that acted, in the order they
@@ -669,7 +670,8 @@ the trace records the drop (`weaver-trace-Spec` section 3, `answer_dropped`).
   RAM (`state-management-spec-15` VB-TOOLS). Its output is `tool`, derived from what it
   was handed (VB-ORIGIN). `c` is `timeout`, `digest` or `unresolved`, the last for a
   name that names no such row. A tool with side effects runs only as a behaviour row's
-  action, through `lookup`, so no step that runs before a translation acts. The run
+  action, through `lookup`, under the supervisory pass at the pass's end
+  (`state-management-spec-15` section 4). The run
   counts toward `turn_actions`, and its output's bytes toward `turn_bytes`.
 - **In a halted pass** the five asks run nothing, author `loop.ask` with `null`, and
   return `null`, as a halted `query` does.
@@ -679,7 +681,8 @@ The pass's close is `Stopped { reason: held }` (`weaver-trace-Spec` section 3), 
 reply is not delivered.
 
 **What version 6 changes in the sentences above:** `hello`'s `version` (section 2.1),
-the `pass` frame's members (2.1), `end`'s arguments (2.2), "The relay is the worker's
+the `pass` frame's members (2.1), `end`'s arguments (2.2), row 1's `value`, which gains
+`{"capped": n}` (2.2), "The relay is the worker's
 one loop" (section 0), the relay's rows for the five asks (3.2), the breaks they add
 (4), and section 8's "an agent is laid with none" (an agent serves only with every
 route's loop laid).

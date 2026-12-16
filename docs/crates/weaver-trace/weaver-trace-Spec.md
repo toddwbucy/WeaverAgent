@@ -1771,8 +1771,8 @@ members:
   longer text at the last character boundary within the bound and writes the whole
   text's length as `text_bytes`, absent where nothing was cut. The recorder refuses a
   `text` past the bound before the line takes a sequence, as a second wall. It is the
-  text the pass read: for `gate_input` and `model_output`, the STE of the `translate`
-  ask the `lookup` ask named; the action's answer for `state_output`; and the text the
+  text the pass read: for `gate_input` and `model_output`, the `text` its `lookup` ask
+  handed it; the action's answer for `state_output`; and the text the
   rule read for `supervisory`. **An answer whose external tool or named query translates
   returns** (a named query's where the answer is marked `external`) keeps the answer
   as it was returned in `text`, and the lookup reads its `translation`, on the same
@@ -1782,7 +1782,7 @@ members:
   pass writes at least one record, a `no_match` with no `pair` where the text held none,
   so a reader can show why a pair matched or why a pass found none. A `held` record's
   `ste`, where the tripwire read one, is the STE of the `translate` ask its `tripwire`
-  ask named, the same text a `gate_input` pass naming that ask reads.
+  ask named.
 - **The pair's place:** `at`, the pair's place in its text's queue, from 0 (VB-QUEUE),
   and `pair` (`verb`, the `noun` as found, and its `noun_kind`), absent where the text
   held no pair, whose one `no_match` record has `at` 0. A supervisory match has no pair

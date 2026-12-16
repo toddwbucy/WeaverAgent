@@ -43,7 +43,8 @@ a database for our agent." It is the first of three steps the operator approved 
 - the fourth table is named `supervisory`, and holds "conditions from two or three
   source tables, then an action";
 - a person approves each script before it enters the tool registry;
-- input is translated to STE before it is classified (reversed to yes at 19:31 UTC);
+- input is translated to STE before it is classified (reversed to yes at 19:31 UTC),
+  the default loop's order since the rulings of 2026-12-16 (VB-LOOP);
 - one classifier serves both sides, told which side it reads, and it is a plain lookup;
 - risky words are a tripwire;
 - a gate-input trigger with side effects needs a matching supervisory row.
@@ -155,14 +156,20 @@ processing is rejected at the gate."
   how they set up that loop. We just want to be able to create the primitives that
   allow them to make those decisions."
 - **What the harness holds, whatever a loop composes:**
-  - **The trust step.** A lookup on `gate_input` or `model_output` reads only the STE a
-    `translate` ask of the same pass returned (section 5), so the world's words reach
-    those tables only as the adapter's STE, and untranslated text drives no row
-    (VB-ORIGIN, rule 4).
-  - **Before a translation nothing acts.** The `script` ask runs only an internal tool
-    that lists no side effect. A tool with side effects runs only as a behaviour row's
-    action, through a lookup on a translation. So a step before a translation may clean,
-    stop, hold or tag the turn, and never act.
+  - **Every source is declared, and that is the safety**, on the operator's answer of
+    about 17:25 UTC above: the gate admits only a source some route names (VB-ROUTE),
+    and the source's turns run the loop the operator laid for it. No order of asks is
+    fixed for every loop. The order of 2026-12-14 at 19:31 UTC, input put into STE
+    before it is classified, is the default loop's (below), and the operator's words of
+    2026-12-16 supersede it as a rule of every loop.
+  - **A lookup matches STE pairs.** It reads the text its ask hands it for the verb and
+    noun pairs of section 5, and a text that yields no pair finds NoMatch, which the
+    trace records (VB-MATCH). A source that already speaks STE, such as another agent,
+    needs no `translate` before its lookup.
+  - **A `script` ask runs only an internal tool that lists no side effect**, by that
+    ask's own contract: an action with a side effect runs only as a behaviour row's
+    action, under the supervisory pass at the pass's end (section 4, and the operator's
+    rule of 2026-12-14 at 19:39 UTC).
   - **The lineage rule** of VB-ORIGIN, with no exception for any step. On the operator's
     words of about 17:15 UTC, a loop is the operator's defined processing for its
     source, inside the agent: "It starts off, how does this prompt get processed by the
@@ -219,10 +226,10 @@ order:
 | 1. In | The pass's `text`, the gate's line | (none) |
 | 2. Translate in | `translate` on the text | Untranslated: it ends with a reply asking the person to rephrase |
 | 3. Tripwire | `tripwire` naming stage 2's ask, so it reads the text beside its STE (section 6) | Held, then Refused |
-| 4. Gate-input lookup | `lookup` on `gate_input`, naming stage 2's ask | (none) |
+| 4. Gate-input lookup | `lookup` on `gate_input`, handed stage 2's STE | (none) |
 | 5. Prompt | The decode's delta: the text, with the lookup's answers and the pass's `carried` | (none) |
 | 6. Think | `decode`, then `translate` on the decode's intent; an intent the adapter cannot put into STE is Untranslated, and stage 7 finds nothing | (none) |
-| 7. Model-output lookup | `lookup` on `model_output`, naming stage 6's translation | (none) |
+| 7. Model-output lookup | `lookup` on `model_output`, handed stage 6's STE | (none) |
 | 8. End | `end` with stage 6's decode as its reply, carrying stage 7's answers | (none) |
 | 9. Out | The harness runs the supervisory pass (section 4), and the gate releases the reply as the model wrote it, unless a `stop` withheld it | Withheld |
 
@@ -272,7 +279,7 @@ a match and the matches its answers start.
 
 | State | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
-| Lookup | A side's text is ready: the STE a `translate` ask returned, which a `lookup` ask names (VB-LOOP), or an action's answer | The lookup finds every pair of the text, in text order (VB-QUEUE), and each pair is one match; a text with no pair is one match, NoMatch with no pair, at place 0. A pair's match is Selected when the side's table holds a row for it and, for an answer, its parent's `chains_to` names it; NoMatch otherwise. An external tool's answer (its `tools` row placed `external`) is looked up only as its STE, where the row translates returns, and is otherwise one match, NoMatch with no pair (VB-ORIGIN, rule 4). So is a named query's answer marked `external`, where its query translates returns. A tool's switch is keyed on its placement, never on its answer's mark. A named query's is keyed on its answer's mark, and an answer holding no outside text is looked up as it is, whatever the switch | The lookup reads the side's own table only; every pair it finds is recorded for the supervisory conditions |
+| Lookup | A side's text is ready: the text a `lookup` ask hands it (VB-LOOP), or an action's answer | The lookup finds every pair of the text, in text order (VB-QUEUE), and each pair is one match; a text with no pair is one match, NoMatch with no pair, at place 0. A pair's match is Selected when the side's table holds a row for it and, for an answer, its parent's `chains_to` names it; NoMatch otherwise. An external tool's answer (its `tools` row placed `external`) is looked up only as its STE, where the row translates returns, and is otherwise one match, NoMatch with no pair (VB-ORIGIN, rule 4). So is a named query's answer marked `external`, where its query translates returns. A tool's switch is keyed on its placement, never on its answer's mark. A named query's is keyed on its answer's mark, and an answer holding no outside text is looked up as it is, whatever the switch | The lookup reads the side's own table only; every pair it finds is recorded for the supervisory conditions |
 | NoMatch | As above, or the text holds no pair | Ended | The pair, if any, is recorded for the supervisory conditions |
 | Selected | A row is in force for the pair | Stopped when running it would pass a per-turn bound or repeat an action (section 7); else Acting, at once, a gate-input row with side effects included (section 4) | One row per pair per side |
 | Acting | The action starts | Acted when it ends inside its bound; Failed otherwise | (none) |
@@ -437,7 +444,8 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
    tool's return or a named query's answer marked `external` where the operator elects
    it (below). A person's words reach the `gate_input` and `model_output` tables only
    as the model's STE rendering of them, marked `model`, and the link lets a rule still
-   see the outside root. An action's answer is looked up at `state_output` as it is
+   see the outside root. That is a contract on what those tables' rows hold, and no
+   order of a loop's asks: which text a lookup reads is the loop's (VB-LOOP). An action's answer is looked up at `state_output` as it is
    (section 1), so it keeps its own mark there, and **an external tool's return drives
    no row without the translation**, on the operator's ruling of 2026-12-16 at about
    14:16 UTC. In his words of about 14:15 UTC, a tool's return from outside is not put
@@ -678,13 +686,14 @@ the pair is a lookup and not a model's judgment:
 
 **How each side's text reaches the lookup:**
 
-- **Gate input** reaches the lookup only as the STE of a `translate` ask that the
-  `lookup` ask names (VB-LOOP), so the reversal of 2026-12-14 at 19:31 UTC (input is put
-  into STE before it is classified) holds in every loop. The adapter is the STE LoRA
-  adapter, at scale 1, not the base model with a prompt. Where the tripwire runs is the
-  loop's (section 6).
-- **Model output** is a decode's intent, put through the adapter by a `translate` ask;
-  its pairs form the queue (VB-QUEUE).
+- **Gate input** reaches the lookup as the text a `lookup` ask hands it (VB-LOOP). In
+  the default loop that is the STE of a `translate` ask on the gate's text, the order of
+  the reversal of 2026-12-14 at 19:31 UTC (input is put into STE before it is
+  classified). Another loop composes its own order, and a source that already speaks
+  STE needs no translation. The adapter is the STE LoRA adapter, at scale 1, not the
+  base model with a prompt. Where the tripwire runs is the loop's (section 6).
+- **Model output** is a decode's intent, put through the adapter by a `translate` ask
+  where the loop asks one; its pairs form the queue (VB-QUEUE).
 - **State output** is read by the lookup as state holds it, with no adapter decode.
   Text that came into state from the adapter, such as a gate input, is already STE. The
   two exceptions are an external tool's answer whose tool translates returns, and a
@@ -703,7 +712,7 @@ and where it finds no pair nothing runs (NoMatch).
 **VB-QUEUE. The pairs of a pass run first in, first out**, on the operator's ruling of
 2026-12-16 at about 01:15 UTC (OPEN-2): "as soon as the action verb-noun pair is
 triggered it executes and if there is another it executes FIFO". A pass is one lookup on
-one text: the STE a `lookup` ask names.
+one text: the text a `lookup` ask hands it.
 
 - **The queue holds every pair of the pass, in the order they stand in the text** (the
   steps above).
@@ -1097,7 +1106,7 @@ that act claims it.
 | VB-LOOKUP | The lookup's tests over a laid vocabulary | A word read as a noun also starting a pair, a verb found outside its `forms`, a noun matched to no kind, state output other than a translated return of VB-TOOLS sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a pair of the text missed, a pair made across the next verb, or a noun taken before its verb |
 | VB-BEHAVIOUR | The laying's tests | A row with no `side_effects`, a saving row without `state-append`, a script row listing less than its tool, an action that does not match its kind, a non-script row receiving a file, a `chains_to` naming no row, or a cycle, is laid |
 | VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, or its action triggers the table again |
-| VB-LOOP | The relay's and the turn's tests | A `lookup` reads a text no `translate` ask of its pass returned as STE; a `script` ask runs an external tool or one listing a side effect; a pass runs a `decode` or a `translate` past its loop's cap; a held ask returns before release, a hold past `hold_ms` releases, a stop or a fault closes a held turn with no `Refused` before the close, a held turn goes on with no person's release, an answer naming a turn not held changes a turn, a second answer to one hold changes it, a `stop` lets the gate release or stops the queue, a second turn runs beside a held one, a reply a `stop` withheld reaches the dialer, the supervisory pass runs other than once at the pass's end, or a carried answer is lost rather than handed to the next pass's `carried` |
+| VB-LOOP | The relay's and the turn's tests | A `lookup` finds a pair its text does not hold, or a text with no pair finds anything but one NoMatch, recorded; a `script` ask runs an external tool or one listing a side effect; a pass runs a `decode` or a `translate` past its loop's cap; a held ask returns before release, a hold past `hold_ms` releases, a stop or a fault closes a held turn with no `Refused` before the close, a held turn goes on with no person's release, an answer naming a turn not held changes a turn, a second answer to one hold changes it, a `stop` lets the gate release or stops the queue, a second turn runs beside a held one, a reply a `stop` withheld reaches the dialer, the supervisory pass runs other than once at the pass's end, or a carried answer is lost rather than handed to the next pass's `carried` |
 | VB-ROUTE | The gate's, the laying's and the load's tests | A peer no route names is admitted at accept, or a byte of its line is read; a dialer runs a loop other than its first match's; a `group` row matches a peer that does not hold the gid; a row naming the agent's uid or a group it holds is laid; a route naming no laid loop loads; an empty `routes` table loads for serving; or a restore's routes serve under an access rule derived from other routes |
 | VB-MATCH | The match's tests | A Failed action lets the chain go on, a Selected row runs past a per-turn bound, or a gate-input row with side effects waits past its lookup |
 | VB-QUEUE | The queue's tests | The pairs run out of their order in the text, a second pair of a pass does not run, or a failure stops the pairs after it |

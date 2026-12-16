@@ -1410,6 +1410,31 @@ operator rules a kind of its own.
 **Not opened by version 2:** a reload verb, a removal of a loop, a list of the loop
 folder, a read of anything in it but the wire file, and any history of loops.
 
+**Version 10 names the loop**, drafted ahead of its code with the loop seam's version 6
+(`weaver-harness-loop-contract` section 2.5), on the operator's rulings of 2026-12-16
+that every source at the gate is declared to a predefined loop
+(`state-management-spec-15` VB-LOOP and VB-ROUTE). An agent lays several loops by name,
+at most 8, and each declares its own decode cap.
+
+- **`install_loop` gains `name` and `max_decodes`.** `name` is 1 to 64 bytes of `a` to
+  `z`, `0` to `9` and `-`. `max_decodes` is an integer from 1 to 63, or absent for 8.
+  An install of a name already laid replaces that loop alone.
+- **`loop` gains `name`**, and reads back that one loop. Its frame gains `name` and
+  `max_decodes`, and where no loop of that name is laid the answer is
+  `{"loop":{"none":{}}}`.
+- **Both travel to the root program on standard input**, in the frame's line beside
+  `length` and `sha256`, since the strict sudo rule fixes the command line and takes no
+  argument a caller chooses. `read-loop` then reads its one line on standard input as
+  well.
+- **`LoopInstalled` names `name` and `max_decodes`** beside `sha256` and `bytes`.
+  `LoopRefused` gains a name outside the grammar, a cap out of range, and a ninth loop.
+- **A route names a loop by this name** (`state-management-spec-15` VB-ROUTE), and a
+  load whose routes name a loop not laid is refused, naming the route.
+
+The code act lands the frame, the refusals and the transcript lines, and the `load`
+event's composer for several loops (`weaver-trace-Spec` section 3), with it. Version
+2's `install_loop` and `loop` with no `name` answer as before until it does.
+
 ### 8.10 What the socket does not carry, and the fake
 
 **Not carried:** the pairing, gate-con's own link and the turns it relays, an edit of an
@@ -2533,7 +2558,7 @@ lays on the trace, as Install state's does.
 
 **Not opened by section 8.18:** an install of one table alone, a change of a row while
 the
-agent runs, and an install of any table but the eight.
+agent runs, and an install of any table but the nine.
 
 ## 9. What this document changes elsewhere
 

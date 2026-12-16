@@ -137,7 +137,8 @@ waits on a registered application to address.
 **Raise the hook.** Opened by the harness, last in the enter fan-out, carrying the
 gate instruction admin supplied in the enter directive, and beside it the shell's grant
 where the declaration elects the shell (#29, `weaver-types-Spec` section 2), both
-uninterpreted by the harness. The gate resolves the instruction, binds the socket it
+uninterpreted by the harness, and from the loop seam's version 6 the access rule the
+harness derives (below). The gate resolves the instruction, binds the socket it
 names, builds the shell's confinement where the grant is present (`weaver-gate-Spec`
 section 8.1), and answers ready, or it refuses. **Ready is sent only after the bind has returned,** so the harness's own
 ready answer to admin rests on a bound listener and never on a starting process. The
@@ -149,7 +150,7 @@ way, closes the exchange.
 **From the loop seam's version 6 the raise carries the access rule the harness
 derived**, not one the declaration names (`weaver-harness-loop-contract` section 2.5,
 `state-management-spec-15` VB-ROUTE). The harness reads `routes` from state at load,
-before the fan-out, and the rule it hands the gate is every `uid` route's uid and every
+before the raise, and the rule it hands the gate is every `uid` route's uid and every
 `group` route's gid. The gate judges a peer against it with the peer's groups as well
 as its uid, and refuses one no route names before reading a byte. The rule is the
 routes the load read, so a restore that brings back older routes brings back their rule.
