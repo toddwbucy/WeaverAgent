@@ -35,40 +35,35 @@ weaver-types::state_flow. Sequence names the original message.assistant, or a ce
 loop.instruction for the review lane below. Call is the ordinal among its recovered
 ToolCall blocks, excluding Text and UnrecoveredCall. Also retain the original content
 index as call_block. Equal name/arguments never make equal calls. StatementRef is
-{block_id:SourceBlockId,binding:DecimalU64}. Spec 02's adjacent Text rule supplies it,
-including a corrected statement's new source where repair was necessary. Reason: a
-return belongs to one emitted request, not to whichever matching command happens to be
-pending. [PAIR-1, PAIR-2, STORE-5]
+{block_id:SourceBlockId,binding:DecimalU64}. Spec 02's adjacent Text rule supplies it.
+Reason: a return belongs to one emitted request, not to whichever matching command
+happens to be pending. [PAIR-1, PAIR-2, STORE-5]
 
 Inward recall uses the same CallId domain after the recovered external-call count.
 Enumerate recall bindings by original Text index then binding ordinal. Its call_block is
 that Text index. Reserve an ordinal for every accepted recall binding, including one
-whose operation shape requires Spec 02 RECALL-REFUSAL. Such a refusal never renumbers a
-later request. An invalid classifier result supplies no accepted recall binding or
-CallId. Spec 02 forbids a recall binding from also serving as an external ToolCall
-statement. Conforming external and inward requests are handled in source-content order,
-with binding order breaking an inward tie. That order governs their pair records and
-dispatch, not a merged trace order with RECALL-REFUSAL. The repair owner records
-malformed-recall refusals before releasing EffectiveEmission, so a later refused ordinal
-can have its refusal recorded before an earlier conforming request's pair opens. The
-reserved identities and the conforming request order remain unchanged. No call ID is
-added to the gate payload. The harness binds the active CallId to its outgoing
-ExchangeId before sending. [READ-3, PAIR-3]
+with invalid operation shape, so a later request is never renumbered. No Spec yet names
+what opens a recall pair, which waits on a ruling (`state-management-spec-15` section
+11). Spec 02 forbids a recall binding from also serving as an
+external ToolCall statement. Conforming external and inward requests are handled in
+source-content order, with binding order breaking an inward tie. That order governs
+their pair records and dispatch. No call ID is added to the gate payload. The harness
+binds the active CallId to its outgoing ExchangeId before sending. [READ-3, PAIR-3]
 
 **PAIR-OPEN.** Add flow/pairs.rs in the harness. For every conforming recovered request,
 including requests that a plan break, stop or round bound prevents executing, author
 tool.call.started with the typed PairStarted payload below. It replaces that kind's
 current deferred name/arguments object in serving. It means the communication opened,
 not that an OS command ran. Wait for both the statement's filed receipt and the
-PairStarted receipt before dispatch. A correctly rejected statement goes through Spec 02
-repair first and grants no execution. Missing statement association is a recorded
-protocol refusal with no pair, never a guessed send. Reason: a later repair must not
-replace the identity of an already executed request. [PAIR-1, CLASS-3, CLASS-9, SEAM-2]
+PairStarted receipt before dispatch. No classifier rejects a request statement, and a
+decode's tool round reaches the gate's shell, whose return goes back to the model as it
+is (`state-management-spec-15` section 7, VB-TOOLS). Missing statement association is a
+recorded protocol refusal with no pair, never a guessed send. Reason: an executed
+request keeps the identity it opened with. [PAIR-1, CLASS-3, SEAM-2]
 
-An accepted recall binding with invalid operation shape takes RECALL-REFUSAL before
-pair creation. Its typed refusal retains the reserved request identity without a
-PairStarted, PairEnded or fabricated subject. The accepted selected statement remains
-an ordinary filing. Only conforming recall requests enter the pair ledger. [READ-3,
+Spec 02 RECALL-REFUSAL is retired with classifier repair (HARNESS-RECALL-REFUSAL). An
+accepted recall binding with invalid operation shape opens no pair and gets no
+fabricated subject. Only conforming recall requests enter the pair ledger. [READ-3,
 PAIR-1, CLASS-10]
 
 PairStarted is {call_id,call_block,statement,lane,request,retry_of}. PairLane is
@@ -132,17 +127,17 @@ request. [PAIR-1, PAIR-3, STORE-2, October 18 R4]
 | Gate Killed by flow_failure | failed, flow_failure | Terminal trace account only after latch, no filing on the broken flow |
 | Harness closure Killed by fault | failed, gate_fault | Whole indeterminate outcome, never automatically retried |
 | Harness Refused because no tool grant | failed, not_granted | Whole harness refusal, no gate exchange, model grant preserved |
-| No dispatch due to pass purpose, repair exhaustion, plan break, round limit, stop, leave or absent gate | failed, not_dispatched with cause | No fabricated gate return, visible model notice where the turn continues |
+| No dispatch due to pass purpose, plan break, round limit, stop, leave or absent gate | failed, not_dispatched with cause | No fabricated gate return, visible model notice where the turn continues |
 | Inward recall read result | completed, null | ToolOutcome::Result containing the complete encoded read result, recall event and grant |
 | Valid opened inward recall operation refusal | completed, null | ToolOutcome::Refused naming EmptySubject or the typed read refusal, no empty-history success |
 | Open pair found on load | failed, abandoned_at_load | No outcome or model turn, current trace event names loaded_from |
 
 PairFailure is externally tagged timeout:{}, cancelled:{}, unload:{}, flow_failure:{},
 gate_fault:{}, not_granted:{}, not_dispatched:{cause}, or abandoned_at_load:{}. The
-cause is pass_purpose, repair_exhausted, plan_break, round_limit, stop, unload or
-no_gate. Those are metadata codes, not text passed through the classifier. All non-null
-outcomes retain their exact received content. A partial attachment remains marked
-partial and never satisfies a completed pair. [PAIR-1 through PAIR-4]
+cause is pass_purpose, plan_break, round_limit, stop, unload or no_gate. Those are
+metadata codes, not text passed through the classifier. All non-null outcomes retain
+their exact received content. A partial attachment remains marked partial and never
+satisfies a completed pair. [PAIR-1 through PAIR-4]
 
 For a not-dispatched notice, the harness uses the same private grant-construction
 pattern as its existing not-granted refusal, and records who spoke. It does not pretend
@@ -155,20 +150,17 @@ An outbound identity choice and the plan check can bar execution, but cannot era
 conforming recovered send. Open every such pair and then close each barred request as
 not_dispatched/plan_break. A missing tool grant instead uses not_granted with its
 complete refusal outcome. All request and terminal receipts precede a healthy turn
-close. No gate exchange is opened for either case. A correctly rejected block with no
-accepted request statement remains outside this ledger under Spec 02. [PAIR-1, PAIR-3,
-PLAN-5, CLASS-10]
+close. No gate exchange is opened for either case. [PAIR-1, PAIR-3, PLAN-5, CLASS-10]
 
 Purpose and cancellation checks run after send association and before execution.
 pass_purpose records that the caller supplied a purpose which bars model-requested
-dispatch. The primitive checks that capability and elects no pass schedule. A completed
-repair-cap disposition uses repair_exhausted for the original pass's remaining
-conforming sends. A stop or leave already accepted takes precedence for a terminal not
-yet admitted to its author, using stop or unload. A terminal already admitted, including
-one awaiting its same recorder ticket, keeps its exact cause and source; later Stop or
-Leave changes only the unclaimed suffix. A broken flow permits no further filing under
-FLOW-4. Refusing execution is never a reason to lose a known conforming pair. [PAIR-1,
-CLASS-9, PLAN-1, STRAT-2, FLOW-4]
+dispatch. The primitive checks that capability and elects no pass schedule. A stop or
+leave already accepted takes precedence for a terminal not yet admitted to its author,
+using stop or unload. A terminal already admitted, including one awaiting its same
+recorder ticket, keeps its exact cause and source; later Stop or Leave changes only the
+unclaimed suffix. A broken flow permits no further filing under FLOW-4. Refusing
+execution is never a reason to lose a known conforming pair. [PAIR-1, PLAN-1, STRAT-2,
+FLOW-4]
 
 **PAIR-MATCH.** A gate answer is eligible only for the one live execution's exact
 ExchangeId, opener, close position and ToolOutcome payload, while its CallId is opened
@@ -214,13 +206,12 @@ already recorded fate. [PAIR-1, PAIR-4, FLOW-4]
 | State | Event | Action and next state |
 | --- | --- | --- |
 | Candidate | Statement accepted with unique association | Author started, wait for both receipts, Opening |
-| Candidate | Correct statement rejection | Return the correlated Ste100Reply not_ste100 result to the owning RepairLedger, no dispatch and no opened pair yet |
 | Candidate | Stop or leave before accepted send | Cancel candidate, preserve source disposition, no fabricated pair |
 | Opening | Both receipts recorded locally | Opened |
-| Opening | Dispatch barred by purpose, repair cap, plan, stop, leave or round limit | Finish the healthy opening, then author the mapped not_dispatched terminal, Ending |
+| Opening | Dispatch barred by purpose, plan, stop, leave or round limit | Finish the healthy opening, then author the mapped not_dispatched terminal, Ending |
 | Opened | Eligible external dispatch | Bind ExchangeId, send ToolExecution, Executing |
 | Opened | Eligible inward dispatch | Run pure constructor and bounded state read, ExecutingInternal |
-| Opened | No grant or dispatch barred by purpose, repair cap, plan, round limit, stop, leave or no gate | Author mapped failed terminal, Ending |
+| Opened | No grant or dispatch barred by purpose, plan, round limit, stop, leave or no gate | Author mapped failed terminal, Ending |
 | Executing | Gate's matching terminal answer | Author PairEnded from mapping, Ending |
 | Executing | Stop or leave | Send existing cancel/interrupt once, wait for outcome/containment under existing rule |
 | Executing | Gate death or interrupt escalation | Follow merged containment, author gate_fault terminal when possible, Ending |
@@ -231,11 +222,11 @@ already recorded fate. [PAIR-1, PAIR-4, FLOW-4]
 | Any state | Existing flow halt | Stop dispatch, containment/trace account only, no new state write |
 
 Before opening the next gate execution, the previous exchange has answered and required
-pair records have filed. A send/terminal receipt wait uses Spec 02's measured
-decision_wait while it blocks the next decision. It does not clock tool execution.
-During leave the earlier existing leave deadline wins. During boot the remaining load
-deadline wins. No partial write or unrelated readiness resets any deadline. [PAIR-4,
-CLASS-8, FLOW-4]
+pair records have filed. A send/terminal receipt wait uses the loaded
+`[state-management].decision_wait` while it blocks the next decision. It does not clock
+tool execution. During leave the earlier existing leave deadline wins. During boot the
+remaining load deadline wins. No partial write or unrelated readiness resets any
+deadline. [PAIR-4, CLASS-8, FLOW-4]
 
 **TOOL-CLOCK.** Keep ToolExecution.clock_ms and the gate's existing kill and containment
 completion rules in harness-gate contract section 2. The harness has no independent
@@ -280,14 +271,6 @@ ToolOutcome::Result under Spec 07. Closure without a review pair uses attest_clo
 under either category value, never a fabricated pair; no primitive enforces
 review_required (#423). [R20-17] [PAIR-1, PAIR-3, PLAN-2]
 
-For a forbidden correction, Spec 02 CANCELLED-CORRECTION uses this same completion
-proof. A Recorded terminal whose Filed receipt or required opening commit is still
-outstanding cannot complete the pass's failed-attempt account. Stop or leave may finish
-healthy owed accounting under the original earlier bounds, retaining an immutable
-pass_purpose or stop prefix alongside the remaining stop or unload suffix. No counter
-update licenses dispatch, rewrites a terminal, substitutes a trace record for a commit,
-or permits store writes after a foundation halt. [PAIR-1, PAIR-4, CLASS-9, FLOW-4]
-
 **RETURN-CARRY.** The port retains terminal source and completion grants until
 acknowledged or unloaded. take_result(CallId) returns a borrowed complete result grant
 or NotReady, UnknownCall or AlreadyDelivered. It selects no model pass.
@@ -331,7 +314,7 @@ big-endian encoding. [STORE-3, STORE-5, PAIR-1, PERSIST-4]
 
 On started, resolve StatementRef to exactly one committed statement_binding, check its
 source, lane and binding shape, insert content_block and pair_event at its ID, then an
-opened tool_pair. The harness owns the Spec 02 adjacency/repair proof, which cannot be
+opened tool_pair. The harness owns the Spec 02 adjacency proof, which cannot be
 reconstructed from the Text-only statement filing. On ended, find exactly one opened
 CallId, validate the closed outcome mapping, insert content_block and pair_event at its
 ID, and update that row's fate/reason/terminal_event. Pair source block must be zero and
@@ -360,10 +343,8 @@ WHERE run = :run AND sequence = :sequence AND call = :call AND fate = 'opened'
 ```
 
 Add file_pair refusal codes unknown_pair, already_terminal, invalid_pair,
-statement_missing and duplicate_pair to the file refusal family. A conformance rejection
-has already disposed a statement before this point and is never represented by a store
-refusal. The store verifies structure and references, not STE100 meaning. [PAIR-4,
-CLASS-8, SEAM-2]
+statement_missing and duplicate_pair to the file refusal family. The store verifies
+structure and references, not STE100 meaning. [PAIR-4, CLASS-8, SEAM-2]
 
 **PAIR-READ.** Add required pairs:Vec<ReadPair> to the foundation's ReadEntry, empty for
 a statement with none. ReadPair has call_id:CallId, statement:StatementRef,
@@ -474,7 +455,7 @@ and outcome evidence, not elapsed-time guesses. [PAIR-1, PAIR-3]
 | --- | --- | --- |
 | PAIR-IDENTITY, PAIR-OPEN | Real harness generation with same-emission identical calls and mixed block types | Collapse equal calls, count UnrecoveredCall as recovered, or dispatch before either receipt |
 | PAIR-PROJECTION | Valid/invalid partition matrix with real tee copies | Select model-facing message.tool_result, omit a required tuple or inspect fate inside tee |
-| PAIR-OPEN, RECALL-REFUSAL | Mixed accepted recall bindings and correction passes through the real association owner | Open an invalid-shape request, invent a subject or change a later CallId |
+| PAIR-OPEN | Mixed accepted recall bindings, invalid-shape ones included, through the real association owner | Open an invalid-shape request, invent a subject or change a later CallId |
 | PAIR-END | Every row of the outcome table through real codecs and store transactions | Treat a clock kill as completed, classify a fate or hide a partial attachment |
 | PAIR-MATCH | Scripted organ exchanges, real lower drain and exact raw-packet string round trips with CR/LF, surrounding whitespace and JSON escapes | Discard a late close without trace, normalize packet bytes, accept a wrong ordinal or reopen a terminal |
 | PAIR-STATES | Row-by-row coordinator fixture, including stop/leave before receipts | Skip unopened-list closures or advance a terminal before commit |
@@ -496,8 +477,8 @@ RETURN-CARRY requires a stopped-turn fixture whose terminal receipt precedes sto
 whose result has not been appended. On the next turn it appears once, without another
 call or another result event. Repeat with a refused place and a cut that removed the
 request. Removing the pending list, duplicating its authoring or placing a return
-without the request must fail. Purpose/cap fixtures require every known conforming
-send's terminal even when it never dispatches. [PAIR-1, PAIR-4, FLOW-8, MARK-4]
+without the request must fail. Purpose fixtures require every known conforming send's
+terminal even when it never dispatches. [PAIR-1, PAIR-4, FLOW-8, MARK-4]
 
 ## 7. Owning-document amendments and integration
 
@@ -530,7 +511,7 @@ October 18 R4]
 | C05-2 | Add ReadPair and the explicitly tagged QueryResult, update all reads and the seed/boot reader, and add OpenPairs. No consumer assumes the old untagged entries object. |
 | C05-3 | Extend the registry's whole-payload pair projection, tuple coverage and forbidden model-result/rejected-return projections. The integrated initial-release registry is state-copy/1, replacing the draft state-text/1. |
 | C05-4 | Add the new typed pair payloads and turnless boot-completion licensing. Keep message.tool_result as placement evidence, not the return filing carrier. |
-| C05-5 | Add the tool clock, retry lineage metadata and common shell maximum to types/admin validation. Pair receipt waits use the reviewed C02-3 decision domain and the existing earlier load/leave bounds. |
+| C05-5 | Add the tool clock, retry lineage metadata and common shell maximum to types/admin validation. Pair receipt waits use the loaded `[state-management].decision_wait` and the existing earlier load/leave bounds. |
 | C05-6 | The flow failure account adds outstanding_pairs, with each CallId, coordinator state, optional ExchangeId and recorded/committed opening and terminal source IDs. Capture that account before teardown and stop dispatch immediately. It does not authorize new filing after the latch. |
 
 The original Spec 01 and generic X01 effect array are not alternate pair interfaces. The
@@ -547,8 +528,9 @@ lag. Freeze selected values before qualification, and retain the gate maximum un
 owning Spec is separately changed. Inward recall uses the store read bound and no tool
 kill clock. [PAIR-2]
 
-Integration of C05-1 through C05-6, the pure recall consumer, the Spec 02 tool statement
-check and real boot-repair tests remain required. Spec 07 supplies review requests
+Integration of C05-1 through C05-6, the pure recall consumer and real boot-repair tests
+remain required. No classifier checks a tool statement before dispatch
+(`state-management-spec-15` section 7, VB-TOOLS). Spec 07 supplies review requests
 through the same pair ledger and names its loop-authored send source. Its closure
 consumer uses HARNESS-PLAN-PORTS, and the instruction grammar is shared with Spec 02.
 The loop supplies review policy and invocation timing. No new operator choice is hidden

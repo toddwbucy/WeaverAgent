@@ -10,10 +10,10 @@
 
 Amend SPU Spec sections 4.2, 4.3, 5, 6, 9 and 10, with the matching token types in types
 Spec 4.4 and decode contract sections 2 through 5 and 8. These are Spec 06's near sides.
-Section 6 retires Spec 02's separate STE100 duty, and the SPU keeps its two binaries.
-The label scorer remains unchanged. These clauses apply at the [foundation
-cutover][cutover]. Until then, the previous serving contract applies. [PLACE-1 through
-PLACE-6, R10]
+Section 6 retires the `weaver-spu-ste100` checker bin, and the SPU keeps its two
+binaries, weaver-spu and the label bin weaver-spu-classify. The label scorer remains
+unchanged. These clauses apply at the [foundation cutover][cutover]. Until then, the
+previous serving contract applies. [PLACE-1 through PLACE-6, R10]
 
 At baseline 2eb5c5a2, main.rs::render_delta uses family::render_each, then the
 AppendAndGenerate arm adds the generation opener and tokenizes. Session already owns

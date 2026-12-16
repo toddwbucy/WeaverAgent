@@ -169,22 +169,23 @@ must remain complete independently of the deployment's retention choices.
 [H3, P:rulings/tee, P:walk/rung-4, B1]
 
 **FLOW-4.** Tee or classifier component failure is agent failure. The agent halts
-loudly, on the trace. A classifier that crashes, returns no result, or returns a result
-that does not parse has failed. A failed carry or filing that loses an item owed to the
-store also breaks the one flow and halts the agent. An admitted item that the classifier
-correctly rejects is not lost and is not tee failure. In normal output flow, a slow
-result is late, not absent. Wherever waiting blocks the model, the declared bound
-applies. A result still pending past the gate-check bound or the cut wait bound is
-missing under CLASS-8, and this halt applies. Delay under the applicable bound remains a
-measurement, never failure. Reason: ordinary lag is measurable, but a pending result
-must not hold the model forever. [L1, D1, G2, R5, A3, P3]
+loudly, on the trace. The lookup unable to read its tables, or the STE adapter's SPU
+faulting, has failed (`state-management-spec-15` section 1). A failed carry or filing
+that loses an item owed to the store also breaks the one flow and halts the agent. An
+admitted item in which the lookup finds no pair, or that the adapter cannot put into
+STE, is an outcome. It is not lost and is not tee failure. In normal output flow, slow
+filing is late, not absent. Wherever waiting blocks the model, the declared bound
+applies. Filing still pending past the cut wait bound is missing under CLASS-8, and this
+halt applies. Delay under the applicable bound remains a measurement, never failure.
+Reason: ordinary lag is measurable, but pending filing must not hold the model forever.
+[L1, D1, G2, R5, A3, P3]
 
 **FLOW-5.** There is no running-while-detached mode, no live reattach-and-catch-up
 mode, and no save-point-only check that lets decisions continue. Partial sends,
 failed filings, and other losses of items owed to the store fall under FLOW-4.
-Correct downstream rejection and a connected classifier's lag are not detached
-operation. Reason: a broken feed loses items, while the valid rejection and filing
-pause rules preserve their declared disposition. [G2, R5, A3, P3, V3:4]
+A return rejected under PAIR-1 and normal filing lag are not detached operation.
+Reason: a broken feed loses items, while the pair rejection and filing pause rules
+preserve their declared disposition. [G2, R5, A3, P3, V3:4]
 
 **FLOW-6.** The operating state-management flow starts at the tap. The store holds the
 seeded starting content and material from that tap under the partition and downstream
@@ -380,11 +381,13 @@ latency out of each turn. [H5.1]
 
 **STORE-2.** The agent's admitted statements are held as STE100. The verb is the key,
 the noun is the value, and the governing condition is a third field. All three are
-retrievable. A tool return is held as the block of its request's pair. The classified
-STE100 request supplies the verb and noun, and the return is not classified. A return
-without a matching request is rejected under PAIR-1. Reason: the meaning protocol
-supplies the filing structure, and the return answers the action already named by
-its request. [R4, H5.1, H5.5]
+retrievable. A tool return is held as the block of its request's pair. The pair the
+lookup finds in the request supplies the verb and noun. The return completes that pair
+by matching its send, and it is put into STE and looked up only where an external
+tool's `tools` row sets `translate_returns` (`state-management-spec-15` section 7,
+VB-TOOLS). A return without a matching request is rejected under PAIR-1. Reason: the
+meaning protocol supplies the filing structure, and the return answers the action
+already named by its request. [R4, H5.1, H5.5]
 
 The lookup of `state-management-spec-15` section 5 supplies the verb and the noun, with
 no declaration election and no classifier process. The store files a statement only
@@ -637,9 +640,12 @@ lookup and not a model's judgment (`state-management-spec-15` section 5).
 [CLASS-3, STORE-2]
 
 **CLASS-3.** Classify-on-write ships for the model's own output, including tool
-requests. A tool return is not classified and completes its pair by matching its
-send. Reason: a tool request is model output, while the return's role is completion
-of the already identified communication. [H5.5, H5.7]
+requests. A tool return completes its pair by matching its send. It is put into STE and
+looked up only where an external tool's `tools` row sets `translate_returns`, and a
+decode's tool round returns to the model as it is (`state-management-spec-15` section
+7, VB-TOOLS). Reason: a tool request is model output, while the return's role is
+completion of the already identified communication, and whether its text drives a row
+is the operator's switch. [H5.5, H5.7]
 
 Classify-on-write runs where a loop composes it: a `lookup` ask on the `model_output`
 side, reading the loop's answer as it holds it (`state-management-spec-15` section 1,
@@ -712,8 +718,9 @@ store's door: what the store keeps of an emission is what a behaviour row's save
 (`state-management-spec-15` section 9, VB-SAVE). The emission remains on the trace
 whole. There is no rejected-emission kind and no training-pair duty inside the agent.
 Reason: retained state holds only what an approved row saves, without hiding anything
-from the trace or moving content inspection into the tee. Unclassified tool returns
-still follow their request's pair under STORE-2. [G7, A3, A4, R4]
+from the trace or moving content inspection into the tee. Tool returns still follow
+their request's pair under STORE-2, whether or not VB-TOOLS puts them into STE. [G7, A3,
+A4, R4]
 
 The trace keeps the model's emission, e. Where the outbound sort changes what the agent
 emits, each change is recorded on the trace beside e, and the result is the act Y of
@@ -785,7 +792,7 @@ that requested it, and a missing return must have a recorded outcome. [H5.7, R4]
 
 | Fate | Trigger | Store | Trace |
 | --- | --- | --- | --- |
-| Opened | Model emits the send in STE100 | Send is filed | Send is recorded |
+| Opened | Model emits the send | Send is filed | Send is recorded |
 | Completed | Return arrives within that tool's timeout | Return is the block of the send's pair | Completion is recorded |
 | Failed | Tool timeout expires without a return | Pair is marked failed | Failure is recorded |
 | Rejected | Return has no eligible matching send | Return is never admitted | Return is recorded as rejected |
@@ -795,11 +802,13 @@ the failed pair. The loop may try again under its retry policy. Reason: the oper
 can compare failed sends with later rejected returns, identify overrunning tools,
 and adjust their timeouts. [H5.7]
 
-**PAIR-3.** Returns are matched to their sends without content classification. They
+**PAIR-3.** Returns are matched to their sends without reading their content. They
 answer the agent's requests and are not gate input under GATE-1. Rejected returns never
-enter the store, and tee admission remains envelope-only. Reason: pairing completes the
-communication without adding a content-reading duty to the tee or classifying the return
-block. [B5, R4, H5.5, H5.7, G3]
+enter the store, and tee admission remains envelope-only. Whether a return is put into
+STE and looked up is apart from pairing: only an external tool's return whose `tools`
+row sets `translate_returns` is (`state-management-spec-15` section 7, VB-TOOLS).
+Reason: pairing completes the communication without adding a content-reading duty to
+the tee. [B5, R4, H5.5, H5.7, G3]
 
 **PAIR-4.** A return is an indivisible selection unit. Sort may drop it only whole,
 under a declared criterion, and the drop is traced. A failure to deliver an already
@@ -1467,9 +1476,9 @@ on the tee's copy. The following terms are central to this charter.
 | Tool-call pair | The send and return of one communication, with an explicit lifecycle ending |
 | Recall verb | An internal tool call with a fixed recall action for which the model supplies the subject |
 | Decoder C_tail | The deployment's single measured tail capacity for its model and hardware |
-| C_tail of the classifier | The temporal filing budget measured against the cut that would remove the material, with normal lag measured and waiting at a cut bounded under CLASS-8 |
+| C_tail of the classifier | The temporal filing budget of the lookup and the saves its rows name, measured against the cut that would remove the material, with normal lag measured and waiting at a cut bounded under CLASS-8 |
 | Tee failure | Component or delivery failure that breaks the one admitted flow into the store and halts the agent |
-| Classifier failure | Crash, missing result, or unparseable result, including a result still pending past the declared cut wait bound, distinct from normal output lag |
+| Classifier failure | A component failure of the lookup, such as being unable to read its tables, or of the STE adapter's SPU, including filing still pending past the declared cut wait bound, distinct from normal output lag and from the outcomes NoMatch and `untranslated` |
 | Cut wait bound | The declared limit on waiting for filing in the pause before a cut, with its value and unit set by measurement in the spec |
 | Prefetch organ | A deferred serve-side sort that fills candidate bins from retain on a live-emission signal while the decoder works, releasing candidates for a later pass |
 | Candidate bin | Material read from retain and held for prefetch selection and release, without changing retention |

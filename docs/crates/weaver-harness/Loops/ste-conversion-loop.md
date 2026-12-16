@@ -82,8 +82,8 @@ Keep code, tool output, issue text and `think` fields byte-identical.
 **2.03. Input.** Accept only input the operator controls.
 An external driver starts each turn through the gate.
 The agent starts no external turn itself.
-STE100 input classification is absent for this loop.
 This is `ruling M`, and this loop's own choice.
+No classifier checks the input, [Spec 15][spec15] section 0.
 Q6, [#437][c-q67], no longer binds the agent.
 The agent takes each source a route names, [Spec 15][spec15] `VB-ROUTE`.
 The safety seam and public input are outside this loop.
@@ -173,7 +173,7 @@ The state member holds the prompt and seats it on each later load.
 Supply its digest and the operator's review reference.
 Use `SEED-CERTIFICATE` with no bindings and no checker artifact digest.
 The scheme, duties and prompt digest checks still apply.
-Q7, [#437][c-q67], accepts this seed without a classifier.
+The agent has no classifier, [Spec 15][spec15] section 0.
 C5, [#437][c-q67], keeps the prompt path unchanged.
 A new prompt version through admin stays owed under [#440][i440].
 
@@ -182,7 +182,7 @@ Apply the structural checks in `INSTRUCTION-METADATA` to every expansion.
 No checker starts, and no `TemplateCertificate` is required or issued.
 The admin inventory has no `ste100-binary`.
 The scheme stays necessary.
-These are Q7, [#437][c-q67], and [Spec 02][spec02] `TEMPLATES`.
+These are [Spec 15][spec15] section 0 and [Spec 02][spec02] `TEMPLATES`.
 
 ## 4. Driver procedure
 
@@ -500,7 +500,8 @@ Use the exact one-block layout in clause 6.08.
 Use the last `Y` that the driver received, with its recorded vocabulary changes.
 Do not replace `Y` with an earlier physical assistant message.
 Keep one original text per request.
-The agent does not start `REPAIR` under `OUTPUT-UNIT` without a classifier.
+The agent starts no `REPAIR` under `OUTPUT-UNIT`.
+[Spec 02][spec02] `REPAIR` is retired.
 Use "restatement" only for this repair, under Q4, [#437][q14].
 The named `offer` path accepts only the thesaurus case in clause 5.06.
 Use clause 6.03 for shape retries in the driver.

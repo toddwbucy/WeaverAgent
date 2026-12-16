@@ -295,8 +295,8 @@ while the run serves, before it answers (`weaver-trace-Spec` section 3,
 `weaver-admin-harness-contract` section 3). Admin keeps the setting and writes no line,
 so the harness stays the single writer. Each `turn.started` carries its channel's
 conversation, and both cross the tee under every election. Adding the kind moves
-`weaver-trace-PRD` section 3.1 and this contract together, per section 7: the charter's
-table is carried (`state-management-spec-15` section 11).
+`weaver-trace-PRD` section 3.1 and this contract together, per section 7, and the
+charter's table lists it.
 
 **Faults as the floor's report.** A fault the worker survives is submitted as
 a `fault` event carrying `weaver-types`' `fault-report`, the same shape the

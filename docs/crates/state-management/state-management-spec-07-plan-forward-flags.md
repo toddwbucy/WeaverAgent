@@ -68,9 +68,8 @@ The typed operation is authoritative. There is no second free prose description 
 equivalence the harness must guess. Task and instruction strings are the exact STE100
 content to check and file. Model creation takes each accepted binding in Spec 02's
 EffectiveEmission order as one step instruction. The original pass must finish
-Completed, with nonempty statements and attempted_call false. Its repairs may not
-execute calls. The candidate remains a proposal until lock. [PLAN-1, PLAN-5, CLASS-2,
-CLASS-9]
+Completed, with nonempty statements and attempted_call false. The candidate remains a
+proposal until lock. [PLAN-1, PLAN-5, CLASS-2]
 
 **CATEGORY.** A category is {id, verbs: Vec<String>, acts: Vec<PlanAct>,
 review_required:bool}. The operator supplies review_required explicitly for every
@@ -255,9 +254,10 @@ exact operator file bytes on the trace and has no selectable projection. message
 role user and only Text blocks. The task, when present, is block zero. Instructions
 follow in supplied order, starting at zero when replacement has no task. authorize holds
 its task block alone. Empty text and an empty supplied step vector refuse. The partition
-must select every block and the context sidecar. Classify before model access.
-Accepted statements may remain as proposals. Neither the trace nor held statements roll
-back. [PLAN-6, FLOW-1, GATE-1, CLASS-10]
+must select every block and the context sidecar. No classifier reads the blocks before
+model access: the lookup of `state-management-spec-15` section 5 runs only where a
+loop's `lookup` ask runs it (VB-LOOP). Accepted statements may remain as proposals.
+Neither the trace nor held statements roll back. [PLAN-6, FLOW-1, GATE-1, CLASS-10]
 
 PlanInputContext is {document_sha256:Digest,cause:Cause,expected:PlanRef-or-null,
 operation:PlanInputOperation}. Its strict operation has the PlanOperation shape with
@@ -275,8 +275,8 @@ certified plan.event, channel internal, origin loop, turnless for operator updat
 Source references name the operator event's filed blocks. Only a private
 AcceptedPlanUpdate grant from the root coordination handler can construct an
 operator-change effect. The store checks those references and the expected revision
-atomically. Reason: content and its materialized
-plan both take the one feed. [PLAN-6, FLOW-8, SEAM-2]
+atomically. Reason: content and its materialized plan both take the one feed. [PLAN-6,
+FLOW-8, SEAM-2]
 
 **PLAN-EFFECT.** StatementEffect gains plan:PlanEffect beside mark:MarkEffect. Both
 layers are externally tagged. Each field below is required, including nulls, and unknown
@@ -483,7 +483,8 @@ cases carry null when a local check, rather than a refused read, established the
 Every other case carries null. For every read-derived refusal, copy the finalized read
 owner's code and detail unchanged. A local checked allocation
 overflow after successful reads returns counter_exhausted with read_code null. A
-correctly rejected compiled plan or outcome template returns template_rejected with
+compiled plan or outcome template whose expansion fails its structural check
+(`weaver-harness-Spec-amendment` TEMPLATE-CHECK) returns template_rejected with
 read_code null, after its complete source dispositions and existing
 state_template_rejected fault record. Neither case grants an effect or a successful
 plan result. detail is diagnostic text, never another machine-coded case. [PLAN-2,
@@ -785,7 +786,7 @@ or task success. [PLAN-1 through PLAN-6, R20-12]
 | PLAN-EXCHANGE | Busy, stale, cancelled, refused and lost-answer transitions | Blindly retry an unanswered committed update |
 | PLAN-ADMISSION-REFUSAL | Busy/cause/inner refusal, prior-author custody, EOF, trace-before-send and both expiry boundaries | Answer before Recorded, admit after idle, steal a ticket, renew either bound or discard accounting at EOF |
 | PLAN-PREFLIGHT-READ | Every listed initial/next code, invalid leg/code, acquired release, record pressure, Stop/leave, expiry and post-effect contrast | Lose typed code/detail or measurement parent, invent recall, retry, renew the bound, author an effect, halt a valid preflight refusal or retain stale success after a failed post-effect refresh |
-| PLAN-PORT-REFUSAL and PLAN-PORT-RECORD | Every permitted initial/next code, counter overflow, correct template rejection, source/record pressure, Stop/leave, failed release and post-effect contrast | Break a plan on resource refusal, lose code/detail or parent, return before Recorded, renew a bound, skip cleanup or treat a failed refresh as a healthy refusal |
+| PLAN-PORT-REFUSAL and PLAN-PORT-RECORD | Every permitted initial/next code, counter overflow, structural template rejection, source/record pressure, Stop/leave, failed release and post-effect contrast | Break a plan on resource refusal, lose code/detail or parent, return before Recorded, renew a bound, skip cleanup or treat a failed refresh as a healthy refusal |
 | PLAN-FEED and PLAN-EFFECT | Trace-to-receipt fixture and private authority compile pin | Construct root authority from a gate frame or bypass trace |
 | PLAN-STORAGE and PLAN-READ | Literal DDL, current/history reads, every effect and rollback | Commit marks without the plan label or allow two active steps |
 | WORK-REFERENCE | Complete released bytes across page sizes, encoding-sensitive digests, closure recheck and historical verification after dump/load | Hash a page or parsed reconstruction, omit a pair, trust a model digest, accept an open pair or use a later frontier |
@@ -825,10 +826,10 @@ replacement retains its foundation transition notice. [PLAN-6, FLOW-7]
 | weaver-harness-diagnostic-contract | 2 | No serving plan updater or plan-vocabulary conversion |
 
 This new primitive depends on the flow and source retention specified by the
-foundation's INV-2 and INV-5 clauses in section 6. It also consumes Spec 05's complete
-pair and Spec 06's span/mark contracts. Spec 08 can consume condition-query
-units without a mandatory step bundle. These are type and transaction dependencies, not
-a prescribed runtime call order. [PLAN-1, FLOW-7, R20-12]
+foundation's INV-2 clause in section 6. It also consumes Spec 05's complete pair and
+Spec 06's span/mark contracts. Spec 08 can consume condition-query units without a
+mandatory step bundle. These are type and transaction dependencies, not a prescribed
+runtime call order. [PLAN-1, FLOW-7, R20-12]
 
 ## 8. Open measured values
 

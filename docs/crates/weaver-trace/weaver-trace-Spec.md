@@ -745,11 +745,10 @@ planning seat's acceptance of 2026-12-03 of act 4's plan, the charter edited in 
 act, and `admin.act` on the operator's word of 2026-12-11 that every admin act on an
 agent writes a timed record to its trace, the charter edited in that act. `model.context`
 joins on the operator's approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`,
-SCL-4), which names this section and not the charter: charter section 3.1 lists the
-twenty-nine until it is edited to match. `turn.path`, `match`, `state.clear` and
-`state.append` join on the operator's approval of 2026-12-15 of
-`state-management-spec-15` and its rulings of 2026-12-16, and name this section and not
-the charter in the same way. The enum is
+SCL-4). `turn.path`, `match`, `state.clear` and `state.append` join on the operator's
+approval of 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16, and
+`conversation.set` on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC.
+Charter section 3.1 lists each of them, edited to match on 2026-12-16. The enum is
 exhaustive rather than `#[non_exhaustive]` because the set is closed by ruling and
 adding one is an edit to the charter and to every contract naming the set: an
 attribute that let a consumer absorb a further kind into a wildcard would defeat
@@ -1059,8 +1058,8 @@ carries `SavePointTaken`. `loop.ask` carries `LoopAsk`, `state.write` carries
 and `conversation.set` carries `ConversationSet`.
 Three plus one plus five plus one plus one plus two plus six plus two plus two plus one
 plus one plus one plus one plus one plus one plus one plus four plus one is
-thirty-five: charter section 3.1's twenty-nine, `model.context`, the four of
-`state-management-spec-15` and `conversation.set`.
+thirty-five: the twenty-nine kinds through `admin.act`, `model.context`, the four of
+`state-management-spec-15` and `conversation.set`, each in charter section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left

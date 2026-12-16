@@ -484,14 +484,13 @@ first load event under TRACE-LOAD, with no checker digest. After that event, val
 the semantic partition and activate the recorder. Check the inventory before the boot
 content read and before opening the user channel. Each template is Spec 02's
 TemplateSpec, with typed technical_name or step_id slots. LOOKUP-OFFER owns the
-additional offer slot and its disabled status on that path. Record the full inventory.
+additional offer slot. Record the full inventory.
 No template is sent for certification, no TemplateCertificate is derived and no
 template-check record follows the load. Each runtime expansion is checked structurally
 under Spec 02 TEMPLATES before it reaches the argument. A partition failure uses
 EnterFailure::AfterLoad and its existing refusal and rollback path, with the preflight
-recorder and no content tap activated. This is the operator's ruling of 2026-11-02 on
-#437 (Q7), and no classifier stands to certify a template (`state-management-spec-15`
-section 0). [CLASS-2, FLOW-8]
+recorder and no content tap activated. No classifier stands to certify a template
+(`state-management-spec-15` section 0). [CLASS-2, FLOW-8]
 
 The pass certifies only the enabled inventory entries and their structural substitution
 rule. Its evidence is the exact inventory bytes and scheme digest. It does not prove
@@ -1844,10 +1843,10 @@ dispositions, original Decision deadline and any allocator grant together until
 settlement. Apply PLAN-PORT-REFUSAL's selector-specific domain mappings, retaining the
 exact nonnull read_code for read-derived invalid_target and work_changed too. A code
 that the selector/leg cannot produce keeps its foundation failure path. Distinguish
-local allocation exhaustion from a member's counter_exhausted read reply. A correctly
-rejected effect/outcome template records its existing
-state_template_rejected fault, then the exact plan-operation refusal. Neither is a
-foundation halt solely because the template correctly refused. [PLAN-2, PLAN-6,
+local allocation exhaustion from a member's counter_exhausted read reply. An
+effect/outcome template the structural check refuses (TEMPLATE-CHECK) records
+its existing state_template_rejected fault, then the exact plan-operation refusal.
+Neither is a foundation halt solely because the template was refused. [PLAN-2, PLAN-6,
 CLASS-2, CLASS-8, FLOW-3, FLOW-4]
 
 Use the common paged read owner and its finalized refusal after acquired-snapshot

@@ -50,8 +50,16 @@ request into it, graded by the planning seat one at a time.
   the checker bin in `weaver-spu-Spec`; `Loops/ste-conversion-loop.md` 2.04; the
   binding's rows in the harness, state and trace amendments; Spec 06 RELOAD-CLASSIFY
   with its state table rows; Spec 07 SCOPE. The lookup stands where the election stood.
-- **A4, channels and conversations in state**, waits on the operator's two rulings of
-  the plan of 2026-12-16 at 18:37 UTC, and joins this stack when they come.
+  It follows the planning seat's rulings of 2026-12-16 on its nine open items:
+  `decision_wait` moves to `[state-management]`, classifier restatement retires, every
+  source is declared, and the decoder owes no STE emission of its own.
+- **A3b, the remaining retirements.** Spec 02's body and the election's remaining
+  clauses across the Specs and amendments, tool returns citing VB-TOOLS, and the trace
+  charter's kind set brought up to thirty-five.
+- **A4, channels and conversations**, on the operator's rulings of 2026-12-16 at 18:42
+  and 18:43 UTC: the store table `turn`, `conversation` on `turn.started`, the kind
+  `conversation.set`, and admin's `set-conversation` with the eighth exchange (operator
+  contract section 8.19, version 9).
 
 ## The rules for each child
 

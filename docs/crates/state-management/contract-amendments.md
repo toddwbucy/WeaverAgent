@@ -74,7 +74,9 @@ Replace the operating distillate and no-receipt clauses with these terms:
 
 A filing is one selected source block, its source envelope and projection address, and
 the bindings or pair metadata required by its content class. Statement filings carry
-classified verb/noun/condition spans. A licensed mark statement also carries its copied
+verb/noun/condition spans. No classifier supplies them (`state-management-spec-15`
+section 0), so the harness files no statement in serving (HARNESS-LEDGER, the operator's
+ruling of 2026-11-02 on #437, Q3). A licensed mark statement also carries its copied
 mechanical context and matching effect. Context refers to held content, and cannot carry
 unclassified message text as another content feed. Pair filings carry the complete
 request or terminal record and its request-statement reference, without classification.
@@ -85,19 +87,19 @@ when the channel opens. The harness carries the laid schema and supplies no tabl
 definitions of its own or the loop's. [STORE-2 through
 STORE-5, SEAM-1]
 
-For a recall opening, the store may assume the harness proved recall-key recognition,
-but must check the referenced held binding has exactly one noun, no condition and
-subject equality. Apply the same check at image adoption. The harness accounts an
-invalid operation shape under Spec 02 RECALL-REFUSAL before any pair or read request.
-That trace-only refusal is not a filing, state refusal or empty read result. [READ-3,
-PAIR-1, PAIR-4, SEAM-2]
+For a recall opening, the store must check the referenced held binding has exactly one
+noun, no condition and subject equality. Apply the same check at image adoption. No
+classifier recognizes a recall key, and Spec 02 RECALL-REFUSAL is retired with
+classifier repair (HARNESS-RECALL-REFUSAL). No Spec yet names what opens a recall pair
+in its place, which waits on a ruling. [READ-3, PAIR-1, PAIR-4, SEAM-2]
 
 The harness supplies mark effects only under the authority of its boundary or plan
-coordinator, after the associated statement passes classification. The store may assume
-that classification and operator/review grants belong to the harness, but must refuse
-mismatched source context, invalid references, crossed scopes or an attempt to alter an
-ended mark. It commits the source, index and effect together. Neither party may infer a
-closure from the model's claim that work is done. [MARK-1, MARK-5, PLAN-2, SEAM-2]
+coordinator. No classifier exists, so begin_task refuses invalid_context and no mark
+effect reaches the store (HARNESS-MARKS, Q3 of 2026-11-02). The store may assume that
+operator/review grants belong to the harness, but must refuse mismatched source context,
+invalid references, crossed scopes or an attempt to alter an ended mark. It commits the
+source, index and effect together. Neither party may infer a closure from the model's
+claim that work is done. [MARK-1, MARK-5, PLAN-2, SEAM-2]
 
 A mark read returns the content fixed at that span's end, including whole pairs that
 existed by that frontier. A preview instead names a committed frontier in an open span.
@@ -166,9 +168,8 @@ COST-2, COST-5]
 
 A parseable refusal names its request. An unparseable request whose identity cannot be
 trusted closes the channel. A refused filing, malformed answer, mismatched answer, or
-lost channel halts serving. Correct classifier rejection is outside this seam and is not
-a store refusal. Delayed output filing remains pending until a model-blocking wait
-reaches its declared bound. The harness retains all owed copies within its measured
+lost channel halts serving. Delayed output filing remains pending until a model-blocking
+wait reaches its declared bound. The harness retains all owed copies within its measured
 retention capacity and reports increasing lag. If it cannot retain a whole new admitted
 copy, that is intake failure and ends serving, with the failed copy accounted. It never
 drops a queued block, admits part of a copy, or treats age alone as failure. No silent
@@ -194,18 +195,19 @@ serving contract remains applicable.
 
 Admin supplies the parsed state-management declaration and the already established state
 connection under its existing custody. After the first load event, the harness checks
-the semantic partition, activates the recorder, starts the STE100 duty and checks the
-template inventory, in that order. The load names the inventory, and turnless
-ste100.result events carry the replies. All checks precede the boot content read and
-user input. A failed check refuses enter through AfterLoad with attributed
-state-management validation details. Admin then applies its existing failed-enter
-rollback. A confirmation certifies that the required flow stands, not that every future
-input will conform. [TAP-3, CLASS-4, CLASS-8, GATE-1, review S2]
+the semantic partition, activates the recorder and checks the template inventory, in
+that order (TEMPLATE-CHECK). The load names the inventory, and no template-check record
+follows it, since no STE100 duty stands (`state-management-spec-15` section 11). All
+checks precede the boot content read and user input. A failed check refuses enter
+through AfterLoad with attributed state-management validation details. Admin then
+applies its existing failed-enter rollback. A confirmation certifies that the required
+flow stands, and nothing about any future input. [TAP-3, CLASS-4, CLASS-8, GATE-1,
+review S2]
 
 The enter's existing overall bound includes opening the state flow, template checking,
 and boot reads. No component independently restarts that budget. A serving load requires
-a state member, the STE100 duty, and a verified starting store. Diagnostic load has no
-serving coordinator. [PERSIST-5, PERSIST-6, FLOW-4, SCOPE-1]
+a state member and a verified starting store. Diagnostic load has no serving
+coordinator. [PERSIST-5, PERSIST-6, FLOW-4, SCOPE-1]
 
 A terminal flow failure ends the run without a save point. It cannot become a clean
 leave or a successful save. An admin invocation observing the end uses the existing
@@ -226,15 +228,15 @@ This replacement applies at the [foundation cutover][cutover]. Until then, the p
 serving contract remains applicable.
 
 The gate continues to transport the caller's input and kernel-derived identity to the
-harness. The harness performs STE100 checking before offering that input to the model.
-The gate acquires no classifier connection and does not inspect content for conformance.
-A refused input is answered with a restatement request and is recorded, but never enters
-a later model argument. [GATE-1, CLASS-4]
+harness. No input is checked for STE100 conformance and none is refused for it: a loop
+puts gate input into STE where it asks a `translate` (`state-management-spec-15`
+sections 1 and 5), and the gate admits only a source some route names (VB-ROUTE). The
+gate acquires no classifier connection and does not inspect content. [GATE-1, CLASS-4]
 
-A component failure while checking input is a failed serving run, not a conformance
-refusal. If the current caller can still be answered before a turn opened, the harness
-returns the existing unnamed stopped close, with neither run nor turn, then closes the
-serving boundary. Spec 02 INPUT owns its reason text and wire representation. After a
+A component failure while checking an input's shape is a failed serving run. If the
+current caller can still be answered before a turn opened, the harness returns the
+existing unnamed stopped close, with neither run nor turn, then closes the serving
+boundary. Spec 02 INPUT owns its reason text and wire representation. After a
 turn opened, its stopped answer names that run and turn under the existing grammar. The
 trace retains the failure reference. A broken gate cannot deliver an answer, so
 diagnosis remains the trace and run end. The gate's tool clock and containment remain.
@@ -245,26 +247,24 @@ answer and the outcome is indeterminate. Before a terminal result is sent, flow_
 supersedes an unload interrupt's cause without restarting the deadline. A result already
 sent always stands. [FLOW-4, FLOW-5, GATE-1, COST-4]
 
-A correctly refused input has no opened turn. The harness records input.offered,
-ste100.result where applicable, and refusal/Input. It returns the existing refused JSON
-response under Spec 02 INPUT, which owns its exact reason and wire shape. No input
-fragment reaches argument assembly before its Text block passes. Role system is no
-longer a seeding command and is refused as invalid_input_shape. The gate relays this
-answer without acquiring classifier or store access. [GATE-1, CLASS-4, PERSIST-5]
+A refused input has no opened turn. For a bad shape the harness records input.offered
+and refusal/Input, and returns the existing refused JSON response that HARNESS-INPUT
+states. No input fragment reaches argument assembly before its shape is accepted. Role
+system is no longer a seeding command and is refused as invalid_input_shape. The gate
+relays this answer without acquiring classifier or store access. [GATE-1, CLASS-4,
+PERSIST-5]
 
 ## 5. Required adjacent contract work
 
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
-The new STE100 duty is governed by the complete [harness-SPU STE100
-contract](weaver-harness-spu-ste100-contract.md) in
-docs/crates/state-management/ under R20-14. The existing
-label-scoring agreement remains unchanged. Its definition sites are
-TYPES-STE100-ADMISSION, TYPES-CLASSIFIER, HARNESS-CLASSIFY and SPU-STE100. Spec 02 owns
-representation, transport, artifact grammar and template proof. Test doubles use the
-exact near-side shape and never substitute for a qualified production duty. [CLASS-1
-through CLASS-8, October 18 R10]
+The STE100 duty and its [harness-SPU STE100
+contract](weaver-harness-spu-ste100-contract.md) are retired with the
+`state-management.ste100` election (`state-management-spec-15` section 11), and so are
+its definition sites TYPES-STE100-ADMISSION, TYPES-CLASSIFIER, HARNESS-CLASSIFY and
+SPU-STE100. The lookup of that Spec's section 5 stands in its place. The existing
+label-scoring agreement remains unchanged. [CLASS-1 through CLASS-8, October 18 R10]
 
 The seed/boot and structured-read contracts are specified in this combined unit. Spec 05
 supplies the tool-pair contract, consumed by the shared file_pair channel. Its
@@ -495,11 +495,13 @@ PLAN-6]
 These additions apply at the [foundation cutover][cutover]. Until then, each previous
 serving clause remains applicable.
 
-**OPERATION-AGREEMENT.** RepairLedger can be used by a lifecycle caller under its
-existing earlier bound. A correct refusal grants no successful answer and sets no
-component halt. This set changes no wind-down pass count, summary policy or lifecycle
-schedule. Such wiring belongs to the loop. A broken classifier or carry still fails the
-run and permits no save publication. [CLASS-8, CLASS-9, FLOW-4, PERSIST-4, R20-12]
+**OPERATION-AGREEMENT.** RepairLedger is retired with classifier repair: where the
+adapter cannot put a text into STE, it answers `untranslated` to the loop, which chooses
+what follows (`state-management-spec-15` VB-LOOP). This set changes no wind-down pass
+count, summary policy or lifecycle schedule. Such wiring belongs to the loop. A broken
+carry
+still fails the run and permits no save publication. [CLASS-8, CLASS-9, FLOW-4,
+PERSIST-4, R20-12]
 
 In harness-gate contract sections 3 and 4, state-management operation refusals use the
 same single external close and existing named stopped client shape. They do not create
