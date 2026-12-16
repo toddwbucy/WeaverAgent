@@ -245,7 +245,8 @@ save point alone.
 **The `Seeding` binding**, on the operator's ruling of 2026-12-02. A third kind beside
 serving and diagnostic, which only admin's `install-state` verb stands, `seed` renamed
 on the operator's ruling of 2026-12-11 and kept as its alias while the service speaks
-version 8 (`weaver-admin-Spec` sections 4 and 6). The binding keeps its name. Its enter
+version 8 or 9 (`weaver-admin-Spec` sections 4 and 6).
+The binding keeps its name. Its enter
 carries the prompt's text, the bytes `install-state` judged, the laid schema as every
 serving enter carries it (below), and no gate instruction, no SPU
 instruction, no loop and no lineage: the run restores no save point and seats nothing,

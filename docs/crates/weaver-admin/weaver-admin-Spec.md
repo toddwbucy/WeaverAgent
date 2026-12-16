@@ -271,8 +271,8 @@ rulings of 2026-12-11, `lay-schema`, which lays the agent's schema file once and
 the declaration's `[state-schema]` beside it (section 4, the schema, laid), with the
 agent name as the one further argument, which every verb
 takes. `seed` is renamed `install-state` on the operator's ruling of 2026-12-11, the old
-word kept as its alias while the service speaks version 8 (section 4, the prompt and the
-save points).
+word kept as its alias while the service speaks version 8 or 9 (section 4, the prompt
+and the save points).
 **The verbs are the application layer's primitives,
 and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
 each verb keeps one promise and does inside the agent only what that promise needs, and

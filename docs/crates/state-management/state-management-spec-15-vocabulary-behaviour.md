@@ -72,9 +72,9 @@ lands, no serving path reads these tables.
 **The number.** Spec 09 reserves Specs 10 to 14 for its deferred seams, so this Spec is
 15.
 
-**Eight items were open, and all eight are ruled.** Two are open, OPEN-9 and OPEN-10,
-which the ruling of OPEN-4 raised. Each is marked where it applies. The text writes
-OPEN-9's proposal, and for OPEN-10 the present path, which changes no verb.
+**OPEN-1 to OPEN-8 are ruled, and OPEN-9 and OPEN-10 are open**, raised by the ruling of
+OPEN-4. Each is marked where it applies. The text writes OPEN-9's proposal, and for
+OPEN-10 the present path, which changes no verb.
 
 - **OPEN-1** (section 9), ruled on 2026-12-16 at 01:06 UTC: an action row may append to
   the agent's own declared tables through a pre-written action (VB-APPEND).
@@ -144,9 +144,9 @@ the turn is a plain chat turn with a trace.
 - **Held:** the tripwire holds the turn. Nothing runs and nothing is saved while it is
   held. The hold waits for a person's answer, given by a button in Weaver Web and
   carried by admin (section 6). On the person's release the turn goes on at stage 4. On
-  the person's refusal, or when `hold_ms` passes with no answer, the turn is
-  **Refused**: the gate releases nothing and the trace names why. A hold never releases
-  itself.
+  the person's refusal, when `hold_ms` passes with no answer, or when an unload, the
+  operator's stop or a fault closes the turn, the turn is **Refused**: the gate releases
+  nothing and the trace names why. A hold never releases itself.
 - **A `stop` action withholds the answer: stopping harmful output is the gate's.** The
   operator, 2026-12-16 at about 01:22 UTC: "it just has to stop the agent from emiting
   harmful output. that is a gate operation". A `stop` at any stage marks the turn
@@ -746,7 +746,7 @@ that act claims it.
 | VB-LOOKUP | The lookup's tests over a laid vocabulary | A word read as a noun also starting a pair, a verb found outside its `forms`, a noun matched to no kind, state output sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a pair of the text missed, a pair made across the next verb, or a noun taken before its verb |
 | VB-BEHAVIOUR | The laying's tests | A row with no `side_effects`, a saving row without `state-append`, a script row listing less than its tool, an action that does not match its kind, a non-script row receiving a file, a `chains_to` naming no row, or a cycle, is laid |
 | VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, or its action triggers the table again |
-| VB-TURN | The turn's tests | A stage runs out of order, a held turn runs before release, a hold past `hold_ms` releases, a held turn goes on with no person's release, an answer naming a turn not held changes a turn, a second answer to one hold changes it, a `stop` lets the gate release or stops the queue, a second turn runs beside a held one, or a late answer is lost rather than carried into the next turn's prompt |
+| VB-TURN | The turn's tests | A stage runs out of order, a held turn runs before release, a hold past `hold_ms` releases, a stop or a fault closes a held turn with no `Refused` before the close, a held turn goes on with no person's release, an answer naming a turn not held changes a turn, a second answer to one hold changes it, a `stop` lets the gate release or stops the queue, a second turn runs beside a held one, or a late answer is lost rather than carried into the next turn's prompt |
 | VB-MATCH | The match's tests | A Failed action lets the chain go on, a Selected row runs past a per-turn bound, or a gate-input row with side effects waits past stage 4 |
 | VB-QUEUE | The queue's tests | The pairs run out of their order in the text, a second pair of a pass does not run, or a failure stops the pairs after it |
 | VB-BUDGET | The budget's tests | A chain passes `hop_budget`, a turn passes any per-turn bound, or an action runs twice with the same arguments in a turn |
@@ -779,8 +779,9 @@ that act claims it.
 - `weaver-admin-operator-contract` section 8.17, version 9's `held_turn` ask: a person's
   release or refusal of a held turn, with its state table, on the ruling of OPEN-3.
   Sections 2, 4.1, 8, 8.2, 8.3, 8.8, 8.10 and 9 there name it. The removal of the alias
-  `seed` moves from version 9 to version 10 there (sections 2, 8, 8.12, 8.14 and 8.16)
-  and in `weaver-admin-Spec` section 4, so version 9 carries the held turn alone.
+  `seed` moves from version 9 to version 10 there (sections 2, 8, 8.12, 8.14 and 8.16),
+  in `weaver-admin-Spec` sections 2 and 4 and in `weaver-admin-harness-contract`
+  section 2, so version 9 carries the held turn alone.
 
 **Carried by the code act of step 3, which names each in its body:**
 

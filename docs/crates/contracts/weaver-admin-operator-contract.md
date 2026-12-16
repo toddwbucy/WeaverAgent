@@ -2047,7 +2047,7 @@ alias of `install-state`, and reading the grant of `seed`. Version 10 drops `see
 the grant of `seed` and the root program's word `seed`, and states how a service of
 version 10 answers an older connection's `install_prompt` and `seed_state`, which run the
 `seed` line as written. The binding `Seeding` and the answers `PromptSeeded` and
-`StateSeeded` keep their names at version 8.
+`StateSeeded` keep their names at versions 8 and 9.
 
 **`lay_schema`**, then the bytes:
 
@@ -2256,8 +2256,8 @@ is refused. No ask of versions 1 to 8 changes shape, and `seed_state` stays
 connection below version 9, `held_turn` is `ask_unknown`. The ask goes through two
 fixed root lines under sudo, with no caller-chosen argument:
 `weaver-admin release-turn <agent>` and `weaver-admin refuse-turn <agent>`
-(`weaver-admin-Spec` sections 2 and 4). The held turn's identity travels on standard
-input.
+(`weaver-admin-Spec` sections 2 and 4, to be added by the code act). The held turn's
+identity travels on standard input.
 
 **Who may answer.**
 
@@ -2287,8 +2287,8 @@ input.
   grant read in the request, machine A's one run at a time, so it is `busy` beside any
   run but a `show`, then `started`, then `ran` or `fault`, listed in `standing` and kept
   as `ended`. A run that stands while a turn is held is short, or ends the hold, as an
-  unload does, so Weaver Web asks again on `busy` until the hold is cleared (the
-  invariants below).
+  unload or a stop does, so Weaver Web asks again on `busy` until the hold is cleared
+  (the invariants below).
 - **The service writes one line to the root program's standard input**: exactly
   `{"run":"<run>","turn":"<turn>"}` with the ask's two values and no other member, the
   principal left out, then the end of input.
@@ -2322,16 +2322,19 @@ agent runs one turn at a time.
 | Held | | A `refuse` naming its run and turn | Refused: `Refused`, naming the answer's line and the uid sudo reports |
 | Held | | `hold_ms` passes on the harness's monotonic clock | Refused: `Refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
 | Held | | A leave the harness receives, graceful or forced | Refused: `Refused`, naming the unload, before the leave goes on |
+| Held | | The operator's stop (`weaver-admin-harness-contract` section 3, stop the turn) | Refused: `Refused`, naming the stop, written before the turn's close |
+| Held | | A fault that closes the turn in flight (`weaver-admin-Spec` section 3, S3) | Refused: `Refused`, naming the fault, written before the turn's close |
 | Held | | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | None: the turn ends with the run, and no record of the hold's end is written |
 | Released | A release | Any answer | `NotHeld`. The turn goes on at stage 4 |
-| Refused | A refusal, `hold_ms` or an unload | Any answer | `NotHeld`. The gate releases nothing to the dialer |
+| Refused | A refusal, `hold_ms`, an unload, a stop or a fault | Any answer | `NotHeld`. The gate releases nothing to the dialer |
 
 **The invariants:**
 
 - **One end per hold, the deadline first.** The harness measures `hold_ms` from the
   hold on its monotonic clock, as it measures every deadline
   (`state-management-spec-09` CLOCK). The first of a release, a refusal, a leave the
-  harness receives and the deadline ends the hold. The harness checks the deadline when
+  harness receives, the operator's stop, a fault that closes the turn and the deadline
+  ends the hold. The harness checks the deadline when
   it honours an answer, as it writes the answer's record, and whenever it runs past the
   deadline it ends the hold as `hold_ms`'s at once, before it reads anything else. So
   an answer honoured after the deadline is `NotHeld`, and a leave read after it goes on
@@ -2343,7 +2346,8 @@ agent runs one turn at a time.
   answers the dialer. The `Held` record names the run, the turn, the risky words, the
   English and its STE, and the time `hold_ms` ends, so Weaver Web can show the hold from
   the trace. The trace is the worker's alone to author.
-- **A caller clears a hold** on the trace's `Released` or `Refused` for it, on a
+- **A caller clears a hold** on the trace's `Released` or `Refused` for it, whatever
+  the `Refused` names (a person, `hold_ms`, an unload, a stop or a fault), on a
   `NotHeld` answer naming it, on the trace's first record of a later run, or on a
   `show` asked after it read the `Held` record that answers `Unloaded`. A worker that
   dies, or one an escalation ends, writes no record of the hold's end, so the last two
@@ -2480,7 +2484,8 @@ Install state lays; and an answer to another agent's turn.
   act of `state-management-spec-15`. Section 8.17 here, with sections 2, 4.1, 8, 8.2,
   8.3, 8.8 and 8.10, lands in that Spec's pull request, docs only. So does the move of
   `seed`'s removal from version 9 to version 10, in sections 2, 8, 8.12, 8.14 and 8.16
-  here and `weaver-admin-Spec` section 4, so version 9 carries the held turn alone. The
+  here, `weaver-admin-Spec` sections 2 and 4 and `weaver-admin-harness-contract`
+  section 2, so version 9 carries the held turn alone. The
   code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the two
   root lines), `weaver-admin-harness-contract` section 3 (the seventh exchange) and
   `weaver-trace-Spec` section 3 (the hold's records). Weaver Web's half is the other
