@@ -1260,6 +1260,23 @@ for g in $LIB_GLOBS; do
     fi
   done
 done
+# **A name the stack no longer carries goes too**, whether or not the build
+# still makes it: LIB_RETIRED_GLOBS (deploy/engine-libraries.sh) names the
+# engine's `common` library, which an install of the v1.1.1 pin before the
+# globs were narrowed carried. It is removed the same way, under the window,
+# kept in the backup's lib/ and put back by a rollback.
+for g in $LIB_RETIRED_GLOBS; do
+  for f in "$LIB_DIR"/$g; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    name=${f##*/}
+    LIB_STALE+=("$name")
+    if [ -L "$f" ]; then
+      stale_links=$((stale_links + 1))
+    else
+      printf '  %-22s REMOVED  %s\n' "$name" "$(sha256sum < "$f" | cut -c1-12)"
+    fi
+  done
+done
 [ "$stale_links" -eq 0 ] || printf '  %-22s %s to remove\n' "(stale links)" "$stale_links"
 # **The loader's entry is bootstrap's and is left as it stands**; a box
 # missing it gains the entry bootstrap writes, and a rollback removes it.

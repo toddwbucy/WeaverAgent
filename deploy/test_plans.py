@@ -1205,7 +1205,9 @@ elif name == 'cargo':
         lib = out / 'lib'
         (lib / 'cmake').mkdir(parents=True)
         (lib / 'pkgconfig').mkdir()
-        for stem, version in (('libllama', '0.0.1'), ('libggml', '0.9.1')):
+        # libllama-common is the engine's shared `common` library, which a
+        # build since the v1.1.1 pin makes and the stack never carries.
+        for stem, version in (('libllama', '0.0.1'), ('libggml', '0.9.1'), ('libllama-common', '0.0.1')):
             (lib / f'{stem}.so.{version}').write_text(f"fixture {stem} {os.environ.get('ENGINE_BUILD', 'a')}")
             (lib / f'{stem}.so.0').symlink_to(f'{stem}.so.{version}')
             (lib / f'{stem}.so').symlink_to(f'{stem}.so.0')
@@ -8098,6 +8100,8 @@ esac
         self.assertEqual(lib["libllama.so.0"], "libllama.so.0.0.1")
         self.assertEqual(lib["libllama.so"], "libllama.so.0")
         self.assertNotIn("libcuda.so.1", lib)
+        # The engine's `common` library is built and never carried.
+        self.assertEqual([n for n in lib if n.startswith("libllama-common")], [])
         listed = [line for line in (DEPLOY / "deployed-copy.txt").read_text().splitlines()
                   if line and not line.startswith("#")]
         self.assertEqual(sorted(p.name for p in (carried / "deploy").iterdir()),
@@ -9196,6 +9200,30 @@ esac
         with open(root_owned, "rb") as handle:
             digest = hashlib.sha256(handle.read()).hexdigest()
         self.assertEqual(facts["gate-con"], f"{digest} {root_owned}")
+
+    def test_the_engines_common_library_is_not_installed_and_a_carried_one_goes(self):
+        """**The stack carries no libllama-common** (deploy/engine-libraries.sh,
+        weaver-spu-Spec section 1.1): the build makes it, as v1.1.1's
+        `common` feature does, and an update neither plans nor installs it.
+        A copy an earlier install carried is planned REMOVED, removed into
+        the backup's lib/ with its links, though the build still makes it.
+        Perturbations: widen LIB_GLOBS back to `libllama*.so*` and the
+        library is planned NEW and installed; drop LIB_RETIRED_GLOBS's loop
+        and the carried copy stays."""
+        (self.lib_dir / "libllama-common.so.0.0.1").write_text("fixture libllama-common carried")
+        (self.lib_dir / "libllama-common.so.0").symlink_to("libllama-common.so.0.0.1")
+        (self.lib_dir / "libllama-common.so").symlink_to("libllama-common.so.0")
+        result = self.library_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(re.findall(r"^ +libllama-common\S* +(?:NEW|CHANGED)\b.*$", result.stdout, re.M), [])
+        digest = hashlib.sha256(b"fixture libllama-common carried").hexdigest()[:12]
+        self.assertIn(f"  {'libllama-common.so.0.0.1':<22} REMOVED  {digest}\n", result.stdout)
+        self.assertIn(f"  {'(stale links)':<22} 2 to remove\n", result.stdout)
+        self.assertEqual(sorted(p.name for p in self.lib_dir.iterdir() if p.name.startswith("libllama-common")), [])
+        self.assertTrue((self.lib_dir / "libllama.so.0.0.1").is_file())
+        backup, = self.root.glob("backup-*")
+        self.assertEqual((backup / "lib" / "libllama-common.so.0.0.1").read_text(), "fixture libllama-common carried")
+        self.assertEqual(os.readlink(backup / "lib" / "libllama-common.so"), "libllama-common.so.0")
 
     def test_a_name_the_build_no_longer_makes_is_removed_and_put_back_by_a_rollback(self):
         """**The library directory ends holding the build's engine and no
