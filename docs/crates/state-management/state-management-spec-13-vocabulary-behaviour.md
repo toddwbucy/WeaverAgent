@@ -1,8 +1,8 @@
-# State management Spec 10 - The vocabulary table and the behaviour tables
+# State management Spec 13 - The vocabulary table and the behaviour tables
 
 **Status:** DRAFT, for review. It authorizes no code until it merges.
 
-**Version:** 0.1 **Date filed:** 2026-12-16 **Document ID:** state-management-spec-10
+**Version:** 0.1 **Date filed:** 2026-12-16 **Document ID:** state-management-spec-13
 **Parent:** state-management-primitives-PRD
 
 ## 0. What this document is
@@ -57,10 +57,16 @@ their code stand as they are until the code act of step 3 retires them (section 
 whether it lands before the foundation cutover (FOUNDATION-TRANSITION) or at it. Until it
 lands, no serving path reads these tables.
 
-**Two items are open for the operator's ruling.** Each is marked OPEN where it applies:
+**The number.** Spec 09 reserves Specs 10, 11 and 12 for its deferred seams, so this
+Spec is 13.
 
-- **OPEN-1** (section 9): whether an action's save may land in a declared table.
-- **OPEN-2** (section 5): whether a reply carries one pair or several.
+**Three items are open.** Each is marked OPEN where it applies:
+
+- **OPEN-1** (section 9), the operator's to rule: whether an action's save may land in a
+  declared table.
+- **OPEN-2** (section 5), the operator's to rule: whether a reply carries one pair or
+  several.
+- **OPEN-3** (section 6): the path by which a person releases or refuses a held turn.
 
 ## 1. The design in one view
 
@@ -207,6 +213,9 @@ pair.
 
   Three more checks tie the action to its kind:
   - a `save` row has a `saves` key and a `null` `action`;
+  - no `saves` key is the name of a declared table of the laid schema or of a fixed
+    table, since a keyed entry under a declared table's name is judged as that table
+    (`weaver-state-Spec` section 4);
   - a `script` row's `action` names a `tools` row;
   - a `named-query` row's `action` names a query of the agent's laid schema.
 
@@ -215,8 +224,10 @@ pair.
   saves, on the ruling of 2026-12-14 ("world, model, operator"). It uses the trace's
   spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE): `external` for a dialer's gate
   input, which the ruling calls world, `operator` for the operator's, and `model` for
-  model output. For state output it is the origin of the state the text came from. It
-  rides the `state.write` event's envelope (section 9).
+  model output. For state output it is the origin of the state the text came from. On a
+  `next` hop the text is the previous action's output: a script's output is `tool`, and
+  a named query's answer carries the origin of the state it read, as state output does.
+  The origin rides the `state.write` event's envelope (section 9).
 
 ## 4. The supervisory table
 
@@ -245,6 +256,8 @@ of them is refused whole:
 - **Each supervisory row governs a row that exists:** the side's table holds a row with
   its pair.
 - **No `next` names a gate-input row.** Gate input is only the gate's text.
+- **Every supervisory and `tools` row carries its approval:** `approved_by` and
+  `approved_at` are set. A row without them is refused.
 - **The cycle check:** the `next` links, row to row, form no cycle. Each link names one
   row, so the graph is known when the tables are saved.
 - **The gate-input side-effect check**, on the operator's ruling of 2026-12-14 at 19:39
@@ -309,6 +322,12 @@ the operator asked for.
   the raw English holds a `risky_words` word, and the turn's STE holds none of the
   `risky_verb` values that word's rows name. The turn is then held for a person (the
   Held state of section 1). Nothing on the turn runs until the person releases it.
+- **OPEN-3: how a person releases or refuses a held turn.** No interface carries that
+  answer today. The proposal is that the person answers in Weaver Web, and admin-con
+  carries the answer to the agent through a verb of `weaver-admin-operator-contract`.
+  That is a cross-process protocol, so its state table is written in that contract
+  before any code. Until it is settled, the code act does not hold a turn for longer
+  than its own bound.
 - **It classifies nothing beyond holding a turn for a person.** A paraphrase the table
   does not hold slips past it, which is why it is a tripwire and not a guard.
   `weaver-harness-Spec` section 6 says the same.
@@ -453,9 +472,9 @@ that act claims it.
 | VB-VOCAB | The seeding's tests | A row whose scheme digest differs from the rest is saved, a noun maps to two kinds, or a `name` names no kind |
 | VB-LOOKUP | The lookup's tests over a seeded vocabulary | A verb found outside its `forms`, or a noun matched to no kind |
 | VB-BEHAVIOUR | The seeding's tests | A row with no `side_effects`, a saving row without `state-append`, a script row listing less than its tool, or an action that does not match its kind, is saved |
-| VB-SUPERVISORY | The save-time checks' tests | A cycle is saved, a supervisory row governs no row, a `next` names a gate-input row, or a gate-input row with side effects and no supervisory row is saved |
+| VB-SUPERVISORY | The save-time checks' tests | A cycle is saved, a supervisory row governs no row, a `next` names a gate-input row, a gate-input row with side effects and no supervisory row is saved, or a supervisory or `tools` row without its approval is saved |
 | VB-HOP | The hop's tests | A fourth hop runs, a Failed action lets the chain go on, or a held turn runs before release |
-| VB-SAVE | The save's tests | A save lands without its trace event first, or changes an existing event |
+| VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, lands under a declared table's name, or carries the side's origin on a `next` hop |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
 | VB-TOOLS | The script runner's tests | Bytes swapped after the digest run, or a digest mismatch runs |
 | VB-SETTINGS | The seeding's tests | A `hop_budget` other than 3 is seeded |
@@ -489,9 +508,13 @@ that act claims it.
   include `Loops/ste-conversion-loop.md` 2.04 (admin refuses tools without the election),
   the mark coordinator and HARNESS-LEDGER in `weaver-harness-Spec-amendment`, and the
   binding's rows in `weaver-state-Spec-amendment` and `weaver-trace-Spec-amendment`.
-  The proposal is that a seeded vocabulary stands where the election stood.
+  Also Spec 06 RELOAD-CLASSIFY, which needs the STE100 process standing and refuses
+  `classifier_not_admitted` without it, with its state table rows, and Spec 07 SCOPE,
+  which reads Spec 02's classifier. The proposal is that the lookup over the laid
+  vocabulary stands where the election and its classifier stood.
 - `weaver-harness-Spec` section 6: the harness runs a hop after a decode, and the
   tripwire runs there.
 - `weaver-gate-Spec`: the script runner, past the gate.
+- `weaver-admin-operator-contract`: the held turn's release, once OPEN-3 is settled.
 - `weaver-trace-Spec` section 3: the kind a hop records, and TRACE-ENVELOPE's origin
   member if the act lands before the cutover.

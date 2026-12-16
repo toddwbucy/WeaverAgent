@@ -22,9 +22,9 @@ as its own SPU process behind its own Unix socket. It applies at the [foundation
 cutover][cutover]. Until then the previous serving contracts apply. The label-scoring,
 residency and decode agreements retain their distinct duties. [CLASS-2, SEAM-2, R10]
 
-**The checker is replaced for now** by the plain lookup of `state-management-spec-10`
+**The checker is replaced for now** by the plain lookup of `state-management-spec-13`
 (VB-LOOKUP), on the operator's word of 2026-12-14 that the classifier adapter "can be
-out for now". The code act of Spec 10's step 3 retires the `state-management.ste100`
+out for now". The code act of Spec 13's step 3 retires the `state-management.ste100`
 election and this agreement's checker. Until that act lands, a declaration that elects
 the binding stands the checker as this agreement states. After it, no SPU stands as the
 checker until a classification adapter returns in its own Spec.

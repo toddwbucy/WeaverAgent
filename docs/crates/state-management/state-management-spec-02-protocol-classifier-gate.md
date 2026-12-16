@@ -30,12 +30,12 @@ when placed in its owning document. A document merge alone neither activates the
 classifier nor retires the working seeding path.
 
 **The model-based binder is replaced for now** by the plain lookup of
-`state-management-spec-10` (VB-LOOKUP), on the operator's word of 2026-12-14 that the
+`state-management-spec-13` (VB-LOOKUP), on the operator's word of 2026-12-14 that the
 classifier adapter "can be out for now ... for now, we're going to rely on STE and some
-static rules". The scheme of section 1 stands, and Spec 10 section 2 maps its verb
+static rules". The scheme of section 1 stands, and Spec 13 section 2 maps its verb
 entries and `technical_names` into its vocabulary table field by field. A classification
 adapter may return later, in its own Spec. The `state-management.ste100` election and
-its checker stand as written until the code act of Spec 10's step 3 retires them.
+its checker stand as written until the code act of Spec 13's step 3 retires them.
 
 ## 1. Ownership and the scheme
 

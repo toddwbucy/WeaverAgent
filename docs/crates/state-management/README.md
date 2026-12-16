@@ -24,8 +24,9 @@ merge of the specifications precede their implementation.
 ## PRD and Specs
 
 The writing order is foundation, protocol, pairs, marks/place, plan, selection, then
-qualification. Spec 10, the vocabulary and behaviour tables, came after them, on the
-operator's approval of 2026-12-15. Foundation incorporates the earlier flow, store/read and persistence
+qualification. Spec 13, the vocabulary and behaviour tables, came after them, on the
+operator's approval of 2026-12-15. Specs 10 to 12 stay reserved for Spec 09's deferred
+seams. Foundation incorporates the earlier flow, store/read and persistence
 source drafts. Numbers 03 and 04 are therefore not separate Specs. Conditional later
 work remains at the deferred seams already named by the PRD and these Specs.
 
@@ -39,7 +40,7 @@ work remains at the deferred seams already named by the PRD and these Specs.
 | [State Management Spec 07 - Locked Plan and Forward Flags](state-management-spec-07-plan-forward-flags.md) | 0.22 |
 | [State Management Spec 08 - Sort and Selection Primitives](state-management-spec-08-sort-selection.md) | 0.15 |
 | [State Management Spec 09 - Evidence and Qualification Boundary](state-management-spec-09-qualification-costs.md) | 0.13 |
-| [State management Spec 10 - The vocabulary table and the behaviour tables](state-management-spec-10-vocabulary-behaviour.md) | 0.1 |
+| [State management Spec 13 - The vocabulary table and the behaviour tables](state-management-spec-13-vocabulary-behaviour.md) | 0.1 |
 
 ## Owning amendments and the STE100 contract
 
