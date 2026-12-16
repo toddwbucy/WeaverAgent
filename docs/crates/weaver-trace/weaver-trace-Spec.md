@@ -1742,16 +1742,17 @@ members:
   longer text at the last character boundary within the bound and writes the whole
   text's length as `text_bytes`, absent where nothing was cut. The recorder refuses a
   `text` past the bound before the line takes a sequence, as a second wall. It is the
-  text the lookup read: the input's STE after the tripwire for `gate_input`, the
-  intent's STE for `model_output`, the action's answer for `state_output`, and the text
-  the rule read for `supervisory`. **An external tool's answer whose tool translates
-  returns** carries, on the same record, `translation`: the STE the lookup read
-  (`{"ste": ...}`, under the same bound and cut as `text`), or `"untranslated"`, and
-  `translate_ns`, the adapter decode's time (`state-management-spec-15` VB-TOOLS). Both
-  are absent on every other record. Every pass writes at least one record, a `no_match`
-  with no `pair` where the text held none, so a reader can show why a pair matched or
-  why a pass found none. A `held` record's `ste` is the same text as its turn's
-  `gate_input` pass reads, written there because the pass runs only after the hold.
+  text the pass read: the input's STE after the tripwire for `gate_input`, the intent's
+  STE for `model_output`, the action's answer for `state_output`, and the text the rule
+  read for `supervisory`. **An external tool's answer whose tool translates returns**
+  keeps the answer as the tool returned it in `text`, and the lookup reads its
+  `translation`, on the same record: the STE (`{"ste": ...}`, under the same bound and
+  cut as `text`), or `"untranslated"`, with `translate_ns`, the adapter decode's time
+  (`state-management-spec-15` VB-TOOLS). Both are absent on every other record. Every
+  pass writes at least one record, a `no_match` with no `pair` where the text held none,
+  so a reader can show why a pair matched or why a pass found none. A `held` record's
+  `ste` is the same text as its turn's `gate_input` pass reads, written there because
+  the pass runs only after the hold.
 - **The pair's place:** `at`, the pair's place in its text's queue, from 0 (VB-QUEUE),
   and `pair` (`verb`, the `noun` as found, and its `noun_kind`), absent where the text
   held no pair, whose one `no_match` record has `at` 0. A supervisory match has no pair
@@ -1779,9 +1780,10 @@ members:
   failed by `causal_parent`, and the member's `LandingRefused` answer is not a record of
   its own.
 - **The time:** `started_ns`, the harness's monotonic reading when the match's lookup
-  began, and `script_ns`, a script's own time where one ran. So VB-TIME's figure for one
-  match is the envelope's `monotonic_ns`, less `started_ns`, less `script_ns`, all from
-  the record.
+  began, or, for a translated pass's first record, when the pass began, before the
+  adapter's decode; `script_ns`, a script's own time where one ran; and `translate_ns`.
+  So VB-TIME's figure for one match is the envelope's `monotonic_ns`, less `started_ns`,
+  less `script_ns` and `translate_ns` where present, all from the record.
 
 **`turn.path` and `match` cross the state tee by the election, as envelopes only**
 (section 11). The election decides whether the envelope crosses, as for every kind:

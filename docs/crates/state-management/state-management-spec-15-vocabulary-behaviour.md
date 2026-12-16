@@ -172,11 +172,11 @@ a match and the matches its answers start.
 
 | State | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
-| Lookup | A side's text is ready: the input's STE after the tripwire, the intent's STE, or an action's answer | The lookup finds every pair of the text, in text order (VB-QUEUE), and each pair is one match; a text with no pair is one match, NoMatch with no pair, at place 0. A pair's match is Selected when the side's table holds a row for it and, for an answer, its parent's `chains_to` names it; NoMatch otherwise. An answer marked `external` is looked up only as its STE, where its tool translates returns, and is otherwise one match, NoMatch with no pair (VB-ORIGIN, rule 4) | The lookup reads the side's own table only; every pair it finds is recorded for the supervisory conditions |
+| Lookup | A side's text is ready: the input's STE after the tripwire, the intent's STE, or an action's answer | The lookup finds every pair of the text, in text order (VB-QUEUE), and each pair is one match; a text with no pair is one match, NoMatch with no pair, at place 0. A pair's match is Selected when the side's table holds a row for it and, for an answer, its parent's `chains_to` names it; NoMatch otherwise. An external tool's answer (its `tools` row placed `external`) is looked up only as its STE, where the row translates returns, and is otherwise one match, NoMatch with no pair (VB-ORIGIN, rule 4). The switch is keyed on the tool's placement, never on the answer's mark | The lookup reads the side's own table only; every pair it finds is recorded for the supervisory conditions |
 | NoMatch | As above, or the text holds no pair | Ended | The pair, if any, is recorded for the supervisory conditions |
 | Selected | A row is in force for the pair | Stopped when running it would pass a per-turn bound or repeat an action (section 7); else Acting, at once, a gate-input row with side effects included (section 4) | One row per pair per side |
 | Acting | The action starts | Acted when it ends inside its bound; Failed otherwise | (none) |
-| Acted | The action ended | Lookup on its answer, on the `state_output` side, after the adapter's pass where its tool translates returns (VB-TOOLS); Ended when there is no answer | Every answer but an untranslated `external` one is looked up and its pairs recorded, even where `chains_to` is empty or the chain has reached `hop_budget`. A pair its parent's `chains_to` does not name is NoMatch. A named pair whose row would take the chain past `hop_budget` is Selected, and leaves to Stopped by Selected's bound check. The one answer never looked up is a supervisory rule's (section 4) |
+| Acted | The action ended | Lookup on its answer, on the `state_output` side, after the adapter's pass where its tool translates returns (VB-TOOLS); Ended when there is no answer | Every answer but an external tool's untranslated one is looked up and its pairs recorded, even where `chains_to` is empty or the chain has reached `hop_budget`. A pair its parent's `chains_to` does not name is NoMatch. A named pair whose row would take the chain past `hop_budget` is Selected, and leaves to Stopped by Selected's bound check. Two answers are never looked up: a supervisory rule's (section 4), and an external tool's that its row does not translate (VB-TOOLS) |
 | Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; an append is refused (`LandingRefused`); a save's or an append's spelled values pass 61440 bytes (`value_bound`); or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on. The trace record of a refused save or append stands, as for any refused landing |
 | Stopped | A bound of section 7 would be passed | Ended | The soft stop: the trace names the bound |
 | Ended | (as above) | (none) | (none) |
@@ -336,12 +336,15 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
    `gate_input` and `model_output` tables only as the model's STE rendering of them,
    marked `model`, and the link lets a rule still see the outside root. An action's
    answer is looked up at `state_output` as it is (section 1), so it keeps its own mark
-   there, and **the world's text drives no row without the translation**, on the
-   operator's ruling of 2026-12-16 at about 14:16 UTC. In his words of about 14:15 UTC,
-   a tool's return from outside is not put into STE by default: "You just send it back
-   to the model. The STE translation is just for internal processes and the prompt". But
-   "it may depend", so "the operator can say, hey, when we get a return tool call from
-   the outside from this particular tool, it gets STE translation or it does not".
+   there, and **an external tool's return drives no row without the translation**, on
+   the operator's ruling of 2026-12-16 at about 14:16 UTC. In his words of about 14:15
+   UTC, a tool's return from outside is not put into STE by default: "You just send it
+   back to the model. The STE translation is just for internal processes and the
+   prompt". But "it may depend", so "the operator can say, hey, when we get a return
+   tool call from the outside from this particular tool, it gets STE translation or it
+   does not".
+   - **The switch is keyed on the tool's placement**, never on the answer's mark: it
+     reaches the answer of a `tools` row placed `external`, and no other answer.
    - **An external tool's answer, with `translate_returns` off** (the default), goes
      into the next decode's context as it is and is not looked up: one match, NoMatch
      with no pair, so it selects no row and gives the supervisory conditions no pair.
@@ -353,7 +356,9 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
      below, and follows the off rule: it goes into the context and is not looked up. A
      gate input stored as its STE is the model's rendering, `model`, and is looked up
      as any answer.
-   - **An internal tool's output** is internal and is looked up as any answer.
+   - **An internal tool's output** is looked up as any answer, whatever its mark: one
+     that holds a copy of the person's English is marked `external` by rule 3 and is
+     still looked up, since it is no external tool's return.
 
 **Where the link lives.**
 
@@ -400,11 +405,12 @@ text is a JSON string.
   handed item: a text, a read's value, a query's row or whole answer, or a recall's
   event. It keeps that item's mark, whatever the mark, and names that item's record.
 - **A held copy** is a value that holds, at any depth, a member or an element whose
-  canonical form equals a handed item's, or a JSON string that contains a handed text's
-  bytes. It takes the least trusted of the producer's mark and the held items' marks,
-  and names the held items' records. A held copy only lowers a mark. An item whose
-  canonical form is under 8 bytes is matched as the whole value only, since inside a
-  larger value it would match by chance.
+  canonical form equals a handed item's, or a JSON string whose decoded value contains a
+  handed text's decoded bytes. It takes the least trusted of the producer's mark and the
+  held items' marks, and names the held items' records. A held copy only lowers a mark.
+  A text under 8 bytes as decoded, or another item whose canonical form is under 8
+  bytes, is matched as the whole value only, since inside a larger value it would match
+  by chance.
 - **A value that matches several handed items**, whole or held (the gate's `"yes"` and
   the model's `"yes"`), takes the least trusted of their marks, and names every match.
 - **Anything else is derived.** It carries the producer's mark and names the records of
@@ -424,13 +430,14 @@ harness's or the loop's mark: a refusal or a kill in its own word, its own funct
 and the loop's inward callables (the calculator and recall of `weaver-internal`).
 
 **Where a tool stands is the operator's placement**, on his words of about 14:08 UTC:
-"it depends on where the operator puts the script". **An internal tool** is an
-autonomic process the operator places inside the agent, part of the loop's processing:
-his example is "the script we need to write to properly format a prompt with the state
-and translations before it goes to the model". **An external tool** is "a reference
-book on a shelf that the agent calls when it needs it", such as a shared GraphRAG, whose
-access is governed outside the agent, by firewall rules and identity and access
-management. "The model never knows about the second but is aware of the first."
+"it depends on where the operator puts the script". **An internal tool** is an autonomic
+process the operator places inside the agent, part of the loop's processing: his example
+is "the script we need to write to properly format a prompt with the state and
+translations before it goes to the model". **An external tool** is "a reference book on
+a shelf that the agent calls when it needs it", such as a shared GraphRAG, whose access
+is governed outside the agent, by firewall rules and identity and access management.
+"The model never knows about the second [the internal script] but is aware of the first
+[the external GraphRAG]".
 
 - **An internal tool's output is internal**: `tool`, or `loop` where the loop's own
   code is the process, linked to what it was given, by the copy rules above. A verbatim
@@ -438,7 +445,12 @@ management. "The model never knows about the second but is aware of the first."
   nothing outside the agent, and it is never offered to the model (VB-TOOLS).
 - **An external tool's result is `external`, always.** The model knows of it and calls
   it when it needs it, the call leaves through the gate as the agent's request, and its
-  result names the records of what the call was handed as its sources.
+  result names the records of what the call was handed as its sources. **The model
+  reaches a `tools` row through its intent**: its intent's STE holds a pair, the pair's
+  `model_output` row names a `script` action, and the harness runs the tool on that
+  match. `translate_returns` covers those returns. A decode's own shell call is a
+  separate path: it reaches the gate's shell, which is no `tools` row, and its return
+  goes back to the model inside the decode, never translated.
 - **A behaviour row's script follows its `tools` row's placement** (section 7). The
   harness runs it on a match, never the model. Placed `internal`, it is the loop's
   processing and its output is `tool`. Placed `external`, its run is the agent's request
@@ -565,8 +577,8 @@ the pair is a lookup and not a model's judgment:
 - **State output** is read by the lookup as state holds it, with no adapter decode.
   Text that came into state from the adapter, such as a gate input, is already STE. The
   one exception is an external tool's answer whose tool translates returns (VB-TOOLS):
-  the adapter puts it into STE, and the lookup reads that. An `external` answer that is
-  not translated is not looked up (VB-ORIGIN, rule 4).
+  the adapter puts it into STE, and the lookup reads that. An external tool's answer
+  that is not translated is not looked up (VB-ORIGIN, rule 4).
 
 **Saved reasoning text stays English**, on the operator's ruling of 2026-12-16 at 02:55
 UTC (OPEN-5). A `save` whose `receives` is `sentences` stores sentences from the plain
@@ -680,9 +692,14 @@ it is (VB-ORIGIN).
   section 3): `text` is the answer as the tool returned it, `translation` is its STE or
   `untranslated`, and `translate_ns` is the decode's time.
 - **Its bounds.** It follows one action, so `turn_actions` bounds the passes of a turn,
-  and its answer's bytes count toward `turn_bytes` as any answer's. Its time is model
-  time: neither `turn_internal_ms` nor the VB-TIME target counts it, as neither counts
-  a script's own time.
+  and its answer's bytes count toward `turn_bytes` as any answer's, so a turn's passes
+  read at most 65280 bytes at the defaults. The settings stay six, so **the decode's own
+  bound is a constant the code act sets and measures**: an output-token bound on each
+  pass, sized to the STE rendering of a `turn_bytes` answer. A pass that reaches it ends
+  `untranslated`. Its time is model time: neither `turn_internal_ms` nor the VB-TIME
+  target counts it, as neither counts a script's own time.
+- **A supervisory rule's script gets no pass**, whatever its tool's switch: a
+  supervisory rule's answer is never looked up (section 4).
 
 An internal tool is never offered to the model: a `tools` row is run by the harness on a
 match, and the decode's tool rounds reach only the gate's shell (VB-ORIGIN).
@@ -745,7 +762,9 @@ the same per-turn budget.
 
 No internal match spends a model decode: state output is not sent through the adapter
 (section 5) but for a translated external return, which is model time and not counted
-(VB-TOOLS). A script's own time is not counted, since its `timeout_ms` bounds it. The
+(VB-TOOLS). The pass's `started_ns` is taken when the pass begins, before the adapter's
+decode, and the figure subtracts `translate_ns` (`weaver-trace-Spec` section 3). A
+script's own time is not counted, since its `timeout_ms` bounds it. The
 `query` ask's existing bound, `QUERY_TIME_BOUND` at 500 ms (`weaver-state-Spec` section
 4), is not the match's bound. The code act sets a statement bound that keeps a match
 inside 50 ms, and measures it.
@@ -934,7 +953,7 @@ that act claims it.
 | Clause | Instrument | The perturbation it must catch |
 | --- | --- | --- |
 | VB-VOCAB | The laying's tests | A row whose scheme digest differs from the rest is laid, a noun maps to two kinds, or a `name` names no kind |
-| VB-LOOKUP | The lookup's tests over a laid vocabulary | A word read as a noun also starting a pair, a verb found outside its `forms`, a noun matched to no kind, state output sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a pair of the text missed, a pair made across the next verb, or a noun taken before its verb |
+| VB-LOOKUP | The lookup's tests over a laid vocabulary | A word read as a noun also starting a pair, a verb found outside its `forms`, a noun matched to no kind, state output other than a translated external tool's return sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a pair of the text missed, a pair made across the next verb, or a noun taken before its verb |
 | VB-BEHAVIOUR | The laying's tests | A row with no `side_effects`, a saving row without `state-append`, a script row listing less than its tool, an action that does not match its kind, a non-script row receiving a file, a `chains_to` naming no row, or a cycle, is laid |
 | VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, or its action triggers the table again |
 | VB-TURN | The turn's tests | A stage runs out of order, a held turn runs before release, a hold past `hold_ms` releases, a stop or a fault closes a held turn with no `Refused` before the close, a held turn goes on with no person's release, an answer naming a turn not held changes a turn, a second answer to one hold changes it, a `stop` lets the gate release or stops the queue, a second turn runs beside a held one, or a late answer is lost rather than carried into the next turn's prompt |
@@ -944,10 +963,11 @@ that act claims it.
 | VB-SETTINGS | The laying's tests | A non-positive setting or a row naming no setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
 | VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, or a `save` key lands as a declared table's rows |
 | VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a rule's append binding the noun is laid, an install row with an empty `origin` is laid, a value over 61440 bytes reaches the trace, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named append naming one of the eight tables of section 8 proves, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external` |
-| VB-ORIGIN | The harness's tests | A translation of the gate input marked `external`; a verbatim copy, whole or held, of the world's text marked `model`, `loop` or `tool`; a whole-value copy marked other than its source's mark; a derived item, or a copy, with no `derived_from`; a verbatim mix holding the world's text marked other than `external`; an external tool's output marked other than `external`; an internal tool's verbatim copy of a handed text marked other than that text's mark; an internal tool offered to the model; a `derived_from` naming a record the harness did not hand the process; a value matching two handed items marked other than the less trusted; a whole object or array handed and written back unchanged marked other than its source's mark; an untranslated `external` answer looked up or selecting a `state_output` row, or a translated one looked up on its untranslated text |
+| VB-ORIGIN | The harness's tests | A translation of the gate input marked `external`; a verbatim copy, whole or held, of the world's text marked `model`, `loop` or `tool`; a whole-value copy marked other than its source's mark; a derived item, or a copy, with no `derived_from`; a verbatim mix holding the world's text marked other than `external`; an external tool's output marked other than `external`; an internal tool's verbatim copy of a handed text marked other than that text's mark; an internal tool offered to the model; a `derived_from` naming a record the harness did not hand the process; a value matching two handed items marked other than the less trusted; a whole object or array handed and written back unchanged marked other than its source's mark; an external tool's untranslated answer looked up or selecting a `state_output` row, a translated one looked up on its raw text, or an internal tool's answer left unlooked-up for its mark |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, a turn opens a script on the drive, or a laying stands a `tools` row with no `placement`, an internal tool listing an outside reach, a script row naming an internal tool and listing one, or `translate_returns` set on an internal tool |
 | VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 2, 3, 4 and 7; or an `install-tables` changes a row outside the eight tables, lands on a save point other than the next load's, publishes after a failed check, or lands a row before its `state.clear` |
+| VB-TOOLS, returns | The match's tests | An external tool's return looked up on its raw text where its row translates returns, or sent through the adapter where it does not; an internal tool's output or a supervisory rule's answer sent through the adapter; a translated pass's first `match` record without `translation` or `translate_ns`, or another record carrying either; a pass that cannot translate, or reaches its token bound, ending other than NoMatch with no pair and `untranslated` |
 | VB-TIME | A measurement of one internal match | None: a measured figure, reported |
 
 ## 11. Owning-document changes
@@ -988,9 +1008,9 @@ panel and WeaverAnalysis's reader can be written against it:
 - `weaver-admin-operator-contract` section 8.18: the tables-form run's `load` names its
   lineage.
 - `weaver-harness-loop-contract` section 6, step 1: a replay sets aside the clock
-  readings and elapsed times the two kinds carry, `match`'s `started_ns`, `script_ns`
-  and a `turn_internal_ms` bound's value, and a `held` record's `deadline_ns` and
-  `deadline_wall_ms`.
+  readings and elapsed times the two kinds carry, `match`'s `started_ns`, `script_ns`,
+  `translate_ns` and a `turn_internal_ms` bound's value, and a `held` record's
+  `deadline_ns` and `deadline_wall_ms`.
 - `weaver-admin-operator-contract` section 8.17: the hold's records are `turn.path`'s
   states, and the time a caller shows is `deadline_wall_ms`.
 - `weaver-trace-Spec-amendment` TRACE-REGISTRY and `weaver-harness-Spec-amendment`
