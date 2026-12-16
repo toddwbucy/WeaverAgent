@@ -2090,9 +2090,11 @@ check or read-back fails publishes nothing.
   The member's proof at open is the backstop (`weaver-state-Spec` section 3), since
   admin parses no SQL.
 - **`install-state` runs the floor's checks on the nine tables' rows** it carries,
-  refusing `PromptRefused` naming the table and the row before any lock, and refuses a
-  supervisory rule whose named append binds `noun` or `received`. A row of a table some
-  append names must carry a non-empty `origin`, which Install state binds as
+  refusing `PromptRefused` naming the table and the row before any lock. It refuses a
+  supervisory rule whose named append binds `noun`, or binds `received` where the rule's
+  `receives` is not `turn`, since a rule has no single matched noun and receives no text
+  but the turn (`state-management-spec-15` VB-APPEND and section 4). A row of a table
+  some append names must carry a non-empty `origin`, which Install state binds as
   `operator`.
 
 **The runbooks change in D1**, the code child that derives the access rule from
