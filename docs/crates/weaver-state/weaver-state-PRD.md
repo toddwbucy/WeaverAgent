@@ -347,8 +347,10 @@ ruling of 2026-12-11. Weaver Web writes the schema file, admin lays it in the ag
 territory, and the store stands its declared tables at open beside the neutral substrate
 and holds nothing in them that they do not admit. Nothing on the agent's side changes
 the schema, the loop included, and a changed schema is a new agent, so the store
-migrates nothing. That is enforcement by construction, per the operator's ruling of
-2026-10-02: a row a declared table has no place for has nowhere to land, and the trace
+migrates nothing, the one exception being its own `turn` table, which an older save
+point lacks and adopts empty (`weaver-state-Spec` section 4). That is enforcement by
+construction, per the operator's ruling of 2026-10-02: a row a declared table has no
+place for has nowhere to land, and the trace
 still holds it whole. **The neutral substrate stays custody's**: the event row and its
 elected pairs, the envelope and the key paths the tee carried, are a shape with no
 opinion in it. **The typed tables and the selection rules this crate holds today are

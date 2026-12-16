@@ -499,9 +499,11 @@ receives, and the harness makes the third, `null`, from a missed answer
 (`weaver-harness-loop-contract` section 2.2, which states each form, the time bound and
 row order). **Declared tables carry no session**, so the query reads the agent's
 declared tables whole and not the declared session's: it reaches across sessions by its
-definition, as the clause on sessions above admits, and reads no event row, since the
-proof admits no read of the store's own tables. It holds no write. It answers against
-the holdings the stream carried before it, like `shape`, parks never, and is awaited
+definition, as the clause on sessions above admits, and of the store's own tables
+reads only `turn`, `event`, `message` and `part`, across every session the store holds,
+on the operator's ruling of 2026-12-16 at 18:43 UTC (`weaver-state-Spec` section 3). It
+holds no write. It answers against the holdings the stream carried before it, like
+`shape`, parks never, and is awaited
 inside the harness's two seconds, the member's time bound of 500 milliseconds from its
 read of the ask's frame interrupting a query that would run on (`weaver-state-Spec`
 section 4, and `weaver-harness-loop-contract` section 2.2 for what that bound does not

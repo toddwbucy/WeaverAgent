@@ -98,10 +98,11 @@ carried before it, so every distillate sent ahead of the ask is in the
 answer's view and nothing sent after it is.
 
 **Every answer is bounded to the opener's session, and the bound is the
-query's rather than the caller's.** The defect this repairs was invisible:
-queries that read the whole table answered across every session the store file
-had ever held, and the answers looked perfectly well formed. The session the
-load declared rides the channel opener and sits in every read.
+query's rather than the caller's**, except a named query's, which reads the store's
+`turn`, `event`, `message` and `part` across sessions (2026-12-16). The defect this
+repairs was invisible: queries that read the whole table answered across every session
+the store file had ever held, and the answers looked perfectly well formed. The session
+the load declared rides the channel opener and sits in every read.
 
 ## What it refuses
 

@@ -1111,7 +1111,10 @@ run lock. Serving requires read-only fd4 with the raw SQLite dump. Seed refuses 
 any preload door. Diagnostic retains its preload arguments and old schema on a separate
 connection. A mode/protocol mismatch closes before any mutation. Old one-file images and
 old catalogs refuse serving load as unsupported_schema. Recreate old agents under the
-no-old-layout rule, never silently migrate them. [PERSIST-3, PERSIST-5, SCOPE-1, R8]
+no-old-layout rule, never silently migrate them. The one exception is the store's own
+`turn` table, on the operator's ruling of 2026-12-16 at 18:43 UTC: an image whose
+catalog lacks only `turn` adopts with it empty (`weaver-state-Spec` section 4).
+[PERSIST-3, PERSIST-5, SCOPE-1, R8]
 
 Install mode, under STATE-INSTALL, requires read-only fd4 with the selected image, as
 serving does, and refuses any preload door. This is the operator's ruling of 2026-11-02

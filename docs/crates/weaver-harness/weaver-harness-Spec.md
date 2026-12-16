@@ -1059,6 +1059,19 @@ row that matches, and the harness opens that loop's pass only once the turn befo
 has closed, in whatever loop. The stop takes every arm, in name order, under the one
 shared deadline.
 
+**Each channel's current conversation is the harness's to hold while a serving run
+stands**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC. A channel is
+a route, named by its `position`. The enter names each channel's conversation as admin
+keeps it, and the harness authors one `conversation.set` for each, directly after the
+`admin.act` records, then holds them. Admin's `set-conversation` changes one while the
+run stands, by the exchange of that name, and the harness authors `conversation.set`
+before it answers (`weaver-admin-harness-contract` section 3). When a turn opens, the
+harness reads its route's conversation and writes it on the `turn.started` as
+`conversation`, `null` where the channel has none and on Loop 0's own turn
+(`weaver-trace-Spec` section 3). A
+change taken while a turn is in flight holds from that channel's next `turn.started`.
+No loop sets it, and the dialer's line carries no key.
+
 | State (one runner) | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
 | Starting | its launcher forks, after the gate stands | Idle, at a right `hello`; Failed otherwise | no pass is sent to it |

@@ -229,6 +229,7 @@ pub enum Kind {
     #[serde(rename = "match")]                Match,
     #[serde(rename = "state.clear")]          StateClear,
     #[serde(rename = "state.append")]         StateAppend,
+    #[serde(rename = "conversation.set")]     ConversationSet,
 }
 
 #[serde(untagged)]
@@ -261,6 +262,7 @@ pub enum Payload {
     Match(Match),
     StateClear(StateClear),
     StateAppend(StateAppend),
+    ConversationSet(ConversationSet),
 }
 
 pub struct TurnStarted {
@@ -269,6 +271,17 @@ pub struct TurnStarted {
     pub source: Option<TurnSource>,
     #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
     pub loop_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "absent_or_null")]
+    pub conversation: Option<Option<String>>,
+}
+
+/// A channel's current conversation, as the operator set it through admin
+/// (section 3, `conversation.set`). `conversation` null clears it.
+pub struct ConversationSet {
+    pub channel: u64,
+    pub conversation: Option<String>,
+    pub uid: u32,
 }
 
 /// The verified dialer a turn came from, and the route that matched it
@@ -637,7 +650,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-thirty-four variants, thirty-four renames, and the wire spelling is the charter's.
+thirty-five variants, thirty-five renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -725,7 +738,7 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Thirty-four kinds, exhaustive.** `loop.ask`
+**Thirty-five kinds, exhaustive.** `loop.ask`
 joined on the operator's ruling of 2026-12-02 ("Each ask writes an event with its name
 and what it returned"), the charter edited in the same act, `state.write` on the
 planning seat's acceptance of 2026-12-03 of act 4's plan, the charter edited in that
@@ -891,6 +904,20 @@ harness received it, so the record shows what the loop was handed before any ask
 `groups` as the gate read them, and `route`, the `position` of the `routes` row that
 matched (`state-management-spec-15` VB-ROUTE). `loop` is the name of the laid loop the
 route names. Both are absent on Loop 0's own turn, which no source opened.
+**`conversation` is the channel's current conversation when the turn starts**, on the
+operator's ruling of 2026-12-16 at 18:42 UTC: the channel is the matched route, by its
+`position`, and its conversation is the one the operator last set for it through admin
+(`conversation.set`, below), `null` where none is set and on Loop 0's own turn, which
+no source opened. **It stands on every `turn.started` the harness authors once the
+store's `turn` table stands**, so its presence is the marker: a `turn.started` without
+it was written before, and lands no `turn` row (`weaver-state-Spec` section 3).
+**Absent and `null` are two values**: the floor reads the member with a deserializer
+that keeps them apart (`absent_or_null`, absent reading `None` and `null` reading
+`Some(None)`), since serde's plain `Option` reads both as `None`. **These members are
+the record of a turn's channel, conversation and loop**, before the foundation cutover
+and after it, so a
+reader of the record, the store's landing and WeaverAnalysis's rebuild among them,
+finds a turn's keys on its `turn.started` alone.
 **Loop 0's own turn records its own user text as `request`**: the wind-down its request
 text. A `Seeding` run serves no turn, and its prompt is the run's turnless
 `message.system`. The diagnostic
@@ -951,7 +978,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, thirty-four kinds and twenty-nine
+**The kind-to-payload mapping is total, thirty-five kinds and thirty
 dispositions**,
 the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
 organ's own account of what it turned away. `session.closed` carries
@@ -1028,10 +1055,12 @@ gives it rather than by the outcome's own variant. The tool bracket's two carry
 carries `SavePointTaken`. `loop.ask` carries `LoopAsk`, `state.write` carries
 `StateWrite` (below), and `admin.act` carries `AdminAct`, spliced, the floor's
 `AdminActRecord`. `turn.path` carries `TurnPath`, `match` carries `Match`,
-`state.clear` carries `StateClear` and `state.append` carries `StateAppend` (below).
+`state.clear` carries `StateClear` and `state.append` carries `StateAppend` (below),
+and `conversation.set` carries `ConversationSet`.
 Three plus one plus five plus one plus one plus two plus six plus two plus two plus one
-plus one plus one plus one plus one plus one plus one plus four is thirty-four: charter
-section 3.1's twenty-nine, `model.context` and the four of `state-management-spec-15`.
+plus one plus one plus one plus one plus one plus one plus four plus one is
+thirty-five: charter section 3.1's twenty-nine, `model.context`, the four of
+`state-management-spec-15` and `conversation.set`.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -1876,6 +1905,24 @@ rebuild of a declared table from these records is written in `weaver-state-Spec`
 3, the rebuild's own section, when it lands, and `weaver-harness-state-contract` section
 2 cites it then.
 
+**`conversation.set` records a channel's current conversation, the thirty-fifth
+kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
+operator sets it, through admin from Weaver Web, one conversation at a time per channel,
+and no loop names it. Its payload is `ConversationSet`: `channel`, the `position` of the
+`routes` row it names, a `u64` as `source.route` is, at most 9007199254740991 as admin
+judges it, `conversation`, the name the operator gave, or `null` where the
+operator cleared it, and `uid`, the uid admin's act that set it ran for. It is turnless,
+`subsystem` `admin`. **The harness authors it in two places, and admin writes no line.**
+Where admin's `set-conversation` reaches a serving worker, the harness authors one when
+it takes the change (`weaver-admin-harness-contract` section 3), and the change holds
+from the next `turn.started` of that channel: a turn in flight keeps the conversation it
+started under. At each serving load, the harness authors one for each channel the enter
+names with a conversation, directly after the `admin.act` records, so every run's record
+opens with the current conversation of each channel. **So the current conversation is on
+the record**: a reader finds it from the run's opening and the changes after it, and a
+rebuild needs no restore to find it. A `Seeding` run serves no turn and authors none.
+**It crosses the tee whole under every election** (section 11).
+
 **`flush` and `recall` carry a turn inside a pass.** A loop's flush or recall, asked in
 a pass, is authored with the pass's turn, since from version 2 of the loop seam on every
 ask falls inside the turn's bracket. Loop 0's own flushes before the wind-down and the
@@ -2050,8 +2097,10 @@ to: trace-unrecovered-call-is-its-own-fact
 **The run's record order is `weaver-admin-Spec` section 3, I9**, the lifecycle state
 table's, and this crate's kinds carry it without a kind of their own. Within a run,
 `load` is first, then the `admin.act` records the enter handed, in the queue's order.
-Under the `Seeding` binding the run's one turnless `message.system` comes directly after
-them, then a state-form install's turnless `state.write` events, one
+Under a serving binding the `conversation.set` records the enter names come directly
+after them, in `position` order. Under the `Seeding` binding the run's one turnless
+`message.system` comes directly after them, then a state-form install's turnless
+`state.write` events, one
 per entry in the entries' order, and the run opens no turn (`weaver-harness-Spec` section
 6.1). A tables-form run has no `message.system`: its `state.clear` comes directly after
 the `admin.act` records, then one turnless `state.write` per table entry in the
@@ -3181,7 +3230,14 @@ removed. **A `state.clear` line and a `state.append` line distill whole too**, b
 same match before the election and one pair per top-level payload member (section 3):
 the clear's `tables`, and the append's `table`, `append`, `values`, `origin` and, where
 it stands, `derived_from`. Each is a change of state, and the store's event rows must
-hold it whatever the operator elected, as they hold a write. **A `turn.path` line and a
+hold it whatever the operator elected, as they hold a write. **A `conversation.set`
+line distills whole too**, by the same match, `channel`, `conversation` and `uid`.
+**A `turn.started` line carries its `source`, `loop` and `conversation` under every
+election**, on the planning seat's note of 2026-12-16 that the store lands a turn's
+keys whatever the operator elected: `distill` adds the three as pairs before the
+election is consulted, wherever they stand, and the election adds any other pair it
+names, so the store's `turn` table and a rebuild of it never depend on the election
+(`weaver-state-Spec` section 3). **A `turn.path` line and a
 `match` line cross by the election as their envelopes only** (section 3): the election
 decides whether the envelope crosses, as for every kind, and no election carries a
 member of their payloads. The instrument is perturbation: a run whose election names
