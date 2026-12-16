@@ -71,7 +71,7 @@ these locations before returning a grant. [STORE-3, PAIR-4, MARK-6, PLACE-4]
 | --- | --- | --- |
 | block | One subjects or conversation entry with every binding in the block | Complete Text, then every attached complete pair in opening order. One full text interval plus pair references |
 | statement | One history, condition or statement entry and its original binding ordinal | Exactly value.statement_span, then that binding's complete pairs. One text interval plus pair references |
-| pair | A terminal ReadPair and the statement query for its StatementRef | Exactly that request statement, the pair's request block where present, and its whole terminal content |
+| pair | A terminal ReadPair and, where the pair names a statement, the statement query for its StatementRef | Exactly that request statement where the pair names one, the pair's request block where present, and its whole terminal content |
 | result | A fresh terminal receipt, the private tool-result grant and a kept request occurrence | The existing whole tool-result Message only. returned identifies its pair. The kept request is a placement precondition |
 | span | One successful closed or retired span read, never a preview | All selected intervals and their complete pairs in returned order. The requested SpanRef is the unit's one span |
 | instruction | A filed certified loop.instruction and its template grant | Its complete one-Text Message and full text interval. No arbitrary replacement text |
@@ -108,10 +108,11 @@ SPU's and may refuse an unsupported tool-bearing Message. [PAIR-1, PAIR-3, STORE
 FLOW-8, PLACE-3]
 
 A result unit uses the exact grant produced by the current completion, including its
-existing not-dispatched notice. It requires the request and associated statement to
-remain in the kept argument. It is never used after a cut removed that request. In that
-case select the complete pair unit instead, with its held statement. No cut occurs while
-the communication remains open. [PAIR-1, PAIR-4, MARK-4, PLACE-6]
+existing not-dispatched notice. It requires the request, and the associated statement
+where the pair names one, to remain in the kept argument. It is never used after a cut
+removed that request. In that case select the complete pair unit instead, with its held
+statement where it names one. No cut occurs while the communication remains open.
+[PAIR-1, PAIR-4, MARK-4, PLACE-6]
 
 An open pair, missing reference, partial binding interval or mismatched source cannot
 become a unit. A correct read that includes an open pair yields incomplete_candidates. A
@@ -297,11 +298,13 @@ boundary_unavailable. selected_refs follows placement order. dropped_refs follow
 candidate evaluation order, with wholly covered mandatory units first. No reason permits
 truncating a return. [SERVE-2, READ-2, PAIR-4, COST-4]
 
-SortAct is externally tagged tool {call_id:CallId,statement:StatementRef} or answer
-{source:SourceBlockId}. Tool IDs use Spec 05's original-emission ordinal rules before
-their pair start. Answer references name each accepted Text block of a final answer in
-source order. The caller chooses where the returned acts go. No sort record opens a
-pair. [OUT-1, OUT-2, PAIR-1, STRAT-2]
+SortAct is externally tagged tool {call_id:CallId,statement:StatementRef-or-null} or
+answer {source:SourceBlockId}. A tool act's statement is null where its pair names none,
+as a model's tool pair does while statement filings stay parked (Spec 05 PAIR-IDENTITY),
+and such an act sorts as any other tool act. Tool IDs use Spec 05's original-emission
+ordinal rules before their pair start. Answer references name each accepted Text block
+of a final answer in source order. The caller chooses where the returned acts go. No
+sort record opens a pair. [OUT-1, OUT-2, PAIR-1, STRAT-2]
 
 state.sort.measurement carries SortMeasurement {assembly_id:DecimalU64,
 candidate_count:DecimalU64,selected_count:DecimalU64,mandatory_tokens:Option<u64>,

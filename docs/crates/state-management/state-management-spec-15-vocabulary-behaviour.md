@@ -1330,9 +1330,10 @@ on marks:
   the store; `tool_pair.statement_id` nullable and its `lane` without `recall`, in
   `schema::DDL`, the state amendment's literal and their test together; the store's
   recall opening checks at filing and adoption (`recall_matches_statement`);
-  PairStarted's and ReadPair's statement optional; `PlanAct::InwardRecall` retired in
-  `weaver-types` and the trace's plan payloads; and `weaver-internal`'s `recall` module
-  with the harness's dependency on it and its manifest test's allowed set.
+  PairStarted's, ReadPair's and `SortAct::Tool`'s statement optional;
+  `PlanAct::InwardRecall` retired in `weaver-types` and the trace's plan payloads; and
+  `weaver-internal`'s `recall` module with the harness's dependency on it and its
+  manifest test's allowed set.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,
