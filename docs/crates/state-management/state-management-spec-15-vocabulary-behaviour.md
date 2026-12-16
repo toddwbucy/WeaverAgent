@@ -606,7 +606,8 @@ checks above run on its rows as on any rows, and its digests on every `tools` ro
 (`weaver-admin-operator-contract` section 8.18). While the agent is down, under the
 locks Install state takes, it runs the checks of sections 2, 3, 4 and 7 and the digests
 on the new rows, then stands one `Seeding` run. That run restores the save point the
-next load would seat, replaces the eight tables' rows, and publishes a save point. Every
+next load would seat, records a `state.clear` of the eight tables, lands the new rows,
+and publishes a save point. Every
 other row,
 entry and event stays, and so does the prompt. A run whose check fails publishes
 nothing. So removing a script, or adding a word, keeps what the agent saved.
@@ -733,7 +734,7 @@ that act claims it.
 | VB-ORIGIN | The harness's tests | The side's origin carried on a chained answer, a mixed answer holding the world's text marked other than `external`, or a script's output marked `tool` when it received the world's text or lists `external-read` |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, or a turn opens a script on the drive |
-| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 2, 3, 4 and 7; or an `install-tables` changes a row outside the eight tables, lands on a save point other than the next load's, or publishes after a failed check |
+| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 2, 3, 4 and 7; or an `install-tables` changes a row outside the eight tables, lands on a save point other than the next load's, publishes after a failed check, or lands a row before its `state.clear` |
 | VB-TIME | A measurement of one internal match | None: a measured figure, reported |
 
 ## 11. Owning-document changes
@@ -789,11 +790,20 @@ that act claims it.
   `weaver-admin-operator-contract` section 8.17. Its stop exchange writes a held turn's
   `Refused`, naming the stop, before the turn's close.
 - `weaver-admin-Spec` section 3: S3's fault cells write a held turn's `Refused`, naming
-  the fault, before the turn's close.
+  the fault, before the turn's close. Section 3.0's `Seeding` paragraph and its
+  `install-state` column, and section 6's three bindings, name `install-tables` as the
+  second verb that stands a `Seeding` run, with an `install-tables` column.
 - `weaver-admin-harness-contract` section 2 and `weaver-harness-Spec` section 6.1: the
   tables form of the `Seeding` enter that `install-tables` stands
   (`weaver-admin-operator-contract` section 8.18), naming the save point it restores and
   carrying the eight tables and no prompt, with its state table, before any code.
+  Section 2 there no longer says only `install-state` stands a `Seeding` run, and
+  section 3 there gives the tables form's `Left` no prompt member.
+- `weaver-trace-Spec` sections 3 and 5: the turnless `state.clear` record naming the
+  eight tables, which only a tables-form `Seeding` run authors.
+- `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4: the tee
+  carries `state.clear` as it carries a turnless `state.write`, and the member deletes
+  every row of the eight tables in one transaction with its event row.
 - `state-management-primitives-PRD` CLASS-4 and GATE-1: the classifier they tie to the
   `state-management.ste100` binding becomes the lookup over the laid vocabulary. FLOW-4
   stands, as section 1 reads it.

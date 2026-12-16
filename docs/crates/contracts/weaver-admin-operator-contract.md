@@ -721,7 +721,8 @@ and `sha256`, followed by exactly `length` raw bytes. Version 2 uses it both way
 its own bound (section 8.11), version 4 on the `install_prompt` ask and the `prompt`
 answer (section 8.12), version 6 on the `seed_state` ask, at its own bound (section
 8.14), version 8 on the `lay_schema` and `install_state` asks, each at its own bound
-(section 8.16). A service refuses an opening above its own version
+(section 8.16), and version 9 on the `install_tables` ask, at its own bound (section
+8.18). A service refuses an opening above its own version
 `version_unknown`. An ask whose body names `length` is refused `ask_malformed` on a
 version 1 connection, in any ask but `install_loop` on a version 2 connection, in any
 ask but `install_loop` and `gate_adopt` on a version 3 connection, in any ask but
@@ -1480,14 +1481,13 @@ of the connector account's, and can:
   `not_granted` or `busy`, and one whose bytes run late `ask_malformed`. It answers a
   `seed_state` as at version 6, and records the line each ask ran, `install-state` or
   `seed` (section 8.16).
-- at version 9, answer the twenty grants. It answers a `held_turn` with `started` and a
-  configured `TurnReleased`, `TurnRefused` or refusal, `NotHeld` among them, recording
-  the line it ran and the run and turn it carried, and refuses it `not_granted` or
-  `busy`, and one whose `turn` is not a string `ask_malformed` (section 8.17). It
-  answers
-  an `install_tables` with `started` and a configured `TablesInstalled` or refusal,
-  recording the bytes it took, and refuses it `not_granted` or `busy`, and one whose
-  bytes run late `ask_malformed` (section 8.18).
+- at version 9, answer the twenty-one grants. It answers a `held_turn` with `started`
+  and a configured `TurnReleased`, `TurnRefused` or refusal, `NotHeld` among them,
+  recording the line it ran and the run and turn it carried, and refuses it
+  `not_granted` or `busy`, and one whose `turn` is not a string `ask_malformed` (section
+  8.17). It answers an `install_tables` with `started` and a configured
+  `TablesInstalled` or refusal, recording the bytes it took, and refuses it
+  `not_granted` or `busy`, and one whose bytes run late `ask_malformed` (section 8.18).
 
 It reaches no agent and no privileged program.
 
@@ -2423,40 +2423,59 @@ to be added by the code act). An operator's rule grants it, and an observer's do
   `{"length":N,"sha256":"<hex>","form":"tables"}`, then the bytes, then the end of
   input, the principal left out.
 
-**The lock and the run.** It is answered only while the agent is down, as
-`install-state` is (section 4.1): it takes the invocation lock and the run lock, and
-refuses `InvocationInFlight` and `AgentRunning` wherever `install-state` refuses them.
-In order, it:
+**The order.** It is answered only while the agent is down, as `install-state` is
+(section 4.1). It refuses at the first step that fails, and in this order:
 
-1. from S0d, publishes the save points the ended run left as recovered, as
-   `install-state` does there (section 4.1), and they stand whatever it then answers;
-2. runs the checks of `state-management-spec-15` sections 2, 3, 4 and 7 on the frame's
-   rows, and digests every `tools` row, before any run stands, refusing
-   `TablesRefused` where one fails;
-3. stands one `Seeding` run in the tables form below, which restores the save point the
-   next load would seat, the one `restore` named or else the latest published, then
-   replaces the rows of the eight tables with the frame's, keeping every other row,
-   entry and event, and the prompt;
-4. publishes the run's save point, which the next load seats. Its manifest line keeps
-   its source's `prompt` member as `restore`'s line does: the same digest, `null`, or
-   no member (section 8.12).
+1. **Before any lock**, as `install-state` judges its frame and rows
+   (`weaver-admin-Spec` section 4): it judges the frame, refusing `TablesRefused`
+   naming `frame`, `digest` or `encoding`; reads the declaration and the laid schema,
+   refusing `ConfigInvalid` naming `state-schema` where the schema does not declare the
+   eight tables; judges the entries and their rows against the schema, refusing
+   `TablesRefused` naming `entries`; and runs the checks of `state-management-spec-15`
+   sections 2, 3, 4 and 7 on the rows and digests every `tools` row, refusing
+   `TablesRefused` naming the table and the row. Nothing is written.
+2. **It takes the invocation lock and the run lock**, refusing `InvocationInFlight` and
+   `AgentRunning` wherever `install-state` refuses them. Nothing is written.
+3. **From S0d, it publishes the save points the ended run left as recovered**, as
+   `install-state` does there (section 4.1). They stand whatever it then answers, as a
+   `load` from S0d would have published them.
+4. **It refuses `NoSavePoint` where no save point stands**, since the first laying of
+   the tables is Install state's.
+5. **It stands one `Seeding` run in the tables form below.** The run restores the save
+   point the next load would seat. The member then clears the eight tables and lands
+   the frame's rows, keeping every other row, entry and event, and the prompt (below).
+6. **It publishes the run's save point**, which the next load seats. Its manifest line
+   keeps its source's `prompt` state as `restore`'s line does, the same digest, `null`,
+   or no member (`weaver-admin-Spec` section 4).
 
-**What a refusal leaves.** `TablesRefused` and `NoSavePoint` refuse before the run
-stands, and the state is as it was. A row a table refuses refuses the run's load,
-before any save point is taken, and the state is as it was. A refusal at the run's
-leave is the `Seeding` binding's (`weaver-admin-harness-contract` section 2): admin
-publishes nothing at the verb, but a save point the run took stays in the member's
-room, and the next recovery publishes it, so the next load may seat the new tables.
-Weaver Web shows such a refusal as not known, never as the rows refused, and reads
-which tables a load seats from that load's trace.
+**What a refusal leaves.** A refusal at step 1, 2 or 4 leaves the state as it was, with
+the save points step 3 published from S0d standing. A row the member refuses at step 5
+refuses the run's load before any save point is taken, so it publishes nothing more. A
+refusal at the run's leave is the `Seeding` binding's (`weaver-admin-harness-contract`
+section 2): admin publishes nothing at the verb, but a save point the run took stays in
+the member's room, and the next recovery publishes it, so the next load may seat the
+new tables. Weaver Web shows such a refusal as not known, never as the rows refused,
+and reads which tables a load seats from that load's trace.
 
-**The tables form of the `Seeding` enter is new, and the code act writes it** into
-`weaver-admin-harness-contract` section 2 and `weaver-harness-Spec` section 6.1, with
-its state table, before any code. The `Seeding` enter `install-state` sends restores
-no save point and carries a prompt (that contract's section 2). The tables form names
-the save point to restore as a serving enter names its lineage, carries the frame's
-tables as an install's entries memfd carries them, and carries no prompt, so the
-restored prompt stays.
+**The member clears the eight tables before it lands their rows.** A restored state
+holds the eight tables' rows already, and a landing whose key the table already holds
+rolls back (`weaver-state-Spec` section 4). So the tables-form run authors, after the
+restore and before its first `state.write`, one turnless `state.clear` record naming
+the eight tables. Only a tables-form `Seeding` run authors it. The tee carries it to
+the member as it carries a turnless `state.write` (`weaver-harness-state-contract`
+section 2). The member deletes every row of the eight tables, in one transaction with
+the record's own event row, and then lands each turnless `state.write` of the frame's
+rows as Install state's are landed. The harness answers `Ready` only after reading
+back the last write, so no save point is ever taken of the state between the clear and
+the last landing. The trace records the clear, and then every row laid.
+
+**The tables form of the `Seeding` enter is new, and the code act writes it**, with its
+state table, before any code. The `Seeding` enter `install-state` sends restores no
+save point and carries a prompt, and its `Left` carries the prompt's sha256
+(`weaver-admin-harness-contract` sections 2 and 3). The tables form names the save
+point to restore as a serving enter names its lineage. It carries the frame's tables as
+an install's entries memfd carries them, and carries no prompt, so the restored prompt
+stays. Its `Left` carries no prompt member.
 
 **`ran` carries the root program's object.** At exit 0 it is `TablesInstalled`:
 
@@ -2472,8 +2491,7 @@ restored prompt stays.
   eight tables;
 - `TablesRefused` naming `frame`, `digest` or `encoding` for the input, `entries` for
   an entry out of the rules above, or the table and the row a check refuses;
-- `NoSavePoint`, where no save point stands to restore, since the first laying of the
-  tables is Install state's;
+- `NoSavePoint`, where no save point stands to restore;
 - `AgentRunning` or `InvocationInFlight`.
 
 **The record.** `install-tables` appends one `admin.log` line naming the sha256, the
@@ -2603,13 +2621,18 @@ agent runs, and an install of any table but the eight.
   8.16 here, `weaver-admin-Spec` sections 2 and 4 and `weaver-admin-harness-contract`
   section 2, so version 9 carries the two asks of that Spec and no change to `seed`. The
   code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the three
-  root lines), `weaver-admin-harness-contract` section 3 (the seventh exchange, and the
-  held turn's `Refused` on the stop exchange's close), section 2 there and
-  `weaver-harness-Spec` section 6.1 (section 8.18's tables form of the `Seeding` enter,
-  with its state table), `weaver-admin-Spec` section 3 (the held turn's `Refused` in
-  S3's fault cells) and `weaver-trace-Spec` section 3 (the hold's records). Weaver Web's
-  half is the other seat's, against sections 8.17 and 8.18: it shows a hold from the
-  trace's `Held` record, draws a release and a refuse button where the grants name each
-  line, asks `held_turn`, and clears the hold as section 8.17 says, keeping the buttons
-  until then, and asks `install_tables` to change the eight tables, showing a refusal at
-  the run's leave as section 8.18 says.
+  root lines), `weaver-admin-Spec` section 6 (`install-tables` standing a `Seeding`
+  run), `weaver-admin-harness-contract` section 3 (the seventh exchange, the held turn's
+  `Refused` on the stop exchange's close, and the tables form's `Left` with no prompt
+  member), section 2 there and `weaver-harness-Spec` section 6.1 (section 8.18's tables
+  form of the `Seeding` enter, with its state table, no longer `install-state`'s alone),
+  `weaver-admin-Spec` section 3 (the held turn's `Refused` in S3's fault cells, and
+  `install-tables` in section 3.0's `Seeding` paragraph and table), `weaver-trace-Spec`
+  sections 3 and 5 (the hold's records, and the `state.clear` record a tables-form run
+  alone authors), and `weaver-harness-state-contract` section 2 and `weaver-state-Spec`
+  section 4 (`state.clear` carried by the tee and landed by deleting the eight tables'
+  rows). Weaver Web's half is the other seat's, against sections 8.17 and 8.18: it shows
+  a hold from the trace's `Held` record, draws a release and a refuse button where the
+  grants name each line, asks `held_turn`, and clears the hold as section 8.17 says,
+  keeping the buttons until then, and asks `install_tables` to change the eight tables,
+  showing a refusal at the run's leave as section 8.18 says.
