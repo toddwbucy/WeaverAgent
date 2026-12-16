@@ -205,8 +205,11 @@ of one load. After the opener, the harness sends a `distillate` per elected even
 sequence order, and per event the tee carries whole whatever the election: a turnless
 `message.system`, a `message.restored` and, as of `weaver-harness-loop-contract` version
 3, a `state.write`, the value a loop wrote, whose whole point is to reach the holdings
-(`weaver-trace-Spec` section 11). Each crosses as the distillate's own shape, one pair
-per top-level payload member, so nothing in this seam's vocabulary is added for it. The
+(`weaver-trace-Spec` section 11), and, as of `state-management-spec-15`, a
+`state.append` and a `state.clear`, an action's row for a declared table and the
+clearing of the nine tables before a tables-form install lands their rows. Each crosses
+as the distillate's own shape, one pair per top-level payload member, so nothing in this
+seam's vocabulary is added for it. The
 harness is owed nothing back: the fact has one home, state's holdings, and a
 confirmation whose one reader would discard it is the retired receipt's error again. The
 harness does not wait, and a distillate is not a turn's work: nothing about a turn's
@@ -240,10 +243,11 @@ earlier session stay outside their view: that bound is each ask's own definition
 never the store's wall. An ask that reaches across sessions enters under section 7 like
 any further ask.
 
-**The ask vocabulary is closed and enumerated here, and it holds nine names: `shape`,
-`recall`, `replay`, `grants`, `identity`, `snapshot`, `restored`, `read` and
-`query`.** **The live `restore` ask is retired**, on the operator's ruling of 2026-10-08
-on #99: a restore is a reload of state, made only at a load through the save point admin
+**The ask vocabulary is closed and enumerated here, and it holds eleven names: `shape`,
+`recall`, `replay`, `grants`, `identity`, `snapshot`, `restored`, `read`, `query`,
+`append` and `tables`.** **The live `restore` ask is retired**, on the operator's ruling
+of 2026-10-08 on #99: a restore is a reload of state, made only at a load through the
+save point admin
 hands the member at spawn, and the live restore belongs to A5 with the decode seam's
 `Reopen`; a frame naming `restore` is an unknown ask and answers nothing. The
 shape ask carries no members, the session being the opener's, and asks for the session's
@@ -506,6 +510,69 @@ an absence, and so is an answer outside the two forms. Its answer frame is bound
 `QUERY_ANSWER_BOUND`: the value's spelling, its column names included, is at most 65280
 bytes, so the frame is at most 65,302 octets with its newline
 (`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of section 3.
+
+**The `append` ask answers whether an action's append landed**, added with
+`state-management-spec-15` on the operator's approval of 2026-12-16 at 01:06 UTC
+(VB-APPEND): a behaviour row or a supervisory rule may append a row to a declared table
+through a named append of the laid schema. **The row travels in the record, and the ask
+reads the outcome.** The harness authors `state.append` (`weaver-trace-Spec` section
+3), naming the table, the named append, the values, the origin and the sources. The tee
+carries it whole whatever the election. The member lands the event row and the appended
+row in one transaction and holds the outcome by the record's `run` and `sequence`
+(`weaver-state-Spec` section 4). The harness then asks
+`{"ask":"append","run":R,"sequence":S}` and the member answers `"landed"` or
+`{"refused":R}`, `R` one of `landing-refused`, `unknown-append` and `no-record`. So the
+record of an append always stands before its row, as VB-APPEND requires, and the row
+never lands without the record. The harness awaits the answer inside two seconds, as it
+awaits `query`; a missed answer is the dead peer of section 5, and the action is Failed,
+`unanswered`. **A missed answer does not say the row is absent**: the row may have
+landed, and the record names the append either way, so a reader of the record finds
+what was asked and the state the next `query` reads finds what landed.
+
+| State (the harness's, for one append) | Entered when | Leaves to | What holds |
+| --- | --- | --- | --- |
+| Recorded | The harness submits `state.append` to the trace | Asked, when it sends the ask after the record | The record precedes the row; nothing is landed by the harness |
+| Asked | The ask is on the channel, behind the record's distillate | Landed, Refused, or Missed at two seconds or a dead peer | The member answers against the holdings carried before the ask, so it has received the distillate |
+| Landed | `"landed"` | The action's answer goes on (`state-management-spec-15` VB-MATCH) | The row and its event row committed together |
+| Refused | `{"refused":R}` | The action is Failed, naming `R` | Nothing of the landing stands, or no record reached the member |
+| Missed | No answer in two seconds, or the channel dead | The action is Failed, `unanswered` | The row may stand; the next `query` reads what did |
+
+The member's side has two events: a `state.append` distillate, which lands or rolls back
+and records its outcome, and the ask, which reads it. A distillate that does not parse
+is dropped whole and records no outcome, so its ask answers `no-record`. The member
+holds the outcomes of one pass at most and drops them at the next `turn.started`.
+
+**The `tables` ask returns the nine tables' rows for the harness's load**, added with
+`state-management-spec-15` (VB-TABLES): "The harness reads them once, at load, across
+the state seam, and runs every turn from what it read". The ask is `{"ask":"tables"}`.
+The member answers each of the nine tables the laid schema declares with its rows, in
+key order, or `{"tables":{}}` where the schema declares none, or `{"tables":
+{"refused":"bound"}}` past `TABLES_ANSWER_BOUND`, 262144 bytes of the value's spelling
+(`weaver-state-Spec` section 4). Its frame is at most 262,166 octets with its newline,
+inside the mebibyte of section 3. **The harness asks it once per serving run**, after
+`restored` answers a restore or an empty start and before it derives the gate's access
+rule and raises the gate (`weaver-harness-Spec` section 6.1, written with the admin and
+harness seam). It awaits the answer inside the load bound admin holds for `Ready`
+(`weaver-admin-Spec` section 2), and a missed answer, a refusal or an answer outside its
+form refuses the load.
+
+| State (the harness's, at load) | Entered when | Leaves to | What holds |
+| --- | --- | --- | --- |
+| Restored | `restored` answered a save point or an empty start | Asked | No turn and no gate stand yet |
+| Asked | The ask is sent | Read, or Refused at a refusal, the load bound or a dead peer | The answer is the holdings the restore stood, since no distillate of a turn is carried before the gate stands |
+| Read | The rows, judged by the floor's checks and the `tools` digests | Serving, once the access rule is derived and the gate raised; Refused where a check fails, naming the table and row | The harness runs every turn from these rows, and asks again only at the next load |
+| Refused | A check, a refusal or a missed answer | The load refuses | No gate was raised |
+
+A `Seeding` run never asks it: a tables-form run clears and lands the rows and reads
+back only its own event (`weaver-harness-Spec` section 6.1).
+
+**`state.clear` crosses on the tee as the record**, as `state.write` does, and the
+member deletes every row of each table it names in one transaction with its event row
+(`weaver-state-Spec` section 4). It names the nine tables in their order, or `routes`
+alone where the schema declares none of the eight vocabulary tables
+(`weaver-trace-Spec` section 3). Only a tables-form `Seeding` run authors it, and it is
+answered by no ask: the run's read-back of its own writes, by their run and sequence,
+is what tells the harness the rows that follow it landed.
 
 A further ask name, or a further message such as `acknowledge`, is a change under
 section 7 and does not exist until it merges there.

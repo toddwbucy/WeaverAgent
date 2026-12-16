@@ -944,9 +944,8 @@ eight.
   vocabulary tables keeps lookups that find no row, and a later change to their
   columns, such as a new column, is laid as a new agent's schema.
 - **The grammar takes a key of two columns.** `vocabulary`, the three behaviour tables
-  and `risky_words` are each keyed by two columns, and the declared schema's grammar
-  keys a table by one (`weaver-types-Spec` section 2.1). The code act adds a key of two
-  columns to the grammar, by addition (section 11).
+  and `risky_words` are each keyed by two columns, which the declared schema's grammar
+  takes by addition (`weaver-types-Spec` section 2.1), with the nine tables' columns.
 - **They are laid while the agent is down.** Install state lays them first, with the
   whole state (`weaver-admin-Spec` section 4), and `install-tables` changes them alone
   after, keeping the rest (below). The checks of sections 1 (VB-ROUTE), 2, 3, 4 and 7
@@ -1086,9 +1085,9 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
   append since the last save point is lost on an unclean stop: the record holds it, and
   no act rebuilds a declared table from the record yet (`weaver-state-Spec` section 3,
   the rebuild).
-- **The append crosses a process line.** The harness asks the state member to run it, so
-  the ask is a new one in `weaver-harness-state-contract` section 2, with its state
-  table written there before any code (section 11).
+- **The append crosses a process line.** The record carries the row to the state
+  member, and the harness reads the outcome with the `append` ask, whose state table is
+  in `weaver-harness-state-contract` section 2.
 
 **A save point holds everything saved**: a save is a store event, and an append is a row
 of a declared table, which the save point holds as it holds the table. It holds the
@@ -1183,20 +1182,25 @@ panel and WeaverAnalysis's reader can be written against it:
 - `weaver-trace-Spec-amendment` TRACE-REGISTRY and `weaver-harness-Spec-amendment`
   HARNESS-AUTHOR: a row for each of the four kinds.
 
-**Carried by the code act of step 3, which names each in its body:**
+**Written in the state seam's pull request** (act S15-A, A1, 2026-12-16):
 
 - `weaver-state-Spec` sections 3 and 4: the nine tables' columns checked at open, no
-  named append naming one of them, and the named append's proof at open.
+  named append naming one of them, the named append's proof at open, the append landing
+  with its record and the `append` ask's outcome, `state.clear` deleting the rows it
+  names in one transaction with its event row, and the `tables` ask.
 - `weaver-types-Spec` section 2.1: the schema file's grammar takes named appends beside
   named queries, as a table and its column bindings, never as free SQL, and a key of
   two columns, by addition. It also takes `translate_returns` on a named query, a
   boolean, `false` where the query does not state it (VB-TOOLS), on the operator's pick
-  of 2026-12-16 at 16:38 UTC. Weaver Web writes the schema file, so its half is the
-  other seat's.
-- `weaver-harness-state-contract` section 2: the append ask from the harness to the
-  member, and the harness's read of the nine tables at load, each with its state table
-  (states, the events each side may cause, the invariants) written before any code, as
-  every cross-process protocol's is.
+  of 2026-12-16 at 16:38 UTC, and the parse's refusal of a schema that declares the nine
+  tables out of shape. Weaver Web writes the schema file, so its half is the other
+  seat's.
+- `weaver-harness-state-contract` section 2: the `append` ask and the `tables` ask, the
+  harness's read of the nine tables at load, each with its state table, and
+  `state.clear` and `state.append` on the tee.
+
+**Carried by the code act of step 3, which names each in its body:**
+
 - `weaver-admin-Spec` section 4: `install-state` lays the tables' rows and runs the
   save-time checks, and `lay-schema` refuses a schema that declares the nine tables out
   of shape or names one of them in a named append. Sections 2 and 4: the root lines
@@ -1206,8 +1210,6 @@ panel and WeaverAnalysis's reader can be written against it:
   two refusals, and, if the code act's measure needs it, Install state's frame and row
   bounds. Weaver Web writes the schema file and meets the refusals, so its half is the
   other seat's, raised with it before the code act.
-- `weaver-types-Spec` section 2.1: the parse's refusal of a schema that declares the
-  nine tables out of shape, beside the key of two columns.
 - `weaver-admin-harness-contract` section 3: the held turn's answer, a seventh exchange
   opened by admin on the coordination socket, under the state table of
   `weaver-admin-operator-contract` section 8.17. Its stop exchange writes a held turn's
@@ -1222,10 +1224,7 @@ panel and WeaverAnalysis's reader can be written against it:
   carrying the nine tables and no prompt, with its state table, before any code.
   Section 2 there no longer says only `install-state` stands a `Seeding` run, and
   section 3 there gives the tables form's `Left` no prompt member.
-- `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4: the tee
-  carries `state.clear` as it carries a turnless `state.write`, and the member deletes
-  every row of the nine tables in one transaction with its event row. With
-  `weaver-harness-Spec` section 6.1, the read-back of a tables-form write accepts only
+- `weaver-harness-Spec` section 6.1: the read-back of a tables-form write accepts only
   the run's own event, by its run and sequence, never a restored one of the same value.
 - `state-management-primitives-PRD` CLASS-4 and GATE-1: the classifier they tie to the
   `state-management.ste100` binding becomes the lookup over the laid vocabulary. FLOW-4

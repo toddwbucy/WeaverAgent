@@ -1064,13 +1064,21 @@ pub struct SchemaFile {
     pub election: Option<StateElection>,
     #[serde(default)]
     pub query: Vec<NamedQuery>,
+    #[serde(default)]
+    pub append: Vec<NamedAppend>,
 }
 
 pub struct DeclaredTable {
     pub name: String,
     pub about: Option<String>,
-    pub key: String,
+    pub key: TableKey,
     pub column: Vec<DeclaredColumn>,
+}
+
+#[serde(untagged)]
+pub enum TableKey {
+    One(String),
+    Two([String; 2]),
 }
 
 pub struct DeclaredColumn {
@@ -1094,6 +1102,28 @@ pub struct NamedQuery {
     pub sql: String,
     #[serde(default)]
     pub parameters: Vec<QueryParameter>,
+    #[serde(default)]
+    pub translate_returns: bool,
+}
+
+pub struct NamedAppend {
+    pub name: String,
+    pub about: Option<String>,
+    pub table: String,
+    pub binding: Vec<AppendBinding>,
+}
+
+pub struct AppendBinding {
+    pub column: String,
+    pub input: AppendInput,
+}
+
+pub enum AppendInput {
+    Received,
+    Noun,
+    Turn,
+    Time,
+    Origin,
 }
 
 pub struct QueryParameter {
@@ -1115,14 +1145,17 @@ here from `[election]` rather than from the declaration. A file past 65536 bytes
 whose bytes are not UTF-8, refuses `Malformed` naming no field. A key no member names
 refuses `UnknownField` naming it, at the top level and inside every table alike. Every
 refusal inside a list names its place by index from zero, as `identity.<n>.role` does:
-`table.<n>.column.<m>.type`, `query.<n>.parameters.<m>.name`.
+`table.<n>.column.<m>.type`, `query.<n>.parameters.<m>.name`,
+`append.<n>.binding.<m>.column`.
 
 **A name is an identifier**: a lowercase ASCII letter, then at most 62 lowercase ASCII
 letters, digits or underscores, `[a-z][a-z0-9_]{0,62}`. The rule holds every table,
-column, query and parameter name, and a name outside it refuses `BadValue` naming the
-member. Table names are unique in the file, column names unique in their table, query
-names unique in the file and parameter names unique in their query, and a second use
-refuses `BadValue` naming the second. **A table never takes a name the store holds
+column, query, append and parameter name, and a name outside it refuses `BadValue`
+naming the member. Table names are unique in the file, column names unique in their
+table, parameter names unique in their query, and query and append names unique in the
+file together, since a behaviour row's `action` names either
+(`state-management-spec-15` section 3). A second use refuses `BadValue` naming the
+second. **A table never takes a name the store holds
 for itself**: `event`, `field`, `message`, `part`, `measurement` and `series`, the
 store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event` and
 `series_event`, its indexes, which share the tables' namespace, and any name beginning
@@ -1175,12 +1208,16 @@ that section names, so a value of any shape the loop could write is carried whol
 the column is `NOT NULL`, and where it is false a row may leave the column without a
 value, so a reader draws "required" without parsing an expression (Weaver Web's third
 ask). It is itself required: an absent `required` refuses `MissingField` naming it, the
-flag defaulting to neither. **`key` names exactly one of the table's columns**, which is
-the table's key, unique in it and the one index it carries. A key naming no column of
-the table, or a column whose `required` is false, refuses `BadValue` naming
-`table.<n>.key`. A composite key is not in the grammar: `key` is one name, and a list
-there refuses `BadValue` naming it (Weaver Web's first ask). The grammar holds no check
-expression, default, foreign key, trigger, view or index beyond the key, and a later act
+flag defaulting to neither. **`key` names one of the table's columns, or two**, which
+are the table's key, unique in it and the one index it carries. A key of two columns is
+a list of two names, `key = ["verb", "noun_kind"]`, on the operator's design of
+2026-12-14 for the tables of `state-management-spec-15`, which key five of them by two
+columns (that Spec's section 8). It is added by addition: a file whose keys are each one
+name reads as before. A key naming no column of the table, a column whose `required` is
+false, or one column twice, refuses `BadValue` naming `table.<n>.key`, and so does a
+list of any length but two (Weaver Web's first ask, widened by two). The grammar holds
+no check expression, default, foreign key, trigger, view or index beyond the key, and a
+later act
 adds any of them by addition. The store stands each table `STRICT`, with a check holding
 a `boolean` column to 0 and 1 and one holding a `json` column to well-formed JSON, its
 own spelling of the four types and not a check expression of the file's
@@ -1207,6 +1244,80 @@ references each as `:name` and holds no other parameter: an anonymous `?`, a num
 the empty list, a query that takes none. The loop names a declared query and never
 supplies SQL. The loop's `query` ask runs one and states what it answers
 (`weaver-harness-loop-contract` section 2.2, row 10).
+
+**A query's `translate_returns` is a boolean, `false` where the query does not state
+it**, on the operator's pick of 2026-12-16 at 16:38 UTC: whether a named query's answer
+marked `external` is put into STE before the lookup reads it, where a behaviour row runs
+the query as its action (`state-management-spec-15` VB-ORIGIN and VB-TOOLS). The parse
+judges it a boolean and nothing more, and a loop's `query` ask never reads it.
+
+**An append is a name, an `about`, one declared table and its bindings**, from 0 to 32
+appends a file, on the operator's approval of 2026-12-16 at 01:06 UTC that an action
+row may append to the agent's own declared tables through a pre-written action
+(`state-management-spec-15` VB-APPEND). It is no free SQL: the file carries no
+statement, and the member builds the one `INSERT` from the bindings
+(`weaver-state-Spec` section 3).
+- `table` names a declared table of the file, else `BadValue` naming
+  `append.<n>.table`. It names none of the nine tables below, else `BadValue` naming
+  it, so a running agent never changes its own vocabulary, rules, tools, settings or
+  routes.
+- `binding` lists, for each column the append fills, the input it binds: `received`,
+  the action's received text; `noun`, the matched noun; `turn`, the turn's identity;
+  `time`, the UTC time of the append; and `origin`, the origin the harness computes
+  (`state-management-spec-15` VB-ORIGIN). Each input is a string, so each bound column
+  is a `text` column, and a column of another type refuses `BadValue` naming
+  `append.<n>.binding.<m>.column`. A column bound twice, or naming no column of the
+  table, refuses the same way. An input may be bound to more than one column.
+- **The table carries a required `text` column named `origin`, and the append binds
+  it to the input `origin`**, else `BadValue` naming `append.<n>.binding`. Every other
+  required column of the table is bound too, else the same refusal, so no append can
+  fail for a column it leaves empty.
+- **Which appends a supervisory rule may name** is the laying's, not the parse's: a rule
+  has no single matched noun, so `install-state` refuses a rule whose append binds
+  `noun` or `received` (`state-management-spec-15` VB-APPEND and section 4).
+
+**A named query that reads a table some append names selects that table's `origin`
+column**, so the origin comes back out with every row a running agent appended
+(`state-management-spec-15` VB-APPEND). The parse cannot read a statement, so this is
+the member's proof at open (`weaver-state-Spec` section 3), and admin refuses the
+laying before the member opens where its own reading of the statement finds the table
+named and the column not selected (`weaver-admin-Spec` section 4).
+
+**The nine tables have one shape in every agent**, on the operator's rulings of
+2026-12-16 that they are ordinary declared tables the harness reads at load
+(`state-management-spec-15` VB-TABLES): `vocabulary`, `gate_input`, `state_output`,
+`model_output`, `supervisory`, `risky_words`, `tools` and `settings`, the eight
+vocabulary tables, and `routes`. The parse holds each one a file declares to exactly
+these columns, in any order, with these types, these keys and these `required` flags
+(a column marked `?` may be left without a value, and every other is required), and
+refuses any other column, type, key or flag with `BadValue` naming the table's member
+that differs:
+
+| Table | Key | Columns |
+| --- | --- | --- |
+| `vocabulary` | `word`, `part` | `word` text, `part` text, `forms` json `?`, `sense` text `?`, `kind` text `?`, `rule_id` text `?`, `disposition` text `?`, `scheme` text `?` |
+| `gate_input`, `state_output`, `model_output` | `verb`, `noun_kind` | `verb` text, `noun_kind` text, `action_kind` text, `action` text `?`, `receives` text, `window` integer `?`, `saves` text `?`, `side_effects` json, `chains_to` json |
+| `supervisory` | `id` | `id` text, `conditions` json, `action_kind` text, `action` text `?`, `receives` text, `saves` text `?`, `side_effects` json, `approved_by` text, `approved_at` text |
+| `risky_words` | `word`, `risky_verb` | `word` text, `risky_verb` text, `source` text |
+| `tools` | `name` | `name` text, `script` text, `sha256` text, `side_effects` json, `placement` text, `translate_returns` boolean, `timeout_ms` integer, `approved_by` text, `approved_at` text |
+| `settings` | `name` | `name` text, `value` integer |
+| `routes` | `position` | `position` integer, `caller_kind` text, `caller` integer, `loop` text, `approved_by` text, `approved_at` text |
+
+- **The eight vocabulary tables stand together or not at all.** A file that declares
+  some of them and not all refuses `BadValue` naming `table`, and the message names the
+  first one missing. A file with none of them reads, and its loops' lookups find no row.
+- **The parse does not refuse a file that declares no `routes`.** Every laid schema
+  declares it (`state-management-spec-15` VB-ROUTE), but a laid file is parsed at every
+  inventory, and a file laid before `routes` must still read so that its agent can be
+  replaced as a new one. Admin's `lay-schema` and its serving inventory refuse such a
+  file, naming `routes` (`weaver-admin-Spec` section 4). The floor holds that judgement
+  too, so both read it alike: `SchemaFile::declares_routes`.
+- **The values in their rows are the laying's checks**, not the parse's
+  (`state-management-spec-15` sections 1, 2, 3, 4 and 7). The floor holds those checks
+  as one pure module, so admin at the laying and the harness at load run the same ones
+  and no organ links another.
+- **They count among the 32 tables a file may declare.** A file of the nine leaves 23
+  for the agent's own.
 
 **Every `about` is ignored by the agent and kept by the file** (Weaver Web's fourth
 ask). The file's top-level `about` and each table's, column's and query's are optional
@@ -1241,8 +1352,9 @@ section 8.16).
 
 **The bounds Weaver Web shows are five**, each of which it refuses before Install state
 (Weaver Web's eighth ask): at most 32 tables a file, 32 columns a table and 32 queries a
-file, each refusing `BadValue` naming the list, a file of at most 65536 bytes, and a
-table's Install state entry of at most 61440 bytes spelled, which is admin's
+file (and 32 appends a file, beside them), each refusing `BadValue` naming the list, a
+file of at most 65536 bytes, and a table's Install state entry of at most 61440 bytes
+spelled, which is admin's
 (`weaver-admin-operator-contract` section 8.16) and the same number as a `state.write`
 value's bound, since the `Seeding` run writes the entry as one `state.write`
 (`weaver-trace-Spec` section 3). Admin judges the first four at the lay and at every
