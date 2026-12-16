@@ -364,7 +364,14 @@ it takes the invocation lock,
 refuses `InvocationInFlight` where an invocation holds it and `AgentRunning` wherever
 `install-state` refuses it, and changes no state of the table (section 8.13). `read-loop` takes no
 lock and answers alike in every state. Beside an install it reads the file from before
-the install's rename or from after it, whole. `show` alone reads beside a holder, and
+the install's rename or from after it, whole. **`release-turn` and `refuse-turn` take no
+lock and change no state of the table** (section 8.17). Each dials the worker. In S3,
+where a turn runs, it answers `TurnReleased`, `TurnRefused` or `NotHeld`. In S2 and S9,
+where no turn runs, and in S4 to S7, where the unload has refused any hold, it answers
+`NotHeld`. In S0 and S0d, no run standing, it refuses `OutOfOrder`. Wherever a run
+stands and no worker accepts the dial or replies within 10 seconds (S1, S8a, S8b, S10,
+S11, and a wedged worker), it refuses `Unanswered`.
+`show` alone reads beside a holder, and
 what it prints is one ladder (`weaver-admin-Spec` section 3): `InTransition` at once
 where another command holds the agent; otherwise the agent's own word where it answers
 (`Idle` or `Active`, or `InTransition` while an unload is in progress); `Unanswered`
@@ -764,7 +771,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `relay_unreachable` | opening | the purpose is `trace`, and no relay of the agent stands to dial, or the service's dial of it fails (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema` or an `install_state` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14 and 8.16), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape or whose principal is a server's (section 8.17), a principal of another shape, or any byte sent on a log connection |
+| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema` or an `install_state` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14 and 8.16), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a principal of another shape, or any byte sent on a log connection |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
@@ -1160,10 +1167,10 @@ the M events.
 | K2 | C: `check_model` on a connection of version 5 or later, with a principal of its shape | K4. The grant of `check-model` is read now |
 | K2 | C: `seed_state` on a connection of version 6 or later, with a frame and a principal of their shapes | K10 |
 | K2 | C: `lay_schema` or `install_state` on a connection of version 8 or later, with a frame and a principal of their shapes | K10 |
-| K2 | C: `held_turn` on a connection of version 9 or later, with an `answer`, a `run`, a `turn` and a person's principal of their shapes | K4. The grant of `release-turn` or `refuse-turn`, by its `answer`, is read now |
+| K2 | C: `held_turn` on a connection of version 9 or later, with an `answer`, a `run`, a `turn` and a principal of their shapes | K4. The grant of `release-turn` or `refuse-turn`, by its `answer`, is read now |
 | K2 | C: `run` | K6 |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
-| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema` or an `install_state` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape or whose principal is a server's, or a principal of another shape | K9, `refused` `ask_malformed` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema` or an `install_state` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, or a principal of another shape | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
@@ -1458,7 +1465,7 @@ of the connector account's, and can:
 - at version 9, answer the twenty grants. It answers a `held_turn` with `started` and a
   configured `TurnReleased`, `TurnRefused` or refusal, `NotHeld` among them, recording
   the line it ran and the run and turn it carried, and refuses it `not_granted` or
-  `busy`, and one with a server's principal `ask_malformed` (section 8.17).
+  `busy`, and one whose `turn` is not a string `ask_malformed` (section 8.17).
 
 It reaches no agent and no privileged program.
 
@@ -2255,11 +2262,11 @@ input.
   refusal apart. The service admits only admin-con (section 8.1). At a root shell the
   operator runs the root program directly.
 - **Which person in Weaver Web may press the buttons is Weaver Web's to decide.**
-- **The principal is a person's.** A `held_turn` whose principal is
-  `{"kind":"server"}` is refused `ask_malformed`, since the ruling has a person answer.
-  It stays a claim for the record and reaches no decision. The service's own log keeps
-  it, as for every ask, and it never crosses to the root program: which person
-  answered is Weaver Web's record and never the agent's (section 2).
+- **The principal is a claim for the record, as on every ask** (section 8.4). The
+  ruling has a person answer, and Weaver Web sends the person's principal, but the
+  service judges only its shape and decides nothing on it. The service's own log keeps
+  it, and it never crosses to the root program: which person answered is Weaver Web's
+  record and never the agent's (section 2).
 
 **`held_turn`**:
 
@@ -2270,8 +2277,8 @@ input.
 - `answer` is `release` or `refuse`, and the ask runs the line of that name.
 - `run` and `turn` name the held turn as the trace's `Held` record names it: the
   envelope's `run` and `turn`, each a JSON string, copied as the envelope carries them
-  (`weaver-trace-Spec` section 3). A member that is not a string, or an empty one, is
-  `ask_malformed`.
+  (`weaver-trace-Spec` section 3). Each is 1 to 256 bytes and holds no control
+  character. A member of another shape is `ask_malformed`.
 - **It is a verb ask of section 8.4 by the verb of its answer, in everything**: its
   grant read in the request, machine A's one run at a time, so it is `busy` beside any
   run but a `show`, then `started`, then `ran` or `fault`, listed in `standing` and kept
@@ -2293,8 +2300,8 @@ seconds for the harness's reply.
     identity. It was answered already, by either line, by `hold_ms` or by an unload; it
     was never held; or its run is not the one standing.
   - `OutOfOrder`, where no run of the agent stands, as `save-point` refuses there.
-  - `Unanswered`, where a run stands and its worker does not reply within the 10
-    seconds.
+  - `Unanswered`, where a run stands and no worker accepts the dial or replies within
+    the 10 seconds: a worker still starting, gone or wedged (section 4.1).
   - `HoldAnswerRefused`, naming what in the standard input failed, for a line the
     service would not have written. Only a root shell meets it.
   - Any refusal a root line answers before it reaches the agent (a name, an agent, a
@@ -2326,14 +2333,15 @@ agent runs one turn at a time.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
   time (`state-management-spec-15` VB-TURN).
 - **Every answer is on record twice beside the trace.** The root program appends one
-  `admin.log` line naming the agent, the answer, the run, the turn and the outcome. The
+  `admin.log` line naming the agent, the answer, the run and the turn, each as a JSON
+  string, and the outcome. The
   service's own log keeps the principal, as for every ask.
 
 **The transcript gains these lines** (section 8.10) in the code act that builds version
 9: the version 9 control opening and its `open`, a `grants` answer at version 9, a
 granted `held_turn` of `release` answered `started` then a `ran` carrying
-`TurnReleased`, a second for the same turn carrying `NotHeld`, and one with a server's
-principal refused `ask_malformed`. The opening refused `version_unknown` moves from
+`TurnReleased`, a second for the same turn carrying `NotHeld`, and one whose `turn` is
+not a string refused `ask_malformed`. The opening refused `version_unknown` moves from
 version 9 to version 10.
 
 **Not opened by version 9:** a list of held turns, which Weaver Web reads from the
@@ -2448,8 +2456,8 @@ Install state lays; and an answer to another agent's turn.
   schema file it writes, digests and keeps, and the rename of `seed_state` to
   `install_state` before version 10, is the other seat's, against section 8.16.
 - The held turn, version 9, on the operator's ruling of 2026-12-16 at 02:54 UTC, in the
-  act of `state-management-spec-15`. Section 8.17 here, with sections 2, 8, 8.2, 8.3,
-  8.8 and 8.10, lands in that Spec's pull request, docs only. So does the move of
+  act of `state-management-spec-15`. Section 8.17 here, with sections 2, 4.1, 8, 8.2,
+  8.3, 8.8 and 8.10, lands in that Spec's pull request, docs only. So does the move of
   `seed`'s removal from version 9 to version 10, in sections 2, 8, 8.12, 8.14 and 8.16
   here and `weaver-admin-Spec` section 4, so version 9 carries the held turn alone. The
   code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the two

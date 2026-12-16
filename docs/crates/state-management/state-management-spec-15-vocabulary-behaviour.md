@@ -578,6 +578,13 @@ They are `vocabulary`, `gate_input`, `state_output`, `model_output`, `supervisor
   7 run there; that is "table save time". Install state replaces the whole state
   (`weaver-admin-operator-contract` section 8.16), so it lays the agent's other rows
   and entries in the same run, or they are gone (OPEN-10).
+- **Install state's bounds hold them with the rest of the state**
+  (`weaver-admin-operator-contract` section 8.16): one frame of at most 262144 bytes
+  and 32 entries, the prompt included, and no row whose compact spelling passes 61438
+  bytes. So a script whose `tools` row passes that bound can never be laid, and the
+  eight tables share the frame with every other table. The code act measures a laid
+  vocabulary and the approved scripts against these bounds. A bound that does not hold
+  them is a Spec gap that act raises (section 11).
 - **A running agent does not change them.** A loop's write never lands in a declared
   table (`weaver-state-Spec` section 3), and no named append may target them
   (VB-APPEND). So no script enters `tools` without a person's approval. A changed row is
@@ -769,12 +776,11 @@ that act claims it.
 - `weaver-harness-loop-contract` section 2.2, the `query` ask's declared-tables line:
   a loop's `write` still never lands in a declared table, and an action row's append
   does, so a query may read it.
-- `weaver-admin-operator-contract` section 8.17, version 9's `held_turn` ask: a
-  person's release or refusal of a held turn, with its state table, on the ruling of
-  OPEN-3. Sections 2, 8, 8.2, 8.3, 8.8, 8.10 and 9 there name it. The removal of the
-  alias `seed` moves from version 9 to version 10 there (sections 2, 8, 8.12, 8.14 and
-  8.16) and in `weaver-admin-Spec` section 4, so version 9 carries the held turn
-  alone.
+- `weaver-admin-operator-contract` section 8.17, version 9's `held_turn` ask: a person's
+  release or refusal of a held turn, with its state table, on the ruling of OPEN-3.
+  Sections 2, 4.1, 8, 8.2, 8.3, 8.8, 8.10 and 9 there name it. The removal of the alias
+  `seed` moves from version 9 to version 10 there (sections 2, 8, 8.12, 8.14 and 8.16)
+  and in `weaver-admin-Spec` section 4, so version 9 carries the held turn alone.
 
 **Carried by the code act of step 3, which names each in its body:**
 
@@ -794,6 +800,12 @@ that act claims it.
   `release-turn` and `refuse-turn` of `weaver-admin-operator-contract` section 8.17.
   If OPEN-10 is ruled as proposed, section 4 and that contract's section 8.16 also
   take Install state's laying of the eight tables alone.
+- `weaver-admin-operator-contract` section 8.16: what `SchemaRefused` names for those
+  two refusals, and, if the code act's measure needs it, Install state's frame and row
+  bounds. Weaver Web writes the schema file and meets the refusals, so its half is the
+  other seat's, raised with it before the code act.
+- `weaver-types-Spec` section 2.1: the parse's refusal of a schema that declares the
+  eight tables out of shape, beside the key of two columns.
 - `weaver-admin-harness-contract` section 3: the held turn's answer, a seventh exchange
   opened by admin on the coordination socket, under the state table of
   `weaver-admin-operator-contract` section 8.17.
