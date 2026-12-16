@@ -2335,6 +2335,10 @@ agent runs one turn at a time.
   answers the dialer. The `Held` record names the run, the turn, the risky words, the
   English and its STE, and the time `hold_ms` ends, so Weaver Web can show the hold from
   the trace. The trace is the worker's alone to author.
+- **A hold ends with its run.** A caller clears a hold on the trace's `Released` or
+  `Refused`, or on the record that ends its run: the `unload` event, or the next load's
+  reset where the worker died. After `Unanswered`, it reads `show` to tell an agent
+  down from a worker starting or wedged, and asks again only while a run stands.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
   time (`state-management-spec-15` VB-TURN).
 - **Every answer is on record twice beside the trace.** The root program appends one
@@ -2470,4 +2474,5 @@ Install state lays; and an answer to another agent's turn.
   `weaver-trace-Spec` section 3 (the hold's records). Weaver Web's half is the other
   seat's, against section 8.17: it shows a hold from the trace's `Held` record, draws a
   release and a refuse button where the grants name each line, asks `held_turn`, and
-  clears the hold on the trace's `Released` or `Refused`, whoever answered.
+  clears the hold on the trace's `Released` or `Refused`, whoever answered, or on the
+  record that ends its run.
