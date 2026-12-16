@@ -10,13 +10,14 @@
 ## 0. What this document is
 
 **SCOPE.** This Spec supplies PLAN-1 through PLAN-6, the SERVE-3 step label and the plan
-duties of PROMPT-3. It depends on the foundation's receipt, Spec 02's classifier, Spec
-05's pairs and Spec 06's marks. It adds no reviewer inside the agent and gives sort no
-write handle. The [foundation transition][transition] applies to every owning clause
-below. Until cutover its previous serving contract remains applicable. Reason: state
-holds the plan and validates transition evidence, while the caller chooses review and
-progression. R20-12 removes that orchestration from this Spec. [PLAN-1 through PLAN-6,
-SORT-1]
+duties of PROMPT-3. It depends on the foundation's receipt, Spec 02's scheme as the
+`vocabulary` table holds it, the lookup in place of Spec 02's classifier
+(`state-management-spec-15` sections 2 and 5), Spec 05's pairs and Spec 06's marks. It
+adds no reviewer inside the agent and gives sort no write handle. The [foundation
+transition][transition] applies to every owning clause below. Until cutover its
+previous serving contract remains applicable. Reason: state holds the plan and
+validates transition evidence, while the caller chooses review and progression. R20-12
+removes that orchestration from this Spec. [PLAN-1 through PLAN-6, SORT-1]
 
 The baseline is 2eb5c5a2. Admin accepts fixed command lines and no stdin. The only
 external execution tool is the confined sh grant. The harness does not execute programs.

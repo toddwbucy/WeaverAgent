@@ -1234,6 +1234,26 @@ panel and WeaverAnalysis's reader can be written against it:
   harness's read of the nine tables at load, each with its state table, and
   `state.clear` and `state.append` on the tee.
 
+**Written in the retirements' pull request** (act S15-A, A3, 2026-12-16):
+
+- `state-management-primitives-PRD` CLASS-4 and GATE-1, and every PRD clause
+  conditional on the classifier binding: the lookup over the laid vocabulary stands
+  where the classifier stood, gate input is never refused for conformance, and every
+  source is declared to a loop. FLOW-4 stands, as section 1 reads it.
+- `weaver-admin-Spec-amendment` and `weaver-types-Spec-amendment`, with
+  `weaver-types-Spec`: the `state-management.ste100` election retired, admin's
+  classifier serving plan with it, and a declaration naming the table refused.
+- `weaver-spu-Spec-amendment` and `weaver-spu-Spec`: the `weaver-spu-ste100` checker
+  bin retired. The STE LoRA adapter a `translate` ask uses stands.
+- The clauses gated on the election: `Loops/ste-conversion-loop.md` 2.04 and its other
+  election lines; in `weaver-harness-Spec-amendment` the classifier port, the input
+  check and HARNESS-LEDGER's classifier rows, the mark coordinator keeping the refusal
+  of 2026-11-02 (Q3) with no condition; the binding's rows in
+  `weaver-state-Spec-amendment`, `weaver-trace-Spec-amendment` (the `ste100.result`
+  kind retired there) and `weaver-gate-Spec-amendment`; Spec 06 RELOAD-CLASSIFY with
+  its state table rows; and Spec 07 SCOPE. Spec 02 section 0 and
+  `weaver-harness-spu-ste100-contract` section 0 say they are retired in the documents.
+
 **Carried by the code act of step 3, which names each in its body:**
 
 - `weaver-admin-operator-contract` section 8.16: what `SchemaRefused` names for
@@ -1241,20 +1261,12 @@ panel and WeaverAnalysis's reader can be written against it:
   and, if the code act's measure needs it, Install state's frame and row bounds. Weaver
   Web writes the schema file and meets the refusals, so its half is the other seat's,
   raised with it before the code act.
-- `state-management-primitives-PRD` CLASS-4 and GATE-1: the classifier they tie to the
-  `state-management.ste100` binding becomes the lookup over the laid vocabulary. FLOW-4
-  stands, as section 1 reads it.
-- `weaver-admin-Spec` and `weaver-types-Spec`: the `state-management.ste100` election
-  retired, and admin's serving plan with it.
-- `weaver-spu-Spec`: the `weaver-spu-ste100` checker bin retired.
-- **Every clause gated on that election**, which the code act names and answers. These
-  include `Loops/ste-conversion-loop.md` 2.04 (admin refuses tools without the election),
-  the mark coordinator and HARNESS-LEDGER in `weaver-harness-Spec-amendment`, and the
-  binding's rows in `weaver-state-Spec-amendment` and `weaver-trace-Spec-amendment`.
-  Also Spec 06 RELOAD-CLASSIFY, which needs the STE100 process standing and refuses
-  `classifier_not_admitted` without it, with its state table rows, and Spec 07 SCOPE,
-  which reads Spec 02's classifier. The proposal is that the lookup over the laid
-  vocabulary stands where the election and its classifier stood.
+- The code that retires the `state-management.ste100` election, its checker bin and
+  every code path gated on it, as the documents written in A3 (above) read.
+- **The election's remaining clauses**: those the retirements' pull request lists as
+  open, in Spec 02's body, the foundation Spec, Spec 09, the charter and contract
+  amendments, Specs 05 and 08 and the two PRDs, each retired in a later pull request
+  once the planning seat's rulings on that list land.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,

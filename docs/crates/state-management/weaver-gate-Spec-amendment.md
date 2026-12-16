@@ -13,8 +13,10 @@ serving contract remains applicable.
 
 Amend the tool interrupt exchange and its enforcement in gate Spec sections 3, 4, 5 and
 6, with harness-gate contract 2/3/5/7 and gate-world 2/3/5. The gate still transports
-input without classifying it. The harness owns conformance and the turnless refused
-response. The live role-system seeding route is retired by this unit. [GATE-1,
+input without classifying it. The harness owns the input-shape check and the turnless
+refused response. No input is checked or refused for STE100 conformance: a loop puts
+gate input into STE where it asks a `translate` (`state-management-spec-15` sections 1
+and 5). The live role-system seeding route is retired by this unit. [GATE-1,
 PERSIST-5, FLOW-5]
 
 ## 1. Interrupt and relay, destinations sections 3, 4 and 5
@@ -45,8 +47,8 @@ exits under its existing contract and the harness follows that gate-death path. 
 interrupt changes an already reported unload outcome. [FLOW-5, PAIR-2]
 
 **GATE-RELAY.** Relay the harness's refused response intact through the existing Frame
-path. It has no turn when no turn opened. STE100 and invalid-input-shape judgments
-remain the harness's. Keep kernel-derived peer identity and the operator UID distinction
+path. It has no turn when no turn opened. The invalid-input-shape judgment remains the
+harness's. Keep kernel-derived peer identity and the operator UID distinction
 even though #76's seeding privilege is removed. [GATE-1, TAP-1]
 
 ## 2. Enforcement, destination section 6
@@ -61,8 +63,8 @@ serving contract remains applicable.
 
 ## 3. Open elections and dependencies
 
-No new measured value or gate classifier is elected. Production input classification
-still depends on the separate STE100 duty.
+No new measured value or gate classifier is elected. Gate input is matched by the
+lookup a loop asks for (`state-management-spec-15` section 5), never at the gate.
 
 The flow_failure interrupt also amends weaver-admin-Spec section 3.0, states S4 and S10.
 The gate's containment still completes before a terminal answer, and admin treats the

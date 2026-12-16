@@ -39,7 +39,7 @@ one byte rule across the shared representations. [STORE-3, SORT-3, MARK-5, SEAM-
 
 **TYPES-CONFIG.** In config.rs replace the serving StateElection with
 `StateManagementConfig { flow: FlowConfig, start: StateStartConfig, persistence:
-PersistenceConfig, reads: ReadLimits, ste100: Ste100Instruction, tools: ToolPolicies,
+PersistenceConfig, reads: ReadLimits, tools: ToolPolicies,
 placement: PlacementConfig }`. FlowConfig holds `version`, `partition`, `gate_wait`,
 `cut_wait`, `observation_interval`, `backlog`, and `scheme`. MeasuredInterval has the
 same positive elapsed_ns and measurement_ref representation as MeasuredWait, but grants
@@ -50,11 +50,10 @@ followed by artifact_sha256, under Spec 02's SCHEME clause. FlowConfig also hold
 thesaurus: Option<ThesaurusDeclaration>, with artifact_sha256 and scheme_id, under Spec
 02's THESAURUS clause. Its scheme_id must equal scheme.scheme_id, and absent elects no
 thesaurus (the operator's ruling of 2026-11-02 on #437, C1). Admin checks syntax and the
-exact scheme bytes, and the classifier checks its loaded artifact. Use the existing
-kebab-case TOML naming and unknown-field refusal. Later strategy keys are added by their
-owning amendment under the same state-management parent. Reason: the declaration is
-loaded once and records operator elections under the table already chartered. [TAP-2,
-CLASS-8, GATE-1]
+exact scheme bytes. Use the existing kebab-case TOML naming and unknown-field refusal.
+Later strategy keys are added by their owning amendment under the same state-management
+parent. Reason: the declaration is loaded once and records operator elections under the
+table already chartered. [TAP-2, CLASS-8, GATE-1]
 
 ```toml
 [state-management.flow]
@@ -90,7 +89,6 @@ attestation, not proof that a benchmark was run. Qualification checks its eviden
 | state-management.persistence.save-wait | elapsed-ns decimal string, measurement-ref string |
 | state-management.persistence.snapshot-wait | elapsed-ns decimal string, measurement-ref string, initial explicit value 120000000000 ns under R20-6 |
 | state-management.reads | max-result-bytes positive decimal string, measurement-ref string |
-| state-management.ste100 | Ste100Instruction, with the seven fields below. The one elective table here: absent elects no classifier, under the election paragraph below |
 | state-management.tools.sh | ToolPolicy, required exactly when tool-set elects sh |
 | state-management.placement | c-head positive u64, c-tail positive u64, measurement-ref nonempty string |
 
@@ -115,32 +113,13 @@ carries the setup identity. No PlanConfig or ReviewSetup script is loaded by the
 state-management parser. The primitive does not interpret an external procedure.
 [PLAN-2, PLAN-6, R20-12]
 
-Ste100Instruction is the shared representation of Spec 02's DECLARATION, with
-model_binding:ModelBinding, model_artifact_sha256:Digest, instances:u32,
-max_wire_bytes:DecimalU64, measurement_ref:String, repair_cap:RepairCap and
-decision_wait:MeasuredWait. RepairCap is {attempts:u32,measurement_ref:String}. Require
-positive instances, attempts and max_wire_bytes, nonempty references and the existing
-ModelBinding judgment. max_wire_bytes must fit usize. Digest is the validated SHA-256
-representation defined above. The TOML form is kebab-case, the wire form snake_case.
-There is one decision_wait, under ste100, not another flow key. [CLASS-2, CLASS-6,
-CLASS-8, CLASS-9]
-
-Within Ste100Instruction, model_binding.artifact must be an absolute pathname for
-Spec 02's exact manifest file under MANIFEST-LOCATOR. Keep ModelBinding and
-ArtifactRef's shared shape and existing syntax judgment, with this duty's added
-absolute-path requirement. Filesystem resolution and named-file digest checks belong
-to SPU admission. Neither the declaration codec nor the wire rewrites this locator
-to a directory. The `sha256` and `file-type` members the decode binding gains on the
-operator's ruling of 2026-12-09 (`weaver-types-Spec` section 2) are refused on this
-binding, which keeps model_artifact_sha256. Legacy ClassifyInstruction bindings refuse
-them too until the classify act. [CLASS-2, CLASS-7, SEAM-2]
-
-state-management.ste100 is a declaration election under Spec 02 DECLARATION.
-StateManagementConfig.ste100 is Option<Ste100Instruction>, and an absent table parses to
-None, which elects no classifier. A present table keeps every requirement above. With
-None, LoadedStateFacts.ste100_binary_sha256 is absent, and TYPES-ENTER carries no
-instruction. This is the operator's ruling of 2026-11-01 (ruling C), made a declaration
-election by the ruling of 2026-11-02 on #437 (Q3). [CLASS-2, CLASS-3, STORE-2]
+**state-management.ste100 is retired.** The lookup over the laid vocabulary stands where
+the election and its classifier stood (`state-management-spec-15` sections 0 and 5).
+StateManagementConfig has no ste100 member, and the shared types define no
+Ste100Instruction, RepairCap or classifier model binding. A declaration that carries
+`[state-management.ste100]`, or any member under it such as model-binding, refuses
+ConfigInvalid naming state-management.ste100, as the old restore table does (below).
+[CLASS-2, CLASS-3, STORE-2]
 
 ToolPolicies is a closed map with sh as its only possible key. ToolPolicy has
 clock_ms:u64 and measurement_ref:String. Require a nonempty reference and a clock in
@@ -190,29 +169,27 @@ its later amendments. Do not infer a hidden default partition. [TAP-1, TAP-2, TA
 CAP-1]
 
 For serving, state-election and state-flow are retired spellings and refuse with
-ConfigInvalid. The serving declaration also refuses the old restore table. Its selection
-moves to admin's restore-artifact key under ADMIN-SELECTION and is never part of the
-bound declaration. state-store.engine = none refuses. Diagnostic configuration retains
-its diagnostic election representation until that lane's separate amendment, requires no
+ConfigInvalid. The serving declaration also refuses the old restore table and the
+state-management.ste100 table, each ConfigInvalid naming the table. Its selection moves
+to admin's restore-artifact key under ADMIN-SELECTION and is never part of the bound
+declaration. state-store.engine = none refuses. Diagnostic configuration retains its
+diagnostic election representation until that lane's separate amendment, requires no
 serving flow bounds, and cannot start the serving coordinator. Admin enforces the
 binding-kind distinction at inventory. [PERSIST-5, SCOPE-1, October 18 R8]
 
 **TYPES-ENTER.** Remove the top-level EnterPayload.state_election. Add
 `state_management: StateManagementConfig`, `start: StartIdentity`, `ste100_scheme:
-String` and `enter_window: EnterWindow` to `EnterBinding::Serving`, and
-`state_election: StateElection` to `EnterBinding::Diagnostic`. Keep the remaining
-binding fields. Remove
+String` and `enter_window: EnterWindow` to `EnterBinding::Serving`, and `state_election:
+StateElection` to `EnterBinding::Diagnostic`. Keep the remaining binding fields. Remove
 LoadFacts.state_election and add LoadFacts.state: LoadedStateFacts. LoadedStateFacts is
-externally tagged Serving {state_management, start, ste100_scheme, ste100_binary_sha256}
-or Diagnostic {state_election}, with the same types as EnterBinding. Keep state_store
-and state_member as runtime facts, requiring sqlite and true for Serving.
-LoadFacts.declaration is B, the loaded configuration digest. Admin's show answer
-therefore reports the actual loaded declaration, not the mutable draft. ste100_scheme
-holds the exact UTF-8 scheme file bytes read by admin. The worker gets Ste100Instruction
-from state_management.ste100, not a duplicate instruction field. ste100_binary_sha256 is
-the root-judged executable digest in the existing binary facts, copied into
-LoadedStateFacts for show. It is not the model-manifest digest or scheme digest. Spec
-02's CUSTODY governs all three identities. [CLASS-2, FLOW-3]
+externally tagged Serving {state_management, start, ste100_scheme} or Diagnostic
+{state_election}, with the same types as EnterBinding. Keep state_store and state_member
+as runtime facts, requiring sqlite and true for Serving. LoadFacts.declaration is B, the
+loaded configuration digest. Admin's show answer therefore reports the actual loaded
+declaration, not the mutable draft. ste100_scheme holds the exact UTF-8 scheme file
+bytes read by admin. Neither shape carries a classifier instruction or a checker
+executable digest, since no classifier exists (`state-management-spec-15` section 0).
+Spec 02's CUSTODY governs the scheme identity. [CLASS-2, FLOW-3]
 
 EnterBinding::Serving and LoadedStateFacts::Serving also carry ste100_thesaurus:
 Option<String>, the exact thesaurus bytes where the declaration elects one. Both byte
@@ -240,8 +217,8 @@ ADMIN-ENTER-WINDOW owns its sole producer and HARNESS-ENTER-WINDOW owns receipt 
 expiry. Both retain the original two values. An existing retry does not earn another
 budget. This carrier adds no permission to retry. [CLASS-8, FLOW-3, SEAM-2]
 
-The harness converts StateManagementConfig.flow, .persistence, .reads, .ste100, .tools
-and .placement into trace::FlowDeclarationRecord. Its verified start becomes
+The harness converts StateManagementConfig.flow, .persistence, .reads, .tools and
+.placement into trace::FlowDeclarationRecord. Its verified start becomes
 StateStartRecord. There is no floor enum or flatten alias that accepts both serving
 spellings. [TAP-2, TAP-3, FLOW-3]
 
@@ -263,17 +240,9 @@ Optional rule_id and path are omitted. Stage/code combinations are closed:
 | open | open_failed, scheme_mismatch |
 | serving | invalid_span |
 
-Spec 02 DECLARATION maps checker admission scheme_mismatch to template/scheme_mismatch
-and the other admission codes, including unsupported_artifact, to
-template/template_failed. Preserve the checker code and exact detail in detail when the
-complete encoded lifecycle refusal fits MAX_ENVELOPE_BYTES, under DECLARATION's bounded
-mapping. This includes a failed reference already present in checker detail. The
-optional path is not parsed from that prose. Include it only when independently
-attributable under its owning contract. Qualification checks the complete encoded
-admission-failure envelope, including its wrapper and JSON escaping, at the bound and
-one byte over. Existing over-bound channel failure and after-load cleanup remain
-unchanged. No truncation, new lifecycle code or restart of the original load deadline is
-added. [CLASS-8, FLOW-3, PERSIST-6, SEAM-2]
+No checker admission exists, since the `weaver-spu-ste100` checker bin is retired
+(`state-management-spec-15` section 11), so no checker code maps to a stage here.
+[CLASS-8, FLOW-3]
 
 Admin syntax failures, including invalid bounds, remain ConfigInvalid with field
 attribution. There is no semantic invalid_bound code. EnterBinding::Serving keeps its
@@ -620,25 +589,11 @@ Length. No new Finish enum or conversion by spelling is introduced for
 EffectiveEmission. The trace retains its own mirror through the existing explicit
 converter. [FLOW-3, CLASS-9]
 
-**TYPES-STE100-ADMISSION.** Add the three shared state_flow structs for Spec 02's
-CHANNEL. Ste100Bootstrap is {protocol:String,scheme_text:String,
-instruction:Ste100Instruction}. Ste100Ready is {protocol:String,scheme_id:String,
-artifact_sha256:Digest,checker_artifact_sha256:Digest,instances:u32,
-max_wire_bytes:DecimalU64}. Ste100AdmissionRefused is
-{protocol:String,code:Ste100AdmissionCode,detail:String}. protocol is always
-state-ste100/1. Ste100AdmissionCode is scheme_mismatch, unsupported_artifact,
-invalid_grammar, insufficient_capacity or invalid_instruction. The wire structs have no
-extra kind field. Spec 02's fragment tag chooses the exact struct. Unknown and duplicate
-fields refuse at every depth. [CLASS-2, CLASS-8, SEAM-2]
-
-Ready's scheme and artifact are the exact scheme identity, while checker_artifact_sha256
-is the admitted model-manifest digest. instances and max_wire_bytes must equal the
-loaded instruction. A complete admission refusal is an enter result, never a
-content-language defect or a ready state. Export the same structs to both endpoints and
-prohibit a local shadow definition. The strict-codec corpus checks all three tags,
-identity echoes, missing/extra fields and a legacy label-ready body. Removing any echo
-or strict-key check must fail its fixture. This is representation evidence, not artifact
-qualification. [CLASS-2, CLASS-7, CLASS-8, PERSIST-6]
+**TYPES-STE100-ADMISSION.** Retired with the `weaver-spu-ste100` checker bin and the
+`state-management.ste100` election (`state-management-spec-15` section 11). The shared
+types define no Ste100Bootstrap, Ste100Ready or Ste100AdmissionRefused, and no
+state-ste100/1 admission exists. The lookup over the laid vocabulary stands where the
+checker stood (section 5 there). [CLASS-2, SEAM-2]
 
 **TYPES-WORLD-REQUEST.** Add the unit variant LifecycleAsk::WorldRequest, encoded as
 {"ask":"world_request"} under LifecycleAsk's existing internal tag. It identifies a
@@ -917,15 +872,14 @@ PERSIST-3, STORE-5]
 SeedRequest is a seed-mode-only first frame under protocol state-seed/1, carrying
 schema_id, seed_id, scheme_id, ste100_scheme, checker_artifact_sha256, prompt_text,
 raw_block, bindings and certificate. ste100_scheme holds the exact checked UTF-8 scheme
-file bytes, as in EnterBinding. checker_artifact_sha256 is the expected model-manifest
-digest from the authoring declaration, not the executable digest or a value inferred
-from the certificate. The member has no root configuration path to read. The certificate
-is SeedCertificate {prompt_sha256, scheme_id, checker_artifact_sha256, review_reference,
-bindings:Vec<Binding>, duties:[PROMPT-3 duty IDs]}. Its parser requires every duty once.
-The operator attests the separate review_reference. Semantic certification comes from
-spec 02, not a schema check or an invented signature. The test constructor provides
-fixture certificates and cannot be selected by deployment. [PERSIST-5, PROMPT-2,
-PROMPT-3]
+file bytes, as in EnterBinding. checker_artifact_sha256 is an explicit null, as below,
+never a value inferred from the certificate. The member has no root configuration path
+to read. The certificate is SeedCertificate {prompt_sha256, scheme_id,
+checker_artifact_sha256, review_reference, bindings:Vec<Binding>, duties:[PROMPT-3 duty
+IDs]}. Its parser requires every duty once. The operator attests the separate
+review_reference. Semantic certification comes from spec 02, not a schema check or an
+invented signature. The test constructor provides fixture certificates and cannot be
+selected by deployment. [PERSIST-5, PROMPT-2, PROMPT-3]
 
 **TYPES-SEED.** state_flow owns SeedRequest, SeedCreated, SeedRefusal and their
 state-seed/1 codec. A frame has exactly protocol, request_id and op, plus the members in
@@ -945,17 +899,16 @@ malformed envelope, wrong ID or wrong direction closes without a correlated answ
 well-formed seed request has exactly the fields listed above. Its schema_id must be
 state-content/1, and state-content/2 at weaver-state STATE-GOVERNING's cutover, seed_id
 is 32 lowercase hex characters, and raw_block is one complete Text ContentBlock whose
-decoded text equals prompt_text. The nonempty bindings equal certificate.bindings. Spec
-02 owns scheme parsing and certificate validation against the supplied scheme and
-expected checker identity. With no state-management.ste100 binding, bindings and
-certificate.bindings are empty, and SeedRequest.checker_artifact_sha256,
-SeedCertificate.checker_artifact_sha256 and VerifiedSeed.checker_artifact_sha256 are
-each an explicit null. Each is Option<Digest> on the wire, null exactly where the
-authoring declaration elects no binding, and the parser refuses the other combination,
-under Spec 02 SEED-CERTIFICATE (the operator's ruling of 2026-11-02 on #437, Q7).
-Reason: both seed endpoints need the dictionary bytes to check the same bindings, and
-must not substitute an identifier for that dictionary. [STORE-2, STORE-3, PERSIST-5,
-CLASS-2, PROMPT-2]
+decoded text equals prompt_text. Spec 02 owns scheme parsing and certificate validation
+against the supplied scheme. No classifier exists (`state-management-spec-15` section
+0), so bindings and certificate.bindings are empty, and
+SeedRequest.checker_artifact_sha256, SeedCertificate.checker_artifact_sha256 and
+VerifiedSeed.checker_artifact_sha256 are each an explicit null. Each is Option<Digest>
+on the wire, and the parser refuses a nonempty bindings list or a non-null digest, under
+Spec 02 SEED-CERTIFICATE (the operator's ruling of 2026-11-02 on #437, Q7). Reason: both
+seed endpoints need the dictionary bytes to check the same bindings, and must not
+substitute an identifier for that dictionary. [STORE-2, STORE-3, PERSIST-5, CLASS-2,
+PROMPT-2]
 
 SeedRefusal has exactly unsupported_schema, malformed_seed, seed_certificate_invalid,
 write_failed, image_too_large and snapshot_failed. Check schema, seed/block shape, then
@@ -1081,10 +1034,10 @@ enumerate the nine PROMPT-3 duties, with no additional prompt requirement. Seed 
 template certificates are distinct. The fixture dictionary certifies only its fixture
 inventory and is never evidence for production templates. [PROMPT-3]
 
-The seed certificate file supplies bindings. Admin copies them into SeedRequest and the
-member requires equality with certificate.bindings. The prompt digest binds exact UTF-8
-prompt_text. Production certificate verification remains spec 02's port. [PERSIST-5,
-CLASS-2]
+The seed certificate file supplies empty bindings. Admin copies them into SeedRequest
+and the member requires equality with certificate.bindings. The prompt digest binds
+exact UTF-8 prompt_text. Production certificate verification remains spec 02's port.
+[PERSIST-5, CLASS-2]
 
 Add LifecycleRefusal::StatePersistenceInvalid {stage, case, artifact_id, detail}. Stage
 is seed, bind, load, publish, or boot. Case is unsupported_layout, seed_exists,

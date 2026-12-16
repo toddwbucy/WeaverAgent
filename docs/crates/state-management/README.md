@@ -58,7 +58,7 @@ contract. Existing code continues to use the previous contracts until the named 
 | [weaver-diagnostic Spec: isolated legacy conversion amendment](weaver-diagnostic-Spec-amendment.md) | 0.9 |
 | [weaver-gate Spec: input refusal and fault interrupt amendment](weaver-gate-Spec-amendment.md) | 0.7 |
 | [weaver-harness Spec: dependable-flow amendment](weaver-harness-Spec-amendment.md) | 0.47 |
-| [weaver-harness / weaver-spu - STE100 contract](weaver-harness-spu-ste100-contract.md) | 0.8 |
+| [weaver-harness / weaver-spu - STE100 contract (retired, Spec 15)](weaver-harness-spu-ste100-contract.md) | 0.8 |
 | [weaver-internal Spec: pure recall query amendment](weaver-internal-Spec-amendment.md) | 0.5 |
 | [weaver-spu Spec: placement measurement and STE100 duty amendment](weaver-spu-Spec-amendment.md) | 0.9 |
 | [weaver-state Spec: flow, schema, read, and persistence amendment](weaver-state-Spec-amendment.md) | 0.25 |

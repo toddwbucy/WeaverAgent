@@ -60,7 +60,6 @@ both the trace and declaration parser. [TAP-1, TAP-3]
 | input.offered | New Payload::InputOffered holding input_id and the base64 TurnFrame.octets member, unchanged | Forbidden for state projection | Forbidden |
 | state.flow | New Payload::FlowObservation, as harness amendment section 5 | Forbidden measurement | Optional |
 | state.store.measurement | StateStoreMeasurement from Spec 09 | Forbidden measurement | Optional |
-| ste100.result | Ste100ResultRecord, full typed result and correlation | Forbidden, derived classification evidence | Optional |
 | load | Existing load payload plus state_flow: FlowDeclarationRecord and state_start: StateStartRecord | Untapped | Forbidden |
 | recall | Payload::RecallRecord with TRACE-RECALL's serving read or boot variant | Forbidden, including boot recall | Forbidden |
 | message.system, message.restored, save_point | Existing payloads | Forbidden | Existing rule |
@@ -95,11 +94,10 @@ The existing refusal kind also carries the harness-authored raw encoding of
 TYPES-RECALL-REFUSAL. It has no selectable projection. For that variant the harness
 licenses internal/runtime, subsystem harness, the same open turn and the sequence of the
 message.assistant containing the referenced checked statement as causal_parent under
-Spec 02 RECALL-REFUSAL. The parent is not the ste100.result sequence. Trace keeps its
-existing refusal payload representation and envelope checks. The harness validates the
-floor carrier and its checked source proof before submission. Trace gains no floor
-dependency, new kind or pair mirror, and does not infer bindings from the refusal
-payload. [FLOW-3, TAP-1, TAP-5, READ-3]
+Spec 02 RECALL-REFUSAL. Trace keeps its existing refusal payload representation and
+envelope checks. The harness validates the floor carrier and its checked source proof
+before submission. Trace gains no floor dependency, new kind or pair mirror, and does
+not infer bindings from the refusal payload. [FLOW-3, TAP-1, TAP-5, READ-3]
 
 The existing refusal kind also carries TYPES-PLAN-PORT-REFUSAL's harness-authored
 raw RefusalRecord::PlanOperation encoding. Its envelope is internal/runtime, subsystem
@@ -239,9 +237,9 @@ Spec 05's pair codec before producing PairFile. A malformed licensed payload is 
 component fault, never an unselected event. [TAP-1, PAIR-1, PAIR-3, FLOW-4]
 
 **TRACE-VALIDATION.** Load refuses a partition selecting measurement payload,
-save_point, message.restored, message.system, input.offered, ste100.result, recall,
-state.placement, state.mark.position, state.sort.measurement, plan.break,
-state.plan.measurement, message.tool_result or tool.return_rejected. It also refuses
+save_point, message.restored, message.system, input.offered, recall, state.placement,
+state.mark.position, state.sort.measurement, plan.break, state.plan.measurement,
+message.tool_result or tool.return_rejected. It also refuses
 emission.change. It requires
 all loop.instruction/internal/loop Text, with no context projection, so every authorized
 review send can be filed. A reviewed closure cites that send whatever the category's
@@ -373,7 +371,7 @@ wait that enforces CLASS-8. [FLOW-4, CLASS-8]
 
 **TRACE-LOAD.** `FlowDeclarationRecord` is serialize-only trace-owned data with
 registry_id, version, partition, gate_wait, cut_wait, observation_interval, backlog,
-scheme, persistence, reads, ste100, tools and placement. These configuration members
+scheme, persistence, reads, tools and placement. These configuration members
 carry the types amendment's fields as explicit trace-owned representations. Each member
 has the types amendment's wire spelling. The harness converts each field explicitly. The
 load also carries clock_source with the literal CLOCK_MONOTONIC and origin_ns as a
@@ -389,23 +387,20 @@ load's old tee-election member is removed for serving. The load also records
 template_inventory: {scheme_id, inventory_sha256, checker_artifact_sha256, templates}.
 templates is the ordered Vec<TemplateSpec> defined by Spec 02's TEMPLATES, including
 every literal and typed slot. The load also holds ste100_scheme, the exact scheme bytes,
-and ste100_binary_sha256 among its executable facts. It records the inputs to
-certification, not an unperformed pass. Template checks run after load and emit turnless
-ste100.result records in inventory order. They carry the exact replies used by
-TEMPLATE-CHECK. No organ fork or template check is moved ahead of the trace bracket. A
+among its executable facts. No checker exists: the model-based classifier is retired
+(`state-management-spec-15` sections 0 and 5), so the load carries no checker binary
+digest, template_inventory.checker_artifact_sha256 is explicit null, and no template
+check runs after load. Each runtime expansion is checked structurally
+under the harness amendment's TEMPLATE-CHECK. This is the operator's ruling of
+2026-11-02 on #437 (Q3 and Q7). No organ fork is moved ahead of the trace bracket. A
 partition refusal is recorded after load by the preflight recorder, before any
-activation. Diagnostic load retains its old fields and has no state_flow member. Reason:
-the trace must name the declaration and proof used, without linking the trace crate to
-the floor wire crate. [TAP-2, FLOW-3, PERSIST-2, review S2]
-
-With no state-management.ste100 binding, template_inventory.checker_artifact_sha256 and
-ste100_binary_sha256 are explicit null, and no template-check ste100.result follows the
-load. The load still records the inventory, its digest and the scheme bytes. This is the
-operator's ruling of 2026-11-02 on #437 (Q3 and Q7). [TAP-2, FLOW-3, CLASS-2]
+activation. Diagnostic load retains its old fields and has no state_flow member.
+Reason: the trace must name the declaration used, without linking the trace crate to
+the floor wire crate. [TAP-2, FLOW-3, PERSIST-2, CLASS-2, review S2]
 
 Spec 09 RUN-EVIDENCE binds external build and host observations to this exact load and
 captured trace. It is an analysis artifact, not a payload kind, load extension or
-selectable event. Preserve stack and ste100_binary_sha256 exactly. Do not synthesize
+selectable event. Preserve stack exactly. Do not synthesize
 source revisions from binary names or fill host observations from the declared device
 assignment. The existing model.request and model.measurement remain turn-bound and keep
 the SPU's later facts in their original position. The load has no account of an
@@ -424,8 +419,8 @@ TYPES-LOOKUP. Its message is the exact structural expansion permitted by Spec 02
 LOOKUP-OFFER. Preserve the original source index, both spans, previous_change, scheme
 identity, thesaurus digest and entry word. License offer only on internal/loop with
 subsystem harness and a turn. Its causal_parent is matched.source.sequence. The
-harness verifies same-run and same-turn provenance. No ste100.result is implied by
-this instruction. This implements #437, comment 6586494090, of 2026-11-02.
+harness verifies same-run and same-turn provenance. This implements #437, comment
+6586494090, of 2026-11-02.
 
 For the response's message.assistant, causal_parent is required and names the Recorded
 offer instruction sequence. This is the generation binding defined by
@@ -461,8 +456,8 @@ reconstruction of Y without editing any earlier event.
 
 This payload has no selectable projection. Add it to the registry and partition refusal
 set. An offer's loop.instruction keeps its existing one-Text projection, while the
-no-classifier ledger selects none of that Text for filing. Change evidence creates no
-second statement, training pair or store write. Diagnostic conversion rejects the new
+ledger selects none of that Text for filing. Change evidence creates no second
+statement, training pair or store write. Diagnostic conversion rejects the new
 kind as OutsideDiagnosticVocabulary. Serving readers must support the new kind before
 consuming its traces. A recorded proposal is evidence, not proof of gate delivery.
 The harness's Recorded boundary and lifecycle permission determine whether Y is used.
@@ -582,23 +577,16 @@ received observation with the serialized trace object field for field. Deleting 
 counter, converting a raw clock to elapsed twice or admitting the payload must fail its
 check. This proves faithful record carriage, not OS attribution. [FLOW-3, TAP-3, COST-5]
 
-**TRACE-RESULT.** Ste100ResultRecord is the trace-owned payload for `ste100.result`. It
-carries request_id, target, scheme_id, and result. Target and result use
-TYPES-CLASSIFIER's exact representations, converted into serialize-only trace types.
-Accepted results carry every binding, noun, condition, and span. Rejected results carry
-the defect. Component failures carry their code. Runtime results are authored before
-they change the filing ledger. Enter-time template results use the same kind with
-template targets and no turn, after load and before boot. A record that cannot be
-authored cannot authorize filing. This is evidence for rebuild, never another state
-feed. The result is forbidden by the partition validator. [SORT-4, FLOW-3, STORE-3, apex
-5.5]
+**TRACE-RESULT.** Retired with the model-based classifier, whose replies it recorded:
+the kind `ste100.result` is no serving kind, and the lookup's outcomes are the `match`
+and `turn.path` records of `weaver-trace-Spec` section 3 (`state-management-spec-15`
+section 5, VB-MATCH). [SORT-4, FLOW-3]
 
 | Claim | Instrument | Protective change that must fail |
 | --- | --- | --- |
 | TRACE-WAKE | Saturate the real writer behind a held sink, release one slot, poll wake descriptor | Remove writer notification or reserve after sequence assignment |
-| TRACE-LOAD | Canonical load, failed-partition, failed-template and diagnostic fixtures | Author before load, omit inventory identity or starting hash, or claim a certificate before its results |
+| TRACE-LOAD | Canonical load, failed-partition and diagnostic fixtures | Author before load, omit inventory identity or starting hash, or record a checker digest |
 | TRACE-PLACEMENT | Shared Open evidence corpus, actual event admission, byte-preserving serialization, boot/nonboot and fit/cancelled boot cases | Accept absent/wrong-phase evidence, malformed boxes, count/range/session mismatch, a boot turn or missing causal parent, normalize boxes or permit a projection/diagnostic conversion |
-| TRACE-RESULT | Rebuild bindings from source plus result records and compare committed rows | Remove one noun or condition from the trace payload |
 | TRACE-SORT | Exact decision/measurement captures with optional and mandatory overflow | Hide a dropped unit, admit measurement content, truncate a return or mutate an earlier event |
 
 Retire trace Spec 11 assertions trace-tee-no-turn-backpressure and
@@ -814,9 +802,8 @@ preserve repeated equal occurrences. No pair block, StepQueryRef or metadata ref
 adds a RecallSpan. Sources answer which original blocks and bindings were returned.
 Spans answer which selected intervals occurred, including repeated declared prefixes.
 Neither array contains recalled text or grants placement authority. A binding's
-statement, verb, noun and condition byte spans remain recoverable through its original
-ordinal and the source's traced ste100.result, or the starting artifact for a seed.
-They are not copied into RecallSpan, which records selected_span occurrences only.
+statement, verb, noun and condition byte spans are not copied into RecallSpan, which
+records selected_span occurrences only.
 [STORE-3, MARK-3, MARK-6, SEAM-3]
 
 | Selector | Checked QueryResult and exact traversal |

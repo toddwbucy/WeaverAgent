@@ -586,9 +586,9 @@ Busy {prefix:PreparedPrefix,tail:ReloadTail}. StagedTail privately holds
 units. Staged owns a single-use, run-bound engine reservation. It cannot be cloned,
 deserialized or constructed by the caller. A second cut or staging call returns Busy
 with that call's inputs unchanged while the existing reservation is held. Busy acquires
-no reservation and starts no wire request. ReloadCode is classifier_not_admitted,
-invalid_prefix, invalid_tail or non_ste100. These are local types, not new wire
-messages. [PLACE-4, PLACE-5, SEAM-2, R20-16]
+no reservation and starts no wire request. ReloadCode is invalid_prefix or
+invalid_tail. These are local types, not new wire messages. [PLACE-4, PLACE-5, SEAM-2,
+R20-16]
 
 resident_after is the count confirmed by Flushed or Elided. For the skipped empty suffix
 it is the already confirmed resident count, never a fabricated answer. measured is the
@@ -597,15 +597,14 @@ succeeds only with resident_after = N = measured.keep. Its measured.resident sti
 the pre-cut resident_before. No staged message is yet resident, and no new argument
 occurrence is registered. [PLACE-3, PLACE-5, MARK-6, R20-16]
 
-**RELOAD-CLASSIFY.** Require the declared STE100 process to be admitted and standing
-before accepting this operation. Absence refuses classifier_not_admitted without
-mutation. Loss after acceptance is component failure. For pending Text use its existing
-classifier target and trace the result. Require its normal filing receipt before
-constructing a unit. A correct rejection returns non_ste100 with the source accounted on
-the trace. The composite performs no restatement. Held units retain their checked
-read/receipt proof and are neither classified nor filed again. Reuse a completed check
-already owned by the ledger. Tool returns remain unclassified pair blocks, and the boot
-prompt is never filed or appended again. [CLASS-2, CLASS-8, CLASS-10, STORE-2, STORE-8,
+**RELOAD-CLASSIFY.** The composite classifies nothing and requires no classifier. No
+classifier process stands to admit: the lookup of `state-management-spec-15` section 5
+replaces it, and runs only on the text a loop's `lookup` ask hands it or on an action's
+answer (VB-LOOP, VB-MATCH), never inside this composite. For pending Text, require its
+normal filing receipt before constructing a unit. The composite performs no restatement.
+Held units retain their checked read/receipt proof and are not filed again. Reuse a
+filing receipt already owned by the ledger. Tool returns remain pair blocks, and the
+boot prompt is never filed or appended again. [CLASS-2, CLASS-8, STORE-2, STORE-8,
 PROMPT-1, MARK-4, R20-3, R20-15]
 
 **RELOAD-STATES.** One cut deadline covers drain through the Staged result, with an
@@ -616,12 +615,11 @@ PLACE-5, COST-4, R20-16]
 
 | State | Observation | Action and next state |
 | --- | --- | --- |
-| Idle | Classifier absent or invalid private input | Named refusal with inputs, no mutation |
+| Idle | Invalid private input | Named refusal with inputs, no mutation |
 | Idle | Valid inputs and admitted dependencies | Own inputs and mutation reservation, QueueCut |
 | QueueCut | External turn open | Wait for turn.closed, keep old resident |
 | QueueCut | Between-turn pause | Start cut deadline once, freeze obligations and sources, Draining |
-| Draining | Pending Text | Classify/file through the existing ledger, stay Draining |
-| Draining | Correct rejection | Trace disposition, return non_ste100, no cut |
+| Draining | Pending Text | File through the existing ledger, stay Draining |
 | Draining | Removed obligations disposed and tail held | Quiescing |
 | Quiescing | No active compute | Measure exact rebuild, tail and schemas, Measuring |
 | Measuring | Fit/address refusal | Preserve resident, return invalid_prefix or invalid_tail |
@@ -770,7 +768,7 @@ demonstrate that a bad N or dangling mark is refused. [MARK-4, PLACE-5]
 | FLUSH | SPU fixture, keep zero leaves prefix, returned counts match mutation | Report zero or skip clamp |
 | ELIDE | SPU fixture, survivor sequence recomputed after removal | Keep stale suffix entries |
 | CUT-WAIT | Pump fixture, one deadline across drain, measure and both suffix operations | Restart deadline or allow mid-turn cut |
-| CUT-RELOAD, RELOAD-CLASSIFY | Missing classifier, pending/held Text, rejected Text and complete-pair fixtures | Skip classification/filing, refile held content or classify a return |
+| CUT-RELOAD, RELOAD-CLASSIFY | Pending/held Text and complete-pair fixtures | Skip filing, refile held content, or classify or look up any item inside the composite |
 | RELOAD-STATES | Every state/stop/leave row, including empty suffix, empty tail, Busy ownership and cancellation with a confirmed or refused cut | Mutate before fit, lose the rejected call's inputs, discard a confirmed tail, report staged material resident, install unconfirmed IDs or restart the cut deadline |
 | STAGED-APPEND | Private grant, pinned ordering, added-input overflow, full/stopped answer counts and cancellation fixture | Bypass or replace the pinned tail, consume it twice, use only its old measure, omit terminator, accept wrong resident count or clear before confirmation |
 | PLACEMENT-RECORD, FIT-REFUSAL | Trace/world capture, boot success and fit refusal, invalid Opened, recorder pressure and bounded teardown | Omit or duplicate placement, grant before Recorded, lose retained evidence, grant after cancellation or name an unopened turn |

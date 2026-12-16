@@ -88,22 +88,23 @@ The safety seam and public input are outside this loop.
 
 **2.04. Declaration.** Select the replacement path for the service.
 Do not make this loop part of `dev_loop`.
-Do not include `state-management.ste100` in this loop's declaration.
 Keep its tool set empty and send no tool request.
 Select the thesaurus in `state-management.flow.thesaurus`.
 `Ruling C`, [#434][i434], and Q3, [#437][q14], remove classification and the `STORE-2`
 function.
 Q7, [#437][c-q67], removes the tool-dispatch function.
 An attempted tool-call record stays on the trace and grants no action.
-Without `state-management.ste100`, admin refuses tools with `ConfigInvalid` and the
-field name.
+The declaration has no `state-management.ste100` table.
+Admin refuses a declaration with that table, with `ConfigInvalid` and the table name.
+Admin does not refuse a tool because no classifier is present.
+The empty tool set is this loop's selection.
+[Spec 15][spec15] section 11 removes the classifier election.
 
 **2.05. Bootstrap.** This loop is a simple bootstrap with one job the operator can
 grade.
-The full agent's classifier requirements apply when a later loop selects that function.
-One election covers both input and output classification in the merged amendments.
-Independent elections for each direction stay a later loop's question.
-This is the reason for Q6 and Q7, [#437][c-q67].
+The agent has no classifier.
+A lookup over the laid vocabulary is in its place, under [Spec 15][spec15] section 5.
+A loop that finds verb-noun pairs uses a `lookup` ask.
 
 ## 3. State, prompt and load
 
@@ -176,7 +177,7 @@ A new prompt version through admin stays owed under [#440][i440].
 **3.09. Templates.** Use the compiled template inventory and record its digest at load.
 Apply the structural checks in `INSTRUCTION-METADATA` to every expansion.
 No checker starts, and no `TemplateCertificate` is required or issued.
-For this declaration, `ste100-binary` is not necessary in the admin inventory.
+The admin inventory has no `ste100-binary`.
 The scheme stays necessary.
 These are Q7, [#437][c-q67], and [Spec 02][spec02] `TEMPLATES`.
 
@@ -450,7 +451,7 @@ Check verbs, words, `-ing` forms, contractions, capitals and placeholders.
 Check for a copied example, excessive word growth or loss, and new markup.
 Use the source `Converter.guard` and `Judge` rules for those extra checks.
 Keep the failed rule names with each result.
-These checks do not supply a classifier election or a `STORE-2` grant.
+These checks are not a classifier and do not supply a `STORE-2` grant.
 
 **6.02. Literals.** Keep the glued literals unchanged, such as `145.[[C8]]` and
 `[[C4]]([[C5]]`.
@@ -602,9 +603,9 @@ Keep the dropped emissions without a correction.
 **7.02. Ownership.** WeaverAnalysis makes training pairs from the trace.
 The agent makes no training pairs and adds no rejected-emission kind.
 Drops have no correction and are not training pairs.
-If a later loop selects a classifier, it reads `e`.
-If that loop files by verb, its verb keys come from `Y`.
-The store files only `Y` under that later election.
+If a later Spec adds a classifier, it reads `e`.
+If a loop files by verb, its verb keys come from `Y`.
+The store files only `Y`.
 This loop files nothing by verb.
 These are Q1, [#437][q14], and `CLASS-10`.
 
@@ -790,7 +791,6 @@ These are `ruling F`, [#437][epic], and the [hardware record][hardware].
 
 **9.04. Adapter load.** Qualify the path from bf16 PEFT training to a GGUF LoRA under
 [#435][i435].
-The classifier's model adapter is not a LoRA load path.
 The sketch records the missing LoRA load path as a Spec gap.
 Its amendment and implementation are outside this workflow PR.
 Measure complete turns on the target model under clause 10.19.
@@ -960,8 +960,7 @@ No cap is a default supplied by the primitive.
 **10.21. Later functions.** Measure native faithful output and correction frequency
 after full SFT.
 The operator sets the reliability criterion before autonomic work starts.
-Input classification, independent direction elections and later detectors belong to
-their own loop measurements.
+Input classification and later detectors belong to their own loop measurements.
 This cell grants no autonomic action to this loop.
 
 **10.22. Transport effects.** Name the measurement `transport-stop-rate-and-bias`.
@@ -975,6 +974,7 @@ They supply no default bound and change no conversion-loss threshold.
 [prompt]: ste-conversion-prompt.txt
 [spec06]: ../../state-management/state-management-spec-06-marks-renderer-engine.md
 [spec02]: ../../state-management/state-management-spec-02-protocol-classifier-gate.md
+[spec15]: ../../state-management/state-management-spec-15-vocabulary-behaviour.md
 [state-spec]: ../../state-management/weaver-state-Spec-amendment.md
 [cutover]: ../../state-management/state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover
 [admin-spec]: ../../state-management/weaver-admin-Spec-amendment.md

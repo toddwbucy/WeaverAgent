@@ -9,9 +9,10 @@
 ## 0. What this document is
 
 Replacement text for harness Spec 2, 3, 4, 6, and 7, with instruments for section 8.
-This unit includes the store/read and seed/boot clauses. Its classifier near side is
-buildable against a declared double. The production STE100 duty and tool pairing remain
-dependencies, not implied implementation. Source anchors use 2eb5c5a2.
+This unit includes the store/read and seed/boot clauses. It has no classifier port: the
+model-based classifier is retired, and the lookup of `state-management-spec-15` section
+5 stands in its place. Tool pairing remains a dependency, not implied implementation.
+Source anchors use 2eb5c5a2.
 
 ## 1. Ownership, authoring, and capacity, destinations sections 2 and 4
 
@@ -20,7 +21,7 @@ serving contract remains applicable.
 
 **HARNESS-OWNERS.** Add flow.rs::FlowCoordinator to the serving recording context. Run
 owns that context once enter has authored load. The coordinator owns the ledger,
-Ste100Port, StateSeam, and the sole HaltLatch. Move the optional Run.state slot into it.
+StateSeam, and the sole HaltLatch. Move the optional Run.state slot into it.
 Delete lifecycle's try_clone split between Tee and StateSeam. The channel has one writer
 and one outstanding exchange, including controls. The coordinator alone receives
 receipts. StateSeam is neither Clone nor a public stream. Diagnostic Record and state
@@ -66,7 +67,7 @@ CopyReservation is {shared_bytes:u64,blocks:Vec<BlockCharge>}, and BlockCharge i
 {block:u64,bytes:u64}. Charge canonical envelope and context bytes once per copy plus
 each exact raw block. PairCopy charges one block. Zero-block selection has no charge.
 Checked sums and fallible reservations precede transfer. Release a block only after its
-filed or correctly_rejected disposition is Recorded. Release shared bytes after the last
+filed disposition is Recorded. Release shared bytes after the last
 block. Duplicate reservation/release is a protocol failure, not an extra allowance.
 [FLOW-2, STORE-5, SEAM-1]
 
@@ -77,7 +78,7 @@ block. Duplicate reservation/release is a protocol failure, not an extra allowan
 | waiting_copy can now fit | Transfer its complete charge to the inbox, clear slot and waiting state |
 | Copy alone exceeds a declared maximum | Keep it whole and wait, no truncation or immediate queue_limit halt |
 | BacklogWaiting and another content-producing call | Return Busy with the caller's input retained before a new content record, no second admitted copy |
-| BacklogWaiting and mandatory excluded completion/measurement record | Permit normal trace authoring so classification and receipts can progress |
+| BacklogWaiting and mandatory excluded completion/measurement record | Permit normal trace authoring so receipts can progress |
 | Recorded terminal disposition | Release its reservation, reconsider waiting_copy |
 | Allocation/identity failure | Preserve the copy, component failure through copy_intake |
 | Existing decision_wait expires while the next model request is blocked | queue_limit component failure, account waiting_copy and the blocked request |
@@ -90,8 +91,8 @@ recursively inside authoring for that copy's filing. The next content-producing
 operation uses FlowCoordinator::ready_for_content, which returns Ready or BacklogWaiting
 and pumps the existing sockets while waiting. No new generation, dispatch or admitted
 control content passes that guard. Already received caller input remains owned before
-trace admission. The classifying and filing of existing obligations continue, including
-their excluded result records, with no second content-author ticket. [FLOW-2, CLASS-6,
+trace admission. The filing of existing obligations continues, including its excluded
+result records, with no second content-author ticket. [FLOW-2, CLASS-6,
 CLASS-8, R20-2]
 
 When BacklogWaiting blocks the next model request, arm the existing decision_wait from
@@ -103,13 +104,13 @@ wait in the terminal account even if the normal sample could not land. queue_lim
 reason only at that expiry. The gate's tool clock and persistence timeout are not
 replaced by this wait. [CLASS-8, FLOW-4, FLOW-5, COST-4, R20-2]
 
-Qualification includes the one-copy waiting/failure reserve, metadata, maximum
-classifier expansion, one encoded filing and the held caller input. The source charge is
-not total RSS. No source is truncated or partly filed to meet the budget. Fixtures fill
-the queue while classifier replies still need trace records, then free it through
-receipts. They must progress, preserve exact copies and never tap twice. Removing the
-content guard, allowing a second wait slot, resetting the bound or halting immediately
-at the limit must fail a fixture. [FLOW-2, FLOW-4, CLASS-6, FALS-5, R20-2]
+Qualification includes the one-copy waiting/failure reserve, metadata, one encoded
+filing and the held caller input. The source charge is not total RSS. No source is
+truncated or partly filed to meet the budget. Fixtures fill the queue while filing
+receipts still need trace records, then free them. They must progress, preserve exact
+copies and never tap twice. Removing the content guard, allowing a second wait slot,
+resetting the bound or halting immediately at the limit must fail a fixture. [FLOW-2,
+FLOW-4, CLASS-6, FALS-5, R20-2]
 
 **HARNESS-AWAIT-AUTHOR.** Replace every serving Author call with the common
 RecordingContext::author_and_wait path below. Run delegates to it, and Ports borrows the
@@ -142,8 +143,8 @@ Recorded. It never means the original was discarded. RunFailure retains its exis
 failure, wait and nonfatal admission reasons, not event custody. An already-latched
 fatal cause remains immutable and takes precedence over later admission reasons.
 PumpPorts borrows the currently standing lifecycle, gate, decode and legacy-label
-transports and PumpIo. Each absent transport is None. The state and STE100 transports
-are the coordinator's. The pump never reads a second handle for one transport. Reason:
+transports and PumpIo. Each absent transport is None. The state transport is the
+coordinator's. The pump never reads a second handle for one transport. Reason:
 enter authors load before the current Run constructor, and leave authors unload after
 releasing members. Neither site can require a fully standing Run. [FLOW-2, FLOW-3,
 FLOW-5]
@@ -188,7 +189,7 @@ enter refusal path. [FLOW-3, FLOW-4, FLOW-5, PERSIST-6]
 
 Split the common pump into transport progress and event reduction. Transport progress
 reads at most one complete pending completion per source and stores it in that source's
-owned slot. Sources are lifecycle, gate, decode, label classifier, STE100, and state. A
+owned slot. Sources are lifecycle, gate, decode, label classifier, and state. A
 full completion slot stops reads from that source. It may finish a partial outgoing
 frame, observe deadlines and terminal faults, and wake on trace capacity. It cannot
 author or release a completion into model work. Reduction occurs only after the pending
@@ -306,7 +307,7 @@ origin. [TAP-1, TAP-5]
 | tool.return_rejected | tool | external, by the same two rulings: the rejected return came from past the gate |
 | loop.instruction, sort.decision, state.sort.measurement, step.outcome, state.mark, state.mark.position, state.placement, model.request | internal | loop |
 | model.measurement, model.field, score, state.flow, state.store.measurement | measurement | runtime |
-| classify.request, classify.output, ste100.result | internal | runtime |
+| classify.request, classify.output | internal | runtime |
 | emission.change | internal | loop |
 | load, unload, session.closed, turn.started, turn.closed, fault, elision, refusal, flush, recall, save_point, message.restored, message.system | internal | runtime |
 | turn.path, match | internal | runtime |
@@ -319,14 +320,13 @@ Restatement, offer, compaction, and step instructions enter the template invento
 before their consumers ship. [FLOW-8, CLASS-9, review S2]
 
 **HARNESS-LOOPS.** Keep engine.rs as the sole author of accepted conversation input. The
-frame boundary records input.offered and obtains its conformance result, but does not
-also author message.user. It mints a run-local AcceptedInput token holding input_id,
-offered sequence, kernel dialer UID, exact Text bytes and accepted bindings. Only the
-serving frame path can construct it. The token is consumed once when the engine opens
-its turn and records message.user with the offered sequence as its causal parent. The
-new source ID comes from that record, and only an identical Text block can reuse those
-bindings. Reason: FLOW-1 and FLOW-8 require one attributed content origin, and GATE-1
-requires that the checked bytes reach the model. [FLOW-1, FLOW-2, FLOW-8, GATE-1,
+frame boundary records input.offered and checks its shape, but does not also author
+message.user. It mints a run-local AcceptedInput token holding input_id, offered
+sequence, kernel dialer UID and exact Text bytes. Only the serving frame path can
+construct it. The token is consumed once when the engine opens its turn and records
+message.user with the offered sequence as its causal parent. The new source ID comes
+from that record. Reason: FLOW-1 and FLOW-8 require one attributed content origin, and
+GATE-1 requires that the offered bytes reach the model. [FLOW-1, FLOW-2, FLOW-8, GATE-1,
 CLASS-4, STORE-5]
 
 Change the serving Ports::turn argument from Vec<Message> to Vec<Contribution>.
@@ -427,8 +427,8 @@ For change requests use template_id thesaurus-offer/1 for offer and the stable o
 identifier outbound-splice/1 for splice in RefusalRecord::Instruction. The latter is
 refusal attribution only, never a template that can be expanded. Use stale_source for a
 mismatched chain head, wrong_turn for a foreign or closed turn, and invalid_context for
-an invalid match, span, replacement, generation binding or pending operation. An elected
-classifier also uses invalid_context. A malformed offer template uses invalid_template.
+an invalid match, span, replacement, generation binding or pending operation. A
+malformed offer template uses invalid_template.
 These are operation refusals, not fabricated language defects. Once lifecycle
 permissions end, use their existing account instead of authoring a new refusal. A record
 admitted before cancellation may finish only under those permissions, and its late
@@ -437,7 +437,7 @@ Recorded outcome grants no continuation.
 Each new record is subject to HARNESS-RECORD and HARNESS-AWAIT-AUTHOR. Neither path
 renews a deadline, reserves another event queue or changes the terminal reserve. A
 consumer receives changed EffectiveEmission text only with its recorded proof. The
-no-classifier ledger branch still selects no Text for filing. The workflow chooses
+ledger selects none of this Text for filing. The workflow chooses
 splice tags, retries, shape checks and quality decisions. This primitive does not.
 
 | Current consumer at 2eb5c5a2 | Required replacement at cutover |
@@ -463,74 +463,15 @@ on the trace. Every row above is a perturbation case in engine tests, including 
 changed user byte, a duplicate prompt, a reused token and an uncertified recap. [FLOW-1,
 FLOW-8, GATE-1, STORE-8]
 
-## 2. Classifier port and input check, destination section 6
+## 2. Input check, destination section 6
 
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
-**HARNESS-CLASSIFY.** Define a crate-private Ste100Port trait in flow/classifier.rs:
-readiness() borrows a descriptor, submit(Ste100Request) returns Submitted or
-Busy(request) or PortFailure, and try_result() returns Pending or Completed(Ste100Reply)
-or PortFailure. One request may be outstanding. The adapter retains partial transport
-internally. It is polled only when ready, except the initial nonblocking call. Its
-counter starts at 1 in its own domain and increments only on Submitted. Counter
-exhaustion is protocol_failed. Target, result, and codes are TYPES-CLASSIFIER. Reason: a
-missing result, a pending result, and rejection are three different facts. [CLASS-4,
-CLASS-6, CLASS-8, FLOW-4, R10]
-
-Completed transfers the reply once and releases the adapter's request slot. The table
-below is the coordinator's state, not a second transport acknowledgment. The coordinator
-retains the reply in ResultHeld and submits nothing further until ste100.result is
-Recorded. No new acknowledgment method or wire message is needed. A caller that bypasses
-this state is a protocol error. [FLOW-3, CLASS-8, SORT-4]
-
-| Coordinator state | Event | Next state and action |
-| --- | --- | --- |
-| Idle | submit valid request | InFlight, own request ID |
-| InFlight | second submit | Busy with ownership returned |
-| InFlight | no complete result yet | Pending, unchanged |
-| InFlight | matching Accepted or NotSte100 | ResultHeld until ste100.result recorded, then Idle |
-| InFlight | crash, terminal no_result, malformed or mismatched reply | Failed, latch classifier_failed |
-| ResultHeld | second submit | Busy(request), keep held reply |
-| ResultHeld | unsolicited reply or trace failure | Failed, latch protocol_failed or trace failure |
-| Idle | unsolicited result | Failed, latch protocol_failed |
-| Any active state | blocking bound expires | Failed, latch gate_bound, cut_bound or decision_bound |
-| Any | external halt | Closed, abandon outstanding request with account |
-| Failed or Closed | submit | Refuse locally, no reopening |
-
-The double uses a nonblocking UnixStream pair and a scripted queue of exact replies. A
-test can hold readiness forever, send one result in fragments, close the peer, or return
-any terminal variant. It checks one outstanding request and exact scheme agreement. The
-test-only fixture-read/1 dictionary comes from TYPES-CLASSIFIER. Production scheme_id,
-dictionary and artifact digest come from FlowConfig.scheme, checked against the adapter
-at load. No label-score answer satisfies this trait. The production adapter uses Spec
-02's CHANNEL and PORT, preserving this near side. [CLASS-2, CLASS-7, CLASS-8, R10]
-
-The production bootstrap carries the declared model binding unchanged. Spec 02's
-MANIFEST-LOCATOR makes its artifact the exact manifest file. The SPU acquires it and its
-referenced files. The worker does no directory discovery or model-file preopening and
-passes no extra artifact descriptor across exec. Map admission refusal to
-StateManagementInvalid using Spec 02 DECLARATION's table and bounded envelope rule.
-Retain the checker code and exact detail when the complete encoded lifecycle refusal
-fits its existing bound. Do not infer the optional path from checker prose. An
-over-bound envelope remains a channel fault, without truncation or a substitute
-lifecycle refusal. It keeps EnterFailure::AfterLoad's existing refusal and cleanup
-behavior and the original load deadline. [CLASS-2, CLASS-8, PERSIST-6, SEAM-2]
-
-Validate bindings for a Text block without normalizing its bytes: target and scheme,
-nonempty ordered statements, valid UTF-8 spans, one or more nouns in each binding within
-that binding's statement_span, condition nullability, and verb dictionary membership.
-Author each complete Ste100Reply as ste100.result before using it, including template
-replies during enter. The load event precedes those replies and records their input
-inventory, not future results. The model result target exists even when the partition
-did not select that source. Correct rejection then authorizes repair but no filing.
-Invalid result shape is a component failure. [CLASS-2, CLASS-9, STORE-3, SORT-4]
-
-A Ste100Request for a model Text block carries the model's emission, e, as recorded on
-the trace. The harness builds the agent's act Y under Spec 02 EFFECTIVE-EMISSION and
-never submits it in place of e. Filing and the client answer use Y. This is the
-operator's ruling of 2026-11-01 (ruling A), confirmed on 2026-11-02 (#432). [OUT-1,
-CLASS-9, CLASS-10]
+**HARNESS-CLASSIFY.** Retired with the model-based classifier: the harness holds no
+classifier port, submits no classifier request and authors no classifier result. The
+lookup of `state-management-spec-15` section 5, which a loop's `lookup` ask runs, stands
+in its place, and FLOW-4 stands as that Spec's section 1 reads it. [CLASS-4, FLOW-4]
 
 **HARNESS-RECALL-REFUSAL.** The model association and repair owners implement
 Spec 02 RECALL-REFUSAL before constructing an inward pair or query. The accepted
@@ -569,102 +510,75 @@ placement grant, final-answer policy or classifier meaning is introduced. [CLASS
 CLASS-10, FLOW-4, FLOW-5, OUT-1]
 
 **TEMPLATE-CHECK.** At enter, enumerate all harness text templates that can reach state,
-including wind-down and restatement. Put the inventory identity, scheme and checker
-digests in the first load event under TRACE-LOAD. After that event, validate the
-semantic partition and activate the recorder. Stand the STE100 duty through the worker's
-existing after-load organ start sequence. Check the inventory before the boot content
-read and before opening the user channel. Each template is Spec 02's TemplateSpec, with
-typed technical_name or step_id slots on the certified path. LOOKUP-OFFER owns the
-additional no-classifier offer slot and its disabled status on that path. Record the
-full inventory, but send certification requests only for enabled templates in inventory
-order. The request carries its canonical compact JSON and a template target. An
-accepted reply must have bindings:[], unlike accepted Text
-replies. Certification proves grammar inclusion for every legal substitution, not
-sampled examples or arbitrary certified fragments joined together. Author each exact
-reply as a turnless ste100.result in inventory order. Retain those replies as
-TemplateCheckTranscript and derive the certificate from them. No result is predicted in
-load and no result event precedes it. A failed partition or template check uses
-EnterFailure::AfterLoad and its existing refusal and rollback path. A partition failure
-uses the preflight recorder without activating a content tap.
+including wind-down and restatement. Put the inventory identity and scheme digest in the
+first load event under TRACE-LOAD, with no checker digest. After that event, validate
+the semantic partition and activate the recorder. Check the inventory before the boot
+content read and before opening the user channel. Each template is Spec 02's
+TemplateSpec, with typed technical_name or step_id slots. LOOKUP-OFFER owns the
+additional offer slot and its disabled status on that path. Record the full inventory.
+No template is sent for certification, no TemplateCertificate is derived and no
+template-check record follows the load. Each runtime expansion is checked structurally
+under Spec 02 TEMPLATES before it reaches the argument. A partition failure uses
+EnterFailure::AfterLoad and its existing refusal and rollback path, with the preflight
+recorder and no content tap activated. This is the operator's ruling of 2026-11-02 on
+#437 (Q7), and no classifier stands to certify a template (`state-management-spec-15`
+section 0). [CLASS-2, FLOW-8]
 
-The pass certifies only the enabled inventory entries and their substitution rule. Its
-evidence is the exact inventory bytes, scheme and checker digests, recorded replies, and
-accepted template IDs. It does not prove safety or arbitrary runtime strings. Missing
-certificate or incompatible scheme refuses enter. A correctly reported runtime template
-defect records state_template_rejected, fails that operation, and never invokes the
-component halt. Spec 02's TEMPLATES defines the substitution proof and certificate
-method. Its production grammar artifact remains a cutover dependency. [CLASS-2, FLOW-8,
-review S2]
+The pass certifies only the enabled inventory entries and their structural substitution
+rule. Its evidence is the exact inventory bytes and scheme digest. It does not prove
+safety, grammar inclusion or arbitrary runtime strings. A runtime expansion that fails
+its structural check records state_template_rejected, fails that operation, and never
+invokes the component halt. [CLASS-2, FLOW-8, review S2]
 
-With no state-management.ste100 binding, enter stands no STE100 duty, sends no template
-request, authors no ste100.result and derives no TemplateCertificate. The first load
-event still carries the inventory identity and scheme digest, with no checker digest.
-Each runtime expansion is checked structurally under Spec 02 TEMPLATES before it reaches
-the argument. A missing certificate refuses enter only where the binding is elected, and
-a partition failure keeps its path above. This is the operator's ruling of 2026-11-02 on
-#437 (Q7). [CLASS-2, FLOW-8]
-
-**HARNESS-INPUT.** Check a request before granting Ports or starting a turn. Keep the
-existing world request grammar, {text:String, role?:String}, under parse_request. The
-role member must be absent. The former role system is refused, and this unit adds no
-role user spelling to the world grammar. Construct internal Role::User with one Text
-block from request.text with source index zero, not a new multiblock world format.
-Author input.offered with the original base64 frame before decoding/parsing its octets,
-including when that parsing will refuse the request. Check that exact text with input_id
-and block zero. Correct rejection never authors message.user. Acceptance mints the
-AcceptedInput token. HARNESS-LOOPS opens the normal turn and authors message.user
-exactly once, reusing bindings only for identical text and scheme. Its causal_parent is
-input.offered's sequence, so the recorded input_id joins the accepted result to its
-source block without changing Message. [GATE-1, CLASS-4, FLOW-3]
+**HARNESS-INPUT.** Check a request's shape before granting Ports or starting a turn.
+Keep the existing world request grammar, {text:String, role?:String}, under
+parse_request. The role member must be absent. The former role system is refused, and
+this unit adds no role user spelling to the world grammar. Construct internal Role::User
+with one Text block from request.text with source index zero, not a new multiblock world
+format. Author input.offered with the original base64 frame before decoding/parsing its
+octets, including when that parsing will refuse the request. No input text is checked
+for STE100 conformance and none is refused for it: a loop puts gate input into STE where
+it asks a `translate` (`state-management-spec-15` sections 1 and 5). A well-formed
+request mints the single-use AcceptedInput token, with no gate_wait. A shape refusal
+never authors message.user. HARNESS-LOOPS opens the normal turn and authors message.user
+exactly once. Its causal_parent is input.offered's sequence, so the recorded input_id
+joins the accepted input to its source block without changing Message. The gate admits
+only a source some route names, and the operator declares every route
+(`state-management-spec-15` VB-ROUTE), so the agent takes only input the operator
+declared. [GATE-1, CLASS-4, FLOW-3]
 
 When admin Spec section 3.0's current-position table requires NoResidency for the
 request, follow Spec 02 INPUT-NO-RESIDENCY after recording its input.offered and
-before parsing or check submission. The table's S4/S5 Unloading rows keep their
-precedence over the fact that an SPU is dead. Use the typed
-WorldRequest/NoResidency lifecycle refusal and its causal parent, retaining the exact
-request and close through backpressure. This road creates no classifier exchange or
-AcceptedInput. All already-admitted work retains its existing accounting and failure
-rules. [GATE-1, FLOW-2, FLOW-3, CLASS-8]
+before parsing. The table's S4/S5 Unloading rows keep their precedence over the fact
+that an SPU is dead. Use the typed WorldRequest/NoResidency lifecycle refusal and its
+causal parent, retaining the exact request and close through backpressure. This road
+creates no AcceptedInput. All already-admitted work retains its existing accounting and
+failure rules. [GATE-1, FLOW-2, FLOW-3, CLASS-8]
 
 | Input state | Event | Next state and trace or wire action |
 | --- | --- | --- |
-| Idle | Serialized check intake receives next queued frame | Offered, assign input_id and start gate deadline |
-| Offered | input.offered recorded, shape and dialer accepted | Checking, submit exact Text at block zero |
+| Idle | Serialized intake receives next queued frame | Offered, assign input_id |
+| Offered | input.offered recorded, shape and dialer accepted | Accepted, mint the single-use token, no turn yet |
 | Offered | Bad input shape | Refused, record refusal/Input(invalid_input_shape) |
-| Offered | Admin section 3.0's current-position table requires NoResidency before parsing or check submission | Refused under INPUT-NO-RESIDENCY, record refusal/Lifecycle(WorldRequest, NoResidency) |
-| Offered, Checking or Accepted | Quiesce or operator leave | Cancel this input operation, revoke any token, send unnamed stopped close, account for any outstanding check through its result or bounded teardown |
-| Offered or Checking | Component failure or deadline | Halt, no input reaches model |
-| Checking | Accepted reply recorded | Accepted, disarm gate_wait and mint the single-use token, no turn yet |
-| Checking | ste100.result author returns Pending | Hold exact reply and ticket, remain Checking, no token |
-| Checking | NotSte100 | Refused, record ste100.result and refusal/Input(non_ste100) |
-| Accepted | Copy selected, bytes and scheme match | Ledger ready_to_file without a second check |
+| Offered | Admin section 3.0's current-position table requires NoResidency before parsing | Refused under INPUT-NO-RESIDENCY, record refusal/Lifecycle(WorldRequest, NoResidency) |
+| Offered or Accepted | Quiesce or operator leave | Cancel this input operation, revoke any token, send unnamed stopped close |
+| Offered | Component failure | Halt, no input reaches model |
 | Accepted | Component failure | Halt and revoke the token, no input reaches model |
 | Refused | component failure | Halt, no refusal success fabricated |
 | Refused | Trace records complete | Answer refused, return Idle, no turn opened or closed |
 
-For shape or language rejection, the reply uses existing
+For shape rejection, the reply uses existing
 Payload::Frame(TurnFrame::carry(...)) with UTF-8 JSON
 `{"kind":"refused","reason":"Restate the input in STE100."}`. There is no turn or run
 member because no turn opened. The fixed response is not filed and is not a model
 restatement instruction. Input offered while a turn runs remains queued by existing turn
-ordering, with its check deadline starting when handed to the check, not when a dialer
-first queued. Within the check, classifier queue delay counts. Diagnostic binding never
-enters this table. [GATE-1, FLOW-3, COST-4]
+ordering. Diagnostic binding never enters this table. [GATE-1, FLOW-3, COST-4]
 
 For leave or component failure, use Spec 02 INPUT's unnamed stopped close and reason.
-The input token is never granted after cancellation, even if a pending check later
-accepts. Keep that exchange in the coordinator until its recorded disposition or the
-foundation's bounded teardown. Use Spec 02 INPUT's exact deadline-disarming rule. The
-input fixture exercises leave before submit, while checking and after acceptance but
-before token consumption, then delivers a late valid reply. Removing the
+The input token is never granted after cancellation. The input fixture exercises leave
+before the shape check and after acceptance but before token consumption. Removing the
 cancelled-operation guard or authoring message.user before token consumption must make
 it fail. [GATE-1, CLASS-8, FLOW-4]
-
-With no state-management.ste100 binding, Spec 02 INPUT's unchecked path applies: a
-well-formed request of origin operator mints AcceptedInput with no Ste100Request, a
-request of any other origin is refused as refusal/Input(invalid_input_shape) before any
-token, and the agent takes only input the operator controls. This is the operator's
-ruling of 2026-11-02 on #437 (Q6). [GATE-1, CLASS-4]
 
 ## 3. Ledger, channel, and waits, destinations sections 2 and 6
 
@@ -678,11 +592,7 @@ never sends tool blocks here. [STORE-5, TAP-4, FLOW-4]
 
 | State | Event | Next state or action |
 | --- | --- | --- |
-| absent | Selected Text, no reused check | awaiting_classification |
-| absent | Selected accepted input, identical checked bytes | ready_to_file |
-| absent | Selected PairCopy, valid licensed pair payload | ready_to_file as PairFile, with no classifier request |
-| awaiting_classification | Valid acceptance recorded | ready_to_file |
-| awaiting_classification | Correct rejection recorded | correctly_rejected, no filing |
+| absent | Selected PairCopy, valid licensed pair payload | ready_to_file as PairFile |
 | ready_to_file | Earlier obligations disposed and channel Idle | sending, freeze frame and ID |
 | sending | Partial write or WouldBlock | Retain bytes and offset |
 | sending | Full request sent | awaiting_receipt |
@@ -694,27 +604,26 @@ never sends tool blocks here. [STORE-5, TAP-4, FLOW-4]
 | any pending entry | Bound expires | Halt with wait reason and blocked stage |
 | any transport | EOF or terminal write failure | carry_failed, halt |
 
-The ledger owns a typed StatementFile or PairFile. Only statement entries can become
-correctly_rejected. PairFile uses file_pair and the same source order, single writer,
-request counter, partial-write handling and committed receipt. A parse failure of a
-copied pair is a component fault. It cannot become a conformance rejection. [PAIR-3,
-STORE-2, SEAM-2]
+The ledger owns a typed StatementFile or PairFile. PairFile uses file_pair and the same
+source order, single writer, request counter, partial-write handling and committed
+receipt. A parse failure of a copied pair is a component fault. [PAIR-3, STORE-2,
+SEAM-2]
 
-Filed and correctly_rejected are terminal. No reconnect or resend resolves an unknown
-commit. The state request counter is distinct from classifier and input counters. The
-channel's control state table is in the store/read and persistence amendments. [SEAM-2,
-FLOW-5]
+Filed is terminal. No reconnect or resend resolves an unknown commit. The state request
+counter is distinct from the input counter. The channel's control state table is in the
+store/read and persistence amendments. [SEAM-2, FLOW-5]
 
-With no state-management.ste100 binding, nothing is classified or filed by verb (Spec 02
-DECLARATION). The semantic partition selects no Text or accepted-input copy for the
-store, so neither table row for them is reached, and no ledger entry, classifier request
-or store send exists for them. The trace keeps every emission and input. A no-binding
-fixture runs one turn and requires zero classifier requests and zero store sends.
-Electing the binding in that fixture must make it fail. This is the operator's ruling of
-2026-11-02 on #437 (Q3). [STORE-2, TAP-4, CLASS-3]
+Nothing is classified, and no model Text or gate input is filed by verb: the
+model-based classifier that supplied a statement's bindings is retired
+(`state-management-spec-15` sections 0 and 5). The semantic partition selects no Text
+or accepted-input copy for the store, so no ledger entry or store send exists for them,
+and the trace keeps every emission and input. What a turn keeps in state, a behaviour
+row's action saves or appends (`state-management-spec-15` sections 3 and 9). A fixture
+runs one turn and requires zero store sends. This is the operator's ruling of 2026-11-02
+on #437 (Q3). [STORE-2, TAP-4, CLASS-3]
 
-**HARNESS-PUMP.** Extend exchange_wake and lifecycle wait helpers with state I/O, STE100
-readiness, label-score readiness, and trace capacity wake. All serving waits on
+**HARNESS-PUMP.** Extend exchange_wake and lifecycle wait helpers with state I/O,
+label-score readiness, and trace capacity wake. All serving waits on
 StateSeam use this pump: ask_shape, ask_identity_within, ask_recall, ask_recall_within,
 ask_replay, ask_grants, restored, and snapshot continuations. Removed serving asks fail
 locally as specified by the read amendment. Ports::classify keeps its API and 30-second
@@ -832,8 +741,8 @@ Leave supplies its existing cleanup allowance, never a new Enter window.
 **HARNESS-BARRIERS.** prepare_cut(required_ids) consumes FlowInbox and waits for pending
 authoring and each required source's disposition. prepare_save() freezes its own trace
 boundary under HARNESS-CAPTURE, consumes FlowInbox and waits for pending authoring and
-each owed block through that boundary. Both require filed or correctly_rejected, never
-a maximum sequence alone. Unknown selected IDs are protocol_failed. Save freezes
+each owed block through that boundary. Both require filed, never a maximum sequence
+alone. Unknown selected IDs are protocol_failed. Save freezes
 admission at a turn boundary, includes wind-down output, and uses the declared cut_wait
 as its filing-pause bound even when wind_down_bound is absent. The earlier of leave and
 filing-pause deadlines wins. No snapshot or long read starts while a gate/cut barrier is
@@ -844,8 +753,8 @@ PERSIST-4, CLASS-8]
 from the member's captured SourcePosition. The recording context retains the greatest
 sequence whose author operation has returned Recorded in its current run, including
 enter, serving and leave. Every such completion advances this watermark through the same
-recording owner, including load, Boot and Read recall, ordinary authors,
-classification/state measurements and flow observations. Partition selection,
+recording owner, including load, Boot and Read recall, ordinary authors, state
+measurements and flow observations. Partition selection,
 RecordPurpose and the reducer that receives the completion do not change this rule.
 CapacityPending has no sequence and advances nothing. Preserve the admitted sequence
 before any later fallible clock or lifecycle check. The watermark proves trace
@@ -860,8 +769,8 @@ All blocks of an event at the frozen sequence lie within the boundary. Admission
 frozen until capture completes or its required cleanup proves that it can be released.
 [FLOW-2, PERSIST-1, PERSIST-4, STORE-5]
 
-Drain every selected source through that boundary to filed or correctly_rejected,
-including queued copies and blocked carry. A selected source from the current run
+Drain every selected source through that boundary to filed, including queued copies and
+blocked carry. A selected source from the current run
 beyond it is protocol_failed at barrier. A maximum sequence alone never discharges a
 source obligation. An untapped observation needed to finish filing, capture or cleanup
 may be Recorded after the freeze. It advances the live watermark but never changes the
@@ -1038,16 +947,15 @@ existing outcomes unless they also produce a flow component failure. [FLOW-4, FL
 | Reporting | Author fault/StateFlowFailed and one refused save_point for an unconfirmed pending capture through reserved entries where trace works | Interrupting |
 | Interrupting | Send ToolInterrupt{by:flow_failure}, await gate containment within halt deadline | Closing |
 | Closing | Close open turn Stopped/fault, answer caller stopped if reachable, lower gate | Releasing |
-| Releasing | Settle or abandon HARNESS-OPEN's owed account under its earlier bound before retiring the decode transport. Release SPU, close state and classifier, then author unload with end_reason component_failure | Draining |
+| Releasing | Settle or abandon HARNESS-OPEN's owed account under its earlier bound before retiring the decode transport. Release SPU, close state, then author unload with end_reason component_failure | Draining |
 | Draining | Bounded trace drain, return ChannelFault::Closed | Failed worker exit |
 | Any halt phase | Further failure | Preserve first cause, append available evidence, never restart teardown |
 
 **HARNESS-RELEASE-ABSENT.** Retain whether the harness
 created an SPU child for this run through healthy rollback and Failed
-cleanup. A typed classifier admission refusal before SPU fork and a real failure
-before SPU fork both leave that fact false. A successful SPU fork makes it true,
-including later exec, Load or Open failure and a child already reaped. Port
-retirement never resets it. Do not start an SPU merely to obtain a release outcome.
+cleanup. A real failure before SPU fork leaves that fact false. A successful SPU fork
+makes it true, including later exec, Load or Open failure and a child already reaped.
+Port retirement never resets it. Do not start an SPU merely to obtain a release outcome.
 
 At the foundation cutover, every new Unload still carries `release`. Use the
 paired trace amendment's TRACE-RELEASE-ABSENT optional `release.spu`: omit it only
@@ -1103,8 +1011,6 @@ a fresh observation or blocks teardown on that read. [FLOW-3, FLOW-5]
 | FlowInbox reservation or conversion fails | tap_failed, copy_intake | Entire unheld_copy identity set, source event, no invented ledger acceptance |
 | State EOF, zero write, terminal I/O error, oversized unsent filing | carry_failed, state_send or state_reply | Outstanding request and source if any, exact byte progress, uncertain commit where appropriate |
 | Matching selected filing refusal | filing_refused, state_reply | Request, source, refusal code/detail, commit refused |
-| Classifier crash, terminal no_result, malformed/mismatched result or transport error | classifier_failed, classifier | Outstanding STE100 request and target, input_id or source where applicable |
-| Unsolicited classifier reply | protocol_failed, classifier | Received request when decodable, no fabricated outstanding target |
 | Malformed, duplicate, premature or wrong-ID state reply | protocol_failed, state_reply | Expected and decodable received request, source if known, never mark filed |
 | Gate, cut, decision or undisputed control bound expires | Corresponding bound reason, barrier | Wait stage, original start/deadline and observation time, source or input where known |
 | Whole-copy backlog still blocks next model request at decision_wait expiry | queue_limit, barrier | Waiting copy, original decision deadline and current backlog sample, never an immediate-full failure |
@@ -1121,8 +1027,7 @@ Retain received code and detail where available. The first failure wins. Later
 observations cannot replace its cause or revive the flow. [FLOW-4, FLOW-5, CLASS-8,
 October 18 R3]
 
-A correctly reported NotSte100 never enters this table. A refusal of a filing is a
-broken caller/store contract, distinct from classifier conformance. [CLASS-8, FLOW-4]
+A refusal of a filing is a broken caller/store contract. [CLASS-8, FLOW-4]
 
 **HARNESS-HALT-ACCOUNT.** flow/report.rs owns the serialize-only FlowHaltAccount carried
 as FaultReport.account. The floor's RawValue carrier is unchanged. All fields below are
@@ -1135,7 +1040,7 @@ FLOW-4, FLOW-5, COST-5]
 | Field | Type and meaning |
 | --- | --- |
 | reason | FlowHaltReason, closed spellings from the failure table |
-| point | tap, copy_intake, author, state_send, state_reply, classifier, barrier, counter or teardown |
+| point | tap, copy_intake, author, state_send, state_reply, barrier, counter or teardown |
 | detail | String naming the failure, including a received refusal code when present |
 | observed_ns | Option<DecimalU64>, first latch's raw CLOCK_MONOTONIC reading, null only if that read fails |
 | source_event | Option<{run:String,sequence:DecimalU64}>, a recorded event |
@@ -1153,16 +1058,14 @@ FLOW-4, FLOW-5, COST-5]
 | flow_sample | The final FlowObservation under HARNESS-ACCOUNT and Spec 09 FLOW-COUNTS |
 | secondary | Vec<SecondaryFailure>, empty in the first fault and accumulated for unload |
 
-FlowHaltReason is tap_failed, carry_failed, filing_refused, classifier_failed,
-gate_bound, cut_bound, decision_bound, control_bound, protocol_failed or trace_failed or
-queue_limit. RequestAtHalt is {domain,id}, with domain state or ste100 and id
-DecimalU64. WaitAtHalt is {stage,began_ns,deadline_ns}, with stage gate, cut, decision
-or control and raw monotonic DecimalU64 readings. A bound reason requires its own stage
-and observed_ns at or past deadline_ns. Other failures may retain the armed wait without
-claiming expiry. received_request is null when no complete identity can be decoded.
-Source and event identities must agree where both are present. A template target has
-neither source_id nor input_id, and detail names its template ID. [CLASS-8, GATE-1,
-FLOW-4]
+FlowHaltReason is tap_failed, carry_failed, filing_refused, gate_bound, cut_bound,
+decision_bound, control_bound, protocol_failed or trace_failed or queue_limit.
+RequestAtHalt is {domain,id}, with domain state and id DecimalU64. WaitAtHalt is
+{stage,began_ns,deadline_ns}, with stage gate, cut, decision or control and raw
+monotonic DecimalU64 readings. A bound reason requires its own stage and observed_ns at
+or past deadline_ns. Other failures may retain the armed wait without claiming expiry.
+received_request is null when no complete identity can be decoded. Source and event
+identities must agree where both are present. [CLASS-8, GATE-1, FLOW-4]
 
 queue_limit requires stage decision, the same active decision_wait deadline and a whole
 copy still waiting for space at expiry. It never means ordinary lag or an immediate
@@ -1188,7 +1091,7 @@ under process exhaustion. [FLOW-5, CLASS-6, COST-2]
 
 BlockAtHalt is {block_id,content_type,state,request_id,bytes_sent,frame_bytes,commit}.
 content_type is statement or pair. state is the prior ledger state, one of
-awaiting_classification, ready_to_file, sending or awaiting_receipt. request_id and
+ready_to_file, sending or awaiting_receipt. request_id and
 frame_bytes are nullable DecimalU64, and bytes_sent is DecimalU64. A frame's count
 includes its delimiter. commit is not_requested before any byte is sent, not_committed
 while only an incomplete request has crossed, unknown after the complete request without
@@ -1228,7 +1131,7 @@ R3]
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
-**HARNESS-EVIDENCE.** Keep lifecycle.rs's load before SPU and classifier start.
+**HARNESS-EVIDENCE.** Keep lifecycle.rs's load before SPU start.
 TRACE-LOAD records admin's stack, verified starting identity, scheme and template
 inventory, plus the member identity returned on open. Keep the engine's existing
 Generation request/measurement carriage for effective model and sampling facts. Spec 09
@@ -1250,8 +1153,8 @@ and durations. Phases are copied, classification_started, accepted, correctly_re
 file_started, filed, and wait_finished, repair_requested, repair_exhausted, sampled,
 backlog_wait and backlog_resumed. The two repair phases require source_id,
 failed_corrections and retry_cap. All other phases refuse the last two fields.
-blocked_stage, when present, is gate, cut, decision or control. Classifier bindings live
-in ste100.result, not this measurement. Oldest age starts at copy intake. Filing latency
+blocked_stage, when present, is gate, cut, decision or control. Oldest age starts at
+copy intake. Filing latency
 starts at first write byte. Sample intervals start at open confirmation, use
 FLOW-COUNTS' transition/tick/boundary rules and count receipts only once. Sampling has
 no lag timeout. A halt account includes the final flow_sample and preserves each
@@ -1298,11 +1201,11 @@ assertion, not merely the number of log lines. [SEAM-2, FLOW-4, COST-5, FALS-5]
 **HARNESS-PASS.** Partition validation certifies finite tuple and projection syntax,
 registered kinds and exclusions, and no overlapping selection. Evidence is the exact
 partition and state-copy/1 registry in load. It certifies no model accuracy or retrieval
-coverage. Template certification has the separate, limited pass statement above. No test
+coverage. Template checking has the separate, limited pass statement above. No test
 double is production qualification. [TAP-3, CLASS-4]
 
-Measure gate/cut/decision bounds with both classification directions, store receipt
-delays, and the largest qualified Text blocks under a declared tuple. Record queue,
+Measure gate/cut/decision bounds with store receipt delays and the largest qualified
+Text blocks under a declared tuple. Record queue,
 compute, and transport separately. Freeze chosen bounds before held-out runs, then
 inject a hang to prove they expire. Measure committed filing throughput and lag under
 the one-exchange assumption. Neither number is elected here. [CLASS-6, FALS-5, COST-4]
@@ -1311,21 +1214,20 @@ the one-exchange assumption. Neither number is elected here. [CLASS-6, FALS-5, C
 | --- | --- | --- |
 | HARNESS-OWNERS | Compile pin and socket-peer test | Add a second stream writer |
 | HARNESS-RECORD | Ignored-return caller and full-slot tests | Lose tap failure or overwrite pending Event |
-| HARNESS-AWAIT-AUTHOR | Saturated real trace writer with lifecycle and classifier ready | Recursively author, block poll progress, or discard Busy event |
+| HARNESS-AWAIT-AUTHOR | Saturated real trace writer with lifecycle ready | Recursively author, block poll progress, or discard Busy event |
 | HARNESS-RECORD-LIFETIME | Caller disposition plus pre-Run load, boot refusal, ignored-result and post-release unload fixtures | Reset the context, poll a retired port, seat an unrecorded prompt or continue after ignored failure |
 | HARNESS-BACKLOG | Delayed receipts with small test limits, compound copies and terminal trace delay | Release charge before Recorded, accept a partial copy, exceed a running limit, lose the failed copy or halt solely on the age alarm |
 | HARNESS-AUTHOR | Exhaustive kind/source fixture table | Take origin from payload or accept missing UID |
-| HARNESS-CLASSIFY | Scripted double, all table rows, zero-noun Accepted and target mismatches | Treat Pending as rejection, accept an empty noun vector or a label score as bindings |
 | HARNESS-RECALL-REFUSAL | Actual recorder pressure and lifecycle waits, mixed original/correction identities and cap fixtures | Admit a second event, lose an owed receipt, return before Recorded, dispatch a refused ID or charge several attempts for one correction |
-| TEMPLATE-CHECK | Inventory and substitution certificate fixtures | Serve with missing certificate or unlisted template |
+| TEMPLATE-CHECK | Inventory and structural expansion fixtures | Serve an unlisted template, record a checker digest or pass an expansion that fails its structural check |
 | HARNESS-LOOKUP-OFFER | No-classifier turn through the real instruction recorder and typed placement, plus altered entry, stale source, duplicate use and cancellation | Send an offer without its recorded instruction, substitute arbitrary prose, require rejection or reuse its grant |
 | HARNESS-LOOKUP-OFFER, provenance and cap | Foreign run, changed loaded artifact and a small fixture cap across blocks, matches, retries and pending instructions | Skip a run or artifact recheck, overbook a reservation, refund consumed capacity or release a pass after exhaustion |
 | HARNESS-LOOKUP-OFFER, generation binding | Two granted offer transactions and an ordinary generation in one turn, with exact instruction parents and response receipts | Swap a completed response, infer identity from the turn or latest generation, alter the parent or construct the private result from decoded IDs |
-| HARNESS-LOOKUP-OFFER, refusal cases | Valid template with an elected classifier, and a malformed template without a classifier | Report invalid_template for the elected classifier or invalid_context for the malformed template |
+| HARNESS-LOOKUP-OFFER, refusal cases | A malformed offer template | Report invalid_context for the malformed template |
 | HARNESS-OUTBOUND-CHANGE | Real recorder chain with length-changing splice then offer, held capacity, refusals and lifecycle cancellation | Change Y before Recorded, lose e, branch the chain, mismatch re-emission bytes, renew a bound or release a late continuation |
 | HARNESS-OUTBOUND-CHANGE, answer ownership | Several-sentence original Y and a one-sentence offer response, with used and unused outcomes | Answer or close on the offer generation, append two answers or replace the original source/finish with the response's |
-| HARNESS-INPUT | Existing {text,role} accepted/refused frames and later-turn assembly | Place one rejected block or open a refused turn |
-| INPUT-NO-RESIDENCY | Actual SPU exit, two later world exchanges, held trace capacity and graceful Leave | Accept or classify a later request, send before its refusal records, lose its input.offered link, duplicate organ death, invent a Released confirmation, or replace an S4/S5 Unloading refusal with NoResidency |
+| HARNESS-INPUT | Existing {text,role} accepted/refused frames, a non-STE text accepted, and later-turn assembly | Place one rejected block, open a refused turn or refuse a well-formed request for its language |
+| INPUT-NO-RESIDENCY | Actual SPU exit, two later world exchanges, held trace capacity and graceful Leave | Accept a later request, send before its refusal records, lose its input.offered link, duplicate organ death, invent a Released confirmation, or replace an S4/S5 Unloading refusal with NoResidency |
 | HARNESS-LEDGER | Every table row, real commit with lost receipt | Accept send success or resend uncertain commit |
 | HARNESS-PUMP | Busy decoder, label wait, asks, writer pressure, nearest deadline | Restore a blocking recv or starve one source |
 | HARNESS-CLOCK | Fake clock/wait pair plus real poll watchdog | Reset anchor on progress or omit a nearer deadline |
@@ -1556,62 +1458,62 @@ For a requested begin_task when no active task remains, wait for the input's
 message.user filing, read marks, then author state.mark with its registered begin-task
 template and the exact begin_task context. Use the next two span IDs for task and
 prompt. The event has the current turn, channel internal, origin loop and one role-user
-Text block. Consume its tap outcome through the ordinary classifier and ledger. Do not
-begin generation or a dependent plan operation before its filed receipt. For an existing
+Text block. Consume its tap outcome through the ordinary ledger. Do not begin
+generation or a dependent plan operation before its filed receipt. For an existing
 open task no begin_task is authored. This wait uses the decision barrier and the same
 read deadline as other controls, never a new mark clock. The input must therefore be
 covered by the partition. [MARK-1, PLACE-2, CLASS-8, FLOW-8]
 
 The tap's ContextBlock becomes SourceContext only on block zero, preserving its path and
-raw bytes. After statement acceptance, strictly decode the licensed context and
-construct the corresponding StatementEffect. Ordinary statements receive null
-context/effect. A correct template rejection records the existing template fault and
-fails this operation visibly without a mark or a component latch. A malformed context,
-bad source association or refused filing is a broken component contract. Unselected
-required mark content indicates an invalid loaded partition, never permission to issue a
-direct store update. [TAP-4, MARK-5, CLASS-8, SEAM-2, review S2]
+raw bytes. Before filing, strictly decode the licensed context and construct the
+corresponding StatementEffect. Ordinary statements receive null context/effect. A
+template defect records the existing template fault and fails this operation visibly
+without a mark or a component latch. A malformed
+context, bad source association or refused filing is a broken component contract.
+Unselected required mark content indicates an invalid loaded partition, never permission
+to issue a direct store update. [TAP-4, MARK-5, CLASS-8, SEAM-2, review S2]
 
 | Mark coordinator state | Observation | Action and next state |
 | --- | --- | --- |
 | Idle | Caller requests begin_task with accepted input | Wait for its filing under decision barrier, AwaitInput |
-| Idle | Caller requests begin_task with no state-management.ste100 binding | Record RefusalRecord::Instruction with case invalid_context naming the absent binding, return it to caller, Idle, no wait |
+| Idle | Caller requests begin_task | Record RefusalRecord::Instruction with case invalid_context naming that no classifier exists (`state-management-spec-15` section 0), return it to caller, Idle, no wait |
 | AwaitInput | Exact input filed receipt | Submit marks read on the sole state owner, Reading |
-| Reading | Valid marks result, current task absent or terminal | Allocate task/prompt proposal, author certified state.mark, Authoring |
+| Reading | Valid marks result, current task absent or terminal | Allocate task/prompt proposal, author state.mark, Authoring |
 | Reading | Current task open | Return its TaskScopeRef, Idle |
 | Reading | Explicit read refusal | Record operation refusal, return it to caller, Idle |
 | Authoring | CapacityPending | Retain exact event, pump existing work and deadlines |
-| Authoring | Recorded with selected Text/context | Ordinary classification/filing, AwaitReceipt |
-| AwaitReceipt | Correct template defect | Record operation failure, return it to caller, Idle |
+| Authoring | Recorded with selected Text/context | Ordinary filing, AwaitReceipt |
+| AwaitReceipt | Template defect | Record operation failure, return it to caller, Idle |
 | AwaitReceipt | Exact filed receipt | Expose new TaskScopeRef, Idle |
 | Before authoring | Stop or leave | Cancel proposal with no allocation, lifecycle owns continuation |
 | After authoring | Stop or leave with healthy flow | Account and finish the owed filing, no dependent generation |
 | Any wait | Component failure or applicable bound | Foundation latch, no retry or direct mark write |
 
-With no state-management.ste100 binding nothing is filed (HARNESS-LEDGER), so no filing
-receipt can arrive. Every port whose operation would wait on one refuses before that
-wait with its existing typed operation refusal and latches no component failure.
-begin_task records RefusalRecord::Instruction with case invalid_context, as the table's
-no-binding row says, and returns no TaskScopeRef. A HARNESS-PLAN-PORTS operation returns
-PlanOperationRefused with case invalid_target and null read_code, since no task scope
-exists. Reads, turns and wind-down stay available. A no-binding fixture calls begin_task
-and a plan port and requires each refusal with no wait, and removing the guard must make
-it reach the bound instead. This is the operator's ruling of 2026-11-02 on #437 (Q3).
-[MARK-1, PLAN-2, FLOW-4, STORE-2]
+Nothing is filed (HARNESS-LEDGER), so no filing receipt can arrive. Every port whose
+operation would wait on one refuses before that wait with its existing typed operation
+refusal and latches no component failure. begin_task records RefusalRecord::Instruction
+with case invalid_context, naming that no classifier exists (`state-management-spec-15`
+section 0), as the table's refusal row says, and returns no TaskScopeRef. A
+HARNESS-PLAN-PORTS operation returns PlanOperationRefused with case invalid_target and
+null read_code, since no task scope exists. Reads, turns and wind-down stay available. A
+fixture calls begin_task and a plan port and requires each refusal with no wait, and
+removing the guard must make it reach the bound instead. This is the operator's ruling
+of 2026-11-02 on #437 (Q3). [MARK-1, PLAN-2, FLOW-4, STORE-2]
 
-Spec 07 invokes the remaining mark helpers through its classified plan effects. Before
-closure it freezes a source frontier and waits for every disposition through it. Only
-filed content and terminal filed pairs may enter a preview or finalized span. Correctly
-rejected blocks are absent. The read adapter preserves the preview tag and never
-constructs a closed-span or CutReady grant from it. A preview is evidence for the review
-tool, not an instruction to mutate state. [MARK-3, MARK-4, MARK-5, PLAN-2]
+Spec 07 invokes the remaining mark helpers through its plan effects. Before closure it
+freezes a source frontier and waits for every disposition through it. Only filed content
+and terminal filed pairs may enter a preview or finalized span. The read adapter
+preserves the preview tag and never constructs a closed-span or CutReady grant from it.
+A preview is evidence for the review tool, not an instruction to mutate state. [MARK-3,
+MARK-4, MARK-5, PLAN-2]
 
 **HARNESS-BOOT.** Follow PERSIST-LOAD once per enter: opened, untapped load, semantic
-partition validation and recorder activation, STE100 duty start and template checks
-where the binding is elected (TEMPLATE-CHECK), first content read system_prompt, recall
+partition validation and recorder activation, the template inventory check
+(TEMPLATE-CHECK), first content read system_prompt, recall
 evidence, cached BootHead, decoder open with that head first, pair repair, then user
 gate. BootHead is a Message plus SpanRef and end byte offset. The state member can open
-before load because that check is structural and emits no agent content. The worker
-starts no classifier before load. Remove the old implicit ask_recall boot-tail path and
+before load because that check is structural and emits no agent content. Remove the old
+implicit ask_recall boot-tail path and
 #76 seeding-turn branch. A second mandatory boot query is an integration error in the
 harness, not a store-side ban on later explicit recall. Run Spec 05's BOOT-REPAIR
 through open_pairs, tool.call.completed, PairCopy and file_pair, then require its second
@@ -1658,12 +1560,12 @@ serving contract remains applicable.
 
 **HARNESS-RELOAD.** The engine exposes Spec 06's CUT-RELOAD and owns its fixed protocol
 and sole mutation reservation. CUT-RELOAD through STAGED-APPEND define its local types
-and state table. New material uses the standing classifier and ledger. Held units retain
+and state table. New material uses the standing ledger. Held units retain
 their receipts. The caller receives Staged, not a resident reload. Every next-append
 constructor consumes that private grant and prepends its pinned tail. No caller can
 bypass it, replace it with a second stage or borrow diagnostic ReFeed. The full delta is
 measured again with new input, and Generated confirms the final resident count.
-Enforcement covers absent classifier, each stop/leave state, empty suffix, added-input
+Enforcement covers each stop/leave state, empty suffix, added-input
 overflow, bypass and duplicate consumption. [CLASS-8, MARK-4, PLACE-5, R20-15, R20-16]
 
 **HARNESS-PLACE.** flow/place.rs implements Spec 06's PLACE-PORT, journal, capacity
@@ -1901,7 +1803,7 @@ Only a successful refresh replaces the cache. [PLAN-1, PLAN-6, FLOW-4, SEAM-3]
 A root PlanUpdate is accepted only at rest with no save, leave, other plan operation or
 open review. Validate the exact document digest and strict shape before authoring its
 operator event. Snapshot the current plan and marks, then hold the allocator through
-preflight, authoring, classification and effect receipt. During this interval no turn,
+preflight, authoring and effect receipt. During this interval no turn,
 step activation, cut or save can obtain that grant. Stop/leave cancels an uncommitted
 operation but still accounts every already admitted block. A committed receipt is never
 undone. [PLAN-6, MARK-5, FLOW-4]
@@ -1913,11 +1815,11 @@ undone. [PLAN-6, MARK-5, FLOW-4]
 | Reading, or Input during preflight | Valid PLAN-PREFLIGHT-READ refusal | Finish acquired cleanup and admitted dispositions, record read_refused with exact code/detail, release allocator grant, keep prior cache, answer refusal, Idle |
 | Input | Every selected statement filed | Preflight source-backed effect, Effect |
 | Input | Correct rejection | Finish dispositions, record/refuse non_ste100, Idle |
-| Effect | Valid private grant | Expand certified template, author/classify/file effect, AwaitReceipt |
+| Effect | Valid private grant | Expand template, author/file effect, AwaitReceipt |
 | Effect | Ordinary invalid proposal | Trace PlanUpdateRefused, Idle, no effect |
 | AwaitReceipt | Matching committed receipt | Refresh summary through Recording/Recorded, check held expectations, answer PlanUpdated, Idle |
 | AwaitReceipt | Required post-receipt refresh refused, failed, malformed or mismatched | Foundation latch, no successful stale Observe/show, PlanUpdated or generation |
-| Any pre-receipt phase | Correct template defect | Trace state_template_rejected and refuse operation, no halt |
+| Any pre-receipt phase | Template defect | Trace state_template_rejected and refuse operation, no halt |
 | Any phase | Component failure, refused filing or deadline | Foundation latch, no success answer |
 | Any phase | Admin disconnect | Continue already accepted operation under its original bound, retain trace outcome |
 | Any phase | Stop/leave | No new effect after cancellation, finish admitted dispositions under existing shutdown rules |
@@ -2029,7 +1931,9 @@ PLACE-4, R20-12]
 
 ## 10. Open elections and dependencies
 
-Spec 02 owns production classifier transport, template proof and repair. Spec 05 owns
+Spec 02 owns the scheme and repair. The model-based classifier, its transport and its
+template proof are retired, and the lookup of `state-management-spec-15` section 5
+stands in their place. Spec 05 owns
 tool association, terminal metadata and R4 open-pair closure. Their production artifacts
 and measured values remain required before first-release deployment. Marks, renderer and
 retrieval injection are later consumers of this unit's ports. Sink durability stays in
