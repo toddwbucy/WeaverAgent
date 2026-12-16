@@ -4,7 +4,7 @@
 
 **Landing PR:** #439
 
-**Version:** 0.7 **Date filed:** 2026-10-21 **Document ID:**
+**Version:** 0.8 **Date filed:** 2026-10-21 **Document ID:**
 weaver-harness-spu-ste100-contract **Parent:** weaver-agent-PRD, invariant 5.3
 **Editorial:** Per the Working Rules.
 
@@ -21,6 +21,13 @@ the caller, and weaver-spu, the checker. The seam is state-ste100/1. The checker
 as its own SPU process behind its own Unix socket. It applies at the [foundation
 cutover][cutover]. Until then the previous serving contracts apply. The label-scoring,
 residency and decode agreements retain their distinct duties. [CLASS-2, SEAM-2, R10]
+
+**The checker is replaced for now** by the plain lookup of `state-management-spec-10`
+(VB-LOOKUP), on the operator's word of 2026-12-14 that the classifier adapter "can be
+out for now". The code act of Spec 10's step 3 retires the `state-management.ste100`
+election and this agreement's checker. Until that act lands, a declaration that elects
+the binding stands the checker as this agreement states. After it, no SPU stands as the
+checker until a classification adapter returns in its own Spec.
 
 Representation, transport and state tables belong to [Spec 02][protocol] and the types,
 harness and SPU amendments. This agreement states what the parties may assume, what each

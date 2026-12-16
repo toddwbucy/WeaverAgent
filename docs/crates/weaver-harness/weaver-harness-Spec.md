@@ -2000,8 +2000,11 @@ loop's membrane where the ratified boundary filed it. What the charter fixed
 before the workflow still holds, the permission mode now retired (#29): the
 elected tool set and the shell's compiled command list are the permission, the
 kernel bounds what a tool reaches (`weaver-gate-Spec` section 8.1, Landlock the
-wall), and no safety classification exists here or is coming, per
-`weaver-harness-PRD` section 3. The tool subprocess inherits no descriptor this program
+wall), and no safety classification exists here, per `weaver-harness-PRD` section 3.
+**The risky-words tripwire is not one** (`state-management-spec-10` VB-TRIPWIRE, on
+the operator's rulings of 2026-12-14): it reads the raw English the gate relayed
+beside its STE, "a tripwire, not a guard", and it classifies nothing beyond holding a
+turn for a person. The tool subprocess inherits no descriptor this program
 holds,
 which section 2 delivers by construction rather than by a per-tool argument and
 asserts there rather than again here. The absent safety classification is
