@@ -2302,10 +2302,10 @@ seconds for the harness's reply.
   `TurnRefused`, naming `run` and `turn`.
 - **At exit 1 it is a refusal:**
   - `NotHeld`, naming `run` and `turn`: the running worker holds no turn by that
-    identity. It was answered already, by either line, by `hold_ms` or by an unload; it
-    was never held; or its run is not the one standing. The root program reads no
-    state, so it answers `NotHeld` to every `OutOfOrder` the harness gives it, as while
-    a leave is pending (section 4.1).
+    identity. Its hold ended already, by either line, by `hold_ms`, by an unload, by the
+    operator's stop or by a fault that closed the turn; it was never held; or its run is
+    not the one standing. The root program reads no state, so it answers `NotHeld` to
+    every `OutOfOrder` the harness gives it, as while a leave is pending (section 4.1).
   - `Unanswered`, where no worker accepts the dial or replies within the 10 seconds:
     no run standing, or a worker still starting, gone or wedged (section 4.1).
   - `HoldAnswerRefused`, naming what in the standard input failed, for a line the
@@ -2484,11 +2484,13 @@ Install state lays; and an answer to another agent's turn.
   act of `state-management-spec-15`. Section 8.17 here, with sections 2, 4.1, 8, 8.2,
   8.3, 8.8 and 8.10, lands in that Spec's pull request, docs only. So does the move of
   `seed`'s removal from version 9 to version 10, in sections 2, 8, 8.12, 8.14 and 8.16
-  here, `weaver-admin-Spec` sections 2 and 4 and `weaver-admin-harness-contract`
-  section 2, so version 9 carries the held turn alone. The
-  code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the two
-  root lines), `weaver-admin-harness-contract` section 3 (the seventh exchange) and
-  `weaver-trace-Spec` section 3 (the hold's records). Weaver Web's half is the other
-  seat's, against section 8.17: it shows a hold from the trace's `Held` record, draws a
-  release and a refuse button where the grants name each line, asks `held_turn`, and
-  clears the hold as section 8.17 says, keeping the buttons until then.
+  here, `weaver-admin-Spec` sections 2 and 4 and `weaver-admin-harness-contract` section
+  2, so version 9 carries the held turn alone. The code act of that Spec's step 3
+  carries `weaver-admin-Spec` sections 2 and 4 (the two root lines),
+  `weaver-admin-harness-contract` section 3 (the seventh exchange, and the held turn's
+  `Refused` on the stop exchange's close), `weaver-admin-Spec` section 3 (the held
+  turn's `Refused` in S3's fault cells) and `weaver-trace-Spec` section 3 (the hold's
+  records). Weaver Web's half is the other seat's, against section 8.17: it shows a hold
+  from the trace's `Held` record, draws a release and a refuse button where the grants
+  name each line, asks `held_turn`, and clears the hold as section 8.17 says, keeping
+  the buttons until then.

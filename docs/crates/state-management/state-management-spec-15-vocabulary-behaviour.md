@@ -809,7 +809,10 @@ that act claims it.
   eight tables out of shape, beside the key of two columns.
 - `weaver-admin-harness-contract` section 3: the held turn's answer, a seventh exchange
   opened by admin on the coordination socket, under the state table of
-  `weaver-admin-operator-contract` section 8.17.
+  `weaver-admin-operator-contract` section 8.17. Its stop exchange writes a held turn's
+  `Refused`, naming the stop, before the turn's close.
+- `weaver-admin-Spec` section 3: S3's fault cells write a held turn's `Refused`, naming
+  the fault, before the turn's close.
 - `state-management-primitives-PRD` CLASS-4 and GATE-1: the classifier they tie to the
   `state-management.ste100` binding becomes the lookup over the laid vocabulary. FLOW-4
   stands, as section 1 reads it.
