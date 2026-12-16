@@ -603,12 +603,22 @@ holdings at a position are those the `load` opening its run held, then that run'
 distillates up to the position. A `load` whose `lineage` names a save point held what
 the record holds at that save point's position, its `run` and `sequence`, found the same
 way, and a `load` with no `lineage` held nothing (`weaver-trace-Spec` section 3). A
-`Seeding` run's `load` carries no `lineage`, since an install restores no save point, so
-a key a loop wrote before an install, and the install did not carry, stays out of the
-rebuilt holdings, as it is out of the install's save point. A save point from before the
+prompt-form or state-form `Seeding` run's `load` carries no `lineage`, since such an
+install restores no save point, so a key a loop wrote before an install, and the install
+did not carry, stays out of the rebuilt holdings, as it is out of the install's save
+point. A tables-form `Seeding` run's `load` names the save point it restored as
+`lineage`, spelled as a serving load's (`weaver-admin-operator-contract` section 8.18),
+so the rebuild holds that save point's holdings, then the run's `state.clear` and its
+turnless writes, and keeps every event, entry and the prompt, as the install keeps
+them. A save point from before the
 install that a later load names at a restore brings its own holdings back, as the
 restore does. A run on no load's chain, an install refused before its save point among
-them, lands nothing. The chain needs no kind or event beyond what `load` already carries. A restore and a rebuild to the
+them, lands nothing. The chain needs no kind or event beyond what `load` already
+carries. **The rebuild of a declared table's rows from the record is written in this
+section when it lands**, and `weaver-harness-state-contract` section 2 cites it then:
+it reads the install's turnless writes, each `state.clear` and each `state.append`
+(`weaver-trace-Spec` section 3), which the tee carries whole whatever the election, so
+the record holds what such a rebuild needs. A restore and a rebuild to the
 same position arrive at the same holdings by construction, save the declared tables'
 rows, which the rebuild does not stand in this act, and the one exception section 4
 names, a `state.write` under a preload election that does not carry both its `key` and

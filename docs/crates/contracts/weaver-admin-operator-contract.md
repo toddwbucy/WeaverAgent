@@ -2497,7 +2497,10 @@ save point and carries a prompt, and its `Left` carries the prompt's sha256
 (`weaver-admin-harness-contract` sections 2 and 3). The tables form names the save
 point to restore as a serving enter names its lineage. It carries the frame's tables as
 an install's entries memfd carries them, and carries no prompt, so the restored prompt
-stays. Its `Left` carries no prompt member.
+stays. Its `Left` carries no prompt member. **Its `load` names the save point it
+restored as `lineage`**, spelled as a serving load's (`weaver-trace-Spec` section 3), so
+a rebuild through the run holds that save point's holdings, then the run's `state.clear`
+and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3).
 
 **`ran` carries the root program's object.** At exit 0 it is `TablesInstalled`:
 

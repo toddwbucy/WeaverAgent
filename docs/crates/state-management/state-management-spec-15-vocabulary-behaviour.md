@@ -180,7 +180,10 @@ a match and the matches its answers start.
 - **The trace records every entry into Rephrase, Held, Released, Refused, Withheld,
   Untranslated, NoMatch, Failed, Stopped and Ended**, naming the pair, the side, the row
   and the cause. Released is a held turn going on at stage 4, on a person's release.
-  `weaver-trace-Spec` section 3 gains the kind in the code act (section 11).
+  `weaver-trace-Spec` section 3 names the records: one `turn.path` for each state of
+  the turn's path, and one `match` at each match's end, whose `state` says whether it
+  ended NoMatch, Failed, Stopped or Acted. A match's states before its end are not
+  recorded apart.
 - **A pair that matches no row runs nothing.** The turn goes on.
 - **An outcome is not a component failure.** The adapter answering with text that is not
   STE, and the lookup finding no pair, are outcomes of the states above. A failure of
@@ -313,7 +316,8 @@ into the agent and stored comes back on a recall still marked as the world's." *
 an answer or a `sentences` window mixes origins, the least trusted part decides**, in
 the order `external`, then `tool`, then `model`, then `operator`: an answer that holds
 any of the world's text is `external`. The origin rides the `state.write` event's
-envelope (section 9).
+payload as `origin` until the foundation cutover, and its envelope as well from then
+(`weaver-trace-Spec` section 3).
 
 ## 4. The supervisory table
 
@@ -652,10 +656,10 @@ allowed and no table is dropped.
   takes today (`weaver-harness-loop-contract` section 2.2, row 8). The trace records the
   event first, and the store then lands it in `event` and `field` under the row's
   `saves` key. So the store stays rebuildable from the record.
-- The origin rides the event's envelope. The merged envelope (`weaver-trace-Spec`
-  section 3) has no origin member. `weaver-trace-Spec-amendment` TRACE-ENVELOPE adds it
-  at the foundation cutover. So the code act either lands at that cutover, or carries
-  TRACE-ENVELOPE's origin member with it (section 11).
+- The origin rides the event's payload as `origin` until the foundation cutover
+  (`weaver-trace-Spec` section 3). `weaver-trace-Spec-amendment` TRACE-ENVELOPE adds it
+  to the envelope at the cutover, and the payload member stays beside it. So the code
+  act may land before the cutover.
 - A save adds an event. It never changes or removes one.
 - **The named query's proof stays as it is** (`weaver-state-Spec` section 3). It is the
   backstop for reads: the authorizer allows no write, so no query changes state.
@@ -697,8 +701,9 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
   bound a loop's written value takes (`STATE_WRITE_VALUE_BOUND`,
   `weaver-harness-loop-contract`), so the trace record crosses the tee whole. A longer
   value is Failed before the trace record is written.
-- **The trace records the append first**, naming the table, the named append, the values
-  and the origin, and the member then runs it. A refused append (a type, a constraint or
+- **The trace records the append first**, as `state.append` (`weaver-trace-Spec`
+  section 3), naming the table, the named append, the values and the origin, and the
+  member then runs it. A refused append (a type, a constraint or
   a key the table refuses) answers `LandingRefused`, and its trace record stands, as for
   any refused landing.
 - **An append is held as a declared table's rows are.** The save point holds it. An
@@ -763,6 +768,18 @@ that act claims it.
   in `weaver-admin-Spec` sections 2 and 4 and in `weaver-admin-harness-contract`
   section 2, so version 9 carries this Spec's two asks and no change to `seed`.
 
+**Written before the code act, in its own pull request**, so Weaver Web's held-turn
+panel and WeaverAnalysis's reader can be written against it:
+
+- `weaver-trace-Spec` sections 3, 5 and 11: the kinds `turn.path`, `match`,
+  `state.clear` and `state.append` with their members, the turn rule for each, and the
+  tee's floor for the two state records; `state.write`'s `origin` before the cutover;
+  and a tables-form `Seeding` load naming the save point it restored as `lineage`.
+- `weaver-state-Spec` section 3: the rebuild follows a tables-form load's lineage, and
+  the rebuild of a declared table from the record is written there when it lands.
+- `weaver-admin-operator-contract` section 8.18: the tables-form run's `load` names its
+  lineage.
+
 **Carried by the code act of step 3, which names each in its body:**
 
 - `weaver-state-Spec` sections 3 and 4: the eight tables' columns checked at open, no
@@ -800,9 +817,6 @@ that act claims it.
   carrying the eight tables and no prompt, with its state table, before any code.
   Section 2 there no longer says only `install-state` stands a `Seeding` run, and
   section 3 there gives the tables form's `Left` no prompt member.
-- `weaver-trace-Spec` sections 3, 5 and 11: the turnless `state.clear` record naming
-  the eight tables, which only a tables-form `Seeding` run authors, and which the tee's
-  floor carries whole whatever the election, as it carries a turnless `state.write`.
 - `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4: the tee
   carries `state.clear` as it carries a turnless `state.write`, and the member deletes
   every row of the eight tables in one transaction with its event row. With
@@ -826,5 +840,5 @@ that act claims it.
   per-turn budget, and the supervisory pass before the gate releases.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
-- `weaver-trace-Spec` section 3: the kinds a turn's stages and matches record, and
-  TRACE-ENVELOPE's origin member if the act lands before the cutover.
+- The code that writes the four kinds of `weaver-trace-Spec` section 3 named below,
+  and `state.write`'s `origin`.
