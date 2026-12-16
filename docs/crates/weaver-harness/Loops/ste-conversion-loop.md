@@ -500,7 +500,8 @@ Use the exact one-block layout in clause 6.08.
 Use the last `Y` that the driver received, with its recorded vocabulary changes.
 Do not replace `Y` with an earlier physical assistant message.
 Keep one original text per request.
-The agent starts no `REPAIR` under `OUTPUT-UNIT`, [Spec 15][spec15] `VB-LOOP`.
+The agent starts no `REPAIR` under `OUTPUT-UNIT`.
+[Spec 02][spec02] `REPAIR` is retired.
 Use "restatement" only for this repair, under Q4, [#437][q14].
 The named `offer` path accepts only the thesaurus case in clause 5.06.
 Use clause 6.03 for shape retries in the driver.

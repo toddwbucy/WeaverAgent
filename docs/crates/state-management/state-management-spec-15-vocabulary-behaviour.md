@@ -1291,11 +1291,13 @@ the planning seat's rulings of that day on A3's nine items):
 **Open after the retirements, each for a ruling:**
 
 - What opens a recall pair, and what supplies its subject, now that no classifier
-  binds a recall verb (Spec 02 RECALL, `weaver-state-Spec-amendment` section 1,
+  binds a recall verb (Spec 02 RECALL, Spec 05's recall bindings, Spec 08's recall
+  binding of invalid shape, `weaver-state-Spec-amendment` section 1,
   `weaver-internal-Spec-amendment` HARNESS-RECALL, `contract-amendments.md` section 2).
 - Statement filings and the plan path, which still take classifier bindings behind
   the kept refusal of marks and plan effects (Spec 05 PAIR-OPEN and PAIR-FILE, Spec 07,
-  the foundation's catalog), with whether marks come back.
+  Spec 08's checked Binding list, the foundation's catalog), with whether marks come
+  back.
 
 **Carried by the code act of step 3, which names each in its body:**
 

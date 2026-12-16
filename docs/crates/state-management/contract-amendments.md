@@ -497,9 +497,9 @@ serving clause remains applicable.
 
 **OPERATION-AGREEMENT.** RepairLedger is retired with classifier repair: where the
 adapter cannot put a text into STE, it answers `untranslated` to the loop, which chooses
-what follows (`state-management-spec-15` VB-LOOP). A correct refusal grants no
-successful answer and sets no component halt. This set changes no wind-down pass count,
-summary policy or lifecycle schedule. Such wiring belongs to the loop. A broken carry
+what follows (`state-management-spec-15` VB-LOOP). This set changes no wind-down pass
+count, summary policy or lifecycle schedule. Such wiring belongs to the loop. A broken
+carry
 still fails the run and permits no save publication. [CLASS-8, CLASS-9, FLOW-4,
 PERSIST-4, R20-12]
 

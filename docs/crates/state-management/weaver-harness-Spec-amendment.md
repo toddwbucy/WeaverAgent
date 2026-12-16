@@ -1844,7 +1844,7 @@ settlement. Apply PLAN-PORT-REFUSAL's selector-specific domain mappings, retaini
 exact nonnull read_code for read-derived invalid_target and work_changed too. A code
 that the selector/leg cannot produce keeps its foundation failure path. Distinguish
 local allocation exhaustion from a member's counter_exhausted read reply. An
-effect/outcome template the structural check refuses (Spec 07 TEMPLATE-CHECK) records
+effect/outcome template the structural check refuses (TEMPLATE-CHECK) records
 its existing state_template_rejected fault, then the exact plan-operation refusal.
 Neither is a foundation halt solely because the template was refused. [PLAN-2, PLAN-6,
 CLASS-2, CLASS-8, FLOW-3, FLOW-4]

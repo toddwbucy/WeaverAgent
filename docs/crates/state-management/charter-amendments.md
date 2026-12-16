@@ -166,8 +166,8 @@ classifier stood. The existing label scorer and its optional-by-presence rule in
 section 15 remain unchanged. [CLASS-1 through CLASS-8, October 18 R10]
 
 **TYPES-STE100-CHARTER.** Add to types PRD section 2.3: the floor holds typed templates
-and seed-certificate validation that checks identity and source spans. It executes no
-language model and owns no semantic qualification judgment. Its STE100 instruction,
+and seed-certificate validation that checks identity, scheme and duty IDs. It executes
+no language model and owns no semantic qualification judgment. Its STE100 instruction,
 admission and request/result vocabulary is retired with the election
 (TYPES-STE100-ADMISSION, TYPES-CLASSIFIER). The label vocabulary remains separate.
 [CLASS-2, CLASS-4, PROMPT-2, SEAM-2]

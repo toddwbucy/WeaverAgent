@@ -42,9 +42,9 @@ happens to be pending. [PAIR-1, PAIR-2, STORE-5]
 Inward recall uses the same CallId domain after the recovered external-call count.
 Enumerate recall bindings by original Text index then binding ordinal. Its call_block is
 that Text index. Reserve an ordinal for every accepted recall binding, including one
-with invalid operation shape, so a later request is never renumbered. A recall verb's
-pair is found by the lookup of `state-management-spec-15` section 5, where a loop's
-`lookup` ask runs it (VB-LOOP). Spec 02 forbids a recall binding from also serving as an
+with invalid operation shape, so a later request is never renumbered. No Spec yet names
+what opens a recall pair, which waits on a ruling (`state-management-spec-15` section
+11). Spec 02 forbids a recall binding from also serving as an
 external ToolCall statement. Conforming external and inward requests are handled in
 source-content order, with binding order breaking an inward tie. That order governs
 their pair records and dispatch. No call ID is added to the gate payload. The harness

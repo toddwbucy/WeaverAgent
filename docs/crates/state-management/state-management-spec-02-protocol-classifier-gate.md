@@ -382,12 +382,11 @@ model output with changes for training remains WeaverAnalysis's work under CLASS
 
 **SEED-CERTIFICATE.** The foundation's SeedCertificate fields remain unchanged. The
 separately run qualification tool in WeaverAnalysis produces the certificate outside any
-serving run, from the operator's review of all nine PROMPT-3 duties, never from an
+serving run, from the operator's review of all eight PROMPT-3 duties, never from an
 input to a live store. No classifier checks the prompt (`state-management-spec-15`
 section 0), so the certificate holds no bindings and a null checker artifact hash,
 beside the prompt hash, scheme, review reference and complete duty IDs already required
-by TYPES-PERSIST. This is the operator's ruling of 2026-11-02 on #437 (Q7), which now
-holds for every seed. [PERSIST-5, PROMPT-2, PROMPT-3, CLASS-2, October 18 R9]
+by TYPES-PERSIST. [PERSIST-5, PROMPT-2, PROMPT-3, CLASS-2, October 18 R9]
 
 Add `verify_seed_certificate(prompt, prompt_digest, certificate, scheme,
 checker_digest)` to the floor's state_flow validation module. checker_digest is an
