@@ -1363,10 +1363,15 @@ service account it admitted to.
 **A peer's groups are its supplementary groups as the kernel reports them**, from the
 loop seam's version 6 (`state-management-spec-15` VB-ROUTE, on the planning seat's
 answer of 2026-12-16 that a `group` route matches by gid among the peer's groups):
-`groups` is what `SO_PEERGROUPS` reads on the accepted connection, and `authorized`
-admits a peer where `allowed_gids` holds its `gid` or any of its `groups`. Where the
-kernel reports none, `groups` is empty and the primary `gid` alone is judged, as
-before. A peer the coordination seam judges carries its groups too, and its rule names
+`groups` is the primary `gid` that `SO_PEERCRED` reads together with the supplementary
+groups `SO_PEERGROUPS` reads on the accepted connection, each once, in ascending order,
+so it is never empty. `authorized` admits a peer where `allowed_gids` holds any of its
+`groups`. **The gate admits on exactly what a route can match**: the frame's
+`dialer_groups` is drawn from the same `groups` (below), so a daemon that drops its
+supplementary groups and runs under the primary group G is admitted on G and matches
+a `group` route of G. `TurnFrame` carries them as `dialer_groups` from the loop seam's
+version 6 (section 2, the frame below), on every inbound frame and never on a
+response. A peer the coordination seam judges carries its groups too, and its rule names
 no gid, so nothing there changes.
 
 **Denial wins over permission, and the ordering is the security property.**
@@ -1696,6 +1701,7 @@ the measurement the earlier deferral waited on is not needed.**
 pub struct TurnFrame {
     pub octets: String,
     pub dialer: Option<u32>,
+    pub dialer_groups: Option<Vec<u32>>,
 }
 
 pub struct TurnRequest {
@@ -2506,6 +2512,11 @@ runner's `hello` (`weaver-harness-loop-contract`). It is absent under a diagnost
 alone, never null: a serving binding with no loop folder is refused before the enter. An
 unknown member of it refuses. The interpreter and the grant are not in it: the launcher
 reads them from the grant file the stack laid (`weaver-harness-Spec` section 2.5).
+**From the loop seam's version 6, `loops` replaces `wires`** (`weaver-admin-Spec`
+section 4, several loops): an array of every laid loop, 1 to `LOOPS_LAID` (8), in name
+order, each `{"name","path","sha256","max_decodes"}`, the name under the grammar
+`[a-z0-9-]{1,64}` and `max_decodes` from 1 to 63, no name twice. It is absent under a
+diagnostic binding alone, as `wires` is, and an unknown member refuses.
 
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema

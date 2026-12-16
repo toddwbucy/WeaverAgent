@@ -1062,14 +1062,26 @@ shared deadline.
 | State (one runner) | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
 | Starting | its launcher forks, after the gate stands | Idle, at a right `hello`; Failed otherwise | no pass is sent to it |
-| Idle | its `hello` judged, or its pass closed | Passing, when a turn whose route names it opens | no other runner's pass is open |
-| Passing | the harness sends `pass` with `carried` | Idle, at `end` or `refuse`, or a halt, and the turn's close | the pass's asks are answered one at a time; a held ask waits outside the pass's 10 seconds |
+| Idle | its `hello` judged, or its pass closed | Passing, when a turn whose route names it opens and no runner is Passing; Broken, where the harness meets its pair's or its last word's end of file | it is sent nothing |
+| Passing | the harness sends `pass` with `carried` | Idle, at `end` or `refuse`, or a halt, and the turn's close; Broken, at a break or the runner's death | the pass's asks are answered one at a time; a held ask waits outside the pass's 10 seconds |
+| Broken | a break, an expired bound or a death, met as above | the turn in flight, if it was this runner's, closes after a `fault` of the case `loop_broken`, and service ends as `ChannelLost` does (section 6, the loop's pass) | no further pass is sent to any runner |
 | Failed | a start that fails | the load refuses; every runner started is killed and reaped | no turn is served |
 | Stopped | the leave takes the arm | none | the runner has read its end of file or been killed at the deadline |
 
-Invariants: at most one runner is Passing; a turn runs the loop of its dialer's first
-matching route and no other; a runner whose `hello` names another digest never reaches
-Idle; every runner is reaped before the leave answers.
+Invariants: at most one runner is Passing, which is the guard on Idle to Passing; a
+turn runs the loop of its dialer's first matching route and no other; a runner whose
+`hello` names another digest never reaches Idle; one Broken runner ends service for
+every loop, since the agent serves under the routes it laid or not at all, and the
+other runners stand Idle until the leave that follows takes every arm; every runner is
+reaped before the leave answers.
+
+**A leave meets a Passing runner as a pass meets it today** (section 6, the loop's
+pass): a graceful leave is held and halts nothing, so the pass finishes what it can
+and closes, the runner returning to Idle; a forced leave, or a stop, halts the pass,
+which closes with its halt. Only then does the leave take the arms, every runner's in
+name order under the one shared deadline. A runner that dies while Idle is met when
+the harness reads its last word's end of file, which it reads throughout the run (the
+last word, above), or at the latest when a pass is sent to it.
 
 **The turn under version 6** is the loop's composition of the asks of
 `weaver-harness-loop-contract` section 2.5, and this crate answers each as that section

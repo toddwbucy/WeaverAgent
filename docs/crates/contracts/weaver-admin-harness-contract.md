@@ -221,9 +221,9 @@ entered as a `Seeding` run, `null` where it held none, and absent where the save
 holds more than one prompt message, this run's own seedings where it entered any and
 otherwise what it seated, since no one sha256 names them (the planning seat's decision
 of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`), and
-`entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form install's
-`Seeding` run that wrote and read back every entry, a count of zero included, absent
-otherwise (`weaver-admin-Spec`
+`entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form or tables-form
+install's `Seeding` run that wrote and read back every entry, a count of zero included,
+absent otherwise (`weaver-admin-Spec`
 section 4, the manifest line's `entries`)
 (`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
 run whose unload stopped at its save point taking one at rest as any other does). It
@@ -248,11 +248,13 @@ serving and diagnostic, which admin's `install-state` verb stands, and its table
 `install-tables` (below), `seed` renamed
 on the operator's ruling of 2026-12-11 and kept as its alias while the service speaks
 version 8 or 9 (`weaver-admin-Spec` sections 4 and 6).
-The binding keeps its name. Its enter
+The binding keeps its name. **A prompt-form or state-form enter**
 carries the prompt's text, the bytes `install-state` judged, the laid schema as every
 serving enter carries it (below), and no gate instruction, no SPU
 instruction, no loop and no lineage: the run restores no save point and seats nothing,
-so the new prompt replaces the old. The harness authors `load`, enters the text as one
+so the new prompt replaces the old. The tables form (below) names a lineage and carries
+no prompt, and every form carries no gate instruction, no SPU instruction and no
+loop. The harness authors `load`, enters the text as one
 turnless `message.system` through the identity door, and answers `Ready`. Admin then
 directs the clean leave at once. The harness answers `Left` with the save point taken,
 as a serving leave with no turn and no wind-down does, and its `prompt` is the text's
@@ -295,7 +297,8 @@ the laid schema declares among the nine, in their order (`weaver-trace-Spec` sec
 next, as a state form's entries are written. **The read-back accepts only this run's
 own write**, by its `run` and `sequence` (`weaver-harness-Spec` section 6.1), never a
 restored event of the same value. Its `Left` carries the save point and `entries`, and
-no `prompt` member, since the run entered none.
+its `prompt` is the sha256 of the prompt the restored save point seated at its load,
+as `SavePointTaken` names it (above), since the run entered none.
 
 | State | Event | Next | Note |
 | --- | --- | --- | --- |
@@ -399,8 +402,11 @@ bounds), the turn-context election, resolved to `continuous` where the declarati
 silent and always present, which the harness only records until a code act retires it,
 context management being the loop's (`weaver-types-Spec` section 2), the loop admin found standing in the agent's own
 folder where one stands under a serving binding, the wire file's path and the sha256 of
-the bytes admin read, and none otherwise (`weaver-admin-Spec` section 4,
-`weaver-types-Spec` section 4), beside it and apart from it the reset, where the
+the bytes admin read, and none otherwise, and from the loop seam's version 6 every laid
+loop in name order, each with its name, path, sha256 and `max_decodes`, as `loops`
+(`weaver-types-Spec` section 4, `weaver-harness-Spec` section 2.5) (`weaver-admin-Spec`
+section 4, `weaver-types-Spec` section 4), beside it and apart from it the reset, where
+the
 agent's last run did not
 end in a clean unload or was forced to end and its leave save point could not be taken,
 that run and the reason, per `weaver-admin-Spec` section 3, I4, whether or not a save point stands, the digests of the organ binaries admin
@@ -566,8 +572,9 @@ placed, the promise above carrying no invocation exception. **A stop that finds 
 turn held** (`state-management-spec-15` VB-TRIPWIRE and VB-LOOP) writes the turn's
 `turn.path` `refused`, cause `stop`, before the turn's close, so the record names why
 the hold ended (`weaver-admin-operator-contract` section 8.17's invariants). A fault
-that closes a held turn does the same with cause `fault`, and so does an unload, with
-cause `unload`, at the leave's abort of the turn in flight.
+that closes a held turn does the same with cause `fault`, before the turn's close, and
+so does every leave the harness receives, graceful or forced, with cause `unload`,
+before the leave goes on: a graceful leave aborts no turn, but it ends a hold.
 
 **Answer the held turn**, added with `state-management-spec-15` on the operator's
 ruling of 2026-12-16 at 02:54 UTC (OPEN-3): a person releases or refuses a held turn
@@ -591,11 +598,17 @@ section 8.17 holds as the one authority:
 | Held | `HeldTurn` release for this run and turn | Released: the held ask returns to its loop | `turn.path` `released`, then the answer |
 | Held | `HeldTurn` refuse | Refused: the pass halts `"held"` | `turn.path` `refused`, cause `person`, then the answer |
 | Held | `hold_ms` passes | Refused | `turn.path` `refused`, cause `hold_ms` |
-| Held | Stop, unload or fault | Refused, then the turn's close | `turn.path` `refused` naming the cause, before the close |
+| Held | Stop or fault | Refused, then the turn's close | `turn.path` `refused` naming the cause, before the close |
+| Held | A leave, graceful or forced | Refused, then the leave goes on | `turn.path` `refused` naming the unload, before the leave goes on |
+| Held | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | none: the turn ends with the run | nothing; no record of the hold's end is written |
+| Held | `HeldTurn` naming another run or another turn | Held, unchanged | nothing; the answer is `NotHeld` |
 | Not held | `HeldTurn` of any kind | unchanged | nothing; the answer is `NotHeld` |
 
 Invariants: one hold ends once, by the first of these events, and a second answer to
-it is `NotHeld`; a held turn never goes on without `released` on the record; no
+it is `NotHeld`; **the deadline is checked first**: the harness reads its monotonic
+clock against `hold_ms` before it honours an answer, so an answer arriving after
+`hold_ms` passed, before the timer fired, writes `refused` naming `hold_ms` and answers
+`NotHeld`; a held turn never goes on without `released` on the record; no
 `turn.path` `refused` is authored after its turn's close; the answer never precedes
 its record. The exchange touches no run bracket, opens and closes no turn, and is
 answered from inside the held turn, which waits on it, as an observation is.

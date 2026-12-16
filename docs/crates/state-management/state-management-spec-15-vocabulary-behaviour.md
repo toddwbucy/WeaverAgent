@@ -247,9 +247,11 @@ it, and a person approves each row.
 | `approved_at` | text | When, as a UTC timestamp |
 
 - **The match is on the source alone**: the frame's `dialer`, the peer uid the gate
-  read from the kernel, and its `dialer_groups`, the peer's groups
-  (`weaver-harness-gate-contract` section 2). A `uid` row matches the dialer. A `group`
-  row matches a dialer holding that gid among its groups. It never matches on the
+  read from the kernel, and its `dialer_groups`, the peer's groups that the routes
+  name, its primary gid among them (`weaver-harness-gate-contract` section 2). The gate
+  admits on the same groups, so a peer it admits by a group always has that route. A
+  `uid` row matches the dialer. A `group` row matches a dialer holding that gid among
+  its groups. It never matches on the
   content or the meaning of a line, and the gate stays opaque and translates nothing.
 - **The first match wins.** A dialer gets exactly one loop: the loop of the lowest
   `position` that matches it.

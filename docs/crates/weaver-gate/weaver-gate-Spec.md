@@ -642,8 +642,13 @@ to: gate-socket-mode-is-the-boundarys-election
 The accepting call sets close-on-exec on the connection, the peer's
 credential is read with `SO_PEERCRED`, and the identity is judged by the
 floor's one predicate against the instruction's rule. **From the loop seam's version 6
-the peer's groups are read beside it**, with `SO_PEERGROUPS`, into `PeerIdentity`'s
-`groups` (`weaver-types-Spec` section 3), and the rule is the one the raise carries,
+the peer's groups are read beside it**: the primary gid `SO_PEERCRED` reports, together
+with the supplementary groups `SO_PEERGROUPS` reports, each once in ascending order,
+into `PeerIdentity`'s `groups` (`weaver-types-Spec` section 3). The gate reads
+`SO_PEERGROUPS` into a buffer of 64 groups first, and where the call answers `ERANGE`
+with the length it needs, once more into a buffer of that length, at most `NGROUPS_MAX`
+(65536) groups; a second `ERANGE` is a failed read (below). The rule is the one the
+raise carries,
 which the harness derived from the agent's `routes` at load
 (`weaver-harness-gate-contract` section 2, `state-management-spec-15` VB-ROUTE). A
 peer no route names fails the predicate and is refused by closure before any byte is
@@ -843,9 +848,11 @@ Closure of the channel stays only the escalation, where this crate does not answ
 2026-10-06 (#1): the `turn-frame` this crate opens inward names the connection's
 peer uid, the kernel credential the predicate judged at accept, as its `dialer`, on
 every inbound frame and never on a response, per `weaver-harness-gate-contract`
-section 2, and from the loop seam's version 6 its groups as `dialer_groups`, the
-`groups` the predicate judged, so the harness picks the route on the same facts the
-gate admitted; the line's octets are as opaque as before. Every `system` line is
+section 2, and from the loop seam's version 6 its groups as `dialer_groups`: those of
+the `groups` the predicate judged that the access rule's allowed gids name, in
+ascending order, so the harness picks the route on the same facts the gate admitted,
+and the member is bounded by the rule's gids, one per `group` route, whatever a peer
+holds; the line's octets are as opaque as before. Every `system` line is
 refused, from every dialer, on the operator's ruling of 2026-12-02, the system prompt
 entering
 state through admin's `seed` verb (`weaver-admin-Spec`).

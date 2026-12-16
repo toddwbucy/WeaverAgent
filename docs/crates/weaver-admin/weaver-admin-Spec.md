@@ -586,7 +586,20 @@ section 3 states where that obligation lands now.
 
 **A diagnostic binding has no gate** (the operator's ruling of 2026-10-09 on #1; `weaver-agent-PRD` section 6.1): its Gate column reads absent in every state, every gate step (the raise, `ToolInterrupt`, the quiesce, the drain's refusals through the gate, the lower) is skipped, and each state's other columns hold as written, but for three states its harness column does not follow: **it runs no wind-down, so it goes from S4 straight to S6, skipping S5** (`weaver-harness-Spec` section 6, item 3); **it takes no save point, so S6 is the lower alone and S9 is unreachable**; and S3 has no tool call out through a gate. It keeps no state, so its `Left` carries `no_state` true and concludes by the no-state row (`Closed`), graceful or forced.
 
-**A `Seeding` binding has no gate, no SPU and no loop** (the operator's ruling of 2026-12-02; section 4, the prompt and the save points): its Gate column reads absent in every state and every gate step is skipped, as for a diagnostic binding. It serves no turn, so S3 is unreachable, and `install-state` drives it through one path alone: S1, S2, then the leave `install-state` directs at once, from S4 straight to S6 with no wind-down (S5 skipped), S6 being the save point alone with no lower, then S7, S8a and S0, the save point published the latest. It keeps state, so its `Left` carries the save point and `no_state` false. **A state-form install's entries are written inside S2**: the harness writes and reads back each entry before it answers the enter, so S4 is reached only with every entry landed, and an entry that does not read back is the enter's refusal, rolled back as any enter's (`weaver-harness-Spec` section 6.1). A run that does not reach S8a by that path publishes nothing new at its `install-state`, though a save point it took stays in the room and the next recovery publishes it as any run's (section 4).
+**A `Seeding` binding has no gate, no SPU and no loop** (the operator's ruling of
+2026-12-02; section 4, the prompt and the save points): its Gate column reads absent in
+every state and every gate step is skipped, as for a diagnostic binding. It serves no
+turn, so S3 is unreachable, and `install-state` or `install-tables` drives it through
+one path alone: S1, S2, then the leave `install-state` directs at once, from S4 straight
+to S6 with no wind-down (S5 skipped), S6 being the save point alone with no lower, then
+S7, S8a and S0, the save point published the latest. It keeps state, so its `Left`
+carries the save point and `no_state` false. **A state-form install's entries are
+written inside S2**: the harness writes and reads back each entry before it answers the
+enter, so S4 is reached only with every entry landed, and an entry that does not read
+back is the enter's refusal, rolled back as any enter's (`weaver-harness-Spec` section
+6.1). A run that does not reach S8a by that path publishes nothing new at its
+`install-state`, though a save point it took stays in the room and the next recovery
+publishes it as any run's (section 4).
 
 **Transitions: the operator's verbs.** Each cell is the next state, what is recorded and what is answered. "Refuse X" leaves the state unchanged. The lock rule precedes the state (`weaver-agent-PRD` section 6.1, commands one at a time): a verb that needs the invocation lock while another invocation holds it refuses `InvocationInFlight`, whatever the state, `show` alone reading beside a holder (and `read-loop`, `read-prompt` and `list-save-points`, which take no lock and are no column of this table) and `force-unload` alone joining one, and only a holder that is an `unload` (the forced unload, joining, below). The cells of S1 and S4 to S11 are for that holder living; a verb that finds the invocation lock free there, its holder killed, is outside the envelope and gets the conservative answer below (outside the envelope).
 
@@ -2044,7 +2057,9 @@ its frame's line, `{"length":N,"sha256":"<hex>","name":"<name>","max_decodes":C}
 a caller chooses. It lays the two files by the same temporary-file and rename steps,
 replacing that name's two alone, and refuses `LoopRefused` for a name outside the
 grammar, a cap out of range, or a ninth name. `read-loop` reads one line on standard
-input, `{"name":"<name>"}`, and reads back that loop, answering `NoLoop` where none of
+input within 30 seconds, as `release-turn` reads its own, `{"name":"<name>"}`, at most
+128 bytes with its newline, else `LoopRefused` naming `input`, and reads back that
+loop, answering `NoLoop` where none of
 that name is laid. A serving load carries every laid loop on the enter
 (`weaver-harness-Spec` section 2.5). `loop/wires.py` retires in the code act that lays
 named loops, and an agent laid with it is recreated, as no old layout is carried
@@ -2065,13 +2080,18 @@ run, the turn and the uid.
 **The nine tables: `install-tables`**, on the operator's ruling of 2026-12-16 at 03:49
 UTC (`weaver-admin-operator-contract` section 8.18, whose order is the authority). It
 reads the frame of section 8.18 on standard input, as `install-state` reads its own.
-**Before any lock** it judges the rows against the laid schema's nine tables by the
-floor (`weaver-types-Spec` section 2.1) and runs the floor's checks of
+**Before any lock** it judges the frame, reads the declaration and the laid schema,
+refusing `ConfigInvalid` naming `state-schema` where the schema declares no `routes`,
+judges the rows against the laid schema's nine tables by the floor
+(`weaver-types-Spec` section 2.1), and runs the floor's checks of
 `state-management-spec-15` sections 1, 2, 3, 4 and 7 and the `tools` digests, refusing
 `TablesRefused` naming the table and the row. It then takes the locks as
-`install-state` does, judges the agent down (S0 or S0d, recovering S0d's save points
-first), finds the save point the next load would seat, refusing `NoSavePoint` where
-none stands, and stands the tables-form `Seeding` run naming it as the lineage
+`install-state` does and, **under the run lock, judges the declaration and the laid
+schema again** on the inventory it takes there, so a declaration or schema changed
+since the first judgment refuses as the first would. It judges the agent down (S0 or
+S0d, recovering S0d's save points first), finds the save point the next load would seat,
+refusing `NoSavePoint` where none stands, and stands the tables-form `Seeding` run
+naming it as the lineage
 (`weaver-admin-harness-contract` section 3). It publishes the run's save point as the
 latest, and the manifest line keeps the restored save point's `prompt`. A run whose
 check or read-back fails publishes nothing.
@@ -2081,8 +2101,10 @@ check or read-back fails publishes nothing.
 - **`lay-schema` refuses a schema that declares no `routes`**, `SchemaRefused` naming
   `routes`, by the floor's `declares_routes` (`weaver-types-Spec` section 2.1), and so
   does a serving inventory, `ConfigInvalid` naming `routes`, so an agent laid before
-  `routes` serves no turn and is replaced by a new one. A `Seeding` inventory does not
-  refuse it, so the old agent's state can be read out.
+  `routes` serves no turn and is replaced by a new one. A `Seeding` inventory of
+  `install-state` does not refuse it, so the old agent's state can be read out, but
+  `install-tables` refuses it at both its judgments (above), so no tables-form run
+  stands on a schema whose clear would name no table.
 - **`lay-schema` refuses a named query that reads a table a named append names and
   selects no `origin` column**, `SchemaRefused` naming the query
   (`state-management-spec-15` VB-APPEND), where its reading of the statement's text
@@ -2099,7 +2121,10 @@ check or read-back fails publishes nothing.
 
 **The runbooks change in D1**, the code child that derives the access rule from
 `routes`, and not in B8, the gate's child, which keeps reading the rule the raise
-carries from the declaration until D1 swaps its source. In D1: `deploy/create-agent.sh`
+carries from the declaration until D1 swaps its source. **So version-6 routing lands
+with D1 and never before it**: a dialer the declaration's rule admits but no route
+names would be admitted and find no loop. Until D1 the harness runs the one laid loop
+for every dialer, as version 5 does. In D1: `deploy/create-agent.sh`
 stops writing the declaration's `allowed-uids` and instead writes the first `routes`
 row the operator's first Install state carries (gate-con's uid and the agent's loop);
 `deploy/HowToDeployANewAgent.md`'s declaration and first-install steps, and
