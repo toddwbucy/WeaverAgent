@@ -72,9 +72,9 @@ lands, no serving path reads these tables.
 **The number.** Spec 09 reserves Specs 10 to 14 for its deferred seams, so this Spec is
 15.
 
-**Eight items were open, and all eight are ruled.** One is open, OPEN-9, which the
-ruling of OPEN-4 raised. It is marked where it applies, and the text writes its
-proposal.
+**Eight items were open, and all eight are ruled.** Two are open, OPEN-9 and OPEN-10,
+which the ruling of OPEN-4 raised. Each is marked where it applies. The text writes
+OPEN-9's proposal, and for OPEN-10 the present path, which changes no verb.
 
 - **OPEN-1** (section 9), ruled on 2026-12-16 at 01:06 UTC: an action row may append to
   the agent's own declared tables through a pre-written action (VB-APPEND).
@@ -97,6 +97,10 @@ proposal.
   files in the agent's own folder, past the gate, while the agent runs.
 - **OPEN-9** (section 8), the operator's: is a restore checked against the operator's
   current approvals? It changes VB-TABLES' restore clause and the VB-TABLES instrument.
+- **OPEN-10** (section 8), the operator's: how does a row of the eight tables change
+  without replacing the rest of the agent's state? It changes VB-TABLES' edit clause,
+  the VB-TABLES instrument, and section 11's `weaver-admin-Spec` and
+  `weaver-admin-operator-contract` lines.
 
 ## 1. The design in one view
 
@@ -177,7 +181,8 @@ a match and the matches its answers start.
 
 - **The trace records every entry into Rephrase, Held, Released, Refused, Withheld,
   Untranslated, NoMatch, Failed, Stopped and Ended**, naming the pair, the side, the row
-  and the cause. Released is a held turn going on at stage 4, on a person's release. `weaver-trace-Spec` section 3 gains the kind in the code act (section 11).
+  and the cause. Released is a held turn going on at stage 4, on a person's release.
+  `weaver-trace-Spec` section 3 gains the kind in the code act (section 11).
 - **A pair that matches no row runs nothing.** The turn goes on.
 - **An outcome is not a component failure.** The adapter answering with text that is not
   STE, and the lookup finding no pair, are outcomes of the states above. A failure of
@@ -288,9 +293,9 @@ pair.
 - a `stop` or `flag` row has a `null` `action` and a `null` `saves`;
 - a row whose `receives` is `file` is a `script` row listing `external-read`;
 - a `save` row's key is not the name of a declared table of the laid schema, the eight
-  tables of section 8 among them, since a keyed entry under a declared table's name is judged as that
-  table (`weaver-state-Spec` section 4). A row that writes a declared table is an
-  `append` row (VB-APPEND);
+  tables of section 8 among them, since a keyed entry under a declared table's name is
+  judged as that table (`weaver-state-Spec` section 4). A row that writes a declared
+  table is an `append` row (VB-APPEND);
 - only a `named-query` or `script` row has a non-empty `chains_to`, and each pair it
   names is a row of `state_output`;
 - **the cycle check:** the graph whose edges run from each row to the `state_output`
@@ -489,7 +494,13 @@ for something outside the agent, never a path into its own state.
 values the budget reads, one row per setting, laid per agent. "Strict by default (3
 hops), an agent asks for more in its settings" (the ruling of 2026-12-14). A setting the
 agent's laying does not state takes its default. The laying refuses a stated value that
-is not a positive integer, and takes any positive value the agent's settings hold.
+is not a positive integer, and takes any positive value the agent's settings hold. It
+also refuses a row whose `name` is not one of the six below.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `name` | text, key | The setting's name, one of the six below |
+| `value` | integer | Its value, a positive integer |
 
 | Setting | Default | Bounds |
 | --- | --- | --- |
@@ -550,13 +561,23 @@ They are `vocabulary`, `gate_input`, `state_output`, `model_output`, `supervisor
   or one of them with other columns, and the member refuses such a schema at open as
   the backstop. With
   none of them, every turn is a plain chat turn (section 1).
+- **Which columns are required.** A key column is required, and so is every column
+  but these, which may be left without a value: `vocabulary`'s `forms`, `sense`,
+  `kind`, `rule_id`, `disposition` and `scheme`; a behaviour table's `action`, `window`
+  and `saves`; and `supervisory`'s `action` and `saves`.
+- **A laid schema is never replaced**: a changed schema is a new agent
+  (`weaver-admin-operator-contract` section 8.16). So an agent laid without the eight
+  tables stays a plain chat agent, and a later change to their columns, such as a new
+  column, is laid as a new agent's schema.
 - **The grammar takes a key of two columns.** `vocabulary`, the three behaviour tables
   and `risky_words` are each keyed by two columns, and the declared schema's grammar
   keys a table by one (`weaver-types-Spec` section 2.1). The code act adds a key of two
   columns to the grammar, by addition (section 11).
 - **They are edited like any declared table:** Install state lays their rows while the
   agent is unloaded (`weaver-admin-Spec` section 4). The checks of sections 2, 3, 4 and
-  7 run there; that is "table save time".
+  7 run there; that is "table save time". Install state replaces the whole state
+  (`weaver-admin-operator-contract` section 8.16), so it lays the agent's other rows
+  and entries in the same run, or they are gone (OPEN-10).
 - **A running agent does not change them.** A loop's write never lands in a declared
   table (`weaver-state-Spec` section 3), and no named append may target them
   (VB-APPEND). So no script enters `tools` without a person's approval. A changed row is
@@ -589,6 +610,22 @@ them. Two ways stand:
   removed. A load refuses a restore whose tables hold one, naming it.
 
 The text writes the first.
+
+**OPEN-10, the operator's: a changed row, with the rest of the state kept.** Install
+state replaces the whole state. So removing one script from `tools`, or adding one word
+to `vocabulary`, also replaces the agent's events, the rows its actions appended and its
+saved entries, unless the laying carries them again, and Weaver Web holds no copy of
+them. Two ways stand:
+
+- **A laying of the eight tables alone (the proposal).** The code act gives Install
+  state a form that replaces the rows of the eight tables in one `Seeding` run, under
+  the same save-time checks, and keeps every other row and event of the state, which
+  it restores from the latest save point first. A revoked script then leaves without
+  the rest of the state.
+- **A whole Install state, as written above.** A changed row is a new state, and what
+  the agent saved since is kept only where the laying carries it.
+
+The text writes the second until the operator rules, since it changes no verb.
 
 ## 9. RAM, the drive, and what an action saves
 
@@ -654,8 +691,8 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
   names a named append, and the model writes none.
 - **No named append targets the eight tables of section 8**, on the ruling of OPEN-4.
   Admin's `lay-schema` refuses a schema whose named append names one of them, and the
-  member refuses it at open as the backstop. So a running agent never changes its own vocabulary, rules,
-  tools or settings.
+  member refuses it at open as the backstop. So a running agent never changes its own
+  vocabulary, rules, tools or settings.
 - **It is proved at open as a named query is.** Under `sqlite3_set_authorizer`, the
   member allows `SQLITE_INSERT` into that one table and denies `SQLITE_UPDATE`,
   `SQLITE_DELETE`, every `DROP` and every other write. A named append that does not
@@ -706,13 +743,13 @@ that act claims it.
 | VB-MATCH | The match's tests | A Failed action lets the chain go on, a Selected row runs past a per-turn bound, or a gate-input row with side effects waits past stage 4 |
 | VB-QUEUE | The queue's tests | The pairs run out of their order in the text, a second pair of a pass does not run, or a failure stops the pairs after it |
 | VB-BUDGET | The budget's tests | A chain passes `hop_budget`, a turn passes any per-turn bound, or an action runs twice with the same arguments in a turn |
-| VB-SETTINGS | The laying's tests | A non-positive setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
+| VB-SETTINGS | The laying's tests | A non-positive setting or a row naming no setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
 | VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, or a `save` key lands as a declared table's rows |
 | VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a rule's append binding the noun is laid, an install row with an empty `origin` is laid, a value over 61440 bytes reaches the trace, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named append naming one of the eight tables of section 8 proves, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external` |
 | VB-ORIGIN | The harness's tests | The side's origin carried on a chained answer, a mixed answer holding the world's text marked other than `external`, or a script's output marked `tool` when it received the world's text or lists `external-read` |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, or a turn opens a script on the drive |
-| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight tables but not all, or one with other columns, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 2, 3, 4 and 7 |
+| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 2, 3, 4 and 7 |
 | VB-TIME | A measurement of one internal match | None: a measured figure, reported |
 
 ## 11. Owning-document changes
@@ -734,7 +771,10 @@ that act claims it.
   does, so a query may read it.
 - `weaver-admin-operator-contract` section 8.17, version 9's `held_turn` ask: a
   person's release or refusal of a held turn, with its state table, on the ruling of
-  OPEN-3. Sections 2, 8, 8.2, 8.3, 8.8, 8.10 and 9 there name it.
+  OPEN-3. Sections 2, 8, 8.2, 8.3, 8.8, 8.10 and 9 there name it. The removal of the
+  alias `seed` moves from version 9 to version 10 there (sections 2, 8, 8.12, 8.14 and
+  8.16) and in `weaver-admin-Spec` section 4, so version 9 carries the held turn
+  alone.
 
 **Carried by the code act of step 3, which names each in its body:**
 
@@ -750,8 +790,10 @@ that act claims it.
   every cross-process protocol's is.
 - `weaver-admin-Spec` section 4: `install-state` lays the tables' rows and runs the
   save-time checks, and `lay-schema` refuses a schema that declares the eight tables out
-  of shape or names one of them in a named append. Sections 2 and 4: the root lines `release-turn` and
-  `refuse-turn` of `weaver-admin-operator-contract` section 8.17.
+  of shape or names one of them in a named append. Sections 2 and 4: the root lines
+  `release-turn` and `refuse-turn` of `weaver-admin-operator-contract` section 8.17.
+  If OPEN-10 is ruled as proposed, section 4 and that contract's section 8.16 also
+  take Install state's laying of the eight tables alone.
 - `weaver-admin-harness-contract` section 3: the held turn's answer, a seventh exchange
   opened by admin on the coordination socket, under the state table of
   `weaver-admin-operator-contract` section 8.17.
