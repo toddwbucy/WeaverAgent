@@ -385,11 +385,14 @@ backend's weights, `half` and `bytemuck` for host-side tensor math,
 `tokenizers` for the artifacts' tokenizers, `blake3` and `walkdir` for the weights
 hash of section 3.
 
-`sha2` supplies SHA-256 for the STE100 scheme, grammar blobs, model manifest and
-manifest-named files under state-management Spec 02 SCHEME and DECLARATION. It uses
-the workspace lock's existing 0.10 package. The older weight-container BLAKE3
-identity keeps its separate meaning. The admission tests pin exact-byte hashing and
-refuse mutated blobs and files before a compiled adapter receives them.
+`sha2` supplies SHA-256 for the LoRA adapter file's digest that admission compares
+with the declared `sha256` (the adapter binding amendment, ADP-2, under the LoRA
+loading amendment's LORA-2), and for the engine libraries' digests in section 3.1.1's
+`build.libraries`. It uses the workspace lock's existing 0.10 package. The older
+weight-container BLAKE3 identity keeps its separate meaning. The admission tests pin
+exact-byte hashing and refuse a mutated adapter file before the backend loads it. No
+STE100 scheme, grammar blob or classifier manifest is hashed here, since the
+`weaver-spu-ste100` checker bin is retired (`state-management-spec-15` section 11).
 
 **What does not cross, from a working tree that had it.** No HTTP client and no
 model downloader: an artifact this crate cannot reach is a refused admit, per

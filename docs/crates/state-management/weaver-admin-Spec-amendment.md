@@ -26,22 +26,22 @@ retains its separate election and preload, without a serving coordinator.
 StateManagementInvalid uses existing failed-enter rollback. [TAP-2, TAP-3, FLOW-4,
 PERSIST-5, SCOPE-1, R8]
 
-**ADMIN-STE100.** Add ste100-binary and ste100-scheme.json to the serving config root's
-closed inventory. Apply Spec 9's existing executable custody judgment to the former and
-regular-file root/group/mode judgment to the latter. Keep both outside the bound
-declaration. Read the scheme once and verify its exact digest, scheme_id and ordered
-verb keys against the verified declaration, using Spec 02's SCHEME grammar. Pass those
-bytes as EnterBinding::Serving.ste100_scheme and the declared instruction as
-state_management.ste100. Record the executable digest separately from the model-manifest
-and scheme digests. No worker opens these root paths again. Reason: the checker must
-receive the same instance that inventory checked, while binary custody stays with admin.
+**ADMIN-STE100.** Add ste100-scheme.json to the serving config root's closed inventory.
+Apply Spec 9's regular-file root/group/mode judgment to it, and keep it outside the
+bound declaration. Read the scheme once and verify its exact digest, scheme_id and
+ordered verb keys against the verified declaration, using Spec 02's SCHEME grammar.
+Pass those bytes as EnterBinding::Serving.ste100_scheme. No worker opens this root path
+again. Reason: the worker must receive the same instance that inventory checked.
 [CLASS-2, FLOW-3, PERSIST-3]
 
-A bound declaration with no state-management.ste100 table elects no classifier, under
-Spec 02 DECLARATION. Inventory then requires no ste100-binary and judges none, records
-no executable digest, passes no instruction, and the load facts record the election as
-absent. This is the operator's ruling of 2026-11-01 (ruling C), made a declaration
-election by the ruling of 2026-11-02 on #437 (Q3). [CLASS-2, CLASS-3, STORE-2]
+The `state-management.ste100` election is retired, and with it admin's serving plan for
+a classifier: the lookup over the laid vocabulary stands where the election and its
+classifier stood (`state-management-spec-15` sections 0 and 5). The closed inventory
+holds no ste100-binary. Admin judges no checker executable and no classifier model
+binding, records no executable digest for one, passes no classifier instruction, and
+starts no classifier process. A declaration that carries `[state-management.ste100]`
+refuses ConfigInvalid naming state-management.ste100, as the old restore table does
+(TYPES-CONFIG). [CLASS-2, CLASS-3, STORE-2]
 
 At this amendment's cutover, inventory reads the scheme and, where elected, the
 thesaurus from the selected save point's files under PERSIST-FORMAT and verifies each
@@ -52,36 +52,24 @@ ste100-thesaurus.json keep their custody judgment and are read only by seed and
 install-governing, never at load. This is the operator's ruling of 2026-11-02 on #437
 (C3 and Q8). [CLASS-2, PERSIST-3, STORE-2]
 
-The instruction's model binding names Spec 02's exact manifest file by an absolute
-pathname under MANIFEST-LOCATOR. A relative value is ConfigInvalid naming the binding
-field. Inventory preserves that declared value and its expected digest. Admin does not
-discover or load model files on behalf of the agent uid. The SPU owns their
-acquisition and readability judgment during bootstrap. This locator is not another
-admin root key and does not change scheme or executable custody. [CLASS-2, CLASS-7,
-FLOW-3]
-
 Keep channel.rs::send_with_sink's complete-envelope check against MAX_ENVELOPE_BYTES
 before sendmsg, including escaping and every sibling field. Its ChannelFault::Truncated
 produces pre-load diagnostic enter_frame_too_large, returns the existing
 DescriptorsUnusable send failure and uses the same start rollback. It does not set
 standing.entered, grant another load budget, transmit a prefix or ask the worker to
-reopen the scheme path. This remains the existing lifecycle carrier, independent of the
-STE100 port's larger logical-message allowance. The exact-bound, escaped-string and
-one-byte-over cases are admission fixtures. Removing the complete-envelope guard must
-fail them. [CLASS-8, FLOW-3, PERSIST-6, SEAM-2]
+reopen the scheme path. This remains the existing lifecycle carrier. The exact-bound,
+escaped-string and one-byte-over cases are admission fixtures. Removing the
+complete-envelope guard must fail them. [CLASS-8, FLOW-3, PERSIST-6, SEAM-2]
 
 Inventory also validates the declared sh policy against the elected tool set and the
-shared shell maximum. A declaration that elects a tool with no state-management.ste100
-binding is ConfigInvalid naming state-management.ste100 (the operator's ruling of
-2026-11-02 on #437, Q7). A declaration with no state-management.ste100 binding whose
-gate access rule admits any uid other than the operator UID, or any gid, is
-ConfigInvalid naming gate-instruction.access-rule. Reason: with no classifier the agent
-takes only input the operator controls (the operator's ruling of 2026-11-02 on #437,
-Q6), and the gate's admission holds that before any frame reaches the harness.
-Diagnostic binding requires neither new root key nor a serving STE100 instruction. An
-invalid serving artifact is ConfigInvalid with field attribution at inventory. Checker
-admission or template certification failures after load use the existing after-load
-refusal and rollback path. [CLASS-8, PAIR-2, SCOPE-1]
+shared shell maximum. Inventory refuses no tool and no gate access rule for want of a
+classifier, since no classifier exists (`state-management-spec-15` section 0). A
+decode's tool round reaches the gate's shell (section 7 there). The gate admits the
+sources its access rule names, and VB-ROUTE there derives that rule from the routes a
+person approves. Diagnostic binding requires no new root key. An invalid serving
+artifact is ConfigInvalid with field attribution at inventory. Template check failures
+after load use the existing after-load refusal and rollback path. [CLASS-8, PAIR-2,
+SCOPE-1]
 
 **ADMIN-SELECTION.** Add one optional regular file, restore-artifact, to the judged
 admin config root's closed key list in Spec 9. Its bytes are one artifact ID, with at
@@ -123,11 +111,11 @@ Inventory opens state.sqlite read-only under the judged artifact directory. The 
 receives it as fd4, its first channel as fd3 and the existing run lock as fd9. It
 receives --mode=serving in the admin-owned launch vector. The harness receives its
 existing inherited state endpoint and EnterBinding::Serving.state_management plus
-StartIdentity and ste100_scheme. Add those facts and the judged checker executable
-digest to show. No extra state socket is created. The member verifies SQLite before
-opened. Admin verifies configuration before spawn. The worker confirms enter only after
-template checks, boot read, placement and any required pair-load repair and committed
-plan-summary read. [PERSIST-3, PERSIST-6, SEAM-1]
+StartIdentity and ste100_scheme. Add those facts to show. No extra state socket is
+created. The member verifies SQLite before opened. Admin verifies configuration before
+spawn. The worker confirms enter only after template checks, boot read, placement and
+any required pair-load repair and committed plan-summary read. [PERSIST-3, PERSIST-6,
+SEAM-1]
 
 **ADMIN-ENTER-WINDOW.** For a replacement Serving Load request only, admit the
 request and root configuration first, then sample began_ns once in dispatch after
@@ -193,8 +181,8 @@ Group and mode remain root:admin-access-group 0640. Changing the held prompt req
 recreation as a new agent. Reason: only the pre-agent seed may write outside the tap.
 [PERSIST-5, PERSIST-7, PROMPT-2]
 
-Apply ADMIN-STE100's root-file, scheme and model-identity judgments against the parsed
-authoring declaration. This seed inventory permits the absent start hash under
+Apply ADMIN-STE100's root-file and scheme judgments against the parsed authoring
+declaration. This seed inventory permits the absent start hash under
 TYPES-PERSIST and does not require an already indexed serving artifact. All other
 custody and declaration checks still apply. Serving load continues to require the
 verified bound copy under ADMIN-VALIDATION. [PERSIST-5, PERSIST-3, CLASS-2]
@@ -221,8 +209,8 @@ seed. No worker, gate or uncontained helper is started. [PERSIST-5, PERSIST-3, R
 
 Use TYPES-SEED's exact state-seed/1 frames, including its string request ID and
 top-level refusal fields. Supply the scheme bytes already read and checked by
-ADMIN-STE100 and the authoring declaration's model_artifact_sha256. Verify the
-certificate against those inputs before starting the member. No hash is inferred from
+ADMIN-STE100, and a null checker_artifact_sha256 (TYPES-SEED). Verify the certificate
+against those inputs before starting the member. No hash is inferred from
 the certificate it is supposed to check. The member retains the finished room image
 until admin closes this channel, then cleans up. Admin copies it before close. No
 subsequent seed command is accepted on that connection. This mode's image is a completed
@@ -235,10 +223,11 @@ remain cutover dependencies. Protocol fixtures alone cannot certify a production
 The pass statement is exact insertion of certified/reviewed bytes, not a claim that a
 checksum proves meaning. [CLASS-2, PROMPT-2, PROMPT-3, PERSIST-5]
 
-With no state-management.ste100 binding, the certificate file carries the prompt digest,
-scheme and review reference with no bindings, and admin verifies those under Spec 02
-SEED-CERTIFICATE with no expected checker digest. This is the operator's ruling of
-2026-11-02 on #437 (Q7). [PROMPT-2, PERSIST-5]
+The certificate file carries the prompt digest, scheme and review reference with no
+bindings, and admin verifies those under Spec 02 SEED-CERTIFICATE with no expected
+checker digest, since no classifier exists (`state-management-spec-15` section 0). This
+is the operator's ruling of 2026-11-02 on #437 (Q7), which now holds for every seed.
+[PROMPT-2, PERSIST-5]
 
 Seed also reads the root ste100-thesaurus.json where the authoring declaration elects a
 thesaurus, checks it under Spec 02 THESAURUS, and supplies it in SeedRequest. The seed's
@@ -605,11 +594,11 @@ serving contract remains applicable.
 | Claim | Instrument | Protective change that must fail |
 | --- | --- | --- |
 | ADMIN-VALIDATION | Serving/diagnostic inventory matrix | Accept none, preload, empty store or legacy table |
-| ADMIN-STE100 | Judged-root mutation, dictionary/digest and tool-policy fixtures | Reopen scheme after inventory, confuse model/scheme/executable digests or accept an unelected tool policy |
+| ADMIN-STE100 | Judged-root mutation, dictionary/digest, retired-table and tool-policy fixtures | Reopen scheme after inventory, accept a `[state-management.ste100]` table or an ste100-binary root key, or accept an unelected tool policy |
 | Publication guard | Every post-Commit crash phase, guard update failure and explicit older restore | Load or recover a guarded image, publish after failure or silently choose an older image |
 | ADMIN-SELECTION | Root-key parser and latest/explicit restore index corpus | Put selector in bound copy, accept caller path, or silently reuse a stale selector |
 | ADMIN-LOAD | Different mutable draft and verified copy, fd probes, failed-enter fixtures | Run draft after checking copy or report loaded before boot |
-| ADMIN-SEED | Temporary-member process fixture, shared TYPES-SEED corpus, root verb parser and cgroup probes | Seed live state, require a prior artifact, omit checked scheme/checker inputs, skip the scope and ancestor checks (the scope's delegation and ownership and every cgroup above it), accept caller path or index before successful seed cleanup |
+| ADMIN-SEED | Temporary-member process fixture, shared TYPES-SEED corpus, root verb parser and cgroup probes | Seed live state, require a prior artifact, omit the checked scheme input, supply a checker digest, skip the scope and ancestor checks (the scope's delegation and ownership and every cgroup above it), accept caller path or index before successful seed cleanup |
 | ADMIN-REBIND | Same A/new B artifact and immutable prompt check | Mutate dump or use old B after editing config |
 | ADMIN-INSTALL | Install-mode member over a selected artifact, then load before and after rebind | Publish without the version files, change agent.toml, accept a path, or load a declaration that disagrees with the image |
 | ADMIN-SAVE | Three-party protocol, timeout cleanup then retry, cleanup failure, and fsync/rename failure hooks | Index before Commit, overwrite a good artifact, infer cleanup from silence or retry after FlowFailed |
@@ -646,7 +635,7 @@ section 7's uid, run-lock and pidfd checks. Refuse absent/diagnostic/nonserving 
 nonresting state, leave, save or another pending update with OutOfOrder,
 ActivityNotAtRest or the existing lock refusal as applicable. Observation is not a grant
 to bypass the worker's own check when it receives the directive. Derive the update wait
-from LoadFacts.state.Serving.state_management.ste100.decision_wait. Start admin's wait
+from LoadFacts.state.Serving.state_management.decision_wait. Start admin's wait
 at sending PlanUpdate, never from a mutable declaration. Send the exact document string,
 digest and cause with a new existing-channel exchange ordinal. [PLAN-6, CLASS-8]
 
@@ -702,16 +691,13 @@ summary policy. All requested work consumes the same loaded wind-down bound. No 
 partial result restarts that bound. Admin's existing forced-join and containment rules
 still apply. [CLASS-8, PERSIST-4, R20-18]
 
-Correct repair exhaustion adds the S5 completion case with turn.closed stopped for an
-operation refusal, then S6. It is not a component failure, changes no forced flag by
-itself and answers no world dialer. Healthy capture still waits for every owed accepted
-statement and pair disposition. A component failure continues to S8b with no publication
-under R3. Reason: the model's emission contract applies to wind-down without changing
-who owns the leave or its clock. [CLASS-8, CLASS-9, PERSIST-4, FLOW-4, R3]
+Healthy capture still waits for every owed pair disposition. A component failure
+continues to S8b with no publication under R3. There is no repair exhaustion case: no
+classifier asks for a repair, and the repair cap is retired. [PERSIST-4, FLOW-4, R3]
 
 | Claim | Instrument | Protective change that must fail |
 | --- | --- | --- |
-| ADMIN-WIND-DOWN | S5 row test with conformance cap, forced join and failed classifier | Treat the cap as a broken seam, restart the wind-down bound or publish after component failure |
+| ADMIN-WIND-DOWN | S5 row test with a forced join and a component failure | Restart the wind-down bound or publish after component failure |
 
 ## 8. Open elections
 

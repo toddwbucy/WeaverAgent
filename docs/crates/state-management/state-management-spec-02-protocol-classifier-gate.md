@@ -34,8 +34,12 @@ classifier nor retires the working seeding path.
 classifier adapter "can be out for now ... for now, we're going to rely on STE and some
 static rules". The scheme of section 1 stands, and Spec 15 section 2 maps its verb
 entries and `technical_names` into its vocabulary table field by field. A classification
-adapter may return later, in its own Spec. The `state-management.ste100` election and
-its checker stand as written until the code act of Spec 15's step 3 retires them.
+adapter may return later, in its own Spec. **The `state-management.ste100` election,
+its checker and the classifier this Spec specifies are retired in the documents**
+(Spec 15 section 11): the owning amendments name no election, and a declaration that
+names one refuses. The code that carries them retires in the code act of Spec 15's
+step 3. Until a classification adapter returns, this Spec's classifier, its binding and
+its input check describe no part of the agent, and its scheme is the part that stands.
 
 ## 1. Ownership and the scheme
 

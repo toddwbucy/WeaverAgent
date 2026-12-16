@@ -24,10 +24,11 @@ residency and decode agreements retain their distinct duties. [CLASS-2, SEAM-2, 
 
 **The checker is replaced for now** by the plain lookup of `state-management-spec-15`
 (VB-LOOKUP), on the operator's word of 2026-12-14 that the classifier adapter "can be
-out for now". The code act of Spec 15's step 3 retires the `state-management.ste100`
-election and this agreement's checker. Until that act lands, a declaration that elects
-the binding stands the checker as this agreement states. After it, no SPU stands as the
-checker until a classification adapter returns in its own Spec.
+out for now". **This agreement is retired in the documents** with the
+`state-management.ste100` election (Spec 15 section 11): no declaration elects the
+binding, so no SPU stands as the checker, and the code that carries it retires in the
+code act of Spec 15's step 3. It is kept as the record of the seam a classification
+adapter may return to, in its own Spec, and describes no part of the agent until then.
 
 Representation, transport and state tables belong to [Spec 02][protocol] and the types,
 harness and SPU amendments. This agreement states what the parties may assume, what each
