@@ -72,9 +72,7 @@ lands, no serving path reads these tables.
 **The number.** Spec 09 reserves Specs 10 to 14 for its deferred seams, so this Spec is
 15.
 
-**OPEN-1 to OPEN-8 are ruled, and OPEN-9 and OPEN-10 are open**, raised by the ruling of
-OPEN-4. Each is marked where it applies. The text writes OPEN-9's proposal, and for
-OPEN-10 the present path, which changes no verb.
+**All ten items are ruled.** OPEN-9 and OPEN-10 were raised by the ruling of OPEN-4.
 
 - **OPEN-1** (section 9), ruled on 2026-12-16 at 01:06 UTC: an action row may append to
   the agent's own declared tables through a pre-written action (VB-APPEND).
@@ -95,12 +93,12 @@ OPEN-10 the present path, which changes no verb.
   the prompt is built goes into the next turn's prompt.
 - **OPEN-8** (section 9), ruled on 2026-12-16 at 02:57 UTC: a script may read and write
   files in the agent's own folder, past the gate, while the agent runs.
-- **OPEN-9** (section 8), the operator's: is a restore checked against the operator's
-  current approvals? It changes VB-TABLES' restore clause and the VB-TABLES instrument.
-- **OPEN-10** (section 8), the operator's: how does a row of the eight tables change
-  without replacing the rest of the agent's state? It changes VB-TABLES' edit clause,
-  the VB-TABLES instrument, and section 11's `weaver-admin-Spec` and
-  `weaver-admin-operator-contract` lines.
+- **OPEN-9** (section 8), ruled on 2026-12-16 at 03:48 UTC: a restore brings its
+  tables back as they were, not checked against current approvals, and the load
+  checks its rows and digests.
+- **OPEN-10** (section 8), ruled on 2026-12-16 at 03:49 UTC: admin's `install-tables`
+  installs the eight tables alone and keeps the rest of the state
+  (`weaver-admin-operator-contract` section 8.18).
 
 ## 1. The design in one view
 
@@ -573,11 +571,10 @@ They are `vocabulary`, `gate_input`, `state_output`, `model_output`, `supervisor
   and `risky_words` are each keyed by two columns, and the declared schema's grammar
   keys a table by one (`weaver-types-Spec` section 2.1). The code act adds a key of two
   columns to the grammar, by addition (section 11).
-- **They are edited like any declared table:** Install state lays their rows while the
-  agent is unloaded (`weaver-admin-Spec` section 4). The checks of sections 2, 3, 4 and
-  7 run there; that is "table save time". Install state replaces the whole state
-  (`weaver-admin-operator-contract` section 8.16), so it lays the agent's other rows
-  and entries in the same run, or they are gone (OPEN-10).
+- **They are laid while the agent is down.** Install state lays them first, with the
+  whole state (`weaver-admin-Spec` section 4), and `install-tables` changes them alone
+  after, keeping the rest (below). The checks of sections 2, 3, 4 and 7 run at both;
+  that is "table save time".
 - **Install state's bounds hold them with the rest of the state**
   (`weaver-admin-operator-contract` section 8.16): one frame of at most 262144 bytes
   and 32 entries, the prompt included, and no row whose compact spelling passes 61438
@@ -588,7 +585,7 @@ They are `vocabulary`, `gate_input`, `state_output`, `model_output`, `supervisor
 - **A running agent does not change them.** A loop's write never lands in a declared
   table (`weaver-state-Spec` section 3), and no named append may target them
   (VB-APPEND). So no script enters `tools` without a person's approval. A changed row is
-  a new Install state, or a restore.
+  an `install-tables`, a new Install state, or a restore.
 - **The harness reads them once, at load**, across the state seam, and runs every turn
   from what it read. It runs the checks of sections 2, 3, 4 and 7 again on the rows it
   read, and digests every `tools` row (VB-TOOLS). A load whose tables fail a check is
@@ -597,42 +594,21 @@ They are `vocabulary`, `gate_input`, `state_output`, `model_output`, `supervisor
   takes references later, on the ruling of 2026-12-14 ("after Saturday"). This Spec does
   not need that change.
 
-**A restore brings back the tables its save point holds**, with the rest of the state.
-A save point taken before a later Install state holds the rows of its own day: an older
-vocabulary, and any script or rule the operator has removed since. The load's checks
-above run on them as on any rows.
+**A restore brings back the tables its save point holds**, with the rest of the state,
+on the operator's ruling of 2026-12-16 at 03:48 UTC (OPEN-9). A save point taken before
+a later laying holds the rows of its own day: an older vocabulary, and any script or
+rule the operator has removed since. The restore is not checked against the operator's
+current approvals, since choosing the save point is the operator's act. The load's
+checks above run on its rows as on any rows, and its digests on every `tools` row.
 
-**OPEN-9, the operator's: is a restore checked against the operator's current
-approvals?** With the tables in state, no part of the agent holds the operator's
-approvals outside the state. A rule's approval and a script's are their rows'
-`approved_by` and `approved_at`, and a restore brings those back as its save point held
-them. Two ways stand:
-
-- **Not checked (the proposal).** Choosing the save point is the operator's act, and
-  the load's checks hold that what comes back is well formed and digests as approved.
-  A restored agent runs the approvals its save point held, a script removed since among
-  them.
-- **Checked against a record of removals.** Admin keeps a root-owned record in the
-  territory, outside the state, of every script digest and rule the operator has
-  removed. A load refuses a restore whose tables hold one, naming it.
-
-The text writes the first.
-
-**OPEN-10, the operator's: a changed row, with the rest of the state kept.** Install
-state replaces the whole state. So removing one script from `tools`, or adding one word
-to `vocabulary`, also replaces the agent's events, the rows its actions appended and its
-saved entries, unless the laying carries them again, and Weaver Web holds no copy of
-them. Two ways stand:
-
-- **A laying of the eight tables alone (the proposal).** The code act gives Install
-  state a form that replaces the rows of the eight tables in one `Seeding` run, under
-  the same save-time checks, and keeps every other row and event of the state, which
-  it restores from the latest save point first. A revoked script then leaves without
-  the rest of the state.
-- **A whole Install state, as written above.** A changed row is a new state, and what
-  the agent saved since is kept only where the laying carries it.
-
-The text writes the second until the operator rules, since it changes no verb.
+**A changed row keeps the rest of the state**, on the operator's ruling of 2026-12-16 at
+03:49 UTC (OPEN-10). Admin's `install-tables` installs the eight tables alone
+(`weaver-admin-operator-contract` section 8.18). While the agent is down, under the
+locks Install state takes, it stands one `Seeding` run. That run restores the save
+point the next load would seat, replaces the eight tables' rows, runs the checks of
+sections 2, 3, 4 and 7 and the digests, and publishes a save point. Every other row,
+entry and event stays, and so does the prompt. A run whose check fails publishes
+nothing. So removing a script, or adding a word, keeps what the agent saved.
 
 ## 9. RAM, the drive, and what an action saves
 
@@ -756,7 +732,7 @@ that act claims it.
 | VB-ORIGIN | The harness's tests | The side's origin carried on a chained answer, a mixed answer holding the world's text marked other than `external`, or a script's output marked `tool` when it received the world's text or lists `external-read` |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, or a turn opens a script on the drive |
-| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 2, 3, 4 and 7 |
+| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 2, 3, 4 and 7; or an `install-tables` changes a row outside the eight tables, lands on a save point other than the next load's, or publishes after a failed check |
 | VB-TIME | A measurement of one internal match | None: a measured figure, reported |
 
 ## 11. Owning-document changes
@@ -777,11 +753,12 @@ that act claims it.
   a loop's `write` still never lands in a declared table, and an action row's append
   does, so a query may read it.
 - `weaver-admin-operator-contract` section 8.17, version 9's `held_turn` ask: a person's
-  release or refusal of a held turn, with its state table, on the ruling of OPEN-3.
-  Sections 2, 4.1, 8, 8.2, 8.3, 8.8, 8.10 and 9 there name it. The removal of the alias
+  release or refusal of a held turn, with its state table, on the ruling of OPEN-3. Its
+  section 8.18, version 9's `install_tables` ask, on the ruling of OPEN-10. Sections 2,
+  4.1, 8, 8.2, 8.3, 8.7, 8.8, 8.10 and 9 there name them. The removal of the alias
   `seed` moves from version 9 to version 10 there (sections 2, 8, 8.12, 8.14 and 8.16),
   in `weaver-admin-Spec` sections 2 and 4 and in `weaver-admin-harness-contract`
-  section 2, so version 9 carries the held turn alone.
+  section 2, so version 9 carries this Spec's two asks and no change to `seed`.
 
 **Carried by the code act of step 3, which names each in its body:**
 
@@ -798,9 +775,8 @@ that act claims it.
 - `weaver-admin-Spec` section 4: `install-state` lays the tables' rows and runs the
   save-time checks, and `lay-schema` refuses a schema that declares the eight tables out
   of shape or names one of them in a named append. Sections 2 and 4: the root lines
-  `release-turn` and `refuse-turn` of `weaver-admin-operator-contract` section 8.17.
-  If OPEN-10 is ruled as proposed, section 4 and that contract's section 8.16 also
-  take Install state's laying of the eight tables alone.
+  `release-turn` and `refuse-turn` of `weaver-admin-operator-contract` section 8.17,
+  and `install-tables` of its section 8.18, with its `Seeding` run in section 6.
 - `weaver-admin-operator-contract` section 8.16: what `SchemaRefused` names for those
   two refusals, and, if the code act's measure needs it, Install state's frame and row
   bounds. Weaver Web writes the schema file and meets the refusals, so its half is the
