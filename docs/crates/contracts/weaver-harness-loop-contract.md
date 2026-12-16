@@ -457,7 +457,9 @@ SQL (`weaver-types-Spec` section 2.1).
 - **Declared tables carry no session**, so a query reads the agent's declared tables
   whole, the rows Install state laid, and not the declared session's alone. A loop's
   `write` never lands in a declared table (above), so no query reads a loop's write, and
-  the loop reads its own writes through `read`.
+  the loop reads its own writes through `read`. An action row's append does land in
+  one, on the operator's approval of 2026-12-16 (`state-management-spec-15`
+  VB-APPEND), so a query may read the rows actions appended.
 - **The record**: the query's `loop.ask` carries `name` and `params` as its arguments and
   the value returned whole (`weaver-trace-Spec` section 3), the two bounds keeping the
   line far inside its own (the table below), so a replay answers the query from the

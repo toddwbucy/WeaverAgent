@@ -441,7 +441,9 @@ a declared table, a cut the operator approved on 2026-12-11, and lands in `event
 approval of 2026-12-16 at 01:06 UTC, a behaviour row may append to a declared table
 through a named append, a pre-written `INSERT` proved at open with no update, no delete
 and no dropped table (`state-management-spec-15` VB-APPEND). Nothing appends so until
-that Spec's code act lands. **A save point carries the schema it was taken under**,
+that Spec's code act lands. An appended row is held as the table's rows are, by the
+save point: one appended since the latest save point is lost on an unclean stop, and the
+rebuild below does not restore it. **A save point carries the schema it was taken under**,
 its stamp naming the schema file's sha256 beside the catalog's digest, and a load whose
 opener carries a different schema is a save point that disagrees, so the load refuses
 `schema-mismatch` by the clause below.
