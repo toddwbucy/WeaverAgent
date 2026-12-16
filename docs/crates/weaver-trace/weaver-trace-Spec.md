@@ -298,6 +298,8 @@ pub struct StateWrite {
     pub value: Box<serde_json::value::RawValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub derived_from: Vec<Sequence>,
 }
 
 /// The origin of what a state record holds, in `weaver-trace-Spec-amendment`
@@ -406,6 +408,8 @@ pub struct StateAppend {
     pub append: String,
     pub values: Box<serde_json::value::RawValue>,
     pub origin: Origin,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub derived_from: Vec<Sequence>,
 }
 
 pub struct ModelOutput {
@@ -1493,23 +1497,32 @@ ruling of 2026-12-14 that the harness sets the origin on every state row
 (`weaver-trace-Spec-amendment`): `operator`, `external`, `model`, `loop`, `tool` and
 `runtime`. Before the foundation cutover the envelope carries no origin, so the payload
 carries it. Every `state.write` the harness authors from the act that builds
-`state-management-spec-15` on carries it. **A write's origin is its content's ultimate
-source, never who performed the write**, on the operator's ruling of 2026-12-16. An
-install's turnless write carries `operator`, and an action's save carries the origin
-VB-ORIGIN gives it. A loop's write carries the least trusted origin of everything the
-harness has handed the loop in the load, and `loop` only where nothing less trusted has
-reached it (`state-management-spec-15` VB-ORIGIN). The harness computes it, and the loop
-names none. From that act on, the recorder refuses a `state.write` without `origin`
-before the line takes a sequence. It is absent on every record written before that act,
-and the absence means only that the origin was not recorded. A reader that needs an
-origin for such a write takes the least trusted, `external`, as VB-ORIGIN takes the
-least trusted part. **It crosses the tee as the write's other members do**, as a third
-pair of the floor below (section 11). The member keeps it with the write's event row, so
-a save point holds it and a restore brings it back (`weaver-state-Spec` section 4, in
-that act). At the cutover the envelope's `origin` carries the same value, and the
-payload member stays beside it, since a member is never retired (section 3's growth by
-addition). The cutover's whole envelope copy (TRACE-COPY's `source_envelope`) carries
-its `channel` too.
+`state-management-spec-15` on carries it. **A write's origin is what produced its
+content, by the lineage rule** of the operator's ruling of 2026-12-16
+(`state-management-spec-15` VB-ORIGIN). A gate input is `external` or `operator` and
+keeps that mark wherever it is stored. An item a process made from another is marked by
+that process (`model` for the STE translator's rendering, `loop`, `tool` or `runtime`),
+and only a verbatim copy keeps its source's mark. An install's turnless write carries
+`operator`. The harness computes every mark, and the loop names none. **A derived item
+or a copy names its sources as `derived_from`**: the sequences of the records that
+carried them, one or more, in record order, each below the write's own sequence. It is
+absent on an original, which has no source, and on every record written before the act
+that builds `state-management-spec-15`. The recorder refuses a `derived_from` naming a
+sequence at or above the line's own, or out of order, before the line takes a sequence.
+`state.append` carries `origin` and `derived_from` by the same rule. Whether a loop's
+write or a script's output is a copy or derived is judged by comparing bytes with what
+the harness handed the process (VB-ORIGIN). From that act on, the recorder refuses a
+`state.write` without `origin` before the line takes a sequence. `origin` is absent on
+every record written before that act, and the absence means only that the origin was not
+recorded. A reader that needs an origin for such a write takes the least trusted,
+`external`, as VB-ORIGIN takes the least trusted part. **Both cross the tee as the
+write's other members do**, as pairs of the floor below (section 11). The member keeps
+both with the write's event row, so a save point holds them and a restore brings them
+back (`weaver-state-Spec` section 4, in that act). At the cutover the envelope's
+`origin` carries the same value, `derived_from` stays in the payload, and the payload's
+`origin` stays beside the envelope's, since a member is never retired (section 3's
+growth by addition). The cutover's whole envelope copy (TRACE-COPY's `source_envelope`)
+carries its `channel` too.
 
 **A read's `loop.ask` names the write it answered**, on the operator's ruling of
 2026-12-09 that state records the order it admits writes in, "and replay reads it back
@@ -1764,8 +1777,9 @@ record. A prompt-form or state-form run names neither.
 **`state.append` records one row an action appended, the thirty-fourth kind**, on the
 operator's approval of 2026-12-16 at 01:06 UTC (`state-management-spec-15` VB-APPEND).
 Its payload is `StateAppend`: `table`, the declared table; `append`, the named append;
-`values`, the values the append binds, spliced as one object of column to value; and
-`origin`, the origin the harness bound. It is turned. The harness authors it before it
+`values`, the values the append binds, spliced as one object of column to value;
+`origin`, the origin the harness bound; and `derived_from`, the records of its sources,
+as for `state.write`. It is turned. The harness authors it before it
 asks the member to run the append, so the record holds every append asked, a refused
 one included. **A reader tells a landed append by its match**: an `acted` match whose
 action was the append names its `state.append` by `causal_parent`, as an
@@ -3080,27 +3094,28 @@ whole too**, as of the loop contract's version 3 (`weaver-harness-loop-contract`
 2.2): it is a value a loop put into state, and reaching the store is its whole point, so
 `distill` matches it before the election is consulted, as it matches the turnless
 `message.system`, and carries one pair per top-level payload member, `key`, `value` and,
-where it stands, `origin`, each that member's canonical JSON. The instrument is
-perturbation: a write under an election that names no kind, `all_kinds` false and `keys`
-empty, distills with every pair, watched to fail when the floor is removed. **A
-`state.clear` line and a `state.append` line distill whole too**, by the same match
-before the election and one pair per top-level payload member (section 3): the clear's
-`tables`, and the append's `table`, `append`, `values` and `origin`. Each is a change of
-state, and the store's event rows must hold it whatever the operator elected, as they
-hold a write. **A `turn.path` line and a `match` line cross as their envelopes alone**,
-whatever the election (section 3): no election carries a member of their payloads. The
-instrument is perturbation: a run whose election names `all_kinds` true distills each
-with no pair, watched to fail when the rule is removed. **A `save_point` line never
-crosses**, whatever the election, per section 3 and the charter's section 3: `distill`
-refuses the kind before the election is consulted, `all_kinds` and an election naming it
-included. **An `admin.act` line never crosses either**, by the same refusal and per
-section 3: it is admin's record of the agent, which the agent's loop must never read
-back through a holding. **A `model.unrecovered_call` line takes the election like every
-turned kind**, its envelope crossing under the default and its payload's paths where an
-election names them, no rule of its own standing here, per section 3, and the fragment
-reaches state in the conversation's view too, as the `UnrecoveredCall` block of the
-turn's `message.assistant`, wherever the election carries that kind's content. Two
-properties of the read carry assertions.
+where they stand, `origin` and `derived_from`, each that member's canonical JSON. The
+instrument is perturbation: a write under an election that names no kind, `all_kinds`
+false and `keys` empty, distills with every pair, watched to fail when the floor is
+removed. **A `state.clear` line and a `state.append` line distill whole too**, by the
+same match before the election and one pair per top-level payload member (section 3):
+the clear's `tables`, and the append's `table`, `append`, `values`, `origin` and, where
+it stands, `derived_from`. Each is a change of state, and the store's event rows must
+hold it whatever the operator elected, as they hold a write. **A `turn.path` line and a
+`match` line cross as their envelopes alone**, whatever the election (section 3): no
+election carries a member of their payloads. The instrument is perturbation: a run whose
+election names `all_kinds` true distills each with no pair, watched to fail when the
+rule is removed. **A `save_point` line never crosses**, whatever the election, per
+section 3 and the charter's section 3: `distill` refuses the kind before the election is
+consulted, `all_kinds` and an election naming it included. **An `admin.act` line never
+crosses either**, by the same refusal and per section 3: it is admin's record of the
+agent, which the agent's loop must never read back through a holding. **A
+`model.unrecovered_call` line takes the election like every turned kind**, its envelope
+crossing under the default and its payload's paths where an election names them, no rule
+of its own standing here, per section 3, and the fragment reaches state in the
+conversation's view too, as the `UnrecoveredCall` block of the turn's
+`message.assistant`, wherever the election carries that kind's content. Two properties
+of the read carry assertions.
 
 **The envelope is not electable, and no election can produce an unattributable
 row.** Every distilled event carries session, run, turn, kind, and sequence as
