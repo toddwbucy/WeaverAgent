@@ -300,6 +300,9 @@ row. No payload may choose channel or origin. [TAP-1, TAP-5]
 | classify.request, classify.output, ste100.result | internal | runtime |
 | emission.change | internal | loop |
 | load, unload, session.closed, turn.started, turn.closed, fault, elision, refusal, flush, recall, save_point, message.restored, message.system | internal | runtime |
+| turn.path, match | internal | runtime |
+| state.clear | internal | operator, from the install-tables run's ManagementInput |
+| state.write, state.append | internal | the origin the harness binds under state-management-spec-15 VB-ORIGIN, as weaver-trace-Spec section 3 names it; the payload's origin repeats it and never chooses it |
 
 The serving path never authors message.system. Replace WIND_DOWN_REQUEST's message.user
 with certified loop.instruction. Remove the live seeding acknowledgement with #76.

@@ -315,6 +315,7 @@ pub enum TurnPath {
         ste: String,
         hold_ms: u64,
         deadline_ns: MonotonicNs,
+        deadline_wall_ms: u64,
     },
     Released { line: String, uid: u32 },
     Refused {
@@ -337,12 +338,17 @@ pub enum RefusedCause { Person, HoldMs, Unload, Stop, Fault }
 /// A behaviour row by its key, or a supervisory rule by its `id`.
 #[serde(untagged)]
 pub enum RowRef {
-    Behaviour { side: Side, verb: String, noun_kind: String },
+    Behaviour { side: BehaviourSide, verb: String, noun_kind: String },
     Rule { id: String },
 }
 
 #[serde(rename_all = "snake_case")]
 pub enum Side { GateInput, ModelOutput, StateOutput, Supervisory }
+
+/// A behaviour row's side: never `supervisory`, whose rules are named by `id`,
+/// so a `RowRef` cannot name a supervisory rule as a behaviour row.
+#[serde(rename_all = "snake_case")]
+pub enum BehaviourSide { GateInput, ModelOutput, StateOutput }
 
 /// One match, recorded once, at its end (`state-management-spec-15` VB-MATCH).
 pub struct Match {
@@ -351,6 +357,8 @@ pub struct Match {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answer_of: Option<Sequence>,
     pub at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pair: Option<Pair>,
     pub hop: u64,
@@ -1620,11 +1628,12 @@ runs as the clocks do, so the replay identity sets every `admin.act` event aside
 **The turn's path and its matches take four kinds**, on the operator's approval of
 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16. That Spec's
 VB-TURN and VB-MATCH say what each state means, and this section says how the record
-spells it. `turn.path` and `match` are the harness's, `subsystem` `harness`.
-`state.clear` and `state.append` are state records, as `state.write` is. `state.clear`,
-`state.append` and every `turn.path` are written into the record before the act they
-name takes effect. A `match` is written when the match has ended, since it records how
-it ended.
+spells it. All four are the harness's, `subsystem` `harness`, as `state.write` is.
+`state.clear` and `state.append` are state records, as `state.write` is. None is in the
+diagnostic vocabulary until `weaver-diagnostic-Spec` section 3.2 names it, as
+`model.context` is not. `state.clear`, `state.append` and every `turn.path` are written
+into the record before the act they name takes effect. A `match` is written when the
+match has ended, since it records how it ended.
 
 **`turn.path` records one state of a turn's path, the thirty-first kind.** Its payload
 is `TurnPath`, tagged by `state`. One kind carries every state, because a reader follows
@@ -1640,10 +1649,13 @@ turned:
 - `held`: the tripwire holds the turn (VB-TRIPWIRE). It carries `risky`, each
   `risky_words` row that fired, as `word` and `risky_verb`, in the table's key order. It
   also carries `english`, the gate's English; `ste`, its STE; `hold_ms`, the setting it
-  ran under; and `deadline_ns`, the harness's monotonic clock reading at which the hold
-  ends unanswered, which is the envelope's `monotonic_ns` plus `hold_ms` times 1000000,
-  both readings in nanoseconds. The deadline is on the harness's clock
-  (`state-management-spec-09` CLOCK) and is never a wall time.
+  ran under. It carries the deadline twice. `deadline_ns` is the harness's monotonic
+  clock reading at which the hold ends unanswered: the envelope's `monotonic_ns` plus
+  `hold_ms` times 1000000, both in nanoseconds, on the harness's clock
+  (`state-management-spec-09` CLOCK). It is the deadline the harness keeps.
+  `deadline_wall_ms` is the envelope's `wall_ms` plus `hold_ms`, a wall time in
+  milliseconds and approximate, since the wall clock may step. It is the time a caller
+  shows (`weaver-admin-operator-contract` section 8.17), and it ends nothing.
 - `released`: a person's release, so the turn goes on at stage 4. It carries `line`,
   the root line the answer came by (`release-turn`), and `uid`, the uid sudo reported
   for it (`weaver-admin-operator-contract` section 2).
@@ -1654,6 +1666,9 @@ turned:
 - `withheld`: a `stop` withheld the answer, so the gate released nothing at stage 9. It
   carries `by`, the row that stopped it: a behaviour row as `side`, `verb` and
   `noun_kind`, or a supervisory rule as `id`. Its `causal_parent` is that row's `match`.
+  Where two stop rows fire in one turn, `by` names the first, the `acted` match of the
+  lower sequence, and every other stands as its own `acted` match whose `action_kind`
+  is `stop`.
 - `answer_dropped`: a late answer an unload dropped before any turn's stage 5 took it
   (VB-TURN). It is the one **turnless** state, since no turn stands when an unload drops
   it. It names the answer's turn as `of_turn` and its `match` as `of_sequence`, and it
@@ -1665,7 +1680,9 @@ the hold's `refused` then names by `causal_parent`, and the recorder's own press
 `fault`. The operator's stop is not a record of its own. The `refused` that names
 `stop` is its record, and admin's `admin.act` for it comes at the next load. So a reader
 finds every held turn's end as its next `turn.path`, or finds no end where the worker
-died, and then the run's next record is the next run's `load`.
+died. A reader of the trace alone then has the next run's `load`, whose `reset` names
+the died run as `prior_run` (above). A caller of the service has as well a `show` that
+answers `Unloaded` (`weaver-admin-operator-contract` section 8.17).
 
 **`match` records one match, once, at its end, the thirty-second kind.** Its payload is
 `Match`. `state` says how the match ended: `no_match`, `failed`, `stopped` or `acted`.
@@ -1678,7 +1695,17 @@ members:
 
 - **The pass:** `side` (`gate_input`, `model_output`, `state_output` or `supervisory`),
   and for a `state_output` pass, `answer_of`, the sequence of the `acted` match whose
-  answer the pass read.
+  answer the pass read. A `state_output` pass is always a chained one, so `answer_of`
+  equals `parent`. It stands apart so a reader keys on the pass without reading the
+  chain, and the recorder refuses a `state_output` match where the two differ.
+- **The pass's text, once per pass:** `text`, on the pass's first `match` record and on
+  no other. It is the text the lookup read: the input's STE after the tripwire for
+  `gate_input`, the intent's STE for `model_output`, the action's answer for
+  `state_output`, and the text the rule read for `supervisory`. Every pass writes at
+  least one record, a `no_match` with no `pair` where the text held none, so a reader
+  can show why a pair matched or why a pass found none. A `held` record's `ste` is the
+  same text as its turn's `gate_input` pass reads, written there because the pass runs
+  only after the hold.
 - **The pair's place:** `at`, the pair's place in its text's queue, from 0 (VB-QUEUE),
   and `pair` (`verb`, the `noun` as found, and its `noun_kind`), absent where the text
   held no pair. A supervisory match has no pair and `at` 0.
@@ -1688,6 +1715,8 @@ members:
   names them. All three are absent for `no_match`.
 - **A Stopped match's bound:** `bound`, its `name` (`hop_budget`, `turn_actions`,
   `turn_bytes`, `turn_internal_ms` or `repeat`) and the `value` it would have passed.
+  For `turn_internal_ms` the value is an elapsed time, and a replay sets it aside
+  (`weaver-harness-loop-contract` section 6, step 1).
   For `repeat`, `earlier` names the match that already ran the action with the same
   arguments (VB-BUDGET).
 - **A Failed match's cause:** `cause`: `timeout`, `digest`, `statement_bound`,
@@ -1704,8 +1733,11 @@ members:
   the record.
 
 **`turn.path` and `match` cross the state tee as envelopes alone, whatever the
-election** (section 11). Their envelopes cross as every turned kind's do, and no
-election carries a member of their payloads. A payload holds the world's text (a `held`
+election** (section 11). The election decides whether the envelope crosses, as for every
+kind: under `all_kinds` true it crosses, and under `all_kinds` false it crosses only
+where `keys` names the kind, so an election that names neither carries neither, the
+turnless `answer_dropped` included. No election carries a member of their payloads,
+paths named for the kind included. A payload holds the world's text (a `held`
 record's English) and facts of the run with no origin, and state takes the world's text
 only through an action's save, under VB-ORIGIN. Weaver Web and WeaverAnalysis read these
 records from the trace, not from state.
@@ -1731,7 +1763,13 @@ Its payload is `StateAppend`: `table`, the declared table; `append`, the named a
 `values`, the values the append binds, spliced as one object of column to value; and
 `origin`, the origin the harness bound. It is turned. The harness authors it before it
 asks the member to run the append, so the record holds every append asked, a refused
-one included. The spelling of `values` is at most `STATE_WRITE_VALUE_BOUND`, 61440
+one included. **A reader tells a landed append by its match**: an `acted` match whose
+action was the append names its `state.append` by `causal_parent`, as an
+`append_refused` match does. An append with neither, its worker having died between
+the two, is held only where a `save_point` of its run taken after it stands, since a
+save point holds what the member held. A run whose worker died takes none after it, and
+the rebuild follows save points, so such an append is in no later holding. The spelling
+of `values` is at most `STATE_WRITE_VALUE_BOUND`, 61440
 bytes. The harness measures that spelling before it authors the record, and a longer one
 is a Failed match, `value_bound`, with no `state.append`. The recorder refuses one past
 it before the line takes a sequence, as a second wall. **It crosses the
@@ -3081,6 +3119,12 @@ edge: grounds
 from: trace-tee-envelope-not-electable
 to: axiom-join-key-travels-with-the-work
 ```
+
+**A distillate's pairs are written in the byte order of their keys**, whatever the
+order of the payload's members or of the election's paths: `distill` gathers them into
+an ordered map keyed by the member name or the dotted path, so the same line under the
+same election always distills to the same bytes, and a reader that sorts by key reads
+them in the order written.
 
 **What crosses is the canonical bytes, never a re-rendering.** The line is read
 with its payload held as raw text and each elected path walked by reparsing one

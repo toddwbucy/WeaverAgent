@@ -779,12 +779,14 @@ exactly these three steps and no others, and under the digest rule that follows 
 1. Every envelope's `wall_ms` and `monotonic_ns` are set aside, and so are the values of
    each `model.measurement`'s `payload.timings.prefill_ns` and
    `payload.timings.decode_ns`, whose presence is still compared, and the values of each
-   `match`'s `payload.started_ns` and `payload.script_ns` and each `held` `turn.path`'s
-   `payload.deadline_ns` (`weaver-trace-Spec` section 3), whose presence is still
-   compared. The clocks differ between any two runs, and the two timings are elapsed
+   `match`'s `payload.started_ns` and `payload.script_ns`, a Stopped `match`'s
+   `payload.bound.value` where `payload.bound.name` is `turn_internal_ms`, and each
+   `held` `turn.path`'s `payload.deadline_ns` and `payload.deadline_wall_ms`
+   (`weaver-trace-Spec` section 3), whose presence is still compared. The clocks differ
+   between any two runs, and the two timings are elapsed
    times as the clocks are, taken by the SPU (`weaver-spu` `decoder/session.rs`) and
-   rendered into every measurement (`main.rs`); the three of `match` and `turn.path` are
-   monotonic readings and an elapsed time the harness takes. These seven and no others:
+   rendered into every measurement (`main.rs`); the five of `match` and `turn.path` are
+   clock readings and elapsed times the harness takes. These nine and no others:
    a timing added to the record later fails the comparison until this step names it.
    **Every `admin.act` event is set aside whole**, envelope and payload: the records
    admin queued before each arm's load are acts around the run, never the run's conduct,

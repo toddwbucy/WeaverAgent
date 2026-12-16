@@ -173,7 +173,7 @@ a match and the matches its answers start.
 | Selected | A row is in force for the pair | Stopped when running it would pass a per-turn bound or repeat an action (section 7); else Acting, at once, a gate-input row with side effects included (section 4) | One row per pair per side |
 | Acting | The action starts | Acted when it ends inside its bound; Failed otherwise | (none) |
 | Acted | The action ended | Lookup on its answer, on the `state_output` side; Ended when there is no answer | Every answer is looked up and its pairs recorded, even where `chains_to` is empty or the chain has reached `hop_budget`. A pair its parent's `chains_to` does not name is NoMatch. A named pair whose row would take the chain past `hop_budget` is Selected, and leaves to Stopped by Selected's bound check. The one answer never looked up is a supervisory rule's (section 4) |
-| Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; an append is refused (`LandingRefused`); or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on. The trace record of a refused save or append stands, as for any refused landing |
+| Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; an append is refused (`LandingRefused`); a save's or an append's spelled values pass 61440 bytes (`value_bound`); or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on. The trace record of a refused save or append stands, as for any refused landing |
 | Stopped | A bound of section 7 would be passed | Ended | The soft stop: the trace names the bound |
 | Ended | (as above) | (none) | (none) |
 
@@ -315,9 +315,9 @@ the least trusted of those, or lists `external-read`, when it is `external`. "Te
 into the agent and stored comes back on a recall still marked as the world's." **Where
 an answer or a `sentences` window mixes origins, the least trusted part decides**, in
 the order `external`, then `tool`, then `model`, then `loop`, then `runtime`, then
-`operator`. `loop` is a loop's own write and `runtime` a fact the agent's runtime
-records; neither is an action's, and each ranks above `model` and below `operator`: an
-answer that holds any of the world's text is `external`. The origin rides the
+`operator`, so an answer that holds any of the world's text is `external`. `loop` is a
+loop's own write and `runtime` a fact the agent's runtime records; neither is an
+action's, and each ranks above `model` and below `operator`. The origin rides the
 `state.write` event's payload as `origin` until the foundation cutover, and its envelope
 as well from then (`weaver-trace-Spec` section 3).
 
@@ -784,8 +784,13 @@ panel and WeaverAnalysis's reader can be written against it:
 - `weaver-admin-operator-contract` section 8.18: the tables-form run's `load` names its
   lineage.
 - `weaver-harness-loop-contract` section 6, step 1: a replay sets aside the clock
-  readings the two kinds carry, `match`'s `started_ns` and `script_ns` and a `held`
-  record's `deadline_ns`.
+  readings and elapsed times the two kinds carry, `match`'s `started_ns`, `script_ns`
+  and a `turn_internal_ms` bound's value, and a `held` record's `deadline_ns` and
+  `deadline_wall_ms`.
+- `weaver-admin-operator-contract` section 8.17: the hold's records are `turn.path`'s
+  states, and the time a caller shows is `deadline_wall_ms`.
+- `weaver-trace-Spec-amendment` TRACE-REGISTRY and `weaver-harness-Spec-amendment`
+  HARNESS-AUTHOR: a row for each of the four kinds.
 
 **Carried by the code act of step 3, which names each in its body:**
 
@@ -847,5 +852,5 @@ panel and WeaverAnalysis's reader can be written against it:
   per-turn budget, and the supervisory pass before the gate releases.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
-- The code that writes the four kinds of `weaver-trace-Spec` section 3 named below,
+- The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,
   and `state.write`'s `origin`.
