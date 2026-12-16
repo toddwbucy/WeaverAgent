@@ -1129,22 +1129,22 @@ that identity: the same seed and prompt give the same tokens and the same per-to
 entropy and surprisal f32 bits before and after, on the lane.
 
 **An adapter's scale is set per context, read at the graph's build, and never reaches
-the KV cache**, read at the pin and at #798's head, both C bodies included (the adapter
-scale amendment, SCL-7). At the pin (`bebe55d`, llama.cpp `e21cdc11`),
-`lora_adapter_set` passes one adapter and one scale to `llama_set_adapters_lora` and
-replaces the whole set. The C side (`llama-context.cpp` `set_adapters_lora`) returns
-early when the set and scales are unchanged, drops an adapter whose scale compares
-equal to 0, which -0 does, sets `sched_need_reserve`, and does not touch the KV cache.
-`llama_set_adapters_lora` returns 0 always. At #798's head (`47e8a69b`, the fork at
-`4389729`, llama.cpp v1.1.1 `1579b025`) the fork's `lora_adapter_set` takes the context
-as `&mut self` and still passes one adapter and one scale and replaces the whole set,
-and the C body matches the pin's: the same early return, the same drop at 0 and -0, no
-touch of the KV cache, and 0 returned always. v1.1.1's `llama.h` adds no per-sequence
-adapter call. So a scale set again on a live context would decode the next tokens at
-the new scale over keys and values computed at the old one, and no error would say so,
-which is why each context is attached once (section 4.2). This needs no wrapper change
-at either pin. #798 moves the seed's draw and the greedy outputs, so the device tests'
-pinned outputs are taken at the pin that lands first.
+the KV cache**, read at the pin and at the previous one, both C bodies included (the
+adapter scale amendment, SCL-7). At the pin (the fork at `4389729`, llama.cpp v1.1.1
+`1579b025`), the fork's `lora_adapter_set` takes the context as `&mut self`, passes one
+adapter and one scale to `llama_set_adapters_lora` and replaces the whole set. The C
+side (`llama-context.cpp` `set_adapters_lora`) returns early when the set and scales are
+unchanged, drops an adapter whose scale compares equal to 0, which -0 does, sets
+`sched_need_reserve`, and does not touch the KV cache. `llama_set_adapters_lora` returns
+0 always. The previous pin (`bebe55d`, llama.cpp `e21cdc11`) read the same, with the
+context taken by shared reference. v1.1.1's `llama.h` adds no per-sequence adapter call.
+So a scale set again on a live context would decode the next tokens at the new scale
+over keys and values computed at the old one, and no error would say so, which is why
+each context is attached once (section 4.2). This needs no wrapper change at either pin.
+The amendment landed at the previous pin, and its device tests compare runs inside one
+run of the lane and pin no engine output, so v1.1.1's move of the seed's draw and the
+greedy outputs changes none of their expectations. They first run at v1.1.1 on the lane
+at the head that merged the two.
 
 #### 3.1.1 The engine block (GGUF)
 
@@ -1175,7 +1175,7 @@ The engine's `defrag_thold` is not recorded: this engine ignores it.
 explicitly (section 4.1, the adapter scale amendment SCL-5), so no two records can
 differ by it. In a split cache the engine divides a context's cells among its
 sequences, `n_ctx` divided by `n_seq_max` and padded to 256 (`llama-context.cpp` at
-`e21cdc11`). So a value above 1 changes each sequence's capacity as well as what a
+`1579b025`, as at `e21cdc11`). So a value above 1 changes each sequence's capacity as well as what a
 forward pass may hold. The amendment that lifts SCL-5 adds it to `set` as `n_seq_max`.
 
 **Each `set` value is read from the parameters the engine was handed**, the context's
