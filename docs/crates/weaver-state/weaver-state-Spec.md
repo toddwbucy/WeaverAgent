@@ -915,14 +915,15 @@ query that reads a table taking appends, at most 65,322 octets with its newline,
 `{"answer":{"query":{"refused":R}}}`. **`O` is the answer's mark**
 (`state-management-spec-15` VB-APPEND and section 3): the least trusted origin any row
 of the tables taking appends that the query reads has held since the member opened, in
-the order `external`, `tool`, `model`, `loop`, `runtime`, `operator`. The member reads
-each such table's least trusted `origin` at open, from the rows the restore stood, and
-lowers it as it lands a row, and never raises it, so the mark is never more trusted
-than a row the query could have read. Where none of those tables has held a row, the
-answer carries no `origin`, since it holds none of their text. **A query that reads
-`part` is marked `external`** whatever else it reads, since a `part` row holds the
-text of a message, the world's included, and the store keeps no origin on it. The proof
-records the read as it records a read of a table taking appends.
+the order `external`, `tool`, `model`, `loop`, `runtime`, `operator`, a text none of
+them spells read as `external`. The member reads each such table's least trusted
+`origin` at open, from the rows the restore stood, and lowers it as it lands a row, and
+never raises it, so the mark is never more trusted than a row the query could have read.
+Where none of those tables has held a row, the answer carries no `origin`, since it
+holds none of their text. **A query that reads `part` is marked `external`** whatever
+else it reads, since a `part` row holds the text of a message, the world's included, and
+the store keeps no origin on it. The proof records the read as it records a read of a
+table taking appends.
 
 **The time bound is `QUERY_TIME_BOUND`**, 500 milliseconds, a constant of this crate,
 counted from the moment the member reads the ask's frame, the statement's preparation
@@ -948,8 +949,11 @@ the statement section 3 proved. The event row, its field rows and the appended r
 commit together, or the landing rolls back whole and nothing of it stands. **The member
 holds the outcome by the record's `run` and `sequence`**: `landed`, or `refused` with
 its reason, `landing-refused` where the table refused the row (a type, a constraint, a
-key it already holds) and `unknown-append` where the laid schema declares no append of
-that name. **It drops an outcome when the `append` ask reads it.** The harness asks
+key it already holds), where the record's `table` is not the append's, or where its
+`values` is not one object holding a string or `null` for the columns the append binds
+and no other member, and `unknown-append` where the laid schema declares no append of
+that name. A store that fails under the landing records no outcome, so the ask answers
+`no-record`. **It drops an outcome when the `append` ask reads it.** The harness asks
 each append's outcome before it authors its next `state.append`
 (`weaver-harness-state-contract` section 2), so at most one outcome stands unread, and
 every `state.append` the member records an outcome for, landed or refused, drops the
@@ -977,26 +981,26 @@ the tables again.
 **The `tables` ask answers the nine tables' rows**, once per serving run, after
 `restored` (`weaver-harness-state-contract` section 2): `{"ask":"tables"}` answers
 `{"answer":{"tables":{"<table>":[<row>, ...], ...}}}`, one member for each of the nine
-the laid schema declares, each row an object of its columns by name in the table's
-order, **a null column left out**, its values spelled as the `query` ask spells them (a
-`json` column's value spliced raw, a `boolean` as 0 or 1), every string in its shortest
-spelling (only `"`, `\` and the control characters escaped, a control character by its
-two-character escape where JSON has one), and each table's rows in its key's order. A
-schema that declares none of the nine answers `{"answer":{"tables":{}}}`. **The answer
-is bounded at `TABLES_ANSWER_BOUND`, 262144 bytes of its value's spelling**, the bound
-of the one frame the nine are laid in (`weaver-admin-operator-contract` sections 8.16
-and 8.18), and the member answers `{"answer":{"tables":{"refused":"bound"}}}` where the
-rows pass it, which refuses the load. **No laid set passes it.** The nine tables hold
-only the rows of the last frame that laid them, Install state's or `install-tables`',
-since no append names one of them and no loop's write lands in a declared table
-(section 3). Each row answers in at most the bytes it took in that frame: a column the
-frame left absent or `null` is left out here, a `boolean` is one byte here and four or
-five there, an integer and a `json` value take their compact spelling here, and a
-string its shortest. Each table costs its name and four bytes here, against its name
-and twenty bytes as an entry of the frame, and a split table's parts are one array
-here. So the answer's spelling is shorter than the frame that laid it,
-which is at most 262144 bytes. It holds no write and reads the declared tables whole,
-since they carry no session.
+the laid schema declares, in the nine's order, each row an object of its columns by name
+in the table's order, **a null column left out**, its values spelled as the `query` ask
+spells them (a `json` column's value spliced raw, a `boolean` as 0 or 1), every string
+in its shortest spelling (only `"`, `\` and the control characters escaped, a control
+character by its two-character escape where JSON has one), and each table's rows in its
+key's order. A schema that declares none of the nine answers `{"answer":{"tables":{}}}`.
+**The answer is bounded at `TABLES_ANSWER_BOUND`, 262144 bytes of its value's
+spelling**, the bound of the one frame the nine are laid in
+(`weaver-admin-operator-contract` sections 8.16 and 8.18), and the member answers
+`{"answer":{"tables":{"refused":"bound"}}}` where the rows pass it, which refuses the
+load. **No laid set passes it.** The nine tables hold only the rows of the last frame
+that laid them, Install state's or `install-tables`', since no append names one of them
+and no loop's write lands in a declared table (section 3). Each row answers in at most
+the bytes it took in that frame: a column the frame left absent or `null` is left out
+here, a `boolean` is one byte here and four or five there, an integer takes its compact
+spelling here and a `json` value the spelling the frame gave it, and a string its
+shortest. Each table costs its name and four bytes here, against its name and twenty
+bytes as an entry of the frame, and a split table's parts are one array here. So the
+answer's spelling is shorter than the frame that laid it, which is at most 262144 bytes.
+It holds no write and reads the declared tables whole, since they carry no session.
 
 A
 malformed ask is dropped whole the way a malformed distillate is, and the resulting

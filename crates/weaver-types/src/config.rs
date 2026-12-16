@@ -20,8 +20,6 @@ use crate::identity::AccessRule;
 use crate::wire::SessionId;
 
 mod schema;
-#[cfg(feature = "config")]
-pub use schema::parse_schema;
 pub use schema::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
     FixedColumn, FixedTable, LOOPS_LAID, MAX_DECODES, MAX_DECODES_DEFAULT, NamedAppend, NamedQuery,
@@ -32,6 +30,8 @@ pub use schema::{
     loop_name_admitted, origin_admitted, part_spelling, schema_version_admitted, sha256_admitted,
     table_name_admitted, table_part, vocabulary_tables,
 };
+#[cfg(feature = "config")]
+pub use schema::{fixed_tables_refusal, parse_schema};
 
 #[cfg(feature = "config")]
 mod serving;
