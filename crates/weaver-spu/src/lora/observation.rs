@@ -154,10 +154,24 @@ pub(crate) fn caught_during<T>(run: impl FnOnce() -> T) -> (T, Result<Vec<Record
     }
 }
 
-/// **Every line reaches the SPU's standard error**, kept or not, verbatim
-/// and unfiltered, as the engine's default logger writes it
-/// (`llama_log_callback_default` puts every level to stderr), so the
-/// worker's log loses nothing to the capture.
+/// The one family of engine lines that does not reach the SPU's standard
+/// error: the debug lines `llama_graph_n_input_tensors` logs, one for each
+/// input tensor and each node that uses it, at every graph reserve.
+const NOT_FORWARDED: &[u8] = b"llama_graph_n_input_tensors: ";
+
+/// **Whether a line reaches the SPU's standard error**: every line does,
+/// verbatim, at every level, as the engine's default logger writes it
+/// (`llama_log_callback_default` puts every level to stderr), but the one
+/// family [`NOT_FORWARDED`] names, at debug level (`weaver-spu-Spec`
+/// section 3).
+pub(crate) fn reaches_stderr(level: u32, bytes: &[u8]) -> bool {
+    !(level == llama_cpp_sys_2::GGML_LOG_LEVEL_DEBUG && bytes.starts_with(NOT_FORWARDED))
+}
+
+/// **Every line the engine logs is offered to the capture**, and every line
+/// [`reaches_stderr`] admits is written to the SPU's standard error first,
+/// verbatim, so the worker's log loses nothing to the capture but that one
+/// family.
 unsafe extern "C" fn capture(level: u32, text: *const c_char, _data: *mut c_void) {
     // No backend calls or unwinding across the C boundary, per LORA-3.
     let result = std::panic::catch_unwind(|| {
@@ -166,10 +180,11 @@ unsafe extern "C" fn capture(level: u32, text: *const c_char, _data: *mut c_void
         }
         // The backend owns a NUL-terminated string for this callback's duration.
         let bytes = unsafe { CStr::from_ptr(text) }.to_bytes();
-        let mut stderr = std::io::stderr().lock();
-        let _ = stderr.write_all(bytes);
-        let _ = stderr.flush();
-        drop(stderr);
+        if reaches_stderr(level, bytes) {
+            let mut stderr = std::io::stderr().lock();
+            let _ = stderr.write_all(bytes);
+            let _ = stderr.flush();
+        }
         let Some(capture) = CAPTURE.get() else {
             return;
         };

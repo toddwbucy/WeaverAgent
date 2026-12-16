@@ -1051,7 +1051,8 @@ fn a_contexts_making_is_caught_in_its_own_window() {
 /// **The engine log keeps flowing**, per ADP-2: in an isolated process, the
 /// serving install takes the engine's callback, and every line it is handed
 /// reaches standard error verbatim, kept or not, while it keeps only the
-/// line inside the window.
+/// line inside the window. The one family kept off standard error is the
+/// next test's.
 ///
 /// Perturbation: drop the forward in the callback (swallow the line), or
 /// forward only the kept lines, and this fails.
@@ -1106,6 +1107,79 @@ fn the_serving_capture_forwards_every_line_to_stderr() {
     };
     assert!(at("forward-before-window\n") < at("forward-inside-window\n"));
     assert!(at("forward-inside-window\n") < at("forward-after-window\n"));
+}
+
+/// **The input-tensor lines stay off standard error and are still kept**
+/// (`weaver-spu-Spec` section 3): in an isolated process, inside the serving
+/// install's window, where a context's making logs them, a debug line from
+/// `llama_graph_n_input_tensors` is kept and never reaches standard error,
+/// while another debug line and the same text at info reach it, and all
+/// three are kept.
+///
+/// Perturbation: forward every line, and the first assertion on standard
+/// error fails; offer a line to the capture only when it is forwarded, and
+/// the child's count fails.
+#[cfg(feature = "gguf")]
+#[test]
+fn the_serving_capture_keeps_the_input_tensor_lines_off_stderr() {
+    const TENSOR: &str =
+        "llama_graph_n_input_tensors: input tensor 'inp_pos' is used by node 'rope'\n";
+    const OTHER: &str = "llama_context: another-debug-line\n";
+    const TENSOR_INFO: &str = "llama_graph_n_input_tensors: the-same-text-at-info\n";
+    if std::env::var_os("WEAVER_LORA_TENSOR_CHILD").is_some() {
+        observation::install(observation::Retention::Window).unwrap();
+        let mut callback = None;
+        let mut userdata = std::ptr::null_mut();
+        unsafe { llama_cpp_sys_2::ggml_log_get(&mut callback, &mut userdata) };
+        let callback = callback.expect("llama_log_set installs the shared GGML callback");
+        observation::open_window();
+        let lines = [
+            (llama_cpp_sys_2::GGML_LOG_LEVEL_DEBUG, TENSOR),
+            (llama_cpp_sys_2::GGML_LOG_LEVEL_DEBUG, OTHER),
+            (llama_cpp_sys_2::GGML_LOG_LEVEL_INFO, TENSOR_INFO),
+        ];
+        for (level, text) in lines {
+            let text = std::ffi::CString::new(text).unwrap();
+            unsafe { callback(level, text.as_ptr(), userdata) };
+        }
+        let kept = observation::with_records(|records| {
+            records
+                .iter()
+                .map(|record| record.bytes.clone())
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+        assert_eq!(
+            kept,
+            [TENSOR, OTHER, TENSOR_INFO].map(|line| line.as_bytes().to_vec()),
+            "every line is still offered to the capture"
+        );
+        observation::close_window();
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "lora::tests::the_serving_capture_keeps_the_input_tensor_lines_off_stderr",
+            "--nocapture",
+        ])
+        .env("WEAVER_LORA_TENSOR_CHILD", "1")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(
+        !stderr.contains("inp_pos"),
+        "the input-tensor line reached stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains(OTHER),
+        "another debug line was kept off stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains(TENSOR_INFO),
+        "the info line was kept off stderr: {stderr}"
+    );
 }
 
 /// One window phase in this process: the serving install, an adapted
