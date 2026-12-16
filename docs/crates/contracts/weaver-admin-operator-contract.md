@@ -2294,18 +2294,19 @@ agent.
 
 ### 8.17 A held turn, released or refused (version 9)
 
-**Version 9 adds `held_turn`**, one of its two control asks, on the operator's ruling of
-2026-12-16 at 02:54 UTC: a person releases or refuses a held turn by buttons in Weaver
-Web. The agent's risky-words tripwire holds a turn whose STE comes out much milder than
-the English it came from, or a loop's `hold` holds every turn of its source, wherever
-the source's loop asks them (`state-management-spec-15` VB-TRIPWIRE and VB-LOOP). The
-hold waits for a person's answer, and when the agent's `hold_ms` setting passes with no
-answer the turn is refused. No ask of versions 1 to 8 changes shape, and `seed_state`
-stays `install_state`'s alias at version 9, version 10 dropping it (section 8.16). On a
-connection below version 9, `held_turn` is `ask_unknown`. The ask goes through two fixed
-root lines under sudo, with no caller-chosen argument: `weaver-admin release-turn
-<agent>` and `weaver-admin refuse-turn <agent>` (`weaver-admin-Spec` sections 2 and 4,
-to be added by the code act). The held turn's identity travels on standard input.
+**Version 9 adds `held_turn`**, one of its three control asks, on the operator's ruling
+of 2026-12-16 at 02:54 UTC: a person releases or refuses a held turn by buttons in
+Weaver Web. The agent's risky-words tripwire holds a turn whose STE comes out much
+milder than the English it came from, or a loop's `hold` holds every turn of its source,
+wherever the source's loop asks them (`state-management-spec-15` VB-TRIPWIRE and
+VB-LOOP). The hold waits for a person's answer, and when the agent's `hold_ms` setting
+passes with no answer the turn is refused. No ask of versions 1 to 8 changes shape, and
+`seed_state` stays `install_state`'s alias at version 9, version 10 dropping it (section
+8.16). On a connection below version 9, `held_turn` is `ask_unknown`. The ask goes
+through two fixed root lines under sudo, with no caller-chosen argument:
+`weaver-admin release-turn <agent>` and `weaver-admin refuse-turn <agent>`
+(`weaver-admin-Spec` sections 2 and 4, to be added by the code act). The held turn's
+identity travels on standard input.
 
 **Who may answer.**
 
@@ -2431,10 +2432,11 @@ Install state lays; and an answer to another agent's turn.
 nine since `routes` joined the eight (VB-ROUTE). Install state
 replaces the whole state (section 8.16), so without it a changed row of those tables,
 a removed script among them, would replace everything the agent saved. It is version 9's
-and not a version of its own because version 9 is not yet built: both of its asks come
-from that Spec's rulings and its one code act, so Weaver Web moves one version for
-them. The ask goes through one fixed root line under sudo, with no caller-chosen
-argument, `weaver-admin install-tables <agent>` (`weaver-admin-Spec` sections 2 and 4,
+and not a version of its own because version 9 is not yet built: its asks come
+from that Spec's rulings and the rulings of the same day on conversations, and one code
+plan builds them, so Weaver Web moves one version for them. The ask goes through one
+fixed root line under sudo, with no caller-chosen argument, `weaver-admin install-tables
+<agent>` (`weaver-admin-Spec` sections 2 and 4,
 to be added by the code act). An operator's rule grants it, and an observer's does not.
 
 **`install_tables`**, then the bytes:
@@ -2575,9 +2577,10 @@ when the turn starts. A channel is a route, named by its `position`
 (`state-management-spec-15` VB-ROUTE), so a source's turns share the channel's
 conversation until the operator changes it. It is version 9's for section 8.18's
 reason: version 9 is not yet built, and the code plan of 2026-12-16 builds this ask in
-the same act. The ask goes through one fixed root line under sudo, with no
-caller-chosen argument, `weaver-admin set-conversation <agent>` (`weaver-admin-Spec`
-sections 2 and 4). An operator's rule grants it, and an observer's does not.
+the same act. On a connection below version 9, `set_conversation` is `ask_unknown`. The
+ask goes through one fixed root line under sudo, with no caller-chosen argument,
+`weaver-admin set-conversation <agent>` (`weaver-admin-Spec` sections 2 and 4). An
+operator's rule grants it, and an observer's does not.
 
 **`set_conversation`**:
 
@@ -2585,7 +2588,8 @@ sections 2 and 4). An operator's rule grants it, and an observer's does not.
 {"set_conversation":{"channel":0,"conversation":"c-2026-12-16-a","principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
 ```
 
-- `channel` is an integer from 0 to 4294967295, the `position` of the `routes` row.
+- `channel` is an integer from 0 to 9007199254740991, the `position` of the `routes`
+  row, the largest integer a JSON reader holds exactly.
 - `conversation` is 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, or `null`
   to clear the channel's conversation. A member of another shape is `ask_malformed`.
 - **It is a verb ask of section 8.4 in everything**: its grant read in the request,
@@ -2597,12 +2601,12 @@ sections 2 and 4). An operator's rule grants it, and an observer's does not.
 
 **The root program keeps the setting, then tells a serving worker.** It takes the
 invocation lock, writes the channel's line to the agent's `conversations`, and where a
-run serves (S3 of section 4.1) dials the coordination socket with the eighth exchange
-of `weaver-admin-harness-contract` section 3, waiting at most 10 seconds.
+run serves (S2 or S3 of section 4.1) dials the coordination socket with the eighth
+exchange of `weaver-admin-harness-contract` section 3, waiting at most 10 seconds.
 
-- **`ran` carries the root program's object.** At exit 0 it is `ConversationSet`, naming
-  `channel`, `conversation` and `at`: `next_turn` where the serving worker took the
-  change, which holds from that channel's next turn, and `next_load` where no worker
+- **`ran` carries the root program's object.** At exit 0 it is `ConversationKept`,
+  naming `channel`, `conversation` and `at`: `next_turn` where the serving worker took
+  the change, which holds from that channel's next turn, and `next_load` where no worker
   serves or none took it in time, the change holding from the next serving load at the
   latest.
 - **At exit 1 it is a refusal:** `ConversationRefused` naming `input` or `count` (more
@@ -2614,8 +2618,8 @@ of `weaver-admin-harness-contract` section 3, waiting at most 10 seconds.
 | Agent's state (section 4.1) | What the line does | `at` |
 | --- | --- | --- |
 | An invocation holds the lock (S1, S4 to S7, S8a, S10, S11) | refuses `InvocationInFlight`, keeping nothing | none |
-| Serving (S3), the worker takes the change | keeps the setting, then the harness records `conversation.set` and answers | `next_turn` |
-| Serving (S3), a leave pending, or no answer in 10 seconds | keeps the setting | `next_load` |
+| Serving (S2 or S3), the worker takes the change | keeps the setting, then the harness records `conversation.set` and answers | `next_turn` |
+| Serving (S2 or S3), a leave pending, or no answer in 10 seconds | keeps the setting | `next_load` |
 | Down, or any other state with the lock free | keeps the setting | `next_load` |
 
 **The invariants:**
@@ -2624,24 +2628,30 @@ of `weaver-admin-harness-contract` section 3, waiting at most 10 seconds.
   never lost: the next serving load hands it on.
 - **The record names it.** Every serving run's record opens with one `conversation.set`
   per channel that has a conversation, and records each change the worker takes, before
-  the answer (`weaver-trace-Spec` section 3). A reader of the trace finds every turn's
-  conversation on its `turn.started`.
+  the answer (`weaver-trace-Spec` section 3). **A channel missing from a serving run's
+  opening has no conversation** in that run until a later `conversation.set` names it.
+  A reader of the trace finds every turn's conversation on its `turn.started`.
 - **A turn in flight keeps its conversation.** A change holds from the channel's next
   `turn.started`.
-- **Laying the nine tables empties the settings**: `install-state` and
-  `install-tables` remove every line, since the routes they lay may number the channels
-  otherwise. Weaver Web sets each channel again after either.
+- **Every act that may change the routes empties the settings**: `install-state`,
+  `install-tables` and `restore`, since the routes they lay or bring back may number the
+  channels otherwise. Weaver Web sets each channel again after any of them.
+- **Weaver Web learns a change before the record shows it from the answers.** A
+  `ConversationKept` with `at` `next_load` is a setting no run has recorded yet, and a
+  `ran` of `install_state`, `install_tables` or `restore` is an emptying no run has
+  recorded yet. The next serving run's opening records both.
 - **The root program appends one `admin.log` line** naming the agent, the channel, the
   conversation, `at` and the uid. The service's own log keeps the principal.
 
 **The transcript gains these lines** (section 8.10) in the code act that builds version
 9: a granted `set_conversation` answered `started` then a `ran` carrying
-`ConversationSet` with `at` `next_load`, and one whose `conversation` holds a space
+`ConversationKept` with `at` `next_load`, and one whose `conversation` holds a space
 refused `ask_malformed`.
 
 **Not opened by section 8.19:** a loop that names or changes a conversation, a key on
-the dialer's line, two conversations at once on one channel, and a list of the current
-conversations, which Weaver Web reads from the trace's `conversation.set` records.
+the dialer's line, two conversations at once on one channel, and an ask that lists the
+current conversations, which Weaver Web reads from the trace's `conversation.set`
+records and the answers above.
 
 ## 9. What this document changes elsewhere
 

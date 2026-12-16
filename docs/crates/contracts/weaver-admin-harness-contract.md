@@ -201,8 +201,9 @@ loss ends service, and a run ends only by the directive that ends it.
 
 ## 3. The exchanges
 
-Seven, and no others, all opened by admin. The seventh, answering a held turn, joins
-with `state-management-spec-15` (below).
+Eight, and no others, all opened by admin. The seventh, answering a held turn, joins
+with `state-management-spec-15`, and the eighth, setting a channel's conversation,
+with the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC (below).
 
 **Every exchange of the lifecycle implements a row of the lifecycle state table**
 approved by the operator on 2026-10-09, recorded on #1, which `weaver-admin-Spec`

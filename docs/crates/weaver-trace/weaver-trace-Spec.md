@@ -272,6 +272,7 @@ pub struct TurnStarted {
     #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
     pub loop_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "absent_or_null")]
     pub conversation: Option<Option<String>>,
 }
 
@@ -906,9 +907,15 @@ route names. Both are absent on Loop 0's own turn, which no source opened.
 **`conversation` is the channel's current conversation when the turn starts**, on the
 operator's ruling of 2026-12-16 at 18:42 UTC: the channel is the matched route, by its
 `position`, and its conversation is the one the operator last set for it through admin
-(`conversation.set`, below), `null` where none is set. It stands wherever `source`
-does and is absent where `source` is. **These members are the record of a turn's
-channel, conversation and loop**, before the foundation cutover and after it, so a
+(`conversation.set`, below), `null` where none is set and on Loop 0's own turn, which
+no source opened. **It stands on every `turn.started` the harness authors once the
+store's `turn` table stands**, so its presence is the marker: a `turn.started` without
+it was written before, and lands no `turn` row (`weaver-state-Spec` section 3).
+**Absent and `null` are two values**: the floor reads the member with a deserializer
+that keeps them apart (`absent_or_null`, absent reading `None` and `null` reading
+`Some(None)`), since serde's plain `Option` reads both as `None`. **These members are
+the record of a turn's channel, conversation and loop**, before the foundation cutover
+and after it, so a
 reader of the record, the store's landing and WeaverAnalysis's rebuild among them,
 finds a turn's keys on its `turn.started` alone.
 **Loop 0's own turn records its own user text as `request`**: the wind-down its request
@@ -1902,7 +1909,8 @@ rebuild of a declared table from these records is written in `weaver-state-Spec`
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
 operator sets it, through admin from Weaver Web, one conversation at a time per channel,
 and no loop names it. Its payload is `ConversationSet`: `channel`, the `position` of the
-`routes` row it names, `conversation`, the name the operator gave, or `null` where the
+`routes` row it names, a `u64` as `source.route` is, at most 9007199254740991 as admin
+judges it, `conversation`, the name the operator gave, or `null` where the
 operator cleared it, and `uid`, the uid admin's act that set it ran for. It is turnless,
 `subsystem` `admin`. **The harness authors it in two places, and admin writes no line.**
 Where admin's `set-conversation` reaches a serving worker, the harness authors one when

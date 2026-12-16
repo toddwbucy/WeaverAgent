@@ -642,7 +642,7 @@ none: each dials the coordination socket with the held turn's exchange
 hold, and everywhere else it answers `NotHeld` or `Unanswered`
 (`weaver-admin-operator-contract` section 8.17). **`set-conversation` changes no state
 of this table**: it takes the invocation lock, as `install-loop` does, keeps the setting
-in every state the lock is free, and in S3 tells the worker
+in every state the lock is free, and in S2 and S3 tells the worker
 (`weaver-admin-operator-contract` section 8.19). **S3's fault cells write a held turn's
 `Refused` first**: where a fault closes a turn that a hold holds, the harness authors
 `turn.path` `refused`, cause `fault`, before the turn's close, as the stop and the
@@ -2090,32 +2090,36 @@ through this line from Weaver Web or a root shell, one conversation at a time pe
 channel, and no loop sets it. A channel is a route, named by its `position`
 (`state-management-spec-15` VB-ROUTE). It reads one line on standard input within 30
 seconds, exactly `{"channel":P,"conversation":"<c>"}`, or `null` for `"<c>"` to clear
-it, at most 128 bytes with its newline, `P` a decimal integer from 0 to 4294967295 and
-`<c>` 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, else
-`ConversationRefused` naming `input`. It takes the invocation lock, refusing
-`InvocationInFlight` where an invocation holds it. **It keeps the setting first.**
-`conversations` in the territory, `root:weaver-<agent>-admin 0640`, holds one line
+it, at most 128 bytes with its newline, `P` a decimal integer from 0 to
+9007199254740991, the largest integer a JSON reader holds exactly, and `<c>` 1 to 64
+bytes of ASCII letters, digits, `.`, `_` and `-`, else `ConversationRefused` naming
+`input`. It takes the invocation lock, refusing `InvocationInFlight` where an invocation
+holds it. **It keeps the setting first.** `conversations` in the territory,
+`root:weaver-<agent>-admin 0640`, holds one line
 `{"channel":P,"conversation":"<c>","uid":U}` per channel that has a conversation, in
 `channel` order, `U` the uid of section 2's cause, at most `CONVERSATIONS_HELD` (64)
 lines. The act replaces that channel's line, or removes it for `null`, by the
 temporary-file and rename steps the loop's files use, and a 65th channel refuses
-`ConversationRefused` naming `count`. **Then it tells a serving worker.** In S3 it dials
-the coordination socket with the exchange of that name (`weaver-admin-harness-contract`
-section 3), carrying the channel, the conversation and the uid, and waits at most 10
-seconds. It answers `ConversationSet` naming the channel, the conversation and `at`:
-`next_turn` where the harness took it, and `next_load` where no serving worker stands,
-where none answers in time, or where the harness answers `OutOfOrder`, the setting held
-in every case. **It survives an unload and a restore**: the file is the operator's
-setting, not state, so no restore changes it, and a serving load reads it under the run
-lock and hands each line on the enter as `conversations`. Its 64 lines bound that
-member at 7825 bytes as the enter spells it, `"conversations":` and the array with
-each line at its longest, 121 bytes, and the enter's complete-envelope check stands as
-before. A file that fails the floor's
-judgment refuses the load `ConfigInvalid` naming `conversations`. **Every act that lays
-the nine tables empties it**, `install-state` and `install-tables`, in the step that
-publishes the run's save point, since the routes it lays may number the channels
-otherwise, so the operator sets each channel again. Its `admin.log` line names the
-channel, the conversation, `at` and the uid.
+`ConversationRefused` naming `count`. **Then it tells a serving worker.** In S2 and S3
+it dials the coordination socket with the exchange of that name
+(`weaver-admin-harness-contract` section 3), carrying the channel, the conversation and
+the uid, and waits at most 10 seconds. It answers `ConversationKept` naming the channel,
+the conversation and `at`: `next_turn` where the harness took it, and `next_load` where
+no serving worker stands, where none answers in time, or where the harness answers
+`OutOfOrder`, the setting held in every case. **It survives an unload**: the file is
+the operator's setting, not state, and a serving load reads it under the run lock and
+hands each line on the enter as `conversations`. Its 64 lines bound that member at 8209
+bytes as the enter spells it, `"conversations":` and the array with each line at its
+longest, 127 bytes, and the enter's complete-envelope check stands as before. A file
+that fails the floor's judgment refuses the load `ConfigInvalid` naming
+`conversations`. **Every act that may change the routes empties it**: `install-state`
+and `install-tables`, in the step that publishes the run's save point, and `restore`,
+in the step that names the save point the next load seats, since a restore brings back
+the save point's routes (`state-management-spec-15` section 8). Each may number the
+channels otherwise, so the operator sets each channel again. Each of those acts'
+`admin.log` lines names `conversations` emptied, and the next serving run's record
+opens with no `conversation.set`. Its own `admin.log` line names the channel, the
+conversation, `at` and the uid.
 
 **The nine tables: `install-tables`**, on the operator's ruling of 2026-12-16 at 03:49
 UTC (`weaver-admin-operator-contract` section 8.18, whose order is the authority). It
@@ -5050,8 +5054,8 @@ per section 4;
 inventory reads, per section 4, and which no one edits; `prompts/`, the copies of the
 prompts `install-state` entered, which this crate alone writes and
 `read-prompt` reads, per section 4; `conversations`, each channel's current
-conversation, which `set-conversation` alone writes and the acts that lay the nine
-tables empty, per section 4; `admin.log` and
+conversation, which `set-conversation` alone writes and the acts that may change the
+routes empty, per section 4; `admin.log` and
 `worker.log`, per section 8; `save-points/`, holding the published save points and
 `save-points.manifest`, which this crate alone writes, per section 6; the trace, per
 section 5; and the member's room `state/`, per section 6. One ownership: root reads and

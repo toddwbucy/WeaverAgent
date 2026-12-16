@@ -1353,8 +1353,9 @@ see is the member's at open, against the tables it stood (`weaver-state-Spec` se
 3): each query prepares against the stood schema as exactly one statement under an
 authorizer that allows only the `SQLITE_SELECT`, `SQLITE_FUNCTION` and
 `SQLITE_RECURSIVE` actions and `SQLITE_READ` only of a table the laid schema declares or
-the eponymous `json_each` and `json_tree`, never of the store's own tables or the
-engine's,
+the eponymous `json_each` and `json_tree`, or of the store's own `turn`, `event`,
+`message` and `part` (the operator's ruling of 2026-12-16 at 18:43 UTC), never of its
+other tables or the engine's,
 the engine reports it writes nothing and is no `EXPLAIN`, and the parameters it names
 are exactly the declared ones, each spelled `:name`. So a recursive common table
 expression, for which the engine raises `SQLITE_RECURSIVE`, proves, the table-valued

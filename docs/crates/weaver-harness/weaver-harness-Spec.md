@@ -1067,7 +1067,8 @@ keeps it, and the harness authors one `conversation.set` for each, directly afte
 run stands, by the exchange of that name, and the harness authors `conversation.set`
 before it answers (`weaver-admin-harness-contract` section 3). When a turn opens, the
 harness reads its route's conversation and writes it on the `turn.started` as
-`conversation`, `null` where the channel has none (`weaver-trace-Spec` section 3). A
+`conversation`, `null` where the channel has none and on Loop 0's own turn
+(`weaver-trace-Spec` section 3). A
 change taken while a turn is in flight holds from that channel's next `turn.started`.
 No loop sets it, and the dialer's line carries no key.
 
