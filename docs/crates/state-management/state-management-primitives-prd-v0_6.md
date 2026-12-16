@@ -992,7 +992,7 @@ Teaching them does not transfer enforcement from the loop and harness to the mod
 | Duty to teach | Governing requirement and source |
 | --- | --- |
 | Answer in STE with the closed verb set, including tool requests, where its loop attaches the adapter | CLASS-1 through CLASS-3, H5.5 |
-| Use recall verbs to reach history | READ-3, P1 |
+| Use recall verbs to reach history, where the operator wires such a row | READ-3, P1 |
 | Flag material forward with a statement whose condition names a later stable step ID | PLAN-3, REV4 |
 | Keep to the locked plan, never edit it, and return to the user when work does not fit | PLAN-5, PLAN-6, REV4 |
 | Treat a step as closed only when mechanical review passes | PLAN-2, REV4 |

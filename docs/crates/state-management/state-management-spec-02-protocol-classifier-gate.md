@@ -507,7 +507,7 @@ Every declared source is the safety (VB-ROUTE), and the tripwire holds a turn fo
 person (`state-management-spec-15` section 6, VB-TRIPWIRE). A safety classifier is a
 separate seam for its own Spec. [PLAN-6, STORE-2, CLASS-4, DEFER-4]
 
-## 6. Model emission, repair and internal recall
+## 6. Model emission and the request statement
 
 **OUTPUT-UNIT.** Enumerate every Text block of each message.assistant in its original
 content Vec, independent of partition paths. Its source is run, event sequence and that
@@ -655,7 +655,7 @@ and TYPES-STE100-ADMISSION are retired with the `weaver-spu-ste100` checker bin
 | C02-2 | TEMPLATE-CHECK records the complete inventory bytes in load and sends no template for certification. |
 | C02-3 | HARNESS-CLOCK/PUMP add the loaded `[state-management].decision_wait`, decision_bound and blocked_stage decision. Each receipt barrier has one absolute deadline, disarmed during decode or tool execution and never reset by partial traffic. |
 
-C02-1 through C02-3 have their named owning clauses in this set. Spec 05 supplies inward
+C02-1 through C02-3 have their named owning clauses in this set. Spec 05 supplies
 pair accounting, and 07 shares the scheme's step:<local_id> condition spelling. The
 final consumer and finding checks still assess those joined texts. This list is not a
 runtime-conformance claim. [CLASS-3, CLASS-9, PAIR-1, PLAN-3]

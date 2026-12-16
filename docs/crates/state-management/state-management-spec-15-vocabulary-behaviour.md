@@ -1310,8 +1310,9 @@ on marks:
   07 section 0, the foundation's FOUNDATION-OWNERS). A behaviour row's save is how an
   agent records a fact meanwhile (VB-SAVE).
 - **A pair's statement is optional** meanwhile (Spec 05 PAIR-IDENTITY, PAIR-OPEN,
-  PAIR-FILE and PAIR-READ). A pair that names no statement is filed with none and is in
-  no statement's read until statement filings come back.
+  PAIR-FILE and PAIR-READ). A pair that names no statement is filed with none, and a
+  ReadPair's statement is null for it. It is in no statement read until statement
+  filings come back, and the open-pairs read and the position reads still see it.
 
 **Carried by the code act of step 3, which names each in its body:**
 
@@ -1321,14 +1322,17 @@ on marks:
   Web writes the schema file and meets the refusals, so its half is the other seat's,
   raised with it before the code act.
 - The code that retires the `state-management.ste100` election, its checker bin and
-  every code path gated on it, as the documents written in A3 (above) read.
+  every code path gated on it, as the documents written in A3 (above) read, classifier
+  repair's recall refusal with them (`RecallRequestRefusal` in `weaver-types`'s
+  `state_flow/recall_refusal.rs` and `RefusalRecord::RecallRequest`).
 - The code that A3c's documents (above) read: `PairLane::Recall`,
   `PairRequest::Recall` and `SortAct::Recall` retired in `weaver-types`, the trace and
   the store; `tool_pair.statement_id` nullable and its `lane` without `recall`, in
   `schema::DDL`, the state amendment's literal and their test together; the store's
   recall opening checks at filing and adoption (`recall_matches_statement`);
-  PairStarted's statement optional; and `weaver-internal`'s `recall` module with the
-  harness's dependency on it and its manifest test's allowed set.
+  PairStarted's and ReadPair's statement optional; `PlanAct::InwardRecall` retired in
+  `weaver-types` and the trace's plan payloads; and `weaver-internal`'s `recall` module
+  with the harness's dependency on it and its manifest test's allowed set.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,

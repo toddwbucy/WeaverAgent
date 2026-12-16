@@ -335,7 +335,7 @@ statement_missing and duplicate_pair to the file refusal family. The store verif
 structure and references, not STE100 meaning. [PAIR-4, CLASS-8, SEAM-2]
 
 **PAIR-READ.** Add required pairs:Vec<ReadPair> to the foundation's ReadEntry, empty for
-a statement with none. ReadPair has call_id:CallId, statement:StatementRef,
+a statement with none. ReadPair has call_id:CallId, statement:StatementRef-or-null,
 lane:PairLane, request:PairRequest, fate:PairFate, reason:PairFailure-or-null,
 opening_source:PairReadSource and terminal_source:PairReadSource-or-null. PairLane and
 PairRequest are PAIR-OPEN's closed types. PairFate is opened, completed or failed.
@@ -343,8 +343,11 @@ PairReadSource is {source:EventSource,raw_block:RawValue}, using the foundation'
 EventSource fields. Opening is a complete PairStarted payload, terminal is a complete
 PairEnded payload and is null only while opened. The request's verb and noun therefore
 lead to its terminal block through pair_statement. A pair that names no statement is in
-no statement's entry, so no read returns it until statement filings come back after
-January (`state-management-spec-15` section 11). ReadPair has no SQL ID. A completed
+no statement's entry, so no statement read returns it until statement filings come back
+after January (`state-management-spec-15` section 11). ReadSelector::OpenPairs selects
+by fate alone, so it returns such a pair while it is open, with its statement null, and
+BOOT-REPAIR fails it at load as it fails any other. Position, shape and captured content
+position reads see its pair events (PAIR-SCHEMA). ReadPair has no SQL ID. A completed
 return is selected whole with its request reference. A failed pair exposes its fate and
 any partial attachment without pretending a successful return. [READ-1, READ-4, PAIR-3,
 PAIR-4]

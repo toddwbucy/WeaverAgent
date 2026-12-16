@@ -86,8 +86,9 @@ returns it in plan reads, and the primitive does not enforce it: enforcing it is
 loop's (#423). Either value permits unreviewed and reviewed closure evidence, and the
 caller decides when to seek closure. [PLAN-2, PLAN-5, R20-17]
 
-PlanAct is statement, external_tool {name}, or inward_recall {verb}. Category IDs are
-technical names in the loaded STE100 scheme. The operator supplies categories only.
+PlanAct is statement or external_tool {name}. Its inward_recall variant retires with
+Spec 02 RECALL, since a plan step has no recall path when plans come back. Category IDs
+are technical names in the loaded STE100 scheme. The operator supplies categories only.
 Their verb sets are nonempty, disjoint and subsets of the closed scheme. The step's
 classified verb chooses exactly one category. Acts match exact enum and tool-name
 values. Unknown fields, shell-prefix predicates and executable predicates refuse. An

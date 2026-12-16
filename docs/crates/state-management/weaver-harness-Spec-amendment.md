@@ -302,7 +302,7 @@ origin. [TAP-1, TAP-5]
 | message.assistant, model.output, model.unrecovered_call | output | model |
 | message.tool_result | tool | external for a result the gate answered: a decode's tool runs past the gate, so its result is the world's, on the operator's ruling of 2026-10-15 that the gate is the agent's boundary and his ruling of 2026-12-16 that data from "an external process or user" comes "through the gate" and is judged external; loop for a result the harness wrote in its own word with no gate answer, as tool.call.completed's row gives it. The mark follows where the tool lives (state-management-spec-15 VB-ORIGIN) |
 | tool.call.started | tool | model for a model request, loop for a licensed review request |
-| tool.call.completed | tool | external for a gate answer, by the same two rulings; loop for a harness or inward outcome |
+| tool.call.completed | tool | external for a gate answer, by the same two rulings; loop for a harness outcome |
 | tool.return_rejected | tool | external, by the same two rulings: the rejected return came from past the gate |
 | loop.instruction, sort.decision, state.sort.measurement, step.outcome, state.mark, state.mark.position, state.placement, model.request | internal | loop |
 | model.measurement, model.field, score, state.flow, state.store.measurement | measurement | runtime |
