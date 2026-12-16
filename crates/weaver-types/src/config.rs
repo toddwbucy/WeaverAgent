@@ -20,6 +20,7 @@ use crate::identity::AccessRule;
 use crate::wire::SessionId;
 
 mod schema;
+mod tables;
 #[cfg(feature = "config")]
 pub use schema::parse_schema;
 pub use schema::{
@@ -31,6 +32,11 @@ pub use schema::{
     TablePart, approved_at_admitted, approved_by_admitted, fixed_table, is_identifier,
     loop_name_admitted, origin_admitted, part_spelling, schema_version_admitted, sha256_admitted,
     table_name_admitted, table_part, vocabulary_tables,
+};
+
+pub use tables::{
+    BEHAVIOUR_SIDES, Occasion, SETTING_NAMES, TableRow, TablesCheck, TablesRefused,
+    TablesUnderCheck, check_tables,
 };
 
 #[cfg(feature = "config")]
