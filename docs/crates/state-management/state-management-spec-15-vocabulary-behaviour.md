@@ -314,10 +314,12 @@ received text of a less trusted origin (`noun`, `sentences` or `turn`), when it 
 the least trusted of those, or lists `external-read`, when it is `external`. "Text typed
 into the agent and stored comes back on a recall still marked as the world's." **Where
 an answer or a `sentences` window mixes origins, the least trusted part decides**, in
-the order `external`, then `tool`, then `model`, then `operator`: an answer that holds
-any of the world's text is `external`. The origin rides the `state.write` event's
-payload as `origin` until the foundation cutover, and its envelope as well from then
-(`weaver-trace-Spec` section 3).
+the order `external`, then `tool`, then `model`, then `loop`, then `runtime`, then
+`operator`. `loop` is a loop's own write and `runtime` a fact the agent's runtime
+records; neither is an action's, and each ranks above `model` and below `operator`: an
+answer that holds any of the world's text is `external`. The origin rides the
+`state.write` event's payload as `origin` until the foundation cutover, and its envelope
+as well from then (`weaver-trace-Spec` section 3).
 
 ## 4. The supervisory table
 
@@ -697,10 +699,12 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
   opens, and the member refuses it at open as the backstop. This holds for the queries a
   loop's `query` ask names as well (`weaver-harness-loop-contract` section 2.2). The
   harness gives the answer the least trusted origin among the rows it holds (section 3).
-- **The values are bounded.** The values one append binds total at most 61440 bytes, the
-  bound a loop's written value takes (`STATE_WRITE_VALUE_BOUND`,
-  `weaver-harness-loop-contract`), so the trace record crosses the tee whole. A longer
-  value is Failed before the trace record is written.
+- **The values are bounded.** The values one append binds, spelled as the trace record's
+  `values` object (`weaver-trace-Spec` section 3), are at most 61440 bytes, the bound a
+  loop's written value takes (`STATE_WRITE_VALUE_BOUND`,
+  `weaver-harness-loop-contract`), so the trace record crosses the tee whole. The
+  harness measures that spelling, and a longer one is Failed, `value_bound`, before the
+  trace record is written.
 - **The trace records the append first**, as `state.append` (`weaver-trace-Spec`
   section 3), naming the table, the named append, the values and the origin, and the
   member then runs it. A refused append (a type, a constraint or
@@ -779,6 +783,9 @@ panel and WeaverAnalysis's reader can be written against it:
   the rebuild of a declared table from the record is written there when it lands.
 - `weaver-admin-operator-contract` section 8.18: the tables-form run's `load` names its
   lineage.
+- `weaver-harness-loop-contract` section 6, step 1: a replay sets aside the clock
+  readings the two kinds carry, `match`'s `started_ns` and `script_ns` and a `held`
+  record's `deadline_ns`.
 
 **Carried by the code act of step 3, which names each in its body:**
 

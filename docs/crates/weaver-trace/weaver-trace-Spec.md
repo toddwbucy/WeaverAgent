@@ -385,7 +385,8 @@ pub struct BoundHit {
 
 #[serde(rename_all = "snake_case")]
 pub enum FailedCause {
-    Timeout, Digest, StatementBound, SaveRefused, AppendRefused, Unresolved,
+    Timeout, Digest, StatementBound, SaveRefused, AppendRefused, ValueBound,
+    Unresolved,
 }
 
 /// The eight tables cleared before a tables-form install's rows land.
@@ -1486,14 +1487,17 @@ ruling of 2026-12-14 that the harness sets the origin on every state row
 carries it. Every `state.write` the harness authors from the act that builds
 `state-management-spec-15` on carries it: an install's turnless write carries
 `operator`, an action's save carries the origin VB-ORIGIN gives it, and a loop's write
-carries `loop`. It is absent on every record written before that act, and the absence
-means only that the origin was not recorded, never a default. **It crosses the tee as
-the write's other members do**, as a third pair of the floor below (section 11). The
-member keeps it with the write's event row, so a save point holds it and a restore
-brings it back (`weaver-state-Spec` section 4, in that act). At the cutover the
-envelope's `origin` carries the same value, and the payload member stays beside it,
-since a member is never retired (section 3's growth by addition). The cutover's whole
-envelope copy (TRACE-COPY's `source_envelope`) carries its `channel` too.
+carries `loop`. From that act on, the recorder refuses a `state.write` without `origin`
+before the line takes a sequence. It is absent on every record written before that act,
+and the absence means only that the origin was not recorded. A reader that needs an
+origin for such a write takes the least trusted, `external`, as VB-ORIGIN takes the
+least trusted part. **It crosses the tee as the write's other members do**, as a third
+pair of the floor below (section 11). The member keeps it with the write's event row, so
+a save point holds it and a restore brings it back (`weaver-state-Spec` section 4, in
+that act). At the cutover the envelope's `origin` carries the same value, and the
+payload member stays beside it, since a member is never retired (section 3's growth by
+addition). The cutover's whole envelope copy (TRACE-COPY's `source_envelope`) carries
+its `channel` too.
 
 **A read's `loop.ask` names the write it answered**, on the operator's ruling of
 2026-12-09 that state records the order it admits writes in, "and replay reads it back
@@ -1617,8 +1621,10 @@ runs as the clocks do, so the replay identity sets every `admin.act` event aside
 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16. That Spec's
 VB-TURN and VB-MATCH say what each state means, and this section says how the record
 spells it. `turn.path` and `match` are the harness's, `subsystem` `harness`.
-`state.clear` and `state.append` are state records, as `state.write` is. Each is
-written into the record before the act it names takes effect.
+`state.clear` and `state.append` are state records, as `state.write` is. `state.clear`,
+`state.append` and every `turn.path` are written into the record before the act they
+name takes effect. A `match` is written when the match has ended, since it records how
+it ended.
 
 **`turn.path` records one state of a turn's path, the thirty-first kind.** Its payload
 is `TurnPath`, tagged by `state`. One kind carries every state, because a reader follows
@@ -1635,8 +1641,9 @@ turned:
   `risky_words` row that fired, as `word` and `risky_verb`, in the table's key order. It
   also carries `english`, the gate's English; `ste`, its STE; `hold_ms`, the setting it
   ran under; and `deadline_ns`, the harness's monotonic clock reading at which the hold
-  ends unanswered, which is the envelope's `monotonic_ns` plus `hold_ms`. The deadline
-  is on the harness's clock (`state-management-spec-09` CLOCK) and is never a wall time.
+  ends unanswered, which is the envelope's `monotonic_ns` plus `hold_ms` times 1000000,
+  both readings in nanoseconds. The deadline is on the harness's clock
+  (`state-management-spec-09` CLOCK) and is never a wall time.
 - `released`: a person's release, so the turn goes on at stage 4. It carries `line`,
   the root line the answer came by (`release-turn`), and `uid`, the uid sudo reported
   for it (`weaver-admin-operator-contract` section 2).
@@ -1662,9 +1669,12 @@ died, and then the run's next record is the next run's `load`.
 
 **`match` records one match, once, at its end, the thirty-second kind.** Its payload is
 `Match`. `state` says how the match ended: `no_match`, `failed`, `stopped` or `acted`.
-These are VB-MATCH's NoMatch, Failed and Stopped, and an Acted match that reached
-Ended. A match never ends in two records, because its states before the end leave
-nothing a reader needs that the end does not hold. It is turned. Its members:
+These are VB-MATCH's NoMatch, Failed and Stopped, and an Acted match whose action ended.
+**An `acted` match is recorded when its action ends, before the lookup on the action's
+answer**, so the children's `parent` and a `state_output` pass's `answer_of` name a
+record that already stands. A match never ends in two records, because its states before
+the end leave nothing a reader needs that the end does not hold. It is turned. Its
+members:
 
 - **The pass:** `side` (`gate_input`, `model_output`, `state_output` or `supervisory`),
   and for a `state_output` pass, `answer_of`, the sequence of the `acted` match whose
@@ -1681,8 +1691,10 @@ nothing a reader needs that the end does not hold. It is turned. Its members:
   For `repeat`, `earlier` names the match that already ran the action with the same
   arguments (VB-BUDGET).
 - **A Failed match's cause:** `cause`: `timeout`, `digest`, `statement_bound`,
-  `save_refused`, `append_refused` or `unresolved` (VB-MATCH's Failed row). A
-  `save_refused` match's `causal_parent` is its `state.write`, and an `append_refused`
+  `save_refused`, `append_refused`, `value_bound` or `unresolved` (VB-MATCH's Failed
+  row). `value_bound` is a save or an append whose spelled value or values pass 61440
+  bytes, refused by the harness before any record of it, so it names no `causal_parent`.
+  A `save_refused` match's `causal_parent` is its `state.write`, and an `append_refused`
   match's is its `state.append`. So the record ties a refused landing to the match it
   failed by `causal_parent`, and the member's `LandingRefused` answer is not a record of
   its own.
@@ -1691,10 +1703,12 @@ nothing a reader needs that the end does not hold. It is turned. Its members:
   match is the envelope's `monotonic_ns`, less `started_ns`, less `script_ns`, all from
   the record.
 
-**`turn.path` and `match` cross the state tee by the election, as every turned kind
-does, and have no floor** (section 11). Under the default election their envelopes
-cross and no payload member does, so a `held` record's English and a `released`
-record's uid reach state only where the operator's election names those paths.
+**`turn.path` and `match` cross the state tee as envelopes alone, whatever the
+election** (section 11). Their envelopes cross as every turned kind's do, and no
+election carries a member of their payloads. A payload holds the world's text (a `held`
+record's English) and facts of the run with no origin, and state takes the world's text
+only through an action's save, under VB-ORIGIN. Weaver Web and WeaverAnalysis read these
+records from the trace, not from state.
 
 **`state.clear` records the clearing of the eight tables, the thirty-third kind**,
 before a tables-form install lands their rows (`weaver-admin-operator-contract` section
@@ -1717,8 +1731,10 @@ Its payload is `StateAppend`: `table`, the declared table; `append`, the named a
 `values`, the values the append binds, spliced as one object of column to value; and
 `origin`, the origin the harness bound. It is turned. The harness authors it before it
 asks the member to run the append, so the record holds every append asked, a refused
-one included. The values' spelling is at most `STATE_WRITE_VALUE_BOUND`, 61440 bytes,
-and the recorder refuses one past it before the line takes a sequence. **It crosses the
+one included. The spelling of `values` is at most `STATE_WRITE_VALUE_BOUND`, 61440
+bytes. The harness measures that spelling before it authors the record, and a longer one
+is a Failed match, `value_bound`, with no `state.append`. The recorder refuses one past
+it before the line takes a sequence, as a second wall. **It crosses the
 tee whole under every election** (section 11), so the store's event rows hold it. The
 rebuild of a declared table from these records is written in `weaver-state-Spec` section
 3, the rebuild's own section, when it lands, and `weaver-harness-state-contract` section
@@ -2298,9 +2314,13 @@ pub enum TurnlessWrites { Refused, Admitted, Tables }
 **The turn rule for the four kinds of `state-management-spec-15`** (section 3):
 `turn.path` requires a turn, save its `answer_dropped`, which forbids one; `match` and
 `state.append` require a turn; `state.clear` forbids a turn and is refused outside
-`TurnlessWrites::Tables`, and a second one in the run is refused. The recorder reads the
-`turn.path` state from the payload's `state` member, the one place the rule reads a
-payload, since one kind spans a turned state and a turnless one.
+`TurnlessWrites::Tables`, and a second one in the run is refused. Under
+`TurnlessWrites::Tables` the recorder also refuses a turnless `state.write` before the
+run's `state.clear`, and a `state.clear` whose `tables` is not the eight of section 3 in
+their order, so the record never names a write the clear then deletes, or a clear the
+member refuses. The recorder reads the `turn.path` state from the payload's `state`
+member, the one place the rule reads a payload, since one kind spans a turned state and
+a turnless one.
 
 **`Recorder` is the crate's principal type and owns both sinks.** The emit path
 fans out to the working structure and the writer's queue in one act, so one item
@@ -3005,40 +3025,40 @@ function takes the line and the election and returns the distillate frame or `No
 remaining complete regardless, because the tee reads the stream and never thins it. The
 frame is the contract's distillate shape, the envelope whole and the elected pairs
 beside it. **A turnless `message.system` line distills whole under every election**, per
-charter section 11: `distill` matches it before the election is
-consulted and carries one pair per top-level payload member, the value that member's
-canonical JSON, so the seated prefix reaches the store as the record rendered it
-whatever the operator elected, and the election's paths for the kind add nothing to it.
-A line this crate rendered always parses, so a parse failure here is unreachable in
-custody and answered by not distilling, the guard standing against a caller outside
-custody rather than a case inside it. **A `message.restored` line distills whole too**,
-as of 2026-09-26 (#697): it is the conversation a branch's run opened under, and a
-restore from that branch rebuilds it from what custody holds, so no election may thin
-it. **A `state.write` line distills whole too**, as of the loop contract's version 3
-(`weaver-harness-loop-contract` section 2.2): it is a value a loop put into state, and
-reaching the store is its whole point, so `distill` matches it before the election is
-consulted, as it matches the turnless `message.system`, and carries one pair per
-top-level payload member, `key`, `value` and, where it stands, `origin`, each that
-member's canonical JSON. The instrument is perturbation: a write under an election that
-names no kind, `all_kinds` false and `keys` empty, distills with every pair, watched to
-fail when the floor is removed. **A `state.clear` line and a `state.append` line distill
-whole too**, by the same match before the election and one pair per top-level payload
-member (section 3): the clear's `tables`, and the append's `table`, `append`, `values`
-and `origin`. Each is a change of state, and the store's event rows must hold it
-whatever the operator elected, as they hold a write. **A `turn.path` line and a `match`
-line take the election like every turned kind**, with no floor, so the default election
-carries their envelopes and none of their payload. **A `save_point` line never
-crosses**, whatever the election, per section 3 and
-the charter's section 3: `distill` refuses the kind before the election is consulted,
-`all_kinds` and an election naming it included. **An `admin.act` line never crosses
-either**, by the same refusal and per section 3: it is admin's record of the agent,
-which the agent's loop must never read back through a holding. **A `model.unrecovered_call` line takes
-the election like every turned kind**, its envelope crossing under the default and its
-payload's paths where an election names them, no rule of its own standing here, per
-section 3, and the fragment reaches state in the conversation's view too, as the
-`UnrecoveredCall` block of the turn's `message.assistant`, wherever the election
-carries that kind's content. Two properties of the read
-carry assertions.
+charter section 11: `distill` matches it before the election is consulted and carries
+one pair per top-level payload member, the value that member's canonical JSON, so the
+seated prefix reaches the store as the record rendered it whatever the operator elected,
+and the election's paths for the kind add nothing to it. A line this crate rendered
+always parses, so a parse failure here is unreachable in custody and answered by not
+distilling, the guard standing against a caller outside custody rather than a case
+inside it. **A `message.restored` line distills whole too**, as of 2026-09-26 (#697): it
+is the conversation a branch's run opened under, and a restore from that branch rebuilds
+it from what custody holds, so no election may thin it. **A `state.write` line distills
+whole too**, as of the loop contract's version 3 (`weaver-harness-loop-contract` section
+2.2): it is a value a loop put into state, and reaching the store is its whole point, so
+`distill` matches it before the election is consulted, as it matches the turnless
+`message.system`, and carries one pair per top-level payload member, `key`, `value` and,
+where it stands, `origin`, each that member's canonical JSON. The instrument is
+perturbation: a write under an election that names no kind, `all_kinds` false and `keys`
+empty, distills with every pair, watched to fail when the floor is removed. **A
+`state.clear` line and a `state.append` line distill whole too**, by the same match
+before the election and one pair per top-level payload member (section 3): the clear's
+`tables`, and the append's `table`, `append`, `values` and `origin`. Each is a change of
+state, and the store's event rows must hold it whatever the operator elected, as they
+hold a write. **A `turn.path` line and a `match` line cross as their envelopes alone**,
+whatever the election (section 3): no election carries a member of their payloads. The
+instrument is perturbation: a run whose election names `all_kinds` true distills each
+with no pair, watched to fail when the rule is removed. **A `save_point` line never
+crosses**, whatever the election, per section 3 and the charter's section 3: `distill`
+refuses the kind before the election is consulted, `all_kinds` and an election naming it
+included. **An `admin.act` line never crosses either**, by the same refusal and per
+section 3: it is admin's record of the agent, which the agent's loop must never read
+back through a holding. **A `model.unrecovered_call` line takes the election like every
+turned kind**, its envelope crossing under the default and its payload's paths where an
+election names them, no rule of its own standing here, per section 3, and the fragment
+reaches state in the conversation's view too, as the `UnrecoveredCall` block of the
+turn's `message.assistant`, wherever the election carries that kind's content. Two
+properties of the read carry assertions.
 
 **The envelope is not electable, and no election can produce an unattributable
 row.** Every distilled event carries session, run, turn, kind, and sequence as
