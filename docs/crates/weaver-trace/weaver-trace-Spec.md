@@ -265,7 +265,15 @@ pub enum Payload {
 
 pub struct TurnStarted {
     pub request: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<TurnSource>,
+    #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
+    pub loop_name: Option<String>,
 }
+
+/// The verified dialer a turn came from, and the route that matched it
+/// (`state-management-spec-15` VB-ROUTE).
+pub struct TurnSource { pub dialer: u32, pub groups: Vec<u32>, pub route: u64 }
 
 pub struct LoopAsk {
     pub ask: String,
@@ -284,6 +292,10 @@ pub struct LoopAsk {
     pub value_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub written: Option<Written>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translate_ns: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script_ns: Option<u64>,
 }
 
 /// The write a found `read` answered, as the state member named it.
@@ -314,14 +326,16 @@ pub struct SourceRef {
 #[serde(rename_all = "snake_case")]
 pub enum Origin { Operator, External, Model, Loop, Tool, Runtime }
 
-/// One state of a turn's path (`state-management-spec-15` VB-TURN).
+/// One state of a turn's path (`state-management-spec-15` VB-LOOP).
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum TurnPath {
-    Rephrase { english: String, in_a_row: u64 },
     Held {
+        by: HeldBy,
         risky: Vec<RiskyHit>,
-        english: String,
-        ste: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        english: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ste: Option<String>,
         hold_ms: u64,
         deadline_ns: MonotonicNs,
         deadline_wall_ms: u64,
@@ -334,12 +348,16 @@ pub enum TurnPath {
         #[serde(skip_serializing_if = "Option::is_none")]
         uid: Option<u32>,
     },
-    Untranslated {},
+    Untranslated { tag: u64 },
     Withheld { by: RowRef },
     AnswerDropped { of_turn: TurnRef, of_sequence: Sequence },
 }
 
 pub struct RiskyHit { pub word: String, pub risky_verb: String }
+
+/// What held a turn: a loop's `tripwire` ask that fired, or its `hold` ask.
+#[serde(rename_all = "snake_case")]
+pub enum HeldBy { Tripwire, Hold }
 
 #[serde(rename_all = "snake_case")]
 pub enum RefusedCause { Person, HoldMs, Unload, Stop, Fault }
@@ -417,7 +435,7 @@ pub enum FailedCause {
     Unresolved,
 }
 
-/// The eight tables cleared before a tables-form install's rows land.
+/// The nine tables cleared before a tables-form install's rows land.
 pub struct StateClear { pub tables: Vec<String> }
 
 /// One row an action appended through a named append.
@@ -866,6 +884,11 @@ to: trace-payload-untagged-kind-discriminant
 `{"kind":"session.closed"}`. `turn.started` was among them until the operator's ruling
 of 2026-12-02 and carries `TurnStarted` from then: `request`, the pass's text as the
 harness received it, so the record shows what the loop was handed before any ask.
+**From the loop contract's version 6 it carries `source` and `loop`** as well
+(`weaver-harness-loop-contract` section 2.5): `source` is the frame's `dialer`, its
+`groups` as the gate read them, and `route`, the `position` of the `routes` row that
+matched (`state-management-spec-15` VB-ROUTE). `loop` is the name of the laid loop the
+route names. Both are absent on Loop 0's own turn, which no source opened.
 **Loop 0's own turn records its own user text as `request`**: the wind-down its request
 text. A `Seeding` run serves no turn, and its prompt is the run's turnless
 `message.system`. The diagnostic
@@ -1420,7 +1443,10 @@ operator's answer of 2026-12-02 to the survey's first choice: the loop refused i
 of the case `loop_broken`, carrying the break's reason line, stands directly before
 the close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`), which is
 `Stopped { reason: loop }`, or the halt's close where the pass had halted. A refusal keeps service and a break ends it,
-and the fault before the close is what tells them apart. **A decode naming an adapter by
+and the fault before the close is what tells them apart. **`StopReason` gains `Held`**,
+on the loop contract's version 6 (`weaver-harness-loop-contract` section 2.5): a pass a
+hold ended without a release closes `Stopped { reason: held }`, and the `turn.path`
+`refused` before it names the cause. **A decode naming an adapter by
 string halts `refused`** until the SPU holds a declared adapter set and switches per
 generation, on the planning seat's decision of 2026-12-03: the harness turns the name
 away without asking the SPU, so the halt stands in that decode's `loop.ask` and in the
@@ -1453,7 +1479,11 @@ whole on its `model.request`. A decode answered from a halt runs none and author
 `model.request`, so its digested arguments are then all the record keeps of that
 delta: the digest and the length, not the text. The value gives way first: the
 arguments take the digest form only where the line still passes the bound with the
-value digested. Exactly one form of each is present. **The line bound is
+value digested. Exactly one form of each is present. **A `translate` ask's record
+carries `translate_ns`**, the adapter decode's time, and **a `script` ask's carries
+`script_ns`**, the script's own time (`weaver-harness-loop-contract` section 2.5). Both
+are absent on every other `loop.ask`, never cross to the loop, and a replay sets them
+aside (that contract's section 6, step 1). **The line bound is
 `LOOP_ASK_LINE_BOUND`, 1 MiB (1048576 bytes)**, a constant of this crate beside the
 kind, over the whole rendered `loop.ask` line with its newline, on the planning seat's
 word of 2026-12-03: it matches the state member's 1 MiB answer line, keeps a turn's text
@@ -1476,31 +1506,30 @@ never `null`. **Its bound is `STATE_WRITE_VALUE_BOUND`, 61440 bytes of the value
 spelling**, a constant of this crate beside `LOOP_ASK_LINE_BOUND`, set so the value
 crosses every line on its path whole, the tee's nonblocking socket the tightest, its
 distillate kept under a third of the default send buffer (the loop contract's
-arithmetic, section 2.2). The
-recorder refuses a `state.write` whose value passes the bound, or whose key is empty or
-past 255 bytes, before the line takes a sequence, so the record holds no write the
-member could not hold whole. **It has no digest form.** The event requires a turn, and
-the recorder refuses one without, **save in a `Seeding` run**, on the operator's ruling of
-2026-12-10, whose pick on the hub reads "Admin's seed writes each entry as a write event
-in its one run and publishes the save point": there the harness authors one turnless
-`state.write` for each of the install's named entries, after the run's turnless
-`message.system` (`weaver-harness-Spec` section 6.1), and the recorder admits it turnless
-in that run alone: the harness receives the run's recorder with `TurnlessWrites::Admitted`
-under the `Seeding` binding's prompt and state forms, `TurnlessWrites::Tables` under
-its tables form, and `TurnlessWrites::Refused` under every other (section 5),
-and the turn rule reads that and nothing in the event. **An install's writes are marked
-by where they stand**, with no kind or member of their own: a turnless `state.write`
-stands only in a `Seeding` run, and a loop's always stands in a turn beside its
-`loop.ask`. **A prompt-form or state-form `Seeding` run's `load` carries no
-`lineage`**, since such an install restores no save point, and a rebuild follows the
-lineage the record names (`weaver-state-Spec` section 3), so an install's replacement
-of all of state stands on the record with no kind of its own. **A tables-form
-`Seeding` run's `load` names the save point it restored as `lineage`**, spelled as a
-serving load's, since that install restores the save point the next load would seat and
-keeps everything in it but the eight tables (`weaver-admin-operator-contract` section
-8.18). So a rebuild through it holds that save point's holdings, then the run's
-`state.clear` and its writes, and keeps every other row, entry and event, and the
-prompt, as the install does.
+arithmetic, section 2.2). The recorder refuses a `state.write` whose value passes the
+bound, or whose key is empty or past 255 bytes, before the line takes a sequence, so the
+record holds no write the member could not hold whole. **It has no digest form.** The
+event requires a turn, and the recorder refuses one without, **save in a `Seeding`
+run**, on the operator's ruling of 2026-12-10, whose pick on the hub reads "Admin's seed
+writes each entry as a write event in its one run and publishes the save point": there
+the harness authors one turnless `state.write` for each of the install's named entries,
+after the run's turnless `message.system` (`weaver-harness-Spec` section 6.1), and the
+recorder admits it turnless in that run alone: the harness receives the run's recorder
+with `TurnlessWrites::Admitted` under the `Seeding` binding's prompt and state forms,
+`TurnlessWrites::Tables` under its tables form, and `TurnlessWrites::Refused` under
+every other (section 5), and the turn rule reads that and nothing in the event. **An
+install's writes are marked by where they stand**, with no kind or member of their own:
+a turnless `state.write` stands only in a `Seeding` run, and a loop's always stands in a
+turn beside its `loop.ask`. **A prompt-form or state-form `Seeding` run's `load` carries
+no `lineage`**, since such an install restores no save point, and a rebuild follows the
+lineage the record names (`weaver-state-Spec` section 3), so an install's replacement of
+all of state stands on the record with no kind of its own. **A tables-form `Seeding`
+run's `load` names the save point it restored as `lineage`**, spelled as a serving
+load's, since that install restores the save point the next load would seat and keeps
+everything in it but the tables of `state-management-spec-15` section 8
+(`weaver-admin-operator-contract` section 8.18). So a rebuild through it holds that save
+point's holdings, then the run's `state.clear` and its writes, and keeps every other
+row, entry and event, and the prompt, as the install does.
 
 **A `state.write` crosses the state tee whole under every election**
 (section 11): it is the one kind a loop's ask authors whose payload reaches state
@@ -1666,7 +1695,7 @@ runs as the clocks do, so the replay identity sets every `admin.act` event aside
 
 **The turn's path and its matches take four kinds**, on the operator's approval of
 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16. That Spec's
-VB-TURN and VB-MATCH say what each state means, and this section says how the record
+VB-LOOP and VB-MATCH say what each state means, and this section says how the record
 spells it. All four are the harness's, `subsystem` `harness`, as `state.write` is.
 `state.clear` and `state.append` are state records, as `state.write` is. None is in the
 diagnostic vocabulary until `weaver-diagnostic-Spec` section 3.2 names it, as
@@ -1679,39 +1708,39 @@ is `TurnPath`, tagged by `state`. One kind carries every state, because a reader
 a turn by its turn and its sequence and needs no second key. Each state but one is
 turned:
 
-- `rephrase`: the adapter could not put the gate's English into STE. It carries
-  `english`, the text as the gate relayed it, and `in_a_row`, the Rephrase turns in a
-  row this one ends, counted from 1 across the run.
-- `untranslated`: the adapter could not put the model's intent into STE, so stage 7
-  finds nothing. It carries no member. Its `causal_parent` is the `model.output` that
-  holds the intent.
-- `held`: the tripwire holds the turn (VB-TRIPWIRE). It carries `risky`, each
-  `risky_words` row that fired, as `word` and `risky_verb`, in the table's key order. It
-  also carries `english`, the gate's English; `ste`, its STE; `hold_ms`, the setting it
-  ran under. It carries the deadline twice. `deadline_ns` is the harness's monotonic
+- `untranslated`: the adapter could not put the text of a loop's `translate` ask into
+  STE, or reached its token bound. It carries `tag`, the ask's tag, and its `loop.ask`
+  follows it. A loop that asks the person to rephrase does so in its reply. The record
+  is what an application counts (VB-LOOP).
+- `held`: a loop's `tripwire` or `hold` ask holds the turn (VB-TRIPWIRE). It carries
+  `by`, `tripwire` or `hold`, and `risky`, each `risky_words` row that fired, as `word`
+  and `risky_verb`, in the table's key order, empty for a `hold`. For a `tripwire` it
+  carries `english`, the text the tripwire read, and `ste` where it read that text
+  beside a translation. A `hold` carries neither. It also carries `hold_ms`, the setting
+  it ran under. It carries the deadline twice. `deadline_ns` is the harness's monotonic
   clock reading at which the hold ends unanswered: the envelope's `monotonic_ns` plus
   `hold_ms` times 1000000, both in nanoseconds, on the harness's clock
   (`state-management-spec-09` CLOCK). It is the deadline the harness keeps.
   `deadline_wall_ms` is the envelope's `wall_ms` plus `hold_ms`, a wall time in
   milliseconds and approximate, since the wall clock may step. It is the time a caller
   shows (`weaver-admin-operator-contract` section 8.17), and it ends nothing.
-- `released`: a person's release, so the turn goes on at stage 4. It carries `line`,
-  the root line the answer came by (`release-turn`), and `uid`, the uid sudo reported
-  for it (`weaver-admin-operator-contract` section 2).
+- `released`: a person's release, so the held ask returns to the loop. It carries
+  `line`, the root line the answer came by (`release-turn`), and `uid`, the uid sudo
+  reported for it (`weaver-admin-operator-contract` section 2).
 - `refused`: the hold's end with no release. It carries `cause`: `person`, `hold_ms`,
   `unload`, `stop` or `fault`. `line` (`refuse-turn`) and `uid` stand only for
   `person`. It is written before the turn's close for `stop` and `fault`, and before
   the leave goes on for `unload` (`weaver-admin-operator-contract` section 8.17).
-- `withheld`: a `stop` withheld the answer, so the gate released nothing at stage 9. It
-  carries `by`, the row that stopped it: a behaviour row as `side`, `verb` and
+- `withheld`: a `stop` withheld the answer, so the gate released nothing at the pass's
+  end. It carries `by`, the row that stopped it: a behaviour row as `side`, `verb` and
   `noun_kind`, or a supervisory rule as `id`. Its `causal_parent` is that row's `match`.
   Where two stop rows fire in one turn, `by` names the first, the `acted` match of the
-  lower sequence, and every other stands as its own `acted` match whose `action_kind`
-  is `stop`.
-- `answer_dropped`: a late answer an unload dropped before any turn's stage 5 took it
-  (VB-TURN). It is the one **turnless** state, since no turn stands when an unload drops
-  it. It names the answer's turn as `of_turn` and its `match` as `of_sequence`, and it
-  stands before the run's `save_point` and `unload`.
+  lower sequence, and every other stands as its own `acted` match whose `action_kind` is
+  `stop`.
+- `answer_dropped`: a late answer an unload dropped before any pass's `carried` took
+  it (VB-LOOP). It is the one **turnless** state, since no turn stands when an unload
+  drops it. It names the answer's turn as `of_turn` and its `match` as `of_sequence`,
+  and it stands before the run's `save_point` and `unload`.
 
 **Between a turn's `held` and the hold's end, the turn authors nothing of its own**,
 since nothing runs while it is held. Two run-level records may stand there: a `fault`
@@ -1742,9 +1771,9 @@ members:
   longer text at the last character boundary within the bound and writes the whole
   text's length as `text_bytes`, absent where nothing was cut. The recorder refuses a
   `text` past the bound before the line takes a sequence, as a second wall. It is the
-  text the pass read: the input's STE after the tripwire for `gate_input`, the intent's
-  STE for `model_output`, the action's answer for `state_output`, and the text the rule
-  read for `supervisory`. **An answer whose external tool or named query translates
+  text the pass read: for `gate_input` and `model_output`, the `text` its `lookup` ask
+  handed it; the action's answer for `state_output`; and the text the
+  rule read for `supervisory`. **An answer whose external tool or named query translates
   returns** (a named query's where the answer is marked `external`) keeps the answer
   as it was returned in `text`, and the lookup reads its `translation`, on the same
   record: the STE (`{"ste": ...}`, under the same bound and cut as `text`), or
@@ -1752,8 +1781,8 @@ members:
   (`state-management-spec-15` VB-TOOLS). Both are absent on every other record. Every
   pass writes at least one record, a `no_match` with no `pair` where the text held none,
   so a reader can show why a pair matched or why a pass found none. A `held` record's
-  `ste` is the same text as its turn's `gate_input` pass reads, written there because
-  the pass runs only after the hold.
+  `ste`, where the tripwire read one, is the STE of the `translate` ask its `tripwire`
+  ask named.
 - **The pair's place:** `at`, the pair's place in its text's queue, from 0 (VB-QUEUE),
   and `pair` (`verb`, the `noun` as found, and its `noun_kind`), absent where the text
   held no pair, whose one `no_match` record has `at` 0. A supervisory match has no pair
@@ -1796,20 +1825,22 @@ facts of the run with no origin, and state takes the world's text only through a
 action's save or append, under VB-ORIGIN. Weaver Web and WeaverAnalysis read these
 records from the trace, not from state.
 
-**`state.clear` records the clearing of the eight tables, the thirty-third kind**,
-before a tables-form install lands their rows (`weaver-admin-operator-contract` section
-8.18). Its payload is `StateClear`, whose `tables` names the eight in
-`state-management-spec-15` section 8's order: `vocabulary`, `gate_input`,
-`state_output`, `model_output`, `supervisory`, `risky_words`, `tools`, `settings`. It is
-turnless, and only a tables-form `Seeding` run authors it: the recorder admits it under
-`TurnlessWrites::Tables` alone (section 5). It stands once in that run, directly after
-the `admin.act` records, before the run's first `state.write`. The member deletes every
-row of the eight tables in one transaction with the record's event row, and refuses a
-`state.clear` whose `tables` is not exactly those eight in that order. So the record
-never names a clear the member did other than as named. **It crosses the tee whole
-under every election** (section 11), as `state.write` does. A tables-form run is told
-from the other two `Seeding` forms on the record by its `load`'s `lineage` and by this
-record. A prompt-form or state-form run names neither.
+**`state.clear` records the clearing of the tables of `state-management-spec-15` section
+8, the thirty-third kind**, before a tables-form install lands their rows
+(`weaver-admin-operator-contract` section 8.18). Its payload is `StateClear`, whose
+`tables` names the tables of that section the laid schema declares, in its order: the
+nine, `vocabulary`, `gate_input`, `state_output`, `model_output`, `supervisory`,
+`risky_words`, `tools`, `settings` and `routes`, or `routes` alone where the schema
+declares none of the eight vocabulary tables. It is turnless, and only a tables-form
+`Seeding` run authors it: the recorder admits it under `TurnlessWrites::Tables` alone
+(section 5). It stands once in that run, directly after the `admin.act` records, before
+the run's first `state.write`. The member deletes every row of those tables in one
+transaction with the record's event row, and refuses a `state.clear` whose `tables` is
+not exactly those its schema declares, in that order. So the record never names a clear
+the member did other than as named. **It crosses the tee whole under every election**
+(section 11), as `state.write` does. A tables-form run is told from the other two
+`Seeding` forms on the record by its `load`'s `lineage` and by this record. A
+prompt-form or state-form run names neither.
 
 **`state.append` records one row an action appended, the thirty-fourth kind**, on the
 operator's approval of 2026-12-16 at 01:06 UTC (`state-management-spec-15` VB-APPEND).
@@ -2409,11 +2440,11 @@ pub enum TurnlessWrites { Refused, Admitted, Tables }
 `state.append` require a turn; `state.clear` forbids a turn and is refused outside
 `TurnlessWrites::Tables`, and a second one in the run is refused. Under
 `TurnlessWrites::Tables` the recorder also refuses a turnless `state.write` before the
-run's `state.clear`, and a `state.clear` whose `tables` is not the eight of section 3 in
-their order, so the record never names a write the clear then deletes, or a clear the
-member refuses. The recorder reads the `turn.path` state from the payload's `state`
-member, the one place the rule reads a payload, since one kind spans a turned state and
-a turnless one.
+run's `state.clear`, and a `state.clear` whose `tables` is neither the nine of section 3
+nor `routes` alone, in their order, so the record never names a write the clear then
+deletes, or a clear the member refuses. The recorder reads the `turn.path` state from
+the payload's `state` member, the one place the rule reads a payload, since one kind
+spans a turned state and a turnless one.
 
 **`Recorder` is the crate's principal type and owns both sinks.** The emit path
 fans out to the working structure and the writer's queue in one act, so one item
