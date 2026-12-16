@@ -173,6 +173,9 @@ fn a_named_append_proves_at_open() {
     );
 }
 
+/// One change to a parsed schema file.
+type Change = fn(&mut SchemaFile);
+
 fn append_refusal(change: impl FnOnce(&mut SchemaFile)) -> String {
     let mut schema = ledger_schema("");
     change(&mut schema);
@@ -192,7 +195,7 @@ fn append_refusal(change: impl FnOnce(&mut SchemaFile)) -> String {
 /// open whole as `append-refused`, for its own reason.
 #[test]
 fn an_append_out_of_the_rules_refuses_the_open() {
-    let cases: [(fn(&mut SchemaFile), &str); 6] = [
+    let cases: [(Change, &str); 6] = [
         (
             |s| s.append[0].table = "routes".into(),
             "is one of the nine",
