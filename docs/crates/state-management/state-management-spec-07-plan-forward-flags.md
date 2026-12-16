@@ -19,6 +19,12 @@ previous serving contract remains applicable. Reason: state holds the plan and
 validates transition evidence, while the caller chooses review and progression. R20-12
 removes that orchestration from this Spec. [PLAN-1 through PLAN-6, SORT-1]
 
+**Plan steps are parked until after January**, on the operator's approval of 2026-12-16
+at 20:22 UTC. The harness refuses every plan effect (`weaver-harness-Spec-amendment`
+HARNESS-MARKS), and the clauses below stand unbuilt until they come back. Meanwhile an
+agent records a fact through a behaviour row's save (`state-management-spec-15`
+VB-SAVE). [PLAN-1]
+
 The baseline is 2eb5c5a2. Admin accepts fixed command lines and no stdin. The only
 external execution tool is the confined sh grant. The harness does not execute programs.
 The revised carriers below extend those interfaces, rather than inventing a management
@@ -67,7 +73,8 @@ instruction must classify as exactly one statement. [PLAN-1, PLAN-5, PLAN-6]
 The typed operation is authoritative. There is no second free prose description whose
 equivalence the harness must guess. Task and instruction strings are the exact STE100
 content to check and file. Model creation takes each accepted binding in Spec 02's
-EffectiveEmission order as one step instruction. The original pass must finish
+EffectiveEmission order as one step instruction, and no classifier supplies one now,
+so model creation is parked with the plan. The original pass must finish
 Completed, with nonempty statements and attempted_call false. The candidate remains a
 proposal until lock. [PLAN-1, PLAN-5, CLASS-2]
 

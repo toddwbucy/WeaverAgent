@@ -1029,7 +1029,9 @@ of 2026-12-14:
   always triggers write that file to disk."
 
 **VB-SAVE. The agent's state is written only by the actions rows name.** Appends are
-allowed and no table is dropped.
+allowed and no table is dropped. **A behaviour row's save is how an agent records a
+fact** while marks and plan steps stay parked until after January, on the operator's
+approval of 2026-12-16 at 20:22 UTC (Spec 06 and Spec 07 section 0).
 
 - **A save goes through the harness's `state.write` path**, the path a loop's `write`
   takes today (`weaver-harness-loop-contract` section 2.2, row 8). The trace records the
@@ -1288,16 +1290,28 @@ the planning seat's rulings of that day on A3's nine items):
   remaining clauses, classifier repair and the gate check retire, and tool returns
   cite VB-TOOLS.
 
-**Open after the retirements, each for a ruling:**
+**Written in the recall and marks pull request** (act S15-A, A3c, 2026-12-16), on the
+planning seat's ruling of that day on recall and the operator's approval of 20:22 UTC
+on marks:
 
-- What opens a recall pair, and what supplies its subject, now that no classifier
-  binds a recall verb (Spec 02 RECALL, Spec 05's recall bindings, Spec 08's recall
-  binding of invalid shape, `weaver-state-Spec-amendment` section 1,
-  `weaver-internal-Spec-amendment` HARNESS-RECALL, `contract-amendments.md` section 2).
-- Statement filings and the plan path, which still take classifier bindings behind
-  the kept refusal of marks and plan effects (Spec 05 PAIR-OPEN and PAIR-FILE, Spec 07,
-  Spec 08's checked Binding list, the foundation's catalog), with whether marks come
-  back.
+- **Recall.** A loop reaches recent history by its `recall` ask, and a noun's history
+  only through a behaviour row whose action is a named query receiving the noun (section
+  3), the operator wiring either. The noun recall pair, its lane and request, its
+  opening checks at filing and adoption, `weaver-internal::recall::query` and the
+  internal amendment retire: the PRD READ-3 and its glossary row, Spec 02 RECALL, Spec
+  05, Spec 08, `weaver-state-Spec-amendment` section 1 and STATE-ADOPT,
+  `weaver-types-Spec-amendment` TYPES-PAIRS, `weaver-harness-Spec-amendment`,
+  `contract-amendments.md` section 2, `charter-amendments.md` INTERNAL-RECALL and
+  `weaver-internal-Spec-amendment`. The harness amendment's HARNESS-RECALL, which turns
+  a checked read into the trace's recall record, stands.
+- **Marks and plan steps are parked until after January**, not retired. Statement
+  filings, the plan from bindings and Spec 08's binding list are parked with them, and
+  HARNESS-MARKS keeps refusing every mark and plan effect until then (Spec 06 and Spec
+  07 section 0, the foundation's FOUNDATION-OWNERS). A behaviour row's save is how an
+  agent records a fact meanwhile (VB-SAVE).
+- **A pair's statement is optional** meanwhile (Spec 05 PAIR-IDENTITY, PAIR-OPEN,
+  PAIR-FILE and PAIR-READ). A pair that names no statement is filed with none and is in
+  no statement's read until statement filings come back.
 
 **Carried by the code act of step 3, which names each in its body:**
 
@@ -1308,6 +1322,13 @@ the planning seat's rulings of that day on A3's nine items):
   raised with it before the code act.
 - The code that retires the `state-management.ste100` election, its checker bin and
   every code path gated on it, as the documents written in A3 (above) read.
+- The code that A3c's documents (above) read: `PairLane::Recall`,
+  `PairRequest::Recall` and `SortAct::Recall` retired in `weaver-types`, the trace and
+  the store; `tool_pair.statement_id` nullable and its `lane` without `recall`, in
+  `schema::DDL`, the state amendment's literal and their test together; the store's
+  recall opening checks at filing and adoption (`recall_matches_statement`);
+  PairStarted's statement optional; and `weaver-internal`'s `recall` module with the
+  harness's dependency on it and its manifest test's allowed set.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,

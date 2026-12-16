@@ -590,27 +590,13 @@ ruling of 2026-11-02 on #437 (Q7) is lifted on the planning seat's ruling of 202
 and VB-ROUTE and `state-management-spec-15` section 7 replace it. [CLASS-3, STORE-2,
 PAIR-1, PAIR-3]
 
-**RECALL.** No classifier Binding exists, so no model-output statement requests the
-noun-history action by a recall key (`state-management-spec-15` section 11). The read
-itself stands. `weaver-internal::recall::query(subject)` is a pure constructor
-returning a borrowed RecallQuery or EmptySubject. It is not a new `sh` tool-set entry
-or a new gate tool. The harness owns the state socket, executes the foundation's noun
-query and records its answer as recall. The helper owns no socket, clock or store.
-Reason: READ-3 fixes the action and lets the caller supply only the subject. [READ-1,
-READ-3, SEAM-3]
-
-A conforming internal call uses the pair amendment's send/return accounting and the
-store's bounded read result. A refused read completes that valid pair with its typed
-refusal, never an empty successful history. A valid pair's result can be placed only in
-a later decode round, through the existing tool-result grant. It supplements the
-automatic retrieval floor. This adds one framework internal member and amends the
-calculator-only cap explicitly in section 8. It does not advertise a callable schema or
-enlarge the merged tool registry beyond sh. [READ-2, READ-3, PAIR-1, CAP-4]
-
-The exact constructor, borrow and refusal representations are INTERNAL-QUERY and
-HARNESS-RECALL in the [internal amendment][internal]. That amendment also names the
-harness dependency-set change and its instruments. It carries no store implementation
-into the library. [READ-3, SEAM-3]
+**RECALL.** Retired, on the planning seat's ruling of 2026-12-16: no classifier binds a
+recall key, so no recall pair opens and no internal recall call runs. A loop reaches
+recent history by its `recall` ask, and a noun's history only through a behaviour row
+whose action is a named query receiving the noun (`state-management-spec-15` section
+3), the operator wiring either (READ-3). The [internal amendment][internal]'s
+INTERNAL-QUERY and HARNESS-RECALL retire with it. The scheme's `recall_keys` stays in
+the scheme's bytes, and nothing reads it. [READ-1, READ-3, SEAM-3]
 
 **RECALL-REFUSAL.** Retired with classifier repair, on the planning seat's ruling of
 2026-12-16: it rested on an accepted recall Binding's shape, and no classifier supplies
@@ -636,7 +622,7 @@ measured under O02-3, and the lookup's time is measured under
 | INPUT, REUSE | Gate-to-worker integration with byte/UID substitution, queued input and held trace capacity | Parse content in gate, open a turn early, trust payload origin, reuse changed text or remint a cancelled token |
 | OUTPUT-UNIT, EFFECTIVE-EMISSION | Mixed Text/ToolCall messages with sparse indices and a recorded change | Renumber indices, reorder or drop a Text block from Y, or use Y before its change is Recorded |
 | DECISION-BARRIER | Pair receipts held behind trace pressure, stop/leave and fake-clock cases | Dispatch before the required receipts, renew the deadline on partial traffic, or run the wait during decode or tool execution |
-| TOOL-STATEMENT, RECALL | Pair and read-port doubles, shell schema regression, real pure helper tests | Dispatch before the filing acknowledgment, register recall at gate or omit the internal return |
+| TOOL-STATEMENT | Pair and read-port doubles, shell schema regression | Dispatch before the filing acknowledgment |
 
 Every behavioral invariant above must fail under the named removal or inversion. Type
 properties use compile-fail or manifest checks. Review-only claims state the review
@@ -653,11 +639,10 @@ inside a code PR. [FLOW-7, CLASS-8, October 18 A1, R10]
 | Owning document and clause | Text to add or replace |
 | --- | --- |
 | weaver-types-PRD section 2.3 and Spec sections 2 and 4 | Add template types and certificate validation. The legacy label trio is neither removed nor reinterpreted. |
-| weaver-harness-PRD sections 2 and 4, Spec sections 1, 2.1 and 6 | Add typed template construction, the input state table and the decision barrier. Permit the pure weaver-internal recall constructor as a member dependency. Legacy Ports::classify retains its separate semantics through the shared pump. |
+| weaver-harness-PRD sections 2 and 4, Spec sections 1, 2.1 and 6 | Add typed template construction, the input state table and the decision barrier. Legacy Ports::classify retains its separate semantics through the shared pump. |
 | weaver-trace-PRD section 3 and Spec section 3 | Keep refusal for refused operations. Legacy classify.request/classify.output remain label traffic. |
 | weaver-admin-PRD sections 2 and 4.1, Spec sections 4, 6 and 9 | Inventory the protected scheme, carry its exact bytes at enter and validate the seed certificate. Admin runs no conformance model. All load work consumes the existing remaining load budget. |
 | weaver-gate-world-contract sections 2 and 3 and gate Spec section 4 | At foundation cutover retire the role system seeding line. Harness refuses a request of bad shape before a turn, returning kind/refusal reason with no run or turn. Gate relays those lines unread and keeps its existing credential and size checks. |
-| weaver-internal-PRD section 2 and Spec sections 1, 2 and 5 | Add the pure noun-query constructor under READ-3 as the second framework member. It accepts only the subject and has no dependencies or I/O. Harness dispatches the query on its existing store seam. No new shell or gate registry entry is created. |
 | harness loop documents and Rust worker contract | After cutover all serving input uses AcceptedInput. Every loop instruction follows TEMPLATES and INSTRUCTION-METADATA, including LOOKUP-OFFER. Every generation follows DECISION-BARRIER. No loop synthesizes the boot system prompt or dispatches a pending call. |
 
 The SPU's rows this table carried, the [harness-SPU STE100 contract][ste100-contract]

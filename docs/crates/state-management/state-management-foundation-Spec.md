@@ -157,11 +157,13 @@ before landing. This documentation pass changes no deploy implementation.
 tee takes its copy and applies only the validated envelope declaration. No classifier
 labels a statement, so the harness files no statement in serving (HARNESS-LEDGER), and
 the lookup of `state-management-spec-15` section 5 stands where the classifier stood.
-The harness carries a complete pair item on the store's one serving channel. The member
-commits its content and index atomically, then returns its source-matched receipt. Reads
-use that same owner and return held content without filing it again. Reason: the fixed
-verbs and single-feed rule need one accountable owner at each handoff. [FLOW-1, FLOW-2,
-TAP-1, TAP-4, SEAM-1, SEAM-2, STORE-8]
+Statement filings are parked, not retired, until after January, with marks and plan
+steps, on the operator's approval of 2026-12-16 at 20:22 UTC. The harness carries a
+complete pair item on the store's one serving channel. The member commits its content
+and index atomically, then returns its source-matched receipt. Reads use that same owner
+and return held content without filing it again. Reason: the fixed verbs and single-feed
+rule need one accountable owner at each handoff. [FLOW-1, FLOW-2, TAP-1, TAP-4, SEAM-1,
+SEAM-2, STORE-8]
 
 The seeded system prompt is the sole pre-agent insertion. At load it is read into the
 head once, before the user channel opens. The trace head records the deployment and
@@ -246,11 +248,11 @@ and TRACE-CAPACITY specify those distinct claims. [FLOW-2, FLOW-3, FLOW-4, FLOW-
 DDL. Source counters keep their unsigned representation, and the store's increasing
 content ID orders inherited history and this session's filings. Each statement holds its
 complete Text block, bindings and pointer spans. Each pair holds its complete
-start/terminal block and its request-statement reference. The noun and verb indexes
-support the opposite read/write entry points. Exact structured matches use BINARY bytes,
-not normalization or semantic nearness. Reason: retrievable pairs are an index into
-retained content, not a second text store with independent ordering. [STORE-2 through
-STORE-5, READ-1, READ-4]
+start/terminal block and its request-statement reference where it names one (Spec 05
+PAIR-IDENTITY). The noun and verb indexes support the opposite read/write entry points.
+Exact structured matches use BINARY bytes, not normalization or semantic nearness.
+Reason: retrievable pairs are an index into retained content, not a second text store
+with independent ordering. [STORE-2 through STORE-5, READ-1, READ-4]
 
 The initial catalog now includes Spec 06's mark, prefix and finalized-member tables.
 Licensed mark and plan statements carry copied context and atomic effects. The plan
@@ -945,7 +947,7 @@ SEAM-3, FLOW-7, October 18 A1]
 | weaver-trace Spec 3/5/6/9/10/11 | [Envelope, registry, tee, writer capacity and load/result evidence](weaver-trace-Spec-amendment.md) |
 | weaver-state Spec 2/3/4/5/6 | [Schema, atomic writes, read service, seeded adoption and member capture](weaver-state-Spec-amendment.md) |
 | weaver-spu Spec 1/4.2/4.3/5/6/9/10/new 12 | [Placement/rendering near side and the retired STE100 checker bin](weaver-spu-Spec-amendment.md) |
-| weaver-internal Spec 1/2/5 and harness Spec 1/6 | [Pure recall constructor and the exact dependency/query consumer](weaver-internal-Spec-amendment.md) |
+| weaver-internal Spec 1/2/5 and harness Spec 1/6 | [Pure recall constructor, retired](weaver-internal-Spec-amendment.md) |
 | weaver-harness Spec 2/3/4/6/7/8 | [Authoring, loops, the retired classifier port, single owner, waits and halt](weaver-harness-Spec-amendment.md) |
 | weaver-admin Spec 3.0/4/6/9/10 | [Custody, fixed verbs, load/save/selection and unclean recovery](weaver-admin-Spec-amendment.md) |
 | Gate and diagnostic Specs | [Gate interruption and refused input](weaver-gate-Spec-amendment.md), [diagnostic conversion and isolation](weaver-diagnostic-Spec-amendment.md) |

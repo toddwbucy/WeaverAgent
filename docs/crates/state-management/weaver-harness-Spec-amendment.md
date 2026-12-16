@@ -1250,12 +1250,9 @@ the channel instead. Closure drops the member's cursor. The adapter never guesse
 from the request counter. Reason: release acts only on an acquired snapshot, and cleanup
 cannot restart the read's bound. [STORE-8, READ-1, FLOW-3, SEAM-3, CLASS-8]
 
-The query itself creates no ledger entry. A model's inward recall call separately
-records its request and terminal pair under Spec 05. That terminal may contain the
-complete read result, but its nested held statements keep their original source
-identities and are not parsed into fresh statement filings. The new pair records that
-the recall occurred. The recall event and placed message.tool_result remain excluded
-from admission. [STORE-2, STORE-8, READ-3, PAIR-1, PAIR-3]
+The query itself creates no ledger entry, and no inward recall pair opens (Spec 02
+RECALL). The recall event and placed message.tool_result remain excluded from
+admission. [STORE-2, STORE-8, PAIR-1, PAIR-3]
 
 The read-client fixture covers an initial refusal, a later page refusal after snapshot
 acquisition, success and a failed seam. It observes respectively no release, one
@@ -1385,12 +1382,11 @@ reading held traffic and authoring new traffic require different authority. [FLO
 STORE-8, PAIR-3, PLACE-1]
 
 Every unit includes Spec 06's SourceMapEntry array. Map each exact stored Text interval
-to its new canonical interval, each external/review request to its whole ToolCall, each
-recall request to its complete request Text, and each return to its whole ToolResult.
-Preserve repeated span locations, and require the ordered distinct mapped materials to
-equal sources. Neither a missing map nor a plausible equal-text substitution is usable.
-SourceMapEntry is local to the unit. Only place allocates Message occurrence IDs.
-[STORE-3, MARK-6, PAIR-4, PLACE-4]
+to its new canonical interval, each external/review request to its whole ToolCall, and
+each return to its whole ToolResult. Preserve repeated span locations, and require the
+ordered distinct mapped materials to equal sources. Neither a missing map nor a
+plausible equal-text substitution is usable. SourceMapEntry is local to the unit. Only
+place allocates Message occurrence IDs. [STORE-3, MARK-6, PAIR-4, PLACE-4]
 
 Sort receives immutable SelectedUnit and read/measure adapters only. Its source coverage
 test is Spec 08's COVERAGE. Place verifies result-unit request coverage under Spec 06's
@@ -1467,7 +1463,9 @@ HARNESS-PLAN-PORTS operation returns PlanOperationRefused with case invalid_targ
 null read_code, since no task scope exists. Reads, turns and wind-down stay available. A
 fixture calls begin_task and a plan port and requires each refusal with no wait, and
 removing the guard must make it reach the bound instead. This is the operator's ruling
-of 2026-11-02 on #437 (Q3). [MARK-1, PLAN-2, FLOW-4, STORE-2]
+of 2026-11-02 on #437 (Q3), and the refusal stands until after January, on the
+operator's approval of 2026-12-16 at 20:22 UTC, when marks and plan steps may come back.
+[MARK-1, PLAN-2, FLOW-4, STORE-2]
 
 Spec 07 invokes the remaining mark helpers through its plan effects. Before closure it
 freezes a source frontier and waits for every disposition through it. Only filed content

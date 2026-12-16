@@ -62,11 +62,10 @@ one statement inside a multi-statement block. [STORE-3, PLAN-1, PLAN-3, FLOW-8, 
 For each selected Text interval, source_map names its exact unit-local Message and
 block, with start zero and end equal to the selected byte length. MaterialRef keeps the
 absolute stored interval. Whole-span repetitions retain their separate map entries. A
-pair request maps to its whole ToolCall block, or to the request Text interval for
-inward recall. Its returned reference maps to the whole ToolResult block. A result unit
-maps only its returned reference. No map entry names a schema wrapper or an assistant
-answer that has not yet occurred. The adapter validates these locations before returning
-a grant. [STORE-3, PAIR-4, MARK-6, PLACE-4]
+pair request maps to its whole ToolCall block. Its returned reference maps to the whole
+ToolResult block. A result unit maps only its returned reference. No map entry names a
+schema wrapper or an assistant answer that has not yet occurred. The adapter validates
+these locations before returning a grant. [STORE-3, PAIR-4, MARK-6, PLACE-4]
 
 | Unit | Required material | Canonical messages and coverage |
 | --- | --- | --- |
@@ -87,19 +86,16 @@ Text reconstruction creates one Message with one Text block per selected interva
 message.assistant has role assistant. message.user, loop.instruction, plan.event,
 step.outcome, sort.decision and state.mark have role user. These are source-kind rules,
 not caller-supplied roles. A seed interval is already in the permanent head and cannot
-be appended as a unit. Reading it remains legal, including as data inside an explicit
-recall return. An attempt to append the system span refuses the operation as
-invalid_span. No second system prompt is generated. [PROMPT-1, PLACE-1, PERSIST-6,
-FLOW-8]
+be appended as a unit. Reading it remains legal. An attempt to append the system span
+refuses the operation as invalid_span. No second system prompt is generated. [PROMPT-1,
+PLACE-1, PERSIST-6, FLOW-8]
 
 For each non-result unit, expand pair attachments immediately after their owning Text
 interval, once per CallId within the unit. External requests add an assistant Message
 containing one ToolCall with the exact held name and arguments. Review requests add the
-same record with name sh and the exact held command. Inward recall adds no ToolCall,
-since its already selected STE100 statement is the complete request. Add the terminal as
-one role tool_result Message containing one whole ToolResultBlock. sources includes
-request and returned for every such pair, even for a recall request represented by its
-Text alone. [PAIR-3, PAIR-4, READ-4]
+same record with name sh and the exact held command. Add the terminal as one role
+tool_result Message containing one whole ToolResultBlock. sources includes request and
+returned for every such pair. [PAIR-3, PAIR-4, READ-4]
 
 The terminal's non-null ToolOutcome uses the same pure formatting function as
 tools.rs::ToolResult::granted. Factor that formatting into a private helper shared by
@@ -186,11 +182,12 @@ R20-12]
 ## 2. Deterministic selection mechanic
 
 **SUBJECTS.** noun_keys(bindings) returns unique noun bytes sorted by UTF-8 order. It
-accepts the checked Binding list from Spec 02, reads every noun and performs no model
-call. An empty list returns an empty key list. The caller may pass a nonempty result to
-STATE-READ's subjects selector. STATE-SUBJECTS owns that query, including its
-complete-block and complete-pair rules. No query is started automatically by this
-function. [READ-1, READ-2, STORE-4, R20-12]
+accepts a checked Binding list, reads every noun and performs no model call. No
+classifier supplies one now, so its caller is parked with the statement filings until
+after January (`state-management-spec-15` section 11). An empty list returns an empty
+key list. The caller may pass a nonempty result to STATE-READ's subjects selector.
+STATE-SUBJECTS owns that query, including its complete-block and complete-pair rules. No
+query is started automatically by this function. [READ-1, READ-2, STORE-4, R20-12]
 
 **STATEMENT-READ.** The statement adapter takes one StatementRef, uses the foundation's
 statement selector and returns the exact binding interval and its complete pairs as a
@@ -300,12 +297,11 @@ boundary_unavailable. selected_refs follows placement order. dropped_refs follow
 candidate evaluation order, with wholly covered mandatory units first. No reason permits
 truncating a return. [SERVE-2, READ-2, PAIR-4, COST-4]
 
-SortAct is externally tagged tool {call_id:CallId,statement:StatementRef}, recall
-{call_id:CallId,statement:StatementRef}, or answer {source:SourceBlockId}. Tool and
-recall IDs use Spec 05's original-emission ordinal rules before their pair start. Answer
-references name each accepted Text block of a final answer in source order. The caller
-chooses where the returned acts go. No sort record opens a pair. [OUT-1, OUT-2, PAIR-1,
-STRAT-2]
+SortAct is externally tagged tool {call_id:CallId,statement:StatementRef} or answer
+{source:SourceBlockId}. Tool IDs use Spec 05's original-emission ordinal rules before
+their pair start. Answer references name each accepted Text block of a final answer in
+source order. The caller chooses where the returned acts go. No sort record opens a
+pair. [OUT-1, OUT-2, PAIR-1, STRAT-2]
 
 state.sort.measurement carries SortMeasurement {assembly_id:DecimalU64,
 candidate_count:DecimalU64,selected_count:DecimalU64,mandatory_tokens:Option<u64>,
@@ -331,16 +327,14 @@ identity_sort(source:SourcePosition,acts:Vec<SortAct>) returns the same complete
 acts and its outbound decision record. Its private input adapter accepts only checked
 statement and request identities from Spec 02. Unknown, duplicated or foreign-source
 identities refuse invalid_candidate. This first implementation performs no ranking,
-authorization or dispatch. Spec 02 RECALL-REFUSAL is retired with classifier repair
-(HARNESS-RECALL-REFUSAL). An accepted recall binding with invalid operation shape opens
-no pair (Spec 05 PAIR-OPEN) and stays outside the conforming request list, so its CallId
-cannot construct a SortAct::Recall. If the caller selects its Text block as answer
-material, the existing SortAct::Answer carries that block's SourceBlockId under the
-ordinary source-order rule. No SortAct carries a bare StatementRef, and retaining a
-statement does not automatically select an Answer act. Sort never converts such an ID
-into a pair or chooses a final-answer policy. More criteria require an explicit Spec
-addition. Reason: a sort selects acts, while execution remains with the caller and the
-relevant permission boundary. [OUT-1, OUT-2, SORT-1, SORT-4]
+authorization or dispatch. No recall pair opens (Spec 02 RECALL), so no SortAct carries
+one. If the caller selects a Text block as answer material, SortAct::Answer carries that
+block's SourceBlockId under the ordinary source-order rule. No SortAct carries a bare
+StatementRef, and retaining a statement does not automatically select an Answer act.
+Sort never converts such an ID into a pair or chooses a final-answer policy. More
+criteria require an explicit Spec addition. Reason: a sort selects acts, while execution
+remains with the caller and the relevant permission boundary. [OUT-1, OUT-2, SORT-1,
+SORT-4]
 
 **SELECTION-STATES.** One selection owns its immutable prefix and candidate snapshot
 until its result or refusal. The port does not hold an open store cursor while
@@ -374,8 +368,7 @@ and complete SPU measures. [FALS-4, SORT-4, PLACE-5]
 **AMENDMENTS.** Types Spec sections 2 and 4 gain the request, criterion and result
 shapes under TYPES-SERVING. Harness Spec sections 5, 6 and 8 gain HARNESS-SORT, which
 implements this port and its trace-before-use guard. Trace Spec section 3 owns
-TRACE-SORT and the serialize-only record mirrors. Internal Spec sections 1, 2 and 5
-retain recall as a separate query consumer. No basic-inference-loop replacement or
+TRACE-SORT and the serialize-only record mirrors. No basic-inference-loop replacement or
 deployment strategy table is part of this act. Foundation section 1 owns retirement of
 old recall readers and deploy instructions. [SORT-1, SORT-4, READ-3, R20-12]
 
