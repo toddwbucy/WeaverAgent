@@ -367,7 +367,14 @@ fn non_layer_tensors_are_charged_by_class() {
 #[test]
 fn a_hybrid_architecture_keeps_the_even_fraction() {
     let scratch = Scratch::new("hybrid");
-    for architecture in ["qwen35", "qwen35moe", "nemotron_h", "nemotron_h_moe"] {
+    for architecture in [
+        "qwen35",
+        "qwen35moe",
+        "nemotron_h",
+        "nemotron_h_moe",
+        "inkling2_loop",
+        "deepseek4",
+    ] {
         let tensors: &[(&str, &[u64], u32)] = &[("blk.0.attn_norm.weight", &[64], F32)];
         let path = scratch.write(
             &format!("{architecture}.gguf"),

@@ -168,10 +168,10 @@ impl Reader {
 pub(crate) const ARRAY_CAPTURE: u64 = 4096;
 
 /// The tensor types the pinned engine defines (`ggml.h` at the vendored
-/// `e21cdc11`), each with its block's element count and byte size, from
+/// `1579b0254`, llama.cpp v1.1.1, on the trial branch), each with its block's element count and byte size, from
 /// `ggml.c`'s type traits. The test pins every row against the engine's own
 /// `ggml_blck_size` and `ggml_type_size`.
-pub(crate) const TYPE_SIZES: [(u32, u64, u64); 34] = [
+pub(crate) const TYPE_SIZES: [(u32, u64, u64); 36] = [
     (0, 1, 4),      // F32
     (1, 1, 2),      // F16
     (2, 32, 18),    // Q4_0
@@ -206,6 +206,8 @@ pub(crate) const TYPE_SIZES: [(u32, u64, u64); 34] = [
     (39, 32, 17),   // MXFP4
     (40, 64, 36),   // NVFP4
     (41, 128, 18),  // Q1_0
+    (42, 64, 18),   // Q2_0
+    (43, 1, 1),     // F8_E4M3
 ];
 
 impl Tensor {

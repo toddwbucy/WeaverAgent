@@ -120,10 +120,11 @@ impl Request {
 pub(crate) fn attach_before_use<C, A, E>(
     context: C,
     adapter: Option<&A>,
-    attach: impl FnOnce(&C, &A) -> Result<(), E>,
+    attach: impl FnOnce(&mut C, &A) -> Result<(), E>,
 ) -> Result<C, E> {
+    let mut context = context;
     if let Some(adapter) = adapter {
-        attach(&context, adapter)?;
+        attach(&mut context, adapter)?;
     }
     Ok(context)
 }

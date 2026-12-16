@@ -548,13 +548,18 @@ impl Resident {
         let _ = text;
         match &self.model {
             #[cfg(feature = "gguf")]
-            LoadedModel::Gguf(model) => model
+            // The engine's vocabulary at v1.1.1: no leading special token,
+            // specials parsed, as `str_to_token(.., AddBos::Never)` called
+            // `llama_tokenize` before. The call cannot fail any more: the
+            // old one refused a text with an interior NUL, and this one
+            // hands the engine the text's bytes as they are.
+            LoadedModel::Gguf(model) => Ok(model
                 .model()
-                .str_to_token(text, llama_cpp_2::model::AddBos::Never)
-                .map(|tokens| tokens.into_iter().map(|t| TokenId(t.0 as u32)).collect())
-                .map_err(|error| DecodeFault::Engine {
-                    detail: error.to_string(),
-                }),
+                .vocab()
+                .tokenize(text.as_bytes(), false, true)
+                .into_iter()
+                .map(|t| TokenId(t.0 as u32))
+                .collect()),
             #[cfg(feature = "cuda")]
             LoadedModel::Native(model) => model.tokenize(text),
             #[allow(unreachable_patterns)]
@@ -567,9 +572,10 @@ impl Resident {
     /// The emission verbatim, as the record's `model.output` carries it: the
     /// sampled tokens' bytes as the replaced decode, with a mark for each
     /// sequence that was not UTF-8, per `weaver-spu-Spec` section 6 (#493).
-    /// Only the engine's failure to render a piece faults. On the Native
-    /// container the bytes are the tokenizer's already-replaced text, so the
-    /// marks are empty there: the model's bytes were never seen.
+    /// On the GGUF container no piece faults: the vocabulary renders every
+    /// piece whole. On the Native container the bytes are the tokenizer's
+    /// already-replaced text, so the marks are empty there: the model's bytes
+    /// were never seen.
     pub fn emission(
         &self,
         tokens: &[TokenId],
@@ -607,29 +613,18 @@ impl Resident {
                 // the conversion takes the concatenation in one pass, so a
                 // split character is joined there rather than rendering
                 // wrong, and the stream's pending buffer holds the bytes of
-                // one until the token that completes it. The engine reports a too-small buffer as
-                // the negative of the size it needed, so one retry at that
-                // size is exact - the wrapper's whole-sequence call caps the
-                // buffer at eight bytes and never retries, which faults any
-                // piece longer than that.
+                // one until the token that completes it. Each piece is
+                // appended by the vocabulary's own call, which grows the
+                // buffer to the size the engine reports for a piece that
+                // does not fit and renders it again, so a piece of any length
+                // lands whole and none faults.
                 let mut bytes = Vec::new();
                 for token in tokens {
                     let token = llama_cpp_2::token::LlamaToken(token.0 as i32);
-                    let piece = match model.model().token_to_piece_bytes(token, 8, true, None) {
-                        Err(llama_cpp_2::TokenToStringError::InsufficientBufferSpace(needed)) => {
-                            model.model().token_to_piece_bytes(
-                                token,
-                                (-needed) as usize,
-                                true,
-                                None,
-                            )
-                        }
-                        other => other,
-                    }
-                    .map_err(|error| DecodeFault::Engine {
-                        detail: error.to_string(),
-                    })?;
-                    bytes.extend_from_slice(&piece);
+                    model
+                        .model()
+                        .vocab()
+                        .token_to_piece_into(token, &mut bytes, true, None);
                 }
                 Ok(bytes)
             }
@@ -655,7 +650,7 @@ impl Resident {
     pub fn declared_eos(&self) -> Result<TokenId, DecodeFault> {
         match &self.model {
             #[cfg(feature = "gguf")]
-            LoadedModel::Gguf(model) => Ok(TokenId(model.model().token_eos().0 as u32)),
+            LoadedModel::Gguf(model) => Ok(TokenId(model.model().vocab().eos().0 as u32)),
             #[cfg(feature = "cuda")]
             LoadedModel::Native(model) => Ok(model.declared_eos()),
             #[allow(unreachable_patterns)]

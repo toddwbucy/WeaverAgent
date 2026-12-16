@@ -68,6 +68,7 @@ struct BackendDevice {
 pub(crate) struct ResidencyFacts {
     build: &'static Build,
     n_layer: u64,
+    block_count: u64,
     n_ctx_train: u64,
     rope_type: Option<&'static str>,
     file_type: String,
@@ -137,6 +138,15 @@ pub(crate) fn gather(
     let file_type = model
         .meta_val_str("general.file_type")
         .map_err(|error| format!("the model's general.file_type: {error}"))?;
+    // **The block count beside the layer count.** At v1.1.1 the engine's
+    // `n_layer` leaves out the next-token-prediction layers
+    // (`<arch>.nextn_predict_layers`), while placement and offload count
+    // every block (`<arch>.block_count`), so the record carries both.
+    let block_count = model
+        .meta_val_str(&format!("{arch}.block_count"))
+        .map_err(|error| format!("the model's {arch}.block_count: {error}"))?
+        .parse::<u64>()
+        .map_err(|error| format!("the model's {arch}.block_count: {error}"))?;
     let rope = format!("{arch}.rope.");
     let context_length = format!("{arch}.context_length");
     let mut metadata = Vec::new();
@@ -163,12 +173,14 @@ pub(crate) fn gather(
     Ok(ResidencyFacts {
         build,
         n_layer: u64::from(model.n_layer()),
+        block_count,
         n_ctx_train: u64::from(model.n_ctx_train()),
         rope_type: model.rope_type().map(|rope| match rope {
             RopeType::Norm => "norm",
             RopeType::NeoX => "neox",
             RopeType::MRope => "mrope",
             RopeType::Vision => "vision",
+            RopeType::IMRope => "imrope",
         }),
         file_type,
         n_gpu_layers: unsigned(params.n_gpu_layers(), "n_gpu_layers")?,
@@ -292,6 +304,7 @@ fn write_engine(
     member!(out, false, "n_batch", n_batch);
     member!(out, false, "n_ubatch", n_ubatch);
     member!(out, false, "n_layer", facts.n_layer);
+    member!(out, false, "block_count", facts.block_count);
     member!(out, false, "n_ctx_train", facts.n_ctx_train);
     member!(out, false, "rope_type", facts.rope_type);
     member!(out, false, "file_type", facts.file_type);

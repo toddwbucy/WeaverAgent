@@ -39,8 +39,8 @@
 use std::path::{Path, PathBuf};
 
 use llama_cpp_2::llama_backend::LlamaBackend;
+use llama_cpp_2::model::LlamaModel;
 use llama_cpp_2::model::params::LlamaModelParams;
-use llama_cpp_2::model::{AddBos, LlamaModel};
 
 use weaver_spu::family::{FamilyName, gemma4, gpt_oss, granite, llama, mistral3, phi, qwen2};
 
@@ -287,29 +287,29 @@ fn every_rendered_marker_promotes_to_one_token() {
         probed += 1;
 
         for marker in probe.rendered {
-            match model.str_to_token(marker, AddBos::Never) {
-                Ok(tokens) if tokens.len() == 1 => {}
-                Ok(tokens) => failures.push(format!(
+            // The engine's tokenizer cannot fail since v1.1.1, so the
+            // error arm the old call carried is gone.
+            match model.vocab().tokenize(marker.as_bytes(), false, true) {
+                tokens if tokens.len() == 1 => {}
+                tokens => failures.push(format!(
                     "{}: {marker} degraded to {} tokens {:?}",
                     probe.family,
                     tokens.len(),
                     tokens.iter().map(|t| t.0).collect::<Vec<_>>()
                 )),
-                Err(error) => failures.push(format!("{}: {marker}: {error}", probe.family)),
             }
         }
 
         // The control. A tokenizer answering one token for everything would
         // satisfy every assertion above without promoting anything.
-        match model.str_to_token(LOOKALIKE, AddBos::Never) {
-            Ok(tokens) if tokens.len() > 1 => {}
-            Ok(tokens) => failures.push(format!(
+        match model.vocab().tokenize(LOOKALIKE.as_bytes(), false, true) {
+            tokens if tokens.len() > 1 => {}
+            tokens => failures.push(format!(
                 "{}: the lookalike promoted to {} token(s), so this vocab \
                  promotes indiscriminately and the assertions above prove nothing",
                 probe.family,
                 tokens.len()
             )),
-            Err(error) => failures.push(format!("{}: lookalike: {error}", probe.family)),
         }
     }
 

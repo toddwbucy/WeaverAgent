@@ -1,8 +1,11 @@
 use super::*;
 
 /// **The engine's own mapping, transcribed.** `llama-model.cpp` at the
-/// vendored `e21cdc11`, `load_tensors`: the split values are summed in
-/// order into cumulative points, each divided by the total, all in `float`;
+/// vendored `1579b0254`, `load_tensors`, as at `e21cdc11`, where L is the
+/// block count (`n_layer_all` at v1.1.1). A split that sums to zero falls
+/// back to an even split there, and no division hands it one. The split
+/// values are summed in order into cumulative points, each divided by the
+/// total, all in `float`;
 /// with `i_gpu_start = max(L + 1 - n_gpu_layers, 0)` and `act_gpu_layers =
 /// min(n_gpu_layers, L + 1)`, slot `il` goes to the first device whose point
 /// is greater than `float(il - i_gpu_start) / act_gpu_layers`

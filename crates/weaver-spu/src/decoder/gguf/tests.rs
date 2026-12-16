@@ -687,7 +687,7 @@ impl GgufEngine<'_> {
         for (token, logit) in ranked.iter().zip([3.0, 2.0, 1.0]) {
             logits[token.0 as usize] = logit;
         }
-        let sampler = self.sampler.as_ref().expect("a reseed built the sampler");
+        let sampler = self.sampler.as_mut().expect("a reseed built the sampler");
         GgufEngine::draw(sampler, &mut self.candidates, &logits).expect("the probe draws")
     }
 }
@@ -828,7 +828,7 @@ fn lockstep_with_the_engine(model: &ResidentModel, sampling: &Sampling, declarat
     let mut twin = GgufEngine::open(model, 512, false).expect("the twin opens");
     twin.decode_at(&prompt, 0)
         .expect("the twin's prompt decodes");
-    let mut theirs = GgufEngine::chain(sampling, seed);
+    let mut theirs = GgufEngine::chain(sampling, seed, model.model().n_vocab());
     theirs.accept_many(prompt.iter().map(|token| LlamaToken(token.0 as i32)));
 
     for step in 0..steps {
@@ -1104,6 +1104,7 @@ fn the_host_residency_renders_both_theta_blocks_from_the_engine() {
             "n_batch",
             "n_ubatch",
             "n_layer",
+            "block_count",
             "n_ctx_train",
             "rope_type",
             "file_type",
@@ -1187,6 +1188,18 @@ fn the_host_residency_renders_both_theta_blocks_from_the_engine() {
     assert_eq!(read_back["n_batch"], u64::from(engine.context.n_batch()));
     assert_eq!(read_back["n_ubatch"], 512);
     assert_eq!(read_back["n_layer"], u64::from(model.model.n_layer()));
+    let arch = model
+        .model
+        .meta_val_str("general.architecture")
+        .expect("an architecture");
+    assert_eq!(
+        read_back["block_count"].to_string(),
+        model
+            .model
+            .meta_val_str(&format!("{arch}.block_count"))
+            .expect("a block count"),
+        "the block count is the model's own"
+    );
     assert_eq!(
         read_back["n_ctx_train"],
         u64::from(model.model.n_ctx_train())
