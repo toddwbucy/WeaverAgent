@@ -604,9 +604,10 @@ checks above run on its rows as on any rows, and its digests on every `tools` ro
 **A changed row keeps the rest of the state**, on the operator's ruling of 2026-12-16 at
 03:49 UTC (OPEN-10). Admin's `install-tables` installs the eight tables alone
 (`weaver-admin-operator-contract` section 8.18). While the agent is down, under the
-locks Install state takes, it stands one `Seeding` run. That run restores the save
-point the next load would seat, replaces the eight tables' rows, runs the checks of
-sections 2, 3, 4 and 7 and the digests, and publishes a save point. Every other row,
+locks Install state takes, it runs the checks of sections 2, 3, 4 and 7 and the digests
+on the new rows, then stands one `Seeding` run. That run restores the save point the
+next load would seat, replaces the eight tables' rows, and publishes a save point. Every
+other row,
 entry and event stays, and so does the prompt. A run whose check fails publishes
 nothing. So removing a script, or adding a word, keeps what the agent saved.
 
@@ -789,6 +790,10 @@ that act claims it.
   `Refused`, naming the stop, before the turn's close.
 - `weaver-admin-Spec` section 3: S3's fault cells write a held turn's `Refused`, naming
   the fault, before the turn's close.
+- `weaver-admin-harness-contract` section 2 and `weaver-harness-Spec` section 6.1: the
+  tables form of the `Seeding` enter that `install-tables` stands
+  (`weaver-admin-operator-contract` section 8.18), naming the save point it restores and
+  carrying the eight tables and no prompt, with its state table, before any code.
 - `state-management-primitives-PRD` CLASS-4 and GATE-1: the classifier they tie to the
   `state-management.ste100` binding becomes the lookup over the laid vocabulary. FLOW-4
   stands, as section 1 reads it.
