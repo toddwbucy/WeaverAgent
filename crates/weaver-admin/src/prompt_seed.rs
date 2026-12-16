@@ -269,8 +269,9 @@ fn part_rows<'s>(
 /// column among them by the schema grammar, present and not `null`; a value present is of its column's type,
 /// an `integer` within the engine's range, -2^63 to 2^63 - 1, a `boolean`
 /// `true` or `false`, a `text` a string and a `json` any value; a column not
-/// required may be absent or `null`; no two rows hold the same key value.
-/// Answers the rows' key values, in the rows' order.
+/// required may be absent or `null`; no two rows hold the same key value, a
+/// key of two columns being its two values together. Answers the rows' key
+/// values, in the rows' order.
 pub(crate) fn table_rows(
     table: &weaver_types::DeclaredTable,
     spelling: &str,
@@ -281,7 +282,7 @@ pub(crate) fn table_rows(
     let serde_json::Value::Array(rows) = value else {
         return Err("it is not an array of rows".into());
     };
-    let mut keys: Vec<&serde_json::Value> = Vec::with_capacity(rows.len());
+    let mut keys: Vec<serde_json::Value> = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
         let serde_json::Value::Object(row) = row else {
             return Err(format!("row {index} is not an object"));
@@ -315,13 +316,20 @@ pub(crate) fn table_rows(
                 ));
             }
         }
-        let key = &row[&table.key];
+        // A key of two columns is its two values together, in the order the
+        // file names them.
+        let key = match &table.key {
+            weaver_types::TableKey::One(column) => row[column].clone(),
+            weaver_types::TableKey::Two([a, b]) => {
+                serde_json::Value::Array(vec![row[a].clone(), row[b].clone()])
+            }
+        };
         if keys.contains(&key) {
             return Err(format!("row {index} repeats a key value"));
         }
         keys.push(key);
     }
-    Ok(keys.into_iter().cloned().collect())
+    Ok(keys)
 }
 
 /// **A state-form seed's entries, judged** (Spec section 4, step 1): the

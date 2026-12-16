@@ -12,19 +12,24 @@ use std::sync::{Arc, Mutex};
 use rusqlite::Connection;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use serde_json::value::RawValue;
-use weaver_types::{ColumnType, DeclaredTable, NamedQuery, SchemaFile};
+use weaver_types::{ColumnType, DeclaredTable, NamedQuery, SchemaFile, TableKey};
 
 use crate::store::{ProvenQuery, SchemaRefusal};
 
 /// **One declared table's statement**: the table under its name, its key the
-/// `PRIMARY KEY`, `text` as `TEXT`, `integer` as `INTEGER`, `boolean` as
+/// `PRIMARY KEY`, one column's or two as `PRIMARY KEY ("<a>", "<b>")` in the
+/// order the file names them (`weaver-state-Spec` section 3), `text` as `TEXT`, `integer` as `INTEGER`, `boolean` as
 /// `INTEGER` held to 0 and 1, `json` as `TEXT` held to well-formed JSON, and a
 /// `required` column `NOT NULL`, the whole `STRICT`. The two checks are the
 /// store's spelling of the file's types and not check expressions of the
 /// file's. The floor's parse holds every name to the identifier rule, and each
 /// is quoted besides.
 pub(crate) fn table_statement(table: &DeclaredTable) -> String {
-    let columns: Vec<String> = table
+    let single = match &table.key {
+        TableKey::One(key) => Some(key.as_str()),
+        TableKey::Two(_) => None,
+    };
+    let mut columns: Vec<String> = table
         .column
         .iter()
         .map(|column| {
@@ -36,7 +41,7 @@ pub(crate) fn table_statement(table: &DeclaredTable) -> String {
                     ColumnType::Integer | ColumnType::Boolean => "INTEGER",
                 }
             );
-            if *name == table.key {
+            if single == Some(name.as_str()) {
                 spelled.push_str(" PRIMARY KEY");
             }
             if column.required {
@@ -50,6 +55,9 @@ pub(crate) fn table_statement(table: &DeclaredTable) -> String {
             spelled
         })
         .collect();
+    if let TableKey::Two([a, b]) = &table.key {
+        columns.push(format!("PRIMARY KEY (\"{a}\", \"{b}\")"));
+    }
     format!(
         "CREATE TABLE \"{}\" ({}) STRICT",
         table.name,
@@ -301,27 +309,32 @@ pub(crate) fn entry_rows<'a>(
             // with a type mismatch, no constraint's refusal: a key that is
             // not a JSON integer, or for a `boolean` key not a JSON boolean
             // or integer, is refused here too.
-            let key = table
-                .column
-                .iter()
-                .zip(&values)
-                .find(|(column, _)| column.name == table.key)
-                .and_then(|(column, raw)| raw.map(|raw| (column.column_type, raw)));
-            let Some((key_type, raw)) = key.filter(|(_, raw)| raw.get().trim() != "null") else {
-                return Err(format!("row {index} of {} holds no key", table.name));
-            };
-            let key_value: serde_json::Value =
-                serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
-            let fits = match key_type {
-                ColumnType::Integer => key_value.as_i64().is_some(),
-                ColumnType::Boolean => key_value.is_boolean() || key_value.as_i64().is_some(),
-                ColumnType::Text | ColumnType::Json => true,
-            };
-            if !fits {
-                return Err(format!(
-                    "row {index} of {} holds a key that is not its column's type",
-                    table.name
-                ));
+            // A key of two columns is no rowid, and each of its columns is
+            // judged the same way.
+            for keyed in table.key.columns() {
+                let key = table
+                    .column
+                    .iter()
+                    .zip(&values)
+                    .find(|(column, _)| &column.name == keyed)
+                    .and_then(|(column, raw)| raw.map(|raw| (column.column_type, raw)));
+                let Some((key_type, raw)) = key.filter(|(_, raw)| raw.get().trim() != "null")
+                else {
+                    return Err(format!("row {index} of {} holds no key", table.name));
+                };
+                let key_value: serde_json::Value =
+                    serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
+                let fits = match key_type {
+                    ColumnType::Integer => key_value.as_i64().is_some(),
+                    ColumnType::Boolean => key_value.is_boolean() || key_value.as_i64().is_some(),
+                    ColumnType::Text | ColumnType::Json => true,
+                };
+                if !fits {
+                    return Err(format!(
+                        "row {index} of {} holds a key that is not its column's type",
+                        table.name
+                    ));
+                }
             }
             Ok(values)
         })

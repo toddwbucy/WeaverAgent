@@ -1254,11 +1254,12 @@ the empty list, a query that takes none. The loop names a declared query and nev
 supplies SQL. The loop's `query` ask runs one and states what it answers
 (`weaver-harness-loop-contract` section 2.2, row 10).
 
-**A query's `translate_returns` is a boolean, `false` where the query does not state
-it**, on the operator's pick of 2026-12-16 at 16:38 UTC: whether a named query's answer
-marked `external` is put into STE before the lookup reads it, where a behaviour row runs
-the query as its action (`state-management-spec-15` VB-ORIGIN and VB-TOOLS). The parse
-judges it a boolean and nothing more, and a loop's `query` ask never reads it.
+**A query's `translate_returns`, the file's key `translate-returns`, is a boolean,
+`false` where the query does not state it**, on the operator's pick of 2026-12-16 at
+16:38 UTC: whether a named query's answer marked `external` is put into STE before the
+lookup reads it, where a behaviour row runs the query as its action
+(`state-management-spec-15` VB-ORIGIN and VB-TOOLS). The parse judges it a boolean and
+nothing more, and a loop's `query` ask never reads it.
 
 **An append is a name, an `about`, one declared table and its bindings**, from 0 to 32
 appends a file, on the operator's approval of 2026-12-16 at 01:06 UTC that an action
@@ -1281,10 +1282,12 @@ statement, and the member builds the one `INSERT` from the bindings
   it to the input `origin`**, else `BadValue` naming `append.<n>.binding`. Every other
   required column of the table but its key is bound too, else the same refusal, so no
   append can fail for a column it leaves empty.
-- **The table's key is one `integer` column that no append binds**, else `BadValue`
-  naming `append.<n>.table`: the store assigns it, as the engine's rowid
-  (`weaver-state-Spec` section 3), so two appends in one turn never collide on a key,
-  as they would on a key bound from the turn's identity.
+- **The table's key is one `integer` column**, else `BadValue` naming
+  `append.<n>.table`, **and no append binds it**: a binding names a `text` column, so a
+  binding naming the key refuses naming `append.<n>.binding.<m>.column`. The store
+  assigns the key, as the engine's rowid (`weaver-state-Spec` section 3), so two appends
+  in one turn never collide on a key, as they would on a key bound from the turn's
+  identity.
 - **Which appends a supervisory rule may name** is the laying's, not the parse's: a rule
   has no single matched noun and receives no text but the turn, so `install-state`
   refuses a rule whose append binds `noun`, or binds `received` where the rule's
@@ -1324,8 +1327,9 @@ that differs:
 | `routes` | `position` | `position` integer, `caller_kind` text, `caller` integer, `loop` text, `approved_by` text, `approved_at` text |
 
 - **The eight vocabulary tables stand together or not at all.** A file that declares
-  some of them and not all refuses `BadValue` naming `table`, and the message names the
-  first one missing. A file with none of them reads, and its loops' lookups find no row.
+  some of them and not all refuses `BadValue` naming `table`. A refusal carries its kind
+  and its field and no message, so it does not name the table missing. A file with none
+  of them reads, and its loops' lookups find no row.
 - **The parse does not refuse a file that declares no `routes`.** Every laid schema
   declares it (`state-management-spec-15` VB-ROUTE), but a laid file is parsed at every
   inventory, and a file laid before `routes` must still read so that its agent can be
@@ -1336,6 +1340,12 @@ that differs:
   (`state-management-spec-15` sections 1, 2, 3, 4 and 7). The floor holds those checks
   as one pure module, so admin at the laying and the harness at load run the same ones
   and no organ links another.
+- **An approval's two values have one form** in `routes`, `supervisory` and `tools`
+  alike, on the planning seat's acceptance of 2026-12-16: `approved_at` is RFC 3339 in
+  UTC with `Z` and whole seconds, `YYYY-MM-DDTHH:MM:SSZ`, exactly 20 bytes and a real
+  calendar time, and `approved_by` is 1 to 255 printable ASCII bytes, as `origin` is.
+  The floor holds both rules, `approved_at_admitted` and `approved_by_admitted`, for
+  the laying's checks.
 - **They count among the 32 tables a file may declare.** A file of the nine leaves 23
   for the agent's own.
 

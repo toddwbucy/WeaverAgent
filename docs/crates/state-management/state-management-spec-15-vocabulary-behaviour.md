@@ -243,8 +243,8 @@ it, and a person approves each row.
 | `caller_kind` | text | `uid` or `group` |
 | `caller` | integer | The uid, or the gid of the group |
 | `loop` | text | The name of the laid loop this source's turns run |
-| `approved_by` | text | The person who approved the row |
-| `approved_at` | text | When, as a UTC timestamp |
+| `approved_by` | text | The person who approved the row, 1 to 255 printable ASCII bytes |
+| `approved_at` | text | When, as `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 in UTC, whole seconds) |
 
 - **The match is on the source alone**: the frame's `dialer`, the peer uid the gate
   read from the kernel, and its `dialer_groups`, the peer's groups that the routes
@@ -264,11 +264,14 @@ it, and a person approves each row.
   default route and no fallback.
 - **The checks on a `routes` row**, at the laying and at load, under the same rule as
   sections 2 to 7: two rows with one `position`, a `caller_kind` other than `uid` or
-  `group`, or a row without its approval, is refused. A row naming the agent's own uid,
-  or a group the agent's uid holds, is refused, since the agent never dials its own
-  door (`weaver-gate-world-contract` section 1). A row whose `loop` names no laid loop
-  refuses the load, naming the row. A `routes` table with no row refuses a serving
-  load, since its gate would admit no one.
+  `group`, or a row without its approval in its one form (section 4), is refused. A row
+  naming the agent's own uid, or a group the agent's uid holds, is refused, since the
+  agent never dials its own door (`weaver-gate-world-contract` section 1). **At the
+  laying, `loop` is judged for its form alone**, a name under the loop grammar
+  `[a-z0-9-]{1,64}`, else refused naming the row, on the planning seat's acceptance of
+  2026-12-16: whether it names a laid loop is the load's. A row whose `loop` names no
+  laid loop refuses the load, naming the row. A `routes` table with no row refuses a
+  serving load, since its gate would admit no one.
 - **One declared caller today.** Every Weaver Web turn arrives through gate-con's one
   uid, so every Weaver Web user gets the same loop. Routes per application need more
   than one caller per box, which is #70. This Spec names #70 as the dependency and does
@@ -630,8 +633,8 @@ this." It is "the place for safety and alignment rules".
 | `receives` | text | `none` or `turn`; a rule matches several nouns, so `noun`, `sentences` and `file` are refused |
 | `saves` | text | As in section 3 |
 | `side_effects` | json | As in section 3 |
-| `approved_by` | text | The person who approved the rule |
-| `approved_at` | text | When, as a UTC timestamp |
+| `approved_by` | text | The person who approved the rule, 1 to 255 printable ASCII bytes |
+| `approved_at` | text | When, as `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 in UTC, whole seconds) |
 
 **When it runs.** Once per turn, when the loop ends the pass (`end` or `refuse`), and
 before the gate releases anything. A condition is met when the lookup on its side found
@@ -669,7 +672,8 @@ it (VB-LOOP).
 - **the gate-input side-effect check:** every `gate_input` row whose `side_effects` is
   not `[]` is named in the conditions of at least one rule;
 - **every rule and every `tools` row carries its approval:** `approved_by` and
-  `approved_at` are set.
+  `approved_at` are set, each in its one form (`weaver-types-Spec` section 2.1), on
+  the planning seat's acceptance of 2026-12-16.
 
 ## 5. The lookup
 
@@ -782,10 +786,10 @@ person's approval in Weaver Web, on the operator's ruling of 2026-12-14.
 | `sha256` | text | The digest of the bytes as approved |
 | `side_effects` | json | As in section 3, set on every row |
 | `placement` | text | `internal` or `external`, where the operator places the tool (VB-ORIGIN); set on every row |
-| `translate_returns` | boolean | Whether the tool's return is put into STE before the lookup (VB-ORIGIN, rule 4); `false` where the row does not state it |
+| `translate_returns` | boolean | Whether the tool's return is put into STE before the lookup (VB-ORIGIN, rule 4); required, so every tool states it, on the planning seat's ruling of 2026-12-16 that what is processed is declared |
 | `timeout_ms` | integer | The script's own time bound |
-| `approved_by` | text | The person who approved it |
-| `approved_at` | text | When, as a UTC timestamp |
+| `approved_by` | text | The person who approved it, 1 to 255 printable ASCII bytes |
+| `approved_at` | text | When, as `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 in UTC, whole seconds) |
 
 **A script runs from memory, from the bytes that were checked.** "That script already
 exists in memory. It just gets ran." (the operator, 2026-12-14 at about 20:10 UTC).
@@ -819,15 +823,15 @@ internal and is looked up as it is. A decode's tool round reaches the gate's she
 which is no `tools` row, so its return is never translated and goes back to the model as
 it is (VB-ORIGIN).
 
-**A named query carries the same switch**, on the operator's pick of 2026-12-16 at
-16:38 UTC. The laid schema declares `translate_returns` on each named query, a boolean,
-`false` where the query does not state it (`weaver-types-Spec` section 2.1, section
-11). Off, an answer marked `external` (VB-ORIGIN, the mix rule) goes into the next
-decode's context as it is and triggers no row. On, the adapter puts that answer into
-STE, and its STE may trigger the `state_output` rows its parent's `chains_to` names, as
-a translated tool return's does. An answer holding no outside text is looked up as it
-is, whatever the switch. The bullets below hold for a named query's pass as for a
-tool's.
+**A named query carries the same switch**, on the operator's pick of 2026-12-16 at 16:38
+UTC. The laid schema declares `translate_returns` on each named query, the file's key
+`translate-returns`, a boolean, `false` where the query does not state it
+(`weaver-types-Spec` section 2.1, section 11). Off, an answer marked `external`
+(VB-ORIGIN, the mix rule) goes into the next decode's context as it is and triggers no
+row. On, the adapter puts that answer into STE, and its STE may trigger the
+`state_output` rows its parent's `chains_to` names, as a translated tool return's does.
+An answer holding no outside text is looked up as it is, whatever the switch. The
+bullets below hold for a named query's pass as for a tool's.
 
 - **The adapter's pass** runs in the match, between Acted and its answer's Lookup
   (VB-MATCH), in the lookup whose queue ran the action. It is one adapter decode on the
@@ -1225,11 +1229,11 @@ panel and WeaverAnalysis's reader can be written against it:
   names in one transaction with its event row, and the `tables` ask.
 - `weaver-types-Spec` section 2.1: the schema file's grammar takes named appends beside
   named queries, as a table and its column bindings, never as free SQL, and a key of
-  two columns, by addition. It also takes `translate_returns` on a named query, a
-  boolean, `false` where the query does not state it (VB-TOOLS), on the operator's pick
-  of 2026-12-16 at 16:38 UTC, and the parse's refusal of a schema that declares the nine
-  tables out of shape. Weaver Web writes the schema file, so its half is the other
-  seat's.
+  two columns, by addition. It also takes `translate_returns` on a named query, the
+  file's key `translate-returns`, a boolean, `false` where the query does not state it
+  (VB-TOOLS), on the operator's pick of 2026-12-16 at 16:38 UTC, and the parse's
+  refusal of a schema that declares the nine tables out of shape. Weaver Web writes the
+  schema file, so its half is the other seat's.
 - `weaver-harness-state-contract` section 2: the `append` ask and the `tables` ask, the
   harness's read of the nine tables at load, each with its state table, and
   `state.clear` and `state.append` on the tee.

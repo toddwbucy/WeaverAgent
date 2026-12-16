@@ -64,7 +64,7 @@ fn template_1_parses_and_is_the_specs() {
     assert_eq!(file.table.len(), 1);
     let entries = &file.table[0];
     assert_eq!(entries.name, "entries");
-    assert_eq!(entries.key, "key");
+    assert_eq!(entries.key, TableKey::One("key".into()));
     assert_eq!(entries.column[1].column_type, ColumnType::Json);
     let election = file.election.expect("template 1 elects");
     assert!(election.all_kinds);
@@ -214,6 +214,7 @@ fn a_reserved_table_name_refuses() {
         "file",
         "event",
         "field",
+        "turn",
         "series_event",
         "json_each",
         "json_tree",
@@ -275,7 +276,8 @@ fn a_column_refuses_an_unknown_type_or_a_missing_flag() {
 }
 
 /// **`key` names one required column of the table**: a missing column, an
-/// optional one or a list refuses naming `table.<n>.key`.
+/// optional one or a list holding an optional one refuses naming
+/// `table.<n>.key`.
 #[test]
 fn the_key_names_one_required_column() {
     bad(
@@ -565,5 +567,350 @@ fn a_parts_value_states_its_count_or_is_its_rows() {
         r#"{"parts":2,"parts":3,"rows":[]}"#,
     ] {
         assert!(part_spelling(refused).is_err(), "{refused}");
+    }
+}
+
+const NINE: &str = include_str!("../../../tests/fixtures/schema-nine-tables.toml");
+
+/// **A key of two columns** reads as a list of exactly two required columns,
+/// in the file's order; any other list, or one column twice, refuses naming
+/// `table.<n>.key`.
+#[test]
+fn a_key_of_two_columns() {
+    let two = BASE.replacen("required = false", "required = true", 1);
+    let file = parse_schema(
+        two.replacen("key = \"id\"", "key = [\"body\", \"id\"]", 1)
+            .as_bytes(),
+    )
+    .expect("a key of two required columns parses");
+    assert_eq!(
+        file.table[0].key,
+        TableKey::Two(["body".into(), "id".into()])
+    );
+    assert_eq!(file.table[0].key.columns(), ["body", "id"]);
+    for key in [
+        "[\"id\"]",
+        "[\"id\", \"body\", \"id\"]",
+        "[\"id\", \"id\"]",
+        "[\"id\", 1]",
+        "[]",
+        "1",
+    ] {
+        bad(
+            &two.replacen("key = \"id\"", &format!("key = {key}"), 1),
+            "table.0.key",
+        );
+    }
+}
+
+/// **`translate-returns` is a boolean, `false` where the query does not state
+/// it.**
+#[test]
+fn a_query_states_translate_returns_or_not() {
+    let file = parse_schema(BASE.as_bytes()).expect("base");
+    assert!(!file.query[0].translate_returns);
+    let stated = BASE.replacen(
+        "parameters = [",
+        "translate-returns = true\nparameters = [",
+        1,
+    );
+    assert!(parse_schema(stated.as_bytes()).expect("stated").query[0].translate_returns);
+    bad(
+        &BASE.replacen("parameters = [", "translate-returns = 1\nparameters = [", 1),
+        "query.0.translate-returns",
+    );
+}
+
+/// A table an append may name: an integer key the store assigns, a required
+/// `origin` and a required `body`.
+const LEDGER: &str = r#"
+[[table]]
+name = "ledger"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = true
+
+[[table.column]]
+name = "body"
+type = "text"
+required = true
+
+[[table.column]]
+name = "count"
+type = "integer"
+required = false
+
+[[append]]
+name = "note_it"
+table = "ledger"
+binding = [
+  { column = "origin", input = "origin" },
+  { column = "body", input = "received" },
+]
+"#;
+
+fn ledger(from: &str, to: &str) -> String {
+    let source = format!("{BASE}{LEDGER}");
+    assert!(source.contains(from), "{from}");
+    source.replacen(from, to, 1)
+}
+
+/// **A named append** parses with its table and bindings, and each of its
+/// rules refuses by its place when broken.
+#[test]
+fn a_named_append_and_its_rules() {
+    let file = parse_schema(format!("{BASE}{LEDGER}").as_bytes()).expect("the append parses");
+    assert_eq!(file.append.len(), 1);
+    assert_eq!(file.append[0].table, "ledger");
+    assert_eq!(
+        file.append[0].binding[1],
+        AppendBinding {
+            column: "body".into(),
+            input: AppendInput::Received
+        }
+    );
+    // The table: declared, not one of the nine, keyed by one integer column.
+    bad(
+        &ledger("table = \"ledger\"", "table = \"nope\""),
+        "append.0.table",
+    );
+    bad(
+        &ledger(
+            "name = \"id\"\ntype = \"integer\"\nrequired = true\n\n[[table.column]]\nname = \"origin\"",
+            "name = \"id\"\ntype = \"text\"\nrequired = true\n\n[[table.column]]\nname = \"origin\"",
+        ),
+        "append.0.table",
+    );
+    bad(
+        &ledger(
+            "name = \"ledger\"\nkey = \"id\"",
+            "name = \"ledger\"\nkey = [\"id\", \"body\"]",
+        ),
+        "append.0.table",
+    );
+    // A binding: a text column of the table, bound once, never the key.
+    bad(
+        &ledger(
+            "{ column = \"body\", input = \"received\" }",
+            "{ column = \"count\", input = \"received\" }",
+        ),
+        "append.0.binding.1.column",
+    );
+    bad(
+        &ledger(
+            "{ column = \"body\", input = \"received\" }",
+            "{ column = \"nope\", input = \"received\" }",
+        ),
+        "append.0.binding.1.column",
+    );
+    bad(
+        &ledger(
+            "{ column = \"body\", input = \"received\" }",
+            "{ column = \"origin\", input = \"received\" }",
+        ),
+        "append.0.binding.1.column",
+    );
+    bad(
+        &ledger(
+            "{ column = \"body\", input = \"received\" }",
+            "{ column = \"body\", input = \"later\" }",
+        ),
+        "append.0.binding.1.input",
+    );
+    // The key is an integer column, so a binding naming it is no text column.
+    bad(
+        &ledger(
+            "{ column = \"body\", input = \"received\" }",
+            "{ column = \"id\", input = \"received\" }",
+        ),
+        "append.0.binding.1.column",
+    );
+    // `origin` a required column, bound to the input `origin`, and every other
+    // required column bound.
+    bad(
+        &ledger(
+            "name = \"origin\"\ntype = \"text\"\nrequired = true",
+            "name = \"origin\"\ntype = \"text\"\nrequired = false",
+        ),
+        "append.0.binding",
+    );
+    bad(
+        &ledger(
+            "{ column = \"origin\", input = \"origin\" }",
+            "{ column = \"origin\", input = \"turn\" }",
+        ),
+        "append.0.binding",
+    );
+    bad(
+        &ledger("  { column = \"body\", input = \"received\" },\n", ""),
+        "append.0.binding",
+    );
+    // A query and an append share one namespace.
+    bad(
+        &ledger("name = \"note_it\"", "name = \"note\""),
+        "append.0.name",
+    );
+}
+
+/// **An append never names one of the nine tables.**
+#[test]
+fn an_append_names_none_of_the_nine() {
+    let source = format!("{NINE}\n[[append]]\nname = \"a\"\ntable = \"routes\"\nbinding = []\n");
+    bad(&source, "append.0.table");
+}
+
+/// **At most 32 appends a file.**
+#[test]
+fn the_appends_are_bounded() {
+    let mut source = format!("{BASE}{LEDGER}");
+    for n in 1..SCHEMA_APPEND_BOUND {
+        source.push_str(&format!(
+            "\n[[append]]\nname = \"a{n}\"\ntable = \"ledger\"\nbinding = [{{ column = \"origin\", input = \"origin\" }}, {{ column = \"body\", input = \"turn\" }}]\n"
+        ));
+    }
+    parse_schema(source.as_bytes()).expect("32 appends parse");
+    source.push_str(
+        "\n[[append]]\nname = \"a99\"\ntable = \"ledger\"\nbinding = [{ column = \"origin\", input = \"origin\" }, { column = \"body\", input = \"turn\" }]\n",
+    );
+    bad(&source, "append");
+}
+
+/// **The nine tables in their one shape parse, and `routes` is declared.**
+#[test]
+fn the_nine_tables_parse_in_their_shape() {
+    let file = parse_schema(NINE.as_bytes()).expect("the nine parse");
+    assert_eq!(file.table.len(), 9);
+    assert!(file.declares_routes());
+    assert!(
+        !parse_schema(BASE.as_bytes())
+            .expect("base")
+            .declares_routes()
+    );
+    assert_eq!(FIXED_TABLES.len(), 9);
+    for table in &file.table {
+        let fixed = fixed_table(&table.name).expect("one of the nine");
+        assert_eq!(table.key.columns(), fixed.key, "{}", table.name);
+    }
+}
+
+/// The file with `table`'s `n`th occurrence of `from` replaced.
+fn nine(from: &str, to: &str) -> String {
+    assert!(NINE.contains(from), "{from}");
+    NINE.replacen(from, to, 1)
+}
+
+/// **Any other column, type, flag or key refuses**, naming the member that
+/// differs, and a missing column names `column`.
+#[test]
+fn a_fixed_table_out_of_shape_refuses() {
+    // routes is the ninth table, index 8; its columns in the file's order.
+    bad(
+        &nine(
+            "name = \"caller\"\ntype = \"integer\"",
+            "name = \"caller\"\ntype = \"text\"",
+        ),
+        "table.8.column.2.type",
+    );
+    bad(
+        &nine(
+            "name = \"loop\"\ntype = \"text\"\nrequired = true",
+            "name = \"loop\"\ntype = \"text\"\nrequired = false",
+        ),
+        "table.8.column.3.required",
+    );
+    bad(
+        &nine(
+            "name = \"loop\"\ntype = \"text\"",
+            "name = \"route_loop\"\ntype = \"text\"",
+        ),
+        "table.8.column.3.name",
+    );
+    bad(
+        &nine(
+            "[[table.column]]\nname = \"approved_at\"\ntype = \"text\"\nrequired = true\n\n[[table]]\nname = \"settings\"",
+            "[[table]]\nname = \"settings\"",
+        ),
+        "table.6.column",
+    );
+    // The key's order is the table's: risky_words keys word, then risky_verb.
+    bad(
+        &nine(
+            "key = [\"word\", \"risky_verb\"]",
+            "key = [\"risky_verb\", \"word\"]",
+        ),
+        "table.5.key",
+    );
+    bad(
+        &nine(
+            "name = \"routes\"\nkey = \"position\"",
+            "name = \"routes\"\nkey = \"caller\"",
+        ),
+        "table.8.key",
+    );
+}
+
+/// **The eight vocabulary tables stand together or not at all**; `routes`
+/// alone, or none of them, reads.
+#[test]
+fn the_vocabulary_tables_stand_together() {
+    let without_settings = nine(
+        "[[table]]\nname = \"settings\"\nkey = \"name\"\n\n[[table.column]]\nname = \"name\"\ntype = \"text\"\nrequired = true\n\n[[table.column]]\nname = \"value\"\ntype = \"integer\"\nrequired = true\n",
+        "",
+    );
+    bad(&without_settings, "table");
+    parse_schema(BASE.as_bytes()).expect("none of them reads");
+    let routes = &NINE[NINE.find("[[table]]\nname = \"routes\"").expect("routes")..];
+    let file = parse_schema(routes.as_bytes()).expect("routes alone reads");
+    assert!(file.declares_routes());
+}
+
+/// **A loop's name, its cap, and an approval's two members.**
+#[test]
+fn loop_names_caps_and_approvals() {
+    for name in ["a", "ste-default", "0", &"a".repeat(64)] {
+        assert!(loop_name_admitted(name), "{name}");
+    }
+    for name in ["", "A", "a_b", "a.b", "a b", &"a".repeat(65)] {
+        assert!(!loop_name_admitted(name), "{name}");
+    }
+    assert_eq!((*MAX_DECODES.start(), *MAX_DECODES.end()), (1, 63));
+    assert!(MAX_DECODES.contains(&MAX_DECODES_DEFAULT));
+    assert_eq!(LOOPS_LAID, 8);
+    for at in [
+        "2026-12-16T20:22:00Z",
+        "2024-02-29T23:59:59Z",
+        "0001-01-01T00:00:00Z",
+    ] {
+        assert!(approved_at_admitted(at), "{at}");
+    }
+    for at in [
+        "2026-12-16T20:22:00",
+        "2026-12-16 20:22:00Z",
+        "2026-12-16T20:22:00.5Z",
+        "2026-12-16T20:22:00+00:00",
+        "2026-13-16T20:22:00Z",
+        "2026-02-29T20:22:00Z",
+        "2100-02-29T20:22:00Z",
+        "2026-12-00T20:22:00Z",
+        "2026-12-16T24:00:00Z",
+        "2026-12-16T20:60:00Z",
+        "2026-12-16T20:22:60Z",
+        "2026-12-1aT20:22:00Z",
+        "",
+    ] {
+        assert!(!approved_at_admitted(at), "{at}");
+    }
+    assert!(approved_by_admitted("pe-0123456789abcdef"));
+    assert!(approved_by_admitted(&"a".repeat(255)));
+    for by in ["", "\u{7f}", "caf\u{e9}", "a\tb", &"a".repeat(256)] {
+        assert!(!approved_by_admitted(by), "{by:?}");
     }
 }

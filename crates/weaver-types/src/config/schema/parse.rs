@@ -9,10 +9,11 @@ use std::collections::HashSet;
 use toml::{Table, Value};
 
 use super::{
-    ColumnType, DeclaredColumn, DeclaredTable, NamedQuery, ParameterType, QueryParameter,
-    SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND,
-    SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile, is_identifier, origin_admitted,
-    schema_version_admitted, sha256_admitted, table_name_admitted,
+    AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, NamedAppend, NamedQuery,
+    ParameterType, QueryParameter, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
+    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile,
+    TableKey, fixed_table, is_identifier, origin_admitted, schema_version_admitted,
+    sha256_admitted, table_name_admitted, vocabulary_tables,
 };
 use crate::config::{ConfigError, ConfigErrorKind, ElectedKindConfig, FieldName, StateElection};
 
@@ -116,7 +117,7 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
     }
     let text = std::str::from_utf8(source).map_err(|_| malformed())?;
     let top: Table = text.parse().map_err(|_| malformed())?;
-    only(&top, "", &["about", "table", "election", "query"])?;
+    only(&top, "", &["about", "table", "election", "query", "append"])?;
     let about = about(&top, "")?;
 
     let mut names = HashSet::new();
@@ -127,6 +128,14 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
     {
         table.push(declared_table(&format!("table.{n}"), entry, &mut names)?);
     }
+    // **The eight vocabulary tables stand together or not at all.**
+    let declared = |name: &str| table.iter().any(|each| each.name == name);
+    let vocabulary = vocabulary_tables()
+        .filter(|fixed| declared(fixed.name))
+        .count();
+    if vocabulary != 0 && vocabulary_tables().any(|fixed| !declared(fixed.name)) {
+        return Err(bad("table"));
+    }
 
     let election = match top.get("election") {
         None => None,
@@ -134,6 +143,8 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
         Some(_) => return Err(bad("election")),
     };
 
+    // Query and append names are unique in the file together, since a
+    // behaviour row's `action` names either.
     let mut names = HashSet::new();
     let mut query = Vec::new();
     for (n, entry) in tables(&top, "", "query", true, 0, SCHEMA_QUERY_BOUND)?
@@ -142,12 +153,25 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
     {
         query.push(named_query(&format!("query.{n}"), entry, &mut names)?);
     }
+    let mut append = Vec::new();
+    for (n, entry) in tables(&top, "", "append", true, 0, SCHEMA_APPEND_BOUND)?
+        .into_iter()
+        .enumerate()
+    {
+        append.push(named_append(
+            &format!("append.{n}"),
+            entry,
+            &mut names,
+            &table,
+        )?);
+    }
 
     Ok(SchemaFile {
         about,
         table,
         election,
         query,
+        append,
     })
 }
 
@@ -174,8 +198,14 @@ fn declared_table(
     only(entry, at, &["name", "about", "key", "column"])?;
     let name = unique_name(entry, at, seen, table_name_admitted)?;
     let about = about(entry, at)?;
-    // A list as `key` refuses naming it: a composite key is not in the grammar.
-    let key = string(entry, at, "key")?.to_string();
+    let key = match required(entry, at, "key")? {
+        Value::String(column) => TableKey::One(column.clone()),
+        Value::Array(list) => match list.as_slice() {
+            [Value::String(a), Value::String(b)] => TableKey::Two([a.clone(), b.clone()]),
+            _ => return Err(bad(place(at, "key"))),
+        },
+        _ => return Err(bad(place(at, "key"))),
+    };
     let mut columns = HashSet::new();
     let mut column = Vec::new();
     for (m, each) in tables(entry, at, "column", false, 1, SCHEMA_COLUMN_BOUND)?
@@ -188,16 +218,60 @@ fn declared_table(
             &mut columns,
         )?);
     }
-    // The key names one of the table's columns, and a required one.
-    if !column.iter().any(|c| c.name == key && c.required) {
+    // Each key column is one of the table's columns, a required one, and
+    // named once.
+    let keyed = key.columns();
+    if keyed.len() == 2 && keyed[0] == keyed[1]
+        || !keyed
+            .iter()
+            .all(|k| column.iter().any(|c| &c.name == k && c.required))
+    {
         return Err(bad(place(at, "key")));
     }
-    Ok(DeclaredTable {
+    let table = DeclaredTable {
         name,
         about,
         key,
         column,
-    })
+    };
+    fixed_shape(at, &table)?;
+    Ok(table)
+}
+
+/// **One of the nine tables is held to its one shape**: the same columns in any
+/// order, the same types, flags and key, the key's columns in the order the
+/// table names them. Any other refuses `BadValue` naming the member that
+/// differs: a column's `name`, `type` or `required`, a column missing as
+/// `column`, and the key as `key`.
+fn fixed_shape(at: &str, table: &DeclaredTable) -> Result<(), ConfigError> {
+    let Some(fixed) = fixed_table(&table.name) else {
+        return Ok(());
+    };
+    for (m, column) in table.column.iter().enumerate() {
+        let here = format!("{at}.column.{m}");
+        let Some(shape) = fixed.column.iter().find(|shape| shape.name == column.name) else {
+            return Err(bad(place(&here, "name")));
+        };
+        if shape.column_type != column.column_type {
+            return Err(bad(place(&here, "type")));
+        }
+        if shape.required != column.required {
+            return Err(bad(place(&here, "required")));
+        }
+    }
+    if fixed.column.len() != table.column.len() {
+        return Err(bad(place(at, "column")));
+    }
+    if !table
+        .key
+        .columns()
+        .iter()
+        .map(String::as_str)
+        .eq(fixed.key.iter().copied())
+    {
+        return Err(bad(place(at, "key")));
+    }
+    Ok(())
 }
 
 fn declared_column(
@@ -274,7 +348,11 @@ fn named_query(
     entry: &Table,
     seen: &mut HashSet<String>,
 ) -> Result<NamedQuery, ConfigError> {
-    only(entry, at, &["name", "about", "sql", "parameters"])?;
+    only(
+        entry,
+        at,
+        &["name", "about", "sql", "parameters", "translate-returns"],
+    )?;
     let name = unique_name(entry, at, seen, is_identifier)?;
     let about = about(entry, at)?;
     let sql = string(entry, at, "sql")?;
@@ -301,11 +379,103 @@ fn named_query(
             parameter_type,
         });
     }
+    let translate_returns = match entry.get("translate-returns") {
+        None => false,
+        Some(Value::Boolean(flag)) => *flag,
+        Some(_) => return Err(bad(place(at, "translate-returns"))),
+    };
     Ok(NamedQuery {
         name,
         about,
         sql: sql.to_string(),
         parameters,
+        translate_returns,
+    })
+}
+
+/// **A named append**, per `weaver-types-Spec` section 2.1: one declared table,
+/// never one of the nine, whose key is one `integer` column the store assigns,
+/// and the inputs its `text` columns bind, `origin` bound to the input
+/// `origin` and every other required column but the key bound.
+fn named_append(
+    at: &str,
+    entry: &Table,
+    seen: &mut HashSet<String>,
+    declared: &[DeclaredTable],
+) -> Result<NamedAppend, ConfigError> {
+    only(entry, at, &["name", "about", "table", "binding"])?;
+    let name = unique_name(entry, at, seen, is_identifier)?;
+    let about = about(entry, at)?;
+    let table_name = string(entry, at, "table")?;
+    let Some(table) = declared
+        .iter()
+        .find(|table| table.name == table_name && fixed_table(&table.name).is_none())
+    else {
+        return Err(bad(place(at, "table")));
+    };
+    // The key is one integer column, which the store assigns.
+    let key = match &table.key {
+        TableKey::One(key)
+            if table
+                .column
+                .iter()
+                .any(|c| &c.name == key && c.column_type == ColumnType::Integer) =>
+        {
+            key
+        }
+        _ => return Err(bad(place(at, "table"))),
+    };
+    let mut bound = HashSet::new();
+    let mut binding = Vec::new();
+    for (m, each) in tables(entry, at, "binding", false, 0, usize::MAX)?
+        .into_iter()
+        .enumerate()
+    {
+        let at = format!("{at}.binding.{m}");
+        only(each, &at, &["column", "input"])?;
+        let column = string(each, &at, "column")?;
+        let text_column = table
+            .column
+            .iter()
+            .any(|c| c.name == column && c.column_type == ColumnType::Text);
+        if !text_column || !bound.insert(column.to_string()) {
+            return Err(bad(place(&at, "column")));
+        }
+        let input = match string(each, &at, "input")? {
+            "received" => AppendInput::Received,
+            "noun" => AppendInput::Noun,
+            "turn" => AppendInput::Turn,
+            "time" => AppendInput::Time,
+            "origin" => AppendInput::Origin,
+            _ => return Err(bad(place(&at, "input"))),
+        };
+        binding.push(AppendBinding {
+            column: column.to_string(),
+            input,
+        });
+    }
+    // The table carries a required `text` column `origin`, bound to the input
+    // `origin`, and every other required column but the key is bound.
+    let origin = table
+        .column
+        .iter()
+        .any(|c| c.name == "origin" && c.required && c.column_type == ColumnType::Text)
+        && binding
+            .iter()
+            .any(|b| b.column == "origin" && b.input == AppendInput::Origin);
+    let covered = table
+        .column
+        .iter()
+        .filter(|c| c.required && &c.name != key)
+        .all(|c| bound.contains(&c.name));
+    if !origin || !covered {
+        return Err(bad(place(at, "binding")));
+    }
+    Ok(NamedAppend {
+        name,
+        about,
+        table: table_name.to_string(),
+        binding,
     })
 }
 
