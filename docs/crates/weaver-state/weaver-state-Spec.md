@@ -435,9 +435,13 @@ and field rows (section 4), so a row the table refuses rolls the landing back wh
 the transaction rule of section 4, and answers `LandingRefused`: the trace keeps the
 event and the store holds nothing of it. Where the table crosses in several parts, the
 parts before the refused one landed in their own transactions and stand, so the table
-stands in part and no later `snapshot` answers (below). A loop's `write` never lands in a declared
-table, a cut the operator approved on 2026-12-11, and lands in
-`event` and `field` as before. **A save point carries the schema it was taken under**,
+stands in part and no later `snapshot` answers (below). A loop's `write` never lands in
+a declared table, a cut the operator approved on 2026-12-11, and lands in `event` and
+`field` as before. **An action row's append is apart from that cut**: on the operator's
+approval of 2026-12-16 at 01:06 UTC, a behaviour row may append to a declared table
+through a named append, a pre-written `INSERT` proved at open with no update, no delete
+and no dropped table (`state-management-spec-15` VB-APPEND). Nothing appends so until
+that Spec's code act lands. **A save point carries the schema it was taken under**,
 its stamp naming the schema file's sha256 beside the catalog's digest, and a load whose
 opener carries a different schema is a save point that disagrees, so the load refuses
 `schema-mismatch` by the clause below.
@@ -752,7 +756,8 @@ not carried under template 1 until the query ask lands, since a loop that reads 
 by `read` would lose it. Choosing another template, or another key for the entry, is
 the operator's and Weaver Web's. A turnless write whose key names no table lands as
 before, and a loop's `write`, which always carries a turn, never lands in a declared
-table, a cut the operator approved on 2026-12-11.
+table, a cut the operator approved on 2026-12-11. An action row's append is apart from
+it (section 3).
 
 **The `query` ask runs a named query of the laid schema**, per the contract's ninth ask
 of 2026-12-12 (`weaver-harness-state-contract` section 2). The member finds the query

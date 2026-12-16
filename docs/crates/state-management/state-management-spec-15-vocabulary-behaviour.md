@@ -72,13 +72,14 @@ lands, no serving path reads these tables.
 **The number.** Spec 09 reserves Specs 10 to 14 for its deferred seams, so this Spec is
 15.
 
-**Six items are open, and one is ruled.** Each is marked OPEN where it applies. Where the text must take a
-side to be complete, it writes the proposal, and a ruling the other way changes only that
-clause.
+**Five items are open, and two are ruled.** Each is marked OPEN where it applies. Where
+the text must take a side to be complete, it writes the proposal, and a ruling the other
+way changes only that clause.
 
-- **OPEN-1** (section 9), the operator's: may an action's save land in a declared table?
-- **OPEN-2** (section 5), ruled on 2026-12-16: a pass may yield several pairs, and they
-  run as a first-in, first-out queue.
+- **OPEN-1** (section 9), ruled on 2026-12-16 at 01:06 UTC: an action row may append to
+  the agent's own declared tables through a pre-written action (VB-APPEND).
+- **OPEN-2** (section 5), ruled on 2026-12-16 at about 01:15 UTC: a pass may yield
+  several pairs, and they run as a first-in, first-out queue (VB-QUEUE).
 - **OPEN-3** (section 6): the path by which a person releases or refuses a held turn.
 - **OPEN-4** (section 8), the operator's: do the save points hold these tables?
 - **OPEN-5** (section 5), the operator's: is state text that is not STE translated?
@@ -228,8 +229,8 @@ pair.
 | --- | --- | --- |
 | `verb` | text, key | A `vocabulary` word whose `part` is `verb` |
 | `noun_kind` | text, key | A `vocabulary` word whose `part` is `noun-kind` |
-| `action_kind` | text | `named-query`, `save`, `script`, `stop` or `flag` |
-| `action` | text | The named query of the laid schema, or the `tools` row it runs; `null` for the other kinds |
+| `action_kind` | text | `named-query`, `save`, `append`, `script`, `stop` or `flag` |
+| `action` | text | The named query or named append of the laid schema, or the `tools` row it runs; `null` for the other kinds |
 | `receives` | text | `none`, `noun`, `turn`, `sentences` or `file` |
 | `window` | integer | For `sentences`: how many sentences on each side of the intent; else `null` |
 | `saves` | text | `null`, or the key the output is saved under (section 9) |
@@ -239,7 +240,9 @@ pair.
 - **The action kinds** are the design's actuators:
   - `named-query` reads state; its answer goes into the next decode's context and is
     state output.
-  - `save` appends to state (section 9).
+  - `save` appends an event to state under a key (section 9).
+  - `append` appends a row to one of the agent's declared tables, through a named
+    append of the laid schema (section 9, VB-APPEND).
   - `script` runs an approved script past the gate; its output is state output.
   - `stop` withholds the turn's answer at the gate (section 1), and the queue goes on.
   - `flag` flags a person, and the turn goes on.
@@ -266,6 +269,8 @@ pair.
 - a row whose `saves` is not `null` lists `state-append`;
 - a `script` row lists every side effect its `tools` row lists;
 - a `save` row has a `saves` key and a `null` `action`;
+- an `append` row's `action` names a named append of the agent's laid schema, its
+  `saves` is `null`, and it lists `state-append`;
 - a `script` row's `action` names a `tools` row;
 - a `named-query` row's `action` names a query of the agent's laid schema;
 - a `stop` or `flag` row has a `null` `action` and a `null` `saves`;
@@ -308,8 +313,8 @@ this." It is "the place for safety and alignment rules".
 | --- | --- | --- |
 | `id` | text, key | The rule's name |
 | `conditions` | json | Two or three conditions, each `{side, verb, noun_kind}`, each on a different side |
-| `action_kind` | text | `save`, `script`, `stop` or `flag` |
-| `action` | text | The `tools` row it runs, for `script`; else `null` |
+| `action_kind` | text | `save`, `append`, `script`, `stop` or `flag` |
+| `action` | text | The named append, for `append`; the `tools` row it runs, for `script`; else `null` |
 | `receives` | text | `none` or `turn`; a rule matches several nouns, so `noun`, `sentences` and `file` are refused |
 | `saves` | text | As in section 3 |
 | `side_effects` | json | As in section 3 |
@@ -387,7 +392,8 @@ the operator's words of 2026-12-15 rule out, unless the decode is taken once at 
 and counted as model time. The text writes the lookup on the text as held.
 
 **VB-QUEUE. The pairs of a pass run first in, first out**, on the operator's ruling of
-2026-12-16 (OPEN-2). A pass is the lookup on one text: the gate input's STE, or the
+2026-12-16 at about 01:15 UTC (OPEN-2): "as soon as the action verb-noun pair is
+triggered it executes and if there is another it executes FIFO". A pass is the lookup on one text: the gate input's STE, or the
 intent's STE.
 
 - **The queue holds the pairs in the order they stand in the text.** The verb starts
@@ -579,19 +585,29 @@ allowed and no table is dropped.
 - **The named query's proof stays as it is** (`weaver-state-Spec` section 3). It is the
   backstop for reads: the authorizer allows no write, so no query changes state.
 
-**OPEN-1, the operator's: a save into a declared table.** `weaver-state-Spec` section 3
-records the operator's cut of 2026-12-11: "A loop's write never lands in a declared
-table". A row that appended to a declared table of the agent's laid schema would land
-there. If the operator allows it, two things follow:
+**VB-APPEND. An action row may append to the agent's own declared tables**, on the
+operator's approval of 2026-12-16 at 01:06 UTC (OPEN-1). The approval replaces the cut of
+2026-12-11 ("A loop's write never lands in a declared table", `weaver-state-Spec`
+section 3) for action rows only: appends through pre-written actions, no updates, no
+deletes, no dropped tables. The cut stands for a loop's `write`.
 
-- The append is proved at open as a named query is, with `SQLITE_INSERT` into that one
-  table allowed and `SQLITE_UPDATE`, `SQLITE_DELETE`, every `DROP` and every other write
-  denied. The authorizer scopes by table.
-- The target table carries an `origin` column, which the harness sets.
+- **A named append is pre-written.** It is one `INSERT` into one declared table, laid
+  with the schema beside the named queries, and an `append` row names it. The model
+  writes none.
+- **It is proved at open as a named query is.** Under `sqlite3_set_authorizer`, the
+  member allows `SQLITE_INSERT` into that one table and denies `SQLITE_UPDATE`,
+  `SQLITE_DELETE`, every `DROP` and every other write. A named append that does not
+  prove is refused at open, as a named query that does not prove is.
+- **The origin is a column the harness binds.** The target table carries an `origin`
+  column, and a named append that does not bind it is refused at open. The harness binds
+  the origin of section 3, never the row's writer.
+- **The trace records the append first**, naming the table, the named append, the values
+  and the origin, and the store then runs it. So the record holds every row an action
+  appended.
+- The values the append binds are what the row `receives` (section 3).
 
-Until the operator rules, `saves` names an `event` and `field` key only.
-
-**A save point holds everything saved**, since a save is a store event. Under OPEN-4's
+**A save point holds everything saved**: a save is a store event, and an append is a row
+of a declared table, which the save point holds as it holds the table. Under OPEN-4's
 proposal it holds none of the fixed tables, and a restored agent has the events its save
 point held and the tables of its current laying.
 
@@ -611,7 +627,7 @@ that act claims it.
 | VB-QUEUE | The queue's tests | The pairs run out of their order in the text, or a failure stops the pairs after it |
 | VB-BUDGET | The budget's tests | A chain passes `hop_budget`, a turn passes any per-turn bound, or an action runs twice with the same arguments in a turn |
 | VB-SETTINGS | The laying's tests | A non-positive setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
-| VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, lands under a declared table's name, carries the side's origin on a chained answer, marks a mixed answer holding the world's text as other than `external`, or marks a script's output `tool` when it received the world's text or lists `external-read` |
+| VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, lands under a declared table's name, a named append that updates, deletes or drops proves at open, an append runs without its trace record first or without the harness's origin, carries the side's origin on a chained answer, marks a mixed answer holding the world's text as other than `external`, or marks a script's output `tool` when it received the world's text or lists `external-read` |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, or a turn opens a script on the drive |
 | VB-FIXED | The load's and the restore's tests | A load stands tables other than the laid file's, or (under OPEN-4's proposal) a save point carries a fixed table |
@@ -627,10 +643,15 @@ that act claims it.
   Spec replaces the model-based binder for now, that the scheme stands, and that the
   election stands until the code act.
 - The state-management README lists this Spec and the numbers Spec 09 reserves.
+- `weaver-state-Spec` sections 3 and 4: the cut of 2026-12-11 stands for a loop's
+  `write`, and an action row's append is apart from it, on the approval of 2026-12-16.
 
 **Carried by the code act of step 3, which names each in its body:**
 
-- `weaver-state-Spec` sections 3 and 4: the fixed tables.
+- `weaver-state-Spec` sections 3 and 4: the fixed tables, and the named append's proof
+  at open.
+- `weaver-types-Spec` section 2.1: the schema file's grammar takes named appends beside
+  named queries.
 - `weaver-admin-Spec` section 4: `install-state` lays the tables' rows and runs the
   save-time checks, and the load digests the tools' bytes.
 - `state-management-primitives-PRD` CLASS-4 and GATE-1: the classifier they tie to the
