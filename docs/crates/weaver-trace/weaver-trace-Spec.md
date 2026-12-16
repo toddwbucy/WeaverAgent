@@ -362,6 +362,8 @@ pub struct Match {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pair: Option<Pair>,
     pub hop: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1716,7 +1718,11 @@ members:
   equals `parent`. It stands apart so a reader keys on the pass without reading the
   chain, and the recorder refuses a `state_output` match where the two differ.
 - **The pass's text, once per pass:** `text`, on the pass's first `match` record and on
-  no other. It is the text the lookup read: the input's STE after the tripwire for
+  no other. It is at most `STATE_WRITE_VALUE_BOUND`, 61440 bytes. The harness cuts a
+  longer text at the last character boundary within the bound and writes the whole
+  text's length as `text_bytes`, absent where nothing was cut. The recorder refuses a
+  `text` past the bound before the line takes a sequence, as a second wall. It is the
+  text the lookup read: the input's STE after the tripwire for
   `gate_input`, the intent's STE for `model_output`, the action's answer for
   `state_output`, and the text the rule read for `supervisory`. Every pass writes at
   least one record, a `no_match` with no `pair` where the text held none, so a reader
@@ -1725,11 +1731,16 @@ members:
   only after the hold.
 - **The pair's place:** `at`, the pair's place in its text's queue, from 0 (VB-QUEUE),
   and `pair` (`verb`, the `noun` as found, and its `noun_kind`), absent where the text
-  held no pair. A supervisory match has no pair and `at` 0.
+  held no pair, whose one `no_match` record has `at` 0. A supervisory match has no pair
+  and `at` 0: each rule that fires is one match, and a supervisory pass where no rule
+  fires writes one `no_match` with no `row`.
 - **The chain:** `hop`, 0 for a side's own pass and the parent's hop plus 1 for a
   chained one, and `parent`, the parent match's sequence, absent at hop 0.
 - **The row:** `row` as in `withheld`, then `action_kind` and `action` as the row
-  names them. All three are absent for `no_match`.
+  names them. All three are absent for `no_match`. An `acted` match whose action was a
+  save names its `state.write` by `causal_parent`, and one whose action was an append
+  its `state.append`, as the `save_refused` and `append_refused` matches do, so a reader
+  tells a landed save or append by its match.
 - **A Stopped match's bound:** `bound`, its `name` (`hop_budget`, `turn_actions`,
   `turn_bytes`, `turn_internal_ms` or `repeat`) and the `value` it would have passed.
   For `turn_internal_ms` the value is an elapsed time, and a replay sets it aside
@@ -1749,8 +1760,8 @@ members:
   match is the envelope's `monotonic_ns`, less `started_ns`, less `script_ns`, all from
   the record.
 
-**`turn.path` and `match` cross the state tee as envelopes alone, whatever the
-election** (section 11). The election decides whether the envelope crosses, as for every
+**`turn.path` and `match` cross the state tee by the election, as envelopes only**
+(section 11). The election decides whether the envelope crosses, as for every
 kind: under `all_kinds` true it crosses, and under `all_kinds` false it crosses only
 where `keys` names the kind, so an election that names neither carries neither, the
 turnless `answer_dropped` included. No election carries a member of their payloads,
@@ -3102,14 +3113,15 @@ same match before the election and one pair per top-level payload member (sectio
 the clear's `tables`, and the append's `table`, `append`, `values`, `origin` and, where
 it stands, `derived_from`. Each is a change of state, and the store's event rows must
 hold it whatever the operator elected, as they hold a write. **A `turn.path` line and a
-`match` line cross as their envelopes alone**, whatever the election (section 3): no
-election carries a member of their payloads. The instrument is perturbation: a run whose
-election names `all_kinds` true distills each with no pair, watched to fail when the
-rule is removed. **A `save_point` line never crosses**, whatever the election, per
-section 3 and the charter's section 3: `distill` refuses the kind before the election is
-consulted, `all_kinds` and an election naming it included. **An `admin.act` line never
-crosses either**, by the same refusal and per section 3: it is admin's record of the
-agent, which the agent's loop must never read back through a holding. **A
+`match` line cross by the election as their envelopes only** (section 3): the election
+decides whether the envelope crosses, as for every kind, and no election carries a
+member of their payloads. The instrument is perturbation: a run whose election names
+`all_kinds` true distills each with no pair, watched to fail when the rule is removed.
+**A `save_point` line never crosses**, whatever the election, per section 3 and the
+charter's section 3: `distill` refuses the kind before the election is consulted,
+`all_kinds` and an election naming it included. **An `admin.act` line never crosses
+either**, by the same refusal and per section 3: it is admin's record of the agent,
+which the agent's loop must never read back through a holding. **A
 `model.unrecovered_call` line takes the election like every turned kind**, its envelope
 crossing under the default and its payload's paths where an election names them, no rule
 of its own standing here, per section 3, and the fragment reaches state in the

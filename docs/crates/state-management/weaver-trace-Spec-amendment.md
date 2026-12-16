@@ -64,7 +64,7 @@ both the trace and declaration parser. [TAP-1, TAP-3]
 | load | Existing load payload plus state_flow: FlowDeclarationRecord and state_start: StateStartRecord | Untapped | Forbidden |
 | recall | Payload::RecallRecord with TRACE-RECALL's serving read or boot variant | Forbidden, including boot recall | Forbidden |
 | message.system, message.restored, save_point | Existing payloads | Forbidden | Existing rule |
-| turn.path, match | TurnPath and Match, as weaver-trace-Spec section 3 names them | Forbidden: the envelope alone crosses, whatever the election | Required, except turn.path's answer_dropped, which forbids a turn |
+| turn.path, match | TurnPath and Match, as weaver-trace-Spec section 3 names them | Forbidden: the envelope crosses by the election, as every kind's does, and no payload member crosses | Required, except turn.path's answer_dropped, which forbids a turn |
 | state.clear | StateClear, as weaver-trace-Spec section 3 names it | No selectable surface: the floor carries it whole | Forbidden, and admitted under TurnlessWrites::Tables alone |
 | state.append | StateAppend, as weaver-trace-Spec section 3 names it | No selectable surface: the floor carries it whole | Required |
 | All other kinds | Existing payloads | No selectable surface in this amendment | Existing rule |

@@ -2651,18 +2651,19 @@ agent runs, and an install of any table but the eight.
   code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the three
   root lines), `weaver-admin-Spec` section 6 (`install-tables` standing a `Seeding`
   run), `weaver-admin-harness-contract` section 3 (the seventh exchange, the held turn's
-  `Refused` on the stop exchange's close, and the tables form's `Left` with no prompt
-  member), section 2 there and `weaver-harness-Spec` section 6.1 (section 8.18's tables
-  form of the `Seeding` enter, with its state table, no longer `install-state`'s alone),
-  `weaver-admin-Spec` section 3 (the held turn's `Refused` in S3's fault cells, and
-  `install-tables` in section 3.0's `Seeding` paragraph and table), the code
-  `weaver-trace-Spec` sections 3, 5 and 11 already name (the hold's `turn.path` records,
-  and the `state.clear` record a tables-form run alone authors, which the tee's floor
-  carries whole whatever the election), and `weaver-harness-state-contract` section 2
-  and `weaver-state-Spec` section 4 (`state.clear` carried by the tee and landed by
-  deleting the eight tables' rows, and the read-back that confirms a tables-form landing
-  as the run's own). Weaver Web's half is the other seat's, against sections 8.17 and
-  8.18: it shows a hold from the trace's `turn.path` `held` record, draws a release and
-  a refuse button where the grants name each line, asks `held_turn`, and clears the hold
-  as section 8.17 says, keeping the buttons until then, and asks `install_tables` to
-  change the eight tables, showing a refusal at the run's leave as section 8.18 says.
+  `turn.path` `refused` on the stop exchange's close, and the tables form's `Left` with
+  no prompt member), section 2 there and `weaver-harness-Spec` section 6.1 (section
+  8.18's tables form of the `Seeding` enter, with its state table, no longer
+  `install-state`'s alone), `weaver-admin-Spec` section 3 (the held turn's `turn.path`
+  `refused` in S3's fault cells, and `install-tables` in section 3.0's `Seeding`
+  paragraph and table), the code `weaver-trace-Spec` sections 3, 5 and 11 already name
+  (the hold's `turn.path` records, and the `state.clear` record a tables-form run alone
+  authors, which the tee's floor carries whole whatever the election), and
+  `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4
+  (`state.clear` carried by the tee and landed by deleting the eight tables' rows, and
+  the read-back that confirms a tables-form landing as the run's own). Weaver Web's half
+  is the other seat's, against sections 8.17 and 8.18: it shows a hold from the trace's
+  `turn.path` `held` record, draws a release and a refuse button where the grants name
+  each line, asks `held_turn`, and clears the hold as section 8.17 says, keeping the
+  buttons until then, and asks `install_tables` to change the eight tables, showing a
+  refusal at the run's leave as section 8.18 says.

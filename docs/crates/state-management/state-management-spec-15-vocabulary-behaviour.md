@@ -168,7 +168,7 @@ a match and the matches its answers start.
 
 | State | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
-| Lookup | A side's text is ready: the input's STE after the tripwire, the intent's STE, or an action's answer | The lookup finds every pair of the text, in text order (VB-QUEUE), and each pair is one match: Selected when the side's table holds a row for it and, for an answer, its parent's `chains_to` names it; NoMatch otherwise | The lookup reads the side's own table only; every pair it finds is recorded for the supervisory conditions |
+| Lookup | A side's text is ready: the input's STE after the tripwire, the intent's STE, or an action's answer | The lookup finds every pair of the text, in text order (VB-QUEUE), and each pair is one match; a text with no pair is one match, NoMatch with no pair, at place 0. A pair's match is Selected when the side's table holds a row for it and, for an answer, its parent's `chains_to` names it; NoMatch otherwise | The lookup reads the side's own table only; every pair it finds is recorded for the supervisory conditions |
 | NoMatch | As above, or the text holds no pair | Ended | The pair, if any, is recorded for the supervisory conditions |
 | Selected | A row is in force for the pair | Stopped when running it would pass a per-turn bound or repeat an action (section 7); else Acting, at once, a gate-input row with side effects included (section 4) | One row per pair per side |
 | Acting | The action starts | Acted when it ends inside its bound; Failed otherwise | (none) |
@@ -320,7 +320,8 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
    `tool`, and a fact the runtime records is `runtime`. Each names its sources on the
    record (`derived_from`, below).
 3. **Only a verbatim copy keeps its source's mark.** A loop, an action or a script that
-   stores the gate input's bytes as they are stores `external`.
+   stores the gate input's bytes as they are stores `external`, and a loop's own counter
+   is `loop`.
 4. **The trust step is the STE translation.** A person's words reach the behaviour
    tables only as the model's STE rendering of them, marked `model`. The `derived_from`
    link lets a rule still see an outside root.
@@ -363,6 +364,17 @@ answer, a `read`'s value, a `query`'s rows, a `recall`'s events); for a script, 
   every text handed in the pass, or in the call, since the harness cannot see which
   ones the process used.
 
+**A decode's tool rounds** run inside the decode, through the gate, and are never shown
+to the loop (`weaver-harness-loop-contract` section 2.3). A tool round's result came
+from past the gate, so it is `external`, and its `message.tool_result` record carries
+it. The decode's answer is the model's, `model`, and names as its sources the records of
+every tool result it read in its rounds. Where the answer holds a tool result's whole
+bytes, by the held-copy rule above, it takes `external`, since rule 3 applies to that
+part. The harness compares the answer with each tool result of that decode, which it
+holds, as it fed them back. **The STE translator's rendering is not compared with the
+gate input**: it is the trust step (rule 4), `model` whole, and its link to the input is
+how a rule sees the root.
+
 **What the harness cannot tell.**
 
 - A copy changed in any byte (re-cased, re-encoded, split or escaped differently) reads
@@ -374,6 +386,8 @@ answer, a `read`'s value, a `query`'s rows, a `recall`'s events); for a script, 
   pass.
 - A script that lists `external-read` reads the world itself, so its output is
   `external` and names no source the record holds.
+- A decode's answer that restates a tool result in other words is `model`, linked to the
+  result's record, and never `external`.
 
 The origin and the link ride the `state.write` and `state.append` events' payloads until
 the foundation cutover, and the origin rides their envelopes as well from then
