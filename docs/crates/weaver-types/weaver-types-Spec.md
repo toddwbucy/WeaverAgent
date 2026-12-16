@@ -1324,8 +1324,9 @@ that differs:
 | `routes` | `position` | `position` integer, `caller_kind` text, `caller` integer, `loop` text, `approved_by` text, `approved_at` text |
 
 - **The eight vocabulary tables stand together or not at all.** A file that declares
-  some of them and not all refuses `BadValue` naming `table`, and the message names the
-  first one missing. A file with none of them reads, and its loops' lookups find no row.
+  some of them and not all refuses `BadValue` naming `table`. A refusal carries its kind
+  and its field and no message, so it does not name the table missing. A file with none
+  of them reads, and its loops' lookups find no row.
 - **The parse does not refuse a file that declares no `routes`.** Every laid schema
   declares it (`state-management-spec-15` VB-ROUTE), but a laid file is parsed at every
   inventory, and a file laid before `routes` must still read so that its agent can be
@@ -1336,6 +1337,12 @@ that differs:
   (`state-management-spec-15` sections 1, 2, 3, 4 and 7). The floor holds those checks
   as one pure module, so admin at the laying and the harness at load run the same ones
   and no organ links another.
+- **An approval's two values have one form** in `routes`, `supervisory` and `tools`
+  alike, on the planning seat's acceptance of 2026-12-16: `approved_at` is RFC 3339 in
+  UTC with `Z` and whole seconds, `YYYY-MM-DDTHH:MM:SSZ`, exactly 20 bytes and a real
+  calendar time, and `approved_by` is 1 to 255 printable ASCII bytes, as `origin` is.
+  The floor holds both rules, `approved_at_admitted` and `approved_by_admitted`, for
+  the laying's checks.
 - **They count among the 32 tables a file may declare.** A file of the nine leaves 23
   for the agent's own.
 

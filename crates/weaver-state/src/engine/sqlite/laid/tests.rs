@@ -621,3 +621,65 @@ fn a_store_that_fails_under_a_table_is_the_stores_fault() {
         .expect("counts");
     assert_eq!(tables, 0, "nothing stands");
 }
+
+/// **A key of two columns stands as `PRIMARY KEY ("<a>", "<b>")`** in the
+/// order the file names them (`weaver-state-Spec` section 3), so two rows
+/// sharing one column but not the other both land, and a row repeating both
+/// is refused with its landing rolled back. Perturbation: stand the key on
+/// the first column alone and the second row is refused.
+#[test]
+fn a_key_of_two_columns_stands_in_the_files_order() {
+    let schema = weaver_types::parse_schema(
+        br#"
+[[table]]
+name = "pairs"
+key = ["verb", "noun_kind"]
+
+[[table.column]]
+name = "noun_kind"
+type = "text"
+required = true
+
+[[table.column]]
+name = "verb"
+type = "text"
+required = true
+"#,
+    )
+    .expect("the schema parses");
+    let mut store = Sqlite::stand().expect("stands");
+    store.stand_schema(&schema).expect("the schema stands");
+    let sql: String = store
+        .connection
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE name = 'pairs'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("the table stands");
+    assert_eq!(
+        sql,
+        "CREATE TABLE \"pairs\" (\"noun_kind\" TEXT NOT NULL, \"verb\" TEXT NOT NULL, \
+         PRIMARY KEY (\"verb\", \"noun_kind\")) STRICT"
+    );
+    store
+        .land(&install_write(
+            "r-1",
+            1,
+            "pairs",
+            r#"[{"verb":"read","noun_kind":"file"},{"verb":"read","noun_kind":"log"}]"#,
+        ))
+        .expect("two rows sharing one key column land");
+    assert_eq!(count(&store, "pairs"), 2);
+    let refused = store.land(&install_write(
+        "r-1",
+        2,
+        "pairs",
+        r#"[{"verb":"read","noun_kind":"file"}]"#,
+    ));
+    assert!(
+        matches!(refused, Err(CustodyFault::LandingRefused(_))),
+        "{refused:?}"
+    );
+    assert_eq!(count(&store, "pairs"), 2);
+}

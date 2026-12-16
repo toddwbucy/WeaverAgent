@@ -1146,3 +1146,40 @@ fn a_split_tables_parts_answer_the_count_its_first_part_states() {
         assert_eq!(judge(&refuses), refused, "{why}");
     }
 }
+
+/// **A key of two columns is its two values together**: rows sharing one
+/// column pass, a row repeating both refuses, and the answer is each row's
+/// pair in the file's order. Perturbation: key the rows by the first column
+/// alone and the second row is refused.
+#[test]
+fn a_key_of_two_columns_is_its_two_values_together() {
+    let file = weaver_types::parse_schema(
+        concat!(
+            "[[table]]\nname = \"pairs\"\nkey = [\"verb\", \"noun_kind\"]\n",
+            "[[table.column]]\nname = \"noun_kind\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"verb\"\ntype = \"text\"\nrequired = true\n",
+        )
+        .as_bytes(),
+    )
+    .expect("the table parses");
+    let table = &file.table[0];
+    let keys = table_rows(
+        table,
+        r#"[{"verb":"read","noun_kind":"file"},{"verb":"read","noun_kind":"log"}]"#,
+    )
+    .expect("rows sharing one key column pass");
+    assert_eq!(
+        keys,
+        vec![
+            serde_json::json!(["read", "file"]),
+            serde_json::json!(["read", "log"])
+        ]
+    );
+    assert!(
+        table_rows(
+            table,
+            r#"[{"verb":"read","noun_kind":"file"},{"noun_kind":"file","verb":"read"}]"#,
+        )
+        .is_err()
+    );
+}
