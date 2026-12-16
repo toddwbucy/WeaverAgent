@@ -10,13 +10,14 @@
 ## 0. What this document is
 
 **SCOPE.** This Spec supplies PLAN-1 through PLAN-6, the SERVE-3 step label and the plan
-duties of PROMPT-3. It depends on the foundation's receipt, Spec 02's classifier, Spec
-05's pairs and Spec 06's marks. It adds no reviewer inside the agent and gives sort no
-write handle. The [foundation transition][transition] applies to every owning clause
-below. Until cutover its previous serving contract remains applicable. Reason: state
-holds the plan and validates transition evidence, while the caller chooses review and
-progression. R20-12 removes that orchestration from this Spec. [PLAN-1 through PLAN-6,
-SORT-1]
+duties of PROMPT-3. It depends on the foundation's receipt, Spec 02's scheme as the
+`vocabulary` table holds it, the lookup in place of Spec 02's classifier
+(`state-management-spec-15` sections 2 and 5), Spec 05's pairs and Spec 06's marks. It
+adds no reviewer inside the agent and gives sort no write handle. The [foundation
+transition][transition] applies to every owning clause below. Until cutover its
+previous serving contract remains applicable. Reason: state holds the plan and
+validates transition evidence, while the caller chooses review and progression. R20-12
+removes that orchestration from this Spec. [PLAN-1 through PLAN-6, SORT-1]
 
 The baseline is 2eb5c5a2. Admin accepts fixed command lines and no stdin. The only
 external execution tool is the confined sh grant. The harness does not execute programs.
@@ -67,9 +68,8 @@ The typed operation is authoritative. There is no second free prose description 
 equivalence the harness must guess. Task and instruction strings are the exact STE100
 content to check and file. Model creation takes each accepted binding in Spec 02's
 EffectiveEmission order as one step instruction. The original pass must finish
-Completed, with nonempty statements and attempted_call false. Its repairs may not
-execute calls. The candidate remains a proposal until lock. [PLAN-1, PLAN-5, CLASS-2,
-CLASS-9]
+Completed, with nonempty statements and attempted_call false. The candidate remains a
+proposal until lock. [PLAN-1, PLAN-5, CLASS-2]
 
 **CATEGORY.** A category is {id, verbs: Vec<String>, acts: Vec<PlanAct>,
 review_required:bool}. The operator supplies review_required explicitly for every
@@ -118,23 +118,22 @@ another update. Otherwise the existing lifecycle refusal names out_of_order. It 
 queue behind a running turn or tool review. LifecycleAnswer::PlanUpdated contains {plan:
 PlanRef, source: SourcePosition}. A new explicit PlanUpdateRefused contains
 {case:PlanUpdateCase,detail:String,rejected_blocks:Vec<DecimalU64>,
-read_code:ReadRefusalCode-or-null}, with cases malformed_plan, stale_plan, non_ste100,
+read_code:ReadRefusalCode-or-null}, with cases malformed_plan, stale_plan,
 invalid_category, invalid_group, closure_changed, wrong_seed, plan_exists,
 counter_exhausted, template_rejected and read_refused. All fields are required.
 read_code is nonnull only for read_refused under PLAN-PREFLIGHT-READ, and null for
 all other cases. Invalid root cause uses the existing lifecycle refusal. detail is
-diagnostic text, never a machine-coded extra case. rejected_blocks is ordered source
-block indices for non_ste100 and empty for every other case. Admin logs the answer
+diagnostic text, never a machine-coded extra case. rejected_blocks is empty in every
+case. Admin logs the answer
 and prints it through its existing one-answer interface. [PLAN-6, FLOW-4]
 
-The wait uses the loaded decision-wait bound from Spec 02 from worker acceptance through
-its last required read and trace record, including the committed plan-summary read.
-Admin carries that bound from the run's loaded facts, not a mutable draft, and its
+The wait uses the loaded `[state-management].decision_wait` from worker acceptance
+through its last required read and trace record, including the committed plan-summary
+read. Admin carries that bound from the run's loaded facts, not a mutable draft, and its
 timeout ends the exchange without claiming the update did not commit. The worker traces
 the outcome before the answer. A lost answer is resolved by show's committed PlanSummary
-and the receipt trace, never blind retry. A correctly rejected document refuses the
-operation and leaves the agent running. Component failure follows the foundation latch.
-[CLASS-8, PLAN-6, FLOW-4]
+and the receipt trace, never blind retry. Component failure follows the foundation
+latch. [CLASS-8, PLAN-6, FLOW-4]
 
 **PLAN-ADMISSION-REFUSAL.** Trace-before-answer also applies when a fully received,
 well-formed PlanUpdate opener is judged and refused before plan-operation admission.
@@ -255,10 +254,10 @@ exact operator file bytes on the trace and has no selectable projection. message
 role user and only Text blocks. The task, when present, is block zero. Instructions
 follow in supplied order, starting at zero when replacement has no task. authorize holds
 its task block alone. Empty text and an empty supplied step vector refuse. The partition
-must select every block and the context sidecar. Classify before model access. A correct
-rejection returns non_ste100 with the rejected block indices and no plan effect.
-Accepted statements may remain as proposals. Neither the trace nor held statements roll
-back. [PLAN-6, FLOW-1, GATE-1, CLASS-10]
+must select every block and the context sidecar. No classifier reads the blocks before
+model access: the lookup of `state-management-spec-15` section 5 runs only where a
+loop's `lookup` ask runs it (VB-LOOP). Accepted statements may remain as proposals.
+Neither the trace nor held statements roll back. [PLAN-6, FLOW-1, GATE-1, CLASS-10]
 
 PlanInputContext is {document_sha256:Digest,cause:Cause,expected:PlanRef-or-null,
 operation:PlanInputOperation}. Its strict operation has the PlanOperation shape with
@@ -267,9 +266,8 @@ task strings replaced by block indices and StepDraft replaced by PlanInputStep
 The context holds no task or instruction text. Indices enumerate exactly the Message
 blocks in the order above, with no alias or unused block. Block zero's filing holds this
 context with effect null. All other blocks have both members null. Trace document bytes
-retain the original hash identity even if some text was rejected. A rejected block
-cannot supply a later effect. Reason: the metadata must not become a second path for
-unclassified instructions. [PLAN-6, CLASS-10, STORE-3, TAP-4]
+retain the original hash identity. Reason: the metadata must not become a second path
+for unclassified instructions. [PLAN-6, CLASS-10, STORE-3, TAP-4]
 
 After all required receipts, preflight the change against plan_current. Author a new
 certified plan.event, channel internal, origin loop, turnless for operator updates, with
@@ -277,9 +275,8 @@ certified plan.event, channel internal, origin loop, turnless for operator updat
 Source references name the operator event's filed blocks. Only a private
 AcceptedPlanUpdate grant from the root coordination handler can construct an
 operator-change effect. The store checks those references and the expected revision
-atomically. A correct rejection of this certified text fails the operation visibly,
-never grants the effect or halts for conformance. Reason: content and its materialized
-plan both take the one feed. [PLAN-6, FLOW-8, SEAM-2]
+atomically. Reason: content and its materialized plan both take the one feed. [PLAN-6,
+FLOW-8, SEAM-2]
 
 **PLAN-EFFECT.** StatementEffect gains plan:PlanEffect beside mark:MarkEffect. Both
 layers are externally tagged. Each field below is required, including nulls, and unknown
@@ -303,19 +300,18 @@ groups, task text and preserved_closures come from the referenced operator conte
 another effect field. The store verifies all required blocks of that event are held
 under its scheme. Each supplied step block has exactly one binding. Model candidate
 references equal the complete effective statement list from one proposal operation.
-Valid corrections may have later source IDs. The harness's private proposal grant proves
-that derivation, and the store verifies every held reference. No raw one-emission
-restriction may reject a valid repaired proposal. [PLAN-1, PLAN-6, CLASS-9]
+The harness's private proposal grant proves that derivation, and the store verifies
+every held reference. [PLAN-1, PLAN-6]
 
 Authorize allocates the next PlanId at revision one, status authorized, no steps. Its
 model lock consumes that same authorization and PlanRef once, without changing
 categories. An invalid candidate leaves it unconsumed and returns a typed plan-break
-outcome. The caller owns any turn response. Rejected text still follows CLASS-9. A
-supplied create allocates the next PlanId at revision one directly. Both require no
-unfinished current plan. The allocator is the mark coordinator, using plan_current and
-marks reads, and allocation becomes durable only with the receipt. New step IDs start at
-MAX held step_local_id plus one, assigned in instruction order. Overflow refuses before
-authoring an effect. A committed ID is never reused. [PLAN-1, PLAN-5, MARK-6]
+outcome. The caller owns any turn response. A supplied create allocates the next PlanId
+at revision one directly. Both require no unfinished current plan. The allocator is the
+mark coordinator, using plan_current and marks reads, and allocation becomes durable
+only with the receipt. New step IDs start at MAX held step_local_id plus one, assigned
+in instruction order. Overflow refuses before authoring an effect. A committed ID is
+never reused. [PLAN-1, PLAN-5, MARK-6]
 
 A replacement matches the current PlanRef and increases revision by one. It cannot
 recycle retired step IDs. Preserved closure requires the same instruction bytes,
@@ -487,7 +483,8 @@ cases carry null when a local check, rather than a refused read, established the
 Every other case carries null. For every read-derived refusal, copy the finalized read
 owner's code and detail unchanged. A local checked allocation
 overflow after successful reads returns counter_exhausted with read_code null. A
-correctly rejected compiled plan or outcome template returns template_rejected with
+compiled plan or outcome template whose expansion fails its structural check
+(`weaver-harness-Spec-amendment` TEMPLATE-CHECK) returns template_rejected with
 read_code null, after its complete source dispositions and existing
 state_template_rejected fault record. Neither case grants an effect or a successful
 plan result. detail is diagnostic text, never another machine-coded case. [PLAN-2,
@@ -701,7 +698,6 @@ receipt changes the state. [PLAN-1, PLAN-2, PLAN-5, PLAN-6]
 | Locked | record_break | Broken, no fabricated closure |
 | At rest | Root replace/answer_break | Guard expected revision, supersede and insert next revision |
 | Any busy operation | Second operation | Busy with ownership returned, no queued mutation |
-| Any | Correct STE100 defect | Operation refusal, no component halt |
 | Any | Refused filing, component failure or model-blocking expiry | Foundation latch, no successful result |
 | Any | Stop/leave before effect admission | Cancel request, no new effect |
 | Any | Stop/leave after effect admission | Settle admitted disposition, preserve any committed receipt |
@@ -790,7 +786,7 @@ or task success. [PLAN-1 through PLAN-6, R20-12]
 | PLAN-EXCHANGE | Busy, stale, cancelled, refused and lost-answer transitions | Blindly retry an unanswered committed update |
 | PLAN-ADMISSION-REFUSAL | Busy/cause/inner refusal, prior-author custody, EOF, trace-before-send and both expiry boundaries | Answer before Recorded, admit after idle, steal a ticket, renew either bound or discard accounting at EOF |
 | PLAN-PREFLIGHT-READ | Every listed initial/next code, invalid leg/code, acquired release, record pressure, Stop/leave, expiry and post-effect contrast | Lose typed code/detail or measurement parent, invent recall, retry, renew the bound, author an effect, halt a valid preflight refusal or retain stale success after a failed post-effect refresh |
-| PLAN-PORT-REFUSAL and PLAN-PORT-RECORD | Every permitted initial/next code, counter overflow, correct template rejection, source/record pressure, Stop/leave, failed release and post-effect contrast | Break a plan on resource refusal, lose code/detail or parent, return before Recorded, renew a bound, skip cleanup or treat a failed refresh as a healthy refusal |
+| PLAN-PORT-REFUSAL and PLAN-PORT-RECORD | Every permitted initial/next code, counter overflow, structural template rejection, source/record pressure, Stop/leave, failed release and post-effect contrast | Break a plan on resource refusal, lose code/detail or parent, return before Recorded, renew a bound, skip cleanup or treat a failed refresh as a healthy refusal |
 | PLAN-FEED and PLAN-EFFECT | Trace-to-receipt fixture and private authority compile pin | Construct root authority from a gate frame or bypass trace |
 | PLAN-STORAGE and PLAN-READ | Literal DDL, current/history reads, every effect and rollback | Commit marks without the plan label or allow two active steps |
 | WORK-REFERENCE | Complete released bytes across page sizes, encoding-sensitive digests, closure recheck and historical verification after dump/load | Hash a page or parsed reconstruction, omit a pair, trust a model digest, accept an open pair or use a later frontier |
@@ -830,10 +826,10 @@ replacement retains its foundation transition notice. [PLAN-6, FLOW-7]
 | weaver-harness-diagnostic-contract | 2 | No serving plan updater or plan-vocabulary conversion |
 
 This new primitive depends on the flow and source retention specified by the
-foundation's INV-2 and INV-5 clauses in section 6. It also consumes Spec 05's complete
-pair and Spec 06's span/mark contracts. Spec 08 can consume condition-query
-units without a mandatory step bundle. These are type and transaction dependencies, not
-a prescribed runtime call order. [PLAN-1, FLOW-7, R20-12]
+foundation's INV-2 clause in section 6. It also consumes Spec 05's complete pair and
+Spec 06's span/mark contracts. Spec 08 can consume condition-query units without a
+mandatory step bundle. These are type and transaction dependencies, not a prescribed
+runtime call order. [PLAN-1, FLOW-7, R20-12]
 
 ## 8. Open measured values
 

@@ -323,8 +323,14 @@ its closure.
 | `loop.ask` | one ask the loop made and the harness answered: its name, its tag, its arguments and the value returned, each named by its digest and length instead where the line would pass the bound, the value first |
 | `state.write` | one value the loop wrote into state under a key: the key and the value whole, bounded so it is never digested, and carried whole by the tee under every election |
 | `admin.act` | one act admin ran on the agent, as admin composed it and handed it at a later enter: the verb, the command line its grant names, the caller's uid, its inputs by digest, its answer or refusal, the run and save point it touched, and its start and end on both clocks |
+| `model.context` | each context the decode session makes, the load's included: the scale it was attached at and the adapter's identity, or none for a base-only load |
+| `turn.path` | one state of a turn's path through its loop, the tripwire's hold and a hold's end among them |
+| `match` | one match the lookup made, once, at its end: how it ended, its side, its place in the text and the pair it found |
+| `state.clear` | the clearing of the nine tables an install lays, before it writes their rows |
+| `state.append` | one row an action appended to a table taking appends, with its origin |
+| `conversation.set` | a channel's current conversation as the operator set it through admin, at each serving load's opening and at each change |
 
-Twenty-nine kinds. Adding one is an edit to this charter and to every contract whose
+Thirty-five kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -363,6 +369,18 @@ section 6.1 in the same act and built by the code act that answers #31, the wind
 between a merged Spec and the code answering it being gate H1's ordinary one, so the
 kind is named with its emitter rather than ahead of it. `weaver-trace-Spec` section 3
 argues the shape.
+
+**`loop.ask` is the twenty-seventh, `state.write` the twenty-eighth and `admin.act` the
+twenty-ninth**, each with its charter edit in its own act (`weaver-trace-Spec` section
+3). **`model.context` is the thirtieth**, on the operator's approval of 2026-12-15
+(`weaver-spu-adapter-scale-Spec-amendment` SCL-4). **`turn.path`, `match`,
+`state.clear` and `state.append` are the thirty-first to the thirty-fourth**, on the
+operator's approval of 2026-12-15 of `state-management-spec-15` and its rulings of
+2026-12-16. **`conversation.set` is the thirty-fifth**, on the operator's rulings of
+2026-12-16 at 18:42 and 18:43 UTC that only the operator sets a channel's current
+conversation and that it is on the record. Each was named in `weaver-trace-Spec`
+section 3 with its emitter before this table caught up with it, the gap this edit
+closes. `weaver-trace-Spec` section 3 argues each shape.
 
 **Every judgment the loop makes is a fact on the record**, on the operator's ruling of
 2026-10-02 on issue #1, and the kinds above are its precedents. The loop is state

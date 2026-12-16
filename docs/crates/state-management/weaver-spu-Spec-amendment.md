@@ -10,10 +10,10 @@
 
 Amend SPU Spec sections 4.2, 4.3, 5, 6, 9 and 10, with the matching token types in types
 Spec 4.4 and decode contract sections 2 through 5 and 8. These are Spec 06's near sides.
-Section 6 adds Spec 02's separate STE100 duty to Spec 1 and new section 12, moving the
-old Open elections section to 13. The label scorer remains unchanged. These clauses
-apply at the [foundation cutover][cutover]. Until then, the previous serving contract
-applies. [PLACE-1 through PLACE-6, R10]
+Section 6 retires the `weaver-spu-ste100` checker bin, and the SPU keeps its two
+binaries, weaver-spu and the label bin weaver-spu-classify. The label scorer remains
+unchanged. These clauses apply at the [foundation cutover][cutover]. Until then, the
+previous serving contract applies. [PLACE-1 through PLACE-6, R10]
 
 At baseline 2eb5c5a2, main.rs::render_delta uses family::render_each, then the
 AppendAndGenerate arm adds the generation opener and tokenizes. Session already owns
@@ -233,89 +233,16 @@ this paired cutover, while their separate trace/state authority remains unchange
 mark/plan and selected-unit integrations are the harness/store consumers, not additional
 duties of the SPU. [PLACE-3, COST-2, COST-4, SCOPE-1]
 
-## 6. STE100 duty, destinations sections 1, 10 and new 12
+## 6. STE100 duty, retired
 
-This addition applies at the [foundation cutover][cutover]. Until then, the previous
-serving contract remains applicable.
-
-**SPU-STE100.** R20-3 of 2026-10-20 elects this duty in the existing SPU crate. This
-Spec chooses its own third binary rather than overloading the label scorer. Amend Spec
-section 1's layout and [[bin]] prose from two binaries to three, retaining the library
-and both existing binaries. Section 1.2's table and tests/manifest.rs's TABLE describe
-test targets, their feature gates and fixtures, not binary targets. The new manifest
-instrument below pins the binary set. Amend section 11 to distinguish the score duty
-from this span-binding duty. Add the binary target
-weaver-spu-ste100 at src/bin/ste100.rs and the library module ste100. Its grammar,
-binder and protocol dispatcher live in src/ste100/. It implements [Spec 02][protocol]
-PROTOCOL-OWNER, SCHEME, MANIFEST-LOCATOR, PARSER, MODEL, BINDING, CAPACITY, CHANNEL,
-PORT and TEMPLATES as
-normative parts of this section. Their score labels, tie rule, complete-block results,
-fragment header, state tables and refusal mapping are the definition sites, not
-alternatives for the implementation to choose. The [STE100 contract][contract] governs
-the new seam. Section 11's binary and label result types keep their old meaning. Reason:
-the existing sequence-score head cannot return source span bindings. [CLASS-2, CLASS-4,
-CLASS-8, SEAM-2, October 18 R10]
-
-The harness worker's existing organ-launch owner forks and execs this duty using the
-executable already judged and supplied by admin. Admin does not start a second
-classifier implementation. The binary takes the exact trusted max-wire-bytes launch
-option and fd3 in CHANNEL, with the existing SPU organ credential, stderr and reaping
-treatment. It uses the shared TYPES-STE100-ADMISSION and TYPES-CLASSIFIER types.
-Bootstrap chooses a compiled compatible adapter and verifies the scheme/model artifacts.
-Absent backend support is unsupported_artifact, not an implicit fallback to the label
-scorer or a test model. The active backend and feature selection are pinned by O02-2's
-qualified artifact. No lifecycle or decode handler is exposed on this duty's port.
-[CLASS-2, CLASS-7, CLASS-8, PERSIST-6]
-
-The SPU owns MANIFEST-LOCATOR acquisition after exec, as the agent uid. Pin the artifact
-root during acquisition and keep each checked byte/file owner through the adapter's
-last read. Retaining the root does not permit reopening a checked pathname after Ready.
-The model identity is Spec 02's manifest SHA-256 plus verification of its named files,
-not Spec section 3's legacy BLAKE3 file-or-directory walk. No legacy decoder or label
-binding is reinterpreted. Acquisition failure uses unsupported_artifact before Ready
-and does not weaken the inherited descriptor boundary. [CLASS-2, CLASS-7, SEAM-2]
-
-Several declared instances run inside this one process and share the exact scheme and
-artifact identities. They may analyze independent sentences in the one outstanding
-request. The dispatcher assembles them in source order and sends one terminal answer for
-the whole block. It sends no prefix on failure and accepts no overlapping next request.
-The harness alone decides the next request's priority. This is the CHANNEL/PORT state
-table's Checking state, not another cross-process queue or harness thread. [CLASS-4,
-CLASS-6, STORE-3]
-
-The duty has no state, gate, trace or argument handle. It computes bindings and template
-inclusion results, reports them, and waits for the next request. No result from this
-duty dispatches a tool, chooses a partition or updates a store. Correct non_ste100 keeps
-the checker usable. A component_failed reply ends the duty after its attempted terminal
-answer, under PORT. [CLASS-2, CLASS-8, CLASS-10, SEAM-1, FLOW-4]
-
-The duty judges each Text block as the decoder emitted it, the model's emission e. It
-never receives the agent's act Y, which the harness builds under Spec 02
-EFFECTIVE-EMISSION. This is the operator's ruling of 2026-11-01 (ruling A), confirmed on
-2026-11-02 (#432). [OUT-1, CLASS-9, CLASS-10]
-
-Add tests/manifest.rs::ste100_binary_set as a new instrument. It reads Cargo.toml and
-requires exactly weaver-spu at src/main.rs, weaver-spu-classify at src/bin/classify.rs
-and weaver-spu-ste100 at src/bin/ste100.rs, with the existing library retained. It does
-not add binaries to the fixture TABLE. Removing or replacing a target must fail this
-test. Reason: the new duty must coexist with both standing SPU duties. [CLASS-2, SEAM-2,
-October 18 R10]
-
-| Claim | Instrument and evidence | Protective change that must fail |
-| --- | --- | --- |
-| SPU-STE100 target and custody | New tests/manifest.rs::ste100_binary_set pins the three [[bin]] names and paths in Spec section 1, separate from the existing fixture TABLE. Dependency and fork/exec descriptor checks use the existing organ launch path | Replace or omit a binary, link an interior crate or inherit a state/gate/trace handle |
-| Admission and transport | CHANNEL corpus over real SEQPACKET plus TYPES-STE100-ADMISSION fixtures | Accept a mismatched initial limit, wrong identity, legacy ready body or incomplete logical message |
-| Manifest acquisition | Spec 02 MANIFEST-LOCATOR acquisition and retained-owner fixtures | Resolve a directory by guessing, follow an escaping link, reopen checked inputs or load an unreferenced file |
-| Whole result and internal instances | PORT state-table rows with held/faulting sentence workers | Return a prefix, overlap requests or reorder sentence bindings |
-| Grammar and model judgment | PARSER/MODEL/BINDING/TEMPLATES instruments in Spec 02 | Interpret sequence scores as spans, silently skip a grammar rule or certify examples instead of inclusion |
-| Conformance versus component failure | Accepted, not_ste100, capacity, invalid-output and process-death corpus | Kill the checker for correct rejection or keep serving after a terminal component result |
-
-The mechanical pass can use the defined test double. Production admission and
-conformance require O02-1/O02-2 and their held-out evidence. The manifest, model adapter
-and grammar compiler remain explicit qualification dependencies, not a claim that the
-existing ModernBERT implementation can supply this result. [CLASS-7, FLOW-7, PROMPT-2]
+**SPU-STE100.** The `weaver-spu-ste100` checker bin is retired, with the
+`state-management.ste100` election that elected its duty (`state-management-spec-15`
+section 11). The lookup over the laid vocabulary stands where its classifier stood
+(section 5 there), and a lookup is not a model's judgment. Spec section 1 keeps two
+binaries, weaver-spu and weaver-spu-classify, and the crate has no ste100 module and no
+tests/manifest.rs::ste100_binary_set instrument. The STE LoRA adapter that Spec 15's
+`translate` ask uses is a decoder binding's adapter (the adapter binding amendment,
+ADP-1), not this duty, and stands. [CLASS-2, SEAM-2]
 
 [cutover]:
 state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover
-[protocol]: state-management-spec-02-protocol-classifier-gate.md
-[contract]: weaver-harness-spu-ste100-contract.md

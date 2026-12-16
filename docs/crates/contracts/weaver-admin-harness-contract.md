@@ -201,7 +201,9 @@ loss ends service, and a run ends only by the directive that ends it.
 
 ## 3. The exchanges
 
-Six, and no others, all opened by admin.
+Eight, and no others, all opened by admin. The seventh, answering a held turn, joins
+with `state-management-spec-15`, and the eighth, setting a channel's conversation,
+with the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC (below).
 
 **Every exchange of the lifecycle implements a row of the lifecycle state table**
 approved by the operator on 2026-10-09, recorded on #1, which `weaver-admin-Spec`
@@ -220,9 +222,9 @@ entered as a `Seeding` run, `null` where it held none, and absent where the save
 holds more than one prompt message, this run's own seedings where it entered any and
 otherwise what it seated, since no one sha256 names them (the planning seat's decision
 of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`), and
-`entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form install's
-`Seeding` run that wrote and read back every entry, a count of zero included, absent
-otherwise (`weaver-admin-Spec`
+`entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form or tables-form
+install's `Seeding` run that wrote and read back every entry, a count of zero included,
+absent otherwise (`weaver-admin-Spec`
 section 4, the manifest line's `entries`)
 (`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
 run whose unload stopped at its save point taking one at rest as any other does). It
@@ -243,14 +245,17 @@ marker's run** (#140, S17): the position and order it carries are taken for that
 save point alone.
 
 **The `Seeding` binding**, on the operator's ruling of 2026-12-02. A third kind beside
-serving and diagnostic, which only admin's `install-state` verb stands, `seed` renamed
+serving and diagnostic, which admin's `install-state` verb stands, and its tables form
+`install-tables` (below), `seed` renamed
 on the operator's ruling of 2026-12-11 and kept as its alias while the service speaks
 version 8 or 9 (`weaver-admin-Spec` sections 4 and 6).
-The binding keeps its name. Its enter
+The binding keeps its name. **A prompt-form or state-form enter**
 carries the prompt's text, the bytes `install-state` judged, the laid schema as every
 serving enter carries it (below), and no gate instruction, no SPU
 instruction, no loop and no lineage: the run restores no save point and seats nothing,
-so the new prompt replaces the old. The harness authors `load`, enters the text as one
+so the new prompt replaces the old. The tables form (below) names a lineage and carries
+no prompt, and every form carries no gate instruction, no SPU instruction and no
+loop. The harness authors `load`, enters the text as one
 turnless `message.system` through the identity door, and answers `Ready`. Admin then
 directs the clean leave at once. The harness answers `Left` with the save point taken,
 as a serving leave with no turn and no wind-down does, and its `prompt` is the text's
@@ -276,6 +281,37 @@ the next recovery publishes it as any run's (`weaver-admin-Spec` section 4). The
 points an `install-state` from S0d first recovers from an ended run are that recovery's,
 published before the `Seeding` run stands, as a `load` from S0d publishes them, and
 stand whatever the run then answers (`weaver-admin-Spec` section 6).
+
+**A tables-form `Seeding` enter installs the nine tables alone**, on the operator's
+ruling of 2026-12-16 at 03:49 UTC (OPEN-10), stood by admin's `install-tables`
+(`weaver-admin-Spec` section 4, the nine tables; `weaver-admin-operator-contract`
+section 8.18). It is the `Seeding` binding's third form, beside the prompt form and the
+state form, and the second verb that stands a `Seeding` run. **It names a lineage**,
+the save point the next serving load would seat, which the member restores as a serving
+load's does (`restored` answering it). **It carries no prompt**: the restored prompt
+stays. Its entries memfd holds the nine tables' rows as entries, one per table the laid
+schema declares, keyed by the table's name, as Install state carries a table, and the
+enter names their `sha256` and `count` as a state form's does, with `form` set to
+`tables`. After `load` the harness authors one turnless `state.clear` naming the tables
+the laid schema declares among the nine, in their order (`weaver-trace-Spec` section
+3), then writes each table as a turnless `state.write` and reads it back before the
+next, as a state form's entries are written. **The read-back accepts only this run's
+own write**, by its `run` and `sequence` (`weaver-harness-Spec` section 6.1), never a
+restored event of the same value. Its `Left` carries the save point and `entries`, and
+its `prompt` is the sha256 of the prompt the restored save point seated at its load,
+as `SavePointTaken` names it (above), since the run entered none.
+
+| State | Event | Next | Note |
+| --- | --- | --- | --- |
+| T0, enter received | the memfd judges, and `restored` answers the named lineage | T1 | nothing authored before `load` |
+| T0 | either fails | refused before `load` | nothing on the record |
+| T1, `load` authored | the `state.clear` is recorded | W(k) | the member deletes the named tables' rows with the clear's event row |
+| W(k) | the read answers this run's write k | W(k+1), or `Ready` after the last | the next write only now |
+| W(k) | the read answers otherwise, `null`, late, or a restored write | refused after `load` | rolled back; the run publishes no save point |
+
+Invariants: the clear precedes every write of the run; no restored row of the nine
+tables is read or checked, since the clear replaces them; every other row, entry and
+event stays, and so does the prompt; `Ready` follows the last read.
 
 **A serving or `Seeding` enter carries the laid schema**, on the operator's rulings of
 2026-12-11 that the agent owns its schema, that nothing on the agent's side changes it,
@@ -367,8 +403,14 @@ bounds), the turn-context election, resolved to `continuous` where the declarati
 silent and always present, which the harness only records until a code act retires it,
 context management being the loop's (`weaver-types-Spec` section 2), the loop admin found standing in the agent's own
 folder where one stands under a serving binding, the wire file's path and the sha256 of
-the bytes admin read, and none otherwise (`weaver-admin-Spec` section 4,
-`weaver-types-Spec` section 4), beside it and apart from it the reset, where the
+the bytes admin read, and none otherwise, and from the loop seam's version 6 every laid
+loop in name order, each with its name, path, sha256 and `max_decodes`, as `loops`
+(`weaver-types-Spec` section 4, `weaver-harness-Spec` section 2.5), and every
+channel's current conversation as admin keeps it, each with its `channel`,
+`conversation` and `uid`, in `channel` order, `[]` where none is set, as `conversations`
+(`weaver-admin-Spec` section 4, a channel's conversation) (`weaver-admin-Spec`
+section 4, `weaver-types-Spec` section 4), beside it and apart from it the reset, where
+the
 agent's last run did not
 end in a clean unload or was forced to end and its leave save point could not be taken,
 that run and the reason, per `weaver-admin-Spec` section 3, I4, whether or not a save point stands, the digests of the organ binaries admin
@@ -530,7 +572,75 @@ seam because the operator holds no other crossing. How the abort lands at the de
 the harness's interior and crosses nowhere on this seam, and since 2026-09-22 the same
 holds of a tool running when the stop arrives: the harness cancels the execution through
 `weaver-harness-gate-contract` section 2 and answers here after the turn's close is
-placed, the promise above carrying no invocation exception.
+placed, the promise above carrying no invocation exception. **A stop that finds the
+turn held** (`state-management-spec-15` VB-TRIPWIRE and VB-LOOP) writes the turn's
+`turn.path` `refused`, cause `stop`, before the turn's close, so the record names why
+the hold ended (`weaver-admin-operator-contract` section 8.17's invariants). A fault
+that closes a held turn does the same with cause `fault`, before the turn's close, and
+so does every leave the harness receives, graceful or forced, with cause `unload`,
+before the leave goes on: a graceful leave aborts no turn, but it ends a hold.
+
+**Answer the held turn**, added with `state-management-spec-15` on the operator's
+ruling of 2026-12-16 at 02:54 UTC (OPEN-3): a person releases or refuses a held turn
+through Weaver Web, and admin's root lines `release-turn` and `refuse-turn`
+(`weaver-admin-Spec` section 4, the held turn) open this exchange. Admin sends
+`HeldTurn { answer, run, turn, uid }`, `answer` being `release` or `refuse`, `run` and
+`turn` the envelope's strings as the `held` record names them, and `uid` the uid sudo
+reports (`weaver-admin-Spec` section 2, the cause), and nothing else: the person's
+principal never crosses (`weaver-admin-operator-contract` section 8.17). The
+harness answers `TurnReleased` or `TurnRefused`, naming the run and the turn, once it
+has authored the `turn.path` record of that answer (`released`, naming the line of the
+answer and `uid`, or `refused` with cause `person`, naming the same), the
+announce-after-record discipline. It answers `NotHeld` where no turn of that identity is
+held in its run, and `OutOfOrder` while a leave is pending. Admin
+waits at most 10 seconds for the answer and answers `Unanswered` past it. **It
+implements the held turn's state table**, which `weaver-admin-operator-contract`
+section 8.17 holds as the one authority:
+
+| State | Event | Next | What the harness authors |
+| --- | --- | --- | --- |
+| Held | `HeldTurn` release for this run and turn | Released: the held ask returns to its loop | `turn.path` `released`, then the answer |
+| Held | `HeldTurn` refuse | Refused: the pass halts `"held"` | `turn.path` `refused`, cause `person`, then the answer |
+| Held | `hold_ms` passes | Refused | `turn.path` `refused`, cause `hold_ms` |
+| Held | Stop or fault | Refused, then the turn's close | `turn.path` `refused` naming the cause, before the close |
+| Held | A leave, graceful or forced | Refused, then the leave goes on | `turn.path` `refused` naming the unload, before the leave goes on |
+| Held | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | none: the turn ends with the run | nothing; no record of the hold's end is written |
+| Held | `HeldTurn` naming another run or another turn | Held, unchanged | nothing; the answer is `NotHeld` |
+| Not held | `HeldTurn` of any kind | unchanged | nothing; the answer is `NotHeld` |
+
+Invariants: one hold ends once, by the first of these events, and a second answer to
+it is `NotHeld`; **the deadline is checked first**: the harness reads its monotonic
+clock against `hold_ms` before it honours an answer, so an answer arriving after
+`hold_ms` passed, before the timer fired, writes `refused` naming `hold_ms` and answers
+`NotHeld`; a held turn never goes on without `released` on the record; no
+`turn.path` `refused` is authored after its turn's close; the answer never precedes
+its record. The exchange touches no run bracket, opens and closes no turn, and is
+answered from inside the held turn, which waits on it, as an observation is.
+
+**Set a channel's conversation**, added on the operator's rulings of 2026-12-16 at 18:42
+and 18:43 UTC: admin's root line `set-conversation` (`weaver-admin-Spec` section 4, a
+channel's conversation) opens this exchange after it has kept the setting. Admin sends
+`SetConversation { channel, conversation, uid }`, `channel` the route's `position`,
+`conversation` the name or `null`, and `uid` the uid sudo reports, and nothing else.
+The harness holds each channel's current conversation from the enter's `conversations`
+and authors one `conversation.set` for each there (`weaver-trace-Spec` section 3). On
+this exchange it replaces or clears the channel's conversation, authors
+`conversation.set`, and answers `ConversationTaken` naming the channel, the
+announce-after-record discipline. It answers `OutOfOrder` while a leave is pending and
+under a `Seeding` binding, which serves no turn. Admin waits at most 10 seconds and
+answers `next_load` past it, the setting kept in either case.
+
+| State | Event | Next | What the harness authors |
+| --- | --- | --- | --- |
+| Serving, at rest or a turn in flight | `SetConversation` | the channel's conversation is the new one, or none for `null`, from that channel's next `turn.started` | `conversation.set`, then the answer |
+| Serving, a leave pending | `SetConversation` | unchanged | nothing; the answer is `OutOfOrder` |
+| `Seeding` | `SetConversation` | unchanged | nothing; the answer is `OutOfOrder` |
+
+Invariants: the record precedes the answer; a turn's `conversation` is the one the
+harness holds when it authors that turn's `turn.started`, so a change never moves a
+turn in flight; the harness judges no channel against the routes, since a channel that
+no route names starts no turn; admin writes no line of the record, and the harness
+never reads admin's file.
 
 **Observe the run.** Opened by admin, added 2026-09-04 per issue #435 as the observation
 exchange this contract's parties named as owed on 2026-08-06. Admin asks what stands and

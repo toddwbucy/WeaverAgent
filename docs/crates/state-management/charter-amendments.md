@@ -41,14 +41,14 @@ failure record. [FLOW-2 through FLOW-6]
 
 In section 3.1 add the following kinds, with payloads elected in the trace amendment:
 `input.offered`, `loop.instruction`, `sort.decision`, `step.outcome`, `state.flow`,
-`ste100.result`, `tool.return_rejected`, `state.mark`, `state.mark.position`,
-`state.placement`, `state.sort.measurement`, `state.store.measurement`, `plan.event`,
-`plan.break` and `state.plan.measurement`. The offered input is trace evidence before
-conformance, not a conversation message. The flow account is measurement. Existing
-`fault`, `refusal`, `recall`, `load`, and `unload` keep their meanings. The label
-scorer's two classify kinds keep their label-score meanings. The new ste100.result
-records the complete typed binding result before filing. [GATE-1, FLOW-3, FLOW-8,
-SORT-4, COST-4, R10]
+`tool.return_rejected`, `state.mark`, `state.mark.position`, `state.placement`,
+`state.sort.measurement`, `state.store.measurement`, `plan.event`, `plan.break` and
+`state.plan.measurement`. The offered input is trace evidence before its shape is
+checked, not a conversation message. The flow account is measurement. Existing `fault`,
+`refusal`, `recall`, `load`, and `unload` keep their meanings. The label scorer's two
+classify kinds keep their label-score meanings. `ste100.result` is no serving kind: it
+is retired with the classifier, and the lookup's outcomes are the `match` records of
+`state-management-spec-15` (VB-MATCH). [GATE-1, FLOW-3, FLOW-8, SORT-4, COST-4, R10]
 
 plan.event records operator plan input or a new loop-authored plan effect. step.outcome
 records the successful or failed review account. plan.break records the loop's break
@@ -66,21 +66,24 @@ COST-2, COST-4, COST-5, TAP-3]
 
 state.mark records a load-certified boundary statement and its mechanical source
 references. The declared partition may copy its text and licensed context. The store
-applies the matching effect atomically after classification. state.mark.position records
-the current canonical argument endpoint of a held span. state.placement distinguishes
-boot, confirmed cut and prospective append, with source maps and SPU counts. The two
-position kinds are excluded measurement. None permits the tee to inspect meaning or
-alter the through-going trace. [MARK-1, MARK-5, MARK-6, PLACE-5, TAP-1, TAP-3]
+applies the matching effect atomically with its filing. No mark is filed while
+begin_task refuses invalid_context, naming that no classifier exists (HARNESS-MARKS, the
+operator's ruling of 2026-11-02 on #437, Q3). state.mark.position records the current
+canonical argument endpoint of a held span. state.placement distinguishes boot,
+confirmed cut and prospective append, with source maps and SPU counts. The two position
+kinds are excluded measurement. None permits the tee to inspect meaning or alter the
+through-going trace. [MARK-1, MARK-5, MARK-6, PLACE-5, TAP-1, TAP-3]
 
 Extend the fault case table with state_flow_failed and state_template_rejected. The
-former names a terminal operating-flow failure. The latter names a correctly reported
-conformance defect in harness text and never authorizes a component halt. The typed
-refusal for a semantic partition or template check at enter follows load, uses the
-existing refusal event kind, and carries the admin-harness refusal. The load records the
-template inventory identity. The worker starts the STE100 duty and records its template
-results afterward, before boot content and the user channel. An invalid partition
-permits only the preflight recorder's refusal and terminal records, never operating
-content. [FLOW-3, FLOW-4, CLASS-8, review S2]
+former names a terminal operating-flow failure. The latter names a template expansion in
+harness text that fails its structural check (TEMPLATE-CHECK) and never authorizes a
+component halt. The typed refusal for a semantic partition or template check at enter
+follows load, uses the existing refusal event kind, and carries the admin-harness
+refusal. The load records the template inventory identity. The worker checks the
+inventory after the load, before boot content and the user channel, and records no
+template result, since no STE100 duty stands (`state-management-spec-15` section 11).
+An invalid partition permits only the preflight recorder's refusal and terminal records,
+never operating content. [FLOW-3, FLOW-4, CLASS-8, review S2]
 
 ## 2. State PRD sections 1 through 5
 
@@ -95,13 +98,12 @@ their continued-serving and missing-schema behavior. The replacement is:
 
 The store builds and enforces the agent's laid schema, which Weaver Web writes and admin
 lays (the operator's rulings of 2026-12-11), and owns its reads and writes. A content
-write carries content selected from the tap with its attribution and the required
-classification. The store accepts the complete filing atomically or refuses it.
+write carries content selected from the tap with its attribution. The store accepts the
+complete filing atomically or refuses it.
 Acceptance is evidence that the write committed to the in-memory holdings. The harness
 receives that acceptance before considering the filing complete. A refused filing,
 broken carry, or failed store is a failure of the operating state flow and stops
-serving. A correct classifier rejection is decided before this write and is not a
-refused filing. [STORE-1 through STORE-5, SEAM-1, SEAM-2, FLOW-4, FLOW-5]
+serving. [STORE-1 through STORE-5, SEAM-1, SEAM-2, FLOW-4, FLOW-5]
 
 A halted run takes no save point. The last published save point remains the default
 starting state. There is no attempt to publish incomplete holdings as the next starting
@@ -116,8 +118,8 @@ Diagnostic replay remains outside serving and can never be selected as a serving
 route. [PERSIST-5 through PERSIST-7, SCOPE-1, R8]
 
 Operation observations are retained separately as store-owned metadata under R20-19.
-They use the same in-memory store and no external writer. The classifier and content
-indices never receive them. The harness carries each response observation to the trace,
+They use the same in-memory store and no external writer. The content indices never
+receive them. The harness carries each response observation to the trace,
 and only a typed observations query exposes held metadata as query data. This amends the
 state PRD's write/read duty without admitting measurement trace payloads at the tee.
 [STORE-1, SEAM-2, SEAM-3, TAP-3, COST-2, R20-19]
@@ -133,9 +135,10 @@ The harness owns the operating flow's progress and terminal failure latch. Every
 write after load comes from the tap. The harness may continue computing while filing
 lags, but it may not discard material still owed to the store. A wait that blocks the
 model is bounded. On component failure it stops decisions and ends the serving run,
-records the obligations that remain, and takes no save point. Classification rejection
-follows the declared repair or refusal behavior and does not set this component-failure
-latch. [FLOW-4, FLOW-5, CLASS-8, MARK-4, R3]
+records the obligations that remain, and takes no save point. A text the adapter cannot
+put into STE answers `untranslated` to the loop, which chooses what follows
+(`state-management-spec-15` VB-LOOP), and does not set this component-failure latch.
+[FLOW-4, FLOW-5, CLASS-8, MARK-4, R3]
 
 Add state_flow_failed and state_template_rejected to harness PRD section 5's closed
 fault cases. A flow failure records its first cause, selected obligations, uncertain
@@ -156,41 +159,33 @@ their owning amendment names a replacement. [TAP-2, STRAT-1, READ-2, CLASS-8]
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
-**SPU-STE100-CHARTER.** Add to SPU PRD section 6 and new section 16: the SPU has a
-separate STE100 seam governed by weaver-harness-spu-ste100-contract. This is a required
-duty for a serving state-management agent where the declaration elects the classifier
-binding (the operator's ruling of 2026-11-02 on #437, Q7). It checks one fixed language
-instance and returns complete bindings, a conformance defect or component failure. It
-also checks the closure of the harness's declared templates under their permitted
-substitutions. It holds neither the partition nor a store, tool or argument-writing
-motive. The existing label scorer and its optional-by-presence rule in section 15 remain
-unchanged. [CLASS-1 through CLASS-8, FLOW-4, FLOW-8, October 18 R10]
+**SPU-STE100-CHARTER.** Retired with the `weaver-spu-ste100` checker bin and the
+`state-management.ste100` election (SPU-STE100, `state-management-spec-15` section 11):
+the SPU has no STE100 seam, and the lookup of that Spec's section 5 stands where its
+classifier stood. The existing label scorer and its optional-by-presence rule in SPU PRD
+section 15 remain unchanged. [CLASS-1 through CLASS-8, October 18 R10]
 
-The harness supplies the exact scheme and targets. The checker owns analysis and
-qualified model execution. Its result supplies no authority to file, place or dispatch.
-Its operational and failure contract is distinct from both labels and decode. The new
-section's implementation is SPU-STE100 in the SPU amendment, with Spec 02 as its
-representation definition site. [CLASS-2, SEAM-1, SEAM-2]
+**TYPES-STE100-CHARTER.** Add to types PRD section 2.3: the floor holds typed templates
+and seed-certificate validation that checks identity, scheme and duty IDs. It executes
+no language model and owns no semantic qualification judgment. Its STE100 instruction,
+admission and request/result vocabulary is retired with the election
+(TYPES-STE100-ADMISSION, TYPES-CLASSIFIER). The label vocabulary remains separate.
+[CLASS-2, CLASS-4, PROMPT-2, SEAM-2]
 
-**TYPES-STE100-CHARTER.** Add to types PRD section 2.3: the floor holds the STE100
-instruction, admission and request/result vocabulary shared by the harness and SPU. It
-holds typed templates and seed-certificate validation that checks identity and source
-spans. It executes no language model and owns no semantic qualification judgment. The
-label vocabulary remains separate. [CLASS-2, CLASS-4, PROMPT-2, SEAM-2]
-
-**HARNESS-STE100-CHARTER.** Add to harness PRD sections 2 and 4: the harness owns the
-STE100 port, validates and records its results, and applies their declared dispositions.
-It checks external content before model access, repairs model emissions and certifies
-its own templates before service. It calls the pure internal recall constructor, while
-carrying that query through its already owned state seam. It does not turn classifier
-scores into a policy judgment or link another organ into the worker. [CLASS-2, CLASS-4,
-CLASS-9, READ-3, SEAM-2, SEAM-3]
+**HARNESS-STE100-CHARTER.** Retired with the STE100 port (HARNESS-CLASSIFY): the harness
+checks no content for conformance, repairs no model emission and certifies no template
+through a model. A loop puts text into STE where it asks a `translate`
+(`state-management-spec-15` VB-LOOP). The harness still calls the pure internal recall
+constructor under INTERNAL-RECALL, carrying that query through its already owned state
+seam, and links no other organ into the worker. [CLASS-2, CLASS-4, CLASS-9, READ-3,
+SEAM-2, SEAM-3]
 
 **ADMIN-STE100-CHARTER.** Add to admin PRD sections 2 and 4.1: inventory holds the
-protected checker executable and scheme under the existing custody rules, and carries
-the exact verified artifact identities into load. Admin validates the seed certificate's
-identity and representation. It runs no conformance model and claims no semantic pass
-from a checksum. [CLASS-2, PERSIST-3, PERSIST-5, PROMPT-2]
+scheme under the existing custody rules, and carries its exact verified identity into
+load. The checker executable is retired with the election (`state-management-spec-15`
+section 11). Admin validates the seed certificate's identity and representation. It runs
+no conformance model and claims no semantic pass from a checksum. [CLASS-2, PERSIST-3,
+PERSIST-5, PROMPT-2]
 
 **INTERNAL-RECALL.** Replace internal PRD section 2's calculator-only cap for this act
 and add to sections 3 and 5: the framework's second member is a pure constructor of a
@@ -210,7 +205,7 @@ Amend apex 5.5's one seam per service clause for this elected representation: th
 member exposes one composite custody service whose single owner serializes filing, reads
 and lifecycle operations. Ordering between those operations is part of its contract. A
 read or snapshot cannot secretly add another writer. Capture holds serving at a turn
-boundary, and its delay is measured. No long control starts during a gate/cut check.
+boundary, and its delay is measured. No long control starts during a cut check.
 This is a named exception to the prior service-separation wording, not an assertion that
 multiplexing hides latency. [SEAM-1 through SEAM-3, COST-4]
 
@@ -255,13 +250,13 @@ serving contract remains applicable.
 | state PRD 1-5, Spec 1/3/4/6, harness-state Parties/2/3/5/6/7/8 | Caller schema, event/field write, no receipt, silence, per-session asks and dead-peer continuation test | STATE-SCHEMA/FILE/READ and contract section 2 including its replacement instrument |
 | harness PRD 4 state row and 5 fault cases, harness Spec 3/6/7, admin Spec 3.0 | MemberDies serves-on and old closed fault cases. Missing snapshot-leg timeout/retry stands under R20-6 | HARNESS-HALT/CONTROL-FAILURE/HALT-ACCOUNT and ADMIN-FLOW-END |
 | apex 5.5 | One seam per service and universal defaults | Composite custody service above, explicitly declared elections |
-| spu PRD 6/new 16 and types PRD 2.3 | Optional scorer read as STE100 port | R10 retains scorer, SPU-STE100-CHARTER and the separate STE100 agreement govern the new duty |
+| spu PRD 6/new 16 and types PRD 2.3 | Optional scorer read as STE100 port | R10 retains scorer. SPU-STE100-CHARTER is retired, and TYPES-STE100-CHARTER keeps templates and seed-certificate validation |
 | internal PRD 2/3/5, internal Spec 1/2/5, harness PRD 2/4 and Spec 1/6 | Calculator-only cap and exact harness dependency set | INTERNAL-RECALL, INTERNAL-QUERY and HARNESS-RECALL add only the pure subject constructor |
 | types Spec 2/4/5, admin Spec 4/6/9 | Optional state, none, old Enter/LoadFacts, old layout | TYPES-CONFIG/ENTER/PERSIST and ADMIN-VALIDATION |
 | types Spec 2 paragraphs beginning The identity, [state-management], and The declaration carries no identity | Turnless system identity query, universal compiled defaults and #76 seeding turn | TYPES-CONFIG/ENTER/PERSIST, ADMIN-SEED and HARNESS-BOOT |
 | harness Spec 6.1, state Spec 2/3, state PRD 4, apex 2/9 | #76 turn, empty first load, declaration-selected restore, serving offline builder, silent boot seating and parked identity source | ADMIN-SEED, ADMIN-SELECTION and HARNESS-BOOT |
 | admin PRD 3/4.1/8 | Load reads prompt named in configuration, no pre-agent seed duty | Pre-agent seed exception and verified-start load above |
-| gate-world contract 2/3, harness-gate contract 2/3/5/7 | System-role seeding and unload-only interrupt | User STE100 refusal and typed fault interrupt |
+| gate-world contract 2/3, harness-gate contract 2/3/5/7 | System-role seeding and unload-only interrupt | Shape-only input refusal and typed fault interrupt |
 | admin-harness contract 3/5/6/8, admin-operator 2/3/4.1/5 | Seeding turn, fixed old command set, S3 save refusal, publication outcomes | Persistence contract, seed over admin-con or a root shell, and root-only bind-state |
 | harness-state contract 2 identity/snapshot, 3/5, state Spec 2/3 | Empty identity, one-file image, Election adoption, recovered room publication | Seeded span read, three-file format, schema adoption and confirmed publication |
 | trace Spec 6/7, harness Spec 4 | Blocking full queue | TRACE-CAPACITY/WAKE and HARNESS-AWAIT-AUTHOR |

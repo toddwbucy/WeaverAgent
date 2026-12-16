@@ -135,15 +135,14 @@ has role user, one Text block and context is the MarkEffect. Its partition rule 
 message.content.text[0] or its wildcard and context="context". The tee copies that
 sidecar as bytes, without interpreting it. The loop constructs StatementEffect only
 after the load-certified statement passes. The store checks it against the copied
-context. No message bytes are hidden in the sidecar, and no rejected sibling can be
-stored through it. [TAP-1, CLASS-2, FLOW-8, MARK-5]
+context. No message bytes are hidden in the sidecar. [TAP-1, CLASS-2, FLOW-8, MARK-5]
 
 **CLOSE-DISPOSITION.** Before authoring an end, settle every candidate's disposition
-through the frozen frontier. The store includes only filed work. A correctly rejected
-block is absent and owes nothing. Every pair linked from a selected request must be
-terminal and filed before a span closes or retires. A model-blocking request uses the
-enclosing decision or cut bound. No unfiled member is named optimistically, and no
-separate clock is started. [MARK-4, CLASS-8, FLOW-4, PAIR-4]
+through the frozen frontier. The store includes only filed work. Every pair linked from
+a selected request must be terminal and filed before a span closes or retires. A
+model-blocking request uses the enclosing decision or cut bound. No unfiled member is
+named optimistically, and no separate clock is started. [MARK-4, CLASS-8, FLOW-4,
+PAIR-4]
 
 **MARK-STORAGE.** The store-owned initial catalog defines span, span_prefix and
 span_member. span holds parent, kind, status, open/end source IDs and optional
@@ -328,11 +327,11 @@ pressure. The values stay open until qualified under Spec 09. [PLACE-3, PLACE-4]
 a token vector. Each completed decode exchange contributes its canonical delta, the
 returned canonical assistant message, unit/source occurrences and the SPU's resident
 count at close. Open contributes the prefix count. A journal entry is usable only after
-the generation's whole answer, when the terminator is resident. Spec 02's rejection
-status and Spec 05's pair state are annotations, not changes to that recorded message. A
-cut removes logical content past its mark and physical boundaries past N. Unchanged
-content between N and the mark remains as rebuild. Reason: an append-only session is not
-a fresh rendering of its whole history. [PLACE-5, PLACE-6, MARK-6]
+the generation's whole answer, when the terminator is resident. Spec 05's pair state is
+an annotation, not a change to that recorded message. A cut removes logical content past
+its mark and physical boundaries past N. Unchanged content between N and the mark
+remains as rebuild. Reason: an append-only session is not a fresh rendering of its whole
+history. [PLACE-5, PLACE-6, MARK-6]
 
 **MESSAGE-MAP.** The journal's logical layout is an ordered sequence of canonical
 Message occurrences. Allocate a checked message_id starting at one for each new delta
@@ -524,26 +523,25 @@ available while N still bounds the unchanged prefix. [PLACE-5, PLACE-6, R20-9]
 
 **CUT-WAIT.** Start the foundation cut-wait bound when a requested cut enters the
 between-turn pause, after turn.closed. Freeze the removed-work obligation set. The cut
-port takes exclusive mutation ownership. It admits no new decode work and drains
-classification needed to resolve that set and close its marks. The single pump continues
+port takes exclusive mutation ownership. It admits no new decode work and drains the
+filing needed to resolve that set and close its marks. The single pump continues
 draining its existing ports. The same deadline covers filing, mark closure, quiescence,
 measurement and cut confirmation. It never restarts at a state transition. Record
 elapsed time and the outstanding set. The earlier lifecycle deadline, if any, wins.
 Reason: a hung dependency cannot move to a fresh clock by changing phase. [MARK-4,
 CLASS-8, COST-4, October 18 R7]
 
-Quiescence means no outstanding append, re-feed or classify exchange on either
-classifier port, no tool execution, and no pending filing or mark needed by the cut. The
-existing legacy label scorer may retire under its own optional contract, but an active
-ask must finish or retire before the cut. Closing its optional channel does not erase an
-STE100 obligation. New gate inputs are held outside the model until the cut either
-completes or refuses. [MARK-4, CLASS-6, CLASS-8]
+Quiescence means no outstanding append or re-feed, no classify exchange on the legacy
+label scorer's port, no tool execution, and no pending filing or mark needed by the cut.
+The legacy label scorer may retire under its own optional contract, but an active ask
+must finish or retire before the cut. New gate inputs are held outside the model until
+the cut either completes or refuses. [MARK-4, CLASS-6, CLASS-8]
 
 | State | Observation | Action and next state |
 | --- | --- | --- |
 | RunningTurn | Cut requested | Record request, defer to turn close, no Flush |
 | BetweenTurns | Valid requested mark | Start one deadline, freeze obligations, Draining |
-| Draining | Correct rejection or unselected item | Keep disposition, remove from owed set, remain |
+| Draining | Unselected item | Keep disposition, remove from owed set, remain |
 | Draining | Filing receipts and closure complete | Stop remaining scheduling, Quiescing |
 | Quiescing | No outstanding compute | Measure exact proposed suffix, Measuring |
 | Measuring | Fit and position checks pass, nonempty suffix or method flush | Issue private CutReady, send chosen operation, Cutting |
@@ -586,9 +584,9 @@ Busy {prefix:PreparedPrefix,tail:ReloadTail}. StagedTail privately holds
 units. Staged owns a single-use, run-bound engine reservation. It cannot be cloned,
 deserialized or constructed by the caller. A second cut or staging call returns Busy
 with that call's inputs unchanged while the existing reservation is held. Busy acquires
-no reservation and starts no wire request. ReloadCode is classifier_not_admitted,
-invalid_prefix, invalid_tail or non_ste100. These are local types, not new wire
-messages. [PLACE-4, PLACE-5, SEAM-2, R20-16]
+no reservation and starts no wire request. ReloadCode is invalid_prefix or
+invalid_tail. These are local types, not new wire messages. [PLACE-4, PLACE-5, SEAM-2,
+R20-16]
 
 resident_after is the count confirmed by Flushed or Elided. For the skipped empty suffix
 it is the already confirmed resident count, never a fabricated answer. measured is the
@@ -597,16 +595,14 @@ succeeds only with resident_after = N = measured.keep. Its measured.resident sti
 the pre-cut resident_before. No staged message is yet resident, and no new argument
 occurrence is registered. [PLACE-3, PLACE-5, MARK-6, R20-16]
 
-**RELOAD-CLASSIFY.** Require the declared STE100 process to be admitted and standing
-before accepting this operation. Absence refuses classifier_not_admitted without
-mutation. Loss after acceptance is component failure. For pending Text use its existing
-classifier target and trace the result. Require its normal filing receipt before
-constructing a unit. A correct rejection returns non_ste100 with the source accounted on
-the trace. The composite performs no restatement. Held units retain their checked
-read/receipt proof and are neither classified nor filed again. Reuse a completed check
-already owned by the ledger. Tool returns remain unclassified pair blocks, and the boot
-prompt is never filed or appended again. [CLASS-2, CLASS-8, CLASS-10, STORE-2, STORE-8,
-PROMPT-1, MARK-4, R20-3, R20-15]
+**RELOAD-CLASSIFY.** The composite classifies nothing and requires no classifier. No
+classifier process stands to admit: the lookup of `state-management-spec-15` section 5
+replaces it, and runs only on the text a loop's `lookup` ask hands it or on an action's
+answer (VB-LOOP, VB-MATCH), never inside this composite. For pending Text, require its
+normal filing receipt before constructing a unit. Held units retain their checked
+read/receipt proof and are not filed again. Reuse a filing receipt already owned by the
+ledger. Tool returns remain pair blocks, and the boot prompt is never filed or appended
+again. [CLASS-2, CLASS-8, STORE-2, STORE-8, PROMPT-1, MARK-4, R20-3, R20-15]
 
 **RELOAD-STATES.** One cut deadline covers drain through the Staged result, with an
 earlier lifecycle deadline winning. It ends when staging completes. The next append uses
@@ -616,12 +612,11 @@ PLACE-5, COST-4, R20-16]
 
 | State | Observation | Action and next state |
 | --- | --- | --- |
-| Idle | Classifier absent or invalid private input | Named refusal with inputs, no mutation |
+| Idle | Invalid private input | Named refusal with inputs, no mutation |
 | Idle | Valid inputs and admitted dependencies | Own inputs and mutation reservation, QueueCut |
 | QueueCut | External turn open | Wait for turn.closed, keep old resident |
 | QueueCut | Between-turn pause | Start cut deadline once, freeze obligations and sources, Draining |
-| Draining | Pending Text | Classify/file through the existing ledger, stay Draining |
-| Draining | Correct rejection | Trace disposition, return non_ste100, no cut |
+| Draining | Pending Text | File through the existing ledger, stay Draining |
 | Draining | Removed obligations disposed and tail held | Quiescing |
 | Quiescing | No active compute | Measure exact rebuild, tail and schemas, Measuring |
 | Measuring | Fit/address refusal | Preserve resident, return invalid_prefix or invalid_tail |
@@ -756,7 +751,7 @@ demonstrate that a bad N or dangling mark is refused. [MARK-4, PLACE-5]
 | MARK-READ | Ended span and preview fixtures with a later pair on an old request | Ignore the fixed frontier, return an open pair, or allow preview as a cut boundary |
 | BOUNDARIES | Harness fixture, model prose cannot close step or replace task | Bypass authority or review receipt |
 | MARK-FILE | Compile pin, effect only through admitted StatementFile | Expose effect-only store write |
-| CLOSE-DISPOSITION | Reject one pending candidate, close contains only filed members | Author members before disposition |
+| CLOSE-DISPOSITION | One candidate left unfiled, close contains only filed members | Author members before disposition |
 | PLACE-PORT | Compile pin for refusal without delta, deterministic message/map fixture | Permit argument on refusal or reorder units |
 | STEP-QUERY | Closed predecessor, first step, repeated instruction and foreign revision fixtures | Lose typed query context, substitute previous work or accept a different predecessor |
 | PLACE-CALLS | Private grant, no-decode spy, stale grant and matching-completion fixture | Start decode during preparation, reuse grant or install prospective IDs without completion |
@@ -770,7 +765,7 @@ demonstrate that a bad N or dangling mark is refused. [MARK-4, PLACE-5]
 | FLUSH | SPU fixture, keep zero leaves prefix, returned counts match mutation | Report zero or skip clamp |
 | ELIDE | SPU fixture, survivor sequence recomputed after removal | Keep stale suffix entries |
 | CUT-WAIT | Pump fixture, one deadline across drain, measure and both suffix operations | Restart deadline or allow mid-turn cut |
-| CUT-RELOAD, RELOAD-CLASSIFY | Missing classifier, pending/held Text, rejected Text and complete-pair fixtures | Skip classification/filing, refile held content or classify a return |
+| CUT-RELOAD, RELOAD-CLASSIFY | Pending/held Text and complete-pair fixtures | Skip filing, refile held content, or classify or look up any item inside the composite |
 | RELOAD-STATES | Every state/stop/leave row, including empty suffix, empty tail, Busy ownership and cancellation with a confirmed or refused cut | Mutate before fit, lose the rejected call's inputs, discard a confirmed tail, report staged material resident, install unconfirmed IDs or restart the cut deadline |
 | STAGED-APPEND | Private grant, pinned ordering, added-input overflow, full/stopped answer counts and cancellation fixture | Bypass or replace the pinned tail, consume it twice, use only its old measure, omit terminator, accept wrong resident count or clear before confirmation |
 | PLACEMENT-RECORD, FIT-REFUSAL | Trace/world capture, boot success and fit refusal, invalid Opened, recorder pressure and bounded teardown | Omit or duplicate placement, grant before Recorded, lose retained evidence, grant after cancellation or name an unopened turn |
@@ -819,16 +814,17 @@ selection-to-place fields. Invocation order belongs to the loop under R20-12. Th
 contains no strategy pass coordinator. CUT-RELOAD retains the fixed composite protocol
 under R20-15/R20-16, ending Staged with confirmation on the next append. These deltas
 belong to the single authorizing set. No partial contract is ready for implementation.
-The foundation's section 6 INV-2 and INV-5 clauses specify the dependable flow and
-classifier result prerequisites. This Spec defines the added mark and placement
-mechanics. [MARK-5, PLACE-5, FLOW-7]
+The foundation's section 6 INV-2 clause specifies the dependable flow prerequisite. No
+classifier result prerequisite stands, since HARNESS-CLASSIFY is retired and the lookup
+of `state-management-spec-15` section 5 stands in its place. This Spec defines the added
+mark and placement mechanics. [MARK-5, PLACE-5, FLOW-7]
 
 ## 8. Open measured values and dependencies
 
 O06-1 is C_head and C_tail under the selected family and hardware. Measure maximum
 supported tail, all framing, actual schemas, peak returns and concurrent memory use, and
 verify the family's existing one-token terminator. O06-2 is the cut-wait bound,
-including classification drain, mark filing, measure, both Flush and Elide, and the
+including the filing drain, mark filing, measure, both Flush and Elide, and the
 composite staging. Measure next-append prefill and confirmation separately under
 STAGED-APPEND, since that latency belongs to the next turn. Neither is elected here.
 Qualify both in the later loop under the same tuple. Freeze values before held-out
@@ -838,9 +834,9 @@ through COST-4]
 O06-3 is the family render extension's implementation evidence, including exact counts
 and the unchanged-prefix oracle. O06-4 is integration of C06-1 through C06-4 and the
 root-authorized task/group definitions in Spec 07. None is an operator choice about the
-already ruled timing or tokenizer ownership. The separate reviewed system prompt and
-qualified production classifier remain cutover prerequisites. [PROMPT-3, CLASS-7,
-FLOW-7]
+already ruled timing or tokenizer ownership. The separate reviewed system prompt
+remains a cutover prerequisite. No production classifier is one: the lookup of
+`state-management-spec-15` section 5 stands in its place. [PROMPT-3, CLASS-7, FLOW-7]
 
 [transition]:
 state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover

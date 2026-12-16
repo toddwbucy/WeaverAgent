@@ -107,10 +107,10 @@ A reader that meets `"adapter": null` refuses, since the record (ADP-3) uses
 **The binding is carried whole.** `weaver-trace`'s serving copy of the binding
 (`serving/payloads.rs::ModelBinding`, filled at `flow/mirror.rs`) held only
 `artifact` and `devices` and would drop an adapter silently, so it carries the
-adapter table. Its one user is the STE100 instruction's binding, which refuses
-an adapter (ADP-0 serves decode alone), so no load fact carries the declared
-decoder adapter. The record states the loaded adapter in the measurements
-(ADP-3).
+adapter table. Its one user was the STE100 instruction's binding, retired with the
+`state-management.ste100` election (`state-management-spec-15` section 11), so no load
+fact carries the declared decoder adapter. The record states the loaded adapter in the
+measurements (ADP-3).
 
 Admin checks the adapter's `artifact` for presence the way it checks the
 base's (`weaver-admin-Spec` section 4): an empty member refuses

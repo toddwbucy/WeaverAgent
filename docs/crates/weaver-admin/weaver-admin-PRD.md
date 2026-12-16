@@ -645,10 +645,8 @@ a look taken here runs as root: an artifact readable to root under a directory t
 agent uid cannot traverse passes such a check and fails the load, so the check turns
 unenforced into documented as enforced, which is worse than no check. The inventory
 therefore checks that the artifact is named. An empty member is the declaration's fault.
-For the STE100 duty it also checks the declared locator's absolute-path syntax,
-under the operator's ruling of 2026-10-22 on #235. That syntax check opens no model file
-and judges no filesystem property. The SPU's refusal is the one that names the path and
-the identity it was judged under, per that charter's section 7.
+The SPU's refusal is the one that names the path and the identity it was judged under,
+per that charter's section 7.
 
 **One check overrides that rule, on the operator's ruling of 2026-12-09**, who chose
 "admin-con checks at pairing as root, with a new ask, overriding the #456 rule for this

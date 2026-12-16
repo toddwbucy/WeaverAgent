@@ -287,6 +287,17 @@ the harness authors one `admin.act` for each record the enter hands it, directly
 every `cause` admin hands it. Adding the kind moves `weaver-trace-PRD` section 3.1 and
 this contract together, per section 7.
 
+**Each channel's current conversation, recorded when it holds.** On the operator's
+rulings of 2026-12-16 at 18:42 and 18:43 UTC, the harness authors one turnless
+`conversation.set` for each channel the enter names with a conversation, directly after
+the `admin.act` records, and one for each change admin's `set-conversation` hands it
+while the run serves, before it answers (`weaver-trace-Spec` section 3,
+`weaver-admin-harness-contract` section 3). Admin keeps the setting and writes no line,
+so the harness stays the single writer. Each `turn.started` carries its channel's
+conversation, and both cross the tee under every election. Adding the kind moves
+`weaver-trace-PRD` section 3.1 and this contract together, per section 7, and the
+charter's table lists it.
+
 **Faults as the floor's report.** A fault the worker survives is submitted as
 a `fault` event carrying `weaver-types`' `fault-report`, the same shape the
 reporting organ handed the harness, against the case set closed across the

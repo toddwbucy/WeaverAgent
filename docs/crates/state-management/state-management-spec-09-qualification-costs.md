@@ -37,12 +37,12 @@ an earlier load. [FLOW-2, FLOW-3, CLASS-7, FALS-1, October 18 R9]
 A task instance is the external driver's task ID plus its attempt ordinal. Its manifest
 lists the run and turn ranges and any plan/task SpanRefs. This covers a refusal before a
 task mark exists and a task spanning a reload. The producer never guesses a task from
-prose. The qualification tuple is the canonical JSON of model and checker artifacts,
-scheme, templates, engine settings, hardware, memory limits, OS/kernel, serving criteria
-and instrument versions. The analysis-side encoder sorts object keys, preserves array
-order, encodes integers exactly and hashes UTF-8 with SHA-256. Floating-point parameter
-bit patterns use typed hexadecimal strings before this encoding. It rejects nonfinite
-values and duplicate keys. The resulting digest is not a second file-integrity hash for
+prose. The qualification tuple is the canonical JSON of model artifacts, scheme,
+templates, engine settings, hardware, memory limits, OS/kernel, serving criteria and
+instrument versions. The analysis-side encoder sorts object keys, preserves array order,
+encodes integers exactly and hashes UTF-8 with SHA-256. Floating-point parameter bit
+patterns use typed hexadecimal strings before this encoding. It rejects nonfinite values
+and duplicate keys. The resulting digest is not a second file-integrity hash for
 persistence. [COST-5, CLASS-7, PERSIST-3]
 
 **RUN-EVIDENCE.** WeaverAnalysis owns one completed RunEvidence record per evaluated
@@ -57,17 +57,15 @@ that the line is load with no turn. A live capture has no completed record until
 bytes are fixed. [FLOW-2, FLOW-3, COST-5, FALS-1, October 18 R9]
 
 builds is an ordered list of {name, binary_sha256, provenance}. It covers every entry of
-load.stack and the serving load.ste100_binary_sha256 exactly once. The STE100 entry uses
-the name ste100. Each stack entry uses stack:<basename>. If the STE100 executable also
-appears in load.stack, retain both role names with the same digest and identical
-provenance. They identify two declared roles, not two executing processes. Count a
-process once by (pid, start_ticks), using ste100 when that process is the admitted
-checker and stack:<basename> otherwise. A legacy label scorer remains its stack role
-even when it shares binary bytes. Sort builds by name byte order. The reader compares
-each binary_sha256 with the trace value. An absent, empty or malformed trace digest
-cannot match a guessed build. The admin stack_digests function currently permits an
-empty digest on a failed read. Such a trace is insufficient for qualification even if
-serving completed. This Spec does not silently alter that inventory failure rule.
+load.stack exactly once. Each stack entry uses stack:<basename>. There is no ste100
+entry: the `weaver-spu-ste100` checker bin is retired, and the serving load carries no
+ste100_binary_sha256 (`state-management-spec-15` section 11). Count a process once by
+(pid, start_ticks). A legacy label scorer remains its stack role. Sort builds by name
+byte order. The reader compares each binary_sha256 with the trace value. An absent,
+empty or malformed trace digest cannot match a guessed build. The admin stack_digests
+function currently permits an empty digest on a failed read. Such a trace is
+insufficient for qualification even if serving completed. This Spec does not silently
+alter that inventory failure rule.
 [FLOW-3, COST-5, FALS-1]
 
 provenance is either {verified: BuildProvenance} or {unavailable: EvidenceUnavailable}.
@@ -184,7 +182,7 @@ and model.measurement remains turn-bound. [FLOW-2, FLOW-3, SEAM-4, SCOPE-1]
 
 | Fact | Existing or proposed producer and carrier | Reader obligation |
 | --- | --- | --- |
-| Declaration, starting A/B, stack and checker executable digests | Admin inventory and verified start through EnterBinding, harness TRACE-LOAD | Read the exact load, do not infer a declaration from a later config root |
+| Declaration, starting A/B and stack executable digests | Admin inventory and verified start through EnterBinding, harness TRACE-LOAD | Read the exact load, do not infer a declaration from a later config root |
 | Scheme, templates, limits and serving criteria | Verified serving declaration and template inventory in TRACE-LOAD | Compare exact identities and bytes before aggregating runs |
 | Actual decoder artifact and effective rendering/sampling | SPU render_measurement weights_hash and model.request, carried by the existing Generation path | Check every evaluated generation, no inference from an unused declaration path |
 | Clock origin and store instrument/process identity | Harness TRACE-LOAD and member opened response | Join raw clocks and the verified PID/start identity |
@@ -239,7 +237,7 @@ producer and measurement definition. [FLOW-3, COST-5, FALS-3]
 
 **AXES.** Resources and elapsed time remain separate. Resource values include recomputed
 tokens, deciding-pass tokens, selection evaluations, bytes held/copied and CPU
-nanoseconds. Elapsed intervals include queue, classification, filing, read, cut and gate
+nanoseconds. Elapsed intervals include queue, classification, filing, read and cut
 waits. An unavailable value is null with a reason, not zero. Analysis takes interval
 unions for overlapping waits, and never adds CPU duration to elapsed duration or byte
 counts to time. Conditioning is a task-effect measurement, not a token-cost synonym.
@@ -259,10 +257,9 @@ COST-4, COST-5]
 | Placement references and cut wait | Spec 06 state.placement |
 | Stored-span occurrences and canonical endpoints | Spec 06 state.mark.position, correlated with append completion and phased state.placement |
 | Selection budget and overflow | Spec 08 state.sort.measurement and sort.decision.decision.serve.dropped_refs |
-| Classifier work and accepted/rejected outcome | ste100.result, source target and result |
+| Lookup work and its outcome | `state-management-spec-15` match and turn.path records (`weaver-trace-Spec` section 3) |
 | Filing lag, receipt throughput and bound outcomes | Foundation state.flow |
-| Model repair and cap exhaustion | Spec 02 state.flow phases repair_requested and repair_exhausted |
-| Refused external operation | Existing refusal with STE100 refusal and input_id |
+| Refused external operation | Existing refusal with its case and input_id |
 | Tool outcome and review result | Spec 05 tool.call.completed and Spec 07 step.outcome |
 | Held flag targets, successor argument readiness and mandatory-only fit refusals | Spec 07 state.plan.measurement, plan-observation/1 |
 | Store operation cost | StateOperationObservation, carried below |
@@ -457,9 +454,9 @@ and input_completed, all DecimalU64. The two timestamps are raw CLOCK readings.
 pending_count/bytes and input_pending are current gauges. The remaining counts are
 deltas since sample_start_ns, including this transition. Bytes count the exact admitted
 raw_block plus context bytes when present, once per obligation. They are traffic
-measures, not heap accounting. A correctly rejected statement increments rejected_count
-and never filed_count. A duplicate receipt increments neither, because it fails the
-channel. [CLASS-6, COST-2, FALS-5]
+measures, not heap accounting. rejected_count stays and is always zero, since no block
+is rejected as not STE100 (`weaver-harness-Spec-amendment` HARNESS-ACCOUNT). A duplicate
+receipt increments neither, because it fails the channel. [CLASS-6, COST-2, FALS-5]
 
 Each sample also carries retained_blocks:DecimalU64, retained_bytes:DecimalU64 and
 lag_alarm:bool. The retained gauges are HARNESS-BACKLOG's reservation totals, including
@@ -476,14 +473,14 @@ cadence bounds its normal reporting delay, with existing trace-pressure coalesci
 stated in the record. [CLASS-6, CLASS-8, FALS-5, COST-4]
 
 Qualify max_pending_blocks and max_pending_bytes together. Run the declared tuple with
-bursty output, compound statements, maximum classifier replies and delayed store
-receipts. Measure peak retained source charge, metadata, resident RAM, encoded-frame
-cost, the one failed-copy reserve and time to recover after receipts resume. Select
-limits within the available memory, with the evidence naming the largest complete source
-event exercised. Measure the turn threshold against the qualified context tail and
-sample cadence against visibility of increasing lag. Tail slack is measured in turns,
-not a receipt-age failure clock. Freeze all four values before held-out runs. The
-document elects no number and no claim that source-byte charge equals allocator usage.
+bursty output, compound statements and delayed store receipts. Measure peak retained
+source charge, metadata, resident RAM, encoded-frame cost, the one failed-copy reserve
+and time to recover after receipts resume. Select limits within the available memory,
+with the evidence naming the largest complete source event exercised. Measure the turn
+threshold against the qualified context tail and sample cadence against visibility of
+increasing lag. Tail slack is measured in turns, not a receipt-age failure clock. Freeze
+all four values before held-out runs. The document elects no number and no claim that
+source-byte charge equals allocator usage.
 [CLASS-6, COST-2, COST-4, FALS-5]
 
 The state.flow phase set also includes backlog_wait and backlog_resumed. Emit these
@@ -504,12 +501,10 @@ measurement alone. [FLOW-5, CLASS-6, FALS-5, COST-4]
 
 | Count | Exact source predicate |
 | --- | --- |
-| Input submissions | Distinct input_id entering Spec 02 input validation |
-| Input refusals | Refusal case non_ste100 for that input_id |
-| Rejected model blocks | ste100.result source target naming message.assistant, result not_ste100 |
-| Repair operations | First repair_requested for each original source_id |
-| Cap exhaustions | repair_exhausted for that source_id, counted once |
-| Flow component halts | First fault with case state_flow_failed per run, separate from every conformance outcome |
+| Input submissions | Distinct input_id entering `weaver-harness-Spec-amendment` HARNESS-INPUT's shape check |
+| Input refusals | Refusal case invalid_input_shape for that input_id |
+| Untranslated texts | turn.path records naming `untranslated` (`weaver-trace-Spec` section 3), per task |
+| Flow component halts | First fault with case state_flow_failed per run, separate from every lookup or translation outcome |
 
 A missing terminal trace is incomplete evidence, never proof that no failure occurred.
 Analysis reports that task's affected measure as inconclusive. No flow.halted event kind
@@ -596,13 +591,10 @@ then STE100 fidelity, then recall correctness, then lower elapsed time, then art
 digest as a deterministic tie break. The protocol states its repetition count and
 aggregation before execution. [CLASS-7]
 
-Classifier selection first requires conformance and binding correctness on the pinned
-corpus, then sustainable two-direction throughput and bounded gate/cut waits. Among
-eligible model/instance combinations select the least elapsed overhead, then least
-measured memory, then artifact digest and instance count. A stock label scorer is not a
-span classifier. Spec 02's compatible adapter and normative scheme are required. No
-measured artifact or winner is claimed in this document. [CLASS-2, CLASS-6, CLASS-7,
-FALS-5]
+No classifier model is selected: the lookup of `state-management-spec-15` section 5
+runs no model, and a classification adapter that returns brings its selection rule in
+its own Spec (section 0 there). No measured artifact or winner is claimed in this
+document. [CLASS-2, CLASS-6, CLASS-7, FALS-5]
 
 **DISK-EVIDENCE.** For qualification, a root-run WeaverAnalysis observer uses Linux
 TASKSTATS delay accounting for the state member's exact pid and start identity. It
@@ -651,17 +643,17 @@ claim is pass, falsified or inconclusive under these conditions. [FALS-1]
 
 | Claim | Pass evidence | Falsifying evidence |
 | --- | --- | --- |
-| FALS-2 protocol | Frozen per-task obstruction criterion holds, all refusals/repairs counted | Refusal/cap burden defeats the declared task criterion |
+| FALS-2 protocol | Frozen per-task obstruction criterion holds, all `untranslated` records counted | `untranslated` burden defeats the declared task criterion |
 | FALS-3 disk | Complete calibrated brackets show no attributable turn store wait | Any attributable disk wait, including swap |
 | FALS-4 selection | Every predeclared required-source decision is accounted for with no confirmed miss | Filed material omitted after a cut causes the required decision failure |
-| FALS-5 pace | Frozen load/duration sustains bounded lag and no gate/cut bound hit | Growing lag trend under the declared protocol or either bound reached |
+| FALS-5 pace | Frozen load/duration sustains bounded lag and no cut bound hit | Growing lag trend under the declared protocol or the cut bound reached |
 
 **RELEASE-EVIDENCE.** Qualified means the tested declared tuple completed all
 first-release paths with every contract delta integrated and every protective test
 accounted for. The artifact is a WeaverAnalysis report with protocol hash, task/run
 manifest, trace digests, instrument coverage, mutation results, measured values, all
 falsifier verdicts and known limits. Any required inconclusive or falsified claim
-prevents qualification. Required paths include seed/load, both classifier directions,
+prevents qualification. Required paths include seed/load, the lookup on each side,
 receipts, every typed read, both cut methods, staged next-append confirmation, selection
 and placement refusal paths, pair repair on load, both category closure modes,
 save/reload and no-publication on a broken seam. The tests exercise primitive ports
@@ -687,7 +679,7 @@ ownership kept explicit. [COST-1 through COST-5, FALS-1]
 | EVIDENCE-SOURCES | Compare load, Generation and external evidence producers at 2eb5c5a2, then exercise paired producer/reader fixtures | Require SPU admission before load, invent a turnless model.measurement, move a device judgment into admin or lose a process instance during tuple normalization |
 | CLOCK | Cross-process fixture with known ordered intervals | Serialize process-local Instant or omit origin |
 | AXES | Analysis overlap fixture | Sum overlapping waits or mix resource units |
-| RECORD-OWNERS | Trace schema/consumer fixture | Count one generation or cap twice |
+| RECORD-OWNERS | Trace schema/consumer fixture | Count one generation or one match twice |
 | OBSERVATION-IDENTITY | Open/load/observer identity fixture | Attribute counters from a reused PID or unknown instrument |
 | STORE-OBSERVATION, OBSERVATION-CARRY | Store response corpus and process fixture | Omit a required phase, use the wrong continuation ID, count a partial send twice or encode unknown as zero |
 | SNAPSHOT-SAMPLING | Deterministic clock/counter hooks around the real member parse, capture, refusal and encoding paths, plus old-run read/adoption fixtures | Start wall timing after parsing, use operation edges instead of the capture bracket, sample on preflight refusal or ordinary requests, turn unavailable counters into failure, or relabel historical /1 as /2 |
@@ -722,11 +714,11 @@ implemented. [FLOW-7, COST-2, COST-4]
 
 ## 5. Open measured values and deferred triggers
 
-The agent documents leave classifier model/instances, capacities, wait bounds, repair
-cap, caller-selected injection shares, tool clocks and observation cadence measured.
-WeaverAnalysis also owes the sample sizes, durations, confidence method, calibration
-corpus and frozen falsifier thresholds. Missing instruments are explicit evidence
-dependencies, not permission to report success. [FALS-1, CLASS-6, CLASS-7, PLACE-3]
+The agent documents leave capacities, wait bounds, caller-selected injection shares,
+tool clocks and observation cadence measured. WeaverAnalysis also owes the sample sizes,
+durations, confidence method, calibration corpus and frozen falsifier thresholds.
+Missing instruments are explicit evidence dependencies, not permission to report
+success. [FALS-1, CLASS-6, CLASS-7, PLACE-3]
 
 Per-interval member CPU/disk sampling is the unselected alternative. It remains open for
 a later measured amendment if snapshot-only lifecycle evidence and the external observer

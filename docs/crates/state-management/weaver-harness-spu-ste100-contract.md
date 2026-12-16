@@ -24,25 +24,17 @@ residency and decode agreements retain their distinct duties. [CLASS-2, SEAM-2, 
 
 **The checker is replaced for now** by the plain lookup of `state-management-spec-15`
 (VB-LOOKUP), on the operator's word of 2026-12-14 that the classifier adapter "can be
-out for now". The code act of Spec 15's step 3 retires the `state-management.ste100`
-election and this agreement's checker. Until that act lands, a declaration that elects
-the binding stands the checker as this agreement states. After it, no SPU stands as the
-checker until a classification adapter returns in its own Spec.
+out for now". **This agreement is retired in the documents** with the
+`state-management.ste100` election (Spec 15 section 11): no declaration elects the
+binding, so no SPU stands as the checker, and the code that carries it retires in the
+code act of Spec 15's step 3. It is kept as the record of the seam a classification
+adapter may return to, in its own Spec, and describes no part of the agent until then.
 
 Representation, transport and state tables belong to [Spec 02][protocol] and the types,
 harness and SPU amendments. This agreement states what the parties may assume, what each
 must refuse and what an outcome means. It does not grant the checker a store, tool,
 trace or argument-writing duty. Reason: a classification result and the loop's use of it
 are separate acts. [CLASS-1, CLASS-2, SEAM-1, SEAM-2, FLOW-1]
-
-This agreement binds where the declaration elects the classifier binding,
-state-management.ste100. With no binding, no checker stands, the agreement has no SPU
-party for that agent, and the agent converts its emission and files nothing by verb
-under Spec 02 DECLARATION. This is the operator's ruling of 2026-11-02 on #437 (Q7).
-Reason: the strong requirements came from the first design of the full agent. The work
-has since turned to a bootstrap, and a loop with no classifier is a deliberately simple
-subset with one job the model can be graded on. Each requirement comes back when a loop
-elects the part it belongs to. [CLASS-2, CLASS-3, STORE-2]
 
 ## 1. Admission and identity
 

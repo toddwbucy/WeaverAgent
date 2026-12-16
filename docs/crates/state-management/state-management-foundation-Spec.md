@@ -12,11 +12,12 @@
 This document combines the flow, store/read and seed/boot specifications. It serves
 CAP-1 through CAP-5, FLOW-1 through FLOW-8, TAP-1 through TAP-5, SEAM-1 through SEAM-3,
 STORE-1 through STORE-8, PERSIST-1 through PERSIST-7, READ-1, READ-4, READ-5 and the
-boot duties of PROMPT-1 through PROMPT-3. The remaining Specs supply classification,
-pairs, general marks, plans, placement, strategies and measurements. The governing
-source is the [PRD](state-management-primitives-prd-v0_6.md),
-with the operator's subsequent rulings stated below. A review record is evidence for
-drafting, not a dependency of an implementable primitive.
+boot duties of PROMPT-1 through PROMPT-3. The remaining Specs supply pairs, general
+marks, plans, placement, strategies and measurements, and `state-management-spec-15`
+supplies the lookup that stands where classification stood. The governing source is the
+[PRD](state-management-primitives-prd-v0_6.md), with the operator's subsequent rulings
+stated below. A review record is evidence for drafting, not a dependency of an
+implementable primitive.
 
 The baseline is main at 2eb5c5a2e47f89309631327ff121393d393be85c, read from local main
 on 2026-10-20. Current code is inventory evidence, not a claim that this replacement is
@@ -50,9 +51,9 @@ no row in the tables below.
 
 | Ruling | Binding disposition |
 | --- | --- |
-| R20-1 | Rust loop text enters through a certified template and its own trace event. The compiled system prompt and recap builders retire. Boot reads the prompt from state. |
+| R20-1 | Rust loop text enters through a checked template (TEMPLATE-CHECK) and its own trace event. The compiled system prompt and recap builders retire. Boot reads the prompt from state. |
 | R20-2 | Measured backlog limits cause intake to wait and mark lag. Only expiry of the existing model-blocking bound turns that wait into queue_limit failure. Copies are never truncated. |
-| R20-3 | Semantic models for state management run as SPU processes from weaver-spu, each behind its typed Unix socket. state-ste100/1 is the classifier port. The loop chooses when to call it. |
+| R20-3 | Semantic models for state management run as SPU processes from weaver-spu, each behind its typed Unix socket. The classifier port state-ste100/1 is retired with the `state-management.ste100` election (`state-management-spec-15` section 11). The loop chooses when to call one, as a `translate` ask (VB-LOOP). |
 | R20-4 | The TASKSTATS observer belongs to WeaverAnalysis. Its issue 14 owns the root collector amendment and the retained no-socket-crate pin. Kernel CPU/disk sampling is snapshot-only. Cheap operation timestamps and byte counters remain under R20-19. |
 | R20-5 | This repository's analysis-state contract is authoritative. WeaverAnalysis mirrors it until the suite repository takes ownership. |
 | R20-6 | Missing snapshot or finished results remain timeout/retry outcomes. The initial 120-second allowance is a declared, loaded setting, measured and adjustable. It is not a snapshot-missing halt. |
@@ -63,7 +64,7 @@ no row in the tables below.
 | R20-12 | Orchestration is removed from these Specs. Local loop scratch work is outside the deliverable. The primitive and its invariant remain. |
 | R20-13 | The set supplies the complete primitives needed to manage state, beginning with the store. |
 | R20-14 | Only final PRD, Specs, amendments and the STE100 contract enter the document PR. Review records, indexes, handoffs, scratch work and superseded drafts stay local. |
-| R20-15 | Cut-and-reload is a fixed composite primitive in the harness engine. Spec 06 retains its protocol and classifier dependency. R20-16 supplies staging and the next-append confirmation. |
+| R20-15 | Cut-and-reload is a fixed composite primitive in the harness engine. Spec 06 retains its protocol, and its classifier dependency is retired (RELOAD-CLASSIFY). R20-16 supplies staging and the next-append confirmation. |
 
 The same evening's dispositions add the following bindings. [operator 2026-10-20]
 
@@ -80,9 +81,9 @@ publication and loads the bound declaration (R1 and R2), broken flow takes no sa
 (R3), pair fates are unclassified and loaded open pairs close through the normal feed
 (R4), plan updates are root-only (R5), plan categories are the operator's (the surviving
 invariant of R6), cuts occur between external turns (R7), preload is diagnostic-only
-(R8), analysis is external (R9), the label scorer remains alongside STE100 (R10), and a
-cut preserves everything before N (R11). The October 19 rename deferral keeps
-weaver-state throughout.
+(R8), analysis is external (R9), the label scorer remains (R10, with no STE100 duty
+beside it since `state-management-spec-15` section 11), and a cut preserves everything
+before N (R11). The October 19 rename deferral keeps weaver-state throughout.
 
 READ-2's automatic retrieval timing, PLAN-4's progression and STRAT-1/STRAT-2's strategy
 scheduling belong to the eventual loop under R20-12. Their query, condition-selection,
@@ -114,13 +115,12 @@ documentation test can qualify a running model. [FLOW-7, PERSIST-5, CLASS-7, PRO
 RELEASE-1]
 
 1. Qualification results tied to the tested revision and deployment tuple, exercising
-   seed, boot, input conformance, model repair, filing, reads, saves and terminal
-   failures through the replacement contracts.
-2. The pinned STE100 edition, verb dictionary and conformance corpus, plus the
-   separately reviewed system prompt and the exact template certificates.
-3. Measured classifier selection and all measured limits required by the path, including
-   gate, cut, load and snapshot qualification. A scripted double proves protocol
-   behavior only.
+   seed, boot, filing, reads, saves and terminal failures through the replacement
+   contracts.
+2. The pinned STE100 scheme, the separately reviewed system prompt and the template
+   inventory that TEMPLATE-CHECK records.
+3. All measured limits required by the path, including cut, load and snapshot
+   qualification. A scripted double proves protocol behavior only.
 4. The retirement and reader map below checked against every serving consumer, including
    the compiled Rust loop and deploy tooling.
 
@@ -154,9 +154,10 @@ before landing. This documentation pass changes no deploy implementation.
 ## 2. Duties, interfaces and refusal boundaries
 
 **FOUNDATION-OWNERS.** The trace records one completed event and leaves it whole. The
-tee takes its copy and applies only the validated envelope declaration. The classifier
-labels a selected statement or reports its correct rejection. The harness carries a
-valid statement or complete pair item on the store's one serving channel. The member
+tee takes its copy and applies only the validated envelope declaration. No classifier
+labels a statement, so the harness files no statement in serving (HARNESS-LEDGER), and
+the lookup of `state-management-spec-15` section 5 stands where the classifier stood.
+The harness carries a complete pair item on the store's one serving channel. The member
 commits its content and index atomically, then returns its source-matched receipt. Reads
 use that same owner and return held content without filing it again. Reason: the fixed
 verbs and single-feed rule need one accountable owner at each handoff. [FLOW-1, FLOW-2,
@@ -176,20 +177,19 @@ PLAN-6]
 | Admin to member/harness, ADMIN-LOAD and TYPES-ENTER | Root-selected image and declaration identify the same indexed artifact | Bad custody, A/B mismatch, unsupported schema or scheme, inconsistent start position |
 | Harness to trace, TRACE-SUBMIT and HARNESS-AWAIT-AUTHOR | Recorded has one sequence and a consumed tap outcome | Bad envelope or sink failure, distinguish CapacityPending from admission |
 | Trace to harness, TRACE-COPY and HARNESS-RECORD | Immutable StatementCopy or PairCopy with original source identity | Projection failure distinct from Unselected, never silently skip a selected item |
-| Harness to STE100, HARNESS-CLASSIFY and Spec 02 PORT | Matching accepted, correct defect or explicit component result | Wrong request/target/scheme, malformed result or lost component |
 | Harness to member, TYPES-WIRE and STATE-FILE/PAIR-FILE | filed names a committed source, not merely carried bytes | Invalid binding/reference, duplicate source or pair transition, wrong run or scheme |
 | Member to harness reader, TYPES-READ and STATE-PAGES | Complete bounded tagged result from one immutable snapshot | Invalid selector, wrong cursor, over-limit result or unavailable read, never empty-success substitution |
 | Harness/admin/member persistence, section 5 | Published identity only after the defined confirmation and index act | Wrong phase/capture/hash, unconfirmed room image or changed loaded declaration |
 
 **FOUNDATION-FAILURE.** Failed copying, failed carry, refused filing, malformed
-component results and component loss revoke decisions before reporting. Pending
-classification is not a conformance failure. Correct non-STE100 model output enters
-repair, and a repair cap closes that turn without halting the agent. Gate and cut waits,
-and the result/receipt barrier elected in Spec 02, have finite declared bounds. The pump
-observes every armed deadline while authoring or I/O is pending. The gate alone chooses
-a tool execution timeout. Reason: every model-blocking wait needs an end, while a
-correct defect must remain a repairable outcome. [FLOW-4, FLOW-5, CLASS-8, CLASS-9,
-GATE-1, PAIR-2]
+component results and component loss revoke decisions before reporting. A text the
+adapter cannot put into STE answers `untranslated` to the loop, which chooses what
+follows (`state-management-spec-15` VB-LOOP), and is not a component failure. Cut waits,
+and the result/receipt barrier under the loaded `[state-management].decision_wait`,
+have finite declared bounds. The pump observes every armed deadline while authoring or
+I/O is pending. The gate alone chooses a tool execution timeout. Reason: every
+model-blocking wait needs an end, while an untranslated text stays an outcome for the
+loop. [FLOW-4, FLOW-5, CLASS-8, CLASS-9, GATE-1, PAIR-2]
 
 A halt stops the tap and all decisions, records the owed sources and uncertain commits
 where the trace works, contains tools and performs bounded teardown. It sends no new
@@ -214,14 +214,13 @@ PERSIST-6]
 | Unloaded | Load indexed start | Verify custody, A/B, scheme bytes and loaded copy | No user decisions | Scratch-adopt image, AwaitOpen |
 | AwaitOpen | Matching serving open | Await enter within existing load budget | Receive opened and verify exact start/scheme/read limits | Ready, no content mutation |
 | Preflight | State open accepted | Await enter | Record untapped load, validate partition, activate one tee | Ready |
-| Certifying | Partition accepted | Await enter | Start STE100, check every template and record each reply | Ready, no prompt write |
+| CheckingTemplates | Partition accepted | Await enter | Check every template structurally under TEMPLATE-CHECK, with no template-check record | Ready, no prompt write |
 | Seating | Templates accepted | Await enter | Read prompt once, record boot recall, cache and open decoder with it first | Return the seeded span, no filing |
 | RepairingPairs | Decoder head seated | Await enter | Run BOOT-REPAIR through ordinary pair records and receipts, then empty recheck | Close only selected current-run repair events, Ready |
 | ReadingPlan | Pair repair receipts settled | Await enter | Read plan_current and cache committed PlanSummary | No filing, Ready |
 | Serving | All enter duties complete, including empty-pair recheck and committed plan summary | Report loaded | Open user channel, accept the next frame | Ready |
 | Serving | New completed event | No action | Record once, consume selected copy or unselected outcome | No write until a request arrives |
-| Serving | Selected statement | No action | Classify/reuse exact result, record disposition, queue accepted filing in source order | Ready |
-| Serving | Selected pair item | No action | Validate typed metadata, queue file_pair in the same source order | Ready, no classifier request |
+| Serving | Selected pair item | No action | Validate typed metadata, queue file_pair in the same source order | Ready |
 | Ready channel | Earliest ready filing | No action | Carry once, retain bytes/identity until full request and matching receipt | Validate and commit atomically, Committing |
 | Committing | Successful commit | No action | Only matching filed establishes acceptance | Queue receipt, Ready after full answer |
 | Committing | Refusal or lost answer | Observe failed run when invoked | Halt, keep refused or uncertain source account, never resend | Roll back on refusal, otherwise uncertain commit, close |
@@ -247,7 +246,7 @@ and TRACE-CAPACITY specify those distinct claims. [FLOW-2, FLOW-3, FLOW-4, FLOW-
 DDL. Source counters keep their unsigned representation, and the store's increasing
 content ID orders inherited history and this session's filings. Each statement holds its
 complete Text block, bindings and pointer spans. Each pair holds its complete
-start/terminal block and the classified request reference. The noun and verb indexes
+start/terminal block and its request-statement reference. The noun and verb indexes
 support the opposite read/write entry points. Exact structured matches use BINARY bytes,
 not normalization or semantic nearness. Reason: retrievable pairs are an index into
 retained content, not a second text store with independent ordering. [STORE-2 through
@@ -265,8 +264,8 @@ happened to build. [MARK-1, PLAN-1, STORE-3]
 and controls. This is a first-release throughput assumption measured by Spec 09. Socket
 write completion is not acceptance. Commit followed by lost receipt is uncertain and
 terminal to this run. An accepted source is never resent. The source-order ledger
-distinguishes filed, correctly_rejected and still owed, so neither a cut nor a save can
-use a maximum sequence as proof of completeness. [SEAM-2, MARK-4, CLASS-6, FALS-5]
+distinguishes filed and still owed, so neither a cut nor a save can use a maximum
+sequence as proof of completeness. [SEAM-2, MARK-4, CLASS-6, FALS-5]
 
 **FOUNDATION-OBSERVATION.** Each correlatable serving answer carries Spec 09's
 StateOperationObservation. TYPES-OBSERVATION, STATE-OBSERVE and HARNESS-OBSERVE give its
@@ -518,7 +517,7 @@ rewrite follows from this distinction. [FLOW-3, PERSIST-3, PERSIST-4, STORE-5, C
 | LeaveLowered | Flow healthy, no rollback, tail window remains | Allocate capture, start save window, author requested, queue Beginning |
 | Beginning | Whole SavePointBeginning carried | Start filing barrier within the unchanged save and leave windows, Barrier |
 | Beginning | Partial carry | Retain bytes, service original deadlines and lifecycle |
-| Barrier | Every owed source filed or correctly rejected | Send snapshot, AwaitImage |
+| Barrier | Every owed source filed | Send snapshot, AwaitImage |
 | AwaitImage | Matching snapshot result | Relay Image, AwaitChecked |
 | AwaitChecked | Matching ImageChecked | Send acknowledge on held state exchange, AwaitFinished |
 | AwaitFinished | Matching finished result | Relay ImageFinished, AwaitPrepared |
@@ -746,7 +745,7 @@ configuration or a caller path. [PERSIST-2, PERSIST-3, R2]
 | Opening | Await enter | Answer opened only after valid image | Open state channel, receive StartIdentity with its position |
 | Head recorded | Await enter | No content writes | Author untapped load with A/B, declaration and template inventory identity |
 | Partition validated | Await enter | No content writes | Validate semantic partition and activate recorder, or record refusal and roll back |
-| Templates checked | Await enter | No content writes | Start STE100 duty after load, record turnless ste100.result replies, certify inventory or refuse enter |
+| Templates checked | Await enter | No content writes | Check the inventory structurally after load under TEMPLATE-CHECK, with no template-check record, or refuse enter |
 | Boot read | Await enter | Serve system_prompt selector through end mark | Read once, author recall with full seated prompt, cache head |
 | Placed | Await enter | No prompt filing | Open decoder with cached prompt first |
 | Pair repair | Await enter | Accept normal-flow repair only | Run Spec 05 BOOT-REPAIR and require its empty recheck before serving |
@@ -802,8 +801,7 @@ the loaded copy. It does not certify prompt meaning or SQLite schema. Member ado
 certifies schema, source structure, and complete seeded span, not semantic truth. Seed
 completion certifies insertion of the exact reviewed/certified bytes and end mark, not
 the quality of that review. These separate outcomes are all required before loaded. A
-model/classifier double proves only protocol handling. [PERSIST-3, PERSIST-5, PERSIST-6,
-PROMPT-2]
+model double proves only protocol handling. [PERSIST-3, PERSIST-5, PERSIST-6, PROMPT-2]
 
 Public refusal names added to the lifecycle vocabulary are unsupported_layout,
 seed_exists, seed_requires_unloaded, seed_certificate_invalid, seed_failed,
@@ -946,14 +944,14 @@ SEAM-3, FLOW-7, October 18 A1]
 | weaver-types Spec 2/4/5 | [Declaration, shared types, read/file codecs and lifecycle vocabulary](weaver-types-Spec-amendment.md) |
 | weaver-trace Spec 3/5/6/9/10/11 | [Envelope, registry, tee, writer capacity and load/result evidence](weaver-trace-Spec-amendment.md) |
 | weaver-state Spec 2/3/4/5/6 | [Schema, atomic writes, read service, seeded adoption and member capture](weaver-state-Spec-amendment.md) |
-| weaver-spu Spec 1/4.2/4.3/5/6/9/10/new 12 | [Placement/rendering near side and separate STE100 duty](weaver-spu-Spec-amendment.md) |
+| weaver-spu Spec 1/4.2/4.3/5/6/9/10/new 12 | [Placement/rendering near side and the retired STE100 checker bin](weaver-spu-Spec-amendment.md) |
 | weaver-internal Spec 1/2/5 and harness Spec 1/6 | [Pure recall constructor and the exact dependency/query consumer](weaver-internal-Spec-amendment.md) |
-| weaver-harness Spec 2/3/4/6/7/8 | [Authoring, loops, classifier port, single owner, waits and halt](weaver-harness-Spec-amendment.md) |
+| weaver-harness Spec 2/3/4/6/7/8 | [Authoring, loops, the retired classifier port, single owner, waits and halt](weaver-harness-Spec-amendment.md) |
 | weaver-admin Spec 3.0/4/6/9/10 | [Custody, fixed verbs, load/save/selection and unclean recovery](weaver-admin-Spec-amendment.md) |
 | Gate and diagnostic Specs | [Gate interruption and refused input](weaver-gate-Spec-amendment.md), [diagnostic conversion and isolation](weaver-diagnostic-Spec-amendment.md) |
 | Charter clauses named by the register | [Exact charter amendments and retirement register](charter-amendments.md) |
 | Harness-trace/state/gate/SPU-decode, gate-world and admin-harness contracts | [Flow and boundary contract text](contract-amendments.md) |
-| New harness-SPU STE100 contract | [Admission, checking, result, failure and custody agreement](weaver-harness-spu-ste100-contract.md) |
+| Harness-SPU STE100 contract | [Retired in the documents with the `state-management.ste100` election](weaver-harness-spu-ste100-contract.md) (`state-management-spec-15` section 11) |
 | Admin-operator, admin-harness and harness-state persistence clauses | [Persistence obligations](persistence-contract-amendments.md), represented by section 5 here |
 
 R20-5 elects this repository's analysis-state contract as authoritative. WeaverAnalysis
@@ -966,7 +964,7 @@ document-PR direction, R20-5]
 | FOUNDATION-TRANSITION | Review of cutover body and every amended section | Missing any of the four evidence groups or a transition reference blocks code cutover |
 | FOUNDATION-RETIRE | Caller census and owning-crate integration tests | Restore an old-table reader, duplicate prompt, empty first load or none engine |
 | FOUNDATION-OWNERS | Shared codec corpus and real recorder/member circuit | Put a socket in the tee, bypass the copy, or refile a boot read |
-| FOUNDATION-FAILURE | Lifecycle/fault matrix with a held trace sink | Continue a decision after latch, halt on correct rejection, or begin a capture after a broken feed |
+| FOUNDATION-FAILURE | Lifecycle/fault matrix with a held trace sink | Continue a decision after latch, halt on an `untranslated` answer, or begin a capture after a broken feed |
 | FOUNDATION-WALK | All table rows, each actor killed at each await state | Admit a turn before pair repair, reuse a source after CapacityPending, or overlap a capture with ordinary writes |
 | FOUNDATION-CATALOG | Literal DDL, exact-catalog adoption and query-plan fixtures | Accept a partial catalog, missing noun index or orphan pair source |
 | FOUNDATION-RECEIPT | Real commit with held/lost answer and a second queued source | Accept write completion, resend uncertain commit or let later filing overtake |
@@ -1001,7 +999,7 @@ changed. No separate inventory document is needed to interpret an INV reference.
 | INV-2 | Recorder::submit detaches a failed tee and returns success. take_save_point checks tee_lost only later | TRACE-STOP and HARNESS-HALT stop decisions at failed copy/carry. Failed-flow perturbations prove the halt does not wait for a save |
 | INV-3 | distill copies turnless message.system whole before consulting the election | Remove the carve-out. ADMIN-SEED and HARNESS-BOOT read the held prompt through its end mark before user input, and boot creates no filing |
 | INV-4 | SavePoint serializes a stamp, check line and SQLite image in one file | Section 5 replaces that representation with raw dump, bound configuration and manifest. Adoption fixtures check A, B and the binding |
-| INV-5 | Ports::classify is an optional label scorer that can retire its channel and return None | Spec 02 and HARNESS-CLASSIFY add mandatory STE100 result/failure shapes beside the retained scorer. Missing-result and correct-rejection fixtures distinguish the outcomes |
+| INV-5 | Ports::classify is an optional label scorer that can retire its channel and return None | The scorer stays optional under R10. The STE100 result/failure shapes of Spec 02 and HARNESS-CLASSIFY are retired with the classifier (`state-management-spec-15` section 11), and no fixture is owed for them |
 | INV-6 | Message contains role and Vec<ContentBlock>. ToolCall has name and arguments, without a call ID | TRACE-PROJECT selects whole Text blocks by source index. PairCopy and Spec 05 carry complete pair payloads and their association. Mixed-block fixtures reject unsafe projection |
 | INV-7 | distill maps malformed canonical input to None and skips missing paths | TRACE-COPY distinguishes Unselected from failed projection. Malformed-copy fixtures must halt rather than silently omit selected content |
 | INV-8 | Lifecycle clones the inherited state stream between Tee and StateSeam | HARNESS-OWNERS gives one channel owner all files and controls. Lost-receipt and overlapping-control fixtures detect a second reader or writer |
@@ -1033,10 +1031,10 @@ strategy-validation stage of load. These type/schema dependencies must be implem
 with the foundation before serving cutover. Runtime orchestration remains outside this
 document under FOUNDATION-SCOPE.
 
-Production STE100 artifacts, the reviewed system prompt and measured limits remain
-cutover evidence. Their methods are in the owning Specs. Protocol doubles and document
-checks do not provide that evidence. No deadline promises to preempt a blocked kernel
-filesystem call. [CLASS-7, PROMPT-2, PERSIST-5, R20-12]
+The pinned STE100 scheme, the reviewed system prompt and measured limits remain cutover
+evidence. Their methods are in the owning Specs. Protocol doubles and document checks do
+not provide that evidence. No deadline promises to preempt a blocked kernel filesystem
+call. [CLASS-7, PROMPT-2, PERSIST-5, R20-12]
 
 [cutover]: #1-applicability-and-the-serving-cutover
 [persistence-contract]: persistence-contract-amendments.md
