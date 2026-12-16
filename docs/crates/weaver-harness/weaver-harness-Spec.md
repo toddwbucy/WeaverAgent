@@ -1045,6 +1045,44 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   the launcher's exec, and it survives the launcher's exec and the interpreter's, so the
   runner dies with the worker.
 
+**From the loop seam's version 6, one launcher per laid loop**
+(`weaver-harness-loop-contract` section 2.5, `state-management-spec-15` VB-LOOP). The
+enter carries every laid loop admin found, each by name with its wire file, digest and
+`max_decodes`, at most `LOOPS_LAID` (8), and every name a route names must be among
+them, else the load refuses `ConfigInvalid` naming `loop` and the route. The start
+above runs once per loop, in name order, after the gate stands, each with its own pair,
+last word, relay and `hello`. A failed start of any one refuses the load and kills and
+reaps every runner started before it. The load's composer names every loop. Each runner
+counts its own passes. **One pass is open in the agent at any time**: a turn's loop is
+its route's, read from the frame's `dialer` and `dialer_groups` by the first `routes`
+row that matches, and the harness opens that loop's pass only once the turn before it
+has closed, in whatever loop. The stop takes every arm, in name order, under the one
+shared deadline.
+
+| State (one runner) | Entered when | Leaves to | What holds |
+| --- | --- | --- | --- |
+| Starting | its launcher forks, after the gate stands | Idle, at a right `hello`; Failed otherwise | no pass is sent to it |
+| Idle | its `hello` judged, or its pass closed | Passing, when a turn whose route names it opens | no other runner's pass is open |
+| Passing | the harness sends `pass` with `carried` | Idle, at `end` or `refuse`, or a halt, and the turn's close | the pass's asks are answered one at a time; a held ask waits outside the pass's 10 seconds |
+| Failed | a start that fails | the load refuses; every runner started is killed and reaped | no turn is served |
+| Stopped | the leave takes the arm | none | the runner has read its end of file or been killed at the deadline |
+
+Invariants: at most one runner is Passing; a turn runs the loop of its dialer's first
+matching route and no other; a runner whose `hello` names another digest never reaches
+Idle; every runner is reaped before the leave answers.
+
+**The turn under version 6** is the loop's composition of the asks of
+`weaver-harness-loop-contract` section 2.5, and this crate answers each as that section
+and `state-management-spec-15` state. It counts the loop's `decode` and `translate`
+asks against that loop's `max_decodes`. It runs the matches and actions of a `lookup`
+from the tables it read at load (section 6.1), within the per-turn budget. It holds a
+turn a `tripwire` or `hold` ask holds until the held turn's exchange answers, `hold_ms`
+passes, or a stop, an unload or a fault ends it (`weaver-admin-harness-contract`
+section 3). It runs the supervisory pass once, when the loop ends the pass, before the
+gate releases the reply, and withholds the reply where a `stop` fired. It carries the
+answers `end` names in `carry`, and every supervisory answer, into the next pass's
+`carried`, in memory, and records `answer_dropped` for each one an unload drops.
+
 **Its arguments** are two absolute paths: the grant file, and the wire file. The runner is
 `runner.py` in the grant file's folder, `<prefix>/lib/weaver-loop/`, and the loop folder
 granted is the wire file's, `/etc/weaver/<agent>/loop/`.
@@ -2002,9 +2040,10 @@ elected tool set and the shell's compiled command list are the permission, the
 kernel bounds what a tool reaches (`weaver-gate-Spec` section 8.1, Landlock the
 wall), and no safety classification exists here, per `weaver-harness-PRD` section 3.
 **The risky-words tripwire is not one** (`state-management-spec-15` VB-TRIPWIRE, on
-the operator's rulings of 2026-12-14): it reads the raw English the gate relayed
-beside its STE, "a tripwire, not a guard", and it classifies nothing beyond holding a
-turn for a person. The tool subprocess inherits no descriptor this program
+the operator's rulings of 2026-12-14): it runs only where a loop's `tripwire` ask runs
+it, reads the text that ask hands it, beside its STE where the ask names a translation,
+"a tripwire, not a guard", and it classifies nothing beyond holding a turn for a
+person. The tool subprocess inherits no descriptor this program
 holds,
 which section 2 delivers by construction rather than by a per-tool argument and
 asserts there rather than again here. The absent safety classification is
@@ -3146,6 +3185,20 @@ names none, the other members, `named_at_restore` and `built_from`, being admin'
 resolution and never the member's to answer, and a refusal, a miss, or a disagreement
 refuses the enter before it authors `load`, through the fan-out's before-load refusal
 with the stream still clean, so no `load` event names state the member did not restore.
+**A serving load reads the nine tables, then derives the gate's access rule, before
+the raise** (`weaver-harness-state-contract` section 2, the `tables` ask;
+`state-management-spec-15` VB-TABLES and VB-ROUTE). After `restored` answers, this
+crate asks `tables` once. It runs the floor's checks of that Spec's sections 1, 2, 3, 4
+and 7 on the rows and digests every `tools` row, and a failure refuses the load before
+the raise, naming the table and the row. **It derives the access rule from `routes`**:
+every `uid` row's uid into the allowed uids, every `group` row's gid into the allowed
+gids, and the agent's own uid denied, and hands it in the raise
+(`weaver-harness-gate-contract` section 2). A serving load whose schema declares no
+`routes`, or whose `routes` holds no row, refuses before the raise, since its gate
+would admit no one. So the rule the gate judges is always the routes this load read:
+a restore that brings back older routes brings back their rule. A `Seeding` run asks no
+`tables` and raises no gate.
+
 **An enter naming a lineage with no member's end refuses the same way** (#99): no member
 stands to have restored it and none can be asked, so the enter refuses before `load`
 rather than skip the comparison. **The `restored` answer is waited on for 120 seconds**
@@ -3460,6 +3513,18 @@ otherwise does.
 | W(k) | the read answers the value written, under this run and the write's sequence | W(k+1), or R after the last | the next write only now |
 | W(k) | the read answers otherwise, `null`, or late | refused after `load` | rolled back, the seeding run publishing no save point |
 | W(k) | the recorder refuses the `state.write` | refused after `load` | as an unrecordable event |
+
+**A tables-form `Seeding` run clears, then writes, the nine tables**
+(`weaver-admin-harness-contract` section 3, `weaver-admin-operator-contract` section
+8.18). Its enter names the lineage the member restores and carries no prompt, so no
+`message.system` is authored and the restored prompt stays. After `load`, before the
+first write, this crate authors one turnless `state.clear` naming the tables of the
+nine the laid schema declares, in their order, or `routes` alone where it declares none
+of the eight. Its recorder admits it under this form alone (`weaver-trace-Spec` section
+5). Then each table is written as an entry, as above. **The read-back accepts only this
+run's own write**: `written` must name this run and that `state.write`'s sequence, so a
+restored event of the same key and value never satisfies it. A read naming another
+write refuses the enter after `load` as any read that answers otherwise does.
 
 Invariants: no `state.write` is authored before the memfd judges, and at most one stands
 unread at the member at any time; `Ready` follows the last entry's read and never comes

@@ -1162,6 +1162,27 @@ VB-ROUTE):
 - `weaver-admin-operator-contract` section 8.18: `install_tables` installs the nine
   tables.
 
+**Written in the admin, harness and gate seam's pull request** (act S15-A, A2,
+2026-12-16):
+
+- `weaver-admin-Spec` sections 2, 3.0, 4 and 6: the root lines `release-turn`,
+  `refuse-turn` and `install-tables`; `install-tables` answered as `install-state` and
+  standing the second `Seeding` form; S3's fault cells writing a held turn's `Refused`
+  first; `lay-schema` refusing a schema with no `routes` and a query over an appended
+  table that selects no `origin`; `install-state` running the save-time checks; several
+  named loops with their caps, read on standard input; and the runbooks named for D1.
+- `weaver-admin-harness-contract` section 3: the held turn's answer, the seventh
+  exchange, with its state table; the stop, the unload and a fault writing a held
+  turn's `Refused` before the close; and the tables form of the `Seeding` enter,
+  naming its lineage and carrying no prompt, with its state table.
+- `weaver-harness-Spec` sections 2.5, 6 and 6.1: a runner per laid loop with its state
+  table, the turn under version 6, the tripwire only where a loop asks it, the nine
+  tables read at load and the access rule derived from `routes` before the raise, and
+  the tables-form run's clear and its read-back of its own writes alone.
+- `weaver-types-Spec` sections 2 and 3 and `weaver-gate-Spec` section 3: the
+  declaration's access rule retired in the code act that derives it, the peer's groups
+  read with `SO_PEERGROUPS` into `PeerIdentity`, and the frame's `dialer_groups`.
+
 **Written before the code act, in its own pull request**, so Weaver Web's held-turn
 panel and WeaverAnalysis's reader can be written against it:
 
@@ -1197,36 +1218,15 @@ panel and WeaverAnalysis's reader can be written against it:
   member, and the harness's read of the nine tables at load, each with its state table
   (states, the events each side may cause, the invariants) written before any code, as
   every cross-process protocol's is.
-- `weaver-admin-Spec` section 4: `install-state` lays the tables' rows and runs the
-  save-time checks, and `lay-schema` refuses a schema that declares the nine tables out
-  of shape or names one of them in a named append. Sections 2 and 4: the root lines
-  `release-turn` and `refuse-turn` of `weaver-admin-operator-contract` section 8.17,
-  and `install-tables` of its section 8.18, with its `Seeding` run in section 6.
 - `weaver-admin-operator-contract` section 8.16: what `SchemaRefused` names for those
   two refusals, and, if the code act's measure needs it, Install state's frame and row
   bounds. Weaver Web writes the schema file and meets the refusals, so its half is the
   other seat's, raised with it before the code act.
 - `weaver-types-Spec` section 2.1: the parse's refusal of a schema that declares the
   nine tables out of shape, beside the key of two columns.
-- `weaver-admin-harness-contract` section 3: the held turn's answer, a seventh exchange
-  opened by admin on the coordination socket, under the state table of
-  `weaver-admin-operator-contract` section 8.17. Its stop exchange writes a held turn's
-  `Refused`, naming the stop, before the turn's close.
-- `weaver-admin-Spec` section 3: S3's fault cells write a held turn's `Refused`, naming
-  the fault, before the turn's close. Section 3.0's `Seeding` paragraph and its
-  `install-state` column, and section 6's three bindings, name `install-tables` as the
-  second verb that stands a `Seeding` run, with an `install-tables` column.
-- `weaver-admin-harness-contract` section 2 and `weaver-harness-Spec` section 6.1: the
-  tables form of the `Seeding` enter that `install-tables` stands
-  (`weaver-admin-operator-contract` section 8.18), naming the save point it restores and
-  carrying the nine tables and no prompt, with its state table, before any code.
-  Section 2 there no longer says only `install-state` stands a `Seeding` run, and
-  section 3 there gives the tables form's `Left` no prompt member.
 - `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4: the tee
   carries `state.clear` as it carries a turnless `state.write`, and the member deletes
-  every row of the nine tables in one transaction with its event row. With
-  `weaver-harness-Spec` section 6.1, the read-back of a tables-form write accepts only
-  the run's own event, by its run and sequence, never a restored one of the same value.
+  every row of the nine tables in one transaction with its event row.
 - `state-management-primitives-PRD` CLASS-4 and GATE-1: the classifier they tie to the
   `state-management.ste100` binding becomes the lookup over the laid vocabulary. FLOW-4
   stands, as section 1 reads it.
@@ -1241,15 +1241,6 @@ panel and WeaverAnalysis's reader can be written against it:
   `classifier_not_admitted` without it, with its state table rows, and Spec 07 SCOPE,
   which reads Spec 02's classifier. The proposal is that the lookup over the laid
   vocabulary stands where the election and its classifier stood.
-- `weaver-harness-Spec` sections 1 and 6: a runner per laid loop, the loop picked by
-  the dialer's first route, the five asks of version 6, the tripwire, the matches, the
-  per-turn budget, the carried answers, and the supervisory pass at the pass's end
-  before the gate releases (`weaver-harness-loop-contract` section 2.5).
-- `weaver-admin-Spec` section 4 and `weaver-admin-operator-contract`: `install-loop`
-  takes a loop's name and its `max_decodes`, and lays several loops.
-- `weaver-types-Spec` and `weaver-gate-Spec` section 3: the declaration's access rule
-  retired, the rule derived from `routes` and handed to the gate at load, and the
-  peer's groups read with `SO_PEERGROUPS` beside `SO_PEERCRED`.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,

@@ -201,7 +201,8 @@ loss ends service, and a run ends only by the directive that ends it.
 
 ## 3. The exchanges
 
-Six, and no others, all opened by admin.
+Seven, and no others, all opened by admin. The seventh, answering a held turn, joins
+with `state-management-spec-15` (below).
 
 **Every exchange of the lifecycle implements a row of the lifecycle state table**
 approved by the operator on 2026-10-09, recorded on #1, which `weaver-admin-Spec`
@@ -243,7 +244,8 @@ marker's run** (#140, S17): the position and order it carries are taken for that
 save point alone.
 
 **The `Seeding` binding**, on the operator's ruling of 2026-12-02. A third kind beside
-serving and diagnostic, which only admin's `install-state` verb stands, `seed` renamed
+serving and diagnostic, which admin's `install-state` verb stands, and its tables form
+`install-tables` (below), `seed` renamed
 on the operator's ruling of 2026-12-11 and kept as its alias while the service speaks
 version 8 or 9 (`weaver-admin-Spec` sections 4 and 6).
 The binding keeps its name. Its enter
@@ -276,6 +278,36 @@ the next recovery publishes it as any run's (`weaver-admin-Spec` section 4). The
 points an `install-state` from S0d first recovers from an ended run are that recovery's,
 published before the `Seeding` run stands, as a `load` from S0d publishes them, and
 stand whatever the run then answers (`weaver-admin-Spec` section 6).
+
+**A tables-form `Seeding` enter installs the nine tables alone**, on the operator's
+ruling of 2026-12-16 at 03:49 UTC (OPEN-10), stood by admin's `install-tables`
+(`weaver-admin-Spec` section 4, the nine tables; `weaver-admin-operator-contract`
+section 8.18). It is the `Seeding` binding's third form, beside the prompt form and the
+state form, and the second verb that stands a `Seeding` run. **It names a lineage**,
+the save point the next serving load would seat, which the member restores as a serving
+load's does (`restored` answering it). **It carries no prompt**: the restored prompt
+stays. Its entries memfd holds the nine tables' rows as entries, one per table the laid
+schema declares, keyed by the table's name, as Install state carries a table, and the
+enter names their `sha256` and `count` as a state form's does, with `form` set to
+`tables`. After `load` the harness authors one turnless `state.clear` naming the tables
+the laid schema declares among the nine, in their order (`weaver-trace-Spec` section
+3), then writes each table as a turnless `state.write` and reads it back before the
+next, as a state form's entries are written. **The read-back accepts only this run's
+own write**, by its `run` and `sequence` (`weaver-harness-Spec` section 6.1), never a
+restored event of the same value. Its `Left` carries the save point and `entries`, and
+no `prompt` member, since the run entered none.
+
+| State | Event | Next | Note |
+| --- | --- | --- | --- |
+| T0, enter received | the memfd judges, and `restored` answers the named lineage | T1 | nothing authored before `load` |
+| T0 | either fails | refused before `load` | nothing on the record |
+| T1, `load` authored | the `state.clear` is recorded | W(k) | the member deletes the named tables' rows with the clear's event row |
+| W(k) | the read answers this run's write k | W(k+1), or `Ready` after the last | the next write only now |
+| W(k) | the read answers otherwise, `null`, late, or a restored write | refused after `load` | rolled back; the run publishes no save point |
+
+Invariants: the clear precedes every write of the run; no restored row of the nine
+tables is read or checked, since the clear replaces them; every other row, entry and
+event stays, and so does the prompt; `Ready` follows the last read.
 
 **A serving or `Seeding` enter carries the laid schema**, on the operator's rulings of
 2026-12-11 that the agent owns its schema, that nothing on the agent's side changes it,
@@ -530,7 +562,43 @@ seam because the operator holds no other crossing. How the abort lands at the de
 the harness's interior and crosses nowhere on this seam, and since 2026-09-22 the same
 holds of a tool running when the stop arrives: the harness cancels the execution through
 `weaver-harness-gate-contract` section 2 and answers here after the turn's close is
-placed, the promise above carrying no invocation exception.
+placed, the promise above carrying no invocation exception. **A stop that finds the
+turn held** (`state-management-spec-15` VB-TRIPWIRE and VB-LOOP) writes the turn's
+`turn.path` `refused`, cause `stop`, before the turn's close, so the record names why
+the hold ended (`weaver-admin-operator-contract` section 8.17's invariants). A fault
+that closes a held turn does the same with cause `fault`, and so does an unload, with
+cause `unload`, at the leave's abort of the turn in flight.
+
+**Answer the held turn**, added with `state-management-spec-15` on the operator's
+ruling of 2026-12-16 at 02:54 UTC (OPEN-3): a person releases or refuses a held turn
+through Weaver Web, and admin's root lines `release-turn` and `refuse-turn`
+(`weaver-admin-Spec` section 4, the held turn) open this exchange. Admin sends
+`HeldTurn { answer, run, turn, uid }`, `answer` being `release` or `refuse`, `run` and
+`turn` the envelope's strings as the `held` record names them, and `uid` the uid sudo
+reports (`weaver-admin-Spec` section 2, the cause), and nothing else: the person's
+principal never crosses (`weaver-admin-operator-contract` section 8.17). The
+harness answers `TurnReleased` or `TurnRefused`, naming the run and the turn, once it
+has authored the `turn.path` record of that answer (`released`, naming the line of the
+answer and `uid`, or `refused` with cause `person`, naming the same), the
+announce-after-record discipline. It answers `NotHeld` where no turn of that identity is
+held in its run, and `OutOfOrder` while a leave is pending. Admin
+waits at most 10 seconds for the answer and answers `Unanswered` past it. **It
+implements the held turn's state table**, which `weaver-admin-operator-contract`
+section 8.17 holds as the one authority:
+
+| State | Event | Next | What the harness authors |
+| --- | --- | --- | --- |
+| Held | `HeldTurn` release for this run and turn | Released: the held ask returns to its loop | `turn.path` `released`, then the answer |
+| Held | `HeldTurn` refuse | Refused: the pass halts `"held"` | `turn.path` `refused`, cause `person`, then the answer |
+| Held | `hold_ms` passes | Refused | `turn.path` `refused`, cause `hold_ms` |
+| Held | Stop, unload or fault | Refused, then the turn's close | `turn.path` `refused` naming the cause, before the close |
+| Not held | `HeldTurn` of any kind | unchanged | nothing; the answer is `NotHeld` |
+
+Invariants: one hold ends once, by the first of these events, and a second answer to
+it is `NotHeld`; a held turn never goes on without `released` on the record; no
+`turn.path` `refused` is authored after its turn's close; the answer never precedes
+its record. The exchange touches no run bracket, opens and closes no turn, and is
+answered from inside the held turn, which waits on it, as an observation is.
 
 **Observe the run.** Opened by admin, added 2026-09-04 per issue #435 as the observation
 exchange this contract's parties named as owed on 2026-08-06. Admin asks what stands and

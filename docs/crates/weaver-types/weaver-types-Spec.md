@@ -893,6 +893,14 @@ for shape alone. The SPU checks them at admission (ADP-2). The table is boxed so
 binding keeps its size inside the organ channel's payload enums, and the box is not
 visible on the wire.
 
+**From the loop seam's version 6 the declaration carries no access rule**, on the
+operator's ruling of 2026-12-16 at about 17:25 UTC that every source is declared to a
+loop: the harness derives the rule from the `routes` table at load and the raise
+carries it (`weaver-harness-gate-contract` section 2, `state-management-spec-15`
+VB-ROUTE). The code act that derives it retires the declaration's rule, and from then a
+declaration that still names it refuses `ConfigInvalid` naming the member, as a retired
+`[restore]` does. Until that act the paragraph below holds.
+
 **`GateInstruction` carries the access rule and not the socket, ruled
 2026-08-15.** Where a socket sits is the program's and only who may pass it is
 the operator's, per `weaver-gate-PRD` section 2, so the instruction the
@@ -1328,6 +1336,7 @@ pub struct PeerIdentity {
     pub uid: u32,
     pub gid: u32,
     pub pid: i32,
+    pub groups: Vec<u32>,
 }
 
 pub struct AccessRule {
@@ -1350,6 +1359,15 @@ and excludes the agent uid, and the coordination seam admits root alone, per the
 inversion of 2026-08-05, which excludes the agent uid by the same reading. The
 operator surface was the second consumer until that date and retired with the
 service account it admitted to.
+
+**A peer's groups are its supplementary groups as the kernel reports them**, from the
+loop seam's version 6 (`state-management-spec-15` VB-ROUTE, on the planning seat's
+answer of 2026-12-16 that a `group` route matches by gid among the peer's groups):
+`groups` is what `SO_PEERGROUPS` reads on the accepted connection, and `authorized`
+admits a peer where `allowed_gids` holds its `gid` or any of its `groups`. Where the
+kernel reports none, `groups` is empty and the primary `gid` alone is judged, as
+before. A peer the coordination seam judges carries its groups too, and its rule names
+no gid, so nothing there changes.
 
 **Denial wins over permission, and the ordering is the security property.**
 `authorized` returns false if the peer's uid is in `denied_uids`, whatever the
