@@ -1266,7 +1266,14 @@ panel and WeaverAnalysis's reader can be written against it:
 - **The election's remaining clauses**: those the retirements' pull request lists as
   open, in Spec 02's body, the foundation Spec, Spec 09, the charter and contract
   amendments, Specs 05 and 08 and the two PRDs, each retired in a later pull request
-  once the planning seat's rulings on that list land.
+  once the planning seat's rulings on that list land. Named among them: Spec 02's
+  refusal string, which still reads "Restate the input in STE100"; Spec 05's "Correct
+  statement rejection" row and its decision_wait "from Spec 02"; Spec 06's
+  CLOSE-DISPOSITION fixture "Reject one pending candidate"; Spec 07's "Classify before
+  model access" and `template_rejected`; Spec 09's repair phases and its
+  `load.ste100_binary_sha256` entry of `builds`; the PRD's FLOW-4 and its glossary rows
+  "Classifier failure" and "C_tail of the classifier"; the state amendment's
+  recall-key recognition; and `contract-amendments.md`'s TYPES-CLASSIFIER citation.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,

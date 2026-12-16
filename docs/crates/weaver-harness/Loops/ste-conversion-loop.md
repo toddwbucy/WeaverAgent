@@ -403,7 +403,7 @@ Use `offer-yield-cost` in clause 10.20 to select later values.
 Keep the positive `u32` value unchanged for the complete external turn.
 Count across all original emissions, Text-block data, matches, retries and offers.
 Use the private turn owner from `LOOKUP-OFFER` for every reservation.
-Do not use `repair_cap` or `MAX_TOOL_ROUNDS` as this limit.
+Do not use `MAX_TOOL_ROUNDS` as this limit.
 This is [decision 4 on #442][round-rulings].
 
 **5.11. Offer accounting.** Reserve one allowance before instruction creation.

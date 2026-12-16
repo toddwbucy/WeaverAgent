@@ -128,9 +128,9 @@ diagnostic text, never a machine-coded extra case. rejected_blocks is empty in e
 case. Admin logs the answer
 and prints it through its existing one-answer interface. [PLAN-6, FLOW-4]
 
-The wait uses the loaded decision-wait bound from Spec 02 from worker acceptance through
-its last required read and trace record, including the committed plan-summary read.
-Admin carries that bound from the run's loaded facts, not a mutable draft, and its
+The wait uses the loaded `[state-management].decision_wait` from worker acceptance
+through its last required read and trace record, including the committed plan-summary
+read. Admin carries that bound from the run's loaded facts, not a mutable draft, and its
 timeout ends the exchange without claiming the update did not commit. The worker traces
 the outcome before the answer. A lost answer is resolved by show's committed PlanSummary
 and the receipt trace, never blind retry. Component failure follows the foundation

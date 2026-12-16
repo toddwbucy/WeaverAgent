@@ -501,33 +501,25 @@ and newline. Oversized control results are explicit operation refusals, never si
 truncation. The read amendment supplies pagination. Reason: removing existing memory
 guards requires separate evidence. [FLOW-4, COST-2, SEAM-2, SEAM-3]
 
-**TYPES-CLASSIFIER.** `Ste100Target` is an externally tagged enum with JSON forms
-`{"source": SourceBlockId}`, `{"input": {"input_id": DecimalU64, "block": DecimalU64}}`,
-or `{"template": {"template_id": String}}`. `Ste100Request` has request_id, target,
-text, scheme_id. `Ste100Reply` has request_id, target, scheme_id, and result. Result is
-externally tagged accepted with bindings, not_ste100 with {code, detail, spans}, or
-component_failed with {code, detail}. The accepted payload is {bindings: Vec<Binding>}.
-Template targets require an empty binding array and use canonical TemplateSpec JSON as
-request.text under Spec 02's TEMPLATES. Source and input targets require nonempty
-bindings over their unchanged Text. A target never changes between request and reply.
-The closed defect code is non_ste100. Component codes are crashed, no_result,
-invalid_result, transport_failed. These types live in state_flow and are independent of
-the legacy label scorer. [CLASS-2, CLASS-4, CLASS-8, October 18 R10]
+**TYPES-CLASSIFIER.** Retired with the classifier (`state-management-spec-15` section
+0): no `Ste100Target`, `Ste100Request` or `Ste100Reply` stands, and there is no
+`non_ste100` code. The lookup's asks and answers are the loop seam's
+(`state-management-spec-15` section 1, VB-LOOP). [CLASS-2, CLASS-4]
 
 **TYPES-PAIRS.** Define PairLane as external, recall or review. PairRequest is
 externally tagged external:{name:String,arguments:String}, recall:{subject:String}, or
 review:{setup:ReviewSetupRef,work:WorkRef,command:String}. PairFailure is externally
 tagged timeout:{}, cancelled:{}, unload:{}, flow_failure:{}, gate_fault:{},
 not_granted:{}, not_dispatched:{cause:NonDispatchCause}, or abandoned_at_load:{}.
-NonDispatchCause is pass_purpose, repair_exhausted, plan_break, round_limit, stop,
-unload or no_gate. lane/request equality and the terminal rules are Spec 05's guards.
-Both endpoints use these floor definitions. [PAIR-1, PAIR-2, PAIR-3, STORE-5]
+NonDispatchCause is pass_purpose, plan_break, round_limit, stop, unload or no_gate.
+lane/request equality and the terminal rules are Spec 05's guards. Both endpoints use
+these floor definitions. [PAIR-1, PAIR-2, PAIR-3, STORE-5]
 
 **TYPES-TEMPLATE.** LoopInstructionMeta is the externally tagged enum whose exact
 variants and fields are Spec 02 INSTRUCTION-METADATA's table. It lives in state_flow,
 with no untyped metadata member. Add offer {matched:ThesaurusMatch} and SlotClass
-thesaurus_offer under LOOKUP-OFFER. Restatement and retry keep their existing fields
-and authoring conditions. Only the harness's checked lookup owner can supply the new
+thesaurus_offer under LOOKUP-OFFER. Retry keeps its existing fields and authoring
+conditions. Only the harness's checked lookup owner can supply the new
 slot's private material. No deserialized floor value grants a template expansion.
 TemplateCertificate is harness-only, private
 {run_id:String,scheme_id:String,checker_artifact_sha256:Digest,
@@ -620,61 +612,13 @@ the new ask distinctly, and must not interpret it as a directive or an accepted
 input. [GATE-1, SEAM-2]
 
 **TYPES-INPUT.** Add RefusalRecord::Input with InputRefusal {input_id, case, detail},
-where case is non_ste100 or invalid_input_shape. The JSON tagged refusal names seam
-input. Also add RefusalRecord::ProtocolRepair {source_id:SourceBlockId,case,detail},
-with seam protocol_repair and case correction_call, empty_correction,
-missing_tool_statement or ambiguous_tool_statement. Both use the existing trace kind
-refusal. A correct protocol refusal grants neither filing nor component halt.
-[CLASS-9, CLASS-10]
+where case is invalid_input_shape, the one case, since gate input is never checked for
+STE100 (GATE-1). The JSON tagged refusal names seam input and uses the existing trace
+kind refusal. There is no protocol repair refusal, since classifier repair is retired
+(CLASS-9). [GATE-1, CLASS-9]
 
-source_id names evidence according to the case. For correction_call, it is the
-correction generation's SourcePosition.block_id, block zero of the recorded
-message.assistant. That block exists because the pass attempted a call. For
-empty_correction, it is the current rejected original Text source. The empty
-correction has no block, and no block is invented for it.
-[CLASS-9, CLASS-10]
-
-For missing_tool_statement and ambiguous_tool_statement at initial association,
-source_id names the recovered ToolCall block. For ambiguous_tool_statement after
-repair, it names the original rejected Text whose correction cannot supply the held
-external call's one-statement association. These IDs identify refusal evidence, not
-an accepted Binding or permission to dispatch. [CLASS-9, CLASS-10, PAIR-1]
-
-Harness-to-trace fixtures cover each case and both ambiguous_tool_statement contexts.
-Changing the required source_id to another generation or block must fail those
-fixtures. [CLASS-9, CLASS-10, FLOW-3]
-
-ProtocolRepairCase::EmptyCorrection serializes as empty_correction. Spec 02's
-EMPTY-CORRECTION owns its meaning, source attribution and exact detail under the
-[operator's ruling of 2026-10-21][empty-correction-ruling]. The trace carries that
-existing refusal payload without a new event kind or a fabricated content block.
-The strict-codec fixture requires this case to preserve source_id and the exact detail
-defined there. The harness-to-trace fixture requires that same detail and requires the
-refusal envelope to keep the same open turn and set causal_parent to the empty
-correction's message.assistant sequence. Both fixtures require unknown cases to refuse.
-Removing the case or changing its detail must fail both fixtures. Changing source_id
-must fail the strict-codec fixture. Changing the turn or causal_parent must fail the
-harness-to-trace fixture. [CLASS-9, CLASS-10, FLOW-3]
-
-**TYPES-RECALL-REFUSAL.** Add RecallRequestRefusal and
-RefusalRecord::RecallRequest. Its tagged wire object has seam recall_request and exactly
-the following remaining fields, in this order: call_id:CallId,
-call_block:DecimalU64, statement:StatementRef, noun_count:DecimalU64,
-has_condition:bool and detail:String. Reuse the existing identity types. The sole
-meaning is Spec 02 RECALL-REFUSAL, with detail exactly
-`recall requires exactly one noun and no governing condition`.
-Require positive noun_count and either noun_count different from one or has_condition
-true. There is no subject, optional field or additional case tag. TYPES-CODEC rejects
-missing, extra or duplicate fields and invalid decimal identities. [READ-3, CLASS-9,
-CLASS-10, PAIR-1]
-
-The harness derives this value from its checked association account. call_block is the
-original Text content index, and statement names the accepted Binding. CallId and
-StatementRef are separately validated identities, not aliases whose sequence must be
-made equal by the codec. Any zero-noun binding in an Accepted reply remains a malformed
-classifier result and cannot construct this refusal. Another binding's noun cannot
-satisfy this requirement. The floor carrier grants no pair, store read
-or model-facing result. [CLASS-2, CLASS-8, STORE-5, PAIR-1]
+**TYPES-RECALL-REFUSAL.** Retired with classifier repair, as HARNESS-RECALL-REFUSAL
+is: no RecallRequestRefusal or RefusalRecord::RecallRequest stands. [READ-3, CLASS-9]
 
 ToolInterrupt becomes `ToolInterrupt { by: KillCause }`, allowing only unload or
 flow_failure on this command. Add KillCause::FlowFailure with wire spelling
@@ -693,10 +637,8 @@ both absent. The floor defines no second unload payload or operator_leave spelli
 | --- | --- | --- |
 | TYPES-CODEC | Shared raw-spelling round trips and duplicate-key corpus at every nesting level | Deserialize through Value, accept duplicate control keys, or accept extra variant field |
 | TYPES-LIMITS | Exact-bound and one-byte-over socket fixtures | Permit over-bound allocation or silently truncate |
-| TYPES-CLASSIFIER | Compile pin plus valid, rejected, failed, and wrong-target corpus | Reuse the state request counter or erase target |
 | TYPES-INPUT | Round trips consumed by harness and gate | Conflate live-gate flow_failure with gate-death fault, encode it as unload, or lose input attribution |
 | TYPES-WORLD-REQUEST | RefusalRecord round trip and trace payload fixture with WorldRequest and NoResidency | Render another lifecycle ask, lose the input.offered causal parent, or add a directive or world message |
-| TYPES-RECALL-REFUSAL | Exact tagged bytes, identity round trips and strict invalid-shape corpus | Lose call_block or corrected StatementRef, accept zero nouns or valid recall shape, change detail, accept unknown/duplicate fields or invent a subject |
 
 The fixture dictionary is exactly scheme_id fixture-read/1 with verbs [read] and a
 recorded SHA-256 of its fixture artifact. It is accepted only by the test constructor.
@@ -1036,8 +978,8 @@ admin and state amendments and never participates in these serving continuations
 [PERSIST-1, PERSIST-4]
 
 Certificate duty IDs are ste100_emission, recall, forward_flags, locked_plan,
-review_closure, restatement, ste100_input_history, initial_plan, and wall_summary. They
-enumerate the nine PROMPT-3 duties, with no additional prompt requirement. Seed and
+review_closure, ste100_input_history, initial_plan, and wall_summary. They
+enumerate the eight PROMPT-3 duties, with no additional prompt requirement. Seed and
 template certificates are distinct. The fixture dictionary certifies only its fixture
 inventory and is never evidence for production templates. [PROMPT-3]
 

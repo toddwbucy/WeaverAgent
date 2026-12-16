@@ -717,7 +717,7 @@ each owed block through that boundary. Both require filed, never a maximum seque
 alone. Unknown selected IDs are protocol_failed. Save freezes
 admission at a turn boundary, includes wind-down output, and uses the declared cut_wait
 as its filing-pause bound even when wind_down_bound is absent. The earlier of leave and
-filing-pause deadlines wins. No snapshot or long read starts while a gate/cut barrier is
+filing-pause deadlines wins. No snapshot or long read starts while a cut barrier is
 armed. A save completes or fails before another model turn starts. [MARK-4, PERSIST-1,
 PERSIST-4, CLASS-8]
 
@@ -984,7 +984,7 @@ a fresh observation or blocks teardown on that read. [FLOW-3, FLOW-5]
 | State EOF, zero write, terminal I/O error, oversized unsent filing | carry_failed, state_send or state_reply | Outstanding request and source if any, exact byte progress, uncertain commit where appropriate |
 | Matching selected filing refusal | filing_refused, state_reply | Request, source, refusal code/detail, commit refused |
 | Malformed, duplicate, premature or wrong-ID state reply | protocol_failed, state_reply | Expected and decodable received request, source if known, never mark filed |
-| Gate, cut, decision or undisputed control bound expires | Corresponding bound reason, barrier | Wait stage, original start/deadline and observation time, source or input where known |
+| Cut, decision or undisputed control bound expires | Corresponding bound reason, barrier | Wait stage, original start/deadline and observation time, source or input where known |
 | Whole-copy backlog still blocks next model request at decision_wait expiry | queue_limit, barrier | Waiting copy, original decision deadline and current backlog sample, never an immediate-full failure |
 | Harness counter overflow | protocol_failed, counter | Counter domain in detail, current source/request where known, no wrapped ID |
 | Busy misuse (excluding the HARNESS-HELD-BOUNDARY recovery refusal), invalid ticket or unknown barrier source | protocol_failed, author or barrier | Pending author or supplied source identity, detail names the failed check |
@@ -1124,7 +1124,7 @@ Option<CopyAtHalt> under HARNESS-BACKLOG and Spec 09. DecimalU64 encodes all cou
 and durations. Phases are copied, file_started, filed, wait_finished, sampled,
 backlog_wait and backlog_resumed. rejected_count stays for Spec 09 FLOW-COUNTS and is
 always zero, since no block is rejected as not STE100.
-blocked_stage, when present, is gate, cut, decision or control. Oldest age starts at
+blocked_stage, when present, is cut, decision or control. Oldest age starts at
 copy intake. Filing latency
 starts at first write byte. Sample intervals start at open confirmation, use
 FLOW-COUNTS' transition/tick/boundary rules and count receipts only once. Sampling has
@@ -1156,10 +1156,10 @@ new OS read or another trace slot. Raw sample clocks and envelope elapsed clocks
 HARNESS-CLOCK's origin. [FLOW-2, FLOW-5, TAP-3, COST-4]
 
 The owner schedules the next FLOW-COUNTS tick from the last sampled timestamp plus the
-loaded observation_interval, checked for overflow. It arms a tick only while filings or
-input checks are pending. A tick is a wake for a measurement, not an operation deadline.
+loaded observation_interval, checked for overflow. It arms a tick only while filings
+are pending. A tick is a wake for a measurement, not an operation deadline.
 The pump handles due terminal deadlines first and coalesces missed ticks under trace
-backpressure as Spec 09 states. No timer resets gate, cut, decision or lifecycle bounds.
+backpressure as Spec 09 states. No timer resets cut, decision or lifecycle bounds.
 [CLASS-6, CLASS-8, FALS-5, COST-4]
 
 The harness/state fixture delays both partial response writes and trace capacity, then
@@ -1175,7 +1175,7 @@ partition and state-copy/1 registry in load. It certifies no model accuracy or r
 coverage. Template checking has the separate, limited pass statement above. No test
 double is production qualification. [TAP-3, CLASS-4]
 
-Measure gate/cut/decision bounds with store receipt delays and the largest qualified
+Measure cut and decision bounds with store receipt delays and the largest qualified
 Text blocks under a declared tuple. Record queue,
 compute, and transport separately. Freeze chosen bounds before held-out runs, then
 inject a hang to prove they expire. Measure committed filing throughput and lag under

@@ -117,13 +117,13 @@ different from retained content. [B1, A5, H3, P:terms-drawn-in]
 
 **CAP-4.** Context enhancement from an output reaches a later cycle, never the current
 pass. One cycle is the floor for its use through state management. The emission goes on
-the trace, the tee copies, the partition admits from that copy, and the classifier
-labels the admitted material. The loop carries accepted material to the store. With
-automatic retrieval enabled, the next inbound turn queries filed history under READ-2.
-Filing may lag further while recent output remains in the argument. Reason: a pass never
-sees its own output through state management, and the next argument can only use what
-has been filed by then. No context changes during a pass. Cuts obey MARK-4. [G7, P1, P3,
-A3, H5.10]
+the trace, the tee copies, the partition admits from that copy, and the loop carries
+what a behaviour row's save names to the store (`state-management-spec-15` VB-SAVE).
+With automatic retrieval enabled, the next inbound turn queries filed history under
+READ-2. Filing may lag further while recent output remains in the argument. Reason: a
+pass never sees its own output through state management, and the next argument can
+only use what has been filed by then. No context changes during a pass. Cuts obey
+MARK-4. [G7, P1, P3, A3, H5.10]
 
 Retaining recent output in the argument does not license a cut that discards material
 still owed to the store. In normal flow, classifier delay is measured rather than
@@ -530,9 +530,8 @@ sources. [B3]
 **SORT-1.** Sort reads, labels, joins, and selects under a declared criterion. It may
 be mechanical or use a model on the SPU. It never writes the store or elects
 retention. Reason: the partition owns admission and the store owns filing, so a
-selection must not become a second retention door. Classification may correctly
-reject an admitted block before filing, under CLASS-10, without changing the
-partition or writing the store. [H1, H6, A3, P:rulings/sort-twice]
+selection must not become a second retention door. [H1, H6, A3,
+P:rulings/sort-twice]
 
 **SORT-2.** Sort may run at any crossing under the same duty boundary. The residue
 path includes classification after admission and before filing. Reason: the
@@ -1470,8 +1469,7 @@ on the tee's copy. The following terms are central to this charter.
 | Decoder C_tail | The deployment's single measured tail capacity for its model and hardware |
 | C_tail of the classifier | The temporal filing budget measured against the cut that would remove the material, with normal lag measured and waiting at a cut bounded under CLASS-8 |
 | Tee failure | Component or delivery failure that breaks the one admitted flow into the store and halts the agent |
-| Classifier failure | Crash, missing result, or unparseable result, including a result still pending past the declared gate or cut wait bound, distinct from normal output lag or a valid input-defect report |
-| Gate-check bound | The declared limit on the input conformance check before the model receives input, with its value and unit measured in the spec |
+| Classifier failure | Crash, missing result, or unparseable result, including a result still pending past the declared cut wait bound, distinct from normal output lag |
 | Cut wait bound | The declared limit on waiting for filing in the pause before a cut, with its value and unit set by measurement in the spec |
 | Prefetch organ | A deferred serve-side sort that fills candidate bins from retain on a live-emission signal while the decoder works, releasing candidates for a later pass |
 | Candidate bin | Material read from retain and held for prefetch selection and release, without changing retention |
