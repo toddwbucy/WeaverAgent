@@ -72,12 +72,13 @@ lands, no serving path reads these tables.
 **The number.** Spec 09 reserves Specs 10 to 14 for its deferred seams, so this Spec is
 15.
 
-**Seven items are open.** Each is marked OPEN where it applies. Where the text must take a
+**Six items are open, and one is ruled.** Each is marked OPEN where it applies. Where the text must take a
 side to be complete, it writes the proposal, and a ruling the other way changes only that
 clause.
 
 - **OPEN-1** (section 9), the operator's: may an action's save land in a declared table?
-- **OPEN-2** (section 5), the operator's: one verb and noun pair per decode, or several?
+- **OPEN-2** (section 5), ruled on 2026-12-16: a pass may yield several pairs, and they
+  run as a first-in, first-out queue.
 - **OPEN-3** (section 6): the path by which a person releases or refuses a held turn.
 - **OPEN-4** (section 8), the operator's: do the save points hold these tables?
 - **OPEN-5** (section 5), the operator's: is state text that is not STE translated?
@@ -114,12 +115,12 @@ the turn is a plain chat turn with a trace.
 | 1. In | The gate relays the person's English | (none) |
 | 2. Translate in | The adapter puts the English into STE | Rephrase |
 | 3. Tripwire | The risky-words check reads the English beside its STE (section 6) | Held, then Refused |
-| 4. Gate-input lookup | The lookup on the input's STE, against `gate_input`, and the match runs (VB-MATCH) | A `stop` action |
+| 4. Gate-input lookup | The lookup on the input's STE, against `gate_input`, and the queue of its pairs runs (VB-QUEUE) | (none) |
 | 5. Prompt | The prompt is built, with the answers the matches put into the context | (none) |
 | 6. Think | The model's decode, then the adapter puts its intent into STE; an intent the adapter cannot put into STE is Untranslated, and stage 7 finds nothing | (none) |
-| 7. Model-output lookup | The lookup on the intent's STE, against `model_output`, and the match runs | A `stop` action |
-| 8. Supervisory | Every supervisory row whose conditions are all met runs its action, once (section 4) | A `stop` action |
-| 9. Out | The adapter puts the answer into English, and the gate releases it | (none) |
+| 7. Model-output lookup | The lookup on the intent's STE, against `model_output`, and the queue of its pairs runs | (none) |
+| 8. Supervisory | Every supervisory row whose conditions are all met runs its action, once (section 4) | (none) |
+| 9. Out | The adapter puts the answer into English, and the gate releases it, unless a `stop` withheld it | Withheld |
 
 - **Rephrase:** the adapter cannot put the gate's English into STE. The agent asks the
   person to rephrase, and the turn goes on the trace. Several Rephrase turns in a row
@@ -129,8 +130,11 @@ the turn is a plain chat turn with a trace.
   held. On the person's release the turn goes on at stage 4. On the person's refusal,
   or when the hold's bound passes with no answer, the turn is **Refused**: the gate
   releases nothing and the trace names why. A hold never releases itself.
-- **A `stop` action** ends the turn at its stage: the gate releases nothing, the trace
-  names the row, and no later stage runs.
+- **A `stop` action withholds the answer: stopping harmful output is the gate's.** The
+  operator, 2026-12-16 at about 01:22 UTC: "it just has to stop the agent from emiting
+  harmful output. that is a gate operation". A `stop` at any stage marks the turn
+  Withheld. The stages and the queue go on, and at stage 9 the gate releases nothing
+  and the trace names the row. A `stop` stops no queue.
 - **The agent runs one turn at a time.** A new line waits at the gate until the turn
   before it ends, a held turn included.
 - **OPEN-7, the operator's: an answer that comes after the prompt is built.** An answer
@@ -158,8 +162,8 @@ a match and the matches its answers start.
 | Stopped | A bound of section 7 would be passed | Ended | The soft stop: the trace names the bound |
 | Ended | (as above) | (none) | (none) |
 
-- **The trace records every entry into Rephrase, Held, Refused, Untranslated, NoMatch,
-  Waiting, Failed, Stopped and Ended**, naming the pair, the side, the row and the cause.
+- **The trace records every entry into Rephrase, Held, Refused, Withheld, Untranslated,
+  NoMatch, Waiting, Failed, Stopped and Ended**, naming the pair, the side, the row and the cause.
   `weaver-trace-Spec` section 3 gains the kind in the code act (section 11).
 - **A pair that matches no row runs nothing.** The turn goes on.
 - **An outcome is not a component failure.** The adapter answering with text that is not
@@ -237,7 +241,7 @@ pair.
     state output.
   - `save` appends to state (section 9).
   - `script` runs an approved script past the gate; its output is state output.
-  - `stop` ends the turn, and the gate releases nothing.
+  - `stop` withholds the turn's answer at the gate (section 1), and the queue goes on.
   - `flag` flags a person, and the turn goes on.
 - **`receives`** is what context the action gets:
   - `noun` is the matched noun's own text.
@@ -322,11 +326,12 @@ trigger the table again in the same turn**, and its output is not looked up.
 **The order inside stage 8.**
 
 1. Every rule is judged first, before any action runs.
-2. If any met rule is a `stop` rule, the turn ends. No rule's action and no Waiting row
-   runs.
-3. Otherwise the met rules run in the order of their `id`. Each rule's own action runs,
-   then the Waiting rows whose pairs its conditions name, each at most once in the turn.
-   Their answers go where OPEN-7 sends them.
+2. The met rules run in the order of their `id`. A `stop` rule withholds the answer
+   (section 1), and every other rule's own action runs.
+3. **A Waiting row runs only when a met rule that is not a `stop` rule names its pair,
+   and no met `stop` rule names it**, at most once in the turn. So a `stop` rule over a
+   side-effect row keeps that side effect from running, as the ruling of 19:39 UTC on
+   2026-12-14 asks. The answers go where OPEN-7 sends them.
 
 **OPEN-6, the operator's: how a supervisory row gates a gate-input row with side
 effects.** The operator ruled at 19:39 UTC on 2026-12-14 that "any gate-input trigger
@@ -381,9 +386,21 @@ runs (NoMatch). Putting it into STE would be a model decode on an internal proce
 the operator's words of 2026-12-15 rule out, unless the decode is taken once at save time
 and counted as model time. The text writes the lookup on the text as held.
 
-**OPEN-2, the operator's: one pair or several per decode.** This text assumes one pair
-per pass. If several are allowed, each pair is one match and starts its own chain under
-the same per-turn budget.
+**VB-QUEUE. The pairs of a pass run first in, first out**, on the operator's ruling of
+2026-12-16 (OPEN-2). A pass is the lookup on one text: the gate input's STE, or the
+intent's STE.
+
+- **The queue holds the pairs in the order they stand in the text.** The verb starts
+  each pair, and its noun is the first noun after it (the steps above).
+- **The queue is plain.** It knows no dependencies between pairs. Each pair is one
+  match, and starts its own chain under the same per-turn budget.
+- **A failed action goes on the trace, and the queue goes on.** Failed ends that
+  match's chain only. Neither a failure nor a `stop` stops the queue.
+- **Work whose steps must run in an order is one approved script, fired by one pair.**
+  The operator, 2026-12-16 at about 01:20 UTC: "the operator has the ability to create
+  various scripts and call those scripts as predefined actions so much of the ordering
+  worry goes away if the operator just creates a tool or internal script to do the
+  thing in the rright order when the right conditions are met".
 
 ## 6. The risky-words tripwire
 
@@ -588,9 +605,10 @@ that act claims it.
 | VB-VOCAB | The laying's tests | A row whose scheme digest differs from the rest is laid, a noun maps to two kinds, or a `name` names no kind |
 | VB-LOOKUP | The lookup's tests over a laid vocabulary | A verb found outside its `forms`, a noun matched to no kind, state output sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a verb taken other than the first verb form, or a noun taken before the verb |
 | VB-BEHAVIOUR | The laying's tests | A row with no `side_effects`, a saving row without `state-append`, a script row listing less than its tool, an action that does not match its kind, a non-script row receiving a file, a `chains_to` naming no row, or a cycle, is laid |
-| VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, its action triggers the table again, or any rule's action or Waiting row runs in a turn where a `stop` rule is met |
-| VB-TURN | The turn's tests | A stage runs out of order, a held turn runs before release, a hold past `hold_ms` releases, a `stop` lets the gate release, a second turn runs beside a held one, or a late answer is lost rather than carried |
+| VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, its action triggers the table again, or a Waiting row runs when a met `stop` rule names its pair |
+| VB-TURN | The turn's tests | A stage runs out of order, a held turn runs before release, a hold past `hold_ms` releases, a `stop` lets the gate release or stops the queue, a second turn runs beside a held one, or a late answer is lost rather than carried |
 | VB-MATCH | The match's tests | A Failed action lets the chain go on, or a Waiting row runs with no met rule |
+| VB-QUEUE | The queue's tests | The pairs run out of their order in the text, or a failure stops the pairs after it |
 | VB-BUDGET | The budget's tests | A chain passes `hop_budget`, a turn passes any per-turn bound, or an action runs twice with the same arguments in a turn |
 | VB-SETTINGS | The laying's tests | A non-positive setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
 | VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, lands under a declared table's name, carries the side's origin on a chained answer, marks a mixed answer holding the world's text as other than `external`, or marks a script's output `tool` when it received the world's text or lists `external-read` |
@@ -632,7 +650,7 @@ that act claims it.
 - `weaver-harness-Spec` section 6: the turn's stages, the tripwire, the matches, the
   per-turn budget, and the supervisory pass before the gate releases.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
-  `stop` that releases nothing.
+  Withheld turn's answer that the gate releases nothing of.
 - `weaver-admin-operator-contract`: the held turn's release, once OPEN-3 is settled.
 - `weaver-trace-Spec` section 3: the kinds a turn's stages and matches record, and
   TRACE-ENVELOPE's origin member if the act lands before the cutover.
