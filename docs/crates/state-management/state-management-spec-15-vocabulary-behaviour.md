@@ -305,7 +305,11 @@ pair.
 An action that stops resolving at run time is Failed (section 1).
 
 **VB-ORIGIN. Origin is not a column here.** The harness sets the origin on everything an
-action saves, on the ruling of 2026-12-14 ("world, model, operator"). It uses the
+action saves, on the ruling of 2026-12-14 ("world, model, operator"). **A write's origin
+is its content's ultimate source, never who performed the write**, on the operator's
+ruling of 2026-12-16: content that came through the gate keeps `external`, or
+`operator` for the operator's input, wherever it is written from, and content the
+agent's own process made carries that process's origin. It uses the
 trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE): `external` for a
 dialer's gate input, which the ruling calls world, `operator` for the operator's, and
 `model` for the model's intent. An action's answer carries its own. A named query's
@@ -315,11 +319,34 @@ the least trusted of those, or lists `external-read`, when it is `external`. "Te
 into the agent and stored comes back on a recall still marked as the world's." **Where
 an answer or a `sentences` window mixes origins, the least trusted part decides**, in
 the order `external`, then `tool`, then `model`, then `loop`, then `runtime`, then
-`operator`, so an answer that holds any of the world's text is `external`. `loop` is a
-loop's own write and `runtime` a fact the agent's runtime records; neither is an
-action's, and each ranks above `model` and below `operator`. The origin rides the
-`state.write` event's payload as `origin` until the foundation cutover, and its envelope
-as well from then (`weaver-trace-Spec` section 3).
+`operator`, so an answer that holds any of the world's text is `external`. `loop` and
+`runtime` rank above `model` and below `operator`, and stand only for content those
+processes make themselves: a loop's own bookkeeping, or a fact the runtime records.
+
+**A loop's write carries the least trusted origin of what the harness has handed the
+loop in the load**, and `loop` where nothing less trusted has reached it. The harness
+computes it, and the loop names no origin. The harness authors every frame the loop
+receives and knows each one's origin:
+
+- a `pass`'s `text`: `external` or `operator`, by the gate's judgement of the dialer;
+- a `decode`'s answer: `model`;
+- a `read`'s value: the origin its write carries, and `external` for a write recorded
+  with none;
+- a `query`'s rows: the least trusted of the rows it holds (above);
+- a `recall`'s events: each event's origin, and `external` for one recorded with none;
+- `seated`, `first_turn`, `fullness`, `flush`, `shape` and `write`: `runtime`.
+
+The harness cannot see inside the loop process, which keeps its memory for the load
+(`weaver-harness-loop-contract` section 1), so the least trusted origin it has handed
+the loop since the load began is the only bound it can enforce on what a write holds. A
+bound per pass would let text kept from an earlier pass be written under a later pass's
+origin. A loop that named its own source could only be held to the same bound, since the
+harness would refuse a name more trusted than it, so naming would add a member to the
+seam and no protection. The bound never falls within a load: once the world's text
+reaches the loop, every later write of that load is `external`.
+
+The origin rides the `state.write` event's payload as `origin` until the foundation
+cutover, and its envelope as well from then (`weaver-trace-Spec` section 3).
 
 ## 4. The supervisory table
 
@@ -741,7 +768,7 @@ that act claims it.
 | VB-SETTINGS | The laying's tests | A non-positive setting or a row naming no setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
 | VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, or a `save` key lands as a declared table's rows |
 | VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a rule's append binding the noun is laid, an install row with an empty `origin` is laid, a value over 61440 bytes reaches the trace, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named append naming one of the eight tables of section 8 proves, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external` |
-| VB-ORIGIN | The harness's tests | The side's origin carried on a chained answer, a mixed answer holding the world's text marked other than `external`, or a script's output marked `tool` when it received the world's text or lists `external-read` |
+| VB-ORIGIN | The harness's tests | The side's origin carried on a chained answer, a mixed answer holding the world's text marked other than `external`, or a script's output marked `tool` when it received the world's text or lists `external-read`, or a loop's write marked more trusted than the least trusted frame the harness handed the loop earlier in the load, a write in a later pass than the world's text included |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, or a turn opens a script on the drive |
 | VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 2, 3, 4 and 7; or an `install-tables` changes a row outside the eight tables, lands on a save point other than the next load's, publishes after a failed check, or lands a row before its `state.clear` |

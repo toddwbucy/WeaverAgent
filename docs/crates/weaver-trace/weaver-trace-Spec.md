@@ -1493,9 +1493,13 @@ ruling of 2026-12-14 that the harness sets the origin on every state row
 (`weaver-trace-Spec-amendment`): `operator`, `external`, `model`, `loop`, `tool` and
 `runtime`. Before the foundation cutover the envelope carries no origin, so the payload
 carries it. Every `state.write` the harness authors from the act that builds
-`state-management-spec-15` on carries it: an install's turnless write carries
-`operator`, an action's save carries the origin VB-ORIGIN gives it, and a loop's write
-carries `loop`. From that act on, the recorder refuses a `state.write` without `origin`
+`state-management-spec-15` on carries it. **A write's origin is its content's ultimate
+source, never who performed the write**, on the operator's ruling of 2026-12-16. An
+install's turnless write carries `operator`, and an action's save carries the origin
+VB-ORIGIN gives it. A loop's write carries the least trusted origin of everything the
+harness has handed the loop in the load, and `loop` only where nothing less trusted has
+reached it (`state-management-spec-15` VB-ORIGIN). The harness computes it, and the loop
+names none. From that act on, the recorder refuses a `state.write` without `origin`
 before the line takes a sequence. It is absent on every record written before that act,
 and the absence means only that the origin was not recorded. A reader that needs an
 origin for such a write takes the least trusted, `external`, as VB-ORIGIN takes the
