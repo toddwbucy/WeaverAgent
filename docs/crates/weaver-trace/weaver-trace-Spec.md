@@ -299,7 +299,14 @@ pub struct StateWrite {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub derived_from: Vec<Sequence>,
+    pub derived_from: Vec<SourceRef>,
+}
+
+/// One source of a state record's content: the record that carried it, by its
+/// run and its sequence, so a source in an earlier run is named the same way.
+pub struct SourceRef {
+    pub run: String,
+    pub sequence: Sequence,
 }
 
 /// The origin of what a state record holds, in `weaver-trace-Spec-amendment`
@@ -411,7 +418,7 @@ pub struct StateAppend {
     pub values: Box<serde_json::value::RawValue>,
     pub origin: Origin,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub derived_from: Vec<Sequence>,
+    pub derived_from: Vec<SourceRef>,
 }
 
 pub struct ModelOutput {
@@ -1506,25 +1513,29 @@ keeps that mark wherever it is stored. An item a process made from another is ma
 that process (`model` for the STE translator's rendering, `loop`, `tool` or `runtime`),
 and only a verbatim copy keeps its source's mark. An install's turnless write carries
 `operator`. The harness computes every mark, and the loop names none. **A derived item
-or a copy names its sources as `derived_from`**: the sequences of the records that
-carried them, one or more, in record order, each below the write's own sequence. It is
+or a copy names its sources as `derived_from`**: the records that carried them, one or
+more, each a `SourceRef` of its run and its sequence, so a source in an earlier run (a
+write of an earlier load, an install's turnless write) is named the same way. A declared
+table's row carries no record sequence, so an item made from a row names the record that
+handed the row to the process, and the row's own link is its stored `origin`. It is
 absent on an original, which has no source, and on every record written before the act
-that builds `state-management-spec-15`. The recorder refuses a `derived_from` naming a
-sequence at or above the line's own, or out of order, before the line takes a sequence.
-`state.append` carries `origin` and `derived_from` by the same rule. Whether a loop's
-write or a script's output is a copy or derived is judged by comparing bytes with what
-the harness handed the process (VB-ORIGIN). From that act on, the recorder refuses a
-`state.write` without `origin` before the line takes a sequence. `origin` is absent on
-every record written before that act, and the absence means only that the origin was not
-recorded. A reader that needs an origin for such a write takes the least trusted,
-`external`, as VB-ORIGIN takes the least trusted part. **Both cross the tee as the
-write's other members do**, as pairs of the floor below (section 11). The member keeps
-both with the write's event row, so a save point holds them and a restore brings them
-back (`weaver-state-Spec` section 4, in that act). At the cutover the envelope's
-`origin` carries the same value, `derived_from` stays in the payload, and the payload's
-`origin` stays beside the envelope's, since a member is never retired (section 3's
-growth by addition). The cutover's whole envelope copy (TRACE-COPY's `source_envelope`)
-carries its `channel` too.
+that builds `state-management-spec-15`. The recorder holds its own run alone, so its
+check is within the run: it refuses a `SourceRef` naming the line's own run at a
+sequence at or above the line's own, or the line's own run's references out of record
+order, before the line takes a sequence. `state.append` carries `origin` and
+`derived_from` by the same rule. Whether a loop's write or a script's output is a copy
+or derived is judged by comparing bytes with what the harness handed the process
+(VB-ORIGIN). From that act on, the recorder refuses a `state.write` without `origin`
+before the line takes a sequence. `origin` is absent on every record written before that
+act, and the absence means only that the origin was not recorded. A reader that needs an
+origin for such a write takes the least trusted, `external`, as VB-ORIGIN takes the
+least trusted part. **Both cross the tee as the write's other members do**, as pairs of
+the floor below (section 11). The member keeps both with the write's event row, so a
+save point holds them and a restore brings them back (`weaver-state-Spec` section 4, in
+that act). At the cutover the envelope's `origin` carries the same value, `derived_from`
+stays in the payload, and the payload's `origin` stays beside the envelope's, since a
+member is never retired (section 3's growth by addition). The cutover's whole envelope
+copy (TRACE-COPY's `source_envelope`) carries its `channel` too.
 
 **A read's `loop.ask` names the write it answered**, on the operator's ruling of
 2026-12-09 that state records the order it admits writes in, "and replay reads it back
@@ -1761,13 +1772,13 @@ members:
   the record.
 
 **`turn.path` and `match` cross the state tee by the election, as envelopes only**
-(section 11). The election decides whether the envelope crosses, as for every
-kind: under `all_kinds` true it crosses, and under `all_kinds` false it crosses only
-where `keys` names the kind, so an election that names neither carries neither, the
-turnless `answer_dropped` included. No election carries a member of their payloads,
-paths named for the kind included. A payload holds the world's text (a `held`
-record's English) and facts of the run with no origin, and state takes the world's text
-only through an action's save, under VB-ORIGIN. Weaver Web and WeaverAnalysis read these
+(section 11). The election decides whether the envelope crosses, as for every kind:
+under `all_kinds` true it crosses, and under `all_kinds` false it crosses only where
+`keys` names the kind, so an election that names neither carries neither, the turnless
+`answer_dropped` included. No election carries a member of their payloads, paths named
+for the kind included. A payload holds the world's text (a `held` record's English) and
+facts of the run with no origin, and state takes the world's text only through an
+action's save or append, under VB-ORIGIN. Weaver Web and WeaverAnalysis read these
 records from the trace, not from state.
 
 **`state.clear` records the clearing of the eight tables, the thirty-third kind**,
