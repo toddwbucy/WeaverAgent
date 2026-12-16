@@ -504,14 +504,16 @@ guards requires separate evidence. [FLOW-4, COST-2, SEAM-2, SEAM-3]
 `non_ste100` code. The lookup's asks and answers are the loop seam's
 (`state-management-spec-15` section 1, VB-LOOP). [CLASS-2, CLASS-4]
 
-**TYPES-PAIRS.** Define PairLane as external, recall or review. PairRequest is
-externally tagged external:{name:String,arguments:String}, recall:{subject:String}, or
-review:{setup:ReviewSetupRef,work:WorkRef,command:String}. PairFailure is externally
-tagged timeout:{}, cancelled:{}, unload:{}, flow_failure:{}, gate_fault:{},
-not_granted:{}, not_dispatched:{cause:NonDispatchCause}, or abandoned_at_load:{}.
-NonDispatchCause is pass_purpose, plan_break, round_limit, stop, unload or no_gate.
-lane/request equality and the terminal rules are Spec 05's guards. Both endpoints use
-these floor definitions. [PAIR-1, PAIR-2, PAIR-3, STORE-5]
+**TYPES-PAIRS.** Define PairLane as external or review. PairRequest is externally tagged
+external:{name:String,arguments:String} or
+review:{setup:ReviewSetupRef,work:WorkRef,command:String}. PairStarted's statement is a
+StatementRef or null (Spec 05 PAIR-IDENTITY), and the recall lane and request are
+retired with Spec 02 RECALL. PairFailure is externally tagged timeout:{}, cancelled:{},
+unload:{}, flow_failure:{}, gate_fault:{}, not_granted:{},
+not_dispatched:{cause:NonDispatchCause}, or abandoned_at_load:{}. NonDispatchCause is
+pass_purpose, plan_break, round_limit, stop, unload or no_gate. lane/request equality
+and the terminal rules are Spec 05's guards. Both endpoints use these floor definitions.
+[PAIR-1, PAIR-2, PAIR-3, STORE-5]
 
 **TYPES-TEMPLATE.** LoopInstructionMeta is the externally tagged enum whose exact
 variants and fields are Spec 02 INSTRUCTION-METADATA's table. It lives in state_flow,

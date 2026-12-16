@@ -329,7 +329,7 @@ serving contract remains applicable.
 | --- | --- | --- |
 | TRACE-ENVELOPE | Perturbation in tests/recorder.rs, canonical fixture with escaped content and omitted options | Infer origin from content or change sequence to a JSON number |
 | TRACE-REJECTED-RETURN | Real recorder lines from exact multiline, escaped and maximum admitted packets, and capacity/cancellation resume | Embed RawValue, normalize the packet, discard before Recorded or turn the evidence into a selectable projection |
-| TRACE-REGISTRY | Exhaustive enum match and tests/kinds.rs, plus table-driven turn/payload tests and harness-authored recall refusal bytes | Omit a new kind, alter the typed refusal bytes or admit a forbidden projection |
+| TRACE-REGISTRY | Exhaustive enum match and tests/kinds.rs, plus table-driven turn/payload tests and harness-authored plan-operation refusal bytes | Omit a new kind, alter the typed refusal bytes or admit a forbidden projection |
 | TRACE-EMISSION-CHANGE | Canonical splice and offer records, exact floor-to-trace field comparison, source/version chain, escaping and refused projection fixtures | Drop the prior change or model-source link, alter bytes or counters, admit the wrong envelope or make change evidence selectable |
 | TRACE-EMISSION-CHANGE, generation binding | Two offer instructions and their response envelopes and change records in one turn | Omit or alter a response's instruction parent, or emit a change naming a different response than the harness's private result |
 | TRACE-PLAN | Canonical operator/effect, failed/closed outcome and break fixtures checked against the floor-to-trace conversion, plus exact plan-operation refusal bytes and envelope | Swap the two plan payloads, license close as plan.event, omit null context, change a refusal field or identity, select refusal content or accept a wrong turn/channel/origin |
@@ -781,12 +781,12 @@ The source identity is not a newly authored event. [STORE-3, STORE-5, SEAM-3]
 
 Visit a ReadEntry's source with every returned ReadBinding.ordinal, then visit its
 step_query.instruction when nonnull, then each attached ReadPair in returned order.
-Visit a ReadPair's statement first, opening_source.source second, and nonnull
-terminal_source.source last. The latter two cite the complete opening and terminal pair
-blocks. They have empty binding ordinals and no byte selection. Do not parse a return
-as another statement or substitute the request's identity for a pair block's identity.
-A metadata citation adds no binding unless the table names a StatementRef. [STORE-2,
-STORE-3, STORE-5, PAIR-1, PAIR-3, PAIR-4, MARK-3]
+Visit a ReadPair's statement first where it names one, opening_source.source next, and
+nonnull terminal_source.source last. The latter two cite the complete opening and
+terminal pair blocks. They have empty binding ordinals and no byte selection. Do not
+parse a return as another statement or substitute the request's identity for a pair
+block's identity. A metadata citation adds no binding unless the table names a
+StatementRef. [STORE-2, STORE-3, STORE-5, PAIR-1, PAIR-3, PAIR-4, MARK-3]
 
 For each visited ReadEntry with nonnull selected_span, append one RecallSpan containing
 that entry's ContentRef and exact selected_span. Append in entry occurrence order and
