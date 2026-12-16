@@ -148,12 +148,12 @@ a match and the matches its answers start.
 
 | State | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
-| Lookup | A side's text is ready: the input's STE after the tripwire, the intent's STE, or an action's answer | Selected when the lookup finds a pair and the side's table holds a row for it, and, for an answer, the pair is one its parent's `chains_to` names; NoMatch otherwise | The lookup reads the side's own table only |
+| Lookup | A side's text is ready: the input's STE after the tripwire, the intent's STE, or an action's answer | Selected when the lookup finds a pair and the side's table holds a row for it, and, for an answer, the pair is one its parent's `chains_to` names; NoMatch otherwise | The lookup reads the side's own table only; every pair it finds is recorded for the supervisory conditions |
 | NoMatch | As above | Ended | The pair, if any, is recorded for the supervisory conditions |
 | Selected | A row is in force for the pair | Waiting for a gate-input row with side effects (OPEN-6); Stopped when running it would pass a per-turn bound or repeat an action (section 7); else Acting | One row per pair per side |
 | Waiting | A gate-input row with side effects | Acting at stage 8, if a supervisory row with its pair among its conditions is met; else Ended | Nothing of the row has run |
 | Acting | The action starts | Acted when it ends inside its bound; Failed otherwise | (none) |
-| Acted | The action ended | Lookup on its answer, against the rows its `chains_to` names, while the chain is shorter than `hop_budget`; Stopped when it is not; Ended when there is no answer or `chains_to` is empty | A save is an append through `state.write` |
+| Acted | The action ended | Lookup on its answer, on the `state_output` side, while the chain is shorter than `hop_budget`; Stopped when it is not; Ended when there is no answer | A save is an append through `state.write`; an answer is always looked up, so its pair is recorded even where `chains_to` is empty and no row runs |
 | Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on |
 | Stopped | A bound of section 7 would be passed | Ended | The soft stop: the trace names the bound |
 | Ended | (as above) | (none) | (none) |
@@ -209,9 +209,9 @@ from it (section 8).
 a noun kind's `forms`, or a `name` row whose `kind` names that kind. The noun's own text
 is the action's argument (section 3, `receives`). **The laying checks that each noun
 maps to exactly one kind** across every kind's `forms` and every `name` row, and that a
-`name` row's `kind` names an existing `noun-kind` row. **It also checks that no word is
-both a verb form and a noun**, a member noun or a name, following STE's rule of one
-word, one part of speech. A laying that fails any of these checks is refused.
+`name` row's `kind` names an existing `noun-kind` row. A laying that fails either check
+is refused. **A word may be both a verb form and a noun**, as `turn` is; the lookup
+tells them apart by position (section 5).
 
 ## 3. The behaviour tables
 
@@ -282,8 +282,10 @@ An action that stops resolving at run time is Failed (section 1).
 saves, on the ruling of 2026-12-14 ("world, model, operator"). It uses the trace's
 spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE): `external` for a dialer's gate
 input, which the ruling calls world, `operator` for the operator's, and `model` for the
-model's intent. An action's answer carries its own: a script's output is `tool`, and a
-named query's answer carries the origin of the state it read. "Text typed into the agent
+model's intent. An action's answer carries its own. A named query's answer carries the
+origin of the state it read. A script's output is `tool`, unless it received text of a
+less trusted origin (`noun`, `sentences` or `turn`), when it takes the least trusted of
+those, or lists `external-read`, when it is `external`. "Text typed into the agent
 and stored comes back on a recall still marked as the world's." **Where an answer or a
 `sentences` window mixes origins, the least trusted part decides**, in the order
 `external`, then `tool`, then `model`, then `operator`: an answer that holds any of the
@@ -311,17 +313,20 @@ this." It is "the place for safety and alignment rules".
 | `approved_at` | text | When, as a UTC timestamp |
 
 **When it runs.** Once per turn, at stage 8: after the model and before the gate releases
-anything. A condition is met when the lookup on its side found its pair during this turn,
-in the side's text or in any chain on that side. A rule runs when all of its conditions
+anything. A condition is met when the lookup on its side found its pair during this turn.
+On the state-output side that is the lookup on any action's answer, whether or not the
+answer chains (section 1, Acted). A rule runs when all of its conditions
 are met. Several met rules run in the order of their `id`. **A rule's action cannot
 trigger the table again in the same turn**, and its output is not looked up.
 
-**The order inside stage 8.** The met rules run in the order of their `id`. For each:
+**The order inside stage 8.**
 
-1. A `stop` rule ends the turn. No later rule and no Waiting row runs.
-2. Otherwise the rule's own action runs.
-3. Then the Waiting rows whose pairs its conditions name run, each at most once in the
-   turn. Their answers go where OPEN-7 sends them.
+1. Every rule is judged first, before any action runs.
+2. If any met rule is a `stop` rule, the turn ends. No rule's action and no Waiting row
+   runs.
+3. Otherwise the met rules run in the order of their `id`. Each rule's own action runs,
+   then the Waiting rows whose pairs its conditions name, each at most once in the turn.
+   Their answers go where OPEN-7 sends them.
 
 **OPEN-6, the operator's: how a supervisory row gates a gate-input row with side
 effects.** The operator ruled at 19:39 UTC on 2026-12-14 that "any gate-input trigger
@@ -352,9 +357,11 @@ at stage 4.
 of 2026-12-14. STE allows only its approved verbs and the domain vocabulary, so finding
 the pair is a lookup and not a model's judgment:
 
-1. Find the verb: a word of the text that is a `vocabulary` verb, in any of its
-   `forms`.
-2. Find the noun: the noun the verb acts on, matched to its noun kind (section 2).
+1. Find the verb: the first word of the text that is a `vocabulary` verb, in any of
+   its `forms`. An STE instruction starts with its verb.
+2. Find the noun: the first word after the verb that is a member noun or a name,
+   matched to its noun kind (section 2). A word after the verb that is both a verb form
+   and a noun is read as the noun.
 3. Find the row: the row of the side's table for the pair.
 
 **How each side's text reaches the lookup:**
@@ -432,7 +439,7 @@ exists in memory. It just gets ran." (the operator, 2026-12-14 at about 20:10 UT
 - **At a run** the harness hands the bytes from RAM to the gate in the call. The gate
   digests the bytes it received and runs those same bytes from memory, on standard input
   or a memory-backed descriptor, never from a path on the drive. Bytes that do not digest
-  to `sha256` do not run (Failed). No turn reads the drive.
+  to `sha256` do not run (Failed). No turn reads the drive to run a script.
 - **A script runs past the gate.** The gate is the agent's boundary, so a script is an
   external tool under the gate's confinement.
 
@@ -533,10 +540,12 @@ bytes and everything an action saves in memory. The drive is read at load and wr
 the dump at unload, the save point, and by nothing else while the agent runs. "We have a
 single user doing a single task with a single database."
 
-**The trace is the one exception, for now**, on the operator's word of 2026-12-15 at
-about 23:57 UTC. It is written to a file while the agent runs, on the state mount if no
+**Two exceptions.** The first is the trace, for now, on the operator's word of 2026-12-15
+at about 23:57 UTC. It is written to a file while the agent runs, on the state mount if no
 other drive is there. Later it moves to a Unix socket handoff that Weaver Analysis picks
-up.
+up. The second is a script's own work past the gate: a script that lists
+`external-read` or `external-write`, or receives a `file`, reads or writes the drive as
+an external tool, under the gate's confinement, and never the agent's own state.
 
 **VB-SAVE. The agent's state is written only by the actions rows name.** Appends are
 allowed and no table is dropped.
@@ -577,14 +586,14 @@ that act claims it.
 | Clause | Instrument | The perturbation it must catch |
 | --- | --- | --- |
 | VB-VOCAB | The laying's tests | A row whose scheme digest differs from the rest is laid, a noun maps to two kinds, or a `name` names no kind |
-| VB-LOOKUP | The lookup's tests over a laid vocabulary | A verb found outside its `forms`, a noun matched to no kind, state output sent through the adapter, a chained answer matched outside its parent's `chains_to`, or a word laid as both a verb form and a noun |
+| VB-LOOKUP | The lookup's tests over a laid vocabulary | A verb found outside its `forms`, a noun matched to no kind, state output sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a verb taken other than the first verb form, or a noun taken before the verb |
 | VB-BEHAVIOUR | The laying's tests | A row with no `side_effects`, a saving row without `state-append`, a script row listing less than its tool, an action that does not match its kind, a non-script row receiving a file, a `chains_to` naming no row, or a cycle, is laid |
-| VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, its action triggers the table again, or a Waiting row runs after a `stop` rule |
+| VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, its action triggers the table again, or any rule's action or Waiting row runs in a turn where a `stop` rule is met |
 | VB-TURN | The turn's tests | A stage runs out of order, a held turn runs before release, a hold past `hold_ms` releases, a `stop` lets the gate release, a second turn runs beside a held one, or a late answer is lost rather than carried |
 | VB-MATCH | The match's tests | A Failed action lets the chain go on, or a Waiting row runs with no met rule |
 | VB-BUDGET | The budget's tests | A chain passes `hop_budget`, a turn passes any per-turn bound, or an action runs twice with the same arguments in a turn |
 | VB-SETTINGS | The laying's tests | A non-positive setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
-| VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, lands under a declared table's name, carries the side's origin on a chained answer, or marks a mixed answer holding the world's text as other than `external` |
+| VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, lands under a declared table's name, carries the side's origin on a chained answer, marks a mixed answer holding the world's text as other than `external`, or marks a script's output `tool` when it received the world's text or lists `external-read` |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, or a turn opens a script on the drive |
 | VB-FIXED | The load's and the restore's tests | A load stands tables other than the laid file's, or (under OPEN-4's proposal) a save point carries a fixed table |
