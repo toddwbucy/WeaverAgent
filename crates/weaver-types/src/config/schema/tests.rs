@@ -725,7 +725,23 @@ fn a_named_append_and_its_rules() {
         ),
         "append.0.binding.1.input",
     );
-    // `origin` bound to the input `origin`, and every other required column.
+    // The key is an integer column, so a binding naming it is no text column.
+    bad(
+        &ledger(
+            "{ column = \"body\", input = \"received\" }",
+            "{ column = \"id\", input = \"received\" }",
+        ),
+        "append.0.binding.1.column",
+    );
+    // `origin` a required column, bound to the input `origin`, and every other
+    // required column bound.
+    bad(
+        &ledger(
+            "name = \"origin\"\ntype = \"text\"\nrequired = true",
+            "name = \"origin\"\ntype = \"text\"\nrequired = false",
+        ),
+        "append.0.binding",
+    );
     bad(
         &ledger(
             "{ column = \"origin\", input = \"origin\" }",
@@ -851,6 +867,9 @@ fn the_vocabulary_tables_stand_together() {
     );
     bad(&without_settings, "table");
     parse_schema(BASE.as_bytes()).expect("none of them reads");
+    let routes = &NINE[NINE.find("[[table]]\nname = \"routes\"").expect("routes")..];
+    let file = parse_schema(routes.as_bytes()).expect("routes alone reads");
+    assert!(file.declares_routes());
 }
 
 /// **A loop's name, its cap, and an approval's two members.**

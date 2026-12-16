@@ -786,7 +786,7 @@ person's approval in Weaver Web, on the operator's ruling of 2026-12-14.
 | `sha256` | text | The digest of the bytes as approved |
 | `side_effects` | json | As in section 3, set on every row |
 | `placement` | text | `internal` or `external`, where the operator places the tool (VB-ORIGIN); set on every row |
-| `translate_returns` | boolean | Whether the tool's return is put into STE before the lookup (VB-ORIGIN, rule 4); `false` where the row does not state it |
+| `translate_returns` | boolean | Whether the tool's return is put into STE before the lookup (VB-ORIGIN, rule 4); required, so every tool states it, on the planning seat's ruling of 2026-12-16 that what is processed is declared |
 | `timeout_ms` | integer | The script's own time bound |
 | `approved_by` | text | The person who approved it, 1 to 255 printable ASCII bytes |
 | `approved_at` | text | When, as `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 in UTC, whole seconds) |
@@ -823,15 +823,15 @@ internal and is looked up as it is. A decode's tool round reaches the gate's she
 which is no `tools` row, so its return is never translated and goes back to the model as
 it is (VB-ORIGIN).
 
-**A named query carries the same switch**, on the operator's pick of 2026-12-16 at
-16:38 UTC. The laid schema declares `translate_returns` on each named query, a boolean,
-`false` where the query does not state it (`weaver-types-Spec` section 2.1, section
-11). Off, an answer marked `external` (VB-ORIGIN, the mix rule) goes into the next
-decode's context as it is and triggers no row. On, the adapter puts that answer into
-STE, and its STE may trigger the `state_output` rows its parent's `chains_to` names, as
-a translated tool return's does. An answer holding no outside text is looked up as it
-is, whatever the switch. The bullets below hold for a named query's pass as for a
-tool's.
+**A named query carries the same switch**, on the operator's pick of 2026-12-16 at 16:38
+UTC. The laid schema declares `translate_returns` on each named query, the file's key
+`translate-returns`, a boolean, `false` where the query does not state it
+(`weaver-types-Spec` section 2.1, section 11). Off, an answer marked `external`
+(VB-ORIGIN, the mix rule) goes into the next decode's context as it is and triggers no
+row. On, the adapter puts that answer into STE, and its STE may trigger the
+`state_output` rows its parent's `chains_to` names, as a translated tool return's does.
+An answer holding no outside text is looked up as it is, whatever the switch. The
+bullets below hold for a named query's pass as for a tool's.
 
 - **The adapter's pass** runs in the match, between Acted and its answer's Lookup
   (VB-MATCH), in the lookup whose queue ran the action. It is one adapter decode on the
@@ -1229,11 +1229,11 @@ panel and WeaverAnalysis's reader can be written against it:
   names in one transaction with its event row, and the `tables` ask.
 - `weaver-types-Spec` section 2.1: the schema file's grammar takes named appends beside
   named queries, as a table and its column bindings, never as free SQL, and a key of
-  two columns, by addition. It also takes `translate_returns` on a named query, a
-  boolean, `false` where the query does not state it (VB-TOOLS), on the operator's pick
-  of 2026-12-16 at 16:38 UTC, and the parse's refusal of a schema that declares the nine
-  tables out of shape. Weaver Web writes the schema file, so its half is the other
-  seat's.
+  two columns, by addition. It also takes `translate_returns` on a named query, the
+  file's key `translate-returns`, a boolean, `false` where the query does not state it
+  (VB-TOOLS), on the operator's pick of 2026-12-16 at 16:38 UTC, and the parse's
+  refusal of a schema that declares the nine tables out of shape. Weaver Web writes the
+  schema file, so its half is the other seat's.
 - `weaver-harness-state-contract` section 2: the `append` ask and the `tables` ask, the
   harness's read of the nine tables at load, each with its state table, and
   `state.clear` and `state.append` on the tee.

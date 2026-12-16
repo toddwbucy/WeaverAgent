@@ -1254,11 +1254,12 @@ the empty list, a query that takes none. The loop names a declared query and nev
 supplies SQL. The loop's `query` ask runs one and states what it answers
 (`weaver-harness-loop-contract` section 2.2, row 10).
 
-**A query's `translate_returns` is a boolean, `false` where the query does not state
-it**, on the operator's pick of 2026-12-16 at 16:38 UTC: whether a named query's answer
-marked `external` is put into STE before the lookup reads it, where a behaviour row runs
-the query as its action (`state-management-spec-15` VB-ORIGIN and VB-TOOLS). The parse
-judges it a boolean and nothing more, and a loop's `query` ask never reads it.
+**A query's `translate_returns`, the file's key `translate-returns`, is a boolean,
+`false` where the query does not state it**, on the operator's pick of 2026-12-16 at
+16:38 UTC: whether a named query's answer marked `external` is put into STE before the
+lookup reads it, where a behaviour row runs the query as its action
+(`state-management-spec-15` VB-ORIGIN and VB-TOOLS). The parse judges it a boolean and
+nothing more, and a loop's `query` ask never reads it.
 
 **An append is a name, an `about`, one declared table and its bindings**, from 0 to 32
 appends a file, on the operator's approval of 2026-12-16 at 01:06 UTC that an action
@@ -1281,10 +1282,12 @@ statement, and the member builds the one `INSERT` from the bindings
   it to the input `origin`**, else `BadValue` naming `append.<n>.binding`. Every other
   required column of the table but its key is bound too, else the same refusal, so no
   append can fail for a column it leaves empty.
-- **The table's key is one `integer` column that no append binds**, else `BadValue`
-  naming `append.<n>.table`: the store assigns it, as the engine's rowid
-  (`weaver-state-Spec` section 3), so two appends in one turn never collide on a key,
-  as they would on a key bound from the turn's identity.
+- **The table's key is one `integer` column**, else `BadValue` naming
+  `append.<n>.table`, **and no append binds it**: a binding names a `text` column, so a
+  binding naming the key refuses naming `append.<n>.binding.<m>.column`. The store
+  assigns the key, as the engine's rowid (`weaver-state-Spec` section 3), so two appends
+  in one turn never collide on a key, as they would on a key bound from the turn's
+  identity.
 - **Which appends a supervisory rule may name** is the laying's, not the parse's: a rule
   has no single matched noun and receives no text but the turn, so `install-state`
   refuses a rule whose append binds `noun`, or binds `received` where the rule's

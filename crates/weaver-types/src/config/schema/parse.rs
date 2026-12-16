@@ -438,7 +438,7 @@ fn named_append(
             .column
             .iter()
             .any(|c| c.name == column && c.column_type == ColumnType::Text);
-        if !text_column || column == key || !bound.insert(column.to_string()) {
+        if !text_column || !bound.insert(column.to_string()) {
             return Err(bad(place(&at, "column")));
         }
         let input = match string(each, &at, "input")? {
