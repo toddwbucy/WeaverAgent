@@ -178,38 +178,56 @@ fn append_refusal(change: impl FnOnce(&mut SchemaFile)) -> String {
     change(&mut schema);
     let mut store = Sqlite::stand().expect("stands");
     let refusal = store.stand_schema(&schema).expect_err("the append refuses");
-    assert!(
-        matches!(refusal, SchemaRefusal::Append { .. }),
-        "{refusal:?}"
-    );
+    assert_eq!(refusal.reason(), "append-refused: note_it");
     assert_eq!(count_tables(&store), 0, "a refused append stands nothing");
-    refusal.reason()
+    match refusal {
+        SchemaRefusal::Append { fault, .. } => fault,
+        other => panic!("{other:?}"),
+    }
 }
 
 /// **The member's backstop to the parse refuses an append** naming one of the
-/// nine or no declared table, binding the key, or leaving `origin` unbound to
-/// the input `origin`; each refuses the open whole as `append-refused`.
+/// nine or no declared table, binding the key, keyed by no one `integer`
+/// column, or leaving `origin` unbound to the input `origin`; each refuses the
+/// open whole as `append-refused`, for its own reason.
 #[test]
 fn an_append_out_of_the_rules_refuses_the_open() {
-    for change in [
-        (|s: &mut SchemaFile| s.append[0].table = "routes".into()) as fn(&mut SchemaFile),
-        |s| s.append[0].table = "nowhere".into(),
-        |s| {
-            s.append[0].binding.push(weaver_types::AppendBinding {
-                column: "id".into(),
-                input: weaver_types::AppendInput::Turn,
-            })
-        },
-        |s| s.append[0].binding[0].input = weaver_types::AppendInput::Turn,
-        |s| {
-            s.append[0].binding.remove(0);
-        },
-        |s| {
-            let ledger = s.table.iter_mut().find(|t| t.name == "ledger").unwrap();
-            ledger.key = TableKey::One("body".into());
-        },
-    ] {
-        assert_eq!(append_refusal(change), "append-refused: note_it");
+    let cases: [(fn(&mut SchemaFile), &str); 6] = [
+        (
+            |s| s.append[0].table = "routes".into(),
+            "is one of the nine",
+        ),
+        (|s| s.append[0].table = "nowhere".into(), "is not declared"),
+        (
+            |s| {
+                s.append[0].binding.push(weaver_types::AppendBinding {
+                    column: "id".into(),
+                    input: weaver_types::AppendInput::Turn,
+                })
+            },
+            "the key the store assigns",
+        ),
+        (
+            |s| s.append[0].binding[0].input = weaver_types::AppendInput::Turn,
+            "no required text origin column bound",
+        ),
+        (
+            |s| {
+                s.append[0].binding.remove(0);
+            },
+            "no required text origin column bound",
+        ),
+        (
+            |s| {
+                let ledger = s.table.iter_mut().find(|t| t.name == "ledger").unwrap();
+                ledger.key = TableKey::One("body".into());
+            },
+            "key is not one integer column",
+        ),
+    ];
+    for (change, why) in cases {
+        let fault = append_refusal(change);
+        assert!(fault.contains(why), "{fault} names {why}");
     }
 }
 
