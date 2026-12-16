@@ -284,7 +284,7 @@ a match and the matches its answers start.
 | Selected | A row is in force for the pair | Stopped when running it would pass a per-turn bound or repeat an action (section 7); else Acting, at once, a gate-input row with side effects included (section 4) | One row per pair per side |
 | Acting | The action starts | Acted when it ends inside its bound; Failed otherwise | (none) |
 | Acted | The action ended | Lookup on its answer, on the `state_output` side, after the adapter's pass where its tool or its named query translates returns (VB-TOOLS); Ended when there is no answer | Every answer but the three below is looked up and its pairs recorded, even where `chains_to` is empty or the chain has reached `hop_budget`. A pair its parent's `chains_to` does not name is NoMatch. A named pair whose row would take the chain past `hop_budget` is Selected, and leaves to Stopped by Selected's bound check. Three answers are never looked up: a supervisory rule's (section 4), an external tool's that its row does not translate, and a named query's marked `external` that its query does not translate (VB-TOOLS) |
-| Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; an append is refused (`LandingRefused`); a save's or an append's spelled values pass 61440 bytes (`value_bound`); or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on. The trace record of a refused save or append stands, as for any refused landing |
+| Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; an append is refused (`LandingRefused`), or its outcome is not answered (`append_unanswered`); a save's or an append's spelled values pass 61440 bytes (`value_bound`); or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on. The trace record of a refused save or append stands, as for any refused landing |
 | Stopped | A bound of section 7 would be passed | Ended | The soft stop: the trace names the bound |
 | Ended | (as above) | (none) | (none) |
 
@@ -932,9 +932,14 @@ eight.
   names, or none of them, and **every laid schema declares `routes`**, since every
   source is declared to a loop (VB-ROUTE). Admin's `lay-schema` refuses a schema that
   declares some of the eight but not all, one of the nine with other columns, or no
-  `routes`, and the member refuses such a schema at open as the backstop. With none of
-  the eight, a loop's lookups find no row. A schema laid before `routes` lays no serving
-  agent, and is replaced by a new agent's (section 8.16 there).
+  `routes`. The member refuses at open a schema that declares some of the eight but not
+  all, or one of the nine with other columns, as the backstop. **Whether a schema
+  declares `routes` is not the member's to judge**: a `Seeding` run opens a schema laid
+  before `routes`, so that agent's state can be read and carried into a new one. A
+  serving load's backstop is the harness's: it refuses a `tables` answer with no
+  `routes`, or with no row in it (`weaver-harness-state-contract` section 2). With none
+  of the eight, a loop's lookups find no row. A schema laid before `routes` lays no
+  serving agent, and is replaced by a new agent's (section 8.16 there).
 - **Which columns are required.** A key column is required, and so is every column
   but these, which may be left without a value: `vocabulary`'s `forms`, `sense`,
   `kind`, `rule_id`, `disposition` and `scheme`; a behaviour table's `action`, `window`
@@ -1068,8 +1073,13 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
 - **The origin comes back out.** A named query that reads a table taking appends selects
   its `origin` column. Admin refuses a laying where one does not, before the member
   opens, and the member refuses it at open as the backstop. This holds for the queries a
-  loop's `query` ask names as well (`weaver-harness-loop-contract` section 2.2). The
-  harness gives the answer the least trusted origin among the rows it holds (section 3).
+  loop's `query` ask names as well (`weaver-harness-loop-contract` section 2.2).
+  **The answer's mark is the member's, not the selected column's**: a compound
+  `SELECT`, a join or an aggregate can put any text in a column named `origin`. So the
+  member names, beside each answer of a query that reads a table taking appends, the
+  least trusted origin any row of those tables has held since the member opened, and
+  the harness gives the answer that origin (section 3, `weaver-state-Spec` section 4).
+  The harness never reads an origin out of the answer's columns.
 - **The values are bounded.** The values one append binds, spelled as the trace record's
   `values` object (`weaver-trace-Spec` section 3), are at most 61440 bytes, the bound a
   loop's written value takes (`STATE_WRITE_VALUE_BOUND`,
@@ -1112,11 +1122,11 @@ that act claims it.
 | VB-BUDGET | The budget's tests | A chain passes `hop_budget`, a turn passes any per-turn bound, or an action runs twice with the same arguments in a turn |
 | VB-SETTINGS | The laying's tests | A non-positive setting or a row naming no setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
 | VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, or a `save` key lands as a declared table's rows |
-| VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a rule's append binding the noun is laid, an install row with an empty `origin` is laid, a value over 61440 bytes reaches the trace, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named append naming one of the nine tables of section 8 proves, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external` |
+| VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a rule's append binding the noun is laid, an install row with an empty `origin` is laid, a value over 61440 bytes reaches the trace, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named append naming one of the nine tables of section 8 proves, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external`, a compound, a join or an aggregate over it included, or a table taking appends is laid keyed other than by the store |
 | VB-ORIGIN | The harness's tests | A translation of the gate input marked `external`; a verbatim copy, whole or held, of the world's text marked `model`, `loop` or `tool`; a whole-value copy marked other than its source's mark; a derived item, or a copy, with no `derived_from`; a verbatim mix holding the world's text marked other than `external`; an external tool's output marked other than `external`; an internal tool's verbatim copy of a handed text marked other than that text's mark; an internal tool offered to the model; a `derived_from` naming a record the harness did not hand the process; a value matching two handed items marked other than the less trusted; a whole object or array handed and written back unchanged marked other than its source's mark; an external tool's untranslated answer, or a named query's untranslated answer marked `external`, looked up or selecting a `state_output` row, a translated one looked up on its raw text, or an internal tool's answer, or a named query's answer holding no outside text, left unlooked-up for its mark |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, the tripwire reads the STE alone, a text read before any translation holding a risky word passes unheld, or a `held` record carries an STE the tripwire did not read |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, a turn opens a script on the drive, or a laying stands a `tools` row with no `placement`, an internal tool listing an outside reach, a script row naming an internal tool and listing one, or `translate_returns` set on an internal tool |
-| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight vocabulary tables but not all, or no `routes`, or one with other columns or another column's `required` flag, is laid or opens; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 1 (VB-ROUTE), 2, 3, 4 and 7; or an `install-tables` changes a row outside the nine tables, lands on a save point other than the next load's, publishes after a failed check, or lands a row before its `state.clear` |
+| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight vocabulary tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a schema declaring no `routes` is laid, or a serving load stands one; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 1 (VB-ROUTE), 2, 3, 4 and 7; or an `install-tables` changes a row outside the nine tables, lands on a save point other than the next load's, publishes after a failed check, or lands a row before its `state.clear` |
 | VB-TOOLS, returns | The match's tests | An external tool's return looked up on its raw text where its row translates returns, or sent through the adapter where it does not; a named query's answer marked `external` looked up on its raw text where its query translates returns, or sent through the adapter where it does not; a named query that does not state `translate_returns` translating its answer; a named query's answer holding no outside text sent through the adapter or left unlooked-up; an internal tool's output or a supervisory rule's answer sent through the adapter; a translated pass's first `match` record without `translation` or `translate_ns`, or another record carrying either; a pass that cannot translate, or reaches its token bound, ending other than NoMatch with no pair and `untranslated` |
 | VB-TIME | A measurement of one internal match | None: a measured figure, reported |
 

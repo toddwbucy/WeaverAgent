@@ -1270,16 +1270,24 @@ statement, and the member builds the one `INSERT` from the bindings
   table, refuses the same way. An input may be bound to more than one column.
 - **The table carries a required `text` column named `origin`, and the append binds
   it to the input `origin`**, else `BadValue` naming `append.<n>.binding`. Every other
-  required column of the table is bound too, else the same refusal, so no append can
-  fail for a column it leaves empty.
+  required column of the table but its key is bound too, else the same refusal, so no
+  append can fail for a column it leaves empty.
+- **The table's key is one `integer` column that no append binds**, else `BadValue`
+  naming `append.<n>.table`: the store assigns it, as the engine's rowid
+  (`weaver-state-Spec` section 3), so two appends in one turn never collide on a key,
+  as they would on a key bound from the turn's identity.
 - **Which appends a supervisory rule may name** is the laying's, not the parse's: a rule
-  has no single matched noun, so `install-state` refuses a rule whose append binds
-  `noun` or `received` (`state-management-spec-15` VB-APPEND and section 4).
+  has no single matched noun and receives no text but the turn, so `install-state`
+  refuses a rule whose append binds `noun`, or binds `received` where the rule's
+  `receives` is not `turn` (`state-management-spec-15` VB-APPEND and section 4).
 
 **A named query that reads a table some append names selects that table's `origin`
 column**, so the origin comes back out with every row a running agent appended
-(`state-management-spec-15` VB-APPEND). The parse cannot read a statement, so this is
-the member's proof at open (`weaver-state-Spec` section 3), and admin refuses the
+(`state-management-spec-15` VB-APPEND). The column is for the reader: the answer's
+trust is the mark the member names beside it, since a compound, a join or an aggregate
+can put other text under that column (`weaver-state-Spec` section 4). The parse cannot
+read a statement, so this is the member's proof at open (`weaver-state-Spec` section 3),
+and admin refuses the
 laying before the member opens where its own reading of the statement finds the table
 named and the column not selected (`weaver-admin-Spec` section 4).
 
@@ -1289,7 +1297,10 @@ named and the column not selected (`weaver-admin-Spec` section 4).
 `model_output`, `supervisory`, `risky_words`, `tools` and `settings`, the eight
 vocabulary tables, and `routes`. The parse holds each one a file declares to exactly
 these columns, in any order, with these types, these keys and these `required` flags
-(a column marked `?` may be left without a value, and every other is required), and
+(a column marked `?` may be left without a value, and every other is required), a key
+of two columns in the order the table names them, `word` then `part`, `verb` then
+`noun_kind`, and `word` then `risky_verb`, so the store builds the same key in every
+agent, and
 refuses any other column, type, key or flag with `BadValue` naming the table's member
 that differs:
 

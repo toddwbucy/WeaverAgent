@@ -501,8 +501,8 @@ characters, a name of 64 `U+0001` characters where the shape alone is judged, an
 | the `read` return on this seam | one message, 64 KiB, section 2.4 | 61,544 bytes | it needs no series |
 | the `query` ask on this seam | one message, 64 KiB, section 2.4 | 4,583 bytes, the name at 64 `U+0001` characters | it needs no series |
 | the `query` ask on the state seam | the member's inbound frame, 8 MiB (`weaver-state-Spec` section 4) | 4,516 bytes with its newline, the name at 64 `U+0001` characters, and 4,195 under a declared name | the ask carries the loop's name and `params` with 67 bytes less than the loop's ask |
-| the state member's answer to a `query` | 1 MiB, the state seam's answer line | 65,302 bytes with its newline | the answer carries no envelope, so the line is the value and 22 bytes. A refusal is at most 49 bytes |
-| the query's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 69,524 bytes of payload | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 979,052 bytes, and the line stays well under the tee socket's default buffer where an election carries its paths |
+| the state member's answer to a `query` | 1 MiB, the state seam's answer line | 65,322 bytes with its newline | the answer carries no envelope, so the line is the value and 42 bytes, its mark `origin` included (`weaver-state-Spec` section 4). A refusal is at most 49 bytes |
+| the query's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 69,544 bytes of payload, its `origin` included | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 979,032 bytes, and the line stays well under the tee socket's default buffer where an election carries its paths |
 | the `query` return on this seam | one message, 64 KiB, section 2.4 | 65,361 bytes | it needs no series, 175 bytes inside the message |
 
 The bound is a fixed number and not the buffer read at run time: a box whose default is
