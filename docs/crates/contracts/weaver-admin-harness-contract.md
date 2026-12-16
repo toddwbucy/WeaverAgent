@@ -404,7 +404,10 @@ context management being the loop's (`weaver-types-Spec` section 2), the loop ad
 folder where one stands under a serving binding, the wire file's path and the sha256 of
 the bytes admin read, and none otherwise, and from the loop seam's version 6 every laid
 loop in name order, each with its name, path, sha256 and `max_decodes`, as `loops`
-(`weaver-types-Spec` section 4, `weaver-harness-Spec` section 2.5) (`weaver-admin-Spec`
+(`weaver-types-Spec` section 4, `weaver-harness-Spec` section 2.5), and every
+channel's current conversation as admin keeps it, each with its `channel`,
+`conversation` and `uid`, in `channel` order, `[]` where none is set, as `conversations`
+(`weaver-admin-Spec` section 4, a channel's conversation) (`weaver-admin-Spec`
 section 4, `weaver-types-Spec` section 4), beside it and apart from it the reset, where
 the
 agent's last run did not
@@ -612,6 +615,31 @@ clock against `hold_ms` before it honours an answer, so an answer arriving after
 `turn.path` `refused` is authored after its turn's close; the answer never precedes
 its record. The exchange touches no run bracket, opens and closes no turn, and is
 answered from inside the held turn, which waits on it, as an observation is.
+
+**Set a channel's conversation**, added on the operator's rulings of 2026-12-16 at 18:42
+and 18:43 UTC: admin's root line `set-conversation` (`weaver-admin-Spec` section 4, a
+channel's conversation) opens this exchange after it has kept the setting. Admin sends
+`SetConversation { channel, conversation, uid }`, `channel` the route's `position`,
+`conversation` the name or `null`, and `uid` the uid sudo reports, and nothing else.
+The harness holds each channel's current conversation from the enter's `conversations`
+and authors one `conversation.set` for each there (`weaver-trace-Spec` section 3). On
+this exchange it replaces or clears the channel's conversation, authors
+`conversation.set`, and answers `ConversationTaken` naming the channel, the
+announce-after-record discipline. It answers `OutOfOrder` while a leave is pending and
+under a `Seeding` binding, which serves no turn. Admin waits at most 10 seconds and
+answers `next_load` past it, the setting kept in either case.
+
+| State | Event | Next | What the harness authors |
+| --- | --- | --- | --- |
+| Serving, at rest or a turn in flight | `SetConversation` | the channel's conversation is the new one, or none for `null`, from that channel's next `turn.started` | `conversation.set`, then the answer |
+| Serving, a leave pending | `SetConversation` | unchanged | nothing; the answer is `OutOfOrder` |
+| `Seeding` | `SetConversation` | unchanged | nothing; the answer is `OutOfOrder` |
+
+Invariants: the record precedes the answer; a turn's `conversation` is the one the
+harness holds when it authors that turn's `turn.started`, so a change never moves a
+turn in flight; the harness judges no channel against the routes, since a channel that
+no route names starts no turn; admin writes no line of the record, and the harness
+never reads admin's file.
 
 **Observe the run.** Opened by admin, added 2026-09-04 per issue #435 as the observation
 exchange this contract's parties named as owed on 2026-08-06. Admin asks what stands and

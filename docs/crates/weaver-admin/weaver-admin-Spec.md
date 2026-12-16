@@ -271,10 +271,11 @@ rulings of 2026-12-11, `lay-schema`, which lays the agent's schema file once and
 the declaration's `[state-schema]` beside it (section 4, the schema, laid), and, since
 `state-management-spec-15` on the operator's rulings of 2026-12-16, `release-turn` and
 `refuse-turn`, which answer a held turn, and `install-tables`, which installs the nine
-tables alone (section 4, the held turn and the nine tables), with the
-agent name as the one further argument, which every verb
-takes. `seed` is renamed `install-state` on the operator's ruling of 2026-12-11, the old
-word kept as its alias while the service speaks version 8 or 9 (section 4, the prompt
+tables alone (section 4, the held turn and the nine tables), and `set-conversation`,
+which sets a channel's current conversation (section 4, a channel's conversation), with
+the agent name as the one further argument, which every verb takes. `seed` is renamed
+`install-state` on the operator's ruling of 2026-12-11, the old word kept as its alias
+while the service speaks version 8 or 9 (section 4, the prompt
 and the save points).
 **The verbs are the application layer's primitives,
 and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
@@ -337,15 +338,16 @@ argument.
 grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operator's adds
 `validate`, `load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`,
 `install-loop`, `gate-request`, `gate-adopt`, `install-state`, its alias `seed`,
-`check-model`, `lay-schema`, `release-turn`, `refuse-turn` and `install-tables`, the
-operator's sudo rule granting the two answers of a held turn apart where it chooses
-(`weaver-admin-operator-contract` section 8.17). **Nothing
+`check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables` and
+`set-conversation`, the operator's sudo rule granting the two answers of a held turn
+apart where it chooses (`weaver-admin-operator-contract` section 8.17). **Nothing
 is read from the caller**: no argument the caller chose, which the rule forbids, and
 nothing on standard input but `install-loop`'s, `gate-adopt`'s, `install-state`'s and
 `lay-schema`'s, which are the loop's text, the console's answer, the prompt's text or
 the agent's state, and the schema file's bytes in the frames section 4 states,
 `install-tables`' (the nine tables' rows), `release-turn`'s and `refuse-turn`'s (the
-held turn's run and turn), `read-loop`'s from the operator contract's version 10 (the
+held turn's run and turn), `set-conversation`'s (the channel and its conversation),
+`read-loop`'s from the operator contract's version 10 (the
 loop's name), and `restore`'s, the save point's name, each judged before a byte is laid
 or handed on, and never an argument or a path. **The cause is the uid sudo
 reports and nothing else**: where the invocation runs as root under sudo, this crate
@@ -543,7 +545,7 @@ section 3 states where that obligation lands now.
 |---|---|---|
 | Operator, graceful | `weaver-admin unload` (root, or the connector's sudo rule) | the graceful unload |
 | Operator, force | `weaver-admin force-unload` | the forced unload |
-| Operator, other verbs | `load`, `save-point`, `restore`, `show`, `validate`, `stop`, `install-state` (and its alias `seed`), `lay-schema`, `install-tables`, `release-turn`, `refuse-turn` | as named |
+| Operator, other verbs | `load`, `save-point`, `restore`, `show`, `validate`, `stop`, `install-state` (and its alias `seed`), `lay-schema`, `install-tables`, `release-turn`, `refuse-turn`, `set-conversation` | as named |
 | Dialer | a connection to the gate, admitted by uid | a request; a `system` line from any dialer is a refused request |
 | Tool | a return through the gate | a tool result |
 | Harness (the worker) | the coordination socket, the gate channel, the state seam, the decode seam | turns, the record, answers |
@@ -560,6 +562,7 @@ section 3 states where that obligation lands now.
 | Run lock (`run.lock`, held by the run's processes) | the run | a run stands, and nothing about its lifecycle state |
 | Marker (`run.marker` in the config root) | this crate | `Open{run}`: a run started and has not closed; `Closed{run}`: it closed with its state kept; `Forced{run}`: it ended without its leave save point |
 | Manifest and published save points (`save-points/` in the territory) | this crate, under the invocation lock | what is loadable, and the latest |
+| Conversations (`conversations` in the territory) | this crate, under the invocation lock | each channel's current conversation, the operator's setting |
 | Room (`state/` in the territory) | the member | parts and finished save points not yet published |
 | Trace | the harness authors it; this crate never reads it | what happened |
 | Harness channel state | the harness | `BeforeEnter`; `Entered` (at rest, turn in flight, or leave pending); `Left` |
@@ -637,7 +640,10 @@ tables). It is the second verb that stands a `Seeding` run. **`release-turn` and
 none: each dials the coordination socket with the held turn's exchange
 (`weaver-admin-harness-contract` section 3), so in S3 with a turn held it ends that
 hold, and everywhere else it answers `NotHeld` or `Unanswered`
-(`weaver-admin-operator-contract` section 8.17). **S3's fault cells write a held turn's
+(`weaver-admin-operator-contract` section 8.17). **`set-conversation` changes no state
+of this table**: it takes the invocation lock, as `install-loop` does, keeps the setting
+in every state the lock is free, and in S3 tells the worker
+(`weaver-admin-operator-contract` section 8.19). **S3's fault cells write a held turn's
 `Refused` first**: where a fault closes a turn that a hold holds, the harness authors
 `turn.path` `refused`, cause `fault`, before the turn's close, as the stop and the
 unload write theirs (`weaver-admin-harness-contract` section 3), so no hold ends off
@@ -2076,6 +2082,40 @@ waits at most 10 seconds. It answers `TurnReleased` or `TurnRefused` from the ha
 answer, `NotHeld` from `NotHeld` and from every `OutOfOrder`, and `Unanswered` where no
 worker accepts the dial or answers in time. Its `admin.log` line names the answer, the
 run, the turn and the uid.
+
+**A channel's conversation: `set-conversation`**, on the operator's rulings of
+2026-12-16 at 18:42 and 18:43 UTC (`weaver-admin-operator-contract` section 8.19, whose
+state table is the authority). Only the operator sets a channel's current conversation,
+through this line from Weaver Web or a root shell, one conversation at a time per
+channel, and no loop sets it. A channel is a route, named by its `position`
+(`state-management-spec-15` VB-ROUTE). It reads one line on standard input within 30
+seconds, exactly `{"channel":P,"conversation":"<c>"}`, or `null` for `"<c>"` to clear
+it, at most 128 bytes with its newline, `P` a decimal integer from 0 to 4294967295 and
+`<c>` 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, else
+`ConversationRefused` naming `input`. It takes the invocation lock, refusing
+`InvocationInFlight` where an invocation holds it. **It keeps the setting first.**
+`conversations` in the territory, `root:weaver-<agent>-admin 0640`, holds one line
+`{"channel":P,"conversation":"<c>","uid":U}` per channel that has a conversation, in
+`channel` order, `U` the uid of section 2's cause, at most `CONVERSATIONS_HELD` (64)
+lines. The act replaces that channel's line, or removes it for `null`, by the
+temporary-file and rename steps the loop's files use, and a 65th channel refuses
+`ConversationRefused` naming `count`. **Then it tells a serving worker.** In S3 it dials
+the coordination socket with the exchange of that name (`weaver-admin-harness-contract`
+section 3), carrying the channel, the conversation and the uid, and waits at most 10
+seconds. It answers `ConversationSet` naming the channel, the conversation and `at`:
+`next_turn` where the harness took it, and `next_load` where no serving worker stands,
+where none answers in time, or where the harness answers `OutOfOrder`, the setting held
+in every case. **It survives an unload and a restore**: the file is the operator's
+setting, not state, so no restore changes it, and a serving load reads it under the run
+lock and hands each line on the enter as `conversations`. Its 64 lines bound that
+member at 7825 bytes as the enter spells it, `"conversations":` and the array with
+each line at its longest, 121 bytes, and the enter's complete-envelope check stands as
+before. A file that fails the floor's
+judgment refuses the load `ConfigInvalid` naming `conversations`. **Every act that lays
+the nine tables empties it**, `install-state` and `install-tables`, in the step that
+publishes the run's save point, since the routes it lays may number the channels
+otherwise, so the operator sets each channel again. Its `admin.log` line names the
+channel, the conversation, `at` and the uid.
 
 **The nine tables: `install-tables`**, on the operator's ruling of 2026-12-16 at 03:49
 UTC (`weaver-admin-operator-contract` section 8.18, whose order is the authority). It
@@ -5009,7 +5049,9 @@ per section 4;
 `schema.toml`, the agent's schema file, which `lay-schema` alone writes, once, and the
 inventory reads, per section 4, and which no one edits; `prompts/`, the copies of the
 prompts `install-state` entered, which this crate alone writes and
-`read-prompt` reads, per section 4; `admin.log` and
+`read-prompt` reads, per section 4; `conversations`, each channel's current
+conversation, which `set-conversation` alone writes and the acts that lay the nine
+tables empty, per section 4; `admin.log` and
 `worker.log`, per section 8; `save-points/`, holding the published save points and
 `save-points.manifest`, which this crate alone writes, per section 6; the trace, per
 section 5; and the member's room `state/`, per section 6. One ownership: root reads and

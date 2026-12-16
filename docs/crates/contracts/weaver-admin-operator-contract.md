@@ -117,8 +117,9 @@ rulings of 2026-12-11, `seed` is renamed `install-state`, and an operator's rule
 grants `install-state` and `lay-schema`, beside `seed`, which stays `install-state`'s
 alias while the service speaks version 8 or 9 (section 8.16), and an observer's grants none
 of the three. Since the held turn's act, on the operator's ruling of 2026-12-16, an
-operator's rule also grants `release-turn` and `refuse-turn` (section 8.17) and
-`install-tables` (section 8.18), and an observer's none of the three. Nothing else
+operator's rule also grants `release-turn` and `refuse-turn` (section 8.17),
+`install-tables` (section 8.18) and `set-conversation` (section 8.19), and an
+observer's none of the four. Nothing else
 crosses in: no argument the caller chooses, no
 standard input but `install-loop`'s, which carries the loop's text in section 8.9's frame,
 `gate-adopt`'s, which carries the console's answer in section 8.11's, `install-state`'s
@@ -127,8 +128,9 @@ of sections 8.12, 8.14 and 8.16, `lay-schema`'s, which carries the schema file's
 in section 8.16's, `restore`'s, which carries the save point's name, and
 `release-turn`'s and `refuse-turn`'s, which carry the held turn's run and turn in
 section 8.17's line, `install-tables`'s, which carries the nine tables in section
-8.18's frame, and no claim of who asked. **The cause the record carries is the uid sudo
-reports**, and which person
+8.18's frame, `set-conversation`'s, which carries the channel and its conversation in
+section 8.19's line, and no claim of who asked. **The cause the record carries is the
+uid sudo reports**, and which person
 asked is WeaverWeb's record and never the agent's. **The rule opens no login session for
 these lines**, on the operator's confirmation of 2026-10-03 on toddwbucy/WeaverWeb#15:
 sudo's `pam_session` is off for the rule's user (`Defaults:weaver-admin !pam_session`).
@@ -367,7 +369,10 @@ lock is taken before the state is read, so a line that meets a held lock refuses
 `InvocationInFlight` whatever the state behind it. `install-loop` takes the invocation
 lock as `validate` does, so it refuses `InvocationInFlight` wherever the table shows an
 invocation holding it, and lays the loop in every other state. A running agent goes on
-with the loop its load read, and the next load runs the one laid. `gate-request` and
+with the loop its load read, and the next load runs the one laid. `set-conversation`
+takes the invocation lock as `install-loop` does, refuses `InvocationInFlight` where it
+does, keeps its setting in every other state and changes no state of the table
+(section 8.19). `gate-request` and
 `gate-adopt` take the invocation lock as `install-loop` does, refuse
 `InvocationInFlight` where it does, and change no state of the table. `check-model`
 is answered only while the agent is down, as `install-state` is:
@@ -671,10 +676,10 @@ on the operator's ruling of 2026-12-10, through the `seed` line version 4 grante
 operator's word of 2026-12-11, and no ask and no grant. **Version 8 adds two control
 asks, the schema laid and Install state** (section 8.16), on the operator's rulings of
 2026-12-11, and the grants name two more root lines, `seed` staying granted as
-`install-state`'s alias until version 10. **Version 9 adds two control asks, a held
-turn released or refused** (section 8.17) **and the nine tables installed alone**
-(section 8.18), on the operator's rulings of 2026-12-16, and the grants name three more
-root lines.
+`install-state`'s alias until version 10. **Version 9 adds three control asks, a held
+turn released or refused** (section 8.17), **the nine tables installed alone**
+(section 8.18) **and a channel's conversation set** (section 8.19), on the operator's
+rulings of 2026-12-16, and the grants name four more root lines.
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -2559,6 +2564,84 @@ lays on the trace, as Install state's does.
 **Not opened by section 8.18:** an install of one table alone, a change of a row while
 the
 agent runs, and an install of any table but the nine.
+
+### 8.19 A channel's conversation, set (version 9)
+
+**Version 9 adds a third control ask, `set_conversation`**, on the operator's rulings of
+2026-12-16 at 18:42 and 18:43 UTC: only the operator sets a channel's current
+conversation, from Weaver Web, one conversation at a time per channel, no loop names it
+and the dialer's line carries no key. A turn's conversation is its channel's current one
+when the turn starts. A channel is a route, named by its `position`
+(`state-management-spec-15` VB-ROUTE), so a source's turns share the channel's
+conversation until the operator changes it. It is version 9's for section 8.18's
+reason: version 9 is not yet built, and the code plan of 2026-12-16 builds this ask in
+the same act. The ask goes through one fixed root line under sudo, with no
+caller-chosen argument, `weaver-admin set-conversation <agent>` (`weaver-admin-Spec`
+sections 2 and 4). An operator's rule grants it, and an observer's does not.
+
+**`set_conversation`**:
+
+```json
+{"set_conversation":{"channel":0,"conversation":"c-2026-12-16-a","principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
+```
+
+- `channel` is an integer from 0 to 4294967295, the `position` of the `routes` row.
+- `conversation` is 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, or `null`
+  to clear the channel's conversation. A member of another shape is `ask_malformed`.
+- **It is a verb ask of section 8.4 in everything**: its grant read in the request,
+  machine A's one run at a time, so it is `busy` beside any run but a `show`, then
+  `started`, then `ran` or `fault`, listed in `standing` and kept as `ended`.
+- **The service writes one line to the root program's standard input**: exactly
+  `{"channel":P,"conversation":"<c>"}`, or `null` for `"<c>"`, with the ask's two values
+  and no other member, then the end of input.
+
+**The root program keeps the setting, then tells a serving worker.** It takes the
+invocation lock, writes the channel's line to the agent's `conversations`, and where a
+run serves (S3 of section 4.1) dials the coordination socket with the eighth exchange
+of `weaver-admin-harness-contract` section 3, waiting at most 10 seconds.
+
+- **`ran` carries the root program's object.** At exit 0 it is `ConversationSet`, naming
+  `channel`, `conversation` and `at`: `next_turn` where the serving worker took the
+  change, which holds from that channel's next turn, and `next_load` where no worker
+  serves or none took it in time, the change holding from the next serving load at the
+  latest.
+- **At exit 1 it is a refusal:** `ConversationRefused` naming `input` or `count` (more
+  than 64 channels with a conversation), `InvocationInFlight`, or any refusal a root
+  line answers before it reaches the agent.
+
+**A channel's conversation.**
+
+| Agent's state (section 4.1) | What the line does | `at` |
+| --- | --- | --- |
+| An invocation holds the lock (S1, S4 to S7, S8a, S10, S11) | refuses `InvocationInFlight`, keeping nothing | none |
+| Serving (S3), the worker takes the change | keeps the setting, then the harness records `conversation.set` and answers | `next_turn` |
+| Serving (S3), a leave pending, or no answer in 10 seconds | keeps the setting | `next_load` |
+| Down, or any other state with the lock free | keeps the setting | `next_load` |
+
+**The invariants:**
+
+- **The setting is kept before any worker hears it**, so a change no worker took is
+  never lost: the next serving load hands it on.
+- **The record names it.** Every serving run's record opens with one `conversation.set`
+  per channel that has a conversation, and records each change the worker takes, before
+  the answer (`weaver-trace-Spec` section 3). A reader of the trace finds every turn's
+  conversation on its `turn.started`.
+- **A turn in flight keeps its conversation.** A change holds from the channel's next
+  `turn.started`.
+- **Laying the nine tables empties the settings**: `install-state` and
+  `install-tables` remove every line, since the routes they lay may number the channels
+  otherwise. Weaver Web sets each channel again after either.
+- **The root program appends one `admin.log` line** naming the agent, the channel, the
+  conversation, `at` and the uid. The service's own log keeps the principal.
+
+**The transcript gains these lines** (section 8.10) in the code act that builds version
+9: a granted `set_conversation` answered `started` then a `ran` carrying
+`ConversationSet` with `at` `next_load`, and one whose `conversation` holds a space
+refused `ask_malformed`.
+
+**Not opened by section 8.19:** a loop that names or changes a conversation, a key on
+the dialer's line, two conversations at once on one channel, and a list of the current
+conversations, which Weaver Web reads from the trace's `conversation.set` records.
 
 ## 9. What this document changes elsewhere
 

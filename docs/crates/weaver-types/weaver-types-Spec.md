@@ -1164,10 +1164,10 @@ table, parameter names unique in their query, and query and append names unique 
 file together, since a behaviour row's `action` names either
 (`state-management-spec-15` section 3). A second use refuses `BadValue` naming the
 second. **A table never takes a name the store holds
-for itself**: `event`, `field`, `message`, `part`, `measurement` and `series`, the
-store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event` and
-`series_event`, its indexes, which share the tables' namespace, and any name beginning
-`sqlite_`, the engine's, or `field_elected_`, the election's indexes
+for itself**: `event`, `field`, `message`, `part`, `measurement`, `series` and
+`turn`, the store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event`
+and `series_event`, its indexes, which share the tables' namespace, and any name
+beginning `sqlite_`, the engine's, or `field_elected_`, the election's indexes
 (`weaver-state-Spec` section 3). **Nor `json_each` or `json_tree`**: a declared table of
 either name shadows the table-valued function a named query may read, so a query that
 calls it no longer prepares and the agent could not open. **Nor `file`**: the member

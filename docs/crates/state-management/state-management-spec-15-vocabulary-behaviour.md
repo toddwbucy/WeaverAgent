@@ -1234,6 +1234,26 @@ panel and WeaverAnalysis's reader can be written against it:
   harness's read of the nine tables at load, each with its state table, and
   `state.clear` and `state.append` on the tee.
 
+**Written in the channels and conversations pull request** (act S15-A, A4,
+2026-12-16, on the operator's rulings of 18:42 and 18:43 UTC):
+
+- `weaver-trace-Spec` section 3: `turn.started` carries `conversation` beside `source`
+  and `loop`, and the thirty-fifth kind, `conversation.set`, records a channel's current
+  conversation at each serving load's opening and at each change. Section 11: the tee
+  carries `turn.started`'s three members and `conversation.set` whole under every
+  election.
+- `weaver-state-Spec` sections 3 and 4: the store table `turn`, landed with its
+  `turn.started`; named queries read `turn`, `event`, `message` and `part`, a read of
+  `part` marked `external`; a save point taken before `turn` restores with it empty.
+- `weaver-types-Spec` section 2.1: `turn` is a name the store holds for itself.
+- `weaver-admin-Spec` sections 2, 3.0, 4 and 9, `weaver-admin-operator-contract`
+  section 8.19 and `weaver-admin-harness-contract` section 3: the root line
+  `set-conversation`, the territory's `conversations`, the enter's `conversations` and
+  the eighth exchange.
+- `weaver-harness-Spec` section 2.5: the harness holds each channel's conversation and
+  writes it on `turn.started`.
+- `weaver-harness-trace-contract` section 3: the harness authors `conversation.set`.
+
 **Carried by the code act of step 3, which names each in its body:**
 
 - `weaver-admin-operator-contract` section 8.16: what `SchemaRefused` names for
@@ -1257,5 +1277,8 @@ panel and WeaverAnalysis's reader can be written against it:
   vocabulary stands where the election and its classifier stood.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
+- `weaver-trace-PRD` section 3.1: the charter's table and its count of twenty-nine
+  kinds, which `model.context`, the four kinds named above and `conversation.set` have
+  not yet joined.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,
   and the `origin` and `derived_from` of `state.write` and `state.append`.
