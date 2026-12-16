@@ -2339,9 +2339,10 @@ agent runs one turn at a time.
   trace's `Released` or `Refused`, or once `show` answers anything but `Active` or
   `Unanswered` (section 3's ladder), or once the trace holds a later run's `load`:
   `Idle`, `InTransition` or `Unloaded` each mean no turn of that run is held, and a
-  later run holds none of an earlier run's turns. A worker that dies, or that a force ends, writes no
-  record of the hold's end, so `show` is how a caller learns it. While `show` answers
-  `Unanswered`, a worker wedged, the hold may stand, and the caller asks again.
+  later run holds none of an earlier run's turns. A worker that dies, or that a force
+  ends, writes no record of the hold's end, so `show` is how a caller learns it. While
+  `show` answers `Unanswered`, a worker wedged, the hold may stand, and the caller asks
+  again.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
   time (`state-management-spec-15` VB-TURN).
 - **Every answer is on record twice beside the trace.** The root program appends one
