@@ -305,9 +305,14 @@ stack scripts export it as well for every cargo run they make
 every `CMAKE_*` variable in its environment to cmake. llama.cpp's one OpenSSL lookup, in its vendored
 cpp-httplib, then finds nothing, and httplib is compiled without TLS. httplib serves only
 llama.cpp's model downloader, `common/download.cpp` and `common/hf-cache.cpp`, in
-llama.cpp's static `common` library. The fork links that library into every binary that
-links the engine, and the linker takes neither the downloader nor httplib from it, since
-nothing in the SPU calls them. On 2026-11-11 `weaver-spu`,
+llama.cpp's `common` library. **Since the llama.cpp v1.1.1 pin that library is built
+shared**, `libllama-common`, because the fork's `common` feature, which `try_accept`
+needs, builds it so. No member links it: the SPU's NEEDED entries name libggml,
+libggml-base and libllama and no other engine library. The stack does not carry it, since
+the stack scripts install `libggml*.so*` and `libllama.so*` alone, and an update removes
+a copy an earlier install carried (`deploy/engine-libraries.sh`, `LIB_RETIRED_GLOBS`).
+Before that pin it was static, and the linker took neither the downloader nor httplib
+from it, since nothing in the SPU calls them. On 2026-11-11 `weaver-spu`,
 `weaver-spu-classify`, `worker` and the five engine libraries named no libssl or libcrypto
 and held no httplib or X509 symbol, in the stack installed before this rule and in a build
 under it alike. The rule was forced that day, when the box's OpenSSL moved to 4.1.0 and

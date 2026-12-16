@@ -12,8 +12,17 @@
 # directory and the CUDA directory, and the stack record's `library-path`
 # names the library directory as well, which admin judges and sets as the
 # worker's LD_LIBRARY_PATH (weaver-admin-Spec section 6).
+# **The stack carries `libllama.so*`, never `libllama-common`.** Since the
+# llama.cpp v1.1.1 pin the engine's `common` library, which the fork's
+# `common` feature builds for `try_accept`, is a shared object of its own
+# beside libllama. No member links it (the SPU's NEEDED entries name libggml,
+# libggml-base and libllama), and it holds llama.cpp's model downloader and
+# httplib, which an agent has no use for. LIB_RETIRED_GLOBS names it, so an
+# update removes a copy an earlier install of that pin carried, under the
+# window and into the backup, as it removes any stale name.
 ENGINE_CRATE=llama-cpp-sys-2
-LIB_GLOBS='libggml*.so* libllama*.so*'
+LIB_GLOBS='libggml*.so* libllama.so*'
+LIB_RETIRED_GLOBS='libllama-common*.so*'
 LDSO_CONF=/etc/ld.so.conf.d/weaver.conf
 # **The CUDA directory and the host compiler are named, or derived from the
 # toolkit the build uses, never one distribution's path taken on trust.**
@@ -120,9 +129,9 @@ host_compiler() {
 # **The engine is built without HTTPS** (weaver-spu-Spec section 1.1). Nothing
 # in the agent downloads a model, and the only user of OpenSSL in the engine's
 # build is llama.cpp's bundled cpp-httplib, which serves only the model
-# downloader in llama.cpp's static `common` library. The fork links that
-# library into the SPU, and the linker takes neither the downloader nor
-# httplib from it. On 2026-11-11 that httplib (0.40.0, in the vendored
+# downloader in llama.cpp's `common` library. Since the v1.1.1 pin that
+# library is built shared, and no member links it, and the stack does not
+# carry it (LIB_GLOBS above). On 2026-11-11 that httplib (0.40.0, in the vendored
 # llama.cpp at e21cdc11) stopped compiling against the box's OpenSSL 4.1.0.
 # The fork's build script passes every `CMAKE_*` variable in its environment
 # to cmake. The repository's `.cargo/config.toml` forces it for every cargo
