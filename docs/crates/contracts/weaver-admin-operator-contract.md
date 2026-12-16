@@ -126,7 +126,7 @@ and its alias `seed`'s, which carry the prompt's text or the agent's state in th
 of sections 8.12, 8.14 and 8.16, `lay-schema`'s, which carries the schema file's bytes
 in section 8.16's, `restore`'s, which carries the save point's name, and
 `release-turn`'s and `refuse-turn`'s, which carry the held turn's run and turn in
-section 8.17's line, `install-tables`'s, which carries the eight tables in section
+section 8.17's line, `install-tables`'s, which carries the nine tables in section
 8.18's frame, and no claim of who asked. **The cause the record carries is the uid sudo
 reports**, and which person
 asked is WeaverWeb's record and never the agent's. **The rule opens no login session for
@@ -672,7 +672,7 @@ operator's word of 2026-12-11, and no ask and no grant. **Version 8 adds two con
 asks, the schema laid and Install state** (section 8.16), on the operator's rulings of
 2026-12-11, and the grants name two more root lines, `seed` staying granted as
 `install-state`'s alias until version 10. **Version 9 adds two control asks, a held
-turn released or refused** (section 8.17) **and the eight tables installed alone**
+turn released or refused** (section 8.17) **and the nine tables installed alone**
 (section 8.18), on the operator's rulings of 2026-12-16, and the grants name three more
 root lines.
 
@@ -2265,18 +2265,17 @@ agent.
 ### 8.17 A held turn, released or refused (version 9)
 
 **Version 9 adds `held_turn`**, one of its two control asks, on the operator's ruling of
-2026-12-16
-at 02:54 UTC: a person releases or refuses a held turn by buttons in Weaver Web. The
-agent's risky-words tripwire holds a turn whose STE comes out much milder than the
-English it came from (`state-management-spec-15` VB-TRIPWIRE). The hold waits for a
-person's answer, and when the agent's `hold_ms` setting passes with no answer the turn
-is refused. No ask of versions 1 to 8 changes shape, and `seed_state` stays
-`install_state`'s alias at version 9, version 10 dropping it (section 8.16). On a
-connection below version 9, `held_turn` is `ask_unknown`. The ask goes through two
-fixed root lines under sudo, with no caller-chosen argument:
-`weaver-admin release-turn <agent>` and `weaver-admin refuse-turn <agent>`
-(`weaver-admin-Spec` sections 2 and 4, to be added by the code act). The held turn's
-identity travels on standard input.
+2026-12-16 at 02:54 UTC: a person releases or refuses a held turn by buttons in Weaver
+Web. The agent's risky-words tripwire holds a turn whose STE comes out much milder than
+the English it came from, or a loop's `hold` holds every turn of its source, wherever
+the source's loop asks them (`state-management-spec-15` VB-TRIPWIRE and VB-LOOP). The
+hold waits for a person's answer, and when the agent's `hold_ms` setting passes with no
+answer the turn is refused. No ask of versions 1 to 8 changes shape, and `seed_state`
+stays `install_state`'s alias at version 9, version 10 dropping it (section 8.16). On a
+connection below version 9, `held_turn` is `ask_unknown`. The ask goes through two fixed
+root lines under sudo, with no caller-chosen argument: `weaver-admin release-turn
+<agent>` and `weaver-admin refuse-turn <agent>` (`weaver-admin-Spec` sections 2 and 4,
+to be added by the code act). The held turn's identity travels on standard input.
 
 **Who may answer.**
 
@@ -2337,14 +2336,14 @@ agent runs one turn at a time.
 
 | State | Entered when | Event | Next state, and what the trace records |
 | --- | --- | --- | --- |
-| Held | The tripwire holds the turn at stage 3 | A `release` naming its run and turn | Released: `turn.path` `released`, naming the answer's line and the uid sudo reports |
+| Held | A loop's `tripwire` or `hold` ask holds the turn | A `release` naming its run and turn | Released: `turn.path` `released`, naming the answer's line and the uid sudo reports |
 | Held | | A `refuse` naming its run and turn | Refused: `turn.path` `refused`, naming the answer's line and the uid sudo reports |
 | Held | | `hold_ms` passes on the harness's monotonic clock | Refused: `turn.path` `refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
 | Held | | A leave the harness receives, graceful or forced | Refused: `turn.path` `refused`, naming the unload, before the leave goes on |
 | Held | | The operator's stop (`weaver-admin-harness-contract` section 3, stop the turn) | Refused: `turn.path` `refused`, naming the stop, written before the turn's close |
 | Held | | A fault that closes the turn in flight (`weaver-admin-Spec` section 3, S3) | Refused: `turn.path` `refused`, naming the fault, written before the turn's close |
 | Held | | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | None: the turn ends with the run, and no record of the hold's end is written |
-| Released | A release | Any answer | `NotHeld`. The turn goes on at stage 4 |
+| Released | A release | Any answer | `NotHeld`. The held ask returns to the loop, and the turn goes on |
 | Refused | A refusal, `hold_ms`, an unload, a stop or a fault | Any answer | `NotHeld`. The gate releases nothing to the dialer |
 
 **The invariants:**
@@ -2378,7 +2377,7 @@ agent runs one turn at a time.
   buttons and asks again on `busy` until the hold is cleared, since an answer then finds
   the hold or `NotHeld`.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
-  time (`state-management-spec-15` VB-TURN).
+  time (`state-management-spec-15` VB-LOOP).
 - **Every answer is on record twice beside the trace.** The root program appends one
   `admin.log` line naming the agent, the answer, the run and the turn, each as a JSON
   string, and the outcome. The service's own log keeps the principal, as for every ask.
@@ -2394,11 +2393,12 @@ version 9 to version 10.
 trace; a release that edits the turn's text; a change of `hold_ms`, which is a setting
 Install state lays; and an answer to another agent's turn.
 
-### 8.18 The eight tables, installed alone (version 9)
+### 8.18 The nine tables, installed alone (version 9)
 
 **Version 9 adds a second control ask, `install_tables`**, on the operator's ruling of
-2026-12-16 at 03:49 UTC: a new install of just the eight tables of
-`state-management-spec-15` that keeps the rest of the agent's state. Install state
+2026-12-16 at 03:49 UTC: a new install of just the tables of
+`state-management-spec-15` section 8 that keeps the rest of the agent's state. They are
+nine since `routes` joined the eight (VB-ROUTE). Install state
 replaces the whole state (section 8.16), so without it a changed row of those tables,
 a removed script among them, would replace everything the agent saved. It is version 9's
 and not a version of its own because version 9 is not yet built: both of its asks come
@@ -2416,8 +2416,9 @@ to be added by the code act). An operator's rule grants it, and an observer's do
 - **The frame is section 8.16's, carrying tables only.** Its bytes are 1 to 262144
   bytes of one JSON object of exactly one member, `entries`, carried untouched, within
   10 seconds of the ask line. Each entry is a table's rows or a part of them, by section
-  8.16's rules for a table's rows and parts. Each of the eight tables stands in it, an
-  empty array for a table with no row, and an entry keyed by anything else refuses.
+  8.16's rules for a table's rows and parts. Each table of `state-management-spec-15`
+  section 8 the laid schema declares stands in it, an empty array for a table with no
+  row, and an entry keyed by anything else refuses.
 - **It is a verb ask of section 8.4 by the verb `install-tables`, in everything**, as
   `install_state` is: its grant read in the request, machine A's one run at a time,
   `started`, then `ran` or `fault`, listed in `standing` and kept as `ended`.
@@ -2431,11 +2432,11 @@ to be added by the code act). An operator's rule grants it, and an observer's do
 1. **Before any lock**, as `install-state` judges its frame and rows
    (`weaver-admin-Spec` section 4): it judges the frame, refusing `TablesRefused`
    naming `frame`, `digest` or `encoding`; reads the declaration and the laid schema,
-   refusing `ConfigInvalid` naming `state-schema` where the schema does not declare the
-   eight tables; judges the entries and their rows against the schema, refusing
+   refusing `ConfigInvalid` naming `state-schema` where the schema does not declare
+   `routes`; judges the entries and their rows against the schema, refusing
    `TablesRefused` naming `entries`; and runs the checks of `state-management-spec-15`
-   sections 2, 3, 4 and 7 on the rows and digests every `tools` row, refusing
-   `TablesRefused` naming the table and the row. Nothing is written.
+   sections 1 (VB-ROUTE), 2, 3, 4 and 7 on the rows and digests every `tools` row,
+   refusing `TablesRefused` naming the table and the row. Nothing is written.
 2. **It takes the invocation lock and the run lock**, refusing `InvocationInFlight` and
    `AgentRunning` wherever `install-state` refuses them. **Under the run lock it judges
    the declaration and the laid schema again** on the inventory it takes there, as
@@ -2450,7 +2451,7 @@ to be added by the code act). An operator's rule grants it, and an observer's do
 4. **It refuses `NoSavePoint` where no save point stands**, since the first laying of
    the tables is Install state's.
 5. **It stands one `Seeding` run in the tables form below.** The run restores the save
-   point the next load would seat. The member then clears the eight tables and lands
+   point the next load would seat. The member then clears the nine tables and lands
    the frame's rows, keeping every other row, entry and event, and the prompt (below).
 6. **It publishes the run's save point**, which the next load seats. Its manifest line
    keeps its source's `prompt` state as `restore`'s line does, the same digest, `null`,
@@ -2466,15 +2467,15 @@ the member's room, and the next recovery publishes it, so the next load may seat
 new tables. Weaver Web shows such a refusal as not known, never as the rows refused,
 and reads which tables a load seats from that load's trace.
 
-**The member clears the eight tables before it lands their rows.** A restored state
-holds the eight tables' rows already, and a landing whose key the table already holds
+**The member clears the nine tables before it lands their rows.** A restored state
+holds the nine tables' rows already, and a landing whose key the table already holds
 rolls back (`weaver-state-Spec` section 4). So the tables-form run authors, after the
 restore and before its first `state.write`, one turnless `state.clear` record naming
-the eight tables. Only a tables-form `Seeding` run authors it. The tee carries it to
+the nine tables. Only a tables-form `Seeding` run authors it. The tee carries it to
 the member as it carries a turnless `state.write` (`weaver-harness-state-contract`
 section 2), whole whatever the election, as the tee's floor carries a turnless
 `state.write` (`weaver-trace-Spec` section 11). The member deletes every row of the
-eight tables, in one transaction with the record's own event row, and then lands each
+nine tables, in one transaction with the record's own event row, and then lands each
 turnless `state.write` of the frame's rows as Install state's are landed. The trace
 records the clear, and then every row laid.
 
@@ -2487,7 +2488,7 @@ last write is so confirmed, so no save point is ever taken of the state between 
 clear and the last landing. How the read-back names the event is the code act's, in
 `weaver-harness-Spec` section 6.1 and `weaver-harness-state-contract` section 2.
 
-**The run reads and checks no restored row of the eight tables.** The clear replaces
+**The run reads and checks no restored row of the nine tables.** The clear replaces
 them, and step 1 checked the rows that replace them, so a restored save point whose
 old rows fail a current check, which a serving `load` refuses, is repaired by an
 `install-tables` and never refused by it. The next serving load reads and checks the
@@ -2514,8 +2515,8 @@ and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3)
 
 - any refusal a root line answers before it reaches the agent (a name, an agent, a
   boundary file);
-- `ConfigInvalid` naming `state-schema`, where the laid schema does not declare the
-  eight tables;
+- `ConfigInvalid` naming `state-schema`, where the laid schema does not declare
+  `routes`;
 - `TablesRefused` naming `frame`, `digest` or `encoding` for the input, `entries` for
   an entry out of the rules above, or the table and the row a check refuses;
 - `NoSavePoint`, where no save point stands to restore;
@@ -2641,7 +2642,7 @@ agent runs, and an install of any table but the eight.
   The code acts that build them follow it. Weaver Web's half, admin-con's two asks, the
   schema file it writes, digests and keeps, and the rename of `seed_state` to
   `install_state` before version 10, is the other seat's, against section 8.16.
-- The held turn and the eight tables installed alone, version 9, on the operator's
+- The held turn and the nine tables installed alone, version 9, on the operator's
   rulings of 2026-12-16 at 02:54 and 03:49 UTC, in the act of
   `state-management-spec-15`. Sections 8.17 and 8.18 here, with sections 2, 4.1, 8, 8.2,
   8.3, 8.7, 8.8 and 8.10, land in that Spec's pull request, docs only. So does the move
@@ -2660,10 +2661,10 @@ agent runs, and an install of any table but the eight.
   (the hold's `turn.path` records, and the `state.clear` record a tables-form run alone
   authors, which the tee's floor carries whole whatever the election), and
   `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4
-  (`state.clear` carried by the tee and landed by deleting the eight tables' rows, and
+  (`state.clear` carried by the tee and landed by deleting the nine tables' rows, and
   the read-back that confirms a tables-form landing as the run's own). Weaver Web's half
   is the other seat's, against sections 8.17 and 8.18: it shows a hold from the trace's
   `turn.path` `held` record, draws a release and a refuse button where the grants name
   each line, asks `held_turn`, and clears the hold as section 8.17 says, keeping the
-  buttons until then, and asks `install_tables` to change the eight tables, showing a
+  buttons until then, and asks `install_tables` to change the nine tables, showing a
   refusal at the run's leave as section 8.18 says.

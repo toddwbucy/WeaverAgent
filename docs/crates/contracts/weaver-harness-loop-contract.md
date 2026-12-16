@@ -6,9 +6,11 @@ the state write, the planning seat's acceptance of 2026-12-03 of act 4's plan, a
 the adapter's scale, the operator's approval of 2026-12-15
 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-0 and SCL-1). The named query, on the
 operator's rulings of 2026-12-11, is drafted here ahead of its code, and its code act
-takes version 5 (section 0). It governs the loop seam: how the
-operator's wires ask the harness, one socket, one closed list of asks, and who ends a
-turn. Merged on the operator's call like every document.
+takes version 5 (section 0). Version 6, the loops by source and the vocabulary's asks,
+is drafted here ahead of its code on the operator's rulings of 2026-12-16 (section 2.5).
+It governs the loop seam: how the operator's wires ask the harness, one socket, one
+closed list of asks, and who ends a turn. Merged on the operator's call like every
+document.
 
 **Date filed:** 2026-11-25
 **Document ID:** `weaver-harness-loop-contract`
@@ -37,7 +39,8 @@ as it chooses and ends the pass with or without a reply, and the harness closes 
 bracket however the pass ended: "the harness closes every opened turn on the trace and
 records why, if the loop fails or never ends it."
 
-**The relay is the worker's one loop.** Loops are Python, on the operator's ruling of
+**The relay is the worker's one loop**, and from version 6 each laid loop has its own
+(section 2.5). Loops are Python, on the operator's ruling of
 2026-11-29, and no loop is compiled into the worker (`weaver-harness-Spec` section 1).
 The worker hands the harness one function, called once per turn with the granted `Ports`
 and the turn's text. The relay is that function: it opens the pass, and for each ask the
@@ -132,6 +135,7 @@ a break, though each is a known kind with valid members.
 
 A pass asks in whatever order its wires choose. Rows 1 to 10 are answered by a `return`.
 Row 11, `end`, and the frame `refuse`, row 12, end the pass and are answered by nothing.
+Version 6's rows 13 to 17 are answered by a `return` as well (section 2.5).
 
 | # | `ask` | Arguments | `Ports` call | `value` | Events the call authors |
 | --- | --- | --- | --- | --- | --- |
@@ -567,6 +571,122 @@ takes the send as a closure, which `send_decode` (`channel.rs`) calls, and the
 reassembler is `reassemble_if_series`, over bytes. The relay supplies its own send and
 receive, which wait under the pass's deadline.
 
+### 2.5 Version 6: loops by source, and the vocabulary's asks
+
+**Version 6 is drafted here ahead of its code**, as the named query was, on the
+operator's rulings of 2026-12-16 that every source at the gate is declared to a
+predefined loop (`state-management-spec-15` VB-LOOP and VB-ROUTE). In his words of about
+17:25 UTC: "Input from the gate should ALWAYS be explicitly declared for processing.
+Input comes in and is pointed at an existing set of actions, those actions may or may
+not trigger other actions, but any input not labeled for processing is rejected at the
+gate." And in chat: "this way any set of predefined loops defined within our agent can
+be called based upon the source coming from the gate". Version 6 is `weaver-loop/6`, and
+it takes the number after the named query's version 5. Its code act amends sections
+2.1, 2.2, 3.2 and 4 in its own act. Until then, this section is the whole of version 6,
+and a sentence elsewhere in this document that it changes is named here.
+
+**Several named loops, one per source.**
+
+- **An agent lays loops by name.** Admin's `install-loop` takes a name and lays that
+  loop's wire file (`weaver-admin-Spec` section 4). A name is 1 to 64 bytes of `a` to
+  `z`, `0` to `9` and `-`. An agent holds at most 8 laid loops, `LOOPS_LAID`.
+- **Each laid loop runs in its own runner**, made at load with its own relay, its own
+  `hello` and its own pass count. A failed `hello` from any one refuses the load
+  (section 3.1).
+- **The source picks the loop.** A turn's loop is the one its source's route names
+  (`state-management-spec-15` VB-ROUTE): the first `routes` row, by `position`, that
+  matches the frame's `dialer` or one of its `dialer_groups`
+  (`weaver-harness-gate-contract` section 2). The gate admits only a peer some route
+  matches, so every turn has a loop. A loop a route names and that is not laid refuses
+  the load, naming the route.
+- **Turns still serialize at the harness**, one at a time across every loop. Only one
+  pass is open in the agent at any time.
+- **A key an application puts in its request is asserted, not verified.** A loop may
+  read it from the pass's `text` and vary what it does, but it never chooses the loop.
+  Only the verified dialer does.
+
+**Each loop declares its own decode cap.** `install-loop` carries `max_decodes` with the
+wire file, an integer from 1 to 64, or 8 where the install does not state it. The cap
+counts the `decode` and `translate` asks of one pass. An ask past it runs nothing and
+returns `{"capped": n}`, `n` the cap. The pass stays open, so the loop can still end
+with an earlier decode as its reply, or with its own text. A translation the `lookup`
+ask runs on an external tool's return is bounded by `turn_actions`
+(`state-management-spec-15` VB-TOOLS), not by this cap. **Every pass ends whatever the
+loop does**: it holds at most 64 asks (`LOOP_PASS_ASKS`), it has 10 seconds of the
+loop's own time (section 5), each ask below is bounded, and the harness closes a turn
+the loop never ends (section 0). So no laying has to prove that a loop ends. The
+settings of `state-management-spec-15` VB-SETTINGS stay six.
+
+**The `pass` frame** gains `carried`, a list, empty where nothing is carried. It holds
+the answers an earlier pass carried into this one (`end`'s `carry`, below) and the
+answers of the supervisory pass that ran at the earlier pass's end
+(`state-management-spec-15` section 4). Each answer is `{"match": m, "answer": s}`, `m`
+being the sequence of the `acted` match that gave it. **`end` gains `carry`**, present
+either way: a list of match sequences, each the sequence of an answer a `lookup` of this
+pass returned. An entry naming any other match is a break. The harness holds what is
+carried in memory until the next pass opens, in whatever loop. An unload drops it, and
+the trace records the drop (`weaver-trace-Spec` section 3, `answer_dropped`).
+
+**Five asks join the closed list**, answered by a `return`, as rows 13 to 17:
+
+| # | `ask` | Arguments | `value` | Events the call authors |
+| --- | --- | --- | --- | --- |
+| 13 | `translate` | `text`: a string | `{"ste": s}`, `{"untranslated": true}`, or `{"capped": n}` | `turn.path` `untranslated` where it fails, then `loop.ask` carrying `translate_ns` |
+| 14 | `tripwire` | `text`: a string or `null`; `of`: a tag or `null`; exactly one of the two not `null` | `{"held": false}`, or `{"held": true, "released": true}` after a person's release | where it holds, `turn.path` `held`, then the hold's end, then `loop.ask` |
+| 15 | `hold` | none | `{"held": true, "released": true}` | `turn.path` `held`, then the hold's end, then `loop.ask` |
+| 16 | `lookup` | `side`: `"gate_input"` or `"model_output"`; `of`: a tag | `{"answers": [{"match": m, "answer": s, "origin": o}, ...], "withheld": b}` | the `match` records of the pass and its chains, each action's own records, then `loop.ask` |
+| 17 | `script` | `tool`: a string; `input`: a string | `{"output": s}` or `{"failed": c}` | `loop.ask` carrying `script_ns` |
+
+- **`translate`** is one pass of the STE adapter at scale 1, under the harness's own
+  instruction and the token bound the code act sets (`state-management-spec-15`
+  VB-TOOLS). The loop chooses the text: the pass's `text`, a decode's answer, or any
+  text it holds. The STE is `model`, the trust step (`state-management-spec-15`
+  VB-ORIGIN, rule 4). An answer the adapter cannot put into STE, or one that reaches
+  the token bound, is `{"untranslated": true}`. The adapter decode authors no message
+  event of its own. Its text stands in the `loop.ask`, and the record of the decode's
+  time is `translate_ns`.
+- **`lookup` reads only a translation.** `of` names a `translate` ask of this pass that
+  returned `{"ste": s}`, and the lookup reads that STE on its side
+  (`state-management-spec-15` section 5). An `of` naming any other ask, or a translation
+  that did not return STE, is a break. So a person's words reach the `gate_input` and
+  `model_output` tables only as the adapter's STE, whatever the loop composes. The
+  lookup runs the pass's queue, its chains and the per-turn budget as
+  `state-management-spec-15` sections 1, 5 and 7 state, a gate-input row with side
+  effects at once. It returns the answers of the matches that acted, in the order they
+  acted, each with its mark (VB-ORIGIN). An external tool's untranslated return is
+  among them, marked `external`. `withheld` is `true` where a `stop` row fired in this
+  turn, so the turn's reply will not be released.
+- **`tripwire`** reads the risky-words table (`state-management-spec-15` VB-TRIPWIRE).
+  With `of`, naming a `translate` ask of this pass that returned STE, it reads that
+  ask's text beside its STE, as the table's rule states. With `text`, it reads that text
+  alone, before any translation. An `of` naming any other ask is a break.
+- **`hold`** holds the turn for a person, whatever the text.
+- **A held ask waits.** `tripwire` and `hold` return only when the hold ends: on a
+  person's release they return `{"held": true, "released": true}`. On a refusal, at
+  `hold_ms`, at an unload, at the operator's stop or at a fault, the pass halts with
+  `"held"` (below) and the ask returns `{"held": true, "refused": c}`, `c` being the
+  `turn.path` `refused` record's cause. The wait is the person's time, not the loop's,
+  so section 5's 10 seconds do not count it.
+- **`script`** runs one `tools` row the operator placed `internal`, whose
+  `side_effects` is `[]`, on `input`, under the gate's confinement, from the bytes in
+  RAM (`state-management-spec-15` VB-TOOLS). Its output is `tool`, derived from what it
+  was handed (VB-ORIGIN). `c` is `timeout`, `digest` or `unresolved`, the last for a
+  name that names no such row. A tool with side effects runs only as a behaviour row's
+  action, through `lookup`, so no step that runs before a translation acts. The run
+  counts toward `turn_actions`, and its output's bytes toward `turn_bytes`.
+- **In a halted pass** the five asks run nothing, author `loop.ask` with `null`, and
+  return `null`, as a halted `query` does.
+
+**The halt `"held"`** joins section 2.2's halts: a hold that ended without a release.
+The pass's close is `Stopped { reason: held }` (`weaver-trace-Spec` section 3), and the
+reply is not delivered.
+
+**What version 6 changes in the sentences above:** `hello`'s `version` (section 2.1),
+the `pass` frame's members (2.1), `end`'s arguments (2.2), "The relay is the worker's
+one loop" (section 0), the relay's rows for the five asks (3.2), the breaks they add
+(4), and section 8's "an agent is laid with none" (an agent serves only with every
+route's loop laid).
+
 ## 3. Ordering and the state table
 
 **The relay answers asks one at a time, in arrival order, and counts nothing
@@ -781,23 +901,24 @@ exactly these three steps and no others, and under the digest rule that follows 
    `payload.timings.decode_ns`, whose presence is still compared, and the values of each
    `match`'s `payload.started_ns`, `payload.script_ns` and `payload.translate_ns`, a
    Stopped `match`'s `payload.bound.value` where `payload.bound.name` is
-   `turn_internal_ms`, and each `held` `turn.path`'s `payload.deadline_ns` and
-   `payload.deadline_wall_ms` (`weaver-trace-Spec` section 3), whose presence is still
-   compared. The clocks differ between any two runs, and the two timings are elapsed
-   times as the clocks are, taken by the SPU (`weaver-spu` `decoder/session.rs`) and
-   rendered into every measurement (`main.rs`); the six of `match` and `turn.path` are
-   clock readings and elapsed times the harness takes. These ten and no others: a timing
-   added to the record later fails the comparison until this step names it. **Every
-   `admin.act` event is set aside whole**, envelope and payload: the records admin
-   queued before each arm's load are acts around the run, never the run's conduct, and
-   their times, uids and inputs differ between any two arms as the clocks do
-   (`weaver-trace-Spec` section 3). Every other event keeps its sequence, and every
-   sequence a payload names (a found read's `written`, a recall's `returned`) is
-   compared as written. **Both arms' runs must hold the same number of `admin.act`
-   events after each `load`**, since each one takes a sequence ahead of the run's
-   conduct. The instrument drives both arms through the same acts, and a pair whose
-   counts differ fails the comparison naming the run and the two counts, rather than
-   being renumbered.
+   `turn_internal_ms`, each `held` `turn.path`'s `payload.deadline_ns` and
+   `payload.deadline_wall_ms`, and each `loop.ask`'s `payload.translate_ns` and
+   `payload.script_ns` (version 6, section 2.5) (`weaver-trace-Spec` section 3), whose
+   presence is still compared. The clocks differ between any two runs, and the two
+   timings are elapsed times as the clocks are, taken by the SPU (`weaver-spu`
+   `decoder/session.rs`) and rendered into every measurement (`main.rs`); the six of
+   `match` and `turn.path`, and the two of `loop.ask`, are clock readings and elapsed
+   times the harness takes. These twelve and no others: a timing added to the record
+   later fails the comparison until this step names it. **Every `admin.act` event is set
+   aside whole**, envelope and payload: the records admin queued before each arm's load
+   are acts around the run, never the run's conduct, and their times, uids and inputs
+   differ between any two arms as the clocks do (`weaver-trace-Spec` section 3). Every
+   other event keeps its sequence, and every sequence a payload names (a found read's
+   `written`, a recall's `returned`) is compared as written. **Both arms' runs must hold
+   the same number of `admin.act` events after each `load`**, since each one takes a
+   sequence ahead of the run's conduct. The instrument drives both arms through the same
+   acts, and a pair whose counts differ fails the comparison naming the run and the two
+   counts, rather than being renumbered.
 2. Each arm's load events' `composer` is checked to hold the wires' form with the laid
    wire file's digest, then set aside.
 3. In each arm, every identifier the arm minted is replaced by a name wherever it
@@ -1003,8 +1124,10 @@ are what hold the loop.
 
 **No default loop is laid** until a release decides one (the operator's ruling of
 2026-12-08, `weaver-harness-Spec` section 1). No loop ships with the stack, and an
-agent is laid with none. The operator builds its first loop in Weaver Web, which lays
-it through admin's `install-loop` (`weaver-admin-Spec` section 4). A serving run with
+agent is laid with none. From version 6 an agent lays several loops by name, and a
+serving run stands only where every loop its routes name is laid (section 2.5). The
+operator builds its first loop in Weaver Web, which lays it through admin's
+`install-loop` (`weaver-admin-Spec` section 4). A serving run with
 no loop laid is refused.
 
 **The one-line loop** is a fixture of the relay's test and never the product's:
@@ -1032,6 +1155,11 @@ and `SYSTEM_PROMPT`. The same test runs it against the fixture
 `tests/fixtures/context-keeping-expected.json`, that loop's one record, its
 turn-context election's cases and its ask removed and its turn read as a decode and an
 end. The points below are what that fixture's inputs reach, and every fixed sentence.
+
+**The library's second loop is `ste-default.py`**, the default loop of
+`state-management-spec-15` VB-LOOP: the nine stages of that Spec, composed from version
+6's asks (section 2.5). Version 6's code act writes it, and no install lays it. It is a
+worked example an operator may lay, change or ignore.
 
 **The library speaks version 4.** The board, `loop-runner/weaver_board.py`, which every
 loop of the library imports, holds the version the runner's `hello` names and sends
@@ -1239,6 +1367,25 @@ The named query lands with these, in the same act, and its code act takes versio
   version constants, `QUERY_PARAMS_BOUND` at the relay and the board, the frame fixture,
   the board's `query`, the relay's row, the port and the member's ask.
 
-Each code act that makes a sentence of version 2, 3, 4 or 5 true lists, in its pull
+Version 6 lands with these, in the same act (the loops by source, section 2.5):
+
+- `state-management-spec-15` sections 1, 4, 5, 6, 7, 8, 10 and 11: VB-LOOP and
+  VB-ROUTE, the nine stages as the default loop, and the `routes` table.
+- `weaver-trace-Spec` section 3: `turn.started`'s `source` and `loop`, `loop.ask`'s
+  `translate_ns` and `script_ns`, `turn.path`'s `untranslated` and `held` for the asks,
+  `rephrase` retired, `StopReason`'s `held`, and `state.clear` naming nine tables.
+- `weaver-harness-gate-contract` section 2 and `weaver-gate-world-contract` sections 1
+  to 3: the access rule derived from the routes, `dialer_groups`, and the reply as the
+  loop ends it.
+- `weaver-admin-operator-contract` section 8.18: `install_tables` installs the nine
+  tables.
+- In its code act, after this one: `install-loop`'s name and `max_decodes`
+  (`weaver-admin-Spec` section 4, `weaver-admin-operator-contract`), the worker's runner
+  per laid loop (`weaver-harness-Spec` sections 1 and 6), the version constants, the
+  relay's rows and breaks, the board's asks, the frame fixture, the library's
+  `ste-default.py` (section 8), and `GateInstruction`'s access rule retired from the
+  declaration (`weaver-types-Spec`, `weaver-gate-Spec` section 3).
+
+Each code act that makes a sentence of version 2, 3, 4, 5 or 6 true lists, in its pull
 request's body, the standing sentences it changes (the Planner's ruling of 2026-11-25,
 point 11).

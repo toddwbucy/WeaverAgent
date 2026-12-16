@@ -146,6 +146,15 @@ translation, which is what makes `weaver-admin-harness-contract` section 6's
 refusing-organ case one refusal rather than a report to parse. The answer, either
 way, closes the exchange.
 
+**From the loop seam's version 6 the raise carries the access rule the harness
+derived**, not one the declaration names (`weaver-harness-loop-contract` section 2.5,
+`state-management-spec-15` VB-ROUTE). The harness reads `routes` from state at load,
+before the fan-out, and the rule it hands the gate is every `uid` route's uid and every
+`group` route's gid. The gate judges a peer against it with the peer's groups as well
+as its uid, and refuses one no route names before reading a byte. The rule is the
+routes the load read, so a restore that brings back older routes brings back their rule.
+The declaration's access rule retires in the code act that lands version 6.
+
 **The unload's half of this seam is the lifecycle state table's**, approved by the
 operator on 2026-10-09 and recorded on #1, whose text is `weaver-admin-Spec` section 3;
 the two exchanges below implement its graceful and forced unloads and cite their rows.
@@ -180,24 +189,27 @@ and had not yet sent ahead of its answer, the harness recording each refused wit
 does not answer `Lower` inside the lower bound, 10 s (`LOWER_BOUND_MS`), the gate then meeting closure per
 section 1.
 
-**Carry a turn.** Opened by the gate, one exchange per client request, from
-the token workflow's act of 2026-08-02. The gate relays the client's line
-inward as a `turn-frame`, opaque octets it has not read, **and, as of the
-operator's ruling of 2026-10-06 (#1), the dialer**: the frame's `dialer`
-member is the peer uid the gate read from the kernel at accept, the same
-credential its predicate judged, set on every inbound frame and absent on a
-response, so the harness judges nothing the gate did not read. Every `system`
-line is refused, from every dialer, on the operator's ruling of 2026-12-02,
-because the system prompt enters state through admin's `seed` verb
-(`weaver-admin-Spec`) and only the outside world's turns cross this seam. The
-exchange's identity, the opening party and its ordinal per the channel's own
-mechanics, is the correlation the response returns on. The harness interprets the line,
-runs the turn, and answers with the response frame, which the gate relays to
-the client by the path the request took. The gate carries no `turn_key`
-inward and mints nothing, the turn not existing until the harness opens it,
-per `weaver-gate-PRD` section 9. A line the harness cannot parse answers as
-a refused turn inside the frame, content to the client and an ordinary
-answer on this seam, per `weaver-gate-world-contract` section 2.
+**Carry a turn.** Opened by the gate, one exchange per client request, from the token
+workflow's act of 2026-08-02. The gate relays the client's line inward as a
+`turn-frame`, opaque octets it has not read, **and, as of the operator's ruling of
+2026-10-06 (#1), the dialer**: the frame's `dialer` member is the peer uid the gate read
+from the kernel at accept, the same credential its predicate judged, set on every
+inbound frame and absent on a response, so the harness judges nothing the gate did not
+read. **From the loop seam's version 6 the frame carries `dialer_groups` beside it**:
+the peer's groups, read with `SO_PEERGROUPS` beside `SO_PEERCRED` at accept, in
+ascending order, and absent on a response. The harness picks the turn's loop from the
+two, by the first route that matches (`state-management-spec-15` VB-ROUTE,
+`weaver-harness-loop-contract` section 2.5), and the gate stays opaque to the line.
+Every `system` line is refused, from every dialer, on the operator's ruling of
+2026-12-02, because the system prompt enters state through admin's `seed` verb
+(`weaver-admin-Spec`) and only the outside world's turns cross this seam. The exchange's
+identity, the opening party and its ordinal per the channel's own mechanics, is the
+correlation the response returns on. The harness interprets the line, runs the turn, and
+answers with the response frame, which the gate relays to the client by the path the
+request took. The gate carries no `turn_key` inward and mints nothing, the turn not
+existing until the harness opens it, per `weaver-gate-PRD` section 9. A line the harness
+cannot parse answers as a refused turn inside the frame, content to the client and an
+ordinary answer on this seam, per `weaver-gate-world-contract` section 2.
 
 **Turns serialize at the harness, and the ruling is ratified with this
 act.** The channel's layer permits concurrent exchanges, so the gate opens

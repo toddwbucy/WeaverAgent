@@ -79,7 +79,8 @@ The named endpoint the raise directive carries, named by admin's start step, sup
 by the harness and bound by the gate, per `weaver-gate-PRD` section 2. **What kind of endpoint it is and where it
 lives are the Spec's**, and a consumer needs neither: it is given the name and finds a
 listener there. The access rule beside it is the operator's, so what the world meets is
-a door the program placed and a predicate the operator wrote. It exists from the raise
+a door the program placed and a predicate the operator wrote. **From the loop seam's
+version 6 the operator writes it as routes** (below). It exists from the raise
 until an unload closes it, at the quiesce of a graceful unload or the lower of a forced
 one, and at no other time: a dial before ready or after that close finds no listener,
 which is the boundary the lifecycle protects.
@@ -106,6 +107,28 @@ weaver-admin account, `weaver-admin`, are in no gate rule either, per
 people and many turns are WeaverWeb's to carry over gate-con's one admission, per #70
 item 1. **The rule names one caller by `deploy/create-agent.sh`'s convention, and
 nothing refuses a rule naming more**: enforcing it in code is later work under #70.
+
+**Every source is declared to a loop, and the access rule is derived from the
+routes**, on the operator's ruling of 2026-12-16 at about 17:25 UTC: "Input from the
+gate should ALWAYS be explicitly declared for processing. Input comes in and is pointed
+at an existing set of actions, those actions may or may not trigger other actions, but
+any input not labeled for processing is rejected at the gate."
+
+- **A route names a source and a loop** (`state-management-spec-15` VB-ROUTE): a
+  caller's uid, or a group its peers hold, and the agent's laid loop that the caller's
+  turns run. The operator writes the routes in Weaver Web, and they are rows of the
+  agent's state. The first route that matches a caller wins, so a caller gets exactly
+  one loop.
+- **The access rule is the routes' callers**, derived by the harness at load from the
+  routes it reads, and handed to the gate (`weaver-harness-gate-contract` section 2).
+  A peer no route names fails the predicate and is refused before any byte of its ask
+  is read, as every refused peer is. There is no default route and no fallback.
+- **The match is on the verified peer alone**: its uid and its groups as the channel
+  authenticates them, never the content of a line. A key a client writes inside its
+  request, a session or a user among them, is asserted, not verified: the client's loop
+  may read it and vary what it does, but it never chooses the loop.
+- **Routes per application wait on more than one caller per box** (#70). While gate-con
+  is the one declared caller, every client behind it gets gate-con's one loop.
 
 **The mechanism is the Spec's.** What this page requires is that the identity be
 verified by the channel rather than claimed in the message, and that a peer failing
@@ -152,6 +175,10 @@ clean, with no stop directive or forced unload cutting it (the operator's ruling
 the model reached its own end, so a client renders a cut answer as cut and pays
 nothing on the whole ones.
 
+**The response is the reply the source's loop ends the turn with**, as the loop wrote
+it. The agent puts no answer into English, and a loop that answers in STE answers the
+client in STE (`state-management-spec-15` section 1).
+
 **A close is one of four kinds.** The agent's loop chooses `answered` or `ended`, or
 `stopped` by refusing its turn, since the end of a turn is the loop's to declare (the
 operator's ruling of 2026-12-02, `weaver-harness-loop-contract` section 0):
@@ -161,8 +188,9 @@ operator's ruling of 2026-12-02, `weaver-harness-loop-contract` section 0):
   answer nothing, `{"kind":"ended","run":"<run>","turn":"<turn>"}`. It is not a stop
   and not a refusal: nothing went wrong, and nothing was said.
 - `stopped`, carrying `reason`: the turn ended without its loop's answer, by the
-  operator's stop, the agent's unload, a refusal or a fault of the interior's, or the
-  agent's loop refusing the turn, the reason naming which.
+  operator's stop, the agent's unload, a refusal or a fault of the interior's, a hold
+  that ended without a person's release, or the agent's loop refusing the turn, the
+  reason naming which.
 - `refused`, carrying `reason`: the request was refused and its work never ran, by
   section 2's rules or the agent's state.
 
