@@ -184,9 +184,9 @@ impl Store for Sqlite {
             .collect();
         self.proven = proven;
         self.appends = appends;
-        self.marks = self.read_marks().map_err(|e| SchemaRefusal::Store {
-            fault: format!("the appended tables' origins do not read: {e}"),
-        })?;
+        // The tables stood empty just now, so no table taking appends has
+        // held a row: the mark is read from a restore's rows at adoption.
+        self.marks.clear();
         Ok(())
     }
 
