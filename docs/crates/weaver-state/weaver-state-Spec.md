@@ -349,7 +349,9 @@ carries it in the opener, per `weaver-harness-state-contract` section 2, so a re
 member stands the identical schema with its reopened channel exactly as it builds the
 identical indexes. **The store stands each declared table beside `event` and `field` at
 open, as a `STRICT` table**, as the schema file of `weaver-types-Spec` section 2.1
-declares it: the table under its name, its one key column the `PRIMARY KEY`, a `text`
+declares it: the table under its name, its key the `PRIMARY KEY` (one column, or two
+as `PRIMARY KEY ("<a>", "<b>")` in the order the file names them, which for the nine
+tables is the order `weaver-types-Spec` section 2.1 fixes and the parse holds), a `text`
 column `TEXT`, an `integer` column `INTEGER`, a `boolean` column `INTEGER` with
 `CHECK (<col> IN (0, 1))`, holding 1 for true and 0 for false, a `json` column `TEXT`
 with `CHECK (json_valid(<col>))`, holding the value's compact spelling under the write
@@ -359,10 +361,13 @@ admin's judgment at Install state (`weaver-admin-Spec` section 4): `STRICT` refu
 value the column's type cannot hold without loss, the first check refuses a `boolean`
 other than 0 and 1, and the second refuses text that is not well-formed JSON. A null
 passes both checks, and `NOT NULL` alone refuses it where the column is required. An
-`integer` or `boolean` key is the table's rowid, which the engine assigns where none is
-bound, past `NOT NULL`, so the member refuses a row holding no key, absent or null,
-before the insert. The rowid takes an integer alone and the engine answers any other
-value with a type mismatch, no constraint's refusal, so the member also refuses, before
+`integer` or `boolean` key of one column is the table's rowid, which the engine assigns
+where none is bound, past `NOT NULL`, so the member refuses a row holding no key, absent
+or null,
+before the insert, **except a named append's**, whose table's integer key no append
+binds and the engine assigns on purpose (section 3, the named append). The rowid takes
+an integer alone and the engine answers any other value with a type mismatch, no
+constraint's refusal, so the member also refuses, before
 the insert, an `integer` key that is not a JSON integer and a `boolean` key that is
 neither a JSON boolean nor an integer: each answers `LandingRefused`, never a store's
 failure.
@@ -440,10 +445,53 @@ a declared table, a cut the operator approved on 2026-12-11, and lands in `event
 `field` as before. **An action row's append is apart from that cut**: on the operator's
 approval of 2026-12-16 at 01:06 UTC, a behaviour row may append to a declared table
 through a named append, a pre-written `INSERT` proved at open with no update, no delete
-and no dropped table (`state-management-spec-15` VB-APPEND). Nothing appends so until
-that Spec's code act lands. An appended row is held as the table's rows are, by the
+and no dropped table (`state-management-spec-15` VB-APPEND), proved at open and landed
+as the two paragraphs below and section 4 state. Nothing appends so until that Spec's
+code act lands. An appended row is held as the table's rows are, by the
 save point: one appended since the latest save point is lost on an unclean stop, and the
-rebuild below does not restore it. **A save point carries the schema it was taken under**,
+rebuild below does not restore it. **The nine tables of `state-management-spec-15` are
+checked at open**, as the backstop to admin's `lay-schema`: each one the laid schema
+declares has exactly the columns,
+types, key and `required` flags `weaver-types-Spec` section 2.1 lists, and the eight
+vocabulary tables stand all or none. The floor's parse holds the same rule, so a schema
+the member opens has passed it once already; the member runs the floor's check again on
+the parsed file before it stands a table, and a schema that fails answers
+`schema-refused: <table>`, naming the first table out of shape, or
+`schema-refused: vocabulary` where some of the eight stand and not all. Whether a
+serving load's schema declares `routes` is admin's and the harness's to judge, not the
+member's (`weaver-admin-Spec` section 4): a `Seeding` run stands a schema laid before
+`routes`, so its agent's state can be read and carried into a new agent.
+
+**Each named append is proved at open, after the named queries**, on the same scratch
+connection standing the schema (`state-management-spec-15` VB-APPEND). The member
+builds its one statement from the file's bindings and nothing else:
+`INSERT INTO "<table>" ("<c1>", "<c2>", ...) VALUES (:c1, :c2, ...)`, one parameter per
+bound column, named after the column, with no conflict clause, so no `REPLACE`, no
+`INSERT OR REPLACE` and no upsert can stand. It prepares that statement under an
+authorizer that allows `SQLITE_INSERT` of that one table and nothing else: no
+`SQLITE_READ`, no `SQLITE_UPDATE`, no `SQLITE_DELETE`, no `DROP` and no other action.
+A statement the engine will not prepare under it refuses the open. **A table taking
+appends is keyed by the store**: its key is one `integer` column that no append binds
+(`weaver-types-Spec` section 2.1), so the statement leaves it out and the engine assigns
+the next rowid, and two appends of one turn never collide on a key. The member also
+refuses an append whose table is one of the nine, or carries no required `text`
+`origin` column the append binds to `origin`, as the backstop to the parse. **A named
+query that reads a table some append names must select its `origin` column**: by the
+column origins the proof already reads (`sqlite3_column_origin_name`, above), one of
+the query's result columns must originate from that table's `origin`. A query that
+reads such a table and selects no such column refuses as a query that does not prove.
+**That column is for the reader, and the mark is the member's** (section 4): a
+compound `SELECT`'s later arm, a join of the table to itself or an aggregate can put
+other text under a column whose origin is `origin`, so no answer's trust is read from
+it. **The proof records the tables taking appends that each query reads**, from the
+authorizer's `SQLITE_READ` actions as the statement prepares, which name every table
+the statement reads, in every arm, subquery and common table expression, a column
+named or not.
+A refused append refuses the opener whole, like a refused query: the member says its
+name and fault on its standard error and answers `restored` with
+`append-refused: <name>` (section 4), so the load refuses before `load` is authored.
+
+**A save point carries the schema it was taken under**,
 its stamp naming the schema file's sha256 beside the catalog's digest, and a load whose
 opener carries a different schema is a save point that disagrees, so the load refuses
 `schema-mismatch` by the clause below.
@@ -810,8 +858,16 @@ no further, and answers `more` true, a spelling one byte shorter. A first row pa
 bound answers `rows` empty and `more` true. A statement stepped to its end answers
 `more` false. A value that refuses `value-type` refuses only where the member reached
 it, in a row it rendered or was rendering, so a row after the stop is never judged. The
-answer frame is `{"answer":{"query":V}}`, at most 65,302 octets with its newline, or
-`{"answer":{"query":{"refused":R}}}`.
+answer frame is `{"answer":{"query":V}}`, or `{"answer":{"query":V,"origin":O}}` for a
+query that reads a table taking appends, at most 65,322 octets with its newline, or
+`{"answer":{"query":{"refused":R}}}`. **`O` is the answer's mark**
+(`state-management-spec-15` VB-APPEND and section 3): the least trusted origin any row
+of the tables taking appends that the query reads has held since the member opened, in
+the order `external`, `tool`, `model`, `loop`, `runtime`, `operator`. The member reads
+each such table's least trusted `origin` at open, from the rows the restore stood, and
+lowers it as it lands a row, and never raises it, so the mark is never more trusted
+than a row the query could have read. Where none of those tables has held a row, the
+answer carries no `origin`, since it holds none of their text.
 
 **The time bound is `QUERY_TIME_BOUND`**, 500 milliseconds, a constant of this crate,
 counted from the moment the member reads the ask's frame, the statement's preparation
@@ -828,6 +884,65 @@ calls that run past it, and a late answer, is stated in `weaver-harness-loop-con
 store gives may therefore differ between machines at the bound, and the record holds
 what was answered.
 
+**A `state.append` distillate runs its named append in the same transaction as its
+event row**, per the contract's `append` ask (`weaver-harness-state-contract` section
+2). The tee carries every `state.append` whole whatever the election
+(`weaver-trace-Spec` section 11). The member finds the named append the record names,
+binds each column's parameter from the record's `values` by the column's name, and runs
+the statement section 3 proved. The event row, its field rows and the appended row
+commit together, or the landing rolls back whole and nothing of it stands. **The member
+holds the outcome by the record's `run` and `sequence`**: `landed`, or `refused` with
+its reason, `landing-refused` where the table refused the row (a type, a constraint, a
+key it already holds) and `unknown-append` where the laid schema declares no append of
+that name. **It drops an outcome when the `append` ask reads it.** The harness asks
+each append's outcome before it authors its next `state.append`
+(`weaver-harness-state-contract` section 2), so at most one outcome stands unread, and
+every `state.append` the member records an outcome for, landed or refused, drops the
+one that stands, since no ask can still reach it.
+The holding is one outcome under every election, since it rests on no other kind.
+
+**The `append` ask answers one append's outcome**: `{"ask":"append","run":R,
+"sequence":S}` answers `{"answer":{"append":"landed"}}`,
+`{"answer":{"append":{"refused":"landing-refused"}}}`,
+`{"answer":{"append":{"refused":"unknown-append"}}}`, or
+`{"answer":{"append":{"refused":"no-record"}}}` where no `state.append` at that run and
+sequence has been carried. It is answered against the holdings the stream carried
+before it, immediately, parking never, so the record always precedes the ask that
+reads its outcome.
+
+**A `state.clear` distillate deletes the rows it names**, in one transaction with its
+event row (`weaver-trace-Spec` section 3): every row of each table its `tables` names.
+**Its `tables` must be exactly the tables of the nine the laid schema declares, in
+their order**: the nine where it declares them all, `routes` alone where it declares
+none of the eight. A record naming any other list is refused and dropped whole, as a
+malformed distillate is, and the harness never authors one (`weaver-harness-Spec`
+section 6.1). The writes the run lands after it fill
+the tables again.
+
+**The `tables` ask answers the nine tables' rows**, once per serving run, after
+`restored` (`weaver-harness-state-contract` section 2): `{"ask":"tables"}` answers
+`{"answer":{"tables":{"<table>":[<row>, ...], ...}}}`, one member for each of the nine
+the laid schema declares, each row an object of its columns by name in the table's
+order, **a null column left out**, its values spelled as the `query` ask spells them (a
+`json` column's value spliced raw, a `boolean` as 0 or 1), every string in its shortest
+spelling (only `"`, `\` and the control characters escaped, a control character by its
+two-character escape where JSON has one), and each table's rows in its key's order. A
+schema that declares none of the nine answers `{"answer":{"tables":{}}}`. **The answer
+is bounded at `TABLES_ANSWER_BOUND`, 262144 bytes of its value's spelling**, the bound
+of the one frame the nine are laid in (`weaver-admin-operator-contract` sections 8.16
+and 8.18), and the member answers `{"answer":{"tables":{"refused":"bound"}}}` where the
+rows pass it, which refuses the load. **No laid set passes it.** The nine tables hold
+only the rows of the last frame that laid them, Install state's or `install-tables`',
+since no append names one of them and no loop's write lands in a declared table
+(section 3). Each row answers in at most the bytes it took in that frame: a column the
+frame left absent or `null` is left out here, a `boolean` is one byte here and four or
+five there, an integer and a `json` value take their compact spelling here, and a
+string its shortest. Each table costs its name and four bytes here, against its name
+and twenty bytes as an entry of the frame, and a split table's parts are one array
+here. So the answer's spelling is shorter than the frame that laid it,
+which is at most 262144 bytes. It holds no write and reads the declared tables whole,
+since they carry no session.
+
 A
 malformed ask is dropped whole the way a malformed distillate is, and the resulting
 silence is the harness's bound to convert into a missing answer. **The `restored` ask
@@ -838,7 +953,8 @@ the stamp it restored, its `lineage` carrying `digest`, `run`, `sequence` and `t
 `{"answer":{"restored":{}}}` where it stood empty, or
 `{"answer":{"restored":{"refused":"<reason>"}}}`, the reason among them
 `schema-mismatch` where the save point's schema is not the opener's, `query-refused:
-<name>` where a named query of the laid schema does not prove (section 3), and `stamp
+<name>` where a named query of the laid schema does not prove (section 3),
+`append-refused: <name>` where a named append does not (section 3), and `stamp
 disagrees with the image` where the image's own last landing is not the stamp's,
 immediately and
 parking never. **The `snapshot` ask writes a save point and answers its stamp, and the
