@@ -165,7 +165,7 @@ const NOT_FORWARDED: &[u8] = b"llama_graph_n_input_tensors: ";
 /// family [`NOT_FORWARDED`] names, at debug level (`weaver-spu-Spec`
 /// section 3).
 pub(crate) fn reaches_stderr(level: u32, bytes: &[u8]) -> bool {
-    !(level == llama_cpp_sys_2::GGML_LOG_LEVEL_DEBUG as u32 && bytes.starts_with(NOT_FORWARDED))
+    !(level == llama_cpp_sys_2::GGML_LOG_LEVEL_DEBUG && bytes.starts_with(NOT_FORWARDED))
 }
 
 /// **Every line the engine logs is offered to the capture**, and every line
