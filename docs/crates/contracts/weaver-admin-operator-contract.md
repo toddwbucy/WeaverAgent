@@ -347,7 +347,8 @@ agent is down, as `install-state` is**: it takes the invocation lock and the run
 refuses `InvocationInFlight` and `AgentRunning` wherever `install-state` refuses them,
 stands no run, publishes nothing and changes no state of the table (section 8.16).
 `stop` and `validate` take the invocation lock as every
-line but `show` does, so each refuses `InvocationInFlight` wherever the table shows an
+line does but those this section names as taking none, so each refuses
+`InvocationInFlight` wherever the table shows an
 invocation holding it (S1, S4 to S7, S8a, S10, S11); a `stop` in S9 answers `AtRest`,
 and in S8b, where no invocation holds it, both take the free lock: `stop`, no worker
 listening, refuses `Unanswered` once the dial's bound passes, and `validate` answers as
@@ -366,12 +367,14 @@ refuses `InvocationInFlight` where an invocation holds it and `AgentRunning` whe
 lock and answers alike in every state. Beside an install it reads the file from before
 the install's rename or from after it, whole. **`release-turn` and `refuse-turn` take no
 lock and change no state of the table** (section 8.17). Each dials the worker. In S3,
-where a turn runs, it answers `TurnReleased`, `TurnRefused` or `NotHeld`. In S2 and S9,
-where no turn runs, and in S4 to S7, where the unload has refused any hold, it answers
-`NotHeld`. In S0 and S0d, no run standing, it refuses `OutOfOrder`. Wherever a run
-stands and no worker accepts the dial or replies within 10 seconds (S1, S8a, S8b, S10,
-S11, and a wedged worker), it refuses `Unanswered`.
-`show` alone reads beside a holder, and
+where a turn runs, it answers `TurnReleased`, `TurnRefused` or `NotHeld`, and in S2 and
+S9, where no turn runs, `NotHeld`. Where a leave is pending (S4 to S7, S10, S11), the
+leave has refused any hold, and the harness refuses the dial `OutOfOrder` as it refuses
+every dial but the leave's own (`weaver-admin-harness-contract` section 2), so the root
+program answers `NotHeld`. In S0 and S0d, no run standing, it refuses `OutOfOrder`.
+Wherever a run stands and no worker accepts the dial or replies within 10 seconds (S1,
+S8a, S8b, a leave past its seal, and a wedged worker), it refuses `Unanswered`.
+`show` alone reads the agent's lifecycle beside a holder, and
 what it prints is one ladder (`weaver-admin-Spec` section 3): `InTransition` at once
 where another command holds the agent; otherwise the agent's own word where it answers
 (`Idle` or `Active`, or `InTransition` while an unload is in progress); `Unanswered`
@@ -859,8 +862,9 @@ never runs to produce them.
 **Then one run at a time per agent.** A granted verb starts unless a run of the same
 agent stands, in which case it is refused `busy`, the answer naming that run's id as
 `run`. Two overlaps are admitted, the two the root program admits (section 4.1). **A
-`show` starts beside any run**, since the root program's `show` alone reads beside a
-holder, and it holds the agent for no other ask. **A `force-unload` asked while an
+`show` starts beside any run**, since the root program's `show` reads the agent's
+lifecycle beside a holder, and it holds the agent for no other ask. **A `force-unload`
+asked while an
 `unload` of the same agent stands is started beside it.** The grant is read before this
 rule, so a verb not granted is `not_granted` whatever stands. The refusal:
 
@@ -2298,7 +2302,8 @@ seconds for the harness's reply.
 - **At exit 1 it is a refusal:**
   - `NotHeld`, naming `run` and `turn`: the running worker holds no turn by that
     identity. It was answered already, by either line, by `hold_ms` or by an unload; it
-    was never held; or its run is not the one standing.
+    was never held; or its run is not the one standing. A dial the harness refuses
+    `OutOfOrder` while a leave is pending is answered `NotHeld` too (section 4.1).
   - `OutOfOrder`, where no run of the agent stands, as `save-point` refuses there.
   - `Unanswered`, where a run stands and no worker accepts the dial or replies within
     the 10 seconds: a worker still starting, gone or wedged (section 4.1).
