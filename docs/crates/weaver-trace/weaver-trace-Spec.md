@@ -397,8 +397,8 @@ pub struct Match {
 #[serde(rename_all = "snake_case")]
 pub enum MatchEnd { NoMatch, Failed, Stopped, Acted }
 
-/// An external tool's return put through the adapter: its STE, or that the
-/// adapter could not put it into STE.
+/// An external tool's return, or a named query's answer marked external, put
+/// through the adapter: its STE, or that the adapter could not put it into STE.
 #[serde(rename_all = "snake_case")]
 pub enum Translation { Ste(String), Untranslated }
 
@@ -1744,10 +1744,11 @@ members:
   `text` past the bound before the line takes a sequence, as a second wall. It is the
   text the pass read: the input's STE after the tripwire for `gate_input`, the intent's
   STE for `model_output`, the action's answer for `state_output`, and the text the rule
-  read for `supervisory`. **An external tool's answer whose tool translates returns**
-  keeps the answer as the tool returned it in `text`, and the lookup reads its
-  `translation`, on the same record: the STE (`{"ste": ...}`, under the same bound and
-  cut as `text`), or `"untranslated"`, with `translate_ns`, the adapter decode's time
+  read for `supervisory`. **An answer whose external tool or named query translates
+  returns** (a named query's where the answer is marked `external`) keeps the answer
+  as it was returned in `text`, and the lookup reads its `translation`, on the same
+  record: the STE (`{"ste": ...}`, under the same bound and cut as `text`), or
+  `"untranslated"`, with `translate_ns`, the adapter decode's time
   (`state-management-spec-15` VB-TOOLS). Both are absent on every other record. Every
   pass writes at least one record, a `no_match` with no `pair` where the text held none,
   so a reader can show why a pair matched or why a pass found none. A `held` record's
