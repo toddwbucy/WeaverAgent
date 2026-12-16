@@ -270,8 +270,8 @@ it, and a person approves each row.
   laying, `loop` is judged for its form alone**, a name under the loop grammar
   `[a-z0-9-]{1,64}`, else refused naming the row, on the planning seat's acceptance of
   2026-12-16: whether it names a laid loop is the load's. A row whose `loop` names no
-  laid loop refuses the load, naming the row. A `routes` table with no row refuses a serving
-  load, since its gate would admit no one.
+  laid loop refuses the load, naming the row. A `routes` table with no row refuses a
+  serving load, since its gate would admit no one.
 - **One declared caller today.** Every Weaver Web turn arrives through gate-con's one
   uid, so every Weaver Web user gets the same loop. Routes per application need more
   than one caller per box, which is #70. This Spec names #70 as the dependency and does
