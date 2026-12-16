@@ -3266,14 +3266,16 @@ one engine.**
   one value from its generator when a single candidate is left. `top_p`
   often leaves one. At `e21cdc11` it took none.
 - From the first such position on, every later draw takes a different
-  value. So one seed under one chain answers different tokens on the two
-  engines.
+  value. A moved draw can still select the same token, as it does wherever
+  one candidate is left, so the tokens part only where a moved draw selects
+  another token. So one seed under one chain can answer different tokens on
+  the two engines.
 - The record names the engine. The `engine` block carries
   `build.ggml_version` and `build.ggml_commit` (section 3.1.1).
 - The replay's input identity (`diagnostic-replay-loop` section 3, step 1)
   does not judge them yet. A record drawn under one engine and re-fed under
-  another fails its null replay at the first moved draw, and the failure
-  names the run, not the engine.
+  another can fail its null replay at the first position whose selected
+  token differs, and the failure names the run, not the engine.
 - **Until input identity judges the engine block, a re-feed certifies only
   under the engine its record names.**
 
