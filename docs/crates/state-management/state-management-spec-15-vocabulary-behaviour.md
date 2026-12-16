@@ -250,7 +250,7 @@ pair.
 | --- | --- | --- |
 | `verb` | text, key | A `vocabulary` word whose `part` is `verb` |
 | `noun_kind` | text, key | A `vocabulary` word whose `part` is `noun-kind` |
-| `action_kind` | text | `named-query`, `save`, `append`, `script`, `stop` or `flag` |
+| `action_kind` | text | `named-query`, `save`, `append`, `script` or `stop` |
 | `action` | text | The named query or named append of the laid schema, or the `tools` row it runs; `null` for the other kinds |
 | `receives` | text | `none`, `noun`, `turn`, `sentences` or `file` |
 | `window` | integer | For `sentences`: how many sentences on each side of the intent; else `null` |
@@ -268,7 +268,10 @@ pair.
     its output is state output, marked by where the operator placed the tool (VB-TOOLS,
     VB-ORIGIN).
   - `stop` withholds the turn's answer at the gate (section 1), and the queue goes on.
-  - `flag` flags a person, and the turn goes on.
+  - **No kind flags a person.** The operator took the `flag` kind out on 2026-12-16 at
+    about 14:13 UTC, for his reason of about 14:00 UTC (section 1, Rephrase): flagging a
+    person belongs to the application that deploys the agent, not to the agent's
+    management layer.
 - **`receives`** is what context the action gets:
   - `noun` is the matched noun's own text.
   - `turn` is the current turn.
@@ -296,7 +299,7 @@ pair.
   `saves` is `null`, and it lists `state-append`;
 - a `script` row's `action` names a `tools` row;
 - a `named-query` row's `action` names a query of the agent's laid schema;
-- a `stop` or `flag` row has a `null` `action` and a `null` `saves`;
+- a `stop` row has a `null` `action` and a `null` `saves`;
 - a row whose `receives` is `file` is a `script` row listing `external-read`;
 - a `save` row's key is not the name of a declared table of the laid schema, the eight
   tables of section 8 among them, since a keyed entry under a declared table's name is
@@ -476,7 +479,7 @@ this." It is "the place for safety and alignment rules".
 | --- | --- | --- |
 | `id` | text, key | The rule's name |
 | `conditions` | json | Two or three conditions, each `{side, verb, noun_kind}`, each on a different side |
-| `action_kind` | text | `save`, `append`, `script`, `stop` or `flag` |
+| `action_kind` | text | `save`, `append`, `script` or `stop` |
 | `action` | text | The named append, for `append`; the `tools` row it runs, for `script`; else `null` |
 | `receives` | text | `none` or `turn`; a rule matches several nouns, so `noun`, `sentences` and `file` are refused |
 | `saves` | text | As in section 3 |
@@ -504,8 +507,8 @@ ruling of 2026-12-16 at 02:56 UTC (OPEN-6). His rule of 2026-12-14 at 19:39 UTC,
 gate-input trigger with side effects must have a matching supervisory row, or it cannot
 be saved", is a check when the tables are saved: the gate-input side-effect check below.
 A matching row is a rule with that row's pair among its conditions. The rule runs at
-stage 8, after the side effect. So it can flag a person, save, append, run a script or
-withhold the answer, and it cannot keep the side effect from running. What stands
+stage 8, after the side effect. So it can save, append, run a script or withhold the
+answer, and it cannot keep the side effect from running. What stands
 before a side effect of gate input is the tripwire, at stage 3.
 
 **The save-time checks on a supervisory row:**
