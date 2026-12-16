@@ -52,9 +52,10 @@ added. The existing floor and trace/diagnostic dependencies keep their duties. T
 new library use in this act is recall::query. [READ-3, SEAM-2, SEAM-3]
 
 The harness recognizes the recall key in a checked binding before constructing a query.
-If that binding has several nouns or a governing condition, it completes Spec 02
-RECALL-REFUSAL with the reserved identity and invokes neither this library nor state.
-Zero nouns in an Accepted reply is a malformed classifier result. Only a conforming
+No Spec yet names what supplies that binding now that no classifier runs, which waits
+on a ruling. If that binding has several nouns or a governing condition, the harness
+invokes neither this library nor state, Spec 02 RECALL-REFUSAL being retired with
+classifier repair (HARNESS-RECALL-REFUSAL). Only a conforming
 binding with exactly one noun and no governing condition enters the pair coordinator. It
 calls query on that noun, then submits ReadSelector::History with that exact subject,
 verb null and condition null through the sole state owner. The request and return use
@@ -81,7 +82,7 @@ serving contract remains applicable.
 | INTERNAL-QUERY bytes and borrowing | Unit tests for empty, whitespace, mixed case and multibyte input, plus a lifetime compile pin | Trim or normalize a noun, return a different slice or permit a query to outlive its input |
 | INTERNAL-QUERY purity | Existing empty-dependency/one-library manifest test and review of src/recall.rs | Add a normal dependency, target, I/O operation, clock or hidden state |
 | HARNESS-RECALL scope | Updated exact dependency-set test and gate schema regression | Link the store/SPU, add recall to the gate's tool registry or introduce a new process |
-| Invalid operation shape | Association/repair owner with query and state spies | Invoke query, invent a subject or open a pair for RECALL-REFUSAL |
+| Invalid operation shape | Association owner with query and state spies | Invoke query, invent a subject or open a pair for an invalid shape |
 | Query and pair outcome | Pair/read spies for exact selector, typed refusal, successful read/release and later placement | Skip the receipt, change the noun, map refusal to empty success or omit the inward terminal |
 
 These are implementation instruments. The helper's unit pass cannot prove retrieval

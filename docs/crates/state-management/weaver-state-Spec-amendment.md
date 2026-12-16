@@ -723,10 +723,12 @@ For a recall opening, require exactly one noun on the held binding, no governing
 condition and subject bytes equal to that noun. Membership among several nouns is not
 sufficient. A live filing refuses invalid_pair with full rollback on mismatch.
 STATE-ADOPT applies the same shape check to saved pairs under its open refusal family.
-The harness owns recall-key recognition
-before pair creation. These store checks
-enforce the existing valid recall shape, without a new pair variant, classifier call or
-catalog change. [READ-3, PAIR-4, PERSIST-4, CLASS-2]
+No classifier recognizes a recall key: Spec 02 RECALL rested on a classified statement,
+and its refusal is retired with classifier repair (HARNESS-RECALL-REFUSAL). No Spec yet
+names what opens a recall pair in its place, which waits on a ruling. These store checks
+enforce the existing valid recall shape whatever opens one, without a new pair variant,
+classifier call or catalog change. [READ-3,
+PAIR-4, PERSIST-4, CLASS-2]
 
 ## 2. Read service and the old readers, destinations sections 3 and 4
 

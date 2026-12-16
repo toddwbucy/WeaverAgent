@@ -384,7 +384,7 @@ among its executable facts. No checker exists: the model-based classifier is ret
 digest, template_inventory.checker_artifact_sha256 is explicit null, and no template
 check runs after load. Each runtime expansion is checked structurally
 under the harness amendment's TEMPLATE-CHECK. This is the operator's ruling of
-2026-11-02 on #437 (Q3 and Q7). No organ fork is moved ahead of the trace bracket. A
+2026-11-02 on #437 (Q3). No organ fork is moved ahead of the trace bracket. A
 partition refusal is recorded after load by the preflight recorder, before any
 activation. Diagnostic load retains its old fields and has no state_flow member.
 Reason: the trace must name the declaration used, without linking the trace crate to

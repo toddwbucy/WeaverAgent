@@ -324,11 +324,9 @@ must ensure that block zero is selected when context is required. This does not 
 source ordinals or let a caller attach context from another event. [STORE-3, TAP-5,
 MARK-5]
 
-The source ID exists independently of selection. An unselected emission can therefore
-receive a conformance check without becoming a filing obligation. A gate check uses
-input_id until its accepted message has a trace source ID. The adapter can reuse its
-result only for identical text under the same scheme, preserving the new source ID.
-[CLASS-4, CLASS-9, FLOW-1]
+The source ID exists independently of selection. No conformance check reads an
+emission or a gate input, since no classifier exists (`state-management-spec-15`
+section 0). [CLASS-4, FLOW-1]
 
 **TYPES-WIRE.** The new serving channel opener and filing messages are UTF-8 JSON, one
 line per frame, carried on the existing inherited UnixStream. Unknown fields, unknown
@@ -642,9 +640,9 @@ both absent. The floor defines no second unload payload or operator_leave spelli
 
 The fixture dictionary is exactly scheme_id fixture-read/1 with verbs [read] and a
 recorded SHA-256 of its fixture artifact. It is accepted only by the test constructor.
-No deployment parser accepts a test adapter as a production artifact. The production
-model, certificate algorithm, and transport remain the classifier amendment's work. This
-packet supplies a near-side contract, not a conformance model. [CLASS-2, CLASS-7]
+No deployment parser accepts a test adapter as a production artifact. No classifier
+stands to take a production model (`state-management-spec-15` section 0). [CLASS-2,
+CLASS-7]
 
 ## 5. Reads and persistence types, destinations sections 2 and 4
 
@@ -744,7 +742,7 @@ InstructionRefusal cases in Spec 02's INSTRUCTION-METADATA. Its seam is instruct
 harness owns purpose/reference checks, and the trace mirrors each case. The codec
 fixture must reject a field or code belonging to another refusal family. A refusal
 prevents that instruction and operation, never changes store contents or becomes a
-classifier-component halt. [FLOW-8, CLASS-2]
+lookup component halt (CLASS-8). [FLOW-8, CLASS-2]
 
 **TYPES-PLAN-PORT-REFUSAL.** Add Spec 07's PlanOperationCase and PlanPortOperation,
 and replace PlanOperationRefused with PLAN-PORT-REFUSAL's exact three-field shape.
@@ -854,10 +852,9 @@ against the supplied scheme. No classifier exists (`state-management-spec-15` se
 SeedRequest.checker_artifact_sha256, SeedCertificate.checker_artifact_sha256 and
 VerifiedSeed.checker_artifact_sha256 are each an explicit null. Each is Option<Digest>
 on the wire, and the parser refuses a nonempty bindings list or a non-null digest, under
-Spec 02 SEED-CERTIFICATE (the operator's ruling of 2026-11-02 on #437, Q7). Reason: both
-seed endpoints need the dictionary bytes to check the same bindings, and must not
-substitute an identifier for that dictionary. [STORE-2, STORE-3, PERSIST-5, CLASS-2,
-PROMPT-2]
+Spec 02 SEED-CERTIFICATE. Reason: both seed endpoints need the dictionary bytes to check
+the same bindings, and must not substitute an identifier for that dictionary. [STORE-2,
+STORE-3, PERSIST-5, CLASS-2, PROMPT-2]
 
 SeedRefusal has exactly unsupported_schema, malformed_seed, seed_certificate_invalid,
 write_failed, image_too_large and snapshot_failed. Check schema, seed/block shape, then
@@ -1171,8 +1168,9 @@ facts. UnitOccurrenceId cannot stand in for MarkOccurrenceId. [MARK-6, PLACE-5]
 Measured values are decision-wait.elapsed-ns and cut-wait.elapsed-ns. Their measurement
 method is in the harness amendment. Schema and control vocabulary expansions are named
 dependencies, not an open map for a coder to fill. The scheme declaration is defined
-above. Its production artifact and the tool binding implementation remain owed to
-classifier and pair amendments.
+above. Its production artifact is the scheme that `state-management-spec-15` section 2
+(VB-VOCAB) lays into the vocabulary table, and the tool binding implementation remains
+owed to the pair amendment.
 
 [cutover]:
 state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover

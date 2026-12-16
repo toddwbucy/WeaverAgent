@@ -555,16 +555,13 @@ property comes from non-ownership rather than from the bits.
 the same posture `weaver-admin-PRD` section 1 takes toward the boundary, and it reaches
 here through the two failure points admin already names. Admin refuses a load whose
 configuration leaves the binding's artifact unnamed, before a process exists, per
-`weaver-admin-PRD` section 4.3 as ruled 2026-09-05 on issue #456. For the STE100 duty,
-admin also checks the declared locator's absolute-path syntax under the operator's
-ruling of 2026-10-22 on #235. It opens no model file and judges no filesystem property.
-This crate refuses an admit whose artifact it cannot resolve, read, or
-parse, judged as the agent uid, which is the failure admin could not have seen: a
-look from admin's side runs as root and passes a directory the agent is denied. The
-refusal that crosses the seam is the floor's typed case, and the account that stays
-on this side names the path and the identity, so the operator reads which file and
-which uid rather than a sound binding refused for no stated reason. Neither repairs
-anything.
+`weaver-admin-PRD` section 4.3 as ruled 2026-09-05 on issue #456. This crate refuses an
+admit whose artifact it cannot resolve, read, or parse, judged as the agent uid, which
+is the failure admin could not have seen: a look from admin's side runs as root and
+passes a directory the agent is denied. The refusal that crosses the seam is the floor's
+typed case, and the account that stays on this side names the path and the identity, so
+the operator reads which file and which uid rather than a sound binding refused for no
+stated reason. Neither repairs anything.
 
 **This crate's code compiles into this crate's processes and into no other.** It is
 not linked into the worker's address space, so no build exists in which harness code

@@ -225,8 +225,7 @@ checksum proves meaning. [CLASS-2, PROMPT-2, PROMPT-3, PERSIST-5]
 
 The certificate file carries the prompt digest, scheme and review reference with no
 bindings, and admin verifies those under Spec 02 SEED-CERTIFICATE with no expected
-checker digest, since no classifier exists (`state-management-spec-15` section 0). This
-is the operator's ruling of 2026-11-02 on #437 (Q7), which now holds for every seed.
+checker digest, since no classifier exists (`state-management-spec-15` section 0).
 [PROMPT-2, PERSIST-5]
 
 Seed also reads the root ste100-thesaurus.json where the authoring declaration elects a
@@ -701,12 +700,12 @@ classifier asks for a repair, and the repair cap is retired. [PERSIST-4, FLOW-4,
 
 ## 8. Open elections
 
-Production classifier certificate production/verification is not supplied here. The
-separate prompt document is owed. Pair-load closure uses Spec 05's joined boot-repair
-contract. The measured memory qualification of capture/read copies and file bounds
-remains open. R20-5, R20-6 and R20-7 settle the foundation's copy and persistence
-outcomes. The October 18 rulings keep their recorded standing, and the revised packet
-still awaits review and approval.
+No classifier produces or verifies a certificate, since no classifier exists
+(`state-management-spec-15` section 0). The separate prompt document is owed. Pair-load
+closure uses Spec 05's joined boot-repair contract. The measured memory qualification
+of capture/read copies and file bounds remains open. R20-5, R20-6 and R20-7 settle the
+foundation's copy and persistence outcomes. The October 18 rulings keep their recorded
+standing, and the revised packet still awaits review and approval.
 
 [cutover]:
 state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover
