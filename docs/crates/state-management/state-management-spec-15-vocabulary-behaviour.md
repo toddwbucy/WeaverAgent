@@ -1,0 +1,629 @@
+# State management Spec 15 - The vocabulary table and the behaviour tables
+
+**Status:** DRAFT, for review. It authorizes no code until it merges.
+
+**Version:** 0.1 **Date filed:** 2026-12-16 **Document ID:** state-management-spec-15
+**Parent:** state-management-primitives-PRD
+
+## 0. What this document is
+
+**VB-0.** This Spec defines the agent's vocabulary table and its behaviour tables. They
+let the agent run its own internal processes from the model's stated intent, with no
+tokens spent on those processes and no SQL written by the model. In the operator's words
+of 2026-12-14: "Imagine how much easier this is going to be if all we got to do is manage
+a database for our agent." It is the first of three steps the operator approved on
+2026-12-15:
+
+1. This Spec defines the tables and their columns, including what an action saves.
+2. WeaverTrain measures how reliably the STE adapter collapses paraphrases onto one
+   verb and noun pair.
+3. The loop is built on these tables and measured end to end.
+
+**The operator's words it rests on**, all of 2026-12-15:
+
+- "What we care about is that when the model outputs, it outputs its intent for the
+  next action as an STE verb noun pair so that we can programmatically create that
+  output reliably", and "the whole goal of doing that is to stabilize the vocabulary
+  around a set of words that we can actually program against."
+- "We're not forcing all its reasoning to be in English, in like STE, just its output."
+- "We're not going to have it creating SQL queries to do this. We're going to be setting
+  up action verbs that will trigger pre-written scripts that automatically execute on
+  the model's output."
+- "saving its own memory is something that happens automatically, and our model should
+  not have to spend tokens working on internal processes".
+- "we do not write to the drive while the agent is operating. Everything operates out of
+  RAM."
+
+**The operator's rulings of 2026-12-14 that it carries**, each cited where it applies:
+
+- side effects are set per row, from any source, with no default;
+- the harness sets the origin on every state row;
+- the recursion budget is strict by default (3 hops), and an agent asks for more in its
+  settings;
+- the fourth table is named `supervisory`, and holds "conditions from two or three
+  source tables, then an action";
+- a person approves each script before it enters the tool registry;
+- input is translated to STE before it is classified (reversed to yes at 19:31 UTC);
+- one classifier serves both sides, told which side it reads, and it is a plain lookup;
+- risky words are a tripwire;
+- a gate-input trigger with side effects needs a matching supervisory row.
+
+Where the operator's words of 2026-12-14 and 2026-12-15 differ, this Spec follows the
+later words. On 2026-12-14 the model was to work entirely in STE; on 2026-12-15 only its
+output is.
+
+**What it replaces, for now.** Spec 02's classifier is a model-based span binder: a
+separate SPU duty under `weaver-harness-spu-ste100-contract`, elected by the
+declaration's `state-management.ste100`. This Spec replaces it with the plain lookup of
+section 5, on the operator's word of 2026-12-14 at about 19:45 UTC that the classifier
+adapter "can be out for now ... for now, we're going to rely on STE and some static
+rules". A classification adapter may return later, in its own Spec. Spec 02's scheme
+stands, and section 2 maps it into the vocabulary table. The election, the checker and
+their code stand as they are until the code act of step 3 retires them (section 11).
+
+**What it leaves to later Specs.** The design of 2026-12-14 also names a prompts table
+(named context for a kind of task) and a results history (every run's outputs and
+verdicts). Neither is defined here.
+
+**Applicability.** The code act of step 3 builds what this Spec defines. That act says
+whether it lands before the foundation cutover (FOUNDATION-TRANSITION) or at it. Until it
+lands, no serving path reads these tables.
+
+**The number.** Spec 09 reserves Specs 10 to 14 for its deferred seams, so this Spec is
+15.
+
+**Seven items are open.** Each is marked OPEN where it applies. Where the text must take a
+side to be complete, it writes the proposal, and a ruling the other way changes only that
+clause.
+
+- **OPEN-1** (section 9), the operator's: may an action's save land in a declared table?
+- **OPEN-2** (section 5), the operator's: one verb and noun pair per decode, or several?
+- **OPEN-3** (section 6): the path by which a person releases or refuses a held turn.
+- **OPEN-4** (section 8), the operator's: do the save points hold these tables?
+- **OPEN-5** (section 5), the operator's: is state text that is not STE translated?
+- **OPEN-6** (section 4), the operator's: does a gate-input row with side effects wait
+  for its supervisory row to be met?
+- **OPEN-7** (section 1), the operator's: where does an answer go that comes after the
+  turn's prompt is built?
+
+## 1. The design in one view
+
+A turn's text is read at three places, the three sides:
+
+- **Gate input:** the world's or the operator's text, as it enters at the gate.
+- **Model output:** the intent of the model's reasoning pass.
+- **State output:** the text state hands into the next decode: an action's answer.
+
+**The STE adapter, at scale 1, serves three texts and no others:** the gate's English
+in, the reasoning pass's intent, and the answer out. The model's reasoning pass is not
+put into STE. It runs short, in the plain context. State output is never sent through
+the adapter (section 5), so no internal process spends a model decode.
+
+The lookup finds the verb and noun of a side's STE, and the behaviour row of that side's
+table for the pair is in force. The row names a pre-written action, which the harness
+runs with no loop ask and no model tokens. An action's answer is state output, which the
+lookup reads again, against the state-output rows the action's row names. That is a
+chain, and a chain is bounded (section 7). Once per turn, after the model and before the
+gate releases anything, the supervisory table runs over what the three sides found.
+
+**VB-TURN. The turn's stages, in order.** The stages never move. With every table empty,
+the turn is a plain chat turn with a trace.
+
+| Stage | What runs | What can end the turn here |
+| --- | --- | --- |
+| 1. In | The gate relays the person's English | (none) |
+| 2. Translate in | The adapter puts the English into STE | Rephrase |
+| 3. Tripwire | The risky-words check reads the English beside its STE (section 6) | Held, then Refused |
+| 4. Gate-input lookup | The lookup on the input's STE, against `gate_input`, and the match runs (VB-MATCH) | A `stop` action |
+| 5. Prompt | The prompt is built, with the answers the matches put into the context | (none) |
+| 6. Think | The model's decode, then the adapter puts its intent into STE; an intent the adapter cannot put into STE is Untranslated, and stage 7 finds nothing | (none) |
+| 7. Model-output lookup | The lookup on the intent's STE, against `model_output`, and the match runs | A `stop` action |
+| 8. Supervisory | Every supervisory row whose conditions are all met runs its action, once (section 4) | A `stop` action |
+| 9. Out | The adapter puts the answer into English, and the gate releases it | (none) |
+
+- **Rephrase:** the adapter cannot put the gate's English into STE. The agent asks the
+  person to rephrase, and the turn goes on the trace. Several Rephrase turns in a row
+  flag a person, on the operator's ruling of 2026-12-14 at 19:39 UTC. How many, the code
+  act states.
+- **Held:** the tripwire holds the turn. Nothing runs and nothing is saved while it is
+  held. On the person's release the turn goes on at stage 4. On the person's refusal,
+  or when the hold's bound passes with no answer, the turn is **Refused**: the gate
+  releases nothing and the trace names why. A hold never releases itself.
+- **A `stop` action** ends the turn at its stage: the gate releases nothing, the trace
+  names the row, and no later stage runs.
+- **The agent runs one turn at a time.** A new line waits at the gate until the turn
+  before it ends, a held turn included.
+- **OPEN-7, the operator's: an answer that comes after the prompt is built.** An answer
+  from stage 7 or stage 8 (a model-output row's named query or script, or a Waiting row
+  released at stage 8) reaches no decode of this turn, since the turn has one Think
+  stage. **The proposal:** such an answer is carried into the next turn's prompt at its
+  stage 5, which fits the intent being "for the next action". It counts against the
+  budget of the turn that produced it. The other way is a second Think stage within the
+  turn, under the same budget.
+- **The answer out** stays under the design's outbound check (the answer is put back
+  into STE and compared), which is the gate's and not this Spec's.
+
+**VB-MATCH. One match's states.** A match starts at a lookup, on a side's text. A chain is
+a match and the matches its answers start.
+
+| State | Entered when | Leaves to | What holds |
+| --- | --- | --- | --- |
+| Lookup | A side's text is ready: the input's STE after the tripwire, the intent's STE, or an action's answer | Selected when the lookup finds a pair and the side's table holds a row for it, and, for an answer, the pair is one its parent's `chains_to` names; NoMatch otherwise | The lookup reads the side's own table only |
+| NoMatch | As above | Ended | The pair, if any, is recorded for the supervisory conditions |
+| Selected | A row is in force for the pair | Waiting for a gate-input row with side effects (OPEN-6); Stopped when running it would pass a per-turn bound or repeat an action (section 7); else Acting | One row per pair per side |
+| Waiting | A gate-input row with side effects | Acting at stage 8, if a supervisory row with its pair among its conditions is met; else Ended | Nothing of the row has run |
+| Acting | The action starts | Acted when it ends inside its bound; Failed otherwise | (none) |
+| Acted | The action ended | Lookup on its answer, against the rows its `chains_to` names, while the chain is shorter than `hop_budget`; Stopped when it is not; Ended when there is no answer or `chains_to` is empty | A save is an append through `state.write` |
+| Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on |
+| Stopped | A bound of section 7 would be passed | Ended | The soft stop: the trace names the bound |
+| Ended | (as above) | (none) | (none) |
+
+- **The trace records every entry into Rephrase, Held, Refused, Untranslated, NoMatch,
+  Waiting, Failed, Stopped and Ended**, naming the pair, the side, the row and the cause.
+  `weaver-trace-Spec` section 3 gains the kind in the code act (section 11).
+- **A pair that matches no row runs nothing.** The turn goes on.
+- **An outcome is not a component failure.** The adapter answering with text that is not
+  STE, and the lookup finding no pair, are outcomes of the states above. A failure of the
+  components themselves stays an agent failure that halts loudly, under the PRD's FLOW-4:
+  the adapter's SPU faulting, or the lookup unable to read its tables.
+
+## 2. The vocabulary table
+
+**VB-VOCAB.** `vocabulary` holds the words a trigger can match. It is one of the fixed
+tables of section 8. Its key is `word` and `part` together, so one word may be both a
+verb and a noun kind.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `word` | text, key | The STE100 word, a noun kind's name, or a technical name |
+| `part` | text, key | `verb`, `noun-kind` or `name` |
+| `forms` | json | A verb's forms, or a noun kind's member nouns; `null` for a name |
+| `sense` | text | One line: the sense in which the word is approved; `null` for a name |
+| `kind` | text | For a `name`, the noun kind it is a noun of; `null` otherwise |
+| `rule_id` | text | The STE100 rule that approves it; `null` for a noun kind |
+| `disposition` | text | `approved_word` or `technical_use`; `null` for a noun kind |
+| `scheme` | text | The digest of the scheme artifact the row came from; `null` for a noun kind |
+
+**It is Spec 02's scheme, mapped field by field.** The scheme stays the authority. The
+table is how the store holds it.
+
+- Each `verbs` entry becomes a `verb` row: `key` goes to `word`, and `forms` and `sense`
+  are kept as they are.
+- Its `authority`, a RuleReference, goes to `rule_id` and `disposition`, spelled as the
+  scheme spells them.
+- Each `technical_names` entry becomes a `name` row: `text` goes to `word`, and its
+  authority goes the same way. `kind` names the noun kind it is a noun of, which the
+  scheme does not hold, so the laying gives it.
+- **Noun kinds** come from the laying, since the scheme holds none. Examples are
+  `fact`, `file`, `turn` and `tool`. A noun kind's `forms` lists its member nouns, the
+  words the lookup matches to it. It has no rule, disposition or scheme of its own.
+- `scheme` is the scheme's sha256. A laying whose `verb` and `name` rows name more than
+  one scheme digest is refused.
+
+**The table grows as the scheme grows.** "No runtime ask extends this dictionary"
+(Spec 02, SCHEME) stays true. A word the round-trip grader shows STE cannot say is added
+to a new scheme version, a new artifact with a new digest, and the table is laid again
+from it (section 8).
+
+**Nouns are kinds.** A noun the lookup finds is matched to its kind. It is either one of
+a noun kind's `forms`, or a `name` row whose `kind` names that kind. The noun's own text
+is the action's argument (section 3, `receives`). **The laying checks that each noun
+maps to exactly one kind** across every kind's `forms` and every `name` row, and that a
+`name` row's `kind` names an existing `noun-kind` row. **It also checks that no word is
+both a verb form and a noun**, a member noun or a name, following STE's rule of one
+word, one part of speech. A laying that fails any of these checks is refused.
+
+## 3. The behaviour tables
+
+**VB-BEHAVIOUR.** There are three behaviour tables, one per side, with one column set:
+`gate_input`, `state_output` and `model_output`. Each row says what one pair does on its
+side. **The key is `verb` and `noun_kind` together**, so a side holds at most one row per
+pair.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `verb` | text, key | A `vocabulary` word whose `part` is `verb` |
+| `noun_kind` | text, key | A `vocabulary` word whose `part` is `noun-kind` |
+| `action_kind` | text | `named-query`, `save`, `script`, `stop` or `flag` |
+| `action` | text | The named query of the laid schema, or the `tools` row it runs; `null` for the other kinds |
+| `receives` | text | `none`, `noun`, `turn`, `sentences` or `file` |
+| `window` | integer | For `sentences`: how many sentences on each side of the intent; else `null` |
+| `saves` | text | `null`, or the key the output is saved under (section 9) |
+| `side_effects` | json | A list drawn from `state-append`, `external-read` and `external-write`; `[]` for none |
+| `chains_to` | json | The `state_output` pairs this row's answer is looked up against; `[]` for none |
+
+- **The action kinds** are the design's actuators:
+  - `named-query` reads state; its answer goes into the next decode's context and is
+    state output.
+  - `save` appends to state (section 9).
+  - `script` runs an approved script past the gate; its output is state output.
+  - `stop` ends the turn, and the gate releases nothing.
+  - `flag` flags a person, and the turn goes on.
+- **`receives`** is what context the action gets:
+  - `noun` is the matched noun's own text.
+  - `turn` is the current turn.
+  - `sentences` is the matched intent with `window` sentences on each side of it, from
+    the plain context it came from.
+  - `file` is a file the noun names, inside the agent's own folder. Only a `script` row
+    receives a file: the script reads it past the gate, under the gate's confinement,
+    which checks the name before the script runs. The harness never reads the drive in
+    a turn.
+- **`saves`** is where the output lands, and only as an append (section 9). For example,
+  "I need to remember this for later" becomes one pair. Its row has `action_kind`
+  `save`, `receives` `sentences` and `saves` a key, so the thing goes into state with
+  the surrounding context.
+- **`side_effects` is set on every row and has no default**, on the operator's ruling of
+  2026-12-14. `[]` is a value the row states, not a default.
+
+**The save-time checks on a behaviour row.** They run when the tables are laid (section
+8), and a laying that fails any of them is refused whole:
+
+- a row with no `side_effects` is refused;
+- a row whose `saves` is not `null` lists `state-append`;
+- a `script` row lists every side effect its `tools` row lists;
+- a `save` row has a `saves` key and a `null` `action`;
+- a `script` row's `action` names a `tools` row;
+- a `named-query` row's `action` names a query of the agent's laid schema;
+- a `stop` or `flag` row has a `null` `action` and a `null` `saves`;
+- a row whose `receives` is `file` is a `script` row listing `external-read`;
+- no `saves` key is the name of a declared table of the laid schema or of a fixed
+  table, since a keyed entry under a declared table's name is judged as that table
+  (`weaver-state-Spec` section 4);
+- only a `named-query` or `script` row has a non-empty `chains_to`, and each pair it
+  names is a row of `state_output`;
+- **the cycle check:** the graph whose edges run from each row to the `state_output`
+  rows its `chains_to` names has no cycle;
+- a `gate_input` row with side effects has an empty `chains_to`, since under OPEN-6 it
+  runs only at stage 8, after the prompt is built.
+
+An action that stops resolving at run time is Failed (section 1).
+
+**Origin is not a column here.** The harness sets the origin on everything an action
+saves, on the ruling of 2026-12-14 ("world, model, operator"). It uses the trace's
+spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE): `external` for a dialer's gate
+input, which the ruling calls world, `operator` for the operator's, and `model` for the
+model's intent. An action's answer carries its own: a script's output is `tool`, and a
+named query's answer carries the origin of the state it read. "Text typed into the agent
+and stored comes back on a recall still marked as the world's." **Where an answer or a
+`sentences` window mixes origins, the least trusted part decides**, in the order
+`external`, then `tool`, then `model`, then `operator`: an answer that holds any of the
+world's text is `external`. The origin rides the `state.write` event's envelope
+(section 9).
+
+## 4. The supervisory table
+
+**VB-SUPERVISORY.** `supervisory` is the fourth table, named on the ruling of
+2026-12-14: "Imagine another table that only triggers when one or more conditions are
+met from the other three tables ... if a user input is classified here, meets with a
+state that gets classified here, meets with model output gets classified here, trigger
+this." It is "the place for safety and alignment rules".
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `id` | text, key | The rule's name |
+| `conditions` | json | Two or three conditions, each `{side, verb, noun_kind}`, each on a different side |
+| `action_kind` | text | `save`, `script`, `stop` or `flag` |
+| `action` | text | The `tools` row it runs, for `script`; else `null` |
+| `receives` | text | `none` or `turn`; a rule matches several nouns, so `noun`, `sentences` and `file` are refused |
+| `saves` | text | As in section 3 |
+| `side_effects` | json | As in section 3 |
+| `approved_by` | text | The person who approved the rule |
+| `approved_at` | text | When, as a UTC timestamp |
+
+**When it runs.** Once per turn, at stage 8: after the model and before the gate releases
+anything. A condition is met when the lookup on its side found its pair during this turn,
+in the side's text or in any chain on that side. A rule runs when all of its conditions
+are met. Several met rules run in the order of their `id`. **A rule's action cannot
+trigger the table again in the same turn**, and its output is not looked up.
+
+**The order inside stage 8.** The met rules run in the order of their `id`. For each:
+
+1. A `stop` rule ends the turn. No later rule and no Waiting row runs.
+2. Otherwise the rule's own action runs.
+3. Then the Waiting rows whose pairs its conditions name run, each at most once in the
+   turn. Their answers go where OPEN-7 sends them.
+
+**OPEN-6, the operator's: how a supervisory row gates a gate-input row with side
+effects.** The operator ruled at 19:39 UTC on 2026-12-14 that "any gate-input trigger
+with side effects must have a matching supervisory row, or it cannot be saved". A
+matching row is a rule with that row's pair among its conditions. The rule runs at stage
+8, after the gate-input row would have run at stage 4. So the ruling gates something at
+run time only if the row waits for its rule. **The proposal:** a gate-input row with side
+effects waits (the Waiting state of section 1), and runs at stage 8 only when a rule
+that names its pair is met in the same turn. Otherwise it does not run, and the trace
+says so. The other reading is that the ruling is a save-time check only, and the row runs
+at stage 4.
+
+**The save-time checks on a supervisory row:**
+
+- it has two or three conditions, on different sides;
+- each condition names a row of its side's table ("a global rule must name real
+  classifications", the design of 2026-12-14);
+- its action fits its kind, and the `side_effects` and `saves` checks of section 3 hold
+  for it, as for a behaviour row;
+- **the gate-input side-effect check:** every `gate_input` row whose `side_effects` is
+  not `[]` is named in the conditions of at least one rule;
+- **every rule and every `tools` row carries its approval:** `approved_by` and
+  `approved_at` are set.
+
+## 5. The lookup
+
+**VB-LOOKUP. One classifier, told which side it reads, a plain lookup**, on the rulings
+of 2026-12-14. STE allows only its approved verbs and the domain vocabulary, so finding
+the pair is a lookup and not a model's judgment:
+
+1. Find the verb: a word of the text that is a `vocabulary` verb, in any of its
+   `forms`.
+2. Find the noun: the noun the verb acts on, matched to its noun kind (section 2).
+3. Find the row: the row of the side's table for the pair.
+
+**How each side's text reaches the lookup:**
+
+- **Gate input** is put into STE by the adapter before the lookup, on the reversal of
+  2026-12-14 at 19:31 UTC. The adapter is the STE LoRA adapter, at scale 1, not the base
+  model with a prompt. The tripwire of section 6 runs after the adapter and before the
+  lookup.
+- **Model output** is the model's intent, put through the adapter to one pair.
+- **State output** is read by the lookup as state holds it, with no adapter decode.
+  Text that came into state from the adapter, such as a gate input, is already STE.
+
+**OPEN-5, the operator's: state text that is not STE.** A `save` whose `receives` is
+`sentences` stores sentences from the plain context, which are English, and a script's
+output may be English too. The lookup on such text may find no pair, and then nothing
+runs (NoMatch). Putting it into STE would be a model decode on an internal process, which
+the operator's words of 2026-12-15 rule out, unless the decode is taken once at save time
+and counted as model time. The text writes the lookup on the text as held.
+
+**OPEN-2, the operator's: one pair or several per decode.** This text assumes one pair
+per pass. If several are allowed, each pair is one match and starts its own chain under
+the same per-turn budget.
+
+## 6. The risky-words tripwire
+
+**VB-TRIPWIRE.** `risky_words` is "a tripwire, not a guard", on the operator's note of
+2026-12-14. It runs in the harness at stage 3: after the adapter and before the lookup.
+It reads the raw English the gate relayed, which is what the person wrote, beside the
+STE the adapter made of it. It is the gate-input row that holds the turn which the
+operator asked for.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `word` | text, key | An English word or phrase, for example `wipe` or `get rid of` |
+| `risky_verb` | text, key | An STE verb the adapter turned it into, a `vocabulary` verb |
+| `source` | text | The grader's A-to-B pair it came from |
+
+- **It is filled from the grader's own A-to-B pairs:** the English words the adapter
+  actually turned into each risky STE verb. One phrase may map to several verbs, one row
+  each. It grows as the grader runs.
+- **It holds the turn when the STE comes out much milder than its source.** Precisely:
+  the raw English holds a `risky_words` word, and the turn's STE holds none of the
+  `risky_verb` values that word's rows name. The turn is then Held (section 1).
+- **OPEN-3: how a person releases or refuses a held turn.** No interface carries that
+  answer today. The proposal is that the person answers in Weaver Web, and admin-con
+  carries the answer to the agent through a verb of `weaver-admin-operator-contract`.
+  That is a cross-process protocol, so its state table is written in that contract
+  before any code. Until it is settled, a hold lasts only to `hold_ms` (section 7), and
+  then the turn is Refused.
+- **It classifies nothing beyond holding a turn for a person.** A paraphrase the table
+  does not hold slips past it, which is why it is a tripwire and not a guard.
+  `weaver-harness-Spec` section 6 says the same.
+
+## 7. The tools table, the settings and the per-turn budget
+
+**VB-TOOLS.** `tools` is the registry of approved scripts. A script enters it only on a
+person's approval in Weaver Web, on the operator's ruling of 2026-12-14.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `name` | text, key | The script's name, which a row's `action` names |
+| `script` | blob | The approved script's bytes |
+| `sha256` | text | The digest of the bytes as approved |
+| `side_effects` | json | As in section 3, set on every row |
+| `timeout_ms` | integer | The script's own time bound |
+| `approved_by` | text | The person who approved it |
+| `approved_at` | text | When, as a UTC timestamp |
+
+**A script runs from memory, from the bytes that were checked.** "That script already
+exists in memory. It just gets ran." (the operator, 2026-12-14 at about 20:10 UTC).
+
+- **At load** the tools' bytes enter RAM with the rest of the tables, and each is
+  digested then. A load whose `tools` row does not digest to its `sha256` is refused,
+  naming the tool.
+- **At a run** the harness hands the bytes from RAM to the gate in the call. The gate
+  digests the bytes it received and runs those same bytes from memory, on standard input
+  or a memory-backed descriptor, never from a path on the drive. Bytes that do not digest
+  to `sha256` do not run (Failed). No turn reads the drive.
+- **A script runs past the gate.** The gate is the agent's boundary, so a script is an
+  external tool under the gate's confinement.
+
+**Where the approval comes from.** It is Weaver Web's, carried by `approved_by` and
+`approved_at` into the laying. `install-state` records the approval as carried. It does
+not prove that a person gave it: admin-con and a root shell are both the operator's
+paths.
+
+**The model writes no SQL to reach its own state.** SQL the model writes is task output
+for something outside the agent, never a path into its own state.
+
+**VB-SETTINGS. The settings are the agent's own, with defaults.** `settings` holds the
+values the budget reads, one row per setting, laid per agent. "Strict by default (3
+hops), an agent asks for more in its settings" (the ruling of 2026-12-14). A setting the
+agent's laying does not state takes its default. The laying refuses a stated value that
+is not a positive integer, and takes any positive value the agent's settings hold.
+
+| Setting | Default | Bounds |
+| --- | --- | --- |
+| `hop_budget` | 3 | The matches in one chain |
+| `turn_actions` | 9 | The actions run in one turn, supervisory actions included |
+| `turn_bytes` | 65280 | The bytes of action answers one turn puts into the context |
+| `turn_internal_ms` | 500 | The non-model time of one turn's matches and actions, scripts excluded |
+| `hold_ms` | 300000 | How long a held turn waits for a person before it is Refused |
+| `hop_time_ms` | 50 | Not a bound: the target for one match's non-model time (VB-TIME) |
+
+The defaults after `hop_budget` are proposals that the code act measures: `turn_actions`
+is three sides at three hops, `turn_bytes` is today's single-answer bound, and
+`turn_internal_ms` is ten matches at the target, and `hold_ms` is five minutes.
+
+**VB-BUDGET. The per-turn budget.** The design of 2026-12-14 bounds recursion four ways,
+and this Spec holds each:
+
+- the cycle check when the tables are laid (section 3);
+- **nothing fetched twice in a turn:** an action runs at most once per turn with the same
+  arguments, and a second match of it runs nothing (Stopped);
+- the per-turn budget of `settings`, checked before each action runs: an action that
+  would pass `hop_budget`, `turn_actions`, `turn_bytes` or `turn_internal_ms` does not
+  run (Stopped);
+- **the soft stop:** a Stopped match names the bound on the trace, and the turn goes on.
+
+A turn is bounded however its chains start, since every chain on every side draws on
+the same per-turn budget.
+
+**VB-TIME. The 50 ms target is for one internal match.** It counts:
+
+- the tripwire and the lookup;
+- the read of the row;
+- a named query, which is one prepared statement on an in-RAM table;
+- a save, which is one `state.write` (section 9);
+- the trace's share, which is a send on the recorder's bounded queue that waits only
+  when the queue is full (`weaver-trace-Spec` section 6).
+
+No internal match spends a model decode: state output is never sent through the adapter
+(section 5). A script's own time is not counted, since its `timeout_ms` bounds it. The
+`query` ask's existing bound, `QUERY_TIME_BOUND` at 500 ms (`weaver-state-Spec` section
+4), is not the match's bound. The code act sets a statement bound that keeps a match
+inside 50 ms, and measures it.
+
+## 8. Where the tables stand
+
+**VB-FIXED. The tables are fixed store tables:** the same columns in every agent. They
+are `vocabulary`, `gate_input`, `state_output`, `model_output`, `supervisory`,
+`risky_words`, `tools` and `settings`. The harness reads their columns to run a turn, so
+their shape cannot differ between agents. Their rows differ per agent.
+
+- The store stands them beside `event` and `field`, as it stands its own tables. They
+  are not in Weaver Web's laid schema, and a laid schema declares no table by these
+  names.
+- **Rows are laid per agent through admin's `install-state`** (the former `seed`),
+  while the agent is unloaded. The checks of sections 2, 3, 4 and 7 run there; that is
+  "table save time".
+- **A running agent does not change them.** A changed row is a new laying.
+- **The references between them are the store's own**, in these tables' definitions. The
+  declared schema grammar takes references later, on the ruling of 2026-12-14 ("after
+  Saturday"). This Spec does not need that change.
+
+**OPEN-4, the operator's: do the save points hold these tables?** Two ways stand:
+
+- **Laid beside the state (the proposal).** Admin keeps the laid rows as one root-owned
+  file in the territory, with its digest, as it keeps the laid schema, and every load
+  reads it. No save point holds them. A restore then never brings back a row the
+  operator removed by a later laying, a revoked script among them, and a growing
+  vocabulary never leaves an older save point unable to restore.
+- **Held in the state, like every other row.** The tables travel in the save point, as
+  the operator's picture of "manage a database for our agent" reads. One database, one
+  dump. A restore then brings back the rows its save point held, a revoked script and
+  an older vocabulary among them, unless the restore checks the rows against the
+  operator's current approvals.
+
+The text writes the first. A ruling for the second changes this clause and the save
+point's line in section 9, and nothing else.
+
+## 9. RAM, the drive, and what an action saves
+
+**VB-RAM. Everything operates out of RAM.** The store holds these tables, the tools'
+bytes and everything an action saves in memory. The drive is read at load and written by
+the dump at unload, the save point, and by nothing else while the agent runs. "We have a
+single user doing a single task with a single database."
+
+**The trace is the one exception, for now**, on the operator's word of 2026-12-15 at
+about 23:57 UTC. It is written to a file while the agent runs, on the state mount if no
+other drive is there. Later it moves to a Unix socket handoff that Weaver Analysis picks
+up.
+
+**VB-SAVE. The agent's state is written only by the actions rows name.** Appends are
+allowed and no table is dropped.
+
+- **A save goes through the harness's `state.write` path**, the path a loop's `write`
+  takes today (`weaver-harness-loop-contract` section 2.2, row 8). The trace records the
+  event first, and the store then lands it in `event` and `field` under the row's
+  `saves` key. So the store stays rebuildable from the record.
+- The origin rides the event's envelope. The merged envelope (`weaver-trace-Spec`
+  section 3) has no origin member. `weaver-trace-Spec-amendment` TRACE-ENVELOPE adds it
+  at the foundation cutover. So the code act either lands at that cutover, or carries
+  TRACE-ENVELOPE's origin member with it (section 11).
+- A save adds an event. It never changes or removes one.
+- **The named query's proof stays as it is** (`weaver-state-Spec` section 3). It is the
+  backstop for reads: the authorizer allows no write, so no query changes state.
+
+**OPEN-1, the operator's: a save into a declared table.** `weaver-state-Spec` section 3
+records the operator's cut of 2026-12-11: "A loop's write never lands in a declared
+table". A row that appended to a declared table of the agent's laid schema would land
+there. If the operator allows it, two things follow:
+
+- The append is proved at open as a named query is, with `SQLITE_INSERT` into that one
+  table allowed and `SQLITE_UPDATE`, `SQLITE_DELETE`, every `DROP` and every other write
+  denied. The authorizer scopes by table.
+- The target table carries an `origin` column, which the harness sets.
+
+Until the operator rules, `saves` names an `event` and `field` key only.
+
+**A save point holds everything saved**, since a save is a store event. Under OPEN-4's
+proposal it holds none of the fixed tables, and a restored agent has the events its save
+point held and the tables of its current laying.
+
+## 10. What is enforced, and by which instrument
+
+The code act of step 3 buys each instrument below. Each is perturbation-verified before
+that act claims it.
+
+| Clause | Instrument | The perturbation it must catch |
+| --- | --- | --- |
+| VB-VOCAB | The laying's tests | A row whose scheme digest differs from the rest is laid, a noun maps to two kinds, or a `name` names no kind |
+| VB-LOOKUP | The lookup's tests over a laid vocabulary | A verb found outside its `forms`, a noun matched to no kind, state output sent through the adapter, a chained answer matched outside its parent's `chains_to`, or a word laid as both a verb form and a noun |
+| VB-BEHAVIOUR | The laying's tests | A row with no `side_effects`, a saving row without `state-append`, a script row listing less than its tool, an action that does not match its kind, a non-script row receiving a file, a `chains_to` naming no row, or a cycle, is laid |
+| VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, its action triggers the table again, or a Waiting row runs after a `stop` rule |
+| VB-TURN | The turn's tests | A stage runs out of order, a held turn runs before release, a hold past `hold_ms` releases, a `stop` lets the gate release, a second turn runs beside a held one, or a late answer is lost rather than carried |
+| VB-MATCH | The match's tests | A Failed action lets the chain go on, or a Waiting row runs with no met rule |
+| VB-BUDGET | The budget's tests | A chain passes `hop_budget`, a turn passes any per-turn bound, or an action runs twice with the same arguments in a turn |
+| VB-SETTINGS | The laying's tests | A non-positive setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
+| VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, lands under a declared table's name, carries the side's origin on a chained answer, or marks a mixed answer holding the world's text as other than `external` |
+| VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
+| VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, or a turn opens a script on the drive |
+| VB-FIXED | The load's and the restore's tests | A load stands tables other than the laid file's, or (under OPEN-4's proposal) a save point carries a fixed table |
+| VB-TIME | A measurement of one internal match | None: a measured figure, reported |
+
+## 11. Owning-document changes
+
+**Written in the same pull request as this Spec:**
+
+- `weaver-harness-Spec` section 6: its line "no safety classification exists here or is
+  coming" now names the tripwire, and says it classifies nothing beyond holding a turn.
+- Spec 02 section 0 and `weaver-harness-spu-ste100-contract` section 0: each says this
+  Spec replaces the model-based binder for now, that the scheme stands, and that the
+  election stands until the code act.
+- The state-management README lists this Spec and the numbers Spec 09 reserves.
+
+**Carried by the code act of step 3, which names each in its body:**
+
+- `weaver-state-Spec` sections 3 and 4: the fixed tables.
+- `weaver-admin-Spec` section 4: `install-state` lays the tables' rows and runs the
+  save-time checks, and the load digests the tools' bytes.
+- `state-management-primitives-PRD` CLASS-4 and GATE-1: the classifier they tie to the
+  `state-management.ste100` binding becomes the lookup over the laid vocabulary. FLOW-4
+  stands, as section 1 reads it.
+- `weaver-admin-Spec` and `weaver-types-Spec`: the `state-management.ste100` election
+  retired, and admin's serving plan with it.
+- `weaver-spu-Spec`: the `weaver-spu-ste100` checker bin retired.
+- **Every clause gated on that election**, which the code act names and answers. These
+  include `Loops/ste-conversion-loop.md` 2.04 (admin refuses tools without the election),
+  the mark coordinator and HARNESS-LEDGER in `weaver-harness-Spec-amendment`, and the
+  binding's rows in `weaver-state-Spec-amendment` and `weaver-trace-Spec-amendment`.
+  Also Spec 06 RELOAD-CLASSIFY, which needs the STE100 process standing and refuses
+  `classifier_not_admitted` without it, with its state table rows, and Spec 07 SCOPE,
+  which reads Spec 02's classifier. The proposal is that the lookup over the laid
+  vocabulary stands where the election and its classifier stood.
+- `weaver-harness-Spec` section 6: the turn's stages, the tripwire, the matches, the
+  per-turn budget, and the supervisory pass before the gate releases.
+- `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
+  `stop` that releases nothing.
+- `weaver-admin-operator-contract`: the held turn's release, once OPEN-3 is settled.
+- `weaver-trace-Spec` section 3: the kinds a turn's stages and matches record, and
+  TRACE-ENVELOPE's origin member if the act lands before the cutover.
