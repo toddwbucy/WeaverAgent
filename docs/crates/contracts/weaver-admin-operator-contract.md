@@ -347,7 +347,8 @@ agent is down, as `install-state` is**: it takes the invocation lock and the run
 refuses `InvocationInFlight` and `AgentRunning` wherever `install-state` refuses them,
 stands no run, publishes nothing and changes no state of the table (section 8.16).
 `stop` and `validate` take the invocation lock as every
-line does but those this section names as taking none, so each refuses
+line does but `show`, which takes a shared hold, and `read-loop`, `read-prompt`,
+`list-save-points`, `release-turn` and `refuse-turn`, which take none, so each refuses
 `InvocationInFlight` wherever the table shows an
 invocation holding it (S1, S4 to S7, S8a, S10, S11); a `stop` in S9 answers `AtRest`,
 and in S8b, where no invocation holds it, both take the free lock: `stop`, no worker
@@ -368,12 +369,13 @@ lock and answers alike in every state. Beside an install it reads the file from 
 the install's rename or from after it, whole. **`release-turn` and `refuse-turn` take no
 lock and change no state of the table** (section 8.17). Each dials the worker. In S3,
 where a turn runs, it answers `TurnReleased`, `TurnRefused` or `NotHeld`, and in S2 and
-S9, where no turn runs, `NotHeld`. Where a leave is pending (S4 to S7, S10, S11), the
-leave has refused any hold, and the harness refuses the dial `OutOfOrder` as it refuses
-every dial but the leave's own (`weaver-admin-harness-contract` section 2), so the root
-program answers `NotHeld`. In S0 and S0d, no run standing, it refuses `OutOfOrder`.
-Wherever a run stands and no worker accepts the dial or replies within 10 seconds (S1,
-S8a, S8b, a leave past its seal, and a wedged worker), it refuses `Unanswered`.
+S9, where no turn runs, `NotHeld`. Where a leave is pending (S4 to S7, S10, and a
+load's rollback in S1), the leave has refused any hold, and the harness refuses the dial
+`OutOfOrder` as it refuses every dial but the leave's own
+(`weaver-admin-harness-contract` section 2), so the root program answers `NotHeld`. In
+S0 and S0d, no run standing, it refuses `OutOfOrder`. Wherever a run stands and no
+worker accepts the dial or replies within 10 seconds (S1 before the worker listens,
+S8a, S8b, S11, a leave past its seal, and a wedged worker), it refuses `Unanswered`.
 `show` alone reads the agent's lifecycle beside a holder, and
 what it prints is one ladder (`weaver-admin-Spec` section 3): `InTransition` at once
 where another command holds the agent; otherwise the agent's own word where it answers
@@ -2302,8 +2304,9 @@ seconds for the harness's reply.
 - **At exit 1 it is a refusal:**
   - `NotHeld`, naming `run` and `turn`: the running worker holds no turn by that
     identity. It was answered already, by either line, by `hold_ms` or by an unload; it
-    was never held; or its run is not the one standing. A dial the harness refuses
-    `OutOfOrder` while a leave is pending is answered `NotHeld` too (section 4.1).
+    was never held; or its run is not the one standing. The root program reads no
+    state, so it answers `NotHeld` to every `OutOfOrder` the harness gives it, as while
+    a leave is pending (section 4.1).
   - `OutOfOrder`, where no run of the agent stands, as `save-point` refuses there.
   - `Unanswered`, where a run stands and no worker accepts the dial or replies within
     the 10 seconds: a worker still starting, gone or wedged (section 4.1).
