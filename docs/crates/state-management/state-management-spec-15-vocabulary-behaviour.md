@@ -85,8 +85,8 @@ clauses a ruling the other way would change.
   and section 11's contract line.
 - **OPEN-4** (section 8), the operator's: where these tables stand, and whether the save
   points hold them. It changes VB-FIXED, the save point's line in VB-SAVE, VB-TOOLS'
-  load clause, the VB-FIXED instrument, and section 11's `weaver-state-Spec` and
-  `weaver-admin-Spec` lines.
+  load clause, VB-APPEND (no named append may target these tables), the VB-FIXED
+  instrument, and section 11's `weaver-state-Spec` and `weaver-admin-Spec` lines.
 - **OPEN-5** (section 5), the operator's: is state text that is not STE translated? It
   changes VB-LOOKUP's State output line, VB-TIME, and the VB-LOOKUP instrument.
 - **OPEN-6** (section 4), the operator's: does a gate-input row with side effects wait
@@ -168,9 +168,9 @@ a match and the matches its answers start.
 | Lookup | A side's text is ready: the input's STE after the tripwire, the intent's STE, or an action's answer | The lookup finds every pair of the text, in text order (VB-QUEUE), and each pair is one match: Selected when the side's table holds a row for it and, for an answer, its parent's `chains_to` names it; NoMatch otherwise | The lookup reads the side's own table only; every pair it finds is recorded for the supervisory conditions |
 | NoMatch | As above, or the text holds no pair | Ended | The pair, if any, is recorded for the supervisory conditions |
 | Selected | A row is in force for the pair | Waiting for a gate-input row with side effects (OPEN-6); Stopped when running it would pass a per-turn bound or repeat an action (section 7); else Acting | One row per pair per side |
-| Waiting | A gate-input row with side effects | Acting at stage 8, when a met rule that is not a `stop` rule names its pair and no met `stop` rule names it (section 4); else Ended | Nothing of the row has run |
+| Waiting | A gate-input row with side effects | At stage 8, when a met rule that is not a `stop` rule names its pair and no met `stop` rule names it (section 4): Stopped when running it would pass a per-turn bound or repeat an action (section 7), else Acting. Otherwise Ended | Nothing of the row has run |
 | Acting | The action starts | Acted when it ends inside its bound; Failed otherwise | (none) |
-| Acted | The action ended | Lookup on its answer, on the `state_output` side; Ended when there is no answer | Every answer is looked up and its pairs recorded, even where `chains_to` is empty. Where the chain has reached `hop_budget`, a pair it finds is recorded and goes to Stopped instead of Selected. The one answer never looked up is a supervisory rule's (section 4) |
+| Acted | The action ended | Lookup on its answer, on the `state_output` side; Ended when there is no answer | Every answer is looked up and its pairs recorded, even where `chains_to` is empty or the chain has reached `hop_budget`. A pair its parent's `chains_to` does not name is NoMatch. A named pair whose row would take the chain past `hop_budget` is Selected, and leaves to Stopped by Selected's bound check. The one answer never looked up is a supervisory rule's (section 4) |
 | Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; an append is refused (`LandingRefused`); or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on. The trace record of a refused save or append stands, as for any refused landing |
 | Stopped | A bound of section 7 would be passed | Ended | The soft stop: the trace names the bound |
 | Ended | (as above) | (none) | (none) |
@@ -385,8 +385,9 @@ the pair is a lookup and not a model's judgment:
    `forms`, in text order. An STE instruction starts with its verb.
 2. Find each verb's noun: the first word after that verb, and before the next verb, that
    is a member noun or a name, matched to its noun kind (section 2). A word that is both
-   a verb form and a noun, standing right after a verb, is read as that verb's noun. A
-   verb with no noun before the next verb makes no pair.
+   a verb form and a noun, standing right after a verb, is read as that verb's noun, and
+   is then no verb: it starts no pair and does not close the window. A verb with no
+   noun before the next verb makes no pair.
 3. Find the rows: for each pair, the row of the side's table for it.
 
 **How each side's text reaches the lookup:**
@@ -574,7 +575,9 @@ tables, changed only by a laying while the agent is unloaded. Two ways stand:
   point: one database, one dump. The harness then checks at load that the declared
   schema carries these tables with the columns this Spec names. A restore brings back
   the rows its save point held, a revoked script and an older vocabulary among them,
-  unless the restore checks the rows against the operator's current approvals.
+  unless the restore checks the rows against the operator's current approvals. No named
+  append may target these tables, so a running agent still never changes them and no
+  script enters `tools` without a person's approval.
 
 The text writes the first.
 
@@ -625,7 +628,9 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
 - **A named append is pre-written, and it is no free SQL.** The laid schema declares it
   beside the named queries: its name, its one declared table, and for each column the
   input it binds. The inputs are the action's received text, the matched noun, the
-  turn's identity, the time and the origin. The member builds the statement itself: a
+  turn's identity, the time and the origin. A supervisory rule's append has no single
+  matched noun, so the laying refuses a rule whose named append binds the noun or any
+  received text but the turn. The member builds the statement itself: a
   plain `INSERT INTO <table> (<columns>) VALUES (<parameters>)`, with no conflict clause.
   So no `REPLACE`, no `INSERT OR REPLACE` and no upsert can be laid. An `append` row
   names a named append, and the model writes none.
@@ -635,10 +640,18 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
   prove is refused at open, as a named query that does not prove is.
 - **The origin is a column the harness binds.** The target table carries an `origin`
   column, and a named append that does not bind it is refused at open. The harness binds
-  the origin of section 3, never the row's writer.
+  the origin of section 3, never the row's writer. The rows Install state lays into such
+  a table carry `operator`, which Install state binds, and a laying that leaves a row's
+  `origin` empty is refused.
 - **The origin comes back out.** A named query that reads a table taking appends selects
-  its `origin` column, or it is refused at open. The harness gives the answer the least
-  trusted origin among the rows it holds (section 3).
+  its `origin` column. Admin refuses a laying where one does not, before the member
+  opens, and the member refuses it at open as the backstop. This holds for the queries a
+  loop's `query` ask names as well (`weaver-harness-loop-contract` section 2.2). The
+  harness gives the answer the least trusted origin among the rows it holds (section 3).
+- **The values are bounded.** The values one append binds total at most 61440 bytes, the
+  bound a loop's written value takes (`STATE_WRITE_VALUE_BOUND`,
+  `weaver-harness-loop-contract`), so the trace record crosses the tee whole. A longer
+  value is Failed before the trace record is written.
 - **The trace records the append first**, naming the table, the named append, the values
   and the origin, and the member then runs it. A refused append (a type, a constraint or
   a key the table refuses) answers `LandingRefused`, and its trace record stands, as for
@@ -664,16 +677,16 @@ that act claims it.
 | Clause | Instrument | The perturbation it must catch |
 | --- | --- | --- |
 | VB-VOCAB | The laying's tests | A row whose scheme digest differs from the rest is laid, a noun maps to two kinds, or a `name` names no kind |
-| VB-LOOKUP | The lookup's tests over a laid vocabulary | A verb found outside its `forms`, a noun matched to no kind, state output sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a pair of the text missed, a pair made across the next verb, or a noun taken before its verb |
+| VB-LOOKUP | The lookup's tests over a laid vocabulary | A word read as a noun also starting a pair, a verb found outside its `forms`, a noun matched to no kind, state output sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a pair of the text missed, a pair made across the next verb, or a noun taken before its verb |
 | VB-BEHAVIOUR | The laying's tests | A row with no `side_effects`, a saving row without `state-append`, a script row listing less than its tool, an action that does not match its kind, a non-script row receiving a file, a `chains_to` naming no row, or a cycle, is laid |
 | VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, its action triggers the table again, or a Waiting row runs when a met `stop` rule names its pair |
 | VB-TURN | The turn's tests | A stage runs out of order, a held turn runs before release, a hold past `hold_ms` releases, a `stop` lets the gate release or stops the queue, a second turn runs beside a held one, or a late answer is lost rather than carried |
-| VB-MATCH | The match's tests | A Failed action lets the chain go on, or a Waiting row runs with no met rule |
+| VB-MATCH | The match's tests | A Failed action lets the chain go on, a Waiting row runs with no met rule, or a Waiting row runs past a per-turn bound |
 | VB-QUEUE | The queue's tests | The pairs run out of their order in the text, a second pair of a pass does not run, or a failure stops the pairs after it |
 | VB-BUDGET | The budget's tests | A chain passes `hop_budget`, a turn passes any per-turn bound, or an action runs twice with the same arguments in a turn |
 | VB-SETTINGS | The laying's tests | A non-positive setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
 | VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, or a `save` key lands as a declared table's rows |
-| VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external` |
+| VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a rule's append binding the noun is laid, an install row with an empty `origin` is laid, a value over 61440 bytes reaches the trace, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external` |
 | VB-ORIGIN | The harness's tests | The side's origin carried on a chained answer, a mixed answer holding the world's text marked other than `external`, or a script's output marked `tool` when it received the world's text or lists `external-read` |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, or the tripwire reads the STE alone |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, or a turn opens a script on the drive |
