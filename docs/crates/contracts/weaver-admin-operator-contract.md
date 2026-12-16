@@ -2321,7 +2321,7 @@ agent runs one turn at a time.
 | Held | | A `refuse` naming its run and turn | Refused: `Refused`, naming the answer's line and the uid sudo reports |
 | Held | | `hold_ms` passes | Refused: `Refused`, naming `hold_ms` |
 | Held | | An unload, graceful or forced | Refused: `Refused`, naming the unload, before the leave goes on |
-| Held | | The worker dies | None: the turn ends with the run, and the next load's reset names it |
+| Held | | The worker dies, or a force ends it | None: the turn ends with the run, and no record of the hold's end is written |
 | Released | A release | Any answer | `NotHeld`. The turn goes on at stage 4 |
 | Refused | A refusal, `hold_ms` or an unload | Any answer | `NotHeld`. The gate releases nothing to the dialer |
 
@@ -2335,10 +2335,13 @@ agent runs one turn at a time.
   answers the dialer. The `Held` record names the run, the turn, the risky words, the
   English and its STE, and the time `hold_ms` ends, so Weaver Web can show the hold from
   the trace. The trace is the worker's alone to author.
-- **A hold ends with its run.** A caller clears a hold on the trace's `Released` or
-  `Refused`, or on the record that ends its run: the `unload` event, or the next load's
-  reset where the worker died. After `Unanswered`, it reads `show` to tell an agent
-  down from a worker starting or wedged, and asks again only while a run stands.
+- **A hold ends with its turn, and a turn with its run.** A caller clears a hold on the
+  trace's `Released` or `Refused`, or once `show` answers anything but `Active` or
+  `Unanswered` (section 3's ladder), or once the trace holds a later run's `load`:
+  `Idle`, `InTransition` or `Unloaded` each mean no turn of that run is held, and a
+  later run holds none of an earlier run's turns. A worker that dies, or that a force ends, writes no
+  record of the hold's end, so `show` is how a caller learns it. While `show` answers
+  `Unanswered`, a worker wedged, the hold may stand, and the caller asks again.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
   time (`state-management-spec-15` VB-TURN).
 - **Every answer is on record twice beside the trace.** The root program appends one
@@ -2474,5 +2477,5 @@ Install state lays; and an answer to another agent's turn.
   `weaver-trace-Spec` section 3 (the hold's records). Weaver Web's half is the other
   seat's, against section 8.17: it shows a hold from the trace's `Held` record, draws a
   release and a refuse button where the grants name each line, asks `held_turn`, and
-  clears the hold on the trace's `Released` or `Refused`, whoever answered, or on the
-  record that ends its run.
+  clears the hold on the trace's `Released` or `Refused`, whoever answered, once
+  `show` answers anything but `Active` or `Unanswered`, or on a later run's `load`.
