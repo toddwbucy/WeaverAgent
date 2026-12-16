@@ -296,6 +296,8 @@ pub struct LoopAsk {
     pub translate_ns: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script_ns: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 
 /// The write a found `read` answered, as the state member named it.
@@ -431,8 +433,8 @@ pub struct BoundHit {
 
 #[serde(rename_all = "snake_case")]
 pub enum FailedCause {
-    Timeout, Digest, StatementBound, SaveRefused, AppendRefused, ValueBound,
-    Unresolved,
+    Timeout, Digest, StatementBound, SaveRefused, AppendRefused, AppendUnanswered,
+    ValueBound, Unresolved,
 }
 
 /// The nine tables cleared before a tables-form install's rows land.
@@ -1591,13 +1593,17 @@ counts it (`weaver-harness-loop-contract` section 2.2).
 answers the query from the record and runs nothing (`weaver-harness-loop-contract`
 version 4, section 2.2). `arguments` are `name` and `params` as the relay parsed them,
 and the value is the one the relay answered the loop: `null`, the member's refusal, or
-the columns, the rows and `more`, a halted pass's query recording `null`. The
+the columns, the rows and `more`, a halted pass's query recording `null`. **Where the
+member named the answer's mark** (`weaver-state-Spec` section 4, a query that reads a
+table taking appends), the payload carries it as `origin`, so a replay gives the answer
+the same origin without running the query. The
 `loop.ask` is authored before the return is sent, as for every ask, so the record holds
 the answer as the relay answered it and never says the loop read it. Where the pass
 breaks after it, the `fault` of the case `loop_broken` before the close
 (`StopReason::Loop` above) says that it broke, with the reason line the relay met. The answer's
 spelling is at most `QUERY_ANSWER_BOUND`, 65280 bytes, and the spelling of `params` at
-most `QUERY_PARAMS_BOUND`, 4096 bytes, so the payload is at most 69,524 bytes and the
+most `QUERY_PARAMS_BOUND`, 4096 bytes, so the payload is at most 69,544 bytes with
+`origin` and the
 value stays whole: the line bound is checked as for every `loop.ask`, and the loop
 contract's table states the room it leaves the envelope. A query authors no other event,
 and its `loop.ask` carries no `written`.
@@ -1802,12 +1808,18 @@ members:
   For `repeat`, `earlier` names the match that already ran the action with the same
   arguments (VB-BUDGET).
 - **A Failed match's cause:** `cause`: `timeout`, `digest`, `statement_bound`,
-  `save_refused`, `append_refused`, `value_bound` or `unresolved` (VB-MATCH's Failed
-  row). `value_bound` is a save or an append whose spelled value or values pass 61440
-  bytes, refused by the harness before any record of it, so it names no `causal_parent`.
+  `save_refused`, `append_refused`, `append_unanswered`, `value_bound` or `unresolved`
+  (VB-MATCH's Failed row). The member's three refusals of an append (`landing-refused`,
+  `unknown-append` and `no-record`, `weaver-harness-state-contract` section 2) are each
+  `append_refused`, since none of them leaves the row standing. **`append_unanswered`**
+  is an append whose outcome the member did not answer inside two seconds, or whose
+  seam was dead: the row may stand, so the record does not say it was refused.
+  `value_bound` is a save or an append whose spelled value or values pass 61440 bytes,
+  refused by the harness before any record of it, so it names no `causal_parent`.
   A `save_refused` match's `causal_parent` is its `state.write`, and an `append_refused`
-  match's is its `state.append`. So the record ties a refused landing to the match it
-  failed by `causal_parent`, and the member's `LandingRefused` answer is not a record of
+  or `append_unanswered` match's is its `state.append`. So the record ties a refused
+  landing to the match it failed by `causal_parent`, and the member's `LandingRefused`
+  answer is not a record of
   its own.
 - **The time:** `started_ns`, the harness's monotonic reading when the match's lookup
   began, or, for a translated pass's first record, when the pass began, before the
