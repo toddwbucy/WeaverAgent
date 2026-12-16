@@ -227,6 +227,15 @@ fn a_route_row_out_of_form_refuses() {
         refusal(|r| set(r, "routes", 0, "caller_kind", json!("user"))),
         at("routes", 0, spelled("caller_kind"))
     );
+    for position in [json!(-1), json!("1")] {
+        assert_eq!(
+            refusal(|r| set(r, "routes", 0, "position", position)),
+            at("routes", 0, spelled("position"))
+        );
+    }
+    let mut rows = base();
+    set(&mut rows, "routes", 0, "position", json!(0));
+    run(&rows, Occasion::Laying).expect("position 0 is laid");
     for caller in [json!(-1), json!(4_294_967_296_u64), json!("2000")] {
         assert_eq!(
             refusal(|r| set(r, "routes", 0, "caller", caller)),
@@ -579,6 +588,34 @@ fn a_cycle_refuses() {
     second(&mut rows);
     chain(&mut rows, 0, json!([{"verb": "read", "noun_kind": "file"}]));
     run(&rows, Occasion::Laying).expect("a chain without a cycle is laid");
+
+    // **A diamond is no cycle**: read fact chains to read file and to remember
+    // fact, and both chain to remember file, which is reached twice and
+    // closed once. Found in review of 2026-12-16: a walk that never marks a
+    // row done refuses it.
+    let mut rows = base();
+    for (verb, kind) in [("read", "file"), ("remember", "fact"), ("remember", "file")] {
+        let mut row = rows["state_output"][0].clone();
+        row.insert("verb".into(), json!(verb));
+        row.insert("noun_kind".into(), json!(kind));
+        rows.get_mut("state_output").unwrap().push(row);
+    }
+    chain(
+        &mut rows,
+        0,
+        json!([{"verb": "read", "noun_kind": "file"}, {"verb": "remember", "noun_kind": "fact"}]),
+    );
+    chain(
+        &mut rows,
+        1,
+        json!([{"verb": "remember", "noun_kind": "file"}]),
+    );
+    chain(
+        &mut rows,
+        2,
+        json!([{"verb": "remember", "noun_kind": "file"}]),
+    );
+    run(&rows, Occasion::Laying).expect("a diamond is laid");
 }
 
 /// **VB-SUPERVISORY: two or three conditions on different sides, each naming
@@ -671,6 +708,12 @@ fn a_side_effect_gate_input_row_needs_a_rule() {
 /// approval and the digest.
 #[test]
 fn the_tools_checks() {
+    for timeout in [json!(0), json!(-5), json!("1000")] {
+        assert_eq!(
+            refusal(|r| set(r, "tools", 0, "timeout_ms", timeout)),
+            at("tools", 0, spelled("timeout_ms"))
+        );
+    }
     assert_eq!(
         refusal(|r| set(r, "tools", 0, "script", json!("cat -n"))),
         at("tools", 0, TablesCheck::ToolDigest)

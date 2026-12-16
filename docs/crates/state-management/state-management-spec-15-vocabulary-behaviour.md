@@ -239,7 +239,7 @@ it, and a person approves each row.
 
 | Column | Type | Holds |
 | --- | --- | --- |
-| `position` | integer, key | The rule's place: rules are read in ascending order, and the first match wins |
+| `position` | integer, key | The rule's place, 0 or more on the planning seat's ruling of 2026-12-16, so it reads as the row places do: rules are read in ascending order, and the first match wins |
 | `caller_kind` | text | `uid` or `group` |
 | `caller` | integer | The uid, or the gid of the group |
 | `loop` | text | The name of the laid loop this source's turns run |
@@ -788,7 +788,7 @@ person's approval in Weaver Web, on the operator's ruling of 2026-12-14.
 | `side_effects` | json | As in section 3, set on every row |
 | `placement` | text | `internal` or `external`, where the operator places the tool (VB-ORIGIN); set on every row |
 | `translate_returns` | boolean | Whether the tool's return is put into STE before the lookup (VB-ORIGIN, rule 4); required, so every tool states it, on the planning seat's ruling of 2026-12-16 that what is processed is declared |
-| `timeout_ms` | integer | The script's own time bound |
+| `timeout_ms` | integer | The script's own time bound, in milliseconds, 1 or more |
 | `approved_by` | text | The person who approved it, 1 to 255 printable ASCII bytes |
 | `approved_at` | text | When, as `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 in UTC, whole seconds) |
 
@@ -982,9 +982,9 @@ eight.
   `action_kind` and `receives` among their kind's values, `window` a non-negative
   integer for `sentences` and `null` otherwise, `side_effects` distinct members of its
   three, `chains_to` and `conditions` in the shapes of sections 3 and 4, `caller_kind`,
-  `placement`, a `tools` row's `sha256` as 64 lowercase hexadecimal digits, and its
-  `translate_returns` a boolean. `risky_words` (section 6) is not among the checked
-  tables.
+  `placement`, a route's `position` 0 or more, a `tools` row's `sha256` as 64 lowercase
+  hexadecimal digits, its `timeout_ms` 1 or more and its `translate_returns` a boolean.
+  `risky_words` (section 6) is not among the checked tables.
 - **The references between them are held by those checks.** The declared schema grammar
   takes references later, on the ruling of 2026-12-14 ("after Saturday"). This Spec does
   not need that change.

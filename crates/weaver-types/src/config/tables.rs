@@ -8,7 +8,9 @@
 //! table's columns its members. A table the schema does not declare holds no
 //! row here, and a table not among the nine is not read. The first failing
 //! check refuses, naming the table, the row by its place in the table's rows,
-//! and the check; the order is the Spec's, section by section.
+//! and the check. The order is sections 1 and 2, then the `tools` rows of
+//! section 7, which the behaviour checks read, then sections 3 and 4, then
+//! `settings`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -37,7 +39,10 @@ pub enum Occasion<'a> {
 pub struct TablesUnderCheck<'a> {
     pub schema: &'a SchemaFile,
     pub rows: &'a BTreeMap<String, Vec<TableRow>>,
+    /// The agent's uid, which no route may name.
     pub agent_uid: u32,
+    /// The groups the agent's uid holds, its primary gid included, as the gate
+    /// counts a dialer's groups, none of which a route may name.
     pub agent_groups: &'a [u32],
     pub occasion: Occasion<'a>,
 }
@@ -272,6 +277,7 @@ fn routes(under: &TablesUnderCheck<'_>, rows: &[TableRow]) -> Result<(), TablesR
         let position = row
             .get("position")
             .and_then(Value::as_i64)
+            .filter(|position| *position >= 0)
             .ok_or_else(|| spelling(T, index, "position"))?;
         if !positions.insert(position) {
             return Err(refused(T, index, TablesCheck::DuplicateKey));
@@ -437,7 +443,11 @@ fn tools(
             .get("translate_returns")
             .and_then(Value::as_bool)
             .ok_or_else(|| spelling(T, index, "translate_returns"))?;
-        if row.get("timeout_ms").and_then(Value::as_i64).is_none() {
+        if row
+            .get("timeout_ms")
+            .and_then(Value::as_i64)
+            .is_none_or(|timeout| timeout < 1)
+        {
             return Err(spelling(T, index, "timeout_ms"));
         }
         if internal && reaches_out(&effects) {
