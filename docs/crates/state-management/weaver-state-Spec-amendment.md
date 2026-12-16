@@ -460,11 +460,11 @@ supplied order. Statement slices use binding start/end bytes, not an assumed who
 source block for a model candidate. [PLAN-1, STORE-5]
 
 A model lock's candidate is the exact ordered list held by the harness's private
-EffectiveEmission grant. Its valid corrections may come from later model emissions. The
-store requires unique held StatementRefs, exact equality to the new steps' instruction
-list and the current authorization. It does not invent a same-emission predicate or
-claim to reconstruct the repair proof from statement rows. That proof is enforced by the
-harness before it authors the effect. [PLAN-1, PLAN-6, CLASS-9, STORE-3]
+EffectiveEmission grant. The store requires unique held StatementRefs, exact equality to
+the new steps' instruction list and the current authorization. It does not invent a
+same-emission predicate or claim to reconstruct the harness's proof from statement rows.
+That proof is enforced by the harness before it authors the effect. [PLAN-1, PLAN-6,
+CLASS-9, STORE-3]
 
 For create, authorize or a changed task, retire any old open path leaf first and begin a
 new task and prompt with the designated operator task block. A replacement without task
@@ -639,8 +639,8 @@ licensed statement retains the copied context spelling and its typed effect as c
 JSON. Operator plan-input context has null effect under STATE-PLAN-FILE. Commit returns
 before constructing FileCommit. Refusal rolls everything back, including the source row.
 raw_block retains its canonical source spelling. Text matching uses BINARY bytes with no
-normalization, case folding or whitespace collapse. The noun and verb are classifier
-keys, not inferred by the store. There is no duplicate index on the UNIQUE source
+normalization, case folding or whitespace collapse. The noun and verb are the filing's
+own keys, not inferred by the store. There is no duplicate index on the UNIQUE source
 triple. The increasing internal content ID supplies order across loaded sessions,
 inherited unchanged in each dump. Forks start with the parent's held prefix and grow
 their own order. A repeated read never writes that order. [STORE-2 through STORE-5,
@@ -710,7 +710,7 @@ with content_type pair and statement_text NULL, then pair_event and the guarded
 tool_pair transition from Spec 05's PAIR-SCHEMA in one transaction. The complete
 PairEnded is retained as raw_block, including every outcome field. Only a successful
 commit permits filed. Statement/seed writes set content_type statement. A typed pair
-never acquires classifier bindings. [SEAM-2, STORE-2, STORE-5, PAIR-1, PAIR-3]
+never acquires statement bindings. [SEAM-2, STORE-2, STORE-5, PAIR-1, PAIR-3]
 
 The member checks referenced statements, lane/request agreement and the closed fate
 mapping. It assumes the harness has proved the source statement's association with its
@@ -724,7 +724,7 @@ condition and subject bytes equal to that noun. Membership among several nouns i
 sufficient. A live filing refuses invalid_pair with full rollback on mismatch.
 STATE-ADOPT applies the same shape check to saved pairs under its open refusal family.
 The harness owns recall-key recognition
-and the distinct RECALL-REFUSAL operation before pair creation. These store checks
+before pair creation. These store checks
 enforce the existing valid recall shape, without a new pair variant, classifier call or
 catalog change. [READ-3, PAIR-4, PERSIST-4, CLASS-2]
 
@@ -1231,23 +1231,19 @@ This replacement applies at the [foundation cutover][cutover]. Until then, the p
 serving contract remains applicable.
 
 **STATE-SEED.** Seed mode accepts exactly one SeedRequest, creates the schema, and
-inserts one complete STE100 prompt Text block with supplied certified bindings and span
-0 revision 1 in one transaction. Seed source has ordinal zero, all event fields null,
-null context/effect, and admission seeded. The span is closed and has one complete
-prefix reference and one identical finalized member. It accepts no live file or
-arbitrary SQL. Validate the certificate's prompt digest, scheme, complete PROMPT-3 duty
-list and all binding shapes. Use TYPES-SEED's supplied scheme bytes and expected checker
-digest with Spec 02's validator. Require their scheme identity to equal
-request.scheme_id and certificate.scheme_id. No root path, model or serving
-configuration is opened by this mode. Semantic conformance evidence is the classifier
-amendment's certificate, not a new classifier in this member. Reason: seed is the sole
+inserts one complete prompt Text block with no bindings and span 0 revision 1 in one
+transaction. Seed source has ordinal zero, all event fields null, null context/effect,
+and admission seeded. The span is closed and has one complete prefix reference and one
+identical finalized member. It accepts no live file or arbitrary SQL. Validate the
+certificate's prompt digest, scheme, complete PROMPT-3 duty list and review reference
+under Spec 02 SEED-CERTIFICATE, with no checker identity and no bindings. Use
+TYPES-SEED's supplied scheme bytes with Spec 02's validator. Require their scheme
+identity to equal request.scheme_id and certificate.scheme_id. STATE-ADOPT's binding
+checks on the prompt span then check that it holds none. No root path, model or serving
+configuration is opened by this mode, and no classifier runs: the model-based classifier
+is retired, and the lookup of `state-management-spec-15` section 5 stands in its place.
+This is the operator's ruling of 2026-11-02 on #437 (Q7). Reason: seed is the sole
 pre-agent write. [PERSIST-5, PROMPT-1, PROMPT-2, PROMPT-3]
-
-With no state-management.ste100 binding, the seed inserts the prompt Text block with no
-bindings, and validates the prompt digest, scheme and review reference under Spec 02
-SEED-CERTIFICATE. STATE-ADOPT's binding checks on the prompt span then check that it
-holds none. This is the operator's ruling of 2026-11-02 on #437 (Q7). [PERSIST-5,
-PROMPT-2]
 
 **STATE-GOVERNING.** At this amendment's cutover the serving catalog is state-content/2:
 state-content/1 and the two tables below, with store_meta.schema_id checking
@@ -1390,8 +1386,8 @@ test links this crate for that purpose. [STORE-3 through STORE-5, SEAM-2]
 
 **STATE-CIRCUIT-INSTRUMENT.** The harness's tests/state_flow.rs spawns the normal
 weaver-state executable, with inherited first-door fd3, read-only image fd4 and run-lock
-fd9. It uses the real recorder, coordinator and state codecs, and the scripted
-Ste100Port only for language results. A synthetic state-start fixture supplies the
+fd9. It uses the real recorder, coordinator and state codecs, and no classifier port.
+A synthetic state-start fixture supplies the
 complete catalog and seed span. Its provenance identifies it as test material, never a
 qualified production seed. The fixture sends no hidden read or mutation and uses the
 ordinary typed queries to inspect accepted content. Resolve the executable as
@@ -1441,7 +1437,7 @@ weaver-state dependency of any kind. [FLOW-4, FLOW-5, SEAM-2, SCOPE-1]
 | STATE-PAGES | Result limit at and one byte past, concurrent filing, offset and EOF cases | Remove bounded writer, truncate a block, mutate snapshot, or leak second cursor |
 | STATE-MODE | Process launch matrix and preload probes | Infer mode from frame or allow serving preload |
 | STATE-CHANNEL | Every row, partial writes, exact frame limits | Accept second open, over-bound frame, or premature second exchange |
-| STATE-SEED | Seed-mode process test, TYPES-SEED corpus and live-writer refusal | Seed an existing store, ignore a supplied scheme/checker mismatch or admit prompt without end mark |
+| STATE-SEED | Seed-mode process test, TYPES-SEED corpus and live-writer refusal | Seed an existing store, ignore a supplied scheme mismatch, admit prompt bindings or a checker identity, or admit prompt without end mark |
 | STATE-ADOPT | Wrong catalog/hash/span/foreign-key images and saved compound/conditional recall pairs | Adopt before every check, weaken recall shape to noun membership, use a live filing refusal for an invalid image or accept old one-file format |
 | STATE-CAPTURE | Member-room process fixture with size and disk failures | Publish partial image or mutate during capture |
 | STATE-CIRCUIT-INSTRUMENT | Spawned member, real recorder and response proxy | Skip a missing binary, accept a held/corrupted receipt, resend uncertain filing or query a hidden test door |
@@ -1557,8 +1553,9 @@ the real snapshot-copy boundary. Engine failure separately proves channel closur
 
 ## 8. Open elections and dependencies
 
-Production template and prompt certification are owed to the classifier amendment. The
-prompt itself is owed separately. The mark catalog and read forms above are integrated,
+Templates are checked structurally and the prompt carries no bindings: the model-based
+classifier is retired (`state-management-spec-15` sections 0 and 5). The prompt itself
+is owed separately. The mark catalog and read forms above are integrated,
 and the plan catalog and effect arm are defined above. Spec 05 defines the pair
 transitions, joins and R4 closure now consumed here. Retrieval injection remains Spec
 08's consumer of these reads. An incomplete catalog cannot pass STATE-ADOPT or the

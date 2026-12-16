@@ -854,10 +854,11 @@ shell on a stack no console pairs, on the operator's ruling of 2026-12-09
 section 3). **The classify binding carries neither for now.** The ruling's subject is
 the model the agent decodes with, and the classify act decides whether its binding is
 confirmed the same way, so either member there refuses `BadValue` naming
-`classify.model-binding.<member>` until that act. **The STE100 instruction's binding
-carries neither**: its artifact is a manifest file that `model-artifact-sha256` digests,
-checked at SPU admission (the state-management `weaver-types-Spec-amendment`), so either
-member there refuses `BadValue` naming `state-management.ste100.model-binding.<member>`.
+`classify.model-binding.<member>` until that act. **`state-management.ste100` carries
+no binding**: its election is retired (`state-management-spec-15` section 11), so a
+declaration carrying `[state-management.ste100]`, a `model-binding` member under it
+included, refuses `UnknownField` naming `state-management.ste100` under the unknown-key
+rule below, as `[restore]` does.
 **A serving declaration written before the members carries neither, and refuses**, on
 the operator's ruling of 2026-10-08 that no old layout is carried forward, and the
 agent's declaration takes the two members by `sudoedit`. A load that restores a save
@@ -868,8 +869,8 @@ under, as the state-management foundation's format does
 the members and refuses, and its holdings are rebuilt from the trace. The instruments
 are the parse's tests, each perturbation-verified: a serving decode binding missing each
 member, a diagnostic binding missing both and parsing, a digest of 63 characters and one
-in upper case, an empty list, a name outside the list, and each member on the classify
-binding and on the STE100 binding.
+in upper case, an empty list, a name outside the list, each member on the classify
+binding, and a declaration carrying `[state-management.ste100]`.
 
 **The binding may carry one LoRA adapter**, per the weaver-spu adapter binding
 amendment ADP-1: the optional table `[spu-instruction.decoder.model-binding.adapter]`
