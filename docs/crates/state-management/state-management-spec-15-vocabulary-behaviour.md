@@ -370,7 +370,7 @@ pair.
 | `window` | integer | For `sentences`: how many sentences on each side of the intent; else `null` |
 | `saves` | text | `null`, or the key the output is saved under (section 9) |
 | `side_effects` | json | A list drawn from `state-append`, `external-read` and `external-write`; `[]` for none |
-| `chains_to` | json | The `state_output` pairs this row's answer is looked up against, each an object of exactly `verb` and `noun_kind`; `[]` for none |
+| `chains_to` | json | The `state_output` pairs this row's answer is looked up against, each an object of exactly `verb` and `noun_kind`, on the planning seat's acceptance of 2026-12-16; `[]` for none |
 
 - **The action kinds** are the design's actuators:
   - `named-query` reads state; its answer returns to the loop (VB-LOOP) and is

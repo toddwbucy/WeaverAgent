@@ -1344,10 +1344,10 @@ that differs:
   the laying or a load naming the laid loops. It answers the first refusal, in the
   Spec's order: the table, the row by its place in the table's rows (none for an empty
   `routes` at load), and the check (`TablesCheck`). **The `tools` digest is the
-  caller's**: the caller hands its SHA-256 of a script's bytes, as lowercase
-  hexadecimal, and the floor compares it with the row's `sha256`, so the floor's
-  dependency set stays the four crates of section 1. Admin and the harness link `sha2`
-  already.
+  caller's**, on the planning seat's acceptance of 2026-12-16: the caller hands its
+  SHA-256 of a script's bytes, as lowercase hexadecimal, and the floor compares it with
+  the row's `sha256`, so the floor's dependency set stays the four crates of section 1.
+  Admin and the harness link `sha2` already.
 - **An approval's two values have one form** in `routes`, `supervisory` and `tools`
   alike, on the planning seat's acceptance of 2026-12-16: `approved_at` is RFC 3339 in
   UTC with `Z` and whole seconds, `YYYY-MM-DDTHH:MM:SSZ`, exactly 20 bytes and a real
