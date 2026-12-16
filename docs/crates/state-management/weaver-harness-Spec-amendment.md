@@ -230,10 +230,9 @@ are occupied, both originals remain owed. The method's existing result family ma
 that private reason, but may not translate held input into WrongProof, MissingHead or
 TemplateBlocked. In particular, completed_template_enter cannot claim a template
 failure merely because an ordinary caller original is held, and install_place must
-return the same offered proof with Busy rather than claiming it mismatched. Genuine
-incomplete/rejected certification retains its own TemplateBlocked reason. Neither Busy
-nor TemplateBlocked by itself creates a trace refusal or a new wire vocabulary.
-[FLOW-2, FLOW-3, CLASS-8]
+return the same offered proof with Busy rather than claiming it mismatched. A genuine
+template block retains its own TemplateBlocked reason. Neither Busy nor TemplateBlocked
+by itself creates a trace refusal or a new wire vocabulary. [FLOW-2, FLOW-3, CLASS-8]
 
 Held input at begin_releasing, begin_enter_rollback, close_after_drain and
 prepare_member_capture returns recoverable Busy, not a new fatal ProtocolFailed. Other
@@ -266,7 +265,7 @@ conversion that drops it. In particular, no From<AuthorFailure> for RunFailure i
 permitted: propagation with ? must not silently discard a returned original.
 Compile-time negative pins must prove that AuthorFailure is not Clone and RunFailure
 does not implement From<AuthorFailure>. Input offered/refusal/turn/message authoring,
-mark-refusal authoring, repair authoring and retained retries preserve their original
+mark-refusal authoring and retained retries preserve their original
 stage and source identities. They mark an attempt started only when the context
 takes custody, and never rebuild a returned event from current state. After failure,
 returned custody joins the caller's bounded teardown under the existing deadline. It
@@ -316,7 +315,7 @@ origin. [TAP-1, TAP-5]
 
 The serving path never authors message.system. Replace WIND_DOWN_REQUEST's message.user
 with certified loop.instruction. Remove the live seeding acknowledgement with #76.
-Restatement, offer, compaction, and step instructions enter the template inventory
+Offer, compaction, and step instructions enter the template inventory
 before their consumers ship. [FLOW-8, CLASS-9, review S2]
 
 **HARNESS-LOOPS.** Keep engine.rs as the sole author of accepted conversation input. The
@@ -375,8 +374,8 @@ causal_parent equal to the instruction sequence. Capture the response's run and 
 only from that transaction's own Recorded receipt. The private result retains this
 binding and the original content indices. No caller can substitute a completed
 generation or construct this result from source IDs. Record the re-emission before any
-use under HARNESS-OUTBOUND-CHANGE. An offer creates no classifier request, rejection,
-filing or repair-ledger attempt. It grants no tool dispatch.
+use under HARNESS-OUTBOUND-CHANGE. An offer creates no filing. It grants no tool
+dispatch.
 
 Retain the original answer generation while the offer's model pass runs. The response
 has its own recorded generation identity and accounting, but no independent answer or
@@ -473,44 +472,14 @@ classifier port, submits no classifier request and authors no classifier result.
 lookup of `state-management-spec-15` section 5, which a loop's `lookup` ask runs, stands
 in its place, and FLOW-4 stands as that Spec's section 1 reads it. [CLASS-4, FLOW-4]
 
-**HARNESS-RECALL-REFUSAL.** The model association and repair owners implement
-Spec 02 RECALL-REFUSAL before constructing an inward pair or query. The accepted
-association account alone supplies the reserved CallId, original Text index, exact
-StatementRef and shape facts to TYPES-RECALL-REFUSAL. An Accepted Text reply with a
-zero-noun binding fails HARNESS-CLASSIFY before that account exists, even if another
-binding shares its statement_span and has a noun. No guessed subject or unchecked
-caller vector may construct the operation refusal. [READ-3, CLASS-2, CLASS-8, CLASS-9]
-
-Author the existing refusal kind through HARNESS-AWAIT-AUTHOR, with internal/runtime,
-subsystem harness, the same open turn and causal_parent equal to the referenced
-statement's message.assistant sequence. This payload is unselected and creates no
-filing. The original accepted Text still follows its ordinary selected-copy path. Retain
-the exact refusal and its event before the first fallible admission, and preserve
-Recorded sequence and continuation state before another recoverable wait. Return the
-private disposition once, after Recorded, under the original Decision bound. [FLOW-2,
-FLOW-3, CLASS-8, STORE-3]
-
-The repair account keeps Recorded refusals inspectable alongside valid requests without
-releasing a refused CallId as a request candidate. A correction containing a ToolCall
-or UnrecoveredCall requires one Recorded correction_call disposition. An empty
-correction requires its exact Recorded empty_correction refusal under Spec 02
-EMPTY-CORRECTION. A correction with defective Text and no attempted call requires no
-correction_call disposition. For every failed correction, complete all required
-refusal records, including every applicable RECALL-REFUSAL, and every required valid
-pair's actual CompletedPair, including opening commits and the terminal Filed receipt,
-before charging the one failed correction. Preserve the original call identity and any
-corrected statement source independently. Spec 02 CANCELLED-CORRECTION owns the
-complete-attempt boundary across Stop/leave: retain exact correction identity and
-count once when all required facts exist, before fallible continuation or extraction,
-without reopening any cancelled grant or cap continuation. Recorded PairEnded alone
-is not a completion receipt. Cancellation and phase permissions follow
-RECALL-REFUSAL and HARNESS-RECORD-LIFETIME. No new filing after foundation halt or
-renewal of the original wait is authorized. No new terminal reserve,
-placement grant, final-answer policy or classifier meaning is introduced. [CLASS-9,
-CLASS-10, FLOW-4, FLOW-5, OUT-1]
+**HARNESS-RECALL-REFUSAL.** Retired with classifier repair: it rested on a classified
+statement's accepted bindings and on the repair account, and no classifier reports a
+block as not STE100. Where the adapter cannot put a text into STE it answers
+`untranslated` to the loop, which chooses what follows (`state-management-spec-15`
+VB-LOOP). [READ-3, CLASS-9]
 
 **TEMPLATE-CHECK.** At enter, enumerate all harness text templates that can reach state,
-including wind-down and restatement. Put the inventory identity and scheme digest in the
+including wind-down. Put the inventory identity and scheme digest in the
 first load event under TRACE-LOAD, with no checker digest. After that event, validate
 the semantic partition and activate the recorder. Check the inventory before the boot
 content read and before opening the user channel. Each template is Spec 02's
@@ -569,9 +538,9 @@ failure rules. [GATE-1, FLOW-2, FLOW-3, CLASS-8]
 
 For shape rejection, the reply uses existing
 Payload::Frame(TurnFrame::carry(...)) with UTF-8 JSON
-`{"kind":"refused","reason":"Restate the input in STE100."}`. There is no turn or run
+`{"kind":"refused","reason":"The request is not well formed."}`. There is no turn or run
 member because no turn opened. The fixed response is not filed and is not a model
-restatement instruction. Input offered while a turn runs remains queued by existing turn
+instruction. Input offered while a turn runs remains queued by existing turn
 ordering. Diagnostic binding never enters this table. [GATE-1, FLOW-3, COST-4]
 
 For leave or component failure, use Spec 02 INPUT's unnamed stopped close and reason.
@@ -655,14 +624,17 @@ Cross-process observations use raw readings of the same Linux clock, never seria
 Rust Instant values. Under HARNESS-ENTER-WINDOW, the inherited admin load budget
 starts at ADMIN-ENTER-WINDOW's exact dispatch anchor and its original EnterWindow
 crosses Enter. Each stage uses only the time remaining before that same deadline.
-Gate wait starts at check intake. Cut wait starts at the between-turn filing barrier,
+Cut wait starts at the between-turn filing barrier,
 after the preceding turn closed and before
-any decode work for the next turn. decision_wait comes from state_management.ste100 and
-starts when an output check, required send/terminal receipt or an ordinary placement
-measurement blocks the next decision. It ends only when that barrier's disposition is
-recorded. Spec 02's DECISION-BARRIER leaves it disarmed while the decoder generates a
-correction or the gate executes a tool. Each armed barrier has one deadline, never
-renewed by partial progress. All three use declared elapsed-ns with checked addition.
+any decode work for the next turn. decision_wait comes from state_management, its own
+member since the ste100 table retired, and
+starts when a required send/terminal receipt or an ordinary placement
+measurement blocks the next decision. No gate wait exists, since no check runs at the
+gate (`state-management-spec-15` section 5). It ends only when that barrier's
+disposition is recorded. Spec 02's DECISION-BARRIER leaves it disarmed while the gate
+executes a
+tool. Each armed barrier has one deadline, never
+renewed by partial progress. Both use declared elapsed-ns with checked addition.
 Delay below the bound is only a measurement. Pending at the bound is missing. The gate's
 tool execution clock remains its only clock. [CLASS-8, GATE-1, MARK-4, R7]
 
@@ -1058,10 +1030,10 @@ FLOW-4, FLOW-5, COST-5]
 | flow_sample | The final FlowObservation under HARNESS-ACCOUNT and Spec 09 FLOW-COUNTS |
 | secondary | Vec<SecondaryFailure>, empty in the first fault and accumulated for unload |
 
-FlowHaltReason is tap_failed, carry_failed, filing_refused, gate_bound, cut_bound,
+FlowHaltReason is tap_failed, carry_failed, filing_refused, cut_bound,
 decision_bound, control_bound, protocol_failed or trace_failed or queue_limit.
 RequestAtHalt is {domain,id}, with domain state and id DecimalU64. WaitAtHalt is
-{stage,began_ns,deadline_ns}, with stage gate, cut, decision or control and raw
+{stage,began_ns,deadline_ns}, with stage cut, decision or control and raw
 monotonic DecimalU64 readings. A bound reason requires its own stage and observed_ns at
 or past deadline_ns. Other failures may retain the armed wait without claiming expiry.
 received_request is null when no complete identity can be decoded. Source and event
@@ -1149,10 +1121,9 @@ pending_bytes, filed_count, filed_bytes, rejected_count, input_pending, input_st
 and input_completed. It also carries retained_blocks and retained_bytes and
 pending_turns as DecimalU64, backlog_waiting and lag_alarm as bool, and waiting_copy as
 Option<CopyAtHalt> under HARNESS-BACKLOG and Spec 09. DecimalU64 encodes all counters
-and durations. Phases are copied, classification_started, accepted, correctly_rejected,
-file_started, filed, and wait_finished, repair_requested, repair_exhausted, sampled,
-backlog_wait and backlog_resumed. The two repair phases require source_id,
-failed_corrections and retry_cap. All other phases refuse the last two fields.
+and durations. Phases are copied, file_started, filed, wait_finished, sampled,
+backlog_wait and backlog_resumed. rejected_count stays for Spec 09 FLOW-COUNTS and is
+always zero, since no block is rejected as not STE100.
 blocked_stage, when present, is gate, cut, decision or control. Oldest age starts at
 copy intake. Filing latency
 starts at first write byte. Sample intervals start at open confirmation, use
@@ -1218,7 +1189,6 @@ the one-exchange assumption. Neither number is elected here. [CLASS-6, FALS-5, C
 | HARNESS-RECORD-LIFETIME | Caller disposition plus pre-Run load, boot refusal, ignored-result and post-release unload fixtures | Reset the context, poll a retired port, seat an unrecorded prompt or continue after ignored failure |
 | HARNESS-BACKLOG | Delayed receipts with small test limits, compound copies and terminal trace delay | Release charge before Recorded, accept a partial copy, exceed a running limit, lose the failed copy or halt solely on the age alarm |
 | HARNESS-AUTHOR | Exhaustive kind/source fixture table | Take origin from payload or accept missing UID |
-| HARNESS-RECALL-REFUSAL | Actual recorder pressure and lifecycle waits, mixed original/correction identities and cap fixtures | Admit a second event, lose an owed receipt, return before Recorded, dispatch a refused ID or charge several attempts for one correction |
 | TEMPLATE-CHECK | Inventory and structural expansion fixtures | Serve an unlisted template, record a checker digest or pass an expansion that fails its structural check |
 | HARNESS-LOOKUP-OFFER | No-classifier turn through the real instruction recorder and typed placement, plus altered entry, stale source, duplicate use and cancellation | Send an offer without its recorded instruction, substitute arbitrary prose, require rejection or reuse its grant |
 | HARNESS-LOOKUP-OFFER, provenance and cap | Foreign run, changed loaded artifact and a small fixture cap across blocks, matches, retries and pending instructions | Skip a run or artifact recheck, overbook a reservation, refund consumed capacity or release a pass after exhaustion |
@@ -1603,7 +1573,7 @@ A valid Opened describes a prefix already seated, whether or not that configured
 succeeds. Retain its exact evidence and author the assembly-zero placement with the
 existing boot recall sequence as causal_parent. Keep the reservation and active boot
 ownership through recorder backpressure. A shared author ticket has this one purpose
-and cannot be consumed by an input, repair or other owner. Save the returned Recorded
+and cannot be consumed by an input or other owner. Save the returned Recorded
 sequence and next continuation before any recoverable lifecycle check. No wake authors
 the event twice or consumes a proof before retaining its next state. No stage restarts
 the original enter bound. [FLOW-3, PERSIST-6, PLACE-1, PLACE-3, COST-4]
@@ -1814,7 +1784,6 @@ undone. [PLAN-6, MARK-5, FLOW-4]
 | Reading | Matching snapshots | Check expected revision and typed structure, author operator plan.event, Input |
 | Reading, or Input during preflight | Valid PLAN-PREFLIGHT-READ refusal | Finish acquired cleanup and admitted dispositions, record read_refused with exact code/detail, release allocator grant, keep prior cache, answer refusal, Idle |
 | Input | Every selected statement filed | Preflight source-backed effect, Effect |
-| Input | Correct rejection | Finish dispositions, record/refuse non_ste100, Idle |
 | Effect | Valid private grant | Expand template, author/file effect, AwaitReceipt |
 | Effect | Ordinary invalid proposal | Trace PlanUpdateRefused, Idle, no effect |
 | AwaitReceipt | Matching committed receipt | Refresh summary through Recording/Recorded, check held expectations, answer PlanUpdated, Idle |
@@ -1931,7 +1900,7 @@ PLACE-4, R20-12]
 
 ## 10. Open elections and dependencies
 
-Spec 02 owns the scheme and repair. The model-based classifier, its transport and its
+Spec 02 owns the scheme. The model-based classifier, its transport and its
 template proof are retired, and the lookup of `state-management-spec-15` section 5
 stands in their place. Spec 05 owns
 tool association, terminal metadata and R4 open-pair closure. Their production artifacts

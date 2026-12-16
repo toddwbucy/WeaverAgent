@@ -90,15 +90,6 @@ adds no recorder byte ceiling, new timing field, overflow queue or renewed deadl
 The record certifies exact evidence carriage, not the rejected outcome's truth or an
 execution grant. [FLOW-3, FLOW-4, TAP-3, COST-4]
 
-The existing refusal kind also carries the harness-authored raw encoding of
-TYPES-RECALL-REFUSAL. It has no selectable projection. For that variant the harness
-licenses internal/runtime, subsystem harness, the same open turn and the sequence of the
-message.assistant containing the referenced checked statement as causal_parent under
-Spec 02 RECALL-REFUSAL. Trace keeps its existing refusal payload representation and
-envelope checks. The harness validates the floor carrier and its checked source proof
-before submission. Trace gains no floor dependency, new kind or pair mirror, and does
-not infer bindings from the refusal payload. [FLOW-3, TAP-1, TAP-5, READ-3]
-
 The existing refusal kind also carries TYPES-PLAN-PORT-REFUSAL's harness-authored
 raw RefusalRecord::PlanOperation encoding. Its envelope is internal/runtime, subsystem
 harness, with the accepted operation's run and nullable turn. It has no selectable
@@ -370,9 +361,10 @@ writer.rs without adding a harness thread. Reason: trace capacity must wake the 
 wait that enforces CLASS-8. [FLOW-4, CLASS-8]
 
 **TRACE-LOAD.** `FlowDeclarationRecord` is serialize-only trace-owned data with
-registry_id, version, partition, gate_wait, cut_wait, observation_interval, backlog,
-scheme, persistence, reads, tools and placement. These configuration members
-carry the types amendment's fields as explicit trace-owned representations. Each member
+registry_id, version, partition, cut_wait, observation_interval, backlog,
+scheme, persistence, reads, tools, placement and decision_wait. These configuration
+members carry the types amendment's fields as explicit trace-owned representations. Each
+member
 has the types amendment's wire spelling. The harness converts each field explicitly. The
 load also carries clock_source with the literal CLOCK_MONOTONIC and origin_ns as a
 decimal-string count. All envelope monotonic_ns values are elapsed from that one origin.

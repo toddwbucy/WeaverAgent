@@ -460,11 +460,11 @@ supplied order. Statement slices use binding start/end bytes, not an assumed who
 source block for a model candidate. [PLAN-1, STORE-5]
 
 A model lock's candidate is the exact ordered list held by the harness's private
-EffectiveEmission grant. Its valid corrections may come from later model emissions. The
-store requires unique held StatementRefs, exact equality to the new steps' instruction
-list and the current authorization. It does not invent a same-emission predicate or
-claim to reconstruct the repair proof from statement rows. That proof is enforced by the
-harness before it authors the effect. [PLAN-1, PLAN-6, CLASS-9, STORE-3]
+EffectiveEmission grant. The store requires unique held StatementRefs, exact equality to
+the new steps' instruction list and the current authorization. It does not invent a
+same-emission predicate or claim to reconstruct the harness's proof from statement rows.
+That proof is enforced by the harness before it authors the effect. [PLAN-1, PLAN-6,
+CLASS-9, STORE-3]
 
 For create, authorize or a changed task, retire any old open path leaf first and begin a
 new task and prompt with the designated operator task block. A replacement without task
@@ -724,7 +724,7 @@ condition and subject bytes equal to that noun. Membership among several nouns i
 sufficient. A live filing refuses invalid_pair with full rollback on mismatch.
 STATE-ADOPT applies the same shape check to saved pairs under its open refusal family.
 The harness owns recall-key recognition
-and the distinct RECALL-REFUSAL operation before pair creation. These store checks
+before pair creation. These store checks
 enforce the existing valid recall shape, without a new pair variant, classifier call or
 catalog change. [READ-3, PAIR-4, PERSIST-4, CLASS-2]
 

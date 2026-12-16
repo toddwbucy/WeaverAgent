@@ -83,7 +83,9 @@ Keep code, tool output, issue text and `think` fields byte-identical.
 An external driver starts each turn through the gate.
 The agent starts no external turn itself.
 STE100 input classification is absent for this loop.
-These are `ruling M` and Q6, [#437][c-q67].
+This is `ruling M`, and this loop's own choice.
+Q6, [#437][c-q67], no longer binds the agent.
+The agent takes each source a route names, [Spec 15][spec15] `VB-ROUTE`.
 The safety seam and public input are outside this loop.
 
 **2.04. Declaration.** Select the replacement path for the service.
@@ -92,7 +94,8 @@ Keep its tool set empty and send no tool request.
 Select the thesaurus in `state-management.flow.thesaurus`.
 `Ruling C`, [#434][i434], and Q3, [#437][q14], remove classification and the `STORE-2`
 function.
-Q7, [#437][c-q67], removes the tool-dispatch function.
+The empty tool set is this loop's own choice.
+Q7, [#437][c-q67], no longer binds the agent, [Spec 15][spec15] section 7.
 An attempted tool-call record stays on the trace and grants no action.
 The declaration has no `state-management.ste100` table.
 Admin refuses a declaration with that table, with `ConfigInvalid` and the table name.

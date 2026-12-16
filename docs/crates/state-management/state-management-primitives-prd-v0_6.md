@@ -118,18 +118,17 @@ different from retained content. [B1, A5, H3, P:terms-drawn-in]
 **CAP-4.** Context enhancement from an output reaches a later cycle, never the current
 pass. One cycle is the floor for its use through state management. The emission goes on
 the trace, the tee copies, the partition admits from that copy, and the classifier
-labels or correctly rejects the admitted material. The loop carries accepted material to
-the store. With automatic retrieval enabled, the next inbound turn queries filed history
-under READ-2. Filing may lag further while recent output remains in the argument.
-Reason: a pass never sees its own output through state management, and the next argument
-can only use what has been filed by then. No context changes during a pass. Cuts obey
-MARK-4. [G7, P1, P3, A3, H5.10]
+labels the admitted material. The loop carries accepted material to the store. With
+automatic retrieval enabled, the next inbound turn queries filed history under READ-2.
+Filing may lag further while recent output remains in the argument. Reason: a pass never
+sees its own output through state management, and the next argument can only use what
+has been filed by then. No context changes during a pass. Cuts obey MARK-4. [G7, P1, P3,
+A3, H5.10]
 
-Correctly rejected model emissions follow CLASS-9. Retaining recent output in the
-argument does not license a cut that discards material still owed to the store.
-In normal flow, classifier delay is measured rather than treated as component
-failure. At a cut, the declared wait bound under CLASS-8 and MARK-4 ends the wait.
-Gate input has no conformance check under GATE-1. [L1, D1, A3, P3, V3:4]
+Retaining recent output in the argument does not license a cut that discards material
+still owed to the store. In normal flow, classifier delay is measured rather than
+treated as component failure. At a cut, the declared wait bound under CLASS-8 and MARK-4
+ends the wait. Gate input has no conformance check under GATE-1. [L1, D1, A3, P3, V3:4]
 
 **CAP-5.** Every arrangement offered by these primitives loads from its declaration
 without an edit to the harness. A required harness edit identifies a new mechanic,
@@ -204,8 +203,8 @@ capabilities that depend on it. This charter states the target and does not clai
 that the prerequisite is implemented. [G6]
 
 **FLOW-8.** Nothing the loop authors reaches the argument without its own trace event
-first. This includes the restatement request under CLASS-9, the compaction request under
-STRAT-2, and step instructions under PLAN-4. Each event passes the tap, and the
+first. This includes the compaction request under STRAT-2 and step instructions under
+PLAN-4. Each event passes the tap, and the
 partition decides admission from the copy under the same rules as any other event. A
 loop instruction is not gate input, because the loop is not an outside sender. The
 assembled argument is still recorded under FLOW-3. Reason: the loop's instructions must
@@ -230,7 +229,7 @@ feed or requiring an inference from the assembled argument. [D5, G7, H1]
   (`state-management-spec-15` section 1). Normal output lag alone is not failure. At
   a cut, filing pending past the cut wait bound is missing. [L1, D1, R5, A3, P3]
 - The loop-authored instruction event and its ordering before placement, including
-  restatement, compaction, and step instructions. Admission remains the declaration's
+  compaction and step instructions. Admission remains the declaration's
   decision on the copy. [D5, G7]
 
 ## 3. The tee and the partition
@@ -266,8 +265,8 @@ Reason for save points: filing a copy of state puts the state inside itself. The
 configuration and tuple describe deployment, not retained content. The system prompt
 enters through the seed and is read at boot under PROMPT-1. Boot does not copy it
 through the tee or file it again. No carve-out copies turnless `message.system` whole
-regardless of the declaration. There is no rejected-emission kind. [D3, G7, C3, R2, A3,
-B1, B2, B4, G3, H3, P:rulings/tee]
+regardless of the declaration. [D3, G7, C3, R2, A3, B1, B2, B4, G3, H3,
+P:rulings/tee]
 
 **TAP-4.** The tee yields the material selected from its copy without rendering a
 store-ingest frame or owning the carry. Classification labels that material, where
@@ -313,10 +312,9 @@ has its own interface, and a generic read-and-write service would fit none well.
 and the classification required for filing. The store performs the write and exposes the
 result needed to enforce FLOW-4. Neither the tee nor a sort performs that write. Reason:
 admission authorizes retention, while the store alone owns filing and can establish
-whether it succeeded. The loop does not carry a correctly rejected block to this seam.
-Model-emission restatement follows CLASS-9. The pre-agent seeding exception is chartered
-at the persistence seam under PERSIST-5 and does not transfer write ownership from the
-store. [H1, H5.1, G2, G4, A3, B1]
+whether it succeeded. The pre-agent seeding exception is chartered at the persistence
+seam under PERSIST-5 and does not transfer write ownership from the store. [H1, H5.1,
+G2, G4, A3, B1]
 
 **SEAM-3.** The read seam carries a structured query and returns held content with
 its index fields, turn order, and source spans. The store performs the read. The
@@ -616,36 +614,39 @@ P:walk/rung-6]
 
 **CLASS-1.** The meaning protocol has four properties: standardized, short declarative
 sentences, classifiable, and a verb bound to its noun under a governing condition.
-The elected instance is STE100 with a closed set of computing verbs. Reason: regular
-emission makes the clause and its action mechanically findable and its labels
-finite, so the same structure supports filing and retrieval. [H5.5, H6,
-P:rulings/meaning-protocol]
+The elected instance is STE100 with a closed set of computing verbs. The decoder owes no
+STE emission of its own. Whether and how a loop's answer is STE is the loop's: the model
+writes it with the adapter attached, or a translate ask produces it. The default loop
+answers in STE (`state-management-spec-15` section 1, VB-LOOP). Reason: regular text
+makes the clause and its action mechanically findable and its labels finite, so the
+same structure supports filing and retrieval, and the turn is the operator's
+composition. [H5.5, H6, P:rulings/meaning-protocol]
 
-**CLASS-2.** STE100 is both the decoder's emission contract and the product's election
-for filing by verb. The verb set is closed and fixed at load. Keys are generated from
-that list without a model. The classifier finds each sentence's verb and binds it to the
-noun acted on, with its condition and pointer to the span. Reason: the narrow parsing
-job bounds its cost. Output filing is owed before the cut under CLASS-6. Gate input is
-not checked under GATE-1. [D6, H5.5, P3]
+**CLASS-2.** STE100 is the product's election for filing by verb, and the decoder owes
+no STE emission of its own under CLASS-1. The verb set is closed and fixed at load. Keys
+are generated from that list without a model. The lookup finds each verb and the noun
+it acts on, as pairs in text order (`state-management-spec-15` section 5). Reason:
+the narrow parsing job bounds its cost. Output filing is owed before the cut under
+CLASS-6. Gate input is not checked under GATE-1. [D6, H5.5, P3]
 
 No declaration elects the classifier. The lookup stands in every agent and runs where a
-loop's `lookup` ask runs it (`state-management-spec-15` section 1, VB-LOOP). The model's
-output reaches it as STE where the loop asks a `translate` on the decode's intent, and
-the store files by verb only where a behaviour row names a save, under STORE-2. Reason:
+loop's `lookup` ask runs it (`state-management-spec-15` section 1, VB-LOOP). Model
+output reaches it as the loop's answer holds it, and the store files by verb only where
+a behaviour row names a save, under STORE-2. Reason:
 STE allows only its approved verbs and the domain vocabulary, so finding the pair is a
 lookup and not a model's judgment (`state-management-spec-15` section 5).
 [CLASS-3, STORE-2]
 
-**CLASS-3.** Classify-on-write ships for the model's own STE100 output, including tool
+**CLASS-3.** Classify-on-write ships for the model's own output, including tool
 requests. A tool return is not classified and completes its pair by matching its
 send. Reason: a tool request is model output, while the return's role is completion
 of the already identified communication. [H5.5, H5.7]
 
-Classify-on-write runs where a loop composes it: a `translate` ask on the decode's
-intent, then a `lookup` ask on the `model_output` side, as the default loop's stages 6
-and 7 do (`state-management-spec-15` section 1, VB-LOOP). Where a loop asks no lookup on
-the model's output, nothing of it is classified or filed by verb, and the trace still
-holds every emission. [CLASS-2, CLASS-10, STORE-2]
+Classify-on-write runs where a loop composes it: a `lookup` ask on the `model_output`
+side, reading the loop's answer as it holds it (`state-management-spec-15` section 1,
+VB-LOOP). Where a loop asks no lookup on the model's output, nothing of it is
+classified or filed by verb, and the trace still holds every emission. [CLASS-2,
+CLASS-10, STORE-2]
 
 **CLASS-4.** One classifier and one label scheme serve every side. The lookup of
 `state-management-spec-15` section 5, told which side it reads, reads gate input, model
@@ -672,24 +673,21 @@ it stable over time. [H5.5, H8]
 
 **CLASS-6.** The classifier's C_tail is a temporal filing budget, not the decoder's size
 limit. Output classification and filing must complete before a cut drops material still
-owed to the store. Correctly rejected model blocks owe no filing under MARK-4. Normal
-output lag alone is not component failure. The loop bounds its filing wait at a cut
-under CLASS-8 and MARK-4. Filing pending past the cut wait bound is missing, while delay
-under that bound remains a measurement. Gate input has no conformance check on the
-turn's critical path under GATE-1. A loop's own asks are bounded by its loop, and one
-match's time is measured and reported (`state-management-spec-15` sections 1 and 7,
-VB-TIME). The spec measures how far filing lags and for how long. Reason: recent output
-is already available in the argument. Growing filing lag shows an overloaded tuple, and
-the bounded wait keeps pending filing from blocking the model forever. [L1, D1, D6, P3,
-V3:4, B7, H7.1 item 2]
+owed to the store. Normal output lag alone is not component failure. The loop bounds its
+filing wait at a cut under CLASS-8 and MARK-4. Filing pending past the cut wait bound is
+missing, while delay under that bound remains a measurement. Gate input has no
+conformance check on the turn's critical path under GATE-1. A loop's own asks are
+bounded by its loop, and one match's time is measured and reported
+(`state-management-spec-15` sections 1 and 7, VB-TIME). The spec measures how far filing
+lags and for how long. Reason: recent output is already available in the argument.
+Growing filing lag shows an overloaded tuple, and the bounded wait keeps pending filing
+from blocking the model forever. [L1, D1, D6, P3, V3:4, B7, H7.1 item 2]
 
 **CLASS-7.** Several decoder candidates are measured under one declared tuple for
 STE100 emission fidelity under load and over a long task, acceptance of STE100 input,
 and use of recall verbs. The best performer on that evaluation is selected. If it
 needs refinement, one fine-tune covers all three. Reason: these are three uses of
-one protocol, not independent behaviors. Each rejection under CLASS-9 counts against
-STE100 performance. Cross-rejection correlation and original/correction pairing
-belong to Weaver analysis, not to this classifier. [H7.1 item 3, A4]
+one protocol, not independent behaviors. [H7.1 item 3, A4]
 
 **CLASS-8.** A component failure of the lookup, such as being unable to read its
 tables, or of the STE adapter's SPU, halts the agent loudly on the trace under FLOW-4.
@@ -703,46 +701,33 @@ agent. Delay under the bound stays a measurement and is never failure. The bound
 unit are spec values set by measurement. Reason: normal lag is evidence the operator
 needs, but pending filing must not hold a cut forever. [L1, D1, R5, A3, P3]
 
-**CLASS-9.** When the classifier correctly reports that a model-emitted block is not
-STE100, the loop sends that block back to the model with an instruction to restate it in
-STE100. The loop authors the restatement request as its own trace event before it
-reaches the argument under FLOW-8. The corrected statement is an ordinary emission that
-follows the same trace, tee, classification, and store path. A valid correction is
-filed. After the measured retry cap with no valid restatement, the agent fails loudly to
-the user. Reason: the model's emission contract is STE100, and restatement repairs a
-correctly detected emission defect with the loop's instruction explicit in the trace.
-[D5, A3, A4, R6, H5.5, G2]
-
-The rejected block stays on the trace as the decoder emitted it, as part of e under
-OUT-1. A valid correction takes its place in the agent's act, Y. Y is what leaves the
-gate and what the store files, and a correction is never written back into e. This is
-the operator's ruling of 2026-11-01 (ruling A), confirmed on 2026-11-02 (#432). [OUT-1,
-CLASS-10]
+**CLASS-9.** `state-management-spec-15` retires classifier-driven restatement: no
+classifier reports a block as not STE100. The one restatement path is that Spec's:
+where the adapter cannot put a text into STE, it answers `untranslated` to the loop,
+which chooses what follows, a reply asking the sender to rephrase among the choices
+(section 1, VB-LOOP).
 
 **CLASS-10.** A model emission reaches the trace as a normal emission. The tee copies
-it, and the partition selects from that copy. The classifier is the downstream filter at
-the store's door. If it correctly reports that a block subject to STE100 classification
-fails STE100, the loop does not carry that block to the store. The rejected original
-remains on the trace, as does a later ordinary corrected emission. There is no
-rejected-emission kind and no training-pair duty inside the agent. Reason: valid
-rejection keeps nonconforming content out of retained state without hiding it from the
-trace or moving content inspection into the tee. Unclassified tool returns still follow
-their request's pair under STORE-2. [G7, A3, A4, R4]
+it, and the partition selects from that copy. No conformance filter stands at the
+store's door: what the store keeps of an emission is what a behaviour row's save names
+(`state-management-spec-15` section 9, VB-SAVE). The emission remains on the trace
+whole. There is no rejected-emission kind and no training-pair duty inside the agent.
+Reason: retained state holds only what an approved row saves, without hiding anything
+from the trace or moving content inspection into the tee. Unclassified tool returns
+still follow their request's pair under STORE-2. [G7, A3, A4, R4]
 
-The trace keeps the model's emission, e. Where repair or the outbound sort changes what
-the agent emits, each change is recorded on the trace beside e, and the result is the
-act Y of OUT-1. Y is what leaves the gate and what the store files. The classifier,
-where one runs, reads e. This is the operator's ruling of 2026-11-01 (ruling A),
-confirmed on 2026-11-02 (#432). Reason: the gap between e and Y records every change the
-agent made and is the training signal, so neither may stand in for the other. [OUT-1,
-CLASS-9, STORE-2]
+The trace keeps the model's emission, e. Where the outbound sort changes what the agent
+emits, each change is recorded on the trace beside e, and the result is the act Y of
+OUT-1. Y is what leaves the gate and what the store files. This is the operator's
+ruling of 2026-11-01 (ruling A), confirmed on 2026-11-02 (#432). Reason: the gap between
+e and Y records every change the agent made and is the training signal, so neither may
+stand in for the other. [OUT-1, STORE-2]
 
-The filter rejects a non-STE100 block regardless of whether it is a careless emission
-or attempted prompt injection. STE100 conformance is not itself a safety decision:
-the classifier binds verbs, nouns, and conditions rather than judging the intent of a
-well-formed instruction. The safety-classifier seam remains separate. An operator
-could declare an agent whose task material is injection content, but that mechanism
-is outside this first release's STE100 input contract. [A3, H5.5, H0]
+Every source is declared, and that is the safety (`state-management-spec-15` section 1,
+VB-ROUTE). The tripwire holds a turn for a person and classifies nothing more (section
+6 there). A safety classifier remains a separate seam, for its own Spec. An agent whose
+task material is injection content is declared as any agent is: its source is routed
+to a loop the operator lays. [A3, H5.5, H0]
 
 ### 7.1 Input at the gate
 
@@ -786,16 +771,8 @@ its own Spec. [B5, H1]
 - Measured value and unit: the declared wait bound at a cut. The bound applies in the
   decoder pause and a result pending past it is missing. [D1]
 - Measured election: the decoder evaluation and selected model, with any refinement
-  covering the whole protocol and counting each rejected emission. [H7.1 item 3, A4]
-- Measured value: the restatement retry cap. [R6]
+  covering the whole protocol. [H7.1 item 3, A4]
 - The detailed verb dictionary and recall verbs. [H7.2 item 3]
-- Result formats separating accepted bindings, a valid STE100 defect, and component
-  failure. Pending work and a terminal missing result must be distinguishable without
-  treating normal output lag as failure or extending a cut beyond its declared
-  bound. [L1, D1, A3, P3]
-- Restatement request and result handling sufficient for the loop's retry cap.
-  The loop's request has its own trace event before placement. Original/correction
-  pairing for analysis is outside the agent. [D5, A4, R6]
 
 ## 8. The tool-call pair lifecycle
 
@@ -997,7 +974,7 @@ gate checks that document against the required duties below. Reason: the return 
 conforming system prompt as a deployment gate. No separate reason for that gate is
 supplied. [V3:5]
 
-**PROMPT-3.** The STE100 system prompt must teach all nine duties below. They are
+**PROMPT-3.** The STE100 system prompt must teach all eight duties below. They are
 elected requirements, including the three additions accepted by B10. Reason: these are
 the model behaviors needed by the filing, retrieval, plan, and compaction contracts.
 Teaching them does not transfer enforcement from the loop and harness to the model.
@@ -1005,12 +982,11 @@ Teaching them does not transfer enforcement from the loop and harness to the mod
 
 | Duty to teach | Governing requirement and source |
 | --- | --- |
-| Emit STE100 with the closed verb set, including tool requests | CLASS-1 through CLASS-3, H5.5 |
+| Answer in STE with the closed verb set, including tool requests, where its loop attaches the adapter | CLASS-1 through CLASS-3, H5.5 |
 | Use recall verbs to reach history | READ-3, P1 |
 | Flag material forward with a statement whose condition names a later stable step ID | PLAN-3, REV4 |
 | Keep to the locked plan, never edit it, and return to the user when work does not fit | PLAN-5, PLAN-6, REV4 |
 | Treat a step as closed only when mechanical review passes | PLAN-2, REV4 |
-| Restate a block in STE100 when the loop returns it as rejected | CLASS-9, A3 |
 | Accept and use STE100 input and placed history | CLASS-4, CLASS-7, B10 |
 | Produce the initial step-by-step STE100 plan when the operator instructs it | PLAN-1, B10 |
 | Produce the STE100 summary when the loop requests wall compaction | STRAT-2, B10 |
@@ -1065,17 +1041,15 @@ the span boundaries. The representation of both boundaries remains for spec.
 [V3:4, P1]
 
 **MARK-4.** No cut may drop material still owed to the store before that material is
-filed. A model block correctly rejected by the classifier owes nothing to the store: its
-disposition is on the trace, so it may be cut without waiting for filing. A cut occurs
-between passes at a natural decoder stop, when no other compute runs, with valid N. In
-the preceding pause, the loop waits for the filing owed by retained material up to a
-declared bound. Filing still pending past that bound is missing under CLASS-8, and
-FLOW-4 halts the agent instead of allowing the cut or continuing the wait. The bound
-and its unit are spec values set by measurement. A filing wait in the pause is not a
-decoder stall, but added wait is wall time under COST-4. Reason: valid material must
-remain recoverable, rejected material has a recorded disposition, an active pass must
-not see context change, and pending filing must not hold the cut forever. [D1, B7, B9,
-B5, V3:4, P3, H5.10]
+filed. A cut occurs between passes at a natural decoder stop, when no other compute
+runs, with valid N. In the preceding pause, the loop waits for the filing owed by
+retained material up to a declared bound. Filing still pending past that bound is
+missing under CLASS-8, and FLOW-4 halts the agent instead of allowing the cut or
+continuing the wait. The bound and its unit are spec values set by measurement. A filing
+wait in the pause is not a decoder stall, but added wait is wall time under COST-4.
+Reason: valid material must remain recoverable, an active pass must not see context
+change, and pending filing must not hold the cut forever. [D1, B7, B9, B5, V3:4, P3,
+H5.10]
 
 **MARK-5.** After load, mark creation and closure take the one feed: trace, tee, loop,
 and store. The seed tool inserts the system-prompt end mark before the agent exists.
@@ -1101,9 +1075,8 @@ placement changes. No identity encoding is elected here. [B8]
   including spans that have been placed again at the tail. [V3:4, H7.2 item 1]
 - The loop's cut-readiness check: decoder stopped, required filing complete, and no
   competing compute at the cut. Filing uses the preceding pause, so the condition
-  cannot prohibit the classification needed to finish that filing. Correctly rejected
-  material owes no filing, and its recorded disposition must be distinguishable from
-  pending work. A result still pending past the declared cut bound is missing, and
+  cannot prohibit the classification needed to finish that filing. A result still
+  pending past the declared cut bound is missing, and
   the loop halts under FLOW-4. [D1, B7, V3:4, P3]
 - Measured value and unit for the cut wait bound, shared with CLASS-8, and its
   enforcement and trace representation in the pause. [D1]
@@ -1243,11 +1216,11 @@ shows an overloaded tuple, cut wait reveals a limit on filing, and selection mis
 test whether retained material reaches the decision. These measurements stay off the
 residue path. [L1, D1, D6, D7, B9, P3, P1, H3]
 
-**COST-5.** The trace supplies the CLASS-9 restatement-cap rate per task, and store
-wait time per turn with disk waits identifiable, including those caused by memory
-pressure. Reason: the STE100 exchange and no-disk-wait claims need evidence of
-task obstruction and turn waits, not only their declarations. Measurements remain off
-the residue path under TAP-3. [D7, H3]
+**COST-5.** The trace supplies the rate of `untranslated` records per task
+(`weaver-trace-Spec` section 3, `turn.path`), and store wait time per turn with disk
+waits identifiable, including those caused by memory pressure. Reason: the STE exchange
+and no-disk-wait claims need evidence of task obstruction and turn waits, not only their
+declarations. Measurements remain off the residue path under TAP-3. [D7, H3]
 
 ### Open for spec
 
@@ -1259,7 +1232,7 @@ the residue path under TAP-3. [D7, H3]
 - Units and event forms for lag distance and duration, injection-budget overflow, and
   selection misses, including how a miss becomes observable. These measurements
   remain on the trace, not in residue. [D7, P3, P1]
-- Trace measures for cut wait and bound outcomes, per-task restatement-cap rates, and
+- Trace measures for cut wait and bound outcomes, per-task `untranslated` rates, and
   per-turn store waits with disk attribution, including memory pressure. Methods and
   encodings are spec. [L1, D1, D6, D7]
 
@@ -1275,11 +1248,13 @@ to the spec. No numeric threshold is elected here. Reason: the falsifiers must t
 behavior under the conditions of the deployment rather than impose numbers from the
 critique. [D7, V5:5]
 
-**FALS-2.** The STE100 exchange required by CLASS-9 is falsified as a usable task
-protocol if model restatement caps occur often enough that the agent cannot do its
-task. Gate input is never refused under GATE-1, so no refusal rate is measured. The
-trace measure is the restatement-cap rate per task under COST-5. Reason: a mechanically
-enforced protocol fails its purpose if its repair burden prevents the task. [D7 item 1]
+**FALS-2.** The STE exchange of the loops' `translate` asks is falsified as a usable
+task protocol if texts the adapter cannot put into STE occur often enough that the
+agent cannot do its task. Gate input is never refused under GATE-1, so no refusal rate
+is measured. The trace measure is the rate of `untranslated` records per task under
+COST-5: the `turn.path` record that each such ask's `loop.ask` follows
+(`weaver-trace-Spec` section 3, `state-management-spec-15` VB-LOOP). Reason: a protocol
+fails its purpose if the rephrasing it asks for prevents the task. [D7 item 1]
 
 **FALS-3.** STORE-1's no-disk-wait claim is falsified if any store operation on a turn
 waits on disk, including through memory pressure. The trace measure is store wait time
@@ -1308,7 +1283,7 @@ A recorded lag can remain normal flow while supplying evidence against FALS-5. [
 
 - Tuple, task workload, observation interval, rate denominators, and measured
   thresholds for protocol usability and sustained filing pace. The PRD elects no
-  fixed restatement-cap rate or timeout for cuts. [L1, D7, D1]
+  fixed `untranslated` rate or timeout for cuts. [L1, D7, D1]
 - Identification of a filed-but-unplaced fact needed at a decision, relating selection
   misses to the preceding cut through the existing trace floor. [D7, P1]
 - Measurement of store wait and its disk contribution, including memory pressure,
@@ -1329,7 +1304,7 @@ laid for it under GATE-1. [H5.9, H6, A1, A2, P1, P3, B1, B2, B5, D1, D2, D6, L1]
 | Leave in place, reminder, cut at the step boundary | First | Declared strategy, no saved buffer entries |
 | Seed, whole-store dump, and reinjection | First | Ordinary three-file save points, with the governing files added at weaver-state STATE-GOVERNING's cutover, and A/B verification for every load |
 | System-prompt boot read | First | Read and place through the prompt's end mark before the user channel opens |
-| STE100 lookup on every side | First | The lookup over the laid vocabulary where a loop's ask runs it (`state-management-spec-15` section 5), model restatement for output, measured lag, and bounded filing waits at cuts |
+| STE100 lookup on every side | First | The lookup over the laid vocabulary where a loop's ask runs it (`state-management-spec-15` section 5), measured lag, and bounded filing waits at cuts |
 | Tool-call pair lifecycle | First | Every opened pair reaches an end |
 | Structured retrieval and harness-driven injection | First | Deployment enable control, injection budget, and declared selection under P1 |
 | KV caching | Next | First release proves out |
@@ -1446,12 +1421,12 @@ to Weaver analysis in its separate repository and is outside this serving-operat
 charter. In that replay mode the front gate is off, the trace drives inputs, and the
 purpose is to inspect model distributions at each decision point. Reason: replay is
 analysis, not serving operation. It grants no exception to the serving single-feed
-rule. Pairing rejected originals with corrections and correlating rejections belong
-to Weaver analysis, which reads the trace outside the agent. Sink durability belongs
-to the trace charter and is owed there. An agent for analyzing injection material
-would require a later declared mechanism outside this release's STE100 input contract.
-Reason: these are analysis, trace-custody, and later input duties rather than the
-state-management primitives chartered here. [H8, H5.5, R7, A3, A4, A5]
+rule. Sink durability belongs to the trace charter and is owed there. An agent for
+analyzing injection material is declared as any agent is: its source is routed to a loop
+the operator lays, and every source is declared, which is the safety
+(`state-management-spec-15` section 1, VB-ROUTE). Reason: these are analysis,
+trace-custody, and later input duties rather than the state-management primitives
+chartered here. [H8, H5.5, R7, A3, A4, A5]
 
 The deferred query seam does not charter drey or elect the source or admission policy
 of its future offerings. The three capability properties in section 4 remain

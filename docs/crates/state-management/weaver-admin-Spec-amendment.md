@@ -635,7 +635,7 @@ section 7's uid, run-lock and pidfd checks. Refuse absent/diagnostic/nonserving 
 nonresting state, leave, save or another pending update with OutOfOrder,
 ActivityNotAtRest or the existing lock refusal as applicable. Observation is not a grant
 to bypass the worker's own check when it receives the directive. Derive the update wait
-from LoadFacts.state.Serving.state_management.ste100.decision_wait. Start admin's wait
+from LoadFacts.state.Serving.state_management.decision_wait. Start admin's wait
 at sending PlanUpdate, never from a mutable declaration. Send the exact document string,
 digest and cause with a new existing-channel exchange ordinal. [PLAN-6, CLASS-8]
 
@@ -691,16 +691,13 @@ summary policy. All requested work consumes the same loaded wind-down bound. No 
 partial result restarts that bound. Admin's existing forced-join and containment rules
 still apply. [CLASS-8, PERSIST-4, R20-18]
 
-Correct repair exhaustion adds the S5 completion case with turn.closed stopped for an
-operation refusal, then S6. It is not a component failure, changes no forced flag by
-itself and answers no world dialer. Healthy capture still waits for every owed accepted
-statement and pair disposition. A component failure continues to S8b with no publication
-under R3. Reason: the model's emission contract applies to wind-down without changing
-who owns the leave or its clock. [CLASS-8, CLASS-9, PERSIST-4, FLOW-4, R3]
+Healthy capture still waits for every owed pair disposition. A component failure
+continues to S8b with no publication under R3. There is no repair exhaustion case: no
+classifier asks for a repair, and the repair cap is retired. [PERSIST-4, FLOW-4, R3]
 
 | Claim | Instrument | Protective change that must fail |
 | --- | --- | --- |
-| ADMIN-WIND-DOWN | S5 row test with conformance cap, forced join and failed classifier | Treat the cap as a broken seam, restart the wind-down bound or publish after component failure |
+| ADMIN-WIND-DOWN | S5 row test with a forced join and a component failure | Restart the wind-down bound or publish after component failure |
 
 ## 8. Open elections
 

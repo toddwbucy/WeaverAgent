@@ -119,13 +119,13 @@ another update. Otherwise the existing lifecycle refusal names out_of_order. It 
 queue behind a running turn or tool review. LifecycleAnswer::PlanUpdated contains {plan:
 PlanRef, source: SourcePosition}. A new explicit PlanUpdateRefused contains
 {case:PlanUpdateCase,detail:String,rejected_blocks:Vec<DecimalU64>,
-read_code:ReadRefusalCode-or-null}, with cases malformed_plan, stale_plan, non_ste100,
+read_code:ReadRefusalCode-or-null}, with cases malformed_plan, stale_plan,
 invalid_category, invalid_group, closure_changed, wrong_seed, plan_exists,
 counter_exhausted, template_rejected and read_refused. All fields are required.
 read_code is nonnull only for read_refused under PLAN-PREFLIGHT-READ, and null for
 all other cases. Invalid root cause uses the existing lifecycle refusal. detail is
-diagnostic text, never a machine-coded extra case. rejected_blocks is ordered source
-block indices for non_ste100 and empty for every other case. Admin logs the answer
+diagnostic text, never a machine-coded extra case. rejected_blocks is empty in every
+case. Admin logs the answer
 and prints it through its existing one-answer interface. [PLAN-6, FLOW-4]
 
 The wait uses the loaded decision-wait bound from Spec 02 from worker acceptance through
@@ -133,9 +133,8 @@ its last required read and trace record, including the committed plan-summary re
 Admin carries that bound from the run's loaded facts, not a mutable draft, and its
 timeout ends the exchange without claiming the update did not commit. The worker traces
 the outcome before the answer. A lost answer is resolved by show's committed PlanSummary
-and the receipt trace, never blind retry. A correctly rejected document refuses the
-operation and leaves the agent running. Component failure follows the foundation latch.
-[CLASS-8, PLAN-6, FLOW-4]
+and the receipt trace, never blind retry. Component failure follows the foundation
+latch. [CLASS-8, PLAN-6, FLOW-4]
 
 **PLAN-ADMISSION-REFUSAL.** Trace-before-answer also applies when a fully received,
 well-formed PlanUpdate opener is judged and refused before plan-operation admission.
@@ -256,8 +255,7 @@ exact operator file bytes on the trace and has no selectable projection. message
 role user and only Text blocks. The task, when present, is block zero. Instructions
 follow in supplied order, starting at zero when replacement has no task. authorize holds
 its task block alone. Empty text and an empty supplied step vector refuse. The partition
-must select every block and the context sidecar. Classify before model access. A correct
-rejection returns non_ste100 with the rejected block indices and no plan effect.
+must select every block and the context sidecar. Classify before model access.
 Accepted statements may remain as proposals. Neither the trace nor held statements roll
 back. [PLAN-6, FLOW-1, GATE-1, CLASS-10]
 
@@ -268,9 +266,8 @@ task strings replaced by block indices and StepDraft replaced by PlanInputStep
 The context holds no task or instruction text. Indices enumerate exactly the Message
 blocks in the order above, with no alias or unused block. Block zero's filing holds this
 context with effect null. All other blocks have both members null. Trace document bytes
-retain the original hash identity even if some text was rejected. A rejected block
-cannot supply a later effect. Reason: the metadata must not become a second path for
-unclassified instructions. [PLAN-6, CLASS-10, STORE-3, TAP-4]
+retain the original hash identity. Reason: the metadata must not become a second path
+for unclassified instructions. [PLAN-6, CLASS-10, STORE-3, TAP-4]
 
 After all required receipts, preflight the change against plan_current. Author a new
 certified plan.event, channel internal, origin loop, turnless for operator updates, with
@@ -278,8 +275,7 @@ certified plan.event, channel internal, origin loop, turnless for operator updat
 Source references name the operator event's filed blocks. Only a private
 AcceptedPlanUpdate grant from the root coordination handler can construct an
 operator-change effect. The store checks those references and the expected revision
-atomically. A correct rejection of this certified text fails the operation visibly,
-never grants the effect or halts for conformance. Reason: content and its materialized
+atomically. Reason: content and its materialized
 plan both take the one feed. [PLAN-6, FLOW-8, SEAM-2]
 
 **PLAN-EFFECT.** StatementEffect gains plan:PlanEffect beside mark:MarkEffect. Both
@@ -304,19 +300,18 @@ groups, task text and preserved_closures come from the referenced operator conte
 another effect field. The store verifies all required blocks of that event are held
 under its scheme. Each supplied step block has exactly one binding. Model candidate
 references equal the complete effective statement list from one proposal operation.
-Valid corrections may have later source IDs. The harness's private proposal grant proves
-that derivation, and the store verifies every held reference. No raw one-emission
-restriction may reject a valid repaired proposal. [PLAN-1, PLAN-6, CLASS-9]
+The harness's private proposal grant proves that derivation, and the store verifies
+every held reference. [PLAN-1, PLAN-6]
 
 Authorize allocates the next PlanId at revision one, status authorized, no steps. Its
 model lock consumes that same authorization and PlanRef once, without changing
 categories. An invalid candidate leaves it unconsumed and returns a typed plan-break
-outcome. The caller owns any turn response. Rejected text still follows CLASS-9. A
-supplied create allocates the next PlanId at revision one directly. Both require no
-unfinished current plan. The allocator is the mark coordinator, using plan_current and
-marks reads, and allocation becomes durable only with the receipt. New step IDs start at
-MAX held step_local_id plus one, assigned in instruction order. Overflow refuses before
-authoring an effect. A committed ID is never reused. [PLAN-1, PLAN-5, MARK-6]
+outcome. The caller owns any turn response. A supplied create allocates the next PlanId
+at revision one directly. Both require no unfinished current plan. The allocator is the
+mark coordinator, using plan_current and marks reads, and allocation becomes durable
+only with the receipt. New step IDs start at MAX held step_local_id plus one, assigned
+in instruction order. Overflow refuses before authoring an effect. A committed ID is
+never reused. [PLAN-1, PLAN-5, MARK-6]
 
 A replacement matches the current PlanRef and increases revision by one. It cannot
 recycle retired step IDs. Preserved closure requires the same instruction bytes,
@@ -702,7 +697,6 @@ receipt changes the state. [PLAN-1, PLAN-2, PLAN-5, PLAN-6]
 | Locked | record_break | Broken, no fabricated closure |
 | At rest | Root replace/answer_break | Guard expected revision, supersede and insert next revision |
 | Any busy operation | Second operation | Busy with ownership returned, no queued mutation |
-| Any | Correct STE100 defect | Operation refusal, no component halt |
 | Any | Refused filing, component failure or model-blocking expiry | Foundation latch, no successful result |
 | Any | Stop/leave before effect admission | Cancel request, no new effect |
 | Any | Stop/leave after effect admission | Settle admitted disposition, preserve any committed receipt |

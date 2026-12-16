@@ -135,15 +135,14 @@ has role user, one Text block and context is the MarkEffect. Its partition rule 
 message.content.text[0] or its wildcard and context="context". The tee copies that
 sidecar as bytes, without interpreting it. The loop constructs StatementEffect only
 after the load-certified statement passes. The store checks it against the copied
-context. No message bytes are hidden in the sidecar, and no rejected sibling can be
-stored through it. [TAP-1, CLASS-2, FLOW-8, MARK-5]
+context. No message bytes are hidden in the sidecar. [TAP-1, CLASS-2, FLOW-8, MARK-5]
 
 **CLOSE-DISPOSITION.** Before authoring an end, settle every candidate's disposition
-through the frozen frontier. The store includes only filed work. A correctly rejected
-block is absent and owes nothing. Every pair linked from a selected request must be
-terminal and filed before a span closes or retires. A model-blocking request uses the
-enclosing decision or cut bound. No unfiled member is named optimistically, and no
-separate clock is started. [MARK-4, CLASS-8, FLOW-4, PAIR-4]
+through the frozen frontier. The store includes only filed work. Every pair linked from
+a selected request must be terminal and filed before a span closes or retires. A
+model-blocking request uses the enclosing decision or cut bound. No unfiled member is
+named optimistically, and no separate clock is started. [MARK-4, CLASS-8, FLOW-4,
+PAIR-4]
 
 **MARK-STORAGE.** The store-owned initial catalog defines span, span_prefix and
 span_member. span holds parent, kind, status, open/end source IDs and optional
@@ -328,11 +327,11 @@ pressure. The values stay open until qualified under Spec 09. [PLACE-3, PLACE-4]
 a token vector. Each completed decode exchange contributes its canonical delta, the
 returned canonical assistant message, unit/source occurrences and the SPU's resident
 count at close. Open contributes the prefix count. A journal entry is usable only after
-the generation's whole answer, when the terminator is resident. Spec 02's rejection
-status and Spec 05's pair state are annotations, not changes to that recorded message. A
-cut removes logical content past its mark and physical boundaries past N. Unchanged
-content between N and the mark remains as rebuild. Reason: an append-only session is not
-a fresh rendering of its whole history. [PLACE-5, PLACE-6, MARK-6]
+the generation's whole answer, when the terminator is resident. Spec 05's pair state is
+an annotation, not a change to that recorded message. A cut removes logical content past
+its mark and physical boundaries past N. Unchanged content between N and the mark
+remains as rebuild. Reason: an append-only session is not a fresh rendering of its whole
+history. [PLACE-5, PLACE-6, MARK-6]
 
 **MESSAGE-MAP.** The journal's logical layout is an ordered sequence of canonical
 Message occurrences. Allocate a checked message_id starting at one for each new delta
@@ -543,7 +542,7 @@ completes or refuses. [MARK-4, CLASS-6, CLASS-8]
 | --- | --- | --- |
 | RunningTurn | Cut requested | Record request, defer to turn close, no Flush |
 | BetweenTurns | Valid requested mark | Start one deadline, freeze obligations, Draining |
-| Draining | Correct rejection or unselected item | Keep disposition, remove from owed set, remain |
+| Draining | Unselected item | Keep disposition, remove from owed set, remain |
 | Draining | Filing receipts and closure complete | Stop remaining scheduling, Quiescing |
 | Quiescing | No outstanding compute | Measure exact proposed suffix, Measuring |
 | Measuring | Fit and position checks pass, nonempty suffix or method flush | Issue private CutReady, send chosen operation, Cutting |
@@ -601,11 +600,10 @@ occurrence is registered. [PLACE-3, PLACE-5, MARK-6, R20-16]
 classifier process stands to admit: the lookup of `state-management-spec-15` section 5
 replaces it, and runs only on the text a loop's `lookup` ask hands it or on an action's
 answer (VB-LOOP, VB-MATCH), never inside this composite. For pending Text, require its
-normal filing receipt before constructing a unit. The composite performs no restatement.
-Held units retain their checked read/receipt proof and are not filed again. Reuse a
-filing receipt already owned by the ledger. Tool returns remain pair blocks, and the
-boot prompt is never filed or appended again. [CLASS-2, CLASS-8, STORE-2, STORE-8,
-PROMPT-1, MARK-4, R20-3, R20-15]
+normal filing receipt before constructing a unit. Held units retain their checked
+read/receipt proof and are not filed again. Reuse a filing receipt already owned by the
+ledger. Tool returns remain pair blocks, and the boot prompt is never filed or appended
+again. [CLASS-2, CLASS-8, STORE-2, STORE-8, PROMPT-1, MARK-4, R20-3, R20-15]
 
 **RELOAD-STATES.** One cut deadline covers drain through the Staged result, with an
 earlier lifecycle deadline winning. It ends when staging completes. The next append uses

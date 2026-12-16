@@ -40,8 +40,14 @@ one byte rule across the shared representations. [STORE-3, SORT-3, MARK-5, SEAM-
 **TYPES-CONFIG.** In config.rs replace the serving StateElection with
 `StateManagementConfig { flow: FlowConfig, start: StateStartConfig, persistence:
 PersistenceConfig, reads: ReadLimits, tools: ToolPolicies,
-placement: PlacementConfig }`. FlowConfig holds `version`, `partition`, `gate_wait`,
-`cut_wait`, `observation_interval`, `backlog`, and `scheme`. MeasuredInterval has the
+placement: PlacementConfig, decision_wait: MeasuredWait }`. FlowConfig holds `version`,
+`partition`, `cut_wait`, `observation_interval`, `backlog`, and `scheme`.
+**decision_wait is a member of state-management itself**, on the planning seat's
+ruling of 2026-12-16 that it moves out of the retired ste100 table with the same
+representation and no default: a required MeasuredWait, positive elapsed_ns and a
+nonempty measurement_ref. It still bounds a filing receipt or a placement measurement
+that blocks the next decision. There is no gate_wait: no check runs at the gate
+(`state-management-spec-15` section 5). MeasuredInterval has the
 same positive elapsed_ns and measurement_ref representation as MeasuredWait, but grants
 no timeout. Spec 09's FLOW-COUNTS owns its sampling use. SchemeDeclaration holds
 scheme_id, artifact_sha256, and verbs, an ordered unique list of nonempty closed verb
@@ -79,12 +85,12 @@ attestation, not proof that a benchmark was run. Qualification checks its eviden
 | --- | --- |
 | state-management.flow.version | Literal integer 1 |
 | state-management.flow.partition | Ordered array of PartitionRule, empty allowed |
-| state-management.flow.gate-wait | elapsed-ns decimal string, measurement-ref string |
 | state-management.flow.cut-wait | elapsed-ns decimal string, measurement-ref string |
 | state-management.flow.observation-interval | elapsed-ns decimal string, measurement-ref string, a cadence rather than a wait bound |
 | state-management.flow.backlog | max-pending-blocks and max-pending-bytes positive decimal strings, measurement-ref nonempty string, lag-alarm-turns positive decimal string |
 | state-management.flow.scheme | scheme-id string, artifact-sha256 lowercase 64-hex string, verbs array of strings |
 | state-management.flow.thesaurus | artifact-sha256 lowercase 64-hex string, scheme-id string. Elective: absent elects no thesaurus, under Spec 02 THESAURUS |
+| state-management.decision-wait | elapsed-ns decimal string, measurement-ref string |
 | state-management.start | dump-sha256 lowercase 64-hex string in a published copy |
 | state-management.persistence.save-wait | elapsed-ns decimal string, measurement-ref string |
 | state-management.persistence.snapshot-wait | elapsed-ns decimal string, measurement-ref string, initial explicit value 120000000000 ns under R20-6 |
@@ -116,7 +122,8 @@ state-management parser. The primitive does not interpret an external procedure.
 **state-management.ste100 is retired.** The lookup over the laid vocabulary stands where
 the election and its classifier stood (`state-management-spec-15` sections 0 and 5).
 StateManagementConfig has no ste100 member, and the shared types define no
-Ste100Instruction, RepairCap or classifier model binding. A declaration that carries
+Ste100Instruction, RepairCap or classifier model binding, and no repair cap stands
+anywhere, since no classifier asks for a repair. A declaration that carries
 `[state-management.ste100]`, or any member under it such as model-binding, refuses
 ConfigInvalid naming state-management.ste100, as the old restore table does (below).
 [CLASS-2, CLASS-3, STORE-2]
@@ -1219,7 +1226,7 @@ facts. UnitOccurrenceId cannot stand in for MarkOccurrenceId. [MARK-6, PLACE-5]
 
 ## 7. Open elections
 
-Measured values are gate-wait.elapsed-ns and cut-wait.elapsed-ns. Their measurement
+Measured values are decision-wait.elapsed-ns and cut-wait.elapsed-ns. Their measurement
 method is in the harness amendment. Schema and control vocabulary expansions are named
 dependencies, not an open map for a coder to fill. The scheme declaration is defined
 above. Its production artifact and the tool binding implementation remain owed to
