@@ -253,6 +253,48 @@ CREATE TABLE IF NOT EXISTS series (
 );
 ```
 
+**The `turn` table is a store table, one row per turn**, on the operator's ruling of
+2026-12-16 at 18:43 UTC: it holds each turn's two keys, its channel and its
+conversation, and its loop. **It is a store table, not a declared table**: the store
+stands it at open beside `event` and `field`, no schema file declares it, and a file
+never takes its name (`weaver-types-Spec` section 2.1). `event`, `field`, `message` and
+`part` do not change.
+
+```sql
+CREATE TABLE IF NOT EXISTS turn (
+    run          TEXT NOT NULL,
+    turn         TEXT NOT NULL,
+    event_id     INTEGER NOT NULL REFERENCES event(id),
+    channel      INTEGER,
+    dialer       INTEGER,
+    conversation TEXT,
+    loop         TEXT,
+    PRIMARY KEY (run, turn)
+);
+```
+
+**A `turn` row lands with each `turn.started` that carries `conversation`**, in the
+same transaction as the event row, from the payload's `source`, `loop` and
+`conversation`, which the tee carries under
+every election (`weaver-trace-Spec` sections 3 and 11). `channel` is `source.route`, the
+matched route's `position`. `dialer` is `source.dialer`. `conversation` is the channel's
+current conversation as the operator set it when the turn started, and `loop` is the
+loop's name. `conversation` is null on a channel with no conversation set, and
+`channel`, `dialer`, `conversation` and `loop` are null on Loop 0's own turn, which no
+source opened. **A `turn.started` without `conversation` lands no row**: it was written
+before the table stood (`weaver-trace-Spec` section 3), so the record's own marker
+decides, and no row is ever derived from an older event.
+So every history row reaches its turn's channel and conversation through `(run, turn)`,
+and a turnless event has neither. **The row rebuilds from the record alone**, from its
+`turn.started` by the same marker, so a rebuild stands what a restore holds, a save
+point taken before the table included: its turns' records carry no `conversation`, and
+it restores with an empty `turn` (section 4). **The save point carries `turn`**, on the
+operator's ruling of 2026-12-16 at 18:43 UTC, since a save point is the whole database
+serialized. **The current conversation of
+each channel is not a store row**: it is admin's setting, kept in the territory, and on
+the record as `conversation.set` (`weaver-admin-Spec` section 4, `weaver-trace-Spec`
+section 3). A restore empties it, as every act that may change the routes does.
+
 **What lands typed is what
 the seam's vocabulary names**, per `weaver-harness-state-contract`'s Vocabulary
 clause. A message kind's `role` and `content` are read through the floor's
@@ -378,15 +420,21 @@ types and not check expressions of the file's, which the grammar holds none of. 
 store builds and enforces the schema and holds no
 opinion about it, so a schema is never this crate's to write, repair or extend, and
 nothing on the agent's side changes it: a changed schema is a new agent, so the store
-migrates nothing and rebuilds no holdings under another schema. **The member proves each
-named query at open**: on a scratch connection standing the schema, it prepares the
-query's `sql` under an authorizer (`sqlite3_set_authorizer`) that allows the
-`SQLITE_SELECT`, `SQLITE_FUNCTION` and `SQLITE_RECURSIVE` actions, allows `SQLITE_READ`
-only of a table the laid schema declares or the eponymous `json_each` and `json_tree`,
-and denies every other action and every other read, a read of the store's own tables
-(`event`, `field` and the rest, whose serve restriction binds reads to the opener's
-session) and of the engine's own (`sqlite_schema`, `sqlite_sequence`, `sqlite_stat*`)
-among them. The engine raises `SQLITE_RECURSIVE` for every `WITH
+migrates nothing and rebuilds no holdings under another schema. The one exception is
+the store's own `turn` table, which a save point taken before it lacks: the adoption
+stands it empty (section 4), so that save point restores with an empty `turn` and its
+history carries no keys. Its rows are never derived from the older events. **The member
+proves each named query at open**: on a scratch connection standing the schema, it
+prepares the query's `sql` under an authorizer (`sqlite3_set_authorizer`) that allows
+the `SQLITE_SELECT`, `SQLITE_FUNCTION` and `SQLITE_RECURSIVE` actions, allows
+`SQLITE_READ`
+only of a table the laid schema declares, the eponymous `json_each` and `json_tree`,
+and, on the operator's ruling of 2026-12-16 at 18:43 UTC, the store's `turn`, `event`,
+`message` and `part` across every session the store holds (the standing asks keep the
+opener's bound, and a named query alone reads past it), and denies every other action
+and every other read, a read of the store's other tables (`field`, `measurement`,
+`series` and the rest) and of the engine's own (`sqlite_schema`, `sqlite_sequence`,
+`sqlite_stat*`) among them. The engine raises `SQLITE_RECURSIVE` for every `WITH
 RECURSIVE`, so a recursive common table expression over declared tables proves, a laid
 query walking a declared table's hierarchy, and the engine raises no `SQLITE_READ` for a column of a
 common table expression or a subquery, only for the tables beneath it. The table-valued
@@ -586,7 +634,10 @@ they stood and the `restored` ask answering the refusal. So the engine,
 which adopts lazily and faults on first use, deserializes the image on a scratch
 connection, requires its own check to pass and the event table to stand, reads the
 image's own catalog and last landing and refuses a stamp that disagrees
-with either fact, refuses an image whose catalog, the election's indexes included, is
+with either fact, **stands an empty `turn` table in an image taken before it**, on the
+planning seat's note of 2026-12-16 (an image whose catalog is this crate's earlier one,
+lacking only `turn`, judged against its stamp as taken, before the table is added),
+refuses an image whose catalog, the election's indexes included, is
 not the schema this load stands, so the index set after adoption is exactly this load's,
 and only then swaps the finished image in whole. **A value the stamp cannot represent
 refuses the image and never defaults**: a sequence below zero, which the ingest refuses
@@ -723,7 +774,8 @@ store holds one database for the agent with no boundary of its own between its s
 the asks that read held events, `shape`, `recall`, `replay`, `identity` and `read`, each
 answer within the declared session because that is what each was elected to answer, and
 a further ask may reach across sessions where its definition says so. The `query` ask
-is one: it reads the declared tables, which carry no session, and no event row (below).
+is one: it reads the declared tables, which carry no session, and the store's `turn`,
+`event`, `message` and `part` across every session (below).
 Which sessions an answer reaches is a loop opinion like the typed tables of section 3,
 and it moves with them.
 
@@ -867,7 +919,10 @@ the order `external`, `tool`, `model`, `loop`, `runtime`, `operator`. The member
 each such table's least trusted `origin` at open, from the rows the restore stood, and
 lowers it as it lands a row, and never raises it, so the mark is never more trusted
 than a row the query could have read. Where none of those tables has held a row, the
-answer carries no `origin`, since it holds none of their text.
+answer carries no `origin`, since it holds none of their text. **A query that reads
+`part` is marked `external`** whatever else it reads, since a `part` row holds the
+text of a message, the world's included, and the store keeps no origin on it. The proof
+records the read as it records a read of a table taking appends.
 
 **The time bound is `QUERY_TIME_BOUND`**, 500 milliseconds, a constant of this crate,
 counted from the moment the member reads the ask's frame, the statement's preparation

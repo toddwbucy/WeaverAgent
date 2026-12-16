@@ -1254,6 +1254,49 @@ panel and WeaverAnalysis's reader can be written against it:
   its state table rows; and Spec 07 SCOPE. Spec 02 section 0 and
   `weaver-harness-spu-ste100-contract` section 0 say they are retired in the documents.
 
+**Written in the channels and conversations pull request** (act S15-A, A4,
+2026-12-16, on the operator's rulings of 18:42 and 18:43 UTC):
+
+- `weaver-trace-Spec` section 3: `turn.started` carries `conversation` beside `source`
+  and `loop`, and the thirty-fifth kind, `conversation.set`, records a channel's current
+  conversation at each serving load's opening and at each change. Section 11: the tee
+  carries `turn.started`'s three members and `conversation.set` whole under every
+  election.
+- `weaver-state-Spec` sections 3 and 4: the store table `turn`, landed with its
+  `turn.started`; named queries read `turn`, `event`, `message` and `part`, a read of
+  `part` marked `external`; a save point taken before `turn` restores with it empty.
+- `weaver-types-Spec` section 2.1: `turn` is a name the store holds for itself.
+- `weaver-admin-Spec` sections 2, 3.0, 4 and 9, `weaver-admin-operator-contract`
+  section 8.19 and `weaver-admin-harness-contract` section 3: the root line
+  `set-conversation`, the territory's `conversations`, the enter's `conversations` and
+  the eighth exchange.
+- `weaver-harness-Spec` section 2.5: the harness holds each channel's conversation and
+  writes it on `turn.started`.
+- `weaver-harness-trace-contract` section 3: the harness authors `conversation.set`.
+
+**Written in the remaining retirements' pull request** (act S15-A, A3b, 2026-12-16, on
+the planning seat's rulings of that day on A3's nine items):
+
+- `weaver-trace-PRD` section 3.1: the charter's table and count catch up to thirty-five
+  kinds, `model.context`, the four kinds named above and `conversation.set` among them.
+- Spec 02's body: the classifier's clauses retire in place, and what live documents
+  cite stays, narrowed (scheme custody, structural template checks, the offer slot,
+  the seed certificate, the input's shape refusal, the receipt barrier, the effective
+  emission and the recall read path).
+- The PRD, Specs 05 to 09, the foundation Spec, the charter and contract amendments,
+  and the SPU, state, internal, adapter-binding and admin documents: the election's
+  remaining clauses, classifier repair and the gate check retire, and tool returns
+  cite VB-TOOLS.
+
+**Open after the retirements, each for a ruling:**
+
+- What opens a recall pair, and what supplies its subject, now that no classifier
+  binds a recall verb (Spec 02 RECALL, `weaver-state-Spec-amendment` section 1,
+  `weaver-internal-Spec-amendment` HARNESS-RECALL, `contract-amendments.md` section 2).
+- Statement filings and the plan path, which still take classifier bindings behind
+  the kept refusal of marks and plan effects (Spec 05 PAIR-OPEN and PAIR-FILE, Spec 07,
+  the foundation's catalog), with whether marks come back.
+
 **Carried by the code act of step 3, which names each in its body:**
 
 - `weaver-admin-operator-contract` section 8.16: what `SchemaRefused` names for
@@ -1263,17 +1306,6 @@ panel and WeaverAnalysis's reader can be written against it:
   raised with it before the code act.
 - The code that retires the `state-management.ste100` election, its checker bin and
   every code path gated on it, as the documents written in A3 (above) read.
-- **The election's remaining clauses**: those the retirements' pull request lists as
-  open, in Spec 02's body, the foundation Spec, Spec 09, the charter and contract
-  amendments, Specs 05 and 08 and the two PRDs, each retired in a later pull request
-  once the planning seat's rulings on that list land. Named among them: Spec 02's
-  refusal string, which still reads "Restate the input in STE100"; Spec 05's "Correct
-  statement rejection" row and its decision_wait "from Spec 02"; Spec 06's
-  CLOSE-DISPOSITION fixture "Reject one pending candidate"; Spec 07's "Classify before
-  model access" and `template_rejected`; Spec 09's repair phases and its
-  `load.ste100_binary_sha256` entry of `builds`; the PRD's FLOW-4 and its glossary rows
-  "Classifier failure" and "C_tail of the classifier"; the state amendment's
-  recall-key recognition; and `contract-amendments.md`'s TYPES-CLASSIFIER citation.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,
