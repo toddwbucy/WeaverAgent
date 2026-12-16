@@ -370,9 +370,18 @@ answer, a `read`'s value, a `query`'s rows, a `recall`'s events); for a script, 
 **A decode's tool rounds** run inside the decode, through the gate, and are never shown
 to the loop (`weaver-harness-loop-contract` section 2.3). A tool round's result came
 from past the gate, so it is `external`, and its `message.tool_result` record carries
-it (`weaver-harness-Spec-amendment` HARNESS-AUTHOR). A tool a decode calls is an
-outside process. A script of the `tools` table is the agent's own approved process, run
-from bytes the harness holds, so its output is `tool`. The decode's answer is the
+it (`weaver-harness-Spec-amendment` HARNESS-AUTHOR). **A tool's result is marked by
+where the tool lives**, on the operator's word of
+2026-12-16 at about 14:00 UTC: a tool that is the agent's own internal process gives
+`tool`, linked to what it was given, and a tool past the gate gives `external`. No
+decode's tool round reaches a tool of the agent's own: the harness sends every call it
+runs to the gate, whose one granted tool is the shell, past the boundary, and the loop's
+inward callables are never offered to the model (`weaver-internal-Spec` section 2), so
+a round's result the gate answered is `external`. A call the harness closes in its own
+word, without the gate (a tool not elected, or one killed at a leave), holds none of
+the world's text and takes the harness's own mark, as `tool.call.completed`'s row gives
+it. A script of the `tools` table is the agent's own approved process, run from bytes
+the harness holds, so its output is `tool`. The decode's answer is the
 model's, `model`, and names as its sources the records of
 every tool result it read in its rounds. Where the answer holds a tool result's whole
 bytes, by the held-copy rule above, it takes `external`, since rule 3 applies to that
