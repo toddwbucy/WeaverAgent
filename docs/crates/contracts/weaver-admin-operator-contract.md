@@ -2319,7 +2319,7 @@ agent runs one turn at a time.
 | --- | --- | --- | --- |
 | Held | The tripwire holds the turn at stage 3 | A `release` naming its run and turn | Released: `Released`, naming the answer's line and the uid sudo reports |
 | Held | | A `refuse` naming its run and turn | Refused: `Refused`, naming the answer's line and the uid sudo reports |
-| Held | | `hold_ms` passes on the harness's monotonic clock, or an answer is read after it | Refused: `Refused`, naming `hold_ms`; a late answer is `NotHeld` |
+| Held | | `hold_ms` passes on a clock that counts suspended time | Refused: `Refused`, naming `hold_ms`; an answer read later is `NotHeld` |
 | Held | | A leave the harness receives, graceful or forced | Refused: `Refused`, naming the unload, before the leave goes on |
 | Held | | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | None: the turn ends with the run, and no record of the hold's end is written |
 | Released | A release | Any answer | `NotHeld`. The turn goes on at stage 4 |
@@ -2327,25 +2327,27 @@ agent runs one turn at a time.
 
 **The invariants:**
 
-- **One end per hold.** The harness takes the first of a release, a refusal, `hold_ms`
-  and an unload, and every later answer finds no hold and is `NotHeld`.
+- **One end per hold, the deadline first.** The harness measures `hold_ms` from the
+  hold on a clock that counts suspended time. The first of a release, a refusal, a
+  leave the harness receives and the deadline ends the hold. Whenever the harness runs
+  past the deadline, it ends the hold as `hold_ms`'s at once, before it reads anything
+  else, so an answer read later is `NotHeld` and a leave read later goes on with no
+  hold to refuse. A worker wedged past the deadline ends the hold so when it runs
+  again, or the hold ends with its run.
 - **A hold never releases itself.** Only a `release` naming its run and turn releases
   it.
 - **The trace records the hold's end first**, before the turn goes on or the gate
   answers the dialer. The `Held` record names the run, the turn, the risky words, the
   English and its STE, and the time `hold_ms` ends, so Weaver Web can show the hold from
   the trace. The trace is the worker's alone to author.
-- **No answer takes effect past the hold's deadline.** The harness measures `hold_ms`
-  from the hold on its monotonic clock, and checks the deadline before it honours any
-  answer. An answer it reads after the deadline ends the hold as `hold_ms` does
-  (`Refused`, naming `hold_ms`) and is answered `NotHeld`. A wedged worker may hold a
-  turn past the deadline, the gate's next line still waiting, until it answers again,
-  when the hold ends as `hold_ms`'s, or until its run ends.
-- **A caller clears a hold on the trace's `Released` or `Refused` for it, or on a
-  `NotHeld` answer naming it.** The time the `Held` record names, on the harness's wall
-  clock, is for display: past it no answer can take effect, so a caller may show the
-  hold as lapsed. A worker that dies, or one an escalation ends, writes no record of
-  the hold's end, and its hold lapses with its run.
+- **A caller clears a hold** on the trace's `Released` or `Refused` for it, on a
+  `NotHeld` answer naming it, on the trace's first record of a later run, or on a
+  `show` asked after it read the `Held` record that answers `Unloaded`. A worker that
+  dies, or one an escalation ends, writes no record of the hold's end, so the last two
+  are how a caller learns that its run ended. After `Unanswered` the caller may ask
+  again. The time the `Held` record names is on the harness's wall clock and is
+  approximate: a caller may show the hold as lapsed past it, and an answer then finds
+  the hold or `NotHeld`.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
   time (`state-management-spec-15` VB-TURN).
 - **Every answer is on record twice beside the trace.** The root program appends one
@@ -2481,5 +2483,5 @@ Install state lays; and an answer to another agent's turn.
   `weaver-trace-Spec` section 3 (the hold's records). Weaver Web's half is the other
   seat's, against section 8.17: it shows a hold from the trace's `Held` record, draws a
   release and a refuse button where the grants name each line, asks `held_turn`, and
-  clears the hold on the trace's `Released` or `Refused` or a `NotHeld` answer, and
-  shows it as lapsed past the time the `Held` record names.
+  clears the hold as section 8.17 says, and shows it as lapsed past the time the
+  `Held` record names.
