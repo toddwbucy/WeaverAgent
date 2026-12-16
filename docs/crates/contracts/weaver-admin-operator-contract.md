@@ -2287,7 +2287,8 @@ input.
   grant read in the request, machine A's one run at a time, so it is `busy` beside any
   run but a `show`, then `started`, then `ran` or `fault`, listed in `standing` and kept
   as `ended`. A run that stands while a turn is held is short, or ends the hold, as an
-  unload does, so Weaver Web asks again on `busy` until `hold_ms` passes.
+  unload does, so Weaver Web asks again on `busy` until the hold is cleared (the
+  invariants below).
 - **The service writes one line to the root program's standard input**: exactly
   `{"run":"<run>","turn":"<turn>"}` with the ask's two values and no other member, the
   principal left out, then the end of input.
@@ -2319,7 +2320,7 @@ agent runs one turn at a time.
 | --- | --- | --- | --- |
 | Held | The tripwire holds the turn at stage 3 | A `release` naming its run and turn | Released: `Released`, naming the answer's line and the uid sudo reports |
 | Held | | A `refuse` naming its run and turn | Refused: `Refused`, naming the answer's line and the uid sudo reports |
-| Held | | `hold_ms` passes on a clock that counts suspended time | Refused: `Refused`, naming `hold_ms`; an answer read later is `NotHeld` |
+| Held | | `hold_ms` passes on the harness's monotonic clock | Refused: `Refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
 | Held | | A leave the harness receives, graceful or forced | Refused: `Refused`, naming the unload, before the leave goes on |
 | Held | | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | None: the turn ends with the run, and no record of the hold's end is written |
 | Released | A release | Any answer | `NotHeld`. The turn goes on at stage 4 |
@@ -2328,12 +2329,14 @@ agent runs one turn at a time.
 **The invariants:**
 
 - **One end per hold, the deadline first.** The harness measures `hold_ms` from the
-  hold on a clock that counts suspended time. The first of a release, a refusal, a
-  leave the harness receives and the deadline ends the hold. Whenever the harness runs
-  past the deadline, it ends the hold as `hold_ms`'s at once, before it reads anything
-  else, so an answer read later is `NotHeld` and a leave read later goes on with no
-  hold to refuse. A worker wedged past the deadline ends the hold so when it runs
-  again, or the hold ends with its run.
+  hold on its monotonic clock, as it measures every deadline
+  (`state-management-spec-09` CLOCK). The first of a release, a refusal, a leave the
+  harness receives and the deadline ends the hold. The harness checks the deadline when
+  it honours an answer, as it writes the answer's record, and whenever it runs past the
+  deadline it ends the hold as `hold_ms`'s at once, before it reads anything else. So
+  an answer honoured after the deadline is `NotHeld`, and a leave read after it goes on
+  with no hold to refuse. A worker wedged past the deadline ends the hold so when it
+  runs again, or the hold ends with its run.
 - **A hold never releases itself.** Only a `release` naming its run and turn releases
   it.
 - **The trace records the hold's end first**, before the turn goes on or the gate
@@ -2346,14 +2349,14 @@ agent runs one turn at a time.
   dies, or one an escalation ends, writes no record of the hold's end, so the last two
   are how a caller learns that its run ended. After `Unanswered` the caller may ask
   again. The time the `Held` record names is on the harness's wall clock and is
-  approximate: a caller may show the hold as lapsed past it, and an answer then finds
-  the hold or `NotHeld`.
+  approximate: a caller may show the hold as lapsed past it, and keeps the buttons and
+  asks again on `busy` until the hold is cleared, since an answer then finds the hold
+  or `NotHeld`.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
   time (`state-management-spec-15` VB-TURN).
 - **Every answer is on record twice beside the trace.** The root program appends one
   `admin.log` line naming the agent, the answer, the run and the turn, each as a JSON
-  string, and the outcome. The
-  service's own log keeps the principal, as for every ask.
+  string, and the outcome. The service's own log keeps the principal, as for every ask.
 
 **The transcript gains these lines** (section 8.10) in the code act that builds version
 9: the version 9 control opening and its `open`, a `grants` answer at version 9, a
@@ -2483,5 +2486,4 @@ Install state lays; and an answer to another agent's turn.
   `weaver-trace-Spec` section 3 (the hold's records). Weaver Web's half is the other
   seat's, against section 8.17: it shows a hold from the trace's `Held` record, draws a
   release and a refuse button where the grants name each line, asks `held_turn`, and
-  clears the hold as section 8.17 says, and shows it as lapsed past the time the
-  `Held` record names.
+  clears the hold as section 8.17 says, keeping the buttons until then.
