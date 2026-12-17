@@ -2183,8 +2183,9 @@ check or read-back fails publishes nothing.
   matched noun and receives no text but the turn (`state-management-spec-15`
   VB-APPEND and section 4). The routes' check of the agent's own principal reads the
   agent's uid and its groups, the gate's own count of a dialer's, only where an install
-  carries one of the nine, and an account that does not resolve refuses
-  `BoundaryUnverified`.
+  carries one of the nine. An account that does not resolve, or whose groups do not
+  read whole, a lookup of either source failing, refuses `BoundaryUnverified`, since
+  a narrower set would admit a route naming a group the lookup missed.
 - **A row of a table some named append names carries `origin` `operator`**: an
   `install-state` whose row of such a table holds an `origin` empty or of any other
   value refuses `TablesRefused` naming `check`, the table, the row, the check `origin`

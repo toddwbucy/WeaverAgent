@@ -1632,9 +1632,12 @@ fn take_inventory_from(
 
 /// **The agent's own principal** for the routes' check
 /// (`state-management-spec-15` VB-ROUTE): its uid and every group its worker
-/// can hold, by the boundary's own reading ([`agent_gids`]), so a route
-/// naming any of them refuses. An account that does not resolve refuses
-/// `BoundaryUnverified`, as the boundary does.
+/// can hold, from the sources [`agent_gids`] reads, so a route naming any of
+/// them refuses. An account that does not resolve refuses
+/// `BoundaryUnverified`, as the boundary does, and so does a group lookup
+/// that fails: [`agent_gids`] drops a failed source, the narrower set that
+/// refuses more in the denial walk, but a narrower set here admits a route
+/// naming a group the lookup missed ([`principal_gids`]).
 pub(crate) fn agent_principal(
     agent: &AgentName,
 ) -> Result<prompt_seed::AgentPrincipal, LifecycleRefusal> {
@@ -1642,10 +1645,36 @@ pub(crate) fn agent_principal(
         .ok()
         .flatten()
         .ok_or(LifecycleRefusal::BoundaryUnverified)?;
+    let named = nix::unistd::Group::from_name(&user.name)
+        .map(|group| group.map(|group| group.gid.as_raw()))
+        .map_err(drop);
+    let supplementary = std::ffi::CString::new(user.name.as_str())
+        .map_err(drop)
+        .and_then(|name| nix::unistd::getgrouplist(&name, user.gid).map_err(drop))
+        .map(|groups| groups.into_iter().map(|gid| gid.as_raw()).collect());
+    let gids = principal_gids(user.gid.as_raw(), named, supplementary).ok_or_else(|| {
+        diag!(
+            "weaver-admin: the agent's groups did not read whole, so the routes' check of its own principal cannot be judged"
+        );
+        LifecycleRefusal::BoundaryUnverified
+    })?;
     Ok(prompt_seed::AgentPrincipal {
         uid: user.uid.as_raw(),
-        gids: agent_gids(&user),
+        gids,
     })
+}
+
+/// **The agent's groups for the routes' check, or none where a source
+/// failed**: the three sources [`agent_gids`] joins, but a failed lookup
+/// answers no set rather than a narrower one, since the check refuses a route
+/// only by a group it holds. A group named for the identity that does not
+/// exist is no failure.
+fn principal_gids(
+    primary: u32,
+    named: Result<Option<u32>, ()>,
+    supplementary: Result<Vec<u32>, ()>,
+) -> Option<Vec<u32>> {
+    Some(merge_gids(primary, named.ok()?, &supplementary.ok()?))
 }
 
 /// Host facts shared by legacy and replacement authoring inventory.
