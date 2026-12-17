@@ -429,6 +429,14 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
     )
 }
 
+/// **Whether an act's answer concludes an install's `Seeding` run** (Spec
+/// section 4, a channel's conversation): `install-state`, its alias `seed`
+/// and `install-tables`, answered. A refusal concludes nothing, and no other
+/// verb stands a `Seeding` run that empties the settings.
+fn concludes_an_install(verb: &str, answered: bool) -> bool {
+    answered && matches!(verb, "install-state" | "seed" | "install-tables")
+}
+
 /// **The verb's input, read straight from `fd`**, standard input's
 /// descriptor in the binary, never through `std::io::stdin()`'s own buffer:
 /// so the install takes at most one byte past its frame from the
@@ -581,7 +589,7 @@ fn dispatch_said(
     // and the run has left, so nothing it took can still become a later
     // load's. A refused install leaves the record to be judged at the next
     // `set-conversation` or settled by the next serving load.
-    if outcome.is_ok() && matches!(verb, "install-state" | "seed" | "install-tables") {
+    if concludes_an_install(verb, outcome.is_ok()) {
         conversations::settle(config);
     }
     let answered = outcome
@@ -2313,8 +2321,7 @@ fn run_load(
     // the channels otherwise. A file that will not go refuses with no run
     // stood. A refusal before this point keeps every setting.
     if seeding.is_some() {
-        conversations::mark_pending(config, verb)?;
-        conversations::empty(config)?;
+        conversations::mark_then_empty(config, verb)?;
     }
     // **The run is minted before the agent's cgroup is made**, per Spec
     // section 7 and 6.1: the record names the run its load made it for, and

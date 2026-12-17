@@ -4304,7 +4304,7 @@ fn a_setting_is_kept_and_a_sixty_fifth_channel_refuses() {
 fn an_unconcluded_install_refuses_a_setting() {
     let (config, report, base) = territory_with_one_room_file("set-pending");
     let room_file = config.territory.join(save_points::ROOM).join(&report.name);
-    let record = config.run_directory().join(conversations::PENDING);
+    let record = config.territory.join(conversations::PENDING);
     let file = config.territory.join(conversations::FILE);
     let line = &b"{\"channel\":2,\"conversation\":\"c-2\"}\n"[..];
     let set = || {
@@ -4328,8 +4328,34 @@ fn an_unconcluded_install_refuses_a_setting() {
         std::fs::read_to_string(&record).unwrap(),
         "install-tables\n"
     );
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let metadata = std::fs::symlink_metadata(&record).unwrap();
+        assert_eq!(
+            (metadata.mode() & 0o7777, metadata.gid()),
+            (0o640, config.access_gid),
+            "written as conversations is"
+        );
+    }
+    assert!(
+        !config.territory.join("seeding.pending.partial").exists(),
+        "no temporary is left"
+    );
     // The room holds the run's save point, not yet published.
     assert_eq!(set(), refused, "a save point waits in the room");
+    assert!(!file.exists(), "nothing kept");
+    assert!(record.exists());
+    // **A reboot keeps the record** (the planning seat's note of
+    // 2026-12-17): the run directory, a tmpfs, comes back empty, and the
+    // record read from the territory still refuses while the save point
+    // waits.
+    std::fs::remove_dir_all(config.run_directory()).unwrap();
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    assert_eq!(
+        set(),
+        refused,
+        "after a reboot, a save point waits in the room"
+    );
     assert!(!file.exists(), "nothing kept");
     assert!(record.exists());
     // The orphan stands, the room drained.
@@ -4358,6 +4384,57 @@ fn an_unconcluded_install_refuses_a_setting() {
     assert!(!record.exists());
     conversations::settle(&config);
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **An install's `Seeding` run writes its record before it empties the
+/// settings** (Spec section 4, a channel's conversation): the record stands
+/// and every setting is gone, noted for `admin.log`; where the record will
+/// not write, here a directory standing at its temporary's name, the act
+/// refuses `BoundaryUnverified` and every setting stands. Perturbations:
+/// drop the record, and none stands after the emptying; drop the emptying,
+/// and the setting stands; empty first, and the refused case loses it.
+#[test]
+fn a_seeding_run_writes_its_record_before_it_empties() {
+    let (config, _report, base) = territory_with_one_room_file("mark-then-empty");
+    let record = config.territory.join(conversations::PENDING);
+    let file = config.territory.join(conversations::FILE);
+    let _ = conversations::take_emptied();
+    conversations::keep(&config, 1, Some("c-1"), 1000).unwrap();
+    std::fs::create_dir(config.territory.join("seeding.pending.partial")).unwrap();
+    assert_eq!(
+        conversations::mark_then_empty(&config, "install-tables"),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(file.exists(), "a record not written empties nothing");
+    assert!(!record.exists());
+    assert!(!conversations::take_emptied());
+    std::fs::remove_dir(config.territory.join("seeding.pending.partial")).unwrap();
+    conversations::mark_then_empty(&config, "install-tables").unwrap();
+    assert!(record.exists(), "the record stands");
+    assert!(!file.exists(), "every setting is emptied");
+    assert!(conversations::take_emptied());
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **Only an install's answer settles its record** (Spec section 4, a
+/// channel's conversation): `install-state`, `seed` and `install-tables`
+/// answered, and no refusal and no other verb. Perturbation: settle on a
+/// refusal, or never, and a row fails.
+#[test]
+fn only_an_installs_answer_settles_its_record() {
+    for verb in ["install-state", "seed", "install-tables"] {
+        assert!(concludes_an_install(verb, true), "{verb}");
+        assert!(!concludes_an_install(verb, false), "{verb}");
+    }
+    for verb in [
+        "load",
+        "restore",
+        "set-conversation",
+        "lay-schema",
+        "unload",
+    ] {
+        assert!(!concludes_an_install(verb, true), "{verb}");
+    }
 }
 
 /// **A peer that is not the worker is treated as no worker**
@@ -7016,6 +7093,32 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         Some(seeded.election()),
         schema.election.clone(),
         "the election is the laid schema's"
+    );
+    // **A serving load hands every channel's conversation on the enter**
+    // (Spec section 4, a channel's conversation): with a loop laid, the
+    // serving inventory carries the territory's file, and a seeding one
+    // carries none. Perturbation: read the file under no binding, and the
+    // serving inventory carries none.
+    let laid = base.join("alpha/loop");
+    std::fs::create_dir(&laid).unwrap();
+    std::fs::set_permissions(&laid, std::fs::Permissions::from_mode(0o750)).unwrap();
+    for (file, bytes) in [("default.py", &b"abc"[..]), ("default.cap", &b"8\n"[..])] {
+        std::fs::write(laid.join(file), bytes).unwrap();
+        std::fs::set_permissions(laid.join(file), std::fs::Permissions::from_mode(0o640)).unwrap();
+    }
+    let kept = vec![weaver_types::conversation::ConversationLine {
+        channel: 2,
+        conversation: "c-2".into(),
+        uid: 1000,
+    }];
+    conversations::write(config.territory_fd().unwrap(), config.file_owner(), &kept).unwrap();
+    let serving = judged_inventory(&config, &agent, fresh(), None).expect("a serving inventory");
+    assert_eq!(serving.conversations, kept, "the serving load carries them");
+    let seeded = judged_inventory(&config, &agent, fresh(), Some((Some("You are Ada."), None)))
+        .expect("seed's inventory");
+    assert!(
+        seeded.conversations.is_empty(),
+        "a Seeding run carries none"
     );
 }
 

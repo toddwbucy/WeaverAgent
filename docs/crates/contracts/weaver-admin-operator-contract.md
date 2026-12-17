@@ -793,7 +793,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `relay_unreachable` | opening | the purpose is `trace`, and no relay of the agent stands to dial, or the service's dial of it fails (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a principal of another shape, or any byte sent on a log connection |
+| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` whose line names a member twice in any object, a principal of another shape, or any byte sent on a log connection |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
@@ -2542,11 +2542,12 @@ Install state lays; and an answer to another agent's turn.
 nine since `routes` joined the eight (VB-ROUTE). Install state
 replaces the whole state (section 8.16), so without it a changed row of those tables,
 a removed script among them, would replace everything the agent saved. It is version 9's
-and not a version of its own because version 9 is not yet built: its asks come
-from that Spec's rulings and the rulings of the same day on conversations, and one code
-plan builds them, so Weaver Web moves one version for them. The ask goes through one
-fixed root line under sudo, with no caller-chosen argument, `weaver-admin install-tables
-<agent>` (`weaver-admin-Spec` sections 2 and 4). An operator's rule grants it, and an observer's does not.
+and not a version of its own because version 9 was not yet built when it was ruled:
+its asks come from that Spec's rulings and the rulings of the same day on
+conversations, and one code plan builds them, so Weaver Web moves one version for them.
+The ask goes through one fixed root line under sudo, with no caller-chosen argument,
+`weaver-admin install-tables <agent>` (`weaver-admin-Spec` sections 2 and 4). An
+operator's rule grants it, and an observer's does not.
 
 **`install_tables`**, then the bytes:
 
@@ -2698,11 +2699,11 @@ and the dialer's line carries no key. A turn's conversation is its channel's cur
 when the turn starts. A channel is a route, named by its `position`
 (`state-management-spec-15` VB-ROUTE), so a source's turns share the channel's
 conversation until the operator changes it. It is version 9's for section 8.18's
-reason: version 9 is not yet built, and the code plan of 2026-12-16 builds this ask in
-the same act. On a connection below version 9, `set_conversation` is `ask_unknown`. The
-ask goes through one fixed root line under sudo, with no caller-chosen argument,
-`weaver-admin set-conversation <agent>` (`weaver-admin-Spec` sections 2 and 4). An
-operator's rule grants it, and an observer's does not.
+reason: version 9 was not yet built when it was ruled, and the code plan of 2026-12-16
+builds this ask in the same act. On a connection below version 9, `set_conversation` is
+`ask_unknown`. The ask goes through one fixed root line under sudo, with no
+caller-chosen argument, `weaver-admin set-conversation <agent>` (`weaver-admin-Spec`
+sections 2 and 4). An operator's rule grants it, and an observer's does not.
 
 **`set_conversation`**:
 
