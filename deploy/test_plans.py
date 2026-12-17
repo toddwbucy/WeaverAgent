@@ -18696,15 +18696,19 @@ class RetiredLoopMoveTests(unittest.TestCase):
         # The stand-in sudo runs the root step as this user, writing sudo's
         # own complaint to standard error before and after the step where
         # STAND_IN_NOISE is set, and a
-        # line after the step's where STAND_IN_AFTER is; the stand-in chown
+        # line after the move step's where STAND_IN_AFTER is (the move takes
+        # the group as a sixth argument, the read-only look five); it refuses
+        # every step, running nothing, where STAND_IN_REFUSES is set, as
+        # `sudo -n` does without a rule. The stand-in chown
         # records what the step would hand root's chown, and fails where
         # STAND_IN_CHOWN_FAILS is set.
         sudo = self.bin / "sudo"
         sudo.write_text('#!/bin/sh\n[ "$1" = -n ] && shift\n'
+                        '[ -n "${STAND_IN_REFUSES-}" ] && { echo "sudo: a password is required" >&2; exit 1; }\n'
                         '[ -n "${STAND_IN_NOISE-}" ] && echo "sudo: unable to resolve host box: Name or service not known" >&2\n'
                         '"$@"; rc=$?\n'
                         '[ -n "${STAND_IN_NOISE-}" ] && echo "sudo: unable to resolve host box: Name or service not known" >&2\n'
-                        '[ -n "${STAND_IN_AFTER-}" ] && printf "%s\\n" "$STAND_IN_AFTER"\n'
+                        '[ -n "${STAND_IN_AFTER-}" ] && [ $# -eq 6 ] && printf "%s\\n" "$STAND_IN_AFTER"\n'
                         'exit $rc\n')
         sudo.chmod(0o755)
         self.chowned = self.dir / "chowned"
@@ -18804,6 +18808,22 @@ class RetiredLoopMoveTests(unittest.TestCase):
         self.assertIn("unable to resolve host", ran.stderr)
         self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["wires.py"])
         self.assertEqual((self.loop / "wires.py").read_text(), "the wire file\n")
+
+    def test_a_loop_already_named_is_never_put_back(self):
+        # (CodeRabbit on #821.) An agent whose loop/ already holds default.py,
+        # from an earlier update or an install, is never named for the
+        # put-back, so a root step that fails, here sudo refusing, rolls back
+        # with default.py and its cap as they stood and no wires.py.
+        # Perturbation: name the agent before the read-only look, and the
+        # put-back renames default.py to wires.py and removes the cap.
+        self.lay("default.py", "the default loop\n")
+        self.lay("default.cap", "8\n")
+        ran = self.run_move(restoring=True, STAND_IN_REFUSES="1")
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("ROLLBACK a1: its loop/ was not looked at for a retired loop/wires.py: "
+                      "the root step failed, and its error is above moved=0", ran.stdout)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["default.cap", "default.py"])
+        self.assertEqual((self.loop / "default.py").read_text(), "the default loop\n")
 
     def test_an_answer_not_known_keeps_the_agent_listed_for_the_put_back(self):
         # The step moved, then something wrote a last line this script does

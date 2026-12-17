@@ -131,13 +131,17 @@ pub(crate) fn install(
     let source = standing.restored_prompt.clone();
     // Steps 5 and 6: the clean leave, published, and the answer.
     let report = crate::leave_letting_go(config, standing, crate::UNLOAD_BOUNDS, WORD)?;
-    answer_of(
+    // The record settles here, the invocation lock still held.
+    crate::conversations::settle_answered(
         config,
-        save_points::ROOT,
-        &frame,
-        &entries,
-        source.as_ref(),
-        report,
+        answer_of(
+            config,
+            save_points::ROOT,
+            &frame,
+            &entries,
+            source.as_ref(),
+            report,
+        ),
     )
 }
 

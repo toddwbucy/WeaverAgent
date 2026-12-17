@@ -1441,16 +1441,45 @@ LOOPS_MOVED=()
 # again. Only where wires.py stands and default.py does not: where both stand
 # it refuses naming the agent and leaves both, and where wires.py does not
 # stand it does nothing. A loop/ that is a symlink, or stands and is not a
-# folder, refuses naming the agent before anything is looked at inside it. The
-# agent is named in LOOPS_MOVED before the move, and taken off again only on
-# an answer that says nothing moved, so a rollback puts back whatever may have
-# moved. **The root step's answer is its last line of standard output**: its
+# folder, refuses naming the agent before anything is looked at inside it.
+# **A read-only look comes first**, and only a loop/ it finds in the retired
+# layout is named in LOOPS_MOVED, so a rollback never puts back a loop/ this
+# run did not find retired: an agent already holding default.py, from an
+# earlier update or an install, keeps it whatever fails after. The agent is
+# named before the move, and taken off again only on an answer that says
+# nothing moved, so a rollback puts back whatever may have moved. **The root step's answer is its last line of standard output**: its
 # standard error, and anything sudo writes there ("unable to resolve host"),
 # goes to this script's standard error and never into the answer, and an
 # answer this script does not know keeps the agent listed, the put-back
 # renaming only where default.py stands and wires.py does not.
 move_retired_loop() {
-  local said answer
+  local said answer loop
+  loop="$(dirname -- "$ADMIN_BASE")/$1/loop"
+  said=$(sudo -n sh -c '
+    loop=$1
+    present() { [ -e "$1" ] || [ -L "$1" ]; }
+    if [ -L "$loop" ]; then echo "refused: loop/ is a symlink"; exit 0; fi
+    if present "$loop" && [ ! -d "$loop" ]; then echo "refused: loop/ is not a folder"; exit 0; fi
+    present "$loop/wires.py" || { echo neither; exit 0; }
+    if present "$loop/default.py"; then echo both; exit 0; fi
+    if [ -L "$loop/wires.py" ] || [ ! -f "$loop/wires.py" ]; then echo "refused: loop/wires.py is not a file"; exit 0; fi
+    echo retired
+  ' sh "$loop") \
+    || rollback "$1: its loop/ was not looked at for a retired loop/wires.py: the root step failed, and its error is above"
+  answer=${said##*$'\n'}
+  case $answer in
+    retired) ;;
+    neither) return 0 ;;
+    both)
+      rollback "$1 holds both loop/wires.py, the retired layout's one wire file, and loop/default.py: both are left as they stand, and which one stays is the operator's to choose (HowToDeployANewAgent.md section 4)"
+      ;;
+    refused:*)
+      rollback "$1: its retired loop/wires.py was not moved to loop/default.py: ${answer#refused: }"
+      ;;
+    *)
+      rollback "$1: its loop/ was not looked at for a retired loop/wires.py: the root step answered \"$answer\""
+      ;;
+  esac
   LOOPS_MOVED+=("$1")
   said=$(sudo -n sh -c '
     loop=$1 group=$2
@@ -1469,7 +1498,7 @@ move_retired_loop() {
     mv -T -- "$loop/wires.py" "$loop/default.py" || exit 1
     sync -- "$loop/default.cap" "$loop/default.py" "$loop" || exit 1
     echo moved
-  ' sh "$(dirname -- "$ADMIN_BASE")/$1/loop" "weaver-$1") \
+  ' sh "$loop" "weaver-$1") \
     || rollback "$1: its retired loop/wires.py was not moved to loop/default.py: the root step failed, and its error is above"
   answer=${said##*$'\n'}
   case $answer in

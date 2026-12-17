@@ -218,6 +218,24 @@ pub(crate) fn settle(config: &ServiceConfig) {
     }
 }
 
+/// **An install that answered settles its record, under its own invocation
+/// lock** (Spec section 4, a channel's conversation): its `Seeding` run's save
+/// point is published and the run has left, so nothing it took can still
+/// become a later load's. Each install calls it before its invocation guard
+/// drops, so a second install cannot write its own record between this one's
+/// answer and the settle and lose it to that settle. A refusal leaves the
+/// record to be judged at the next `set-conversation` or settled by the next
+/// serving load.
+pub(crate) fn settle_answered<T>(
+    config: &ServiceConfig,
+    answered: Result<T, LifecycleRefusal>,
+) -> Result<T, LifecycleRefusal> {
+    if answered.is_ok() {
+        settle(config);
+    }
+    answered
+}
+
 /// **An install's `Seeding` run that has not concluded refuses the setting**
 /// (`weaver-admin-operator-contract` section 8.19, the planning seat's answer
 /// of 2026-12-17): where the record stands and a run holds the run lock, or

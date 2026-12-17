@@ -30,6 +30,7 @@ in-subquery|refuse|refuse|SELECT k FROM other WHERE k IN (SELECT body FROM ledge
 paren-table|refuse|refuse|SELECT body FROM (ledger)
 paren-in-list|refuse|refuse|SELECT k FROM other, (ledger)
 cte-hides|refuse|refuse|WITH c AS (SELECT * FROM ledger) SELECT body FROM c
+cte-named-as-table-qualified-read|refuse|refuse|WITH ledger AS (SELECT 1 AS k) SELECT body FROM main.ledger
 subquery-alias-column|refuse|refuse|SELECT x.body FROM (SELECT * FROM ledger) x
 other-star-join|refuse|refuse|SELECT other.* FROM other JOIN ledger ON 1
 origin-in-function|refuse|refuse|SELECT length(origin) FROM ledger

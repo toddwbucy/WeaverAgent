@@ -12,7 +12,12 @@ use weaver_types::OrganEnvelope;
 fn worker(
     expected: LifecycleDirective,
     close: Option<fn(&mut OrganEnvelope)>,
-) -> (Coordination, std::thread::JoinHandle<()>) {
+) -> (
+    Coordination,
+    std::thread::JoinHandle<()>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let (release, released) = std::sync::mpsc::channel::<()>();
     let (end, peer) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -26,8 +31,9 @@ fn worker(
         let request: OrganEnvelope = serde_json::from_slice(&bytes[..n]).unwrap();
         assert_eq!(request.payload, Payload::Directive(expected));
         let Some(close) = close else {
-            // Hold the end open past the bound, answering nothing.
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            // Hold the end open until the call returns, answering nothing,
+            // so the silent case meets the bound and never a closed peer.
+            let _ = released.recv();
             return;
         };
         let mut answer = OrganEnvelope {
@@ -39,7 +45,7 @@ fn worker(
         let bytes = serde_json::to_vec(&answer).unwrap();
         send(peer.as_raw_fd(), &bytes, MsgFlags::MSG_NOSIGNAL).unwrap();
     });
-    (Coordination::adopt(end), handle)
+    (Coordination::adopt(end), handle, release)
 }
 
 fn held(answer: HoldAnswer) -> LifecycleDirective {
@@ -195,16 +201,26 @@ fn the_held_turns_answer_is_carried_back_or_refused() {
         ),
     ];
     for (name, answer, close, expected) in cases {
-        let (mut channel, handle) = worker(held(answer), close);
-        let result = ask(
-            &mut channel,
-            answer,
-            "r-1".into(),
-            "7".into(),
-            73,
-            std::time::Duration::from_millis(100),
-        );
+        // A case that answers is judged by its answer, under a generous bound
+        // it must return well inside; only the silent case meets a short one.
+        let answers = close.is_some();
+        let (mut channel, handle, release) = worker(held(answer), close);
+        let bound = if answers {
+            std::time::Duration::from_secs(10)
+        } else {
+            std::time::Duration::from_millis(100)
+        };
+        let started = std::time::Instant::now();
+        let result = ask(&mut channel, answer, "r-1".into(), "7".into(), 73, bound);
+        let took = started.elapsed();
+        drop(release);
         assert_eq!(result, expected, "{name}");
+        if answers {
+            assert!(
+                took < bound / 2,
+                "{name}: judged by the bound, not the answer"
+            );
+        }
         handle.join().unwrap();
     }
 }

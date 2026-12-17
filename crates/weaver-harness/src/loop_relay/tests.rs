@@ -1976,13 +1976,11 @@ fn a_query_reaches_its_seat_call_and_splices_its_value() {
             "query",
             r#","name":"entry","params": { "key" : "k", "low":-9223372036854775808, "on":true }"#,
         );
-        far.raw(3000).expect("the query's return")
+        let raw = far.raw(3000).expect("the query's return");
+        far.end(1, 4, "null");
+        raw
     });
-    assert!(
-        result.is_ok() || lost(&result),
-        "{result:?} {}",
-        lines.text()
-    );
+    assert!(result.is_ok(), "{result:?} {}", lines.text());
     assert_eq!(
         String::from_utf8(raws).expect("UTF-8"),
         r#"{"kind":"return","pass":1,"tag":3,"value":{"columns":["value"],"rows":[[{"b":1,"a":2}]],"more":false}}"#

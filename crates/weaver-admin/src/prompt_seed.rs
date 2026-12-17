@@ -643,13 +643,17 @@ pub(crate) fn seed(
     // Steps 6 and 7: this invocation's copy of the run lock let go, the
     // clean leave, published, and the answer.
     let report = crate::leave_letting_go(config, standing, crate::UNLOAD_BOUNDS, word)?;
-    answer_of(
+    // The record settles here, the invocation lock still held.
+    crate::conversations::settle_answered(
         config,
-        word,
-        save_points::ROOT,
-        &copy,
-        entries.as_ref(),
-        report,
+        answer_of(
+            config,
+            word,
+            save_points::ROOT,
+            &copy,
+            entries.as_ref(),
+            report,
+        ),
     )
 }
 

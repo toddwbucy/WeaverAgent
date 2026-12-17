@@ -240,7 +240,11 @@ fn a_held_answer_and_a_setting_name_what_they_acted_on() {
         (&"r-1".into(), &"7".into())
     );
     assert_eq!(lines[1]["channel"], 3, "{text}");
-    assert!(lines[1]["conversation"].is_null(), "{text}");
+    assert_eq!(
+        lines[1].get("conversation"),
+        Some(&serde_json::Value::Null),
+        "a clear spells its null: {text}"
+    );
     assert!(lines[1].get("run").is_none(), "{text}");
 }
 

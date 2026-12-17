@@ -4417,24 +4417,24 @@ fn a_seeding_run_writes_its_record_before_it_empties() {
 }
 
 /// **Only an install's answer settles its record** (Spec section 4, a
-/// channel's conversation): `install-state`, `seed` and `install-tables`
-/// answered, and no refusal and no other verb. Perturbation: settle on a
-/// refusal, or never, and a row fails.
+/// channel's conversation), through `settle_answered`, which each install
+/// calls before its invocation guard drops: an answer removes the record, and
+/// a refusal keeps it for the next `set-conversation` or serving load.
+/// Perturbation: settle on a refusal, or never, and an assertion fails.
 #[test]
 fn only_an_installs_answer_settles_its_record() {
-    for verb in ["install-state", "seed", "install-tables"] {
-        assert!(concludes_an_install(verb, true), "{verb}");
-        assert!(!concludes_an_install(verb, false), "{verb}");
-    }
-    for verb in [
-        "load",
-        "restore",
-        "set-conversation",
-        "lay-schema",
-        "unload",
-    ] {
-        assert!(!concludes_an_install(verb, true), "{verb}");
-    }
+    let (config, _report, base) = territory_with_one_room_file("settle-answered");
+    let record = config.territory.join(conversations::PENDING);
+    conversations::mark_pending(&config, "install-tables").unwrap();
+    let refused: Result<(), LifecycleRefusal> = Err(LifecycleRefusal::BoundaryUnverified);
+    assert_eq!(
+        conversations::settle_answered(&config, refused.clone()),
+        refused
+    );
+    assert!(record.exists(), "a refusal keeps the record");
+    assert_eq!(conversations::settle_answered(&config, Ok(7)), Ok(7));
+    assert!(!record.exists(), "an answer settles the record");
+    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A peer that is not the worker is treated as no worker**

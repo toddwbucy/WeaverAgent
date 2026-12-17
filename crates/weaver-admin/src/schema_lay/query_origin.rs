@@ -205,11 +205,16 @@ fn read_tables(tokens: &[String]) -> Vec<Read> {
             if is_name(token) {
                 let mut table = ident(token).to_string();
                 let mut next = index + 1;
+                // A schema-qualified name is never a common table expression:
+                // the engine looks a qualified name up in that schema alone,
+                // so `main.ledger` reads the table under a `ledger` CTE too.
+                let mut qualified = false;
                 if tokens.get(next).map(String::as_str) == Some(".")
                     && tokens.get(next + 1).is_some_and(|t| is_name(t))
                 {
                     table = ident(&tokens[next + 1]).to_string();
                     next += 2;
+                    qualified = true;
                 }
                 if tokens.get(next).map(String::as_str) == Some("(") {
                     // A table-valued function: its arguments are an
@@ -228,7 +233,7 @@ fn read_tables(tokens: &[String]) -> Vec<Read> {
                     }
                     _ => None,
                 };
-                if !ctes.contains(&table) {
+                if qualified || !ctes.contains(&table) {
                     reads.push(Read {
                         table,
                         direct,

@@ -61,9 +61,12 @@ pub struct Act {
     /// JSON string, spelled `"run"` and `"turn"`; `None` where the line did
     /// not read.
     pub held: Option<(String, String)>,
-    /// **For `set-conversation`, the channel and the conversation it kept**
-    /// (section 8.19, the record), spelled `"channel"` and `"conversation"`,
-    /// a cleared channel's `null`; `None` where the line did not read.
+    /// **For `set-conversation`, the channel and the conversation its line
+    /// asked for** (section 8.19, the record), spelled `"channel"` and
+    /// `"conversation"`, a clear's `null`; `None` where the line did not read.
+    /// They name the request as read, on a refusal too (a channel past the
+    /// count, an unconcluded install), so a reader checks the line's
+    /// `outcome` for whether the setting was kept.
     pub setting: Option<(u64, Option<String>)>,
     /// **For `install-loop` and `read-loop`, the loop named** (Spec section
     /// 4, several loops, by name), spelled `"loop"`, and for an install its

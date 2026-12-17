@@ -685,8 +685,9 @@ turn released or refused** (section 8.17), **the nine tables installed alone**
 (section 8.18) **and a channel's conversation set** (section 8.19), on the operator's
 rulings of 2026-12-16, and the grants name four more root lines. **Version 10 names
 the loop** (section 8.9), on the operator's rulings of 2026-12-16: `install_loop` and
-`loop` name one of several laid loops, and one control ask lists them, under
-`read-loop`'s grant, so the grants name no more root lines.
+`loop` name one of several laid loops, one control ask lists them, under `read-loop`'s
+grant, and one removes one, `remove_loop`, under the grants' one more root line,
+`remove-loop`, the twenty-third (section 8.3).
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is

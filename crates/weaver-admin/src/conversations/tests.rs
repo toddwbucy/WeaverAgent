@@ -141,8 +141,17 @@ fn a_file_out_of_custody_or_grammar_refuses() {
 }
 
 /// A fake worker answering the eighth exchange with `close` applied, or
-/// answering nothing.
-fn worker(close: Option<fn(&mut OrganEnvelope)>) -> (Coordination, std::thread::JoinHandle<()>) {
+/// answering nothing and holding its end open until the sender returned
+/// beside it is used or dropped, so a silent case meets the bound and never
+/// a closed peer.
+fn worker(
+    close: Option<fn(&mut OrganEnvelope)>,
+) -> (
+    Coordination,
+    std::thread::JoinHandle<()>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let (release, released) = std::sync::mpsc::channel::<()>();
     let (end, peer) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -163,7 +172,7 @@ fn worker(close: Option<fn(&mut OrganEnvelope)>) -> (Coordination, std::thread::
             })
         );
         let Some(close) = close else {
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            let _ = released.recv();
             return;
         };
         let mut answer = OrganEnvelope {
@@ -175,7 +184,7 @@ fn worker(close: Option<fn(&mut OrganEnvelope)>) -> (Coordination, std::thread::
         let bytes = serde_json::to_vec(&answer).unwrap();
         send(peer.as_raw_fd(), &bytes, MsgFlags::MSG_NOSIGNAL).unwrap();
     });
-    (Coordination::adopt(end), handle)
+    (Coordination::adopt(end), handle, release)
 }
 
 /// **The eighth exchange answers `next_turn` only where the worker took the
@@ -183,6 +192,10 @@ fn worker(close: Option<fn(&mut OrganEnvelope)>) -> (Coordination, std::thread::
 /// exchange's close; `OutOfOrder` (the harness's stub until D4b, or a run
 /// not serving), another channel, another exchange, or no close within the
 /// bound is `next_load`.
+///
+/// A case that answers is judged by its answer: its bound is generous and the
+/// call must return well inside it. Only the silent case meets a short bound,
+/// with the worker's end held open until the call returns.
 ///
 /// Perturbation: answer `next_turn` on any close, and the `OutOfOrder` case
 /// claims a serving run took a setting it did not.
@@ -211,15 +224,24 @@ fn a_setting_is_taken_at_the_next_turn_only_where_the_worker_says_so() {
         ("silent", None, ConversationAt::NextLoad),
     ];
     for (name, close, expected) in cases {
-        let (mut channel, handle) = worker(close);
-        let at = tell(
-            &mut channel,
-            4,
-            Some("c-4".into()),
-            73,
-            std::time::Duration::from_millis(100),
-        );
+        let answers = close.is_some();
+        let (mut channel, handle, release) = worker(close);
+        let bound = if answers {
+            std::time::Duration::from_secs(10)
+        } else {
+            std::time::Duration::from_millis(100)
+        };
+        let started = std::time::Instant::now();
+        let at = tell(&mut channel, 4, Some("c-4".into()), 73, bound);
+        let took = started.elapsed();
+        drop(release);
         assert_eq!(at, expected, "{name}");
+        if answers {
+            assert!(
+                took < bound / 2,
+                "{name}: judged by the bound, not the answer"
+            );
+        }
         handle.join().unwrap();
     }
 }
