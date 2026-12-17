@@ -617,7 +617,8 @@ class TheSteps(unittest.TestCase):
         # Version 6 of the loop contract, section 6, step 1: a match's three, a Stopped
         # match's `turn_internal_ms` bound value, a held turn.path's two deadlines and a
         # loop.ask's two. Perturbations: drop any of them from TIMINGS or GUARDED_TIMINGS
-        # and the two runs below differ; drop a guard and a counted bound is set aside.
+        # and the two runs below differ; drop a guard, or the Stopped condition of
+        # `_stopped_on_time`, and a counted bound is set aside.
         def made(t):
             envelope = {"session": "s", "run": "r", "turn": "t-1", "subsystem": "harness",
                         "wall_ms": t, "monotonic_ns": str(t)}
@@ -645,6 +646,9 @@ class TheSteps(unittest.TestCase):
         def count_bound(e):
             e[1]["payload"]["bound"]["name"] = "turn_actions"
 
+        def unstop(e):
+            e[1]["payload"]["state"] = "failed"
+
         def unhold(e):
             e[2]["payload"]["state"] = "refused"
 
@@ -653,13 +657,14 @@ class TheSteps(unittest.TestCase):
 
         rows = {"a timing absent from one": (drop_script, "payload.script_ns"),
                 "a bound that counts": (count_bound, "payload.bound.value"),
+                "a turn_internal_ms bound on a match not stopped": (unstop, "payload.bound.value"),
                 "a deadline on a state not held": (unhold, "payload.deadline_ns"),
                 "the hold's setting": (other_hold, "payload.hold_ms")}
         for row, (spoil, at) in rows.items():
             with self.subTest(row=row):
                 a, b = made(10), made(20)
                 spoil(b)
-                if spoil is count_bound or spoil is unhold:
+                if spoil in (count_bound, unstop, unhold):
                     spoil(a)
                 difference = compare.first_difference(normal(a), normal(b))
                 self.assertIsNotNone(difference, row)

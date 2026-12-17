@@ -1216,7 +1216,9 @@ panel and WeaverAnalysis's reader can be written against it:
   `state.clear` and `state.append` with their members, the turn rule for each, and the
   tee's floor for the two state records; `state.write`'s `origin` and `derived_from`
   before the cutover; and a tables-form `Seeding` load naming the save point it restored
-  as `lineage`.
+  as `lineage`. The recorder's refusal of a `state.write` without `origin` lands with
+  S15-D2, the code child that builds VB-ORIGIN and so makes the harness write `origin`,
+  since until then the harness writes none and the refusal would refuse every write.
 - `weaver-state-Spec` section 3: the rebuild follows a tables-form load's lineage, and
   the rebuild of a declared table from the record is written there when it lands.
 - `weaver-admin-operator-contract` section 8.18: the tables-form run's `load` names its

@@ -458,6 +458,7 @@ impl Recorder {
             &self.run,
             self.turnless_writes,
             self.cleared,
+            Sequence(self.next),
         )?;
         if let Some(failure) = self.writer.standing_failure() {
             return Err(failure);
@@ -583,6 +584,7 @@ fn admit(
     run: &RunRef,
     turnless_writes: TurnlessWrites,
     cleared: bool,
+    next: Sequence,
 ) -> Result<(), Failure> {
     let refuse = |reason| Err(Failure::RefusedOnSubmit { reason });
     if event.envelope.session != *session || event.envelope.run != *run {
@@ -666,23 +668,47 @@ fn admit(
             return refuse(SubmitRefusal::PayloadMalformed);
         }
     }
-    // **An append's values hold within the write's bound**, as a write's
-    // value does (`weaver-trace-Spec` section 3).
+    // **An append's values are one object and hold within the write's
+    // bound**, as a write's value does (`weaver-trace-Spec` section 3).
     if let Some(Payload::StateAppend(appended)) = &event.payload
-        && appended.values.get().len() > crate::event::STATE_WRITE_VALUE_BOUND
+        && (appended.values.get().len() > crate::event::STATE_WRITE_VALUE_BOUND
+            || !appended.values.get().trim_start().starts_with('{'))
     {
         return refuse(SubmitRefusal::PayloadMalformed);
     }
+    // **A source in this run is one already recorded, named in record
+    // order** (`weaver-trace-Spec` section 3): a write's or an append's
+    // `derived_from` naming this run at a sequence at or above the line's own,
+    // or this run's references out of record order, is refused before the
+    // line takes a sequence. A source in another run is not this recorder's
+    // to judge.
+    let sources = match &event.payload {
+        Some(Payload::StateWrite(written)) => written.derived_from.as_slice(),
+        Some(Payload::StateAppend(appended)) => appended.derived_from.as_slice(),
+        _ => &[],
+    };
+    let mut own = sources
+        .iter()
+        .filter(|source| source.run == run.0)
+        .map(|source| source.sequence);
+    let mut previous: Option<Sequence> = None;
+    if own.any(|sequence| {
+        let out_of_order = previous.is_some_and(|before| sequence < before);
+        previous = Some(sequence);
+        sequence >= next || out_of_order
+    }) {
+        return refuse(SubmitRefusal::PayloadMalformed);
+    }
     // **A match's text and its STE hold within the bound, and a
-    // `state_output` match whose `answer_of` and `parent` differ is refused**
-    // (section 3), refused before the line takes a sequence.
+    // `state_output` match is chained, its `answer_of` present and equal to
+    // its `parent`** (section 3), refused before the line takes a sequence.
     if let Some(Payload::Match(matched)) = &event.payload {
         let bound = crate::event::STATE_WRITE_VALUE_BOUND;
         let ste_over = matches!(&matched.translation,
             Some(crate::event::Translation::Ste(ste)) if ste.len() > bound);
         let text_over = matched.text.as_ref().is_some_and(|text| text.len() > bound);
-        let unchained =
-            matched.side == crate::event::Side::StateOutput && matched.answer_of != matched.parent;
+        let unchained = matched.side == crate::event::Side::StateOutput
+            && (matched.answer_of.is_none() || matched.answer_of != matched.parent);
         if ste_over || text_over || unchained {
             return refuse(SubmitRefusal::PayloadMalformed);
         }

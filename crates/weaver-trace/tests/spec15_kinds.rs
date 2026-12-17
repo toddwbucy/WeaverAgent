@@ -263,6 +263,35 @@ fn each_of_the_five_pairs_with_its_own_payload() {
             "{what} under state.write is refused"
         );
     }
+    // **The five cross each other's payloads**: each kind, under its own turn
+    // rule, refuses every other of the five payloads, so a license widened
+    // between two of them fails here.
+    let five = [
+        (Kind::TurnPath, Some("t-1")),
+        (Kind::Match, Some("t-1")),
+        (Kind::StateClear, None),
+        (Kind::StateAppend, Some("t-1")),
+        (Kind::ConversationSet, None),
+    ];
+    let payloads = || {
+        [
+            held(),
+            matched(None),
+            clear(&NINE),
+            append("{}"),
+            conversation(),
+        ]
+    };
+    for (own, (kind, turn)) in five.into_iter().enumerate() {
+        for (other, payload) in payloads().into_iter().enumerate() {
+            if other != own {
+                assert!(
+                    malformed(r.submit(event(kind, turn, Some(payload)))),
+                    "{kind:?} under the payload of the five's #{other} is refused"
+                );
+            }
+        }
+    }
 }
 
 /// **`turn.path` takes its turn rule from its state**, per section 5: every
@@ -431,7 +460,12 @@ fn a_match_past_its_bounds_is_refused_unsequenced() {
         m.parent = parent.map(Sequence);
         Payload::Match(m)
     };
-    for (answer_of, parent) in [(Some(2), Some(3)), (None, Some(3)), (Some(2), None)] {
+    for (answer_of, parent) in [
+        (Some(2), Some(3)),
+        (None, Some(3)),
+        (Some(2), None),
+        (None, None),
+    ] {
         assert!(
             malformed(r.submit(event(
                 Kind::Match,
@@ -451,9 +485,11 @@ fn a_match_past_its_bounds_is_refused_unsequenced() {
     assert_eq!(at, Sequence(4), "the refused matches took no sequence");
 }
 
-/// **An append's values hold within the write's bound**, per section 3.
+/// **An append's values are one object and hold within the write's bound**,
+/// per section 3.
 ///
-/// Perturbation: drop the check and the long values are admitted.
+/// Perturbations: drop the bound's check and the long values are admitted;
+/// drop the object's check and an array is admitted.
 #[test]
 fn a_state_append_past_its_bound_is_refused() {
     let (mut r, _path) = recorder(TurnlessWrites::Refused);
@@ -476,6 +512,79 @@ fn a_state_append_past_its_bound_is_refused() {
         Some("t-1"),
         Some(append(&spelled(61441)))
     ))));
+    for values in ["[1,2]", "\"x\"", "1", "null"] {
+        assert!(
+            malformed(r.submit(event(Kind::StateAppend, Some("t-1"), Some(append(values))))),
+            "values {values} are not one object"
+        );
+    }
+}
+
+/// A write or an append naming the given sources.
+fn sourced(append_kind: bool, sources: &[(&str, u64)]) -> (Kind, Payload) {
+    let derived_from = sources
+        .iter()
+        .map(|(run, sequence)| SourceRef {
+            run: run.to_string(),
+            sequence: Sequence(*sequence),
+        })
+        .collect();
+    if append_kind {
+        let Payload::StateAppend(mut appended) = append("{}") else {
+            unreachable!()
+        };
+        appended.derived_from = derived_from;
+        (Kind::StateAppend, Payload::StateAppend(appended))
+    } else {
+        let Payload::StateWrite(mut written) = write() else {
+            unreachable!()
+        };
+        written.derived_from = derived_from;
+        (Kind::StateWrite, Payload::StateWrite(written))
+    }
+}
+
+/// **A source in the line's own run is one already recorded, named in record
+/// order**, per section 3, for `state.write` and `state.append` alike: a
+/// reference at or above the line's own sequence, or the run's references out
+/// of order, is refused before the line takes a sequence, and a source in
+/// another run is not judged.
+///
+/// Perturbations: drop the at-or-above check and the forward references are
+/// admitted; drop the order check and the reversed pair is admitted; judge
+/// every run's references and the earlier run's is refused.
+#[test]
+fn a_source_in_the_own_run_is_recorded_and_in_order() {
+    for append_kind in [false, true] {
+        let (mut r, _path) = recorder(TurnlessWrites::Refused);
+        r.submit(event(
+            Kind::TurnStarted,
+            Some("t-1"),
+            Some(started(None, None)),
+        ))
+        .unwrap();
+        // The load is 0 and the turn 1, so the next line is 2.
+        for sources in [
+            &[("r-1", 2)][..],
+            &[("r-1", 999)],
+            &[("r-1", 1), ("r-1", 0)],
+            &[("r-1", 0), ("r-0", 5), ("r-1", 2)],
+        ] {
+            let (kind, payload) = sourced(append_kind, sources);
+            assert!(
+                malformed(r.submit(event(kind, Some("t-1"), Some(payload)))),
+                "{kind:?} naming {sources:?} is refused"
+            );
+        }
+        let (kind, payload) = sourced(append_kind, &[("r-1", 0), ("r-0", 999), ("r-1", 1)]);
+        let at = r
+            .submit(event(kind, Some("t-1"), Some(payload)))
+            .expect("recorded sources in order, and another run's");
+        assert_eq!(at, Sequence(2), "the refused lines took no sequence");
+        let (kind, payload) = sourced(append_kind, &[("r-1", 2)]);
+        r.submit(event(kind, Some("t-1"), Some(payload)))
+            .expect("the line just recorded is a source");
+    }
 }
 
 /// The rendered payload of the recorder's last line of `kind`.
